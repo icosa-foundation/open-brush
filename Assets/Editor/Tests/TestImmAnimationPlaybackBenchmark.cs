@@ -362,7 +362,10 @@ namespace TiltBrush.Tests
         [UnityTest, Category("AnimationPerformance")]
         public IEnumerator RecolorAndUndo1024Strokes() => MeasureDenseEdits(1024);
 
-        private static IEnumerator MeasureDenseEdits(int strokes)
+        [UnityTest]
+        public IEnumerator RecolorAndUndoStroke128() => MeasureDenseEdits(1024, 128);
+
+        private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -383,14 +386,32 @@ namespace TiltBrush.Tests
             try
             {
                 foreach (var duplicate in duplicates) duplicate.enabled = false;
-                var stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
+                Stroke stroke = null;
+                if (ordinal == 0)
+                    stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
+                else
+                    AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f));
                 // The other strokes are visible on both sides of the camera's central readback area.
                 // Both sizes contain the same isolated, 16-point stroke at the center.
                 for (int i = 1; i < strokes; ++i)
                 {
                     float x = (i % 32 - 15.5f) * .014f;
                     float y = (i / 32 - 15.5f) * .017f;
-                    AddStroke(canvas, camera, 0, i, new Vector2(x + Mathf.Sign(x) * .15f, y));
+                    if (i == ordinal)
+                    {
+                        stroke = AddStroke(canvas, camera, 0, i, new Vector2(0, -.03f));
+                        continue;
+                    }
+                    if (ordinal != 0 && x < 0 && y > .09f) y -= .25f;
+                    var brush = ordinal != 0 && (i % 2 == 1) ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER;
+                    AddStroke(canvas, camera, 0, i, new Vector2(x + Mathf.Sign(x) * .15f, y), brush);
+                }
+                Assert.IsNotNull(stroke);
+                void CheckAliasedStroke()
+                {
+                    if (ordinal != 0)
+                        Assert.AreEqual(0, ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
+                            "Stroke 0 must stay red while stroke 128 changes.");
                 }
                 foreach (var renderer in canvas.GetComponentsInChildren<MeshRenderer>(true))
                 {
@@ -420,6 +441,7 @@ namespace TiltBrush.Tests
                     void CheckNeighborPixels() => Assert.AreEqual(0,
                         ReadDrawingColor(target, pixels, 3, new Vector2Int(18, 34)), "Neighboring strokes disappeared or changed color.");
                     CheckNeighborPixels();
+                    CheckAliasedStroke();
                     for (int sample = 0; sample <= 5; ++sample)
                     {
                         foreach (bool undo in new[] { false, true })
@@ -428,7 +450,7 @@ namespace TiltBrush.Tests
                             int expectedColor = undo ? 0 : 2; // Red and blue on a three-hue circle.
                             ulong prior = Presented(document);
                             manager.TimelineSlideDown(false);
-                            Debug.Log($"[OB_IMM_DENSE_BEGIN] {JsonConvert.SerializeObject(new { strokes, operation, sample, markerTicks = Stopwatch.GetTimestamp(), frequency = Stopwatch.Frequency })}");
+                            Debug.Log($"[OB_IMM_DENSE_BEGIN] {JsonConvert.SerializeObject(new { strokes, ordinal, operation, sample, markerTicks = Stopwatch.GetTimestamp(), frequency = Stopwatch.Frequency })}");
                             long startTicks = Stopwatch.GetTimestamp();
                             double start = (double)startTicks / Stopwatch.Frequency;
                             if (undo) SketchMemoryScript.m_Instance.StepBack();
@@ -469,13 +491,14 @@ namespace TiltBrush.Tests
                                 Assert.AreNotEqual(0, paint.visible);
                                 Assert.That(paint.opacity, Is.EqualTo(1f).Within(.001f));
                                 Assert.AreEqual(expectedColor, ReadDrawingColor(target, pixels, 3), $"First IMM {operation} render.");
+                                if (sample == 0) CheckAliasedStroke();
                                 if (sample == 0) CheckNeighborPixels();
                             };
                             yield return probe.Until(() => nativeMs.HasValue);
                             probe.AfterRender = null;
                             var result = new
                             {
-                                strokes, operation, sample, startTicks, frequency = Stopwatch.Frequency, commandMs,
+                                strokes, ordinal, operation, sample, startTicks, frequency = Stopwatch.Frequency, commandMs,
                                 requestedMs, requestedRender, preparedMs, preparedRender, presentedMs, presentedRender,
                                 firstVisibleMs = firstCanvasMs ?? nativeMs, firstCanvasMs, nativeMs, renders, handle, prior, finalRevision
                             };
@@ -561,7 +584,7 @@ namespace TiltBrush.Tests
         }
 
         private static Stroke AddStroke(CanvasScript canvas, Camera camera, int drawing, int index,
-            Vector2? position = null)
+            Vector2? position = null, string brushGuid = Quill.BRUSH_QUILL_CYLINDER)
         {
             // Each canvas carries a different position and color. The grid fits in the registered camera's view.
             float x = position?.x ?? ((index % 8 - 3.5f) * .08f + drawing * .003f);
@@ -582,7 +605,7 @@ namespace TiltBrush.Tests
             }
             var stroke = new Stroke
             {
-                m_BrushGuid = new Guid(Quill.BRUSH_QUILL_CYLINDER), m_Color = Color.HSVToRGB(drawing / 8f, .8f, 1),
+                m_BrushGuid = new Guid(brushGuid), m_Color = Color.HSVToRGB(drawing / 8f, .8f, 1),
                 m_BrushScale = 1, m_BrushSize = .012f / Mathf.Abs(local.lossyScale.x),
                 m_ControlPoints = points, m_ControlPointsToDrop = new bool[points.Length]
             };
