@@ -83,16 +83,13 @@ namespace TiltBrush
                 return $"error: could not parse {TiltFile.FN_METADATA} in {path}";
             }
 
-            // Read every other subfile verbatim - never re-derived from live scene
-            // state, so stroke data cannot be truncated or altered by this path no
-            // matter what the current scrub/playback state is.
-            byte[] sketchBytes = ReadAllBytes(tiltFile, TiltFile.FN_SKETCH);
-            if (sketchBytes == null)
+            using (var sketch = tiltFile.GetReadStream(TiltFile.FN_SKETCH))
             {
-                return $"error: no {TiltFile.FN_SKETCH} found in {path} - refusing to save without it";
+                if (sketch == null)
+                {
+                    return $"error: no {TiltFile.FN_SKETCH} found in {path} - refusing to save without it";
+                }
             }
-            byte[] thumbnailBytes = ReadAllBytes(tiltFile, TiltFile.FN_THUMBNAIL);
-            byte[] hiResBytes = ReadAllBytes(tiltFile, TiltFile.FN_HI_RES);
 
             // Update ONLY the post-production fields. Everything else on the
             // deserialized metadata - Layers[].Visible/Transform/Name, ModelIndex,
@@ -109,22 +106,9 @@ namespace TiltBrush
                 }
             }
 
-            using (var tiltWriter = new TiltFile.AtomicWriter(path))
+            using (var tiltWriter = new TiltFile.AtomicWriter(path, TiltFormat.Inherit))
             {
-                if (thumbnailBytes != null)
-                {
-                    using var s = tiltWriter.GetWriteStream(TiltFile.FN_THUMBNAIL);
-                    s.Write(thumbnailBytes, 0, thumbnailBytes.Length);
-                }
-                if (hiResBytes != null)
-                {
-                    using var s = tiltWriter.GetWriteStream(TiltFile.FN_HI_RES);
-                    s.Write(hiResBytes, 0, hiResBytes.Length);
-                }
-                using (var s = tiltWriter.GetWriteStream(TiltFile.FN_SKETCH))
-                {
-                    s.Write(sketchBytes, 0, sketchBytes.Length);
-                }
+                tiltFile.CopySubfilesTo(tiltWriter, TiltFile.FN_METADATA);
                 using (var jsonWriter = new CustomJsonWriter(new StreamWriter(
                     tiltWriter.GetWriteStream(TiltFile.FN_METADATA))))
                 {
@@ -141,8 +125,7 @@ namespace TiltBrush
                     PostProductionSettings.SetSavedLayerSpatialOffset(i, PostProductionSettings.GetLayerSpatialOffset(i));
                 }
             }
-            return $"saved post-production metadata only to {path} " +
-                $"({sketchBytes.Length} bytes of sketch data copied verbatim, untouched)";
+            return $"saved post-production metadata only to {path}";
         }
 
         // metadata.json's Vector3/Quaternion/TrTransform fields serialize as JSON
@@ -154,15 +137,6 @@ namespace TiltBrush
         private static JsonSerializer MakeJsonSerializer()
         {
             return new JsonSerializer { ContractResolver = new CustomJsonContractResolver() };
-        }
-
-        private static byte[] ReadAllBytes(TiltFile tiltFile, string subfileName)
-        {
-            using var stream = tiltFile.GetReadStream(subfileName);
-            if (stream == null) { return null; }
-            using var ms = new MemoryStream();
-            stream.CopyTo(ms);
-            return ms.ToArray();
         }
     }
 }
