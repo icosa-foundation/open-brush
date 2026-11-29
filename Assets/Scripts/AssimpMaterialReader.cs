@@ -44,8 +44,8 @@ namespace TiltBrush
                 var texture = m_Load(uri, slot != Slot.BaseColor && slot != Slot.Emission && slot != Slot.Specular, out string path);
                 detail.Path = IntPtr.Zero;
                 sources.Add(slot, new Source { Info = detail, Texture = texture, ExportPath = path });
-                if (detail.Mapping != 0 || detail.UvChannel < 0 || detail.UvChannel > 3)
-                    Warn(name, $"{slot} uses non-UV mapping or UV channel {detail.UvChannel} outside the four-channel bridge; preserved for export");
+                if (detail.Mapping < 0 || detail.Mapping > 4 || (detail.Mapping == 0 && (detail.UvChannel < 0 || detail.UvChannel > 7)))
+                    Warn(name, $"{slot} uses non-UV mapping or UV channel {detail.UvChannel} outside Assimp's eight-channel layout; preserved for export");
                 if (detail.Layers > 1) Warn(name, $"{slot} has {detail.Layers} texture layers; only the first layer is imported and re-exported");
             }
             var material = MakeDisplayMaterial(info, sources, blend);
@@ -79,7 +79,7 @@ namespace TiltBrush
             }
             layout.bFbxExportNormalAsTexcoord1 = false;
             layout.bUseColors = layout.bUseNormals = true;
-            layout.bUseTangents |= sources.ContainsKey(Slot.Normal);
+            layout.bUseTangents |= sources.ContainsKey(Slot.Normal) || sources.ContainsKey(Slot.Height);
             layout.normalSemantic = GeometryPool.Semantic.UnitlessVector;
             info.Name = info.Texture = info.NormalTexture = info.BlendMode = IntPtr.Zero;
             imported = new AssimpImportedMaterial(exportable, name, emission, blend, layout)
@@ -107,6 +107,8 @@ namespace TiltBrush
             material.SetColor("baseColorFactor", new Color(info.R, info.G, info.B, Mathf.Clamp01(info.A)));
             material.SetFloat("metallicFactor", Mathf.Clamp01(info.Metallic)); material.SetFloat("roughnessFactor", Mathf.Clamp01(info.Roughness));
             material.SetColor("emissiveFactor", new Color(info.EmissionR, info.EmissionG, info.EmissionB, 1));
+            material.SetMatrix("_MappingToSource", Matrix4x4.identity);
+            material.SetFloat("bumpScale", info.BumpScale);
             material.SetFloat("normalScale", info.NormalScale); material.SetFloat("occlusionStrength", info.OcclusionStrength);
             bool legacy = (info.Properties & 2) == 0 && !sources.ContainsKey(Slot.Metallic) && !sources.ContainsKey(Slot.MetallicRoughness) &&
                 ((info.Properties & 9) != 0 || sources.ContainsKey(Slot.Specular) || sources.ContainsKey(Slot.Shininess));
@@ -124,7 +126,7 @@ namespace TiltBrush
         internal static void BindTexture(Material material, Slot slot, Source source)
         {
             var t = source.Info;
-            if (source.Texture == null || t.Mapping != 0 || t.UvChannel < 0 || t.UvChannel > 3) return;
+            if (source.Texture == null || t.Mapping < 0 || t.Mapping > 4 || (t.Mapping == 0 && (t.UvChannel < 0 || t.UvChannel > 7))) return;
             source.Texture.wrapModeU = Wrap(t.WrapU); source.Texture.wrapModeV = Wrap(t.WrapV);
             string prefix = $"_{slot}";
             material.SetTexture(TextureProperty(slot), source.Texture);
@@ -133,6 +135,7 @@ namespace TiltBrush
             material.SetVector($"{prefix}Row0", row0); material.SetVector($"{prefix}Row1", row1);
             material.SetVector($"{prefix}Options", new Vector4(t.WrapU, t.WrapV, t.Flags, Mathf.Clamp01(t.Strength)));
             material.SetFloat($"{prefix}Operation", t.Operation);
+            material.SetVector($"{prefix}Projection", new Vector4(t.Mapping, t.AxisX, t.AxisY, t.AxisZ));
         }
         static TextureWrapMode Wrap(int mode) => mode == 1 || mode == 3 ? TextureWrapMode.Clamp : mode == 2 ? TextureWrapMode.Mirror : TextureWrapMode.Repeat;
         internal static void UvRows(TextureInfo t, out Vector4 row0, out Vector4 row1)

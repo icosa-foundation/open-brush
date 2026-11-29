@@ -13,7 +13,7 @@ extern "C" {
 typedef struct ObFbxMesh {
     int32_t vertices, indices, material;
     const float *positions, *normals, *tangents, *bitangents, *colors;
-    const float *uv0, *uv1, *uv2, *uv3;
+    const float *uv0, *uv1, *uv2, *uv3, *uv4, *uv5, *uv6, *uv7;
     const uint32_t *triangles;
 } ObFbxMesh;
 typedef struct ObFbxMaterial {
@@ -22,6 +22,7 @@ typedef struct ObFbxMaterial {
     float specular[3], shininess, normal_scale, occlusion_strength, alpha_cutoff;
     int32_t two_sided, alpha_mode;
     float specular_strength;
+    float bump_scale;
     int32_t properties; // 1: authored specular colour, 2: metallic, 4: roughness, 8: shininess
 } ObFbxMaterial;
 
@@ -37,6 +38,7 @@ typedef enum ObMaterialSlot {
     OB_SPECULAR,
     OB_SHININESS,
     OB_METALLIC_ROUGHNESS,
+    OB_HEIGHT,
     OB_MATERIAL_SLOTS
 } ObMaterialSlot;
 typedef struct ObMaterialTexture {
@@ -44,6 +46,7 @@ typedef struct ObMaterialTexture {
     int32_t uv_channel, wrap_u, wrap_v, mapping, flags;
     float offset[2], scale[2], rotation, strength;
     int32_t operation, layers;
+    float axis[3];
 } ObMaterialTexture;
 typedef struct ObFbxNode {
     int32_t parent, mesh_count;
@@ -74,6 +77,11 @@ OB_FBX_API int32_t ob_fbx_material(void *handle, int32_t index, ObFbxMaterial *m
 OB_FBX_API int32_t ob_fbx_material_texture(void *handle, int32_t material, int32_t slot, ObMaterialTexture *texture);
 OB_FBX_API int32_t ob_fbx_set_material_texture(void *handle, int32_t material, int32_t slot,
                                                const ObMaterialTexture *texture);
+OB_FBX_API int32_t ob_material_texture_layer(void *handle, int32_t material, int32_t slot, int32_t layer,
+                                             ObMaterialTexture *texture);
+OB_FBX_API int32_t ob_set_material_texture_layer(void *handle, int32_t material, int32_t slot, int32_t layer,
+                                                 const ObMaterialTexture *texture);
+OB_FBX_API int32_t ob_set_mesh_uv(void *handle, int32_t mesh, int32_t channel, int32_t vertices, const float *uv);
 OB_FBX_API int32_t ob_fbx_set_material_details(void *handle, int32_t material, const ObFbxMaterial *details);
 OB_FBX_API int32_t ob_fbx_node(void *handle, int32_t index, ObFbxNode *node);
 OB_FBX_API int32_t ob_fbx_texture(void *handle, const char *path, ObFbxTexture *texture);

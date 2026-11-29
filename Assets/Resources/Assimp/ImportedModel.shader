@@ -7,6 +7,10 @@ Shader "OpenBrush/ImportedModel" {
         specularFactor ("Specular", Color) = (0.04,0.04,0.04,1)
         shininessFactor ("Phong exponent", Float) = 1
         [HDR] emissiveFactor ("Emission", Color) = (0,0,0,1)
+        bumpScale ("Bump height scale", Float) = 1
+        [HideInInspector] _BumpUnitScale ("Bump units", Float) = 1
+        [HideInInspector] _MappingBoundsMin ("Projection minimum", Vector) = (0,0,0,0)
+        [HideInInspector] _MappingBoundsSize ("Projection size", Vector) = (1,1,1,0)
         normalScale ("Normal scale", Float) = 1
         occlusionStrength ("Occlusion strength", Range(0,1)) = 1
         [HideInInspector] _AlphaMode ("Alpha mode", Float) = 0
@@ -29,6 +33,13 @@ Shader "OpenBrush/ImportedModel" {
         [HideInInspector] _NormalRow1 ("Normal UV row 1", Vector) = (0,1,0,0)
         [HideInInspector] _NormalOptions ("Normal wrapping/flags/strength", Vector) = (0,0,0,1)
         [HideInInspector] _NormalOperation ("Normal operation", Float) = 0
+        heightTexture ("Height", 2D) = "white" {}
+        [HideInInspector] _HeightEnabled ("Height enabled", Float) = 0
+        [HideInInspector] _HeightUv ("Height UV", Float) = 0
+        [HideInInspector] _HeightRow0 ("Height UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _HeightRow1 ("Height UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _HeightOptions ("Height wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _HeightOperation ("Height operation", Float) = 0
         emissiveTexture ("Emission", 2D) = "white" {}
         [HideInInspector] _EmissionEnabled ("Emission enabled", Float) = 0
         [HideInInspector] _EmissionUv ("Emission UV", Float) = 0
@@ -85,6 +96,17 @@ Shader "OpenBrush/ImportedModel" {
         [HideInInspector] _MetallicRoughnessRow1 ("MetallicRoughness UV row 1", Vector) = (0,1,0,0)
         [HideInInspector] _MetallicRoughnessOptions ("MetallicRoughness wrapping/flags/strength", Vector) = (0,0,0,1)
         [HideInInspector] _MetallicRoughnessOperation ("MetallicRoughness operation", Float) = 0
+        [HideInInspector] _BaseColorProjection ("BaseColor projection", Vector) = (0,0,1,0)
+        [HideInInspector] _NormalProjection ("Normal projection", Vector) = (0,0,1,0)
+        [HideInInspector] _EmissionProjection ("Emission projection", Vector) = (0,0,1,0)
+        [HideInInspector] _MetallicProjection ("Metallic projection", Vector) = (0,0,1,0)
+        [HideInInspector] _RoughnessProjection ("Roughness projection", Vector) = (0,0,1,0)
+        [HideInInspector] _OcclusionProjection ("Occlusion projection", Vector) = (0,0,1,0)
+        [HideInInspector] _OpacityProjection ("Opacity projection", Vector) = (0,0,1,0)
+        [HideInInspector] _SpecularProjection ("Specular projection", Vector) = (0,0,1,0)
+        [HideInInspector] _ShininessProjection ("Shininess projection", Vector) = (0,0,1,0)
+        [HideInInspector] _MetallicRoughnessProjection ("MetallicRoughness projection", Vector) = (0,0,1,0)
+        [HideInInspector] _HeightProjection ("Height projection", Vector) = (0,0,1,0)
     }
     SubShader {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }

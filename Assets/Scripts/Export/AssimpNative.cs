@@ -26,7 +26,7 @@ namespace TiltBrush
             {
                 if (!s_Available.HasValue)
                 {
-                    try { s_Available = ob_fbx_abi() == 5; }
+                    try { s_Available = ob_fbx_abi() == 6; }
                     catch (DllNotFoundException) { s_Available = false; }
                     catch (EntryPointNotFoundException) { s_Available = false; }
                     catch (BadImageFormatException) { s_Available = false; }
@@ -43,7 +43,7 @@ namespace TiltBrush
         {
             public int Vertices, Indices, Material;
             public IntPtr Positions, Normals, Tangents, Bitangents, Colors;
-            public IntPtr Uv0, Uv1, Uv2, Uv3, Triangles;
+            public IntPtr Uv0, Uv1, Uv2, Uv3, Uv4, Uv5, Uv6, Uv7, Triangles;
         }
         [StructLayout(LayoutKind.Sequential)]
         internal struct MaterialInfo
@@ -53,6 +53,7 @@ namespace TiltBrush
             public float SpecularR, SpecularG, SpecularB, Shininess, NormalScale, OcclusionStrength, AlphaCutoff;
             public int TwoSided, AlphaMode;
             public float SpecularStrength;
+            public float BumpScale;
             public int Properties;
         }
         [StructLayout(LayoutKind.Sequential)]
@@ -62,11 +63,12 @@ namespace TiltBrush
             public int UvChannel, WrapU, WrapV, Mapping, Flags;
             public float OffsetX, OffsetY, ScaleX, ScaleY, Rotation, Strength;
             public int Operation, Layers;
+            public float AxisX, AxisY, AxisZ;
         }
         internal enum MaterialSlot
         {
             BaseColor, Normal, Emission, Metallic, Roughness, Occlusion, Opacity,
-            Specular, Shininess, MetallicRoughness
+            Specular, Shininess, MetallicRoughness, Height
         }
         [StructLayout(LayoutKind.Sequential)]
         internal struct NodeInfo
@@ -102,17 +104,22 @@ namespace TiltBrush
             internal Settings GetSettings() { Check(ob_fbx_settings(this, out var info)); return info; }
             internal MeshInfo GetMesh(int index) { Check(ob_fbx_mesh(this, index, out var info)); return info; }
             internal MaterialInfo GetMaterial(int index) { Check(ob_fbx_material(this, index, out var info)); return info; }
-            internal MaterialTextureInfo? GetMaterialTexture(int material, MaterialSlot slot)
+            internal MaterialTextureInfo? GetMaterialTexture(int material, MaterialSlot slot, int layer = 0)
             {
-                return Check(ob_fbx_material_texture(this, material, (int)slot, out var info)) == 0 ? (MaterialTextureInfo?)null : info;
+                return Check(ob_material_texture_layer(this, material, (int)slot, layer, out var info)) == 0 ? (MaterialTextureInfo?)null : info;
             }
-            internal void SetMaterialTexture(int material, MaterialSlot slot, string path, MaterialTextureInfo info)
+            internal void SetMaterialTexture(int material, MaterialSlot slot, string path, MaterialTextureInfo info, int layer = 0)
             {
                 IntPtr utf8 = Marshal.AllocCoTaskMem(Encoding.UTF8.GetByteCount(path) + 1);
-                try { byte[] bytes = Encoding.UTF8.GetBytes($"{path}\0"); Marshal.Copy(bytes, 0, utf8, bytes.Length); info.Path = utf8; Check(ob_fbx_set_material_texture(this, material, (int)slot, ref info)); }
+                try { byte[] bytes = Encoding.UTF8.GetBytes($"{path}\0"); Marshal.Copy(bytes, 0, utf8, bytes.Length); info.Path = utf8; Check(ob_set_material_texture_layer(this, material, (int)slot, layer, ref info)); }
                 finally { Marshal.FreeCoTaskMem(utf8); }
             }
             internal void SetMaterialDetails(int material, MaterialInfo info) => Check(ob_fbx_set_material_details(this, material, ref info));
+            internal void SetMeshUv(int mesh, int channel, float[] uv)
+            {
+                if (uv == null || uv.Length % 2 != 0) throw new ArgumentException("UVs must contain xy values", nameof(uv));
+                Check(ob_set_mesh_uv(this, mesh, channel, uv.Length / 2, uv));
+            }
             internal NodeInfo GetNode(int index) { Check(ob_fbx_node(this, index, out var info)); return info; }
             internal TextureInfo GetTexture(string path) { Check(ob_fbx_texture(this, path, out var info)); return info; }
             internal int AddMaterial(string name, float[] color, float[] emission, float metallic,
@@ -176,6 +183,9 @@ namespace TiltBrush
             var values = new int[count]; if (count != 0) Marshal.Copy(pointer, values, 0, count); return values;
         }
 
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_material_texture_layer(Scene scene, int material, int slot, int layer, out MaterialTextureInfo info);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_material_texture_layer(Scene scene, int material, int slot, int layer, ref MaterialTextureInfo info);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_mesh_uv(Scene scene, int mesh, int channel, int vertices, [In] float[] uv);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_abi();
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_assimp_supports_extension([MarshalAs(UnmanagedType.LPUTF8Str)] string extension);
         [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_error();

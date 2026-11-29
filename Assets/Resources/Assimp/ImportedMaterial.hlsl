@@ -5,7 +5,11 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 CBUFFER_START(UnityPerMaterial)
 float4 baseColorFactor, emissiveFactor, specularFactor;
-float metallicFactor, roughnessFactor, shininessFactor, normalScale, occlusionStrength;
+float metallicFactor, roughnessFactor, shininessFactor, normalScale, occlusionStrength, bumpScale, _BumpUnitScale;
+float4 _MappingBoundsMin, _MappingBoundsSize;
+float4x4 _MappingToSource;
+float _HeightEnabled, _HeightUv, _HeightOperation;
+float4 _HeightRow0, _HeightRow1, _HeightOptions;
 float _AlphaMode, _Cutoff, _SrcBlend, _DstBlend, _ZWrite, _AssimpDebug;
 float _BaseColorEnabled, _BaseColorUv, _BaseColorOperation;
 float4 _BaseColorRow0, _BaseColorRow1, _BaseColorOptions;
@@ -27,8 +31,20 @@ float _ShininessEnabled, _ShininessUv, _ShininessOperation;
 float4 _ShininessRow0, _ShininessRow1, _ShininessOptions;
 float _MetallicRoughnessEnabled, _MetallicRoughnessUv, _MetallicRoughnessOperation;
 float4 _MetallicRoughnessRow0, _MetallicRoughnessRow1, _MetallicRoughnessOptions;
+float4 _BaseColorProjection;
+float4 _NormalProjection;
+float4 _EmissionProjection;
+float4 _MetallicProjection;
+float4 _RoughnessProjection;
+float4 _OcclusionProjection;
+float4 _OpacityProjection;
+float4 _SpecularProjection;
+float4 _ShininessProjection;
+float4 _MetallicRoughnessProjection;
+float4 _HeightProjection;
 CBUFFER_END
 TEXTURE2D(baseColorTexture); SAMPLER(sampler_baseColorTexture);
+TEXTURE2D(heightTexture); SAMPLER(sampler_heightTexture);
 TEXTURE2D(normalTexture); SAMPLER(sampler_normalTexture);
 TEXTURE2D(emissiveTexture); SAMPLER(sampler_emissiveTexture);
 TEXTURE2D(metallicTexture); SAMPLER(sampler_metallicTexture);
@@ -45,6 +61,8 @@ struct Attributes {
     float4 tangentOS : TANGENT;
     float4 uv0 : TEXCOORD0;
     float4 uv1 : TEXCOORD1;
+    float4 uv2 : TEXCOORD2;
+    float4 uv3 : TEXCOORD3;
     half4 color : COLOR;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
@@ -57,6 +75,10 @@ struct Varyings {
     half4 tangentWS : TEXCOORD4;
     half4 fogAndVertexLight : TEXCOORD5;
     float4 shadowCoord : TEXCOORD6;
+    float4 uv2 : TEXCOORD7;
+    float4 uv3 : TEXCOORD8;
+    float3 sourcePosition : TEXCOORD9;
+    half3 sourceNormal : TEXCOORD10;
     half4 color : COLOR;
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
@@ -71,6 +93,9 @@ Varyings Vert(Attributes input) {
     output.positionCS = position.positionCS; output.positionWS = position.positionWS;
     output.normalWS = normal.normalWS;
     output.tangentWS = half4(normal.tangentWS, input.tangentOS.w * GetOddNegativeScale());
+    output.uv2 = input.uv2; output.uv3 = input.uv3;
+    output.sourcePosition = mul(_MappingToSource, input.positionOS).xyz;
+    output.sourceNormal = mul((float3x3)_MappingToSource,input.normalOS);
     output.uv0 = input.uv0; output.uv1 = input.uv1; output.color = input.color;
     output.fogAndVertexLight = half4(ComputeFogFactor(position.positionCS.z), VertexLighting(position.positionWS, normal.normalWS));
     output.shadowCoord = GetShadowCoord(position);
@@ -80,11 +105,31 @@ float2 SourceUv(Varyings i, float channel) {
     if (channel < 0.5) return i.uv0.xy;
     if (channel < 1.5) return i.uv0.zw;
     if (channel < 2.5) return i.uv1.xy;
-    return i.uv1.zw;
+    if (channel < 3.5) return i.uv1.zw;
+    if (channel < 4.5) return i.uv2.xy;
+    if (channel < 5.5) return i.uv2.zw;
+    if (channel < 6.5) return i.uv3.xy;
+    return i.uv3.zw;
 }
-float2 MapUv(Varyings i, float channel, float4 row0, float4 row1) {
-    float3 uv = float3(SourceUv(i, channel), 1);
-    return float2(dot(row0.xyz, uv), dot(row1.xyz, uv));
+float2 ProjectionUv(Varyings i, float4 projection) {
+    float3 axis = projection.yzw;
+    axis = dot(axis,axis) < 0.0001 ? float3(0,1,0) : normalize(axis);
+    float3 u = normalize(cross(axis, abs(axis.y) > 0.99 ? float3(0,0,1) : float3(0,1,0)));
+    float3 v = cross(u,axis);
+    float3 p = (i.sourcePosition - _MappingBoundsMin.xyz) / max(abs(_MappingBoundsSize.xyz),0.000001) - 0.5;
+    float3 q = float3(dot(p,u),dot(p,axis),dot(p,v));
+    if (projection.x < 1.5) return float2(atan2(q.z,q.x) / TWO_PI + 0.5, atan2(q.y,length(q.xz)) / PI + 0.5);
+    if (projection.x < 2.5) return float2(atan2(q.z,q.x) / TWO_PI + 0.5, q.y + 0.5);
+    if (projection.x < 3.5) {
+        float3 n = abs(float3(dot(i.sourceNormal,u),dot(i.sourceNormal,axis),dot(i.sourceNormal,v)));
+        return n.x > n.y && n.x > n.z ? q.zy + 0.5 : n.y > n.z ? q.xz + 0.5 : q.xy + 0.5;
+    }
+    return q.xz + 0.5;
+}
+float2 MapUv(Varyings i, float channel, float4 row0, float4 row1, float4 projection) {
+    float2 source = projection.x < 0.5 ? SourceUv(i,channel) : ProjectionUv(i,projection);
+    float3 uv = float3(source,1);
+    return float2(dot(row0.xyz,uv),dot(row1.xyz,uv));
 }
 float4 Combine(float4 baseValue, float4 t, float weight, float operation) {
     float4 mixed = baseValue * t;
@@ -99,7 +144,7 @@ float4 Combine(float4 baseValue, float4 t, float weight, float operation) {
 float4 Read##ROLE(Varyings i, out float weight) { \
     float4 value = float4(1,1,1,1); weight = 0; \
     UNITY_BRANCH if (_##ROLE##Enabled > 0.5) { \
-        float2 uv = MapUv(i, _##ROLE##Uv, _##ROLE##Row0, _##ROLE##Row1); \
+        float2 uv = MapUv(i, _##ROLE##Uv, _##ROLE##Row0, _##ROLE##Row1, _##ROLE##Projection); \
         bool outside = (_##ROLE##Options.x > 2.5 && (uv.x < 0 || uv.x > 1)) || \
             (_##ROLE##Options.y > 2.5 && (uv.y < 0 || uv.y > 1)); \
         value = SAMPLE_TEXTURE2D_GRAD(TEX, sampler_##TEX, uv, ddx(uv), ddy(uv)); \
@@ -116,6 +161,7 @@ float4 Apply##ROLE(float4 baseValue, Varyings i) { \
 }
 DECLARE_MAP(BaseColor, baseColorTexture)
 DECLARE_MAP(Normal, normalTexture)
+DECLARE_MAP(Height, heightTexture)
 DECLARE_MAP(Emission, emissiveTexture)
 DECLARE_MAP(Metallic, metallicTexture)
 DECLARE_MAP(Roughness, roughnessTexture)
@@ -168,10 +214,10 @@ SurfaceData ReadSurface(Varyings i) {
     surface.normalTS = SafeNormalize(lerp(half3(0,0,1), normal, normalWeight));
     return surface;
 }
-half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
+half3 BaseWorldNormal(Varyings i, half3 normalTS, half faceSign) {
     half3 n = NormalizeNormalPerPixel(i.normalWS);
     if (_NormalEnabled < 0.5) return n * faceSign;
-    float2 uv = MapUv(i, _NormalUv, _NormalRow0, _NormalRow1);
+    float2 uv = MapUv(i, _NormalUv, _NormalRow0, _NormalRow1, _NormalProjection);
     // A normal map can use any UV set or rotation; derive its tangent frame from that mapping.
     float2 dx = ddx(uv), dy = ddy(uv);
     if (_NormalOptions.x > 1.5 && _NormalOptions.x < 2.5) { float s = 1 - 2 * fmod(abs(floor(uv.x)), 2); dx.x *= s; dy.x *= s; }
@@ -189,6 +235,18 @@ half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
         t = normalize(t); b = cross(n,t) * (i.tangentWS.w < 0 ? -1 : 1);
     }
     return NormalizeNormalPerPixel(t * normalTS.x + b * normalTS.y + n * normalTS.z) * faceSign;
+}
+half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
+    half3 normal = BaseWorldNormal(i,normalTS,faceSign);
+    if (_HeightEnabled < 0.5 || bumpScale == 0) return normal;
+    float height = ApplyHeight(1,i).r * bumpScale * _BumpUnitScale;
+    float3 px = ddx(i.positionWS), py = ddy(i.positionWS);
+    float3 rx = cross(py,normal), ry = cross(normal,px);
+    float det = dot(px,rx);
+    if (abs(det) < 0.0000001) return normal;
+    // Surface-gradient bump mapping composes with an independently mapped normal texture.
+    float objectScale = length(mul((float3x3)unity_ObjectToWorld,float3(0,1,0)));
+    return normalize(normal - objectScale * (ddx(height)*rx + ddy(height)*ry) / det);
 }
 half4 Forward(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target {
     UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);

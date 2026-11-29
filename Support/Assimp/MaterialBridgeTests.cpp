@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
     try {
         std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
         const float color[] = {0.2f, 0.4f, 0.8f, 0.35f}, emission[] = {0.3f, 0.2f, 0.1f};
-        require(ob_fbx_abi() == 5, "Unexpected ABI");
+        require(ob_fbx_abi() == 6, "Unexpected ABI");
         require(ob_assimp_supports_extension(".STL") == 1 && ob_assimp_supports_extension(".3ds") == 1 &&
                     ob_assimp_supports_extension(".fbx") == 1 && ob_assimp_supports_extension(".obj") == 0,
                 "Import capabilities differ from enabled formats");
@@ -64,6 +64,7 @@ int main(int argc, char **argv) {
         require(index == 0, "Material creation failed");
         ObFbxMaterial details{};
         details.specular_strength = 0.6f;
+        details.bump_scale = 0.2f;
         details.specular[0] = 0.7f;
         details.shininess = 30;
         details.normal_scale = 0.75f;
@@ -84,7 +85,16 @@ int main(int argc, char **argv) {
         texture.rotation = 0.5f;
         texture.strength = 0.8f;
         texture.operation = aiTextureOp_SmoothAdd;
+        texture.axis[2] = 1;
         require(ob_fbx_set_material_texture(s.get(), index, OB_BASE_COLOR, &texture) == 0, "Texture setter failed");
+        ObMaterialTexture height = texture;
+        height.path = "height.png";
+        height.mapping = aiTextureMapping_BOX;
+        require(ob_fbx_set_material_texture(s.get(), index, OB_HEIGHT, &height) == 0, "Height setter failed");
+        ObMaterialTexture second = texture;
+        second.path = "detail.png";
+        require(ob_set_material_texture_layer(s.get(), index, OB_BASE_COLOR, 1, &second) == 0,
+                "Second layer setter failed");
         seal(*s);
         s->strings.resize(1);
         readMaterialStrings(s->data->mMaterials[0], s->strings[0]);
@@ -99,7 +109,7 @@ int main(int argc, char **argv) {
         ObMaterialTexture read{};
         require(ob_fbx_material_texture(s.get(), 0, OB_BASE_COLOR, &read) == 1, "Diffuse fallback failed");
         require(std::string(read.path) == texture.path && read.uv_channel == 1, "Texture identity lost");
-        require(read.operation == aiTextureOp_SmoothAdd && read.layers == 1 && near(read.strength, 0.8f),
+        require(read.operation == aiTextureOp_SmoothAdd && read.layers == 2 && near(read.strength, 0.8f),
                 "Texture operation lost");
         require(read.wrap_u == 1 && read.wrap_v == 2 && near(read.scale[1], 3) && near(read.rotation, 0.5f),
                 "Texture coordinates lost");

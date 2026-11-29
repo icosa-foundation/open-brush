@@ -130,6 +130,7 @@ namespace TiltBrush
                     if (!pools.TryGetValue(key, out var pool))
                     {
                         pool = GeometryPool.FromMesh(mesh, new GeometryPool.VertexLayout?[] { exportable.VertexLayout }, Color.white, true)[0];
+                        if (exportable is AssimpImportedMaterial importedUvs) importedUvs.CaptureExtraUvs(pool,mesh);
                         ExportUtils.ConvertUnitsAndChangeBasis(pool, payload);
                         if (payload.reverseWinding) ExportUtils.ReverseTriangleWinding(pool, 1, 2);
                         pools.Add(key, pool);

@@ -88,6 +88,7 @@ namespace TiltBrush
                         var colors = pool.Layout.bUseColors ? ConvertToLinearColorspace(pool.m_Colors) : Enumerable.Repeat(Color.white, count).ToList();
                         index = scene.AddMesh(item.geometryName, material, Flatten(pool.m_Vertices), pool.m_Tris.ToArray(),
                             normals, tangents, Flatten(colors), uv[0], uv[1], uv[2], uv[3]);
+                        if (item.exportableMaterial is AssimpImportedMaterial importedUvs) importedUvs.ExportExtraUvs(scene, index, item.geometry);
                         meshes.Add(key, index); return index;
                     }
                     finally { pool.Destroy(); }

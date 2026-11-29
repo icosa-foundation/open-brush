@@ -44,6 +44,10 @@ namespace TiltBrush
                     for (int i = 0; i < materialCount; ++i)
                         materials[i] = materialReader.Create(scene, i, m_Settings != null ? m_Settings : TbtSettings.Instance,
                             collector, Path.GetDirectoryName(m_Path), out exportableMaterials[i]);
+                    foreach (var material in materials) {
+                        material.SetMatrix("_MappingToSource", basis.inverse);
+                        material.SetFloat("_BumpUnitScale",units);
+                    }
                     var nativeMeshes = new AssimpNative.MeshInfo[meshCount];
                     for (int i = 0; i < meshCount; ++i)
                     {
@@ -96,6 +100,15 @@ namespace TiltBrush
                             int material = meshMaterials[index];
                             if (material < 0 || material >= materials.Length) throw new InvalidDataException("Invalid model material reference");
                             renderer.sharedMaterial = materials[material];
+                            if (exportableMaterials[material].Textures.Values.Any(source => source.Info.Mapping != 0)) {
+                                // Basis is an axis permutation/reflection, so its inverse preserves AABB extents.
+                                var bounds = meshes[index].bounds;
+                                var size = basis.inverse.MultiplyVector(bounds.size);
+                                var properties = new MaterialPropertyBlock();
+                                properties.SetVector("_MappingBoundsMin",basis.inverse.MultiplyPoint3x4(bounds.center) - new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z))*0.5f);
+                                properties.SetVector("_MappingBoundsSize",new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z)));
+                                renderer.SetPropertyBlock(properties);
+                            }
                         }
                     }
                     // Model adopts renderer-referenced textures. Release images of unsupported
@@ -180,10 +193,15 @@ namespace TiltBrush
                 ExportUtils.ConvertToSrgbColorspace(colors); mesh.colors = colors;
             }
             else mesh.colors = Enumerable.Repeat(Color.white, info.Vertices).ToArray();
-            var uvPointers = new[] { info.Uv0, info.Uv1, info.Uv2, info.Uv3 };
-            for (int channel = 0; channel < 2; ++channel)
+            var uvPointers = new[] { info.Uv0, info.Uv1, info.Uv2, info.Uv3, info.Uv4, info.Uv5, info.Uv6, info.Uv7 };
+            for (int channel = 0; channel < 4; ++channel)
             {
-                var uvInfo = channel == 0 ? layout.texcoord0 : layout.texcoord1;
+                var uvInfo = channel == 0 ? layout.texcoord0 : channel == 1 ? layout.texcoord1 : layout.texcoord0;
+                if (channel > 1)
+                {
+                    uvInfo.size = uvPointers[channel * 2 + 1] != IntPtr.Zero ? 4 : uvPointers[channel * 2] != IntPtr.Zero ? 2 : 0;
+                    uvInfo.semantic = GeometryPool.Semantic.XyIsUv;
+                }
                 if (uvInfo.size == 0) continue;
                 var xy = AssimpNative.Floats(uvPointers[channel * 2], checked(info.Vertices * 3));
                 var zw = AssimpNative.Floats(uvPointers[channel * 2 + 1], checked(info.Vertices * 3));

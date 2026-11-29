@@ -25,7 +25,7 @@ namespace TiltBrush
         static AssimpNative.MaterialInfo DefaultInfo() => new AssimpNative.MaterialInfo
         {
             R = 1, G = 1, B = 1, A = 1, Roughness = 1, Shininess = 30,
-            NormalScale = 1, OcclusionStrength = 1, SpecularStrength = 1, AlphaMode = -1, AlphaCutoff = 0.5f
+            NormalScale = 1, BumpScale = 1, OcclusionStrength = 1, SpecularStrength = 1, AlphaMode = -1, AlphaCutoff = 0.5f
         };
         static Texture2D Image(params Color[] colors)
         {
@@ -53,6 +53,8 @@ namespace TiltBrush
             mesh.SetUVs(0, varyingUv ? new List<Vector4> { new Vector4(0,0,0,0), new Vector4(1,0,1,0), new Vector4(1,1,1,1), new Vector4(0,1,0,1) } :
                 Enumerable.Repeat(new Vector4(0.25f,0.25f,0.75f,0.25f), 4).ToList());
             mesh.SetUVs(1, Enumerable.Repeat(new Vector4(0.25f,0.75f,0.75f,0.75f), 4).ToList());
+            mesh.SetUVs(2,Enumerable.Repeat(new Vector4(.25f,.25f,.75f,.25f),4).ToList());
+            mesh.SetUVs(3,Enumerable.Repeat(new Vector4(.25f,.75f,.75f,.25f),4).ToList());
             return mesh;
         }
         static Color Read(Material material, int output, bool varyingUv = false, string pass = "MaterialData")
@@ -133,10 +135,26 @@ namespace TiltBrush
                 info = DefaultInfo();info.R=info.G=info.B=0;info.Properties=1;
                 info.EmissionR=.2f;info.EmissionG=.4f;info.EmissionB=.6f;
                 Pixel("forward emission pass", Read(Material(info),1,pass:"ForwardLit"),new Color(.2f,.4f,.6f,1));
+                Pixel("UV channel 7",Read(Material(DefaultInfo(),(Slot.BaseColor,Map(pattern,7))),1),Color.green);
+                foreach(int mapping in new[] {1,2,3,4}) {
+                    var projected=Map(pattern);var metadata=projected.Info;metadata.Mapping=mapping;metadata.AxisZ=1;projected.Info=metadata;
+                    Pixel($"projection {mapping}",Read(Material(DefaultInfo(),(Slot.BaseColor,projected)),1,true),Color.red);
+                }
+                var heights=Own(new Texture2D(64,64,TextureFormat.RGBAFloat,false,true));
+                var heightPixels=new Color[64*64];
+                for(int y=0;y<64;y++)for(int x=0;x<64;x++)heightPixels[y*64+x]=new Color((x+.5f)/64,(x+.5f)/64,(x+.5f)/64,1);
+                heights.SetPixels(heightPixels);heights.Apply();heights.filterMode=FilterMode.Bilinear;
+                info=DefaultInfo();info.BumpScale=.5f;
+                Pixel("height gradient normal",Read(Material(info,(Slot.Height,Map(heights))),4,true),new Color(.2763932f,.5f,.9472136f,1));
                 CompilePlatforms(shader);
                 AssimpFbxDiagnostics.BatchStaticSmoke();
                 LastResult = $"PASS: {s_Checks} GPU readbacks, {s_Variants} shader variants, static imports and FBX regression";
                 Debug.Log($"[AssimpMaterialBridge] PASS: {s_Checks} GPU readbacks, {s_Variants} platform shader variants; static import and FBX regression passed; {SystemInfo.graphicsDeviceType}");
+            }
+            catch (Exception ex)
+            {
+                LastResult = $"FAIL: {ex.Message}";
+                throw;
             }
             finally
             {
