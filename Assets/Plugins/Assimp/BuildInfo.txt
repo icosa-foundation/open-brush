@@ -1,0 +1,7 @@
+Native bridge ABI: 2
+Assimp: https://github.com/assimp/assimp
+Base: v6.0.6 (a79ff6bbce54d3e01186a918dc6374ed55317426)
+Local branch: open-brush-fbx
+Assimp source revision: f83af026712499885ce3f53a04b19ad4d587c62a
+Build sources and commands: Support/Assimp/README.txt
+Packaged targets: Windows x64, Android ARM64

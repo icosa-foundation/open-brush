@@ -1,0 +1,176 @@
+// Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace TiltBrush
+{
+    // The C ABI exposes borrowed buffers; copy them before disposing their scene.
+    internal static class AssimpNative
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        const string Library = "__Internal";
+#else
+        const string Library = "OpenBrushAssimp";
+#endif
+        const CallingConvention Convention = CallingConvention.Cdecl;
+        static bool? s_Available;
+#if UNITY_EDITOR
+        internal static void ResetAvailability() { s_Available = null; }
+#endif
+        internal static bool IsAvailable
+        {
+            get
+            {
+                if (!s_Available.HasValue)
+                {
+                    try { s_Available = ob_fbx_abi() == 2; }
+                    catch (DllNotFoundException) { s_Available = false; }
+                    catch (EntryPointNotFoundException) { s_Available = false; }
+                    catch (BadImageFormatException) { s_Available = false; }
+                }
+                return s_Available.Value;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct MeshInfo
+        {
+            public int Vertices, Indices, Material;
+            public IntPtr Positions, Normals, Tangents, Bitangents, Colors;
+            public IntPtr Uv0, Uv1, Uv2, Uv3, Triangles;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct MaterialInfo
+        {
+            public float R, G, B, A, EmissionR, EmissionG, EmissionB, Metallic, Roughness;
+            public IntPtr Name, Texture, NormalTexture, BlendMode;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NodeInfo
+        {
+            public int Parent, MeshCount;
+            public IntPtr Meshes, Matrix, Name;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Settings
+        {
+            public float UnitMeters;
+            public int RightAxis, RightSign, UpAxis, UpSign, FrontAxis, FrontSign;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct TextureInfo
+        {
+            public int Width, Height, Bytes;
+            public IntPtr Data;
+        }
+
+        internal sealed class Scene : SafeHandleZeroOrMinusOneIsInvalid
+        {
+            Scene(IntPtr value) : base(true) { SetHandle(value); }
+            protected override bool ReleaseHandle() { ob_fbx_release(handle); return true; }
+            internal static Scene Load(string path) => Wrap(ob_fbx_load(path));
+            internal static Scene Create() => Wrap(ob_fbx_create());
+            static Scene Wrap(IntPtr value)
+            {
+                if (value == IntPtr.Zero) throw Error();
+                return new Scene(value);
+            }
+            internal void Counts(out int meshes, out int materials, out int nodes) => Check(ob_fbx_counts(this, out meshes, out materials, out nodes));
+            internal Settings GetSettings() { Check(ob_fbx_settings(this, out var info)); return info; }
+            internal MeshInfo GetMesh(int index) { Check(ob_fbx_mesh(this, index, out var info)); return info; }
+            internal MaterialInfo GetMaterial(int index) { Check(ob_fbx_material(this, index, out var info)); return info; }
+            internal NodeInfo GetNode(int index) { Check(ob_fbx_node(this, index, out var info)); return info; }
+            internal TextureInfo GetTexture(string path) { Check(ob_fbx_texture(this, path, out var info)); return info; }
+            internal int AddMaterial(string name, float[] color, float[] emission, float metallic,
+                float roughness, string blend, string texture, string normalTexture = "")
+            {
+                Require(color, 4, nameof(color)); Require(emission, 3, nameof(emission));
+                return Check(ob_fbx_add_material(this, name, color, emission, metallic, roughness, blend, texture, normalTexture));
+            }
+            internal int AddMesh(string name, int material, float[] positions, int[] triangles,
+                float[] normals = null, float[] tangents = null, float[] colors = null,
+                float[] uv0 = null, float[] uv1 = null, float[] uv2 = null, float[] uv3 = null)
+            {
+                if (positions == null || positions.Length == 0 || positions.Length % 3 != 0)
+                    throw new ArgumentException("Positions must contain xyz values", nameof(positions));
+                if (triangles == null || triangles.Length == 0 || triangles.Length % 3 != 0)
+                    throw new ArgumentException("Indices must contain triangles", nameof(triangles));
+                int count = positions.Length / 3;
+                Optional(normals, checked(count * 3), nameof(normals));
+                Optional(tangents, checked(count * 4), nameof(tangents));
+                Optional(colors, checked(count * 4), nameof(colors));
+                Optional(uv0, checked(count * 2), nameof(uv0)); Optional(uv1, checked(count * 2), nameof(uv1));
+                Optional(uv2, checked(count * 2), nameof(uv2)); Optional(uv3, checked(count * 2), nameof(uv3));
+                return Check(ob_fbx_add_mesh(this, name, material, count, triangles.Length, positions,
+                    normals, tangents, colors, uv0, uv1, uv2, uv3, triangles));
+            }
+            internal int AddNode(string name, int parent, int mesh, float[] matrix)
+            {
+                Require(matrix, 16, nameof(matrix));
+                return Check(ob_fbx_add_node(this, name, parent, mesh, matrix));
+            }
+            internal void Write(string path, bool binary) => Check(ob_fbx_write(this, path, binary ? 1 : 0));
+        }
+
+        static void Require(float[] values, int length, string name)
+        {
+            if (values == null || values.Length != length) throw new ArgumentException($"Expected {length} values", name);
+        }
+        static void Optional(float[] values, int length, string name)
+        {
+            if (values != null) Require(values, length, name);
+        }
+        static IOException Error() => new IOException($"FBX: {Utf8(ob_fbx_error())}");
+        static int Check(int result) { if (result < 0) throw Error(); return result; }
+        internal static string Utf8(IntPtr pointer)
+        {
+            if (pointer == IntPtr.Zero) return "";
+            int length = 0;
+            while (length < 65536 && Marshal.ReadByte(pointer, length) != 0) ++length;
+            if (length == 65536) throw new InvalidDataException("Native FBX string exceeds its limit");
+            var bytes = new byte[length]; Marshal.Copy(pointer, bytes, 0, length);
+            return Encoding.UTF8.GetString(bytes);
+        }
+        internal static float[] Floats(IntPtr pointer, int count)
+        {
+            if (pointer == IntPtr.Zero) return null;
+            var values = new float[count]; Marshal.Copy(pointer, values, 0, count); return values;
+        }
+        internal static int[] Integers(IntPtr pointer, int count)
+        {
+            if (pointer == IntPtr.Zero && count != 0) throw new InvalidDataException("Missing native FBX index buffer");
+            var values = new int[count]; if (count != 0) Marshal.Copy(pointer, values, 0, count); return values;
+        }
+
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_abi();
+        [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_error();
+        [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_load([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+        [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_create();
+        [DllImport(Library, CallingConvention = Convention)] static extern void ob_fbx_release(IntPtr scene);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_counts(Scene scene, out int meshes, out int materials, out int nodes);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_settings(Scene scene, out Settings settings);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_mesh(Scene scene, int index, out MeshInfo mesh);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_material(Scene scene, int index, out MaterialInfo material);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_node(Scene scene, int index, out NodeInfo node);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_texture(Scene scene, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, out TextureInfo texture);
+        [DllImport(Library, CallingConvention = Convention)]
+        static extern int ob_fbx_add_material(Scene scene,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [In] float[] color, [In] float[] emission,
+            float metallic, float roughness, [MarshalAs(UnmanagedType.LPUTF8Str)] string blend, [MarshalAs(UnmanagedType.LPUTF8Str)] string texture,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string normalTexture);
+        [DllImport(Library, CallingConvention = Convention)]
+        static extern int ob_fbx_add_mesh(Scene scene,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int material, int vertices, int indices,
+            [In] float[] positions, [In] float[] normals, [In] float[] tangents, [In] float[] colors,
+            [In] float[] uv0, [In] float[] uv1, [In] float[] uv2, [In] float[] uv3, [In] int[] triangles);
+        [DllImport(Library, CallingConvention = Convention)]
+        static extern int ob_fbx_add_node(Scene scene,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int parent, int mesh, [In] float[] matrix);
+        [DllImport(Library, CallingConvention = Convention)]
+        static extern int ob_fbx_write(Scene scene,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int binary);
+    }
+}
