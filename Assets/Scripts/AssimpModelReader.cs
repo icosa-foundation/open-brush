@@ -10,15 +10,17 @@ using UObject = UnityEngine.Object;
 
 namespace TiltBrush
 {
-    internal sealed class AssimpFbxReader
+    internal sealed class AssimpModelReader
     {
         readonly string m_Path;
         readonly TbtSettings m_Settings;
+        readonly bool m_PackedUvs;
         readonly List<string> m_Warnings = new List<string>();
         readonly List<UObject> m_Created = new List<UObject>();
-        public AssimpFbxReader(string path, TbtSettings settings = null)
+        public AssimpModelReader(string path, TbtSettings settings = null)
         {
             m_Path = Path.GetFullPath(path); m_Settings = settings;
+            m_PackedUvs = Path.GetExtension(m_Path).Equals(".fbx", StringComparison.OrdinalIgnoreCase);
         }
 
         public (GameObject, List<string>, ImportMaterialCollector) Import()
@@ -29,16 +31,16 @@ namespace TiltBrush
                 using (var scene = AssimpNative.Scene.Load(m_Path))
                 {
                     scene.Counts(out int meshCount, out int materialCount, out int nodeCount);
-                    if (meshCount == 0) throw new InvalidDataException("The FBX contains no supported triangle meshes");
+                    if (meshCount == 0) throw new InvalidDataException("The model contains no supported triangle meshes");
                     var settings = scene.GetSettings();
                     Matrix4x4 basis = ImportBasis(settings);
                     float units = settings.UnitMeters * App.METERS_TO_UNITS;
-                    if (!(units > 0) || float.IsInfinity(units)) throw new InvalidDataException("Invalid FBX units");
+                    if (!(units > 0) || float.IsInfinity(units)) throw new InvalidDataException("Invalid model units");
                     var collector = new ImportMaterialCollector(Path.GetDirectoryName(m_Path), m_Path);
                     var materials = new Material[materialCount];
                     var exportableMaterials = new AssimpImportedMaterial[materialCount];
                     var materialReader = new AssimpMaterialReader(m_Warnings, m_Created,
-                        (string uri, bool linear, out string path) => ReadTexture(scene, uri, linear, out path), true);
+                        (string uri, bool linear, out string path) => ReadTexture(scene, uri, linear, out path), m_PackedUvs);
                     for (int i = 0; i < materialCount; ++i)
                         materials[i] = materialReader.Create(scene, i, m_Settings != null ? m_Settings : TbtSettings.Instance,
                             collector, Path.GetDirectoryName(m_Path), out exportableMaterials[i]);
@@ -46,11 +48,19 @@ namespace TiltBrush
                     for (int i = 0; i < meshCount; ++i)
                     {
                         var info = nativeMeshes[i] = scene.GetMesh(i);
-                        if (info.Material < 0 || info.Material >= materialCount) throw new InvalidDataException("Invalid FBX material reference");
+                        if (info.Material < 0 || info.Material >= materialCount) throw new InvalidDataException("Invalid model material reference");
                         var material = exportableMaterials[info.Material];
                         var layout = material.Layout;
-                        layout.texcoord0.size = Math.Max(layout.texcoord0.size, info.Uv1 != IntPtr.Zero ? 4 : info.Uv0 != IntPtr.Zero ? 2 : 0);
-                        layout.texcoord1.size = Math.Max(layout.texcoord1.size, info.Uv3 != IntPtr.Zero ? 4 : info.Uv2 != IntPtr.Zero ? 2 : 0);
+                        if (!m_PackedUvs)
+                        {
+                            layout.texcoord0.size = info.Uv0 != IntPtr.Zero ? 2 : layout.texcoord0.size;
+                            layout.texcoord1.size = info.Uv1 != IntPtr.Zero ? 2 : layout.texcoord1.size;
+                        }
+                        else
+                        {
+                            layout.texcoord0.size = Math.Max(layout.texcoord0.size, info.Uv1 != IntPtr.Zero ? 4 : info.Uv0 != IntPtr.Zero ? 2 : 0);
+                            layout.texcoord1.size = Math.Max(layout.texcoord1.size, info.Uv3 != IntPtr.Zero ? 4 : info.Uv2 != IntPtr.Zero ? 2 : 0);
+                        }
                         layout.bUseTangents |= info.Tangents != IntPtr.Zero && info.Bitangents != IntPtr.Zero;
                         material.Layout = layout;
                     }
@@ -71,7 +81,7 @@ namespace TiltBrush
                         if (i == 0) root = go;
                         else
                         {
-                            if (info.Parent < 0 || info.Parent >= i) throw new InvalidDataException("Invalid FBX node hierarchy");
+                            if (info.Parent < 0 || info.Parent >= i) throw new InvalidDataException("Invalid model node hierarchy");
                             go.transform.SetParent(nodes[info.Parent].transform, false);
                         }
                         var matrix = FromRows(AssimpNative.Floats(info.Matrix, 16));
@@ -82,7 +92,7 @@ namespace TiltBrush
                         for (int j = 0; j < indices.Length; ++j)
                         {
                             int index = indices[j];
-                            if (index < 0 || index >= meshes.Length) throw new InvalidDataException("Invalid FBX mesh reference");
+                            if (index < 0 || index >= meshes.Length) throw new InvalidDataException("Invalid model mesh reference");
                             GameObject target = go;
                             if (indices.Length > 1)
                             {
@@ -92,7 +102,7 @@ namespace TiltBrush
                             target.AddComponent<MeshFilter>().sharedMesh = meshes[index];
                             var renderer = target.AddComponent<MeshRenderer>();
                             int material = meshMaterials[index];
-                            if (material < 0 || material >= materials.Length) throw new InvalidDataException("Invalid FBX material reference");
+                            if (material < 0 || material >= materials.Length) throw new InvalidDataException("Invalid model material reference");
                             renderer.sharedMaterial = materials[material];
                         }
                     }
@@ -164,8 +174,8 @@ namespace TiltBrush
 
         Mesh MakeMesh(AssimpNative.MeshInfo info, Matrix4x4 basis, float units, GeometryPool.VertexLayout layout)
         {
-            if (info.Vertices <= 0 || info.Indices < 0) throw new InvalidDataException("Invalid FBX mesh size");
-            var mesh = new Mesh { name = "FBX Mesh", indexFormat = info.Vertices > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            if (info.Vertices <= 0 || info.Indices < 0) throw new InvalidDataException("Invalid model mesh size");
+            var mesh = new Mesh { name = "Imported Mesh", indexFormat = info.Vertices > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             m_Created.Add(mesh);
             mesh.vertices = Vectors(info.Positions, info.Vertices, basis, units);
             var normals = Vectors(info.Normals, info.Vertices, basis, 1);
@@ -183,8 +193,8 @@ namespace TiltBrush
             {
                 var uvInfo = channel == 0 ? layout.texcoord0 : layout.texcoord1;
                 if (uvInfo.size == 0) continue;
-                var xy = AssimpNative.Floats(uvPointers[channel * 2], checked(info.Vertices * 3));
-                var zw = AssimpNative.Floats(uvPointers[channel * 2 + 1], checked(info.Vertices * 3));
+                var xy = AssimpNative.Floats(uvPointers[m_PackedUvs ? channel * 2 : channel], checked(info.Vertices * 3));
+                var zw = m_PackedUvs ? AssimpNative.Floats(uvPointers[channel * 2 + 1], checked(info.Vertices * 3)) : null;
                 var uv = new List<Vector4>(info.Vertices);
                 for (int i = 0; i < info.Vertices; ++i)
                 {
@@ -230,7 +240,7 @@ namespace TiltBrush
         static Matrix4x4 ImportBasis(AssimpNative.Settings s)
         {
             if (s.RightAxis < 0 || s.RightAxis > 2 || s.UpAxis < 0 || s.UpAxis > 2 || s.FrontAxis < 0 || s.FrontAxis > 2 || s.RightAxis == s.UpAxis || s.RightAxis == s.FrontAxis || s.UpAxis == s.FrontAxis || Math.Abs(s.RightSign) != 1 || Math.Abs(s.UpSign) != 1 || Math.Abs(s.FrontSign) != 1)
-                throw new InvalidDataException("Invalid FBX coordinate axes");
+                throw new InvalidDataException("Invalid model coordinate axes");
             var basis = Matrix4x4.zero; basis.m33 = 1;
             basis[0, s.RightAxis] = -s.RightSign; basis[1, s.UpAxis] = s.UpSign; basis[2, s.FrontAxis] = -s.FrontSign;
             return basis;

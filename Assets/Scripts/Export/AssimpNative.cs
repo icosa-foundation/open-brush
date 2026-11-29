@@ -26,7 +26,7 @@ namespace TiltBrush
             {
                 if (!s_Available.HasValue)
                 {
-                    try { s_Available = ob_fbx_abi() == 3; }
+                    try { s_Available = ob_fbx_abi() == 4; }
                     catch (DllNotFoundException) { s_Available = false; }
                     catch (EntryPointNotFoundException) { s_Available = false; }
                     catch (BadImageFormatException) { s_Available = false; }
@@ -34,6 +34,9 @@ namespace TiltBrush
                 return s_Available.Value;
             }
         }
+
+        internal static readonly string[] CandidateExtensions = { ".fbx", ".3ds", ".stl" };
+        internal static bool SupportsExtension(string extension) => IsAvailable && ob_assimp_supports_extension(extension) == 1;
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct MeshInfo
@@ -148,14 +151,14 @@ namespace TiltBrush
         {
             if (values != null) Require(values, length, name);
         }
-        static IOException Error() => new IOException($"FBX: {Utf8(ob_fbx_error())}");
+        static IOException Error() => new IOException($"Assimp: {Utf8(ob_fbx_error())}");
         static int Check(int result) { if (result < 0) throw Error(); return result; }
         internal static string Utf8(IntPtr pointer)
         {
             if (pointer == IntPtr.Zero) return "";
             int length = 0;
             while (length < 65536 && Marshal.ReadByte(pointer, length) != 0) ++length;
-            if (length == 65536) throw new InvalidDataException("Native FBX string exceeds its limit");
+            if (length == 65536) throw new InvalidDataException("Native Assimp string exceeds its limit");
             var bytes = new byte[length]; Marshal.Copy(pointer, bytes, 0, length);
             return Encoding.UTF8.GetString(bytes);
         }
@@ -166,11 +169,12 @@ namespace TiltBrush
         }
         internal static int[] Integers(IntPtr pointer, int count)
         {
-            if (pointer == IntPtr.Zero && count != 0) throw new InvalidDataException("Missing native FBX index buffer");
+            if (pointer == IntPtr.Zero && count != 0) throw new InvalidDataException("Missing native Assimp index buffer");
             var values = new int[count]; if (count != 0) Marshal.Copy(pointer, values, 0, count); return values;
         }
 
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_abi();
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_assimp_supports_extension([MarshalAs(UnmanagedType.LPUTF8Str)] string extension);
         [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_error();
         [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_load([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
         [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_create();

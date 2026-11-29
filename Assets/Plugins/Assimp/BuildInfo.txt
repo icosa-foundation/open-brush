@@ -1,4 +1,4 @@
-Native bridge ABI: 3
+Native bridge ABI: 4
 Assimp fork: https://github.com/icosa-mirror/assimp
 Upstream: https://github.com/assimp/assimp
 Base: v6.0.6 (a79ff6bbce54d3e01186a918dc6374ed55317426)
@@ -6,3 +6,5 @@ Local branch: open-brush-fbx
 Assimp source revision: b38315215e82b856334520ac087584e7da8b7a84
 Build sources and commands: Support/Assimp/README.txt
 Packaged targets: Windows x64, Android ARM64
+Enabled importers: FBX, 3DS, STL
+Enabled exporters: FBX

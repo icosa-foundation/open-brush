@@ -58,6 +58,7 @@ typedef struct ObFbxTexture {
 } ObFbxTexture;
 OB_FBX_API int32_t ob_fbx_abi(void);
 OB_FBX_API const char *ob_fbx_error(void);
+OB_FBX_API int32_t ob_assimp_supports_extension(const char *extension);
 OB_FBX_API void *ob_fbx_load(const char *path);
 OB_FBX_API void *ob_fbx_create(void);
 OB_FBX_API void ob_fbx_release(void *handle);

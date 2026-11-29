@@ -384,9 +384,9 @@ namespace TiltBrush
 #endif
 #if FBX_SUPPORTED
                     extensions.Add(".fbx");
-#else
-                    if (AssimpNative.IsAvailable) extensions.Add(".fbx");
 #endif
+                    foreach (string extension in AssimpNative.CandidateExtensions)
+                        if (!extensions.Contains(extension) && AssimpNative.SupportsExtension(extension)) extensions.Add(extension);
 
                     for (int i = 0; i < aFiles.Length; ++i)
                     {

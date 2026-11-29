@@ -10,6 +10,7 @@
 #include <assimp/material.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -31,6 +32,7 @@ struct MaterialStrings {
 };
 struct Scene {
     Assimp::Importer importer;
+    std::string extension = ".fbx";
     std::unique_ptr<aiScene> owned;
     const aiScene *data = nullptr;
     std::vector<const aiNode *> nodes;
@@ -155,13 +157,31 @@ void seal(Scene &s) {
 }
 } // namespace
 
-int32_t ob_fbx_abi(void) { return 3; }
+int32_t ob_fbx_abi(void) { return 4; }
 const char *ob_fbx_error(void) { return lastError.c_str(); }
+int32_t ob_assimp_supports_extension(const char *extension) {
+    return call([&]() {
+        if (!extension)
+            return 0;
+        std::string ext(extension);
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (ext != ".fbx" && ext != ".3ds" && ext != ".stl")
+            return 0;
+        Assimp::Importer importer;
+        return importer.IsExtensionSupported(ext) ? 1 : 0;
+    });
+}
 void *ob_fbx_load(const char *path) {
     return create([&]() -> void * {
         if (!path || !*path)
             throw std::invalid_argument("Missing FBX path");
         auto s = std::make_unique<Scene>();
+        std::string filename(path);
+        auto dot = filename.find_last_of('.');
+        s->extension = dot == std::string::npos ? "" : filename.substr(dot);
+        std::transform(s->extension.begin(), s->extension.end(), s->extension.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, true);
         // Open Brush imports a static reference model, including legacy files.
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_ANIMATIONS, false);
@@ -225,7 +245,18 @@ int32_t ob_fbx_counts(void *h, int32_t *meshes, int32_t *materials, int32_t *nod
 }
 int32_t ob_fbx_settings(void *h, ObFbxSettings *settings) {
     return call([&]() {
-        const auto *m = scene(h).data->mMetaData;
+        const auto &s = scene(h);
+        // STL has no unit or axis declarations. Use the printing convention.
+        // 3DS has already baked its master scale and Z-up conversion into its root.
+        if (s.extension == ".stl") {
+            *settings = {0.001f, 0, 1, 2, 1, 1, 1};
+            return 0;
+        }
+        if (s.extension != ".fbx") {
+            *settings = {1.0f, 0, 1, 1, 1, 2, -1};
+            return 0;
+        }
+        const auto *m = s.data->mMetaData;
         *settings = {0.01f, 0, 1, 1, 1, 2, -1};
         if (m) {
             double units = 1;

@@ -119,7 +119,7 @@ namespace TiltBrush
             string blend = AssimpNative.Utf8(scene.GetMaterial(index).BlendMode);
             imported = new AssimpImportedMaterial(exportable, name, map.EmissiveFactor,
                 blend, layout)
-            { Details = info, Textures = sources };
+            { Details = info, Textures = sources, PackedUvs = m_PackedUvs };
             collector.Add(material, imported);
             return material;
         }

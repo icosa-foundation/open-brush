@@ -31,7 +31,7 @@ namespace TiltBrush
                 {
                     if (!groups.TryGetValue(id, out int node))
                     {
-                        node = scene.AddNode($"group_{id}", 0, -1, AssimpFbxReader.ToRows(Matrix4x4.identity)); groups.Add(id, node);
+                        node = scene.AddNode($"group_{id}", 0, -1, AssimpModelReader.ToRows(Matrix4x4.identity)); groups.Add(id, node);
                     }
                     return node;
                 }
@@ -78,7 +78,7 @@ namespace TiltBrush
                     {
                         pool.EnsureGeometryResident(); FbxUtils.ApplyFbxTexcoordHack(pool);
                         int count = pool.m_Vertices.Count;
-                        var uv = Demux(pool);
+                        var uv = Demux(pool, !(item.exportableMaterial is AssimpImportedMaterial imported) || imported.PackedUvs);
                         float[] normals = pool.Layout.bUseNormals ? Flatten(pool.m_Normals) : null;
                         float[] tangents = pool.Layout.bUseTangents ? Flatten(pool.m_Tangents) : null;
                         // GeometryPool transforms tangent xyz but retains Unity's w.
@@ -94,14 +94,14 @@ namespace TiltBrush
                 }
                 void Node(BaseMeshPayload item, int parent, Matrix4x4 transform)
                 {
-                    scene.AddNode(item.nodeName, parent, Mesh(item), AssimpFbxReader.ToRows(transform));
+                    scene.AddNode(item.nodeName, parent, Mesh(item), AssimpModelReader.ToRows(transform));
                 }
                 foreach (var group in payload.groups)
                     foreach (var mesh in group.brushMeshes) Node(mesh, Group(group.id), mesh.xform);
                 foreach (var model in payload.modelMeshes.GroupBy(item => (item.model, item.modelId)))
                 {
                     var first = model.First();
-                    int parent = scene.AddNode($"model_{first.model.GetExportName()}_{first.modelId}", Group(first.group), -1, AssimpFbxReader.ToRows(first.parentXform));
+                    int parent = scene.AddNode($"model_{first.model.GetExportName()}_{first.modelId}", Group(first.group), -1, AssimpModelReader.ToRows(first.parentXform));
                     foreach (var mesh in model) Node(mesh, parent, mesh.localXform);
                 }
                 foreach (var image in payload.imageQuads) Node(image, Group(image.group), image.xform);
@@ -143,7 +143,7 @@ namespace TiltBrush
             for (int i = 0; i < items.Count; ++i) { result[i * 4] = items[i].r; result[i * 4 + 1] = items[i].g; result[i * 4 + 2] = items[i].b; result[i * 4 + 3] = items[i].a; }
             return result;
         }
-        static float[][] Demux(GeometryPool pool)
+        static float[][] Demux(GeometryPool pool, bool packedUvs)
         {
             var result = new float[4][];
             void Split(int slot, GeometryPool.TexcoordData data, int size)
@@ -159,7 +159,7 @@ namespace TiltBrush
                 }
                 result[slot] = xy; result[slot + 1] = zw;
             }
-            Split(0, pool.m_Texcoord0, pool.Layout.texcoord0.size); Split(2, pool.m_Texcoord1, pool.Layout.texcoord1.size);
+            Split(0, pool.m_Texcoord0, pool.Layout.texcoord0.size); Split(packedUvs ? 2 : 1, pool.m_Texcoord1, pool.Layout.texcoord1.size);
             int last = Array.FindLastIndex(result, item => item != null);
             for (int i = 0; i < last; ++i) if (result[i] == null) result[i] = new float[pool.NumVerts * 2];
             return result;

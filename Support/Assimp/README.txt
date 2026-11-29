@@ -1,7 +1,7 @@
-Assimp FBX runtime bridge
+Assimp runtime model bridge
 
 Build from the maintained Assimp checkout at the revision recorded in
-Assets/Plugins/Assimp/BuildInfo.txt. The bridge statically links FBX-only Assimp
+Assets/Plugins/Assimp/BuildInfo.txt. The bridge statically links FBX/3DS/STL Assimp
 and bundled zlib into one native plugin. No Assimp managed binding package is
 required. Bridge.h is the versioned C ABI; AssimpNative.cs owns scene handles.
 
@@ -23,7 +23,7 @@ The Editor-only AssimpFbxDiagnostics.BatchSmoke entry point accepts
 without saving a scene. A successful check writes <output>.report.json.
 It covers the adapter, not the full application UI or rendered brush parity.
 
-Current scope is static triangle geometry/material interchange. FBX 7.x import
+Current scope is static FBX, 3DS and STL triangle geometry/material import. FBX 7.x import
 and binary/ASCII 7.5 export use the same engine. Static ASCII 6.1 imports use a
 native normalization module; Open Brush explicitly disables animation import.
 Legacy binary, legacy animation, skinning and blend shapes are not covered by
@@ -38,12 +38,16 @@ validation. macOS, Linux and iOS native packaging remain to be implemented and
 validated. An unavailable native plugin preserves the existing SDK path where
 compiled. Explicit FBX version overrides also retain the SDK path.
 
-Material bridge ABI 3 exposes base colour, normal, emission, metallic, roughness,
+Material bridge ABI 4 exposes base colour, normal, emission, metallic, roughness,
 occlusion, opacity, specular and shininess maps, including UV source/transform,
 wrap mode and blending metadata. Separate metallic/roughness maps are packed
 into G/B for the glTF shader; compatible opacity maps multiply base alpha.
 Legacy shininess converts to roughness when no PBR roughness is supplied.
 Original map references and settings are retained in the export description.
+The FBX writer does not serialize numeric PBR roughness/metallic factors. It
+retains the source Phong shininess; reimport may derive a different roughness
+(e.g. shininess 30 maps to 0.25 on 3DS import and about 0.452 on FBX reimport).
+This is inherited Assimp FBX coverage, not a failed 3DS import conversion.
 The FBX writer consumes legacy diffuse/normal/emission/specular/opacity/gloss
 keys; its existing coverage limits PBR-only texture and material metadata export.
 Display uses UV0 for FBX's packed brush layout. Texture rotation, texture-stack
@@ -55,3 +59,22 @@ Focused native material checks (optional, no Unity required):
   cmake -S Support/Assimp -B <build> -DASSIMP_SOURCE=<checkout> -DOB_ASSIMP_TESTS=ON
   cmake --build <build> --config Release
   ctest --test-dir <build> -C Release --output-on-failure
+
+Static formats:
+3DS (.3ds) retains Assimp's root master-scale and Z-up conversion; the adapter
+uses one metre per resulting Assimp unit, without applying FBX centimetres.
+STL (.stl, ASCII/binary) has no declared units/axes: Open Brush defaults to
+millimetres and Z-up, preserving the binary facet colours Assimp supplies.
+These are import defaults, not guarantees about an author's intended size.
+The reference widget remains resizable. 3DS is not the .max format.
+Ordinary model UV0/UV1 remain separate; FBX retains its packed brush UV layout.
+The catalogue and download API expose new formats only when the native plugin
+reports them available. OBJ and USD routes are unchanged.
+
+Unity Editor integration check (no player build or headset required):
+TiltBrush.AssimpFbxDiagnostics.BatchStaticSmoke
+  -obAssimpFixtures <absolute Support/Assimp/TestModels path>
+  -obAssimpOutput <absolute output directory>
+This checks adapter import/FBX export, world size/axes, material texture binding,
+roughness, UVs and STL colours. It does not check rendered appearance or the
+reference-panel UI. The existing BatchSmoke still covers FBX roundtripping.

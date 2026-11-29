@@ -900,23 +900,23 @@ namespace TiltBrush
             }
         }
 
-        ///  Load FBX through the runtime bridge, or the existing SDK when unavailable.
-        GameObject LoadFbx(List<string> warningsOut)
+        /// Load enabled Assimp formats, retaining the SDK fallback for existing FBX/OBJ paths.
+        GameObject LoadAssimpOrFbx(List<string> warningsOut)
         {
             try
             {
                 (GameObject gameObject, List<string> warnings, ImportMaterialCollector collector) result;
-                if (AssimpNative.IsAvailable && Path.GetExtension(m_Location.AbsolutePath).Equals(".fbx", StringComparison.OrdinalIgnoreCase))
-                    result = new AssimpFbxReader(m_Location.AbsolutePath).Import();
+                string extension = Path.GetExtension(m_Location.AbsolutePath).ToLowerInvariant();
+                if (AssimpNative.SupportsExtension(extension))
+                    result = new AssimpModelReader(m_Location.AbsolutePath).Import();
 #if FBX_SUPPORTED
-                else result = new FbxReader(m_Location.AbsolutePath).Import();
-#else
+                else if (extension == ".fbx" || extension == ".obj") result = new FbxReader(m_Location.AbsolutePath).Import();
+#endif
                 else
                 {
-                    m_LoadError = new LoadError("fbx not supported");
+                    m_LoadError = new LoadError($"{extension} import is unavailable on this platform");
                     return null;
                 }
-#endif
                 var (gameObject, warnings, collector) = result;
                 warningsOut.AddRange(warnings);
                 m_ImportMaterialCollector = collector;
@@ -1139,9 +1139,9 @@ namespace TiltBrush
                     CalcBoundsNonGltf(go);
                     EndCreatePrefab(go, warnings);
                 }
-                else if (ext == ".fbx" || ext == ".obj")
+                else if (ext == ".fbx" || ext == ".obj" || ext == ".3ds" || ext == ".stl")
                 {
-                    go = LoadFbx(warnings);
+                    go = LoadAssimpOrFbx(warnings);
                     CalcBoundsNonGltf(go);
                     EndCreatePrefab(go, warnings);
                 }

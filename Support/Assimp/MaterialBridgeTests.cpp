@@ -8,11 +8,58 @@ void require(bool condition, const char *message) {
         throw std::runtime_error(message);
 }
 bool near(float a, float b) { return std::abs(a - b) < 0.00001f; }
-int main() {
+void checkImport(const std::string &path, bool stl, bool colored) {
+    std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_load(path.c_str())));
+    require(s != nullptr, ob_fbx_error());
+    ObFbxSettings settings{};
+    require(ob_fbx_settings(s.get(), &settings) == 0, "Import settings unavailable");
+    require(near(settings.unit_meters, stl ? 0.001f : 1.0f), "Incorrect format unit policy");
+    aiVector3D minimum(1e9f, 1e9f, 1e9f), maximum(-1e9f, -1e9f, -1e9f);
+    std::vector<aiMatrix4x4> world(s->nodes.size());
+    int vertices = 0;
+    for (size_t i = 0; i < s->nodes.size(); ++i) {
+        const auto *node = s->nodes[i];
+        world[i] = s->parents[i] < 0 ? node->mTransformation : world[s->parents[i]] * node->mTransformation;
+        for (unsigned j = 0; j < node->mNumMeshes; ++j) {
+            const auto *mesh = s->data->mMeshes[node->mMeshes[j]];
+            require(mesh->mNumFaces == 1 && mesh->mFaces[0].mNumIndices == 3, "Triangle topology changed");
+            vertices += mesh->mNumVertices;
+            if (colored)
+                require(mesh->mColors[0] && near(mesh->mColors[0][0].r, 1) && near(mesh->mColors[0][0].g, 0),
+                        "STL facet colour lost");
+            if (!stl) {
+                const auto *material = s->data->mMaterials[mesh->mMaterialIndex];
+                require(material->GetTextureCount(aiTextureType_DIFFUSE) == 1 && mesh->mTextureCoords[0],
+                        "3DS texture/UV missing");
+                ObFbxMaterial info{};
+                require(ob_fbx_material(s.get(), mesh->mMaterialIndex, &info) == 0 && near(info.roughness, 0.25f),
+                        "3DS Phong mapping failed");
+            }
+            for (unsigned v = 0; v < mesh->mNumVertices; ++v) {
+                auto point = world[i] * mesh->mVertices[v];
+                aiVector3D unity(-point[settings.right_axis] * settings.right_sign,
+                                 point[settings.up_axis] * settings.up_sign,
+                                 -point[settings.front_axis] * settings.front_sign);
+                unity *= settings.unit_meters;
+                for (int axis = 0; axis < 3; ++axis) {
+                    minimum[axis] = std::min(minimum[axis], unity[axis]);
+                    maximum[axis] = std::max(maximum[axis], unity[axis]);
+                }
+            }
+        }
+    }
+    auto size = maximum - minimum;
+    require(vertices == 3 && near(size.x, 0.5f) && near(size.y, 1) && near(size.z, 0),
+            "Import world size/axes changed");
+}
+int main(int argc, char **argv) {
     try {
         std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
         const float color[] = {0.2f, 0.4f, 0.8f, 0.35f}, emission[] = {0.3f, 0.2f, 0.1f};
-        require(ob_fbx_abi() == 3, "Unexpected ABI");
+        require(ob_fbx_abi() == 4, "Unexpected ABI");
+        require(ob_assimp_supports_extension(".STL") == 1 && ob_assimp_supports_extension(".3ds") == 1 &&
+                    ob_assimp_supports_extension(".fbx") == 1 && ob_assimp_supports_extension(".obj") == 0,
+                "Import capabilities differ from enabled formats");
         int index = ob_fbx_add_material(s.get(), "Legacy", color, emission, 0, 1, "", "", "");
         require(index == 0, "Material creation failed");
         ObFbxMaterial details{};
@@ -53,6 +100,13 @@ int main() {
                 "Texture coordinates lost");
         require(ob_fbx_material_texture(s.get(), 0, OB_NORMAL, &read) == 0, "Missing texture should be absent");
         require(ob_fbx_material_texture(s.get(), 0, 99, &read) == -1, "Invalid slot should fail");
+        if (argc == 2) {
+            std::string directory(argv[1]);
+            checkImport(directory + "/triangle.3ds", false, false);
+            checkImport(directory + "/triangle-ascii.stl", true, false);
+            checkImport(directory + "/triangle-color.stl", true, true);
+            std::cout << "Static imports: 3DS master scale/material/UV, ASCII STL and coloured binary STL passed\n";
+        }
         std::cout << "Material bridge: factors, Phong fallback, alpha modes, "
                      "texture metadata and bounds passed\n";
         return 0;

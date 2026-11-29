@@ -23,6 +23,37 @@ namespace TiltBrush
             File.WriteAllText($"{output}.report.json", result);
         }
 
+        public static void BatchStaticSmoke()
+        {
+            AssimpNative.ResetAvailability();
+            string directory = Argument("-obAssimpFixtures", "OB_ASSIMP_FIXTURES");
+            string output = Argument("-obAssimpOutput", "OB_ASSIMP_OUTPUT");
+            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(output))
+                throw new InvalidOperationException("Set the static import fixture and output directories");
+            foreach (string filename in new[] { "triangle.3ds", "triangle-ascii.stl", "triangle-color.stl" })
+            {
+                string json = RunSmoke(Path.Combine(directory, filename), Path.Combine(output, $"{filename}.fbx"));
+                var report = JsonUtility.FromJson<Report>(json);
+                if ((report.sizeMeters - new Vector3(0.5f, 1, 0)).sqrMagnitude > 1e-8f || report.vertices != 3 ||
+                    report.shader != "UnityGLTF/PBRGraph") throw new InvalidDataException($"[AssimpStaticImport] Size, topology or shader mismatch: {filename}");
+                if (filename.EndsWith(".3ds") && (!report.baseTexture || Mathf.Abs(report.roughness - 0.25f) > 1e-5f || report.uv0Dimension != 2))
+                    throw new InvalidDataException("[AssimpStaticImport] 3DS texture, UV or Phong material mismatch");
+                if (filename == "triangle-color.stl" && (report.vertexRed < 0.99f || report.vertexGreen > 0.01f))
+                    throw new InvalidDataException("[AssimpStaticImport] STL colour mismatch");
+                File.WriteAllText(Path.Combine(output, $"{filename}.report.json"), json);
+            }
+            string fbxInput = Argument("-obFbxInput", "OB_FBX_SMOKE_INPUT");
+            if (!string.IsNullOrEmpty(fbxInput))
+            {
+                string json = RunSmoke(fbxInput, Path.Combine(output, "fbx-regression.fbx"));
+                var report = JsonUtility.FromJson<Report>(json);
+                if (report.instances != 2 || report.uniqueMeshes != 1 || report.uv0Dimension != 4 || report.uv1Dimension != 4)
+                    throw new InvalidDataException("[AssimpStaticImport] FBX shared meshes or packed UVs regressed");
+                File.WriteAllText(Path.Combine(output, "fbx-regression.report.json"), json);
+            }
+            Debug.Log("[AssimpStaticImport] 3DS, ASCII STL and coloured binary STL import/export checks passed");
+        }
+
         static string Argument(string flag, string environment)
         {
             string[] args = System.Environment.GetCommandLineArgs();
@@ -55,7 +86,10 @@ namespace TiltBrush
         {
             public bool available;
             public int instances, uniqueMeshes, vertices, uv0Dimension, uv1Dimension;
-            public string output;
+            public string output, shader;
+            public Vector3 sizeMeters;
+            public bool baseTexture;
+            public float roughness, vertexRed, vertexGreen;
         }
 
         // Editor-only vertical slice, callable through Pipeline eval. It creates
@@ -74,7 +108,7 @@ namespace TiltBrush
                     .Select(UnityEditor.AssetDatabase.GUIDToAssetPath)
                     .Select(UnityEditor.AssetDatabase.LoadAssetAtPath<TiltBrushToolkit.TbtSettings>)
                     .First(item => item != null && item.m_PbrOpaqueDoubleSided.material != null && item.m_PbrOpaqueDoubleSided.descriptor != null);
-                var loaded = new AssimpFbxReader(inputPath, settings).Import(); imported = loaded.Item1;
+                var loaded = new AssimpModelReader(inputPath, settings).Import(); imported = loaded.Item1;
                 var collector = loaded.Item3;
                 var filters = imported.GetComponentsInChildren<MeshFilter>(true);
                 payload = new SceneStatePayload(AxisConvention.kFbxAccordingToUnity, null);
@@ -111,10 +145,17 @@ namespace TiltBrush
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath)));
                 ExportAssimpFbx.ExportPayload(payload, outputPath, true);
                 var first = filters.First().sharedMesh;
+                var firstMaterial = filters.First().GetComponent<MeshRenderer>().sharedMaterial;
+                Bounds bounds = filters.First().GetComponent<MeshRenderer>().bounds;
+                foreach (var filter in filters) bounds.Encapsulate(filter.GetComponent<MeshRenderer>().bounds);
                 var report = new Report
                 {
                     available = true, instances = filters.Length, uniqueMeshes = meshes.Count,
                     vertices = first.vertexCount, output = outputPath,
+                    shader = firstMaterial.shader.name, sizeMeters = bounds.size * App.UNITS_TO_METERS,
+                    baseTexture = firstMaterial.GetTexture("baseColorTexture") != null,
+                    roughness = firstMaterial.GetFloat("roughnessFactor"),
+                    vertexRed = first.colors[0].r, vertexGreen = first.colors[0].g,
                     uv0Dimension = first.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord0),
                     uv1Dimension = first.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord1)
                 };
