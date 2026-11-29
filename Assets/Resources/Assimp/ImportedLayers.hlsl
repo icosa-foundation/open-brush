@@ -4,7 +4,7 @@ TEXTURE2D_ARRAY(_ColorLayerImages);
 TEXTURE2D_ARRAY(_DataLayerImages);
 TEXTURE2D(_LayerMetadata);
 float4 LayerMeta(int layer,int row) {
-    int index=layer*5+row, width=(int)_LayerMetadataWidth;
+    int index=layer*6+row, width=(int)_LayerMetadataWidth;
     return LOAD_TEXTURE2D(_LayerMetadata,int2(index%width,index/width));
 }
 float2 LayerUv(Varyings i,int layer) {

@@ -47,6 +47,14 @@ namespace TiltBrush
             }
             return material;
         }
+        static Material Advanced(AssimpNative.MaterialInfo info,AssimpNative.MaterialExtensions extension,params (Slot,Source)[] maps) {
+            var material=Own(AssimpMaterialReader.MakeDisplayMaterial(info,maps.ToDictionary(pair=>pair.Item1,pair=>pair.Item2),extensions:extension));
+            foreach(string property in material.GetTexturePropertyNames()) {
+                var texture=material.GetTexture(property);
+                if(texture is Texture2DArray || texture!=null && texture.name=="Assimp layer metadata") Own(texture);
+            }
+            return material;
+        }
         static Mesh Quad(bool varyingUv = false)
         {
             var mesh = Own(new Mesh());
@@ -62,16 +70,24 @@ namespace TiltBrush
             mesh.SetUVs(3,Enumerable.Repeat(new Vector4(.25f,.75f,.75f,.25f),4).ToList());
             return mesh;
         }
-        static Color Read(Material material, int output, bool varyingUv = false, string pass = "MaterialData")
+        static Color Read(Material material, int output, bool varyingUv = false, string pass = "MaterialData", Texture scene = null)
         {
             material.SetFloat("_AssimpDebug", output);
             var rt = RenderTexture.GetTemporary(16, 16, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
             var previous = RenderTexture.active;
+            var previousScene = Shader.GetGlobalTexture("_CameraOpaqueTexture");
+            var previousSize = Shader.GetGlobalVector("_CameraOpaqueTexture_TexelSize");
+            var previousCamera = Shader.GetGlobalVector("_WorldSpaceCameraPos");
             var commands = new CommandBuffer { name = "AssimpMaterialBridgeReadback" };
             var readback = new Texture2D(16,16,TextureFormat.RGBAFloat,false,true);
             try
             {
                 commands.SetRenderTarget(rt); commands.ClearRenderTarget(true, true, Color.magenta);
+                if (scene != null) {
+                    commands.SetGlobalTexture("_CameraOpaqueTexture", scene);
+                    commands.SetGlobalVector("_CameraOpaqueTexture_TexelSize", new Vector4(1f/scene.width,1f/scene.height,scene.width,scene.height));
+                    commands.SetGlobalVector("_WorldSpaceCameraPos", new Vector4(.5f,.5f,10,1));
+                }
                 commands.SetViewProjectionMatrices(Matrix4x4.identity, GL.GetGPUProjectionMatrix(Matrix4x4.Ortho(0,1,0,1,-1,1), true));
                 int passIndex=material.FindPass(pass);
                 ShaderUtil.CompilePass(material,passIndex,true);
@@ -86,6 +102,11 @@ namespace TiltBrush
             finally
             {
                 RenderTexture.active = previous; commands.Release();
+                if (scene != null) {
+                    Shader.SetGlobalTexture("_CameraOpaqueTexture", previousScene);
+                    Shader.SetGlobalVector("_CameraOpaqueTexture_TexelSize", previousSize);
+                    Shader.SetGlobalVector("_WorldSpaceCameraPos", previousCamera);
+                }
                 UnityEngine.Object.DestroyImmediate(readback); RenderTexture.ReleaseTemporary(rt);
             }
         }
@@ -178,6 +199,37 @@ namespace TiltBrush
                 var alphaMaterial=Material(DefaultInfo(),(Slot.BaseColor,alphaLayers));
                 Require(alphaMaterial.renderQueue==(int)RenderQueue.Transparent,"Layer alpha flag did not select blending");
                 Pixel("layer alpha coverage",Read(alphaMaterial,1),new Color(1,1,1,.25f));
+                var extension=AssimpNative.MaterialExtensions.Default;
+                extension.Clearcoat=.8f;extension.ClearcoatRoughness=.6f;extension.SheenR=.4f;extension.SheenG=.2f;extension.SheenB=.1f;extension.SheenRoughness=.7f;
+                extension.Transmission=.9f;extension.Thickness=.5f;extension.Anisotropy=.8f;extension.Ior=1.33f;
+                extension.AttenuationR=.25f;extension.AttenuationG=.5f;extension.AttenuationB=1;extension.AttenuationDistance=.5f;
+                var advanced=Advanced(DefaultInfo(),extension,
+                    (Slot.Clearcoat,Map(Image(new Color(.5f,1,1,1)))),
+                    (Slot.ClearcoatRoughness,Map(Image(new Color(1,.5f,1,1)))),
+                    (Slot.SheenColor,Map(Image(new Color(.5f,1,1,1)))),
+                    (Slot.SheenRoughness,Map(Image(new Color(1,1,1,.5f)))),
+                    (Slot.Transmission,Map(Image(new Color(.5f,1,1,1)))),
+                    (Slot.Thickness,Map(Image(new Color(1,.5f,1,1)))),
+                    (Slot.Anisotropy,Map(Image(new Color(1,.5f,.5f,1)))));
+                Pixel("advanced channel factors",Read(advanced,6),new Color(.4f,.3f,.2f,.45f));
+                Pixel("sheen channels",Read(advanced,7),new Color(.2f,.2f,.1f,.35f));
+                Pixel("volume and anisotropy channels",Read(advanced,8),new Color(.25f,1.33f,.4f,0));
+                Pixel("volume attenuation",Read(advanced,9),new Color(.5f,Mathf.Sqrt(.5f),1,1));
+                Require(advanced.renderQueue==(int)RenderQueue.Transparent,"Transmission did not select transparent rendering");
+                extension=AssimpNative.MaterialExtensions.Default;extension.Flags=3;extension.Ior=1.5f;extension.SpecularWeight=.8f;
+                info=DefaultInfo();info.SpecularR=info.SpecularG=info.SpecularB=1;info.Properties=1;
+                var physical=Advanced(info,extension,(Slot.SpecularWeight,Map(Image(new Color(1,1,1,.5f)))));
+                Pixel("physical specular weight",Read(physical,3),new Color(.016f,.016f,.016f,0));
+                extension=AssimpNative.MaterialExtensions.Default;extension.Flags=1;extension.Ior=1;extension.Transmission=1;
+                extension.Thickness=.5f;extension.AttenuationR=.25f;extension.AttenuationG=.5f;extension.AttenuationB=1;extension.AttenuationDistance=.5f;
+                Pixel("refracted scene with volume absorption",Read(Advanced(DefaultInfo(),extension),1,pass:"ForwardLit",scene:Image(Color.white)),new Color(.25f,.5f,1,1));
+                extension=AssimpNative.MaterialExtensions.Default;extension.Flags=4;
+                info=DefaultInfo();info.R=.2f;info.G=.4f;info.B=.6f;
+                Pixel("unlit forward",Read(Advanced(info,extension),1,pass:"ForwardLit"),new Color(.2f,.4f,.6f,1));
+                var srgb=Own(new Texture2D(1,1,TextureFormat.RGBA32,false,false));srgb.SetPixel(0,0,new Color(.5f,.25f,.75f,1));srgb.Apply();
+                var directColor=Read(Material(DefaultInfo(),(Slot.BaseColor,Map(srgb))),1);
+                var srgbStack=Map(Image(Color.white));srgbStack.Additional.Add(Map(srgb));
+                Pixel("array colour space matches direct map",Read(Material(DefaultInfo(),(Slot.BaseColor,srgbStack)),1),directColor);
                 CompilePlatforms(shader);
                 AssimpFbxDiagnostics.BatchStaticSmoke();
                 LastResult = $"PASS: {s_Checks} GPU readbacks, {s_Variants} shader variants, static imports and FBX regression";

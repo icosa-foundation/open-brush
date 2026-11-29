@@ -60,6 +60,7 @@ namespace TiltBrush
                     if (material is AssimpImportedMaterial imported)
                     {
                         scene.SetMaterialDetails(index, imported.Details);
+                        scene.SetMaterialExtensions(index, imported.Extensions);
                         foreach (var entry in imported.Textures)
                         {
                             int outputLayer = 0;

@@ -133,3 +133,25 @@ Assimp FBX writer may not reproduce source layered-texture composition exactly;
 that exporter limitation is separate from the bridge's layer preservation.
 Thirty-nine GPU checks include a 13-layer material and independent layer UVs,
 wrapping, opacity and normal frames, plus the earlier maps/projections/UV8 tests.
+
+ABI 7 maps clearcoat (including its normal map), sheen, transmission, volume
+thickness/attenuation, IOR, anisotropy, specular weight/colour, and unlit shading.
+Factors and texture metadata survive in the imported material for re-export;
+the stock Assimp FBX writer still determines which properties reach an FBX file.
+The URP shader uses approximate sheen and anisotropic direct lighting; indirect
+anisotropic reflections use URP's ordinary isotropic environment lighting.
+This is a mapping of Assimp material data, not a source application shader graph.
+
+Open Brush's shared renderer enables UnityGLTF's existing Rough Refraction
+feature. It copies opaque scene colour after the skybox and generates mipmaps
+per Game/Scene View camera while enabled, even without transmissive materials.
+Both UnityGLTF and Assimp materials use that buffer. Transparent objects are not
+part of this captured background. Assimp transmission uses roughness-dependent
+mip sampling, IOR refraction and volume absorption; it falls back to transparent
+coverage when no scene-colour buffer is available. Headset image quality and
+memory/frame-time costs have not been measured.
+
+The material diagnostic additionally checks advanced channel factors, specular
+weight, volume attenuation, unlit forward shading, and scene-colour refraction
+with volume absorption. D3D readbacks and GLES3/Vulkan shader compilation are
+separate from Android player/IL2CPP or stereo headset validation.

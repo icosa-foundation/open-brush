@@ -15,6 +15,7 @@ namespace TiltBrush
         readonly ExportableMaterialBlendMode m_Blend;
         internal GeometryPool.VertexLayout Layout;
         internal AssimpNative.MaterialInfo Details;
+        internal AssimpNative.MaterialExtensions Extensions;
         internal bool PackedUvs = true;
         sealed class ExtraUvs { internal readonly List<Vector4>[] Channels = { new List<Vector4>(), new List<Vector4>() }; }
         readonly ConditionalWeakTable<GeometryPool, ExtraUvs> m_ExtraUvs = new ConditionalWeakTable<GeometryPool, ExtraUvs>();

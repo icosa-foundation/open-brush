@@ -3,6 +3,8 @@
 #define OB_IMPORTED_MATERIAL_INCLUDED
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+float ObSquare(float value) {return value*value;}
+float ObPow5(float value) {float square=value*value;return square*square*value;}
 CBUFFER_START(UnityPerMaterial)
 float4 baseColorFactor, emissiveFactor, specularFactor;
 float metallicFactor, roughnessFactor, shininessFactor, normalScale, occlusionStrength, bumpScale, _BumpUnitScale;
@@ -42,7 +44,7 @@ float4 _SpecularProjection;
 float4 _ShininessProjection;
 float4 _MetallicRoughnessProjection;
 float4 _HeightProjection;
-float _LayerMetadataWidth;
+float _LayerMetadataWidth,_LayerTotal,_AdvancedLayerStart;
 float _BaseColorLayerStart, _BaseColorLayerCount;
 float _NormalLayerStart, _NormalLayerCount;
 float _EmissionLayerStart, _EmissionLayerCount;
@@ -54,6 +56,17 @@ float _SpecularLayerStart, _SpecularLayerCount;
 float _ShininessLayerStart, _ShininessLayerCount;
 float _MetallicRoughnessLayerStart, _MetallicRoughnessLayerCount;
 float _HeightLayerStart, _HeightLayerCount;
+float clearcoatFactor,clearcoatRoughness,clearcoatNormalScale,sheenRoughness,transmissionFactor,thicknessFactor,attenuationDistance,ior,anisotropyFactor,anisotropyRotation,specularWeight,_PhysicalSpecular,_Unlit,_UseRefraction;
+float4 sheenColor,attenuationColor,physicalSpecularColor;
+float _ClearcoatLayerStart, _ClearcoatLayerCount;
+float _ClearcoatRoughnessLayerStart, _ClearcoatRoughnessLayerCount;
+float _ClearcoatNormalLayerStart, _ClearcoatNormalLayerCount;
+float _SheenColorLayerStart, _SheenColorLayerCount;
+float _SheenRoughnessLayerStart, _SheenRoughnessLayerCount;
+float _TransmissionLayerStart, _TransmissionLayerCount;
+float _ThicknessLayerStart, _ThicknessLayerCount;
+float _AnisotropyLayerStart, _AnisotropyLayerCount;
+float _SpecularWeightLayerStart, _SpecularWeightLayerCount;
 CBUFFER_END
 TEXTURE2D(baseColorTexture); SAMPLER(sampler_baseColorTexture);
 TEXTURE2D(heightTexture); SAMPLER(sampler_heightTexture);
@@ -183,6 +196,15 @@ DECLARE_MAP(Opacity, opacityTexture)
 float4 ApplySpecular(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_SpecularLayerStart,(int)_SpecularLayerCount,false); }
 float4 ApplyShininess(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_ShininessLayerStart,(int)_ShininessLayerCount,false); }
 DECLARE_MAP(MetallicRoughness, metallicRoughnessTexture)
+float4 ApplyClearcoat(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_ClearcoatLayerStart,(int)_ClearcoatLayerCount,false); }
+float4 ApplyClearcoatRoughness(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_ClearcoatRoughnessLayerStart,(int)_ClearcoatRoughnessLayerCount,false); }
+float4 ApplyClearcoatNormal(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_ClearcoatNormalLayerStart,(int)_ClearcoatNormalLayerCount,false); }
+float4 ApplySheenColor(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_SheenColorLayerStart,(int)_SheenColorLayerCount,false); }
+float4 ApplySheenRoughness(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_SheenRoughnessLayerStart,(int)_SheenRoughnessLayerCount,false); }
+float4 ApplyTransmission(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_TransmissionLayerStart,(int)_TransmissionLayerCount,false); }
+float4 ApplyThickness(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_ThicknessLayerStart,(int)_ThicknessLayerCount,false); }
+float4 ApplyAnisotropy(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_AnisotropyLayerStart,(int)_AnisotropyLayerCount,false); }
+float4 ApplySpecularWeight(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_SpecularWeightLayerStart,(int)_SpecularWeightLayerCount,false); }
 float4 BaseColor(Varyings i) {
     float weight;
     float4 textureColor = ReadBaseColor(i, weight);
@@ -217,6 +239,15 @@ SurfaceData ReadSurface(Varyings i) {
     }
     surface.metallic = saturate(metal); surface.smoothness = 1 - saturate(rough);
     surface.specular = saturate(ApplySpecular(specularFactor, i).rgb);
+    if(_PhysicalSpecular>0.5) {
+        float weight=ApplySpecularWeight(specularWeight.xxxx,i).a;
+        float3 specularColor=saturate(ApplySpecular(physicalSpecularColor,i).rgb);
+        float3 dielectric=ObSquare((ior-1)/(ior+1))*specularColor*saturate(weight);
+        float3 reflectance=lerp(dielectric,surface.albedo,surface.metallic);
+        float3 diffuse=surface.albedo*(1-surface.metallic)*(1-max(dielectric.r,max(dielectric.g,dielectric.b)));
+        surface.albedo=diffuse/max(1-max(reflectance.r,max(reflectance.g,reflectance.b)),0.0001);
+        surface.specular=reflectance;
+    }
     surface.emission = max(0, ApplyEmission(emissiveFactor, i).rgb);
     surface.occlusion = lerp(1, saturate(ApplyOcclusion(1, i).r), saturate(occlusionStrength));
     float normalWeight;
@@ -248,13 +279,11 @@ half3 MappedWorldNormal(Varyings i, half3 normalTS, half faceSign, float2 uv, fl
     }
     return NormalizeNormalPerPixel(t * normalTS.x + b * normalTS.y + n * normalTS.z) * faceSign;
 }
-half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
-    half3 baseNormal=NormalizeNormalPerPixel(i.normalWS)*faceSign;
-    half3 normal=_NormalEnabled>0.5?MappedWorldNormal(i,normalTS,faceSign,MapUv(i,_NormalUv,_NormalRow0,_NormalRow1,_NormalProjection),_NormalOptions):baseNormal;
-    [loop] for(int layer=0;layer<(int)_NormalLayerCount;layer++) {
-        int index=(int)_NormalLayerStart+layer;
+float3 NormalLayers(Varyings i,float3 normal,float3 baseNormal,int start,int count,float scale,float faceSign) {
+    [loop] for(int layer=0;layer<count;layer++) {
+        int index=start+layer;
         float weight,operation;float4 color=ReadLayer(i,index,weight,operation);
-        float3 ts=color.xyz*2-1;ts.xy*=normalScale;ts.z=sqrt(saturate(1-dot(ts.xy,ts.xy)))*(ts.z<0?-1:1);
+        float3 ts=color.xyz*2-1;ts.xy*=scale;ts.z=sqrt(saturate(1-dot(ts.xy,ts.xy)))*(ts.z<0?-1:1);
         float3 mapped=MappedWorldNormal(i,SafeNormalize(ts),faceSign,LayerUv(i,index),LayerMeta(index,3));
         if(operation<0.5) {
             float3 axis=cross(baseNormal,normal);float c=dot(baseNormal,normal);
@@ -262,6 +291,12 @@ half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
             normal=normalize(lerp(normal,mapped,weight));
         } else normal=SafeNormalize(Combine(float4(normal*.5+.5,1),float4(mapped*.5+.5,1),weight,operation).xyz*2-1);
     }
+    return normal;
+}
+half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
+    half3 baseNormal=NormalizeNormalPerPixel(i.normalWS)*faceSign;
+    half3 normal=_NormalEnabled>0.5?MappedWorldNormal(i,normalTS,faceSign,MapUv(i,_NormalUv,_NormalRow0,_NormalRow1,_NormalProjection),_NormalOptions):baseNormal;
+    normal=NormalLayers(i,normal,baseNormal,(int)_NormalLayerStart,(int)_NormalLayerCount,normalScale,faceSign);
     if (_HeightLayerCount < 0.5 || bumpScale == 0) return normal;
     float height = ApplyHeight(1,i).r * bumpScale * _BumpUnitScale;
     float3 px = ddx(i.positionWS), py = ddy(i.positionWS);
@@ -272,6 +307,7 @@ half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
     float objectScale = length(mul((float3x3)unity_ObjectToWorld,float3(0,1,0)));
     return normalize(normal - objectScale * (ddx(height)*rx + ddy(height)*ry) / det);
 }
+#include "ImportedAdvanced.hlsl"
 half4 Forward(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target {
     UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
     SurfaceData surface = ReadSurface(i);
@@ -283,7 +319,17 @@ half4 Forward(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Tar
     input.fogCoord = i.fogAndVertexLight.x; input.bakedGI = SampleSH(input.normalWS);
     input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
     input.shadowMask = half4(1,1,1,1);
-    half4 color = UniversalFragmentPBR(input, surface);
+    float transmission;
+    float3 vertexColor=i.color.rgb;
+#ifndef UNITY_COLORSPACE_GAMMA
+    vertexColor=SRGBToLinear(vertexColor);
+#endif
+    float3 baseColor=max(0,BaseColor(i).rgb*vertexColor);
+    half4 color=half4(ShadeAdvanced(i,input,surface,baseColor,transmission),surface.alpha);
+    if(transmission>0 && (_UseRefraction<0.5 || _CameraOpaqueTexture_TexelSize.z<=0)) {
+        float fresnel=ObSquare((ior-1)/(ior+1));
+        surface.alpha*=1-transmission*(1-fresnel);
+    }
     color.rgb = MixFog(color.rgb, input.fogCoord);
     color.a = _AlphaMode > 1.5 ? surface.alpha : 1;
     return color;
@@ -331,6 +377,14 @@ half4 MaterialData(Varyings i) : SV_Target {
     if (_AssimpDebug < 1.5) return half4(s.albedo, s.alpha);
     if (_AssimpDebug < 2.5) return half4(s.metallic, 1-s.smoothness, s.occlusion, s.alpha);
     if (_AssimpDebug < 3.5) return half4(s.specular, s.smoothness);
+    if(_AssimpDebug>5.5) {
+        float coat,rough,sr,tr,th,an;float3 sh;float2 dir;
+        AdvancedValues(i,coat,rough,sh,sr,tr,th,an,dir);
+        if(_AssimpDebug<6.5) return float4(coat,rough,sh.r,tr);
+        if(_AssimpDebug<7.5) return float4(sh,sr);
+        if(_AssimpDebug<8.5) return float4(th,ior,an,_Unlit);
+        return float4(Attenuation(th),1);
+    }
     if (_AssimpDebug < 4.5) return half4(WorldNormal(i, s.normalTS, 1) * 0.5 + 0.5, 1);
     return half4(s.emission, s.alpha);
 }

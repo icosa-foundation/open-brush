@@ -16,7 +16,7 @@ namespace TiltBrush
             (source.Info.Mapping != 0 || source.Info.UvChannel >= 0 && source.Info.UvChannel < 8);
         internal static void Bind(Material material, Dictionary<Slot, Source> sources)
         {
-            var records = new List<(Source source, int slice, bool srgb)>();
+            var records = new List<(Source source, int slice, bool srgb, int role)>();
             var color = new List<Source>(); var data = new List<Source>();
             foreach (var entry in sources.OrderBy(entry => (int)entry.Key))
             {
@@ -26,7 +26,7 @@ namespace TiltBrush
                     if (!Supported(source)) continue;
                     bool srgb = source.Texture.isDataSRGB;
                     var images = srgb ? color : data;
-                    records.Add((source, images.Count, srgb)); images.Add(source);
+                    records.Add((source, images.Count, srgb, (int)entry.Key)); images.Add(source);
                 }
                 material.SetFloat($"_{entry.Key}LayerStart", start);
                 material.SetFloat($"_{entry.Key}LayerCount", records.Count - start);
@@ -37,7 +37,7 @@ namespace TiltBrush
             {
                 var colorArray = Images(color, true); if (colorArray != null) { created.Add(colorArray); material.SetTexture("_ColorLayerImages", colorArray); }
                 var dataArray = Images(data, false); if (dataArray != null) { created.Add(dataArray); material.SetTexture("_DataLayerImages", dataArray); }
-                int pixels = checked(records.Count * 5), limit = Math.Max(1, SystemInfo.maxTextureSize);
+                int pixels = checked(records.Count * 6), limit = Math.Max(1, SystemInfo.maxTextureSize);
                 int width = Math.Min(limit, pixels), height = (pixels + width - 1) / width;
                 if (height > limit) throw new InvalidOperationException("Material texture metadata exceeds the GPU texture-size limit");
                 var values = new Color[checked(width * height)];
@@ -45,12 +45,16 @@ namespace TiltBrush
                 {
                     var record = records[i]; var t = record.source.Info;
                     AssimpMaterialReader.UvRows(t, out var a, out var b);
-                    values[i * 5] = new Color(a.x, a.y, a.z, t.UvChannel);
-                    values[i * 5 + 1] = new Color(b.x, b.y, b.z, t.Mapping);
-                    values[i * 5 + 2] = new Color(t.AxisX, t.AxisY, t.AxisZ, t.Flags);
-                    values[i * 5 + 3] = new Color(t.WrapU, t.WrapV, Mathf.Clamp01(t.Strength), t.Operation);
-                    values[i * 5 + 4] = new Color(record.slice, record.srgb ? 1 : 0, (int)record.source.Texture.filterMode, record.source.Texture.mipmapCount > 1 ? 1 : 0);
+                    values[i * 6] = new Color(a.x, a.y, a.z, t.UvChannel);
+                    values[i * 6 + 1] = new Color(b.x, b.y, b.z, t.Mapping);
+                    values[i * 6 + 2] = new Color(t.AxisX, t.AxisY, t.AxisZ, t.Flags);
+                    values[i * 6 + 3] = new Color(t.WrapU, t.WrapV, Mathf.Clamp01(t.Strength), t.Operation);
+                    values[i * 6 + 4] = new Color(record.slice, record.srgb ? 1 : 0, (int)record.source.Texture.filterMode, record.source.Texture.mipmapCount > 1 ? 1 : 0);
+                    values[i * 6 + 5] = new Color(record.role, 0, 0, 0);
                 }
+                material.SetFloat("_LayerTotal", records.Count);
+                int advancedStart = records.FindIndex(record => record.role >= 11);
+                material.SetFloat("_AdvancedLayerStart", advancedStart >= 0 ? advancedStart : records.Count);
                 var metadata = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true) { name = "Assimp layer metadata", filterMode = FilterMode.Point };
                 created.Add(metadata); metadata.SetPixels(values); metadata.Apply(false, true);
                 material.SetTexture("_LayerMetadata", metadata); material.SetFloat("_LayerMetadataWidth", width);
