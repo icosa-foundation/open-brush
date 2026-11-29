@@ -122,3 +122,14 @@ texture-layer access. Height maps perturb the surface gradient and compose with
 normal maps. The native regression checks cover indexed layer access and all
 eight UV channels; 30 GPU readbacks cover the original maps plus projections,
 bump gradients and UV channel eight. A native/Unity/FBX roundtrip retains UV8.
+
+Layer storage uses two texture arrays (sRGB and linear data) and an indexed float
+metadata texture, avoiding a fixed bridge layer-count limit or one sampler per
+layer. Array dimensions match the largest layer in each colour-space group;
+smaller layers are resampled. This can increase memory for mixed-resolution
+stacks. GPU texture-size/array-slice limits still apply and are reported.
+Source references and all layer settings are retained for re-export. The existing
+Assimp FBX writer may not reproduce source layered-texture composition exactly;
+that exporter limitation is separate from the bridge's layer preservation.
+Thirty-nine GPU checks include a 13-layer material and independent layer UVs,
+wrapping, opacity and normal frames, plus the earlier maps/projections/UV8 tests.

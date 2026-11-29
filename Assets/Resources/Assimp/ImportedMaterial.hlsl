@@ -42,6 +42,18 @@ float4 _SpecularProjection;
 float4 _ShininessProjection;
 float4 _MetallicRoughnessProjection;
 float4 _HeightProjection;
+float _LayerMetadataWidth;
+float _BaseColorLayerStart, _BaseColorLayerCount;
+float _NormalLayerStart, _NormalLayerCount;
+float _EmissionLayerStart, _EmissionLayerCount;
+float _MetallicLayerStart, _MetallicLayerCount;
+float _RoughnessLayerStart, _RoughnessLayerCount;
+float _OcclusionLayerStart, _OcclusionLayerCount;
+float _OpacityLayerStart, _OpacityLayerCount;
+float _SpecularLayerStart, _SpecularLayerCount;
+float _ShininessLayerStart, _ShininessLayerCount;
+float _MetallicRoughnessLayerStart, _MetallicRoughnessLayerCount;
+float _HeightLayerStart, _HeightLayerCount;
 CBUFFER_END
 TEXTURE2D(baseColorTexture); SAMPLER(sampler_baseColorTexture);
 TEXTURE2D(heightTexture); SAMPLER(sampler_heightTexture);
@@ -140,6 +152,7 @@ float4 Combine(float4 baseValue, float4 t, float weight, float operation) {
     else if (operation > 4.5) mixed = baseValue + t - 0.5;
     return lerp(baseValue, mixed, weight);
 }
+#include "ImportedLayers.hlsl"
 #define DECLARE_MAP(ROLE, TEX) \
 float4 Read##ROLE(Varyings i, out float weight) { \
     float4 value = float4(1,1,1,1); weight = 0; \
@@ -157,18 +170,18 @@ float4 Read##ROLE(Varyings i, out float weight) { \
 } \
 float4 Apply##ROLE(float4 baseValue, Varyings i) { \
     float weight; float4 value = Read##ROLE(i, weight); \
-    return Combine(baseValue, value, weight, _##ROLE##Operation); \
+    return ApplyLayers(Combine(baseValue, value, weight, _##ROLE##Operation), i, (int)_##ROLE##LayerStart, (int)_##ROLE##LayerCount, false); \
 }
 DECLARE_MAP(BaseColor, baseColorTexture)
 DECLARE_MAP(Normal, normalTexture)
-DECLARE_MAP(Height, heightTexture)
+float4 ApplyHeight(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_HeightLayerStart,(int)_HeightLayerCount,false); }
 DECLARE_MAP(Emission, emissiveTexture)
 DECLARE_MAP(Metallic, metallicTexture)
 DECLARE_MAP(Roughness, roughnessTexture)
 DECLARE_MAP(Occlusion, occlusionTexture)
 DECLARE_MAP(Opacity, opacityTexture)
-DECLARE_MAP(Specular, specularTexture)
-DECLARE_MAP(Shininess, shininessTexture)
+float4 ApplySpecular(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_SpecularLayerStart,(int)_SpecularLayerCount,false); }
+float4 ApplyShininess(float4 value,Varyings i) { return ApplyLayers(value,i,(int)_ShininessLayerStart,(int)_ShininessLayerCount,false); }
 DECLARE_MAP(MetallicRoughness, metallicRoughnessTexture)
 float4 BaseColor(Varyings i) {
     float weight;
@@ -176,7 +189,7 @@ float4 BaseColor(Varyings i) {
     float4 color = Combine(baseColorFactor, textureColor, weight, _BaseColorOperation);
     // Colour-layer operations affect RGB; coverage remains multiplicative.
     color.a = baseColorFactor.a * lerp(1, textureColor.a, weight);
-    return color;
+    return ApplyLayers(color,i,(int)_BaseColorLayerStart,(int)_BaseColorLayerCount,true);
 }
 SurfaceData ReadSurface(Varyings i) {
     SurfaceData surface = (SurfaceData)0;
@@ -190,7 +203,7 @@ SurfaceData ReadSurface(Varyings i) {
     if (_AlphaMode > 0.5 && _AlphaMode < 1.5) clip(color.a - _Cutoff);
     surface.albedo = max(0, color.rgb); surface.alpha = saturate(color.a);
     half metal = metallicFactor, rough = roughnessFactor;
-    if (_MetallicRoughnessEnabled > 0.5) {
+    if (_MetallicRoughnessEnabled + _MetallicRoughnessLayerCount > 0.5) {
         half4 mr = ApplyMetallicRoughness(half4(1, rough, metal, 1), i);
         rough = mr.g; metal = mr.b;
     } else {
@@ -198,7 +211,7 @@ SurfaceData ReadSurface(Varyings i) {
         rough = ApplyRoughness(rough.xxxx, i).r;
     }
     // Legacy Phong maps modulate the exponent, then use the same approximation as the scalar bridge.
-    if (_ShininessEnabled > 0.5 && _RoughnessEnabled < 0.5 && _MetallicRoughnessEnabled < 0.5) {
+    if (_ShininessLayerCount > 0.5 && _RoughnessEnabled + _RoughnessLayerCount < 0.5 && _MetallicRoughnessEnabled + _MetallicRoughnessLayerCount < 0.5) {
         half exponent = max(0, ApplyShininess(shininessFactor.xxxx, i).r);
         rough = sqrt(2.0 / (exponent + 2.0));
     }
@@ -214,14 +227,13 @@ SurfaceData ReadSurface(Varyings i) {
     surface.normalTS = SafeNormalize(lerp(half3(0,0,1), normal, normalWeight));
     return surface;
 }
-half3 BaseWorldNormal(Varyings i, half3 normalTS, half faceSign) {
+half3 MappedWorldNormal(Varyings i, half3 normalTS, half faceSign, float2 uv, float4 options) {
     half3 n = NormalizeNormalPerPixel(i.normalWS);
-    if (_NormalEnabled < 0.5) return n * faceSign;
-    float2 uv = MapUv(i, _NormalUv, _NormalRow0, _NormalRow1, _NormalProjection);
+
     // A normal map can use any UV set or rotation; derive its tangent frame from that mapping.
     float2 dx = ddx(uv), dy = ddy(uv);
-    if (_NormalOptions.x > 1.5 && _NormalOptions.x < 2.5) { float s = 1 - 2 * fmod(abs(floor(uv.x)), 2); dx.x *= s; dy.x *= s; }
-    if (_NormalOptions.y > 1.5 && _NormalOptions.y < 2.5) { float s = 1 - 2 * fmod(abs(floor(uv.y)), 2); dx.y *= s; dy.y *= s; }
+    if (options.x > 1.5 && options.x < 2.5) { float s = 1 - 2 * fmod(abs(floor(uv.x)), 2); dx.x *= s; dy.x *= s; }
+    if (options.y > 1.5 && options.y < 2.5) { float s = 1 - 2 * fmod(abs(floor(uv.y)), 2); dx.y *= s; dy.y *= s; }
     float3 px = ddx(i.positionWS), py = ddy(i.positionWS);
     float det = dx.x * dy.y - dx.y * dy.x;
     float3 t, b;
@@ -237,8 +249,20 @@ half3 BaseWorldNormal(Varyings i, half3 normalTS, half faceSign) {
     return NormalizeNormalPerPixel(t * normalTS.x + b * normalTS.y + n * normalTS.z) * faceSign;
 }
 half3 WorldNormal(Varyings i, half3 normalTS, half faceSign) {
-    half3 normal = BaseWorldNormal(i,normalTS,faceSign);
-    if (_HeightEnabled < 0.5 || bumpScale == 0) return normal;
+    half3 baseNormal=NormalizeNormalPerPixel(i.normalWS)*faceSign;
+    half3 normal=_NormalEnabled>0.5?MappedWorldNormal(i,normalTS,faceSign,MapUv(i,_NormalUv,_NormalRow0,_NormalRow1,_NormalProjection),_NormalOptions):baseNormal;
+    [loop] for(int layer=0;layer<(int)_NormalLayerCount;layer++) {
+        int index=(int)_NormalLayerStart+layer;
+        float weight,operation;float4 color=ReadLayer(i,index,weight,operation);
+        float3 ts=color.xyz*2-1;ts.xy*=normalScale;ts.z=sqrt(saturate(1-dot(ts.xy,ts.xy)))*(ts.z<0?-1:1);
+        float3 mapped=MappedWorldNormal(i,SafeNormalize(ts),faceSign,LayerUv(i,index),LayerMeta(index,3));
+        if(operation<0.5) {
+            float3 axis=cross(baseNormal,normal);float c=dot(baseNormal,normal);
+            mapped=mapped+cross(axis,mapped)+cross(axis,cross(axis,mapped))/max(1+c,0.0001);
+            normal=normalize(lerp(normal,mapped,weight));
+        } else normal=SafeNormalize(Combine(float4(normal*.5+.5,1),float4(mapped*.5+.5,1),weight,operation).xyz*2-1);
+    }
+    if (_HeightLayerCount < 0.5 || bumpScale == 0) return normal;
     float height = ApplyHeight(1,i).r * bumpScale * _BumpUnitScale;
     float3 px = ddx(i.positionWS), py = ddy(i.positionWS);
     float3 rx = cross(py,normal), ry = cross(normal,px);

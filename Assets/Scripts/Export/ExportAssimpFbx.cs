@@ -62,8 +62,12 @@ namespace TiltBrush
                         scene.SetMaterialDetails(index, imported.Details);
                         foreach (var entry in imported.Textures)
                         {
-                            string copied = ExportTexture(material, path, names, AssimpMaterialReader.TextureKey(entry.Key));
-                            if (!string.IsNullOrEmpty(copied)) scene.SetMaterialTexture(index, entry.Key, copied, entry.Value.Info);
+                            int outputLayer = 0;
+                            foreach (var source in entry.Value.All())
+                            {
+                                string copied = ExportTexture(material, path, names, AssimpMaterialReader.TextureKey(entry.Key, source.Layer));
+                                if (!string.IsNullOrEmpty(copied)) scene.SetMaterialTexture(index, entry.Key, copied, source.Info, outputLayer++);
+                            }
                         }
                     }
                     materials.Add(material, index); return index;

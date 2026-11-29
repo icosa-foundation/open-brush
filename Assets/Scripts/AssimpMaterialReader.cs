@@ -1,6 +1,7 @@
 // Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using TiltBrushToolkit;
@@ -20,6 +21,9 @@ namespace TiltBrush
             internal TextureInfo Info;
             internal string ExportPath;
             internal Texture2D Texture;
+            internal int Layer;
+            internal readonly List<Source> Additional = new List<Source>();
+            internal IEnumerable<Source> All() { yield return this; foreach (var source in Additional) yield return source; }
         }
         readonly List<string> m_Warnings;
         readonly List<UObject> m_Created;
@@ -37,19 +41,29 @@ namespace TiltBrush
             var sources = new Dictionary<Slot, Source>();
             foreach (Slot slot in Enum.GetValues(typeof(Slot)))
             {
-                var metadata = scene.GetMaterialTexture(index, slot);
-                if (!metadata.HasValue) continue;
-                var detail = metadata.Value;
-                string uri = AssimpNative.Utf8(detail.Path);
-                var texture = m_Load(uri, slot != Slot.BaseColor && slot != Slot.Emission && slot != Slot.Specular, out string path);
-                detail.Path = IntPtr.Zero;
-                sources.Add(slot, new Source { Info = detail, Texture = texture, ExportPath = path });
-                if (detail.Mapping < 0 || detail.Mapping > 4 || (detail.Mapping == 0 && (detail.UvChannel < 0 || detail.UvChannel > 7)))
-                    Warn(name, $"{slot} uses non-UV mapping or UV channel {detail.UvChannel} outside Assimp's eight-channel layout; preserved for export");
-                if (detail.Layers > 1) Warn(name, $"{slot} has {detail.Layers} texture layers; only the first layer is imported and re-exported");
+                var first = scene.GetMaterialTexture(index, slot);
+                if (!first.HasValue) continue;
+                for (int layer = 0; layer < first.Value.Layers; layer++)
+                {
+                    var metadata = layer == 0 ? first : scene.GetMaterialTexture(index, slot, layer);
+                    if (!metadata.HasValue) continue;
+                    var detail = metadata.Value;
+                    string uri = AssimpNative.Utf8(detail.Path);
+                    var texture = m_Load(uri, slot != Slot.BaseColor && slot != Slot.Emission && slot != Slot.Specular, out string path);
+                    detail.Path = IntPtr.Zero;
+                    var source = new Source { Info = detail, Texture = texture, ExportPath = path, Layer = layer };
+                    if (layer == 0) sources.Add(slot, source); else sources[slot].Additional.Add(source);
+                    if (detail.Mapping < 0 || detail.Mapping > 4 || detail.Mapping == 0 && (detail.UvChannel < 0 || detail.UvChannel > 7))
+                        Warn(name, $"{slot} layer {layer} uses a custom procedural mapping or invalid UV channel; preserved for export");
+                }
             }
             var material = MakeDisplayMaterial(info, sources, blend);
             material.name = name; m_Created.Add(material);
+            foreach (string property in material.GetTexturePropertyNames())
+            {
+                var texture = material.GetTexture(property);
+                if (texture is Texture2DArray || texture != null && texture.name == "Assimp layer metadata") m_Created.Add(texture);
+            }
             bool transparent = material.GetFloat("_AlphaMode") == 2;
             var pbr = transparent ? settings.m_PbrBlendDoubleSided : settings.m_PbrOpaqueDoubleSided;
             var emission = new Color(info.EmissionR, info.EmissionG, info.EmissionB, 1);
@@ -60,8 +74,8 @@ namespace TiltBrush
                 MetallicFactor = info.Metallic, RoughnessFactor = info.Roughness,
                 EmissiveFactor = Mathf.Max(info.EmissionR, info.EmissionG, info.EmissionB)
             };
-            foreach (var entry in sources)
-                if (!string.IsNullOrEmpty(entry.Value.ExportPath)) exportable.TextureUris[TextureKey(entry.Key)] = entry.Value.ExportPath;
+            foreach (var entry in sources) foreach (var source in entry.Value.All())
+                if (!string.IsNullOrEmpty(source.ExportPath)) exportable.TextureUris[TextureKey(entry.Key, source.Layer)] = source.ExportPath;
             var layout = pbr.descriptor.VertexLayout;
             layout.texcoord0.size = layout.texcoord1.size = 0;
             layout.texcoord0.semantic = layout.texcoord1.semantic = GeometryPool.Semantic.XyIsUv;
@@ -92,7 +106,7 @@ namespace TiltBrush
             var shader = Resources.Load<Shader>("Assimp/ImportedModel");
             if (shader == null) throw new InvalidOperationException("The Assimp imported-model shader is missing");
             var material = new Material(shader);
-            bool useAlpha = sources.TryGetValue(Slot.BaseColor, out var albedo) && (albedo.Info.Flags & 2) != 0 && (albedo.Info.Flags & 4) == 0;
+            bool useAlpha = sources.TryGetValue(Slot.BaseColor, out var albedo) && albedo.All().Any(source => (source.Info.Flags & 2) != 0 && (source.Info.Flags & 4) == 0);
             int alphaMode = info.AlphaMode >= 0 ? info.AlphaMode :
                 info.A < 1 || sources.ContainsKey(Slot.Opacity) || useAlpha || blend == "AdditiveBlend" ? 2 : 0;
             material.SetFloat("_AlphaMode", alphaMode); material.SetFloat("_Cutoff", info.AlphaCutoff);
@@ -118,9 +132,15 @@ namespace TiltBrush
             material.SetColor("specularFactor", specular * info.SpecularStrength);
             material.SetFloat("shininessFactor", (info.Properties & 8) != 0 ? Mathf.Max(0, info.Shininess) : 1);
             foreach (var entry in sources) BindTexture(material, entry.Key, entry.Value);
+            try { AssimpTextureStack.Bind(material, sources); }
+            catch
+            {
+                if (Application.isPlaying) UObject.Destroy(material); else UObject.DestroyImmediate(material);
+                throw;
+            }
             return material;
         }
-        internal static string TextureKey(Slot slot) => slot == Slot.Normal ? "NormalTex" : $"{slot}Tex";
+        internal static string TextureKey(Slot slot, int layer = 0) => $"{(slot == Slot.Normal ? "NormalTex" : $"{slot}Tex")}{(layer == 0 ? "" : $"Layer{layer}")}";
         internal static string TextureProperty(Slot slot) => slot == Slot.Emission ? "emissiveTexture" : $"{char.ToLowerInvariant(slot.ToString()[0])}{slot.ToString().Substring(1)}Texture";
         void Warn(string name, string message) => m_Warnings.Add($"Material '{name}': {message}");
         internal static void BindTexture(Material material, Slot slot, Source source)
@@ -129,7 +149,7 @@ namespace TiltBrush
             if (source.Texture == null || t.Mapping < 0 || t.Mapping > 4 || (t.Mapping == 0 && (t.UvChannel < 0 || t.UvChannel > 7))) return;
             source.Texture.wrapModeU = Wrap(t.WrapU); source.Texture.wrapModeV = Wrap(t.WrapV);
             string prefix = $"_{slot}";
-            material.SetTexture(TextureProperty(slot), source.Texture);
+            if (AssimpTextureStack.UsesDirectTexture(slot)) material.SetTexture(TextureProperty(slot), source.Texture);
             material.SetFloat($"{prefix}Enabled", 1); material.SetFloat($"{prefix}Uv", t.UvChannel);
             UvRows(t, out var row0, out var row1);
             material.SetVector($"{prefix}Row0", row0); material.SetVector($"{prefix}Row1", row1);

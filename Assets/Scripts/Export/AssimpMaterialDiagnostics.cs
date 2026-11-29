@@ -40,7 +40,12 @@ namespace TiltBrush
         };
         static Material Material(AssimpNative.MaterialInfo info, params (Slot, Source)[] maps)
         {
-            return Own(AssimpMaterialReader.MakeDisplayMaterial(info, maps.ToDictionary(pair => pair.Item1, pair => pair.Item2)));
+            var material=Own(AssimpMaterialReader.MakeDisplayMaterial(info,maps.ToDictionary(pair=>pair.Item1,pair=>pair.Item2)));
+            foreach(string property in material.GetTexturePropertyNames()) {
+                var texture=material.GetTexture(property);
+                if(texture is Texture2DArray || texture!=null && texture.name=="Assimp layer metadata") Own(texture);
+            }
+            return material;
         }
         static Mesh Quad(bool varyingUv = false)
         {
@@ -68,7 +73,11 @@ namespace TiltBrush
             {
                 commands.SetRenderTarget(rt); commands.ClearRenderTarget(true, true, Color.magenta);
                 commands.SetViewProjectionMatrices(Matrix4x4.identity, GL.GetGPUProjectionMatrix(Matrix4x4.Ortho(0,1,0,1,-1,1), true));
-                commands.DrawMesh(Quad(varyingUv), Matrix4x4.identity, material, 0, material.FindPass(pass));
+                int passIndex=material.FindPass(pass);
+                ShaderUtil.CompilePass(material,passIndex,true);
+                ShaderUtil.SetAsyncCompilation(commands,false);
+                commands.DrawMesh(Quad(varyingUv), Matrix4x4.identity, material, 0, passIndex);
+                ShaderUtil.RestoreAsyncCompilation(commands);
                 Graphics.ExecuteCommandBuffer(commands);
                 RenderTexture.active = rt;
                 readback.ReadPixels(new Rect(0,0,16,16),0,0); readback.Apply();
@@ -146,6 +155,29 @@ namespace TiltBrush
                 heights.SetPixels(heightPixels);heights.Apply();heights.filterMode=FilterMode.Bilinear;
                 info=DefaultInfo();info.BumpScale=.5f;
                 Pixel("height gradient normal",Read(Material(info,(Slot.Height,Map(heights))),4,true),new Color(.2763932f,.5f,.9472136f,1));
+                var stack=Map(pattern);
+                stack.Additional.Add(Map(gray,7));
+                stack.Additional.Add(Map(Image(new Color(.2f,.3f,.4f,1)),operation:1));
+                Pixel("ordered colour layers",Read(Material(DefaultInfo(),(Slot.BaseColor,stack)),1),new Color(.5f,.3f,.4f,1));
+                var opacityStack=Map(Image(Color.white));opacityStack.Additional.Add(Map(gray,7));
+                Pixel("layered opacity",Read(Material(DefaultInfo(),(Slot.Opacity,opacityStack)),1),new Color(1,1,1,.3f));
+                var metalStack=Map(Image(Color.white));metalStack.Additional.Add(Map(gray,1));
+                var roughStack=Map(Image(Color.white));roughStack.Additional.Add(Map(gray,2));
+                info=DefaultInfo();info.Metallic=1;
+                Pixel("layered independent metal roughness",Read(Material(info,(Slot.Metallic,metalStack),(Slot.Roughness,roughStack)),2),new Color(.3f,.6f,1,1));
+                var many=Map(Image(Color.white));
+                for(int layer=0;layer<12;layer++)many.Additional.Add(Map(Image(new Color(.05f,.05f,.05f,1)),operation:1));
+                Pixel("thirteen colour layers",Read(Material(DefaultInfo(),(Slot.BaseColor,many)),1),new Color(1.6f,1.6f,1.6f,1));
+                for(int wrapping=0;wrapping<3;wrapping++) {
+                    var wrapped=Map(Image(Color.white));wrapped.Additional.Add(Map(pattern,wrap:wrapping,offsetX:1));
+                    Pixel($"layer wrapping {wrapping}",Read(Material(DefaultInfo(),(Slot.BaseColor,wrapped)),1),wrapping==0?Color.red:Color.green);
+                }
+                var normals=Map(Image(new Color(.5f,.5f,1,1)));normals.Additional.Add(Map(Image(new Color(1,.5f,.5f,1)),rotation:Mathf.PI/2));
+                Pixel("normal layers with different frames",Read(Material(DefaultInfo(),(Slot.Normal,normals)),4,true),new Color(.5f,0,.5f,1));
+                var alphaLayers=Map(Image(Color.white));alphaLayers.Additional.Add(Map(Image(new Color(1,1,1,.25f)),flags:2));
+                var alphaMaterial=Material(DefaultInfo(),(Slot.BaseColor,alphaLayers));
+                Require(alphaMaterial.renderQueue==(int)RenderQueue.Transparent,"Layer alpha flag did not select blending");
+                Pixel("layer alpha coverage",Read(alphaMaterial,1),new Color(1,1,1,.25f));
                 CompilePlatforms(shader);
                 AssimpFbxDiagnostics.BatchStaticSmoke();
                 LastResult = $"PASS: {s_Checks} GPU readbacks, {s_Variants} shader variants, static imports and FBX regression";

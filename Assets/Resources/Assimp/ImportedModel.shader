@@ -107,6 +107,32 @@ Shader "OpenBrush/ImportedModel" {
         [HideInInspector] _ShininessProjection ("Shininess projection", Vector) = (0,0,1,0)
         [HideInInspector] _MetallicRoughnessProjection ("MetallicRoughness projection", Vector) = (0,0,1,0)
         [HideInInspector] _HeightProjection ("Height projection", Vector) = (0,0,1,0)
+        [HideInInspector] _ColorLayerImages ("Colour layers", 2DArray) = "" {}
+        [HideInInspector] _DataLayerImages ("Data layers", 2DArray) = "" {}
+        [HideInInspector] _LayerMetadata ("Layer metadata", 2D) = "black" {}
+        [HideInInspector] _LayerMetadataWidth ("Metadata width", Float) = 1
+        [HideInInspector] _BaseColorLayerStart ("BaseColor layer start", Float) = 0
+        [HideInInspector] _BaseColorLayerCount ("BaseColor layer count", Float) = 0
+        [HideInInspector] _NormalLayerStart ("Normal layer start", Float) = 0
+        [HideInInspector] _NormalLayerCount ("Normal layer count", Float) = 0
+        [HideInInspector] _EmissionLayerStart ("Emission layer start", Float) = 0
+        [HideInInspector] _EmissionLayerCount ("Emission layer count", Float) = 0
+        [HideInInspector] _MetallicLayerStart ("Metallic layer start", Float) = 0
+        [HideInInspector] _MetallicLayerCount ("Metallic layer count", Float) = 0
+        [HideInInspector] _RoughnessLayerStart ("Roughness layer start", Float) = 0
+        [HideInInspector] _RoughnessLayerCount ("Roughness layer count", Float) = 0
+        [HideInInspector] _OcclusionLayerStart ("Occlusion layer start", Float) = 0
+        [HideInInspector] _OcclusionLayerCount ("Occlusion layer count", Float) = 0
+        [HideInInspector] _OpacityLayerStart ("Opacity layer start", Float) = 0
+        [HideInInspector] _OpacityLayerCount ("Opacity layer count", Float) = 0
+        [HideInInspector] _SpecularLayerStart ("Specular layer start", Float) = 0
+        [HideInInspector] _SpecularLayerCount ("Specular layer count", Float) = 0
+        [HideInInspector] _ShininessLayerStart ("Shininess layer start", Float) = 0
+        [HideInInspector] _ShininessLayerCount ("Shininess layer count", Float) = 0
+        [HideInInspector] _MetallicRoughnessLayerStart ("MetallicRoughness layer start", Float) = 0
+        [HideInInspector] _MetallicRoughnessLayerCount ("MetallicRoughness layer count", Float) = 0
+        [HideInInspector] _HeightLayerStart ("Height layer start", Float) = 0
+        [HideInInspector] _HeightLayerCount ("Height layer count", Float) = 0
     }
     SubShader {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }

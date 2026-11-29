@@ -44,9 +44,10 @@ namespace TiltBrush
                     for (int i = 0; i < materialCount; ++i)
                         materials[i] = materialReader.Create(scene, i, m_Settings != null ? m_Settings : TbtSettings.Instance,
                             collector, Path.GetDirectoryName(m_Path), out exportableMaterials[i]);
-                    foreach (var material in materials) {
+                    foreach (var material in materials)
+                    {
                         material.SetMatrix("_MappingToSource", basis.inverse);
-                        material.SetFloat("_BumpUnitScale",units);
+                        material.SetFloat("_BumpUnitScale", units);
                     }
                     var nativeMeshes = new AssimpNative.MeshInfo[meshCount];
                     for (int i = 0; i < meshCount; ++i)
@@ -100,13 +101,14 @@ namespace TiltBrush
                             int material = meshMaterials[index];
                             if (material < 0 || material >= materials.Length) throw new InvalidDataException("Invalid model material reference");
                             renderer.sharedMaterial = materials[material];
-                            if (exportableMaterials[material].Textures.Values.Any(source => source.Info.Mapping != 0)) {
+                            if (exportableMaterials[material].Textures.Values.SelectMany(source => source.All()).Any(source => source.Info.Mapping != 0))
+                            {
                                 // Basis is an axis permutation/reflection, so its inverse preserves AABB extents.
                                 var bounds = meshes[index].bounds;
                                 var size = basis.inverse.MultiplyVector(bounds.size);
                                 var properties = new MaterialPropertyBlock();
-                                properties.SetVector("_MappingBoundsMin",basis.inverse.MultiplyPoint3x4(bounds.center) - new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z))*0.5f);
-                                properties.SetVector("_MappingBoundsSize",new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z)));
+                                properties.SetVector("_MappingBoundsMin", basis.inverse.MultiplyPoint3x4(bounds.center) - new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) * 0.5f);
+                                properties.SetVector("_MappingBoundsSize", new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
                                 renderer.SetPropertyBlock(properties);
                             }
                         }
