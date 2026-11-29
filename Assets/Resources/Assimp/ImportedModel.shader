@@ -1,0 +1,161 @@
+// Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
+Shader "OpenBrush/ImportedModel" {
+    Properties {
+        baseColorFactor ("Base colour", Color) = (1,1,1,1)
+        metallicFactor ("Metallic", Range(0,1)) = 0
+        roughnessFactor ("Roughness", Range(0,1)) = 1
+        specularFactor ("Specular", Color) = (0.04,0.04,0.04,1)
+        shininessFactor ("Phong exponent", Float) = 1
+        [HDR] emissiveFactor ("Emission", Color) = (0,0,0,1)
+        normalScale ("Normal scale", Float) = 1
+        occlusionStrength ("Occlusion strength", Range(0,1)) = 1
+        [HideInInspector] _AlphaMode ("Alpha mode", Float) = 0
+        [HideInInspector] _Cutoff ("Alpha cutoff", Float) = 0.5
+        [HideInInspector] _SrcBlend ("Source blend", Float) = 1
+        [HideInInspector] _DstBlend ("Destination blend", Float) = 0
+        [HideInInspector] _ZWrite ("Depth write", Float) = 1
+        [HideInInspector] _AssimpDebug ("Material diagnostic output", Float) = 0
+        baseColorTexture ("BaseColor", 2D) = "white" {}
+        [HideInInspector] _BaseColorEnabled ("BaseColor enabled", Float) = 0
+        [HideInInspector] _BaseColorUv ("BaseColor UV", Float) = 0
+        [HideInInspector] _BaseColorRow0 ("BaseColor UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _BaseColorRow1 ("BaseColor UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _BaseColorOptions ("BaseColor wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _BaseColorOperation ("BaseColor operation", Float) = 0
+        normalTexture ("Normal", 2D) = "white" {}
+        [HideInInspector] _NormalEnabled ("Normal enabled", Float) = 0
+        [HideInInspector] _NormalUv ("Normal UV", Float) = 0
+        [HideInInspector] _NormalRow0 ("Normal UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _NormalRow1 ("Normal UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _NormalOptions ("Normal wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _NormalOperation ("Normal operation", Float) = 0
+        emissiveTexture ("Emission", 2D) = "white" {}
+        [HideInInspector] _EmissionEnabled ("Emission enabled", Float) = 0
+        [HideInInspector] _EmissionUv ("Emission UV", Float) = 0
+        [HideInInspector] _EmissionRow0 ("Emission UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _EmissionRow1 ("Emission UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _EmissionOptions ("Emission wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _EmissionOperation ("Emission operation", Float) = 0
+        metallicTexture ("Metallic", 2D) = "white" {}
+        [HideInInspector] _MetallicEnabled ("Metallic enabled", Float) = 0
+        [HideInInspector] _MetallicUv ("Metallic UV", Float) = 0
+        [HideInInspector] _MetallicRow0 ("Metallic UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _MetallicRow1 ("Metallic UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _MetallicOptions ("Metallic wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _MetallicOperation ("Metallic operation", Float) = 0
+        roughnessTexture ("Roughness", 2D) = "white" {}
+        [HideInInspector] _RoughnessEnabled ("Roughness enabled", Float) = 0
+        [HideInInspector] _RoughnessUv ("Roughness UV", Float) = 0
+        [HideInInspector] _RoughnessRow0 ("Roughness UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _RoughnessRow1 ("Roughness UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _RoughnessOptions ("Roughness wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _RoughnessOperation ("Roughness operation", Float) = 0
+        occlusionTexture ("Occlusion", 2D) = "white" {}
+        [HideInInspector] _OcclusionEnabled ("Occlusion enabled", Float) = 0
+        [HideInInspector] _OcclusionUv ("Occlusion UV", Float) = 0
+        [HideInInspector] _OcclusionRow0 ("Occlusion UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _OcclusionRow1 ("Occlusion UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _OcclusionOptions ("Occlusion wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _OcclusionOperation ("Occlusion operation", Float) = 0
+        opacityTexture ("Opacity", 2D) = "white" {}
+        [HideInInspector] _OpacityEnabled ("Opacity enabled", Float) = 0
+        [HideInInspector] _OpacityUv ("Opacity UV", Float) = 0
+        [HideInInspector] _OpacityRow0 ("Opacity UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _OpacityRow1 ("Opacity UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _OpacityOptions ("Opacity wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _OpacityOperation ("Opacity operation", Float) = 0
+        specularTexture ("Specular", 2D) = "white" {}
+        [HideInInspector] _SpecularEnabled ("Specular enabled", Float) = 0
+        [HideInInspector] _SpecularUv ("Specular UV", Float) = 0
+        [HideInInspector] _SpecularRow0 ("Specular UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _SpecularRow1 ("Specular UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _SpecularOptions ("Specular wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _SpecularOperation ("Specular operation", Float) = 0
+        shininessTexture ("Shininess", 2D) = "white" {}
+        [HideInInspector] _ShininessEnabled ("Shininess enabled", Float) = 0
+        [HideInInspector] _ShininessUv ("Shininess UV", Float) = 0
+        [HideInInspector] _ShininessRow0 ("Shininess UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _ShininessRow1 ("Shininess UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _ShininessOptions ("Shininess wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _ShininessOperation ("Shininess operation", Float) = 0
+        metallicRoughnessTexture ("MetallicRoughness", 2D) = "white" {}
+        [HideInInspector] _MetallicRoughnessEnabled ("MetallicRoughness enabled", Float) = 0
+        [HideInInspector] _MetallicRoughnessUv ("MetallicRoughness UV", Float) = 0
+        [HideInInspector] _MetallicRoughnessRow0 ("MetallicRoughness UV row 0", Vector) = (1,0,0,0)
+        [HideInInspector] _MetallicRoughnessRow1 ("MetallicRoughness UV row 1", Vector) = (0,1,0,0)
+        [HideInInspector] _MetallicRoughnessOptions ("MetallicRoughness wrapping/flags/strength", Vector) = (0,0,0,1)
+        [HideInInspector] _MetallicRoughnessOperation ("MetallicRoughness operation", Float) = 0
+    }
+    SubShader {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Cull Off
+        HLSLINCLUDE
+        #include "ImportedMaterial.hlsl"
+        ENDHLSL
+        Pass {
+            Name "ForwardLit"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Forward
+            #pragma multi_compile_local_fragment _ _SPECULAR_SETUP
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fog
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            ENDHLSL
+        }
+        Pass {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex ShadowVert
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            ENDHLSL
+        }
+        Pass {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ZWrite On ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
+        Pass {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormalsOnly" }
+            ZWrite On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment DepthNormal
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            ENDHLSL
+        }
+        Pass {
+            Name "MaterialData"
+            Tags { "LightMode"="AssimpMaterialData" }
+            Blend One Zero ZWrite Off ZTest Always
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment MaterialData
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
+    }
+}

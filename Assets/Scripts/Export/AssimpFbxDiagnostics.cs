@@ -35,7 +35,7 @@ namespace TiltBrush
                 string json = RunSmoke(Path.Combine(directory, filename), Path.Combine(output, $"{filename}.fbx"));
                 var report = JsonUtility.FromJson<Report>(json);
                 if ((report.sizeMeters - new Vector3(0.5f, 1, 0)).sqrMagnitude > 1e-8f || report.vertices != 3 ||
-                    report.shader != "UnityGLTF/PBRGraph") throw new InvalidDataException($"[AssimpStaticImport] Size, topology or shader mismatch: {filename}");
+                    report.shader != AssimpMaterialReader.ShaderName) throw new InvalidDataException($"[AssimpStaticImport] Size, topology or shader mismatch: {filename}");
                 if (filename.EndsWith(".3ds") && (!report.baseTexture || Mathf.Abs(report.roughness - 0.25f) > 1e-5f || report.uv0Dimension != 2))
                     throw new InvalidDataException("[AssimpStaticImport] 3DS texture, UV or Phong material mismatch");
                 if (filename == "triangle-color.stl" && (report.vertexRed < 0.99f || report.vertexGreen > 0.01f))

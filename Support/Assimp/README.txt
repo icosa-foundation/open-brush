@@ -29,7 +29,7 @@ native normalization module; Open Brush explicitly disables animation import.
 Legacy binary, legacy animation, skinning and blend shapes are not covered by
 that module. Four 2D UV sets are packed into Open Brush's two channels. Primary
 vertex RGBA uses the existing Color32 path, with expected quantization. Imported
-materials display with UnityGLTF/PBRGraph; original brush shader visual
+materials display with the dedicated imported-model PBR shader; original brush shader visual
 parity, full PBR extensions and additional vertex-colour sets are not promised.
 
 Only Windows x64 Editor/managed interop has run locally. The Android ARM64
@@ -40,20 +40,37 @@ compiled. Explicit FBX version overrides also retain the SDK path.
 
 Material bridge ABI 5 exposes base colour, normal, emission, metallic, roughness,
 occlusion, opacity, specular and shininess maps, including UV source/transform,
-wrap mode and blending metadata. Separate metallic/roughness maps are packed
-into G/B for the glTF shader; compatible opacity maps multiply base alpha.
-Legacy shininess converts to roughness when no PBR roughness is supplied.
-Original map references and settings are retained in the export description.
+wrap mode, flags, blend operation, layer count and material-property presence.
+The Resources/Assimp/ImportedModel shader samples each map independently;
+there is no CPU map packing or requirement that maps share UV coordinates.
+Four 2D UV sets are retained in two Vector4 channels for every Assimp format.
+FBX brush-name/layout decoding remains FBX-specific.
+
+Display supports centred Assimp UV rotation, nonuniform scale and translation;
+repeat, clamp, mirror and decal wrapping; inversion, alpha flags, texture strength
+and the six Assimp texture blend operations. Opacity samples its own UVs and
+multiplies coverage independently of colour-layer operations. Normal-map tangent
+frames follow the normal texture's UV set and transform. Materials use URP PBR,
+with an optional specular workflow for legacy materials, specular strength,
+coloured specular maps and per-pixel Phong-exponent-to-roughness conversion.
+Phong-to-PBR conversion is an approximation, not a reproduction of a Phong shader.
+The shader has forward, shadow, depth and depth-normal passes with XR instancing.
+Transparent materials do not write depth or cast opaque shadows.
+
+Original map references and settings remain in the export description; display
+changes do not bake or rewrite source images. The first texture of each supported
+type is imported. Multiple texture layers, non-UV/procedural mappings and UV sets
+beyond the four-channel bridge are reported as unsupported; these are bridge
+boundaries, not Assimp limitations. Missing image files retain import warnings.
+The shader supports the mapped core material properties, not arbitrary source
+shader graphs or every advanced PBR extension.
+
 The FBX writer does not serialize numeric PBR roughness/metallic factors. It
 retains the source Phong shininess; reimport may derive a different roughness
 (e.g. shininess 30 maps to 0.25 on 3DS import and about 0.452 on FBX reimport).
 This is inherited Assimp FBX coverage, not a failed 3DS import conversion.
 The FBX writer consumes legacy diffuse/normal/emission/specular/opacity/gloss
 keys; its existing coverage limits PBR-only texture and material metadata export.
-Display uses UV0 for FBX's packed brush layout. Texture rotation, texture-stack
-blending, inversion/decal flags and legacy specular/gloss maps are retained but
-not rendered; affected materials produce import warnings. Separate maps that
-need packing must share their UV transforms and wrap modes.
 
 Focused native material checks (optional, no Unity required):
   cmake -S Support/Assimp -B <build> -DASSIMP_SOURCE=<checkout> -DOB_ASSIMP_TESTS=ON
@@ -67,7 +84,8 @@ STL (.stl, ASCII/binary) has no declared units/axes: Open Brush defaults to
 millimetres and Z-up, preserving the binary facet colours Assimp supplies.
 These are import defaults, not guarantees about an author's intended size.
 The reference widget remains resizable. 3DS is not the .max format.
-Ordinary model UV0/UV1 remain separate; FBX retains its packed brush UV layout.
+All formats pack four 2D UV sets into two Vector4 channels; the display shader
+selects each map's original UV set. FBX retains its brush-specific layout decoding.
 The catalogue and download API expose new formats only when the native plugin
 reports them available. OBJ and USD routes are unchanged.
 

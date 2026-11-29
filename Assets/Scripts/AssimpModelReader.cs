@@ -14,13 +14,13 @@ namespace TiltBrush
     {
         readonly string m_Path;
         readonly TbtSettings m_Settings;
-        readonly bool m_PackedUvs;
+        readonly bool m_FbxBrushMetadata;
         readonly List<string> m_Warnings = new List<string>();
         readonly List<UObject> m_Created = new List<UObject>();
         public AssimpModelReader(string path, TbtSettings settings = null)
         {
             m_Path = Path.GetFullPath(path); m_Settings = settings;
-            m_PackedUvs = Path.GetExtension(m_Path).Equals(".fbx", StringComparison.OrdinalIgnoreCase);
+            m_FbxBrushMetadata = Path.GetExtension(m_Path).Equals(".fbx", StringComparison.OrdinalIgnoreCase);
         }
 
         public (GameObject, List<string>, ImportMaterialCollector) Import()
@@ -40,7 +40,7 @@ namespace TiltBrush
                     var materials = new Material[materialCount];
                     var exportableMaterials = new AssimpImportedMaterial[materialCount];
                     var materialReader = new AssimpMaterialReader(m_Warnings, m_Created,
-                        (string uri, bool linear, out string path) => ReadTexture(scene, uri, linear, out path), m_PackedUvs);
+                        (string uri, bool linear, out string path) => ReadTexture(scene, uri, linear, out path), m_FbxBrushMetadata);
                     for (int i = 0; i < materialCount; ++i)
                         materials[i] = materialReader.Create(scene, i, m_Settings != null ? m_Settings : TbtSettings.Instance,
                             collector, Path.GetDirectoryName(m_Path), out exportableMaterials[i]);
@@ -51,16 +51,8 @@ namespace TiltBrush
                         if (info.Material < 0 || info.Material >= materialCount) throw new InvalidDataException("Invalid model material reference");
                         var material = exportableMaterials[info.Material];
                         var layout = material.Layout;
-                        if (!m_PackedUvs)
-                        {
-                            layout.texcoord0.size = info.Uv0 != IntPtr.Zero ? 2 : layout.texcoord0.size;
-                            layout.texcoord1.size = info.Uv1 != IntPtr.Zero ? 2 : layout.texcoord1.size;
-                        }
-                        else
-                        {
-                            layout.texcoord0.size = Math.Max(layout.texcoord0.size, info.Uv1 != IntPtr.Zero ? 4 : info.Uv0 != IntPtr.Zero ? 2 : 0);
-                            layout.texcoord1.size = Math.Max(layout.texcoord1.size, info.Uv3 != IntPtr.Zero ? 4 : info.Uv2 != IntPtr.Zero ? 2 : 0);
-                        }
+                        layout.texcoord0.size = Math.Max(layout.texcoord0.size, info.Uv1 != IntPtr.Zero ? 4 : info.Uv0 != IntPtr.Zero ? 2 : 0);
+                        layout.texcoord1.size = Math.Max(layout.texcoord1.size, info.Uv3 != IntPtr.Zero ? 4 : info.Uv2 != IntPtr.Zero ? 2 : 0);
                         layout.bUseTangents |= info.Tangents != IntPtr.Zero && info.Bitangents != IntPtr.Zero;
                         material.Layout = layout;
                     }
@@ -106,8 +98,8 @@ namespace TiltBrush
                             renderer.sharedMaterial = materials[material];
                         }
                     }
-                    // Packing can replace source images. Only renderer-referenced textures
-                    // are adopted by Model; export retains their cached file paths.
+                    // Model adopts renderer-referenced textures. Release images of unsupported
+                    // mappings while retaining their cached export paths.
                     var usedTextures = new HashSet<Texture>(materials.SelectMany(material =>
                         material.GetTexturePropertyNames().Select(material.GetTexture)));
                     for (int i = m_Created.Count - 1; i >= 0; --i)
@@ -193,8 +185,8 @@ namespace TiltBrush
             {
                 var uvInfo = channel == 0 ? layout.texcoord0 : layout.texcoord1;
                 if (uvInfo.size == 0) continue;
-                var xy = AssimpNative.Floats(uvPointers[m_PackedUvs ? channel * 2 : channel], checked(info.Vertices * 3));
-                var zw = m_PackedUvs ? AssimpNative.Floats(uvPointers[channel * 2 + 1], checked(info.Vertices * 3)) : null;
+                var xy = AssimpNative.Floats(uvPointers[channel * 2], checked(info.Vertices * 3));
+                var zw = AssimpNative.Floats(uvPointers[channel * 2 + 1], checked(info.Vertices * 3));
                 var uv = new List<Vector4>(info.Vertices);
                 for (int i = 0; i < info.Vertices; ++i)
                 {

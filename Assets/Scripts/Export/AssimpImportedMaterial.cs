@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    // Preserve the file identity and layout while using an existing PBR material.
+    // Preserve the file identity and layout while using the imported-model PBR material.
     internal sealed class AssimpImportedMaterial : IExportableMaterial
     {
         internal readonly string OriginalName;
