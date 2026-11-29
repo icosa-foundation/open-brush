@@ -383,7 +383,9 @@ namespace TiltBrush
                     extensions.AddRange(new [] { ".usda", ".usdc", ".usd" });
 #endif
 #if FBX_SUPPORTED
-                    extensions.Add( ".fbx" );
+                    extensions.Add(".fbx");
+#else
+                    if (AssimpNative.IsAvailable) extensions.Add(".fbx");
 #endif
 
                     for (int i = 0; i < aFiles.Length; ++i)

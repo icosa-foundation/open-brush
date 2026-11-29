@@ -900,17 +900,24 @@ namespace TiltBrush
             }
         }
 
-        ///  Load model using FBX SDK.
+        ///  Load FBX through the runtime bridge, or the existing SDK when unavailable.
         GameObject LoadFbx(List<string> warningsOut)
         {
-#if !FBX_SUPPORTED
-            m_LoadError = new LoadError("fbx not supported");
-            return null;
-#else
             try
             {
-                var reader = new FbxReader(m_Location.AbsolutePath);
-                var (gameObject, warnings, collector) = reader.Import();
+                (GameObject gameObject, List<string> warnings, ImportMaterialCollector collector) result;
+                if (AssimpNative.IsAvailable && Path.GetExtension(m_Location.AbsolutePath).Equals(".fbx", StringComparison.OrdinalIgnoreCase))
+                    result = new AssimpFbxReader(m_Location.AbsolutePath).Import();
+#if FBX_SUPPORTED
+                else result = new FbxReader(m_Location.AbsolutePath).Import();
+#else
+                else
+                {
+                    m_LoadError = new LoadError("fbx not supported");
+                    return null;
+                }
+#endif
+                var (gameObject, warnings, collector) = result;
                 warningsOut.AddRange(warnings);
                 m_ImportMaterialCollector = collector;
                 m_AllowExport = (m_ImportMaterialCollector != null);
@@ -923,7 +930,6 @@ namespace TiltBrush
                 Debug.LogException(ex);
                 return null;
             }
-#endif
         }
 
         async Task LoadGltf(List<string> warnings)
