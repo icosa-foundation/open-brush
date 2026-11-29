@@ -28,19 +28,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.UrpWatermarkRendererFeature
   m_Active: 1
   m_RenderPassEvent: 600
---- !u!114 &4417583065209327411
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0ae4d376c05df421b98c5b39b25b0d29, type: 3}
-  m_Name: AR Background
-  m_EditorClassIdentifier: Unity.XR.ARFoundation::UnityEngine.XR.ARFoundation.ARBackgroundRendererFeature
-  m_Active: 1
 --- !u!114 &-2981144582375113927
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -87,7 +74,8 @@ MonoBehaviour:
   - {fileID: 5937264514657144174}
   - {fileID: 4417583065209327411}
   - {fileID: -2981144582375113927}
-  m_RendererFeatureMap: 3448fbb468321b0a5999ec40bfdb0bb9bc470d47a72a1e2e5d05706ca21fd15485b2bd40c8f3b6b56ecdab7d9e666552334f957764684e3d397b730fccd8a0d6l
+  - {fileID: 1297352800478984471}
+  m_RendererFeatureMap: 3448fbb468321b0a5999ec40bfdb0bb9bc470d47a72a1e2e5d05706ca21fd15485b2bd40c8f3b6b56ecdab7d9e666552334f957764684e3d397b730fccd8a0d61779e8947f1f0112l
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -116,6 +104,34 @@ MonoBehaviour:
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 1
   m_TileOnlyMode: 0
+--- !u!114 &728231190044821556
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02b9b32886e24dcbb3f63e181e2f06fa, type: 3}
+  m_Name: Open Brush Capture Effects
+  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.UrpCaptureEffectsRendererFeature
+  m_Active: 1
+  m_VignetteShader: {fileID: 4800000, guid: 1927722e19c340ccb0b4df0f890d424a, type: 3}
+  m_TiltShiftShader: {fileID: 4800000, guid: ee8b0fb8af3b4b618299c9d7a073026d, type: 3}
+--- !u!114 &1297352800478984471
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a90545478aa0413eaab2bdc8234c1596, type: 3}
+  m_Name: Opaque Texture (Rough Refraction)
+  m_EditorClassIdentifier: UnityGltf.RenderPipelines::UnityGLTF.RoughRefractionFeature
+  m_Active: 1
 --- !u!114 &3323140472985962428
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -136,6 +152,19 @@ MonoBehaviour:
   m_MobileCompositeMode: 0
   m_UseAdaptiveMobileCompositeMode: 1
   m_AdaptiveMobileLowFps: 72
+--- !u!114 &4417583065209327411
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ae4d376c05df421b98c5b39b25b0d29, type: 3}
+  m_Name: AR Background
+  m_EditorClassIdentifier: Unity.XR.ARFoundation::UnityEngine.XR.ARFoundation.ARBackgroundRendererFeature
+  m_Active: 1
 --- !u!114 &5937264514657144174
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -149,7 +178,6 @@ MonoBehaviour:
   m_Name: Open Brush HDR targets
   m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.UrpHdrRendererFeature
   m_Active: 1
-
 --- !u!114 &6111700951782917469
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -163,18 +191,3 @@ MonoBehaviour:
   m_Name: Gsplat URP Feature
   m_EditorClassIdentifier: Gsplat::Gsplat.GsplatURPFeature
   m_Active: 1
---- !u!114 &728231190044821556
-MonoBehaviour:
-  m_ObjectHideFlags: 1
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 02b9b32886e24dcbb3f63e181e2f06fa, type: 3}
-  m_Name: Open Brush Capture Effects
-  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.UrpCaptureEffectsRendererFeature
-  m_Active: 1
-  m_VignetteShader: {fileID: 4800000, guid: 1927722e19c340ccb0b4df0f890d424a, type: 3}
-  m_TiltShiftShader: {fileID: 4800000, guid: ee8b0fb8af3b4b618299c9d7a073026d, type: 3}
