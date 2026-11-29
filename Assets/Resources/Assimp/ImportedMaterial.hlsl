@@ -164,6 +164,7 @@ SurfaceData ReadSurface(Varyings i) {
     float4 normalMap = ReadNormal(i, normalWeight);
     half3 normal = Combine(1, normalMap, 1, _NormalOperation).xyz * 2 - 1;
     normal.xy *= normalScale;
+    normal.z = sqrt(saturate(1 - dot(normal.xy, normal.xy))) * (normal.z < 0 ? -1 : 1);
     surface.normalTS = SafeNormalize(lerp(half3(0,0,1), normal, normalWeight));
     return surface;
 }

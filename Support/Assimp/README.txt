@@ -97,5 +97,21 @@ This checks adapter import/FBX export, world size/axes, material texture binding
 roughness, UVs and STL colours. It does not check rendered appearance or the
 reference-panel UI. The existing BatchSmoke still covers FBX roundtripping.
 
-ABI 5 also exposes authored material-property flags, specular strength, texture
+ABI 5 also exposes material-property availability flags, specular strength, texture
 blend operations and texture-layer counts. Assimp remains unchanged.
+
+Material rendering regression entry point (Editor, graphics enabled):
+TiltBrush.AssimpMaterialDiagnostics.Batch
+  -force-d3d11
+  -obAssimpFixtures <absolute Support/Assimp/TestModels path>
+  -obAssimpOutput <absolute output directory>
+  -obFbxInput <optional existing FBX regression fixture>
+Do not pass -nographics: the diagnostic performs 24 GPU pixel readbacks for
+rotation, independent UVs, opacity, flags, wrapping, texture blend operations,
+legacy specular/gloss, normal tangent frames, zero-strength normals, alpha masks
+and the real forward emission pass. It also checks the nonuniform UV matrix and
+compiles 32 selected D3D/GLES3/Vulkan programs, including stereo variants, without
+switching the project's build target or making a player build. It then runs the
+static import/FBX adapter checks. Device performance remains unmeasured.
+When scheduled through a resident Editor, AssimpMaterialDiagnostics.LastResult
+reports Running, PASS or FAIL, avoiding a synchronous CLI request timeout.
