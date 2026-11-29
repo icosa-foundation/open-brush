@@ -38,7 +38,7 @@ validation. macOS, Linux and iOS native packaging remain to be implemented and
 validated. An unavailable native plugin preserves the existing SDK path where
 compiled. Explicit FBX version overrides also retain the SDK path.
 
-Material bridge ABI 4 exposes base colour, normal, emission, metallic, roughness,
+Material bridge ABI 5 exposes base colour, normal, emission, metallic, roughness,
 occlusion, opacity, specular and shininess maps, including UV source/transform,
 wrap mode and blending metadata. Separate metallic/roughness maps are packed
 into G/B for the glTF shader; compatible opacity maps multiply base alpha.
@@ -78,3 +78,6 @@ TiltBrush.AssimpFbxDiagnostics.BatchStaticSmoke
 This checks adapter import/FBX export, world size/axes, material texture binding,
 roughness, UVs and STL colours. It does not check rendered appearance or the
 reference-panel UI. The existing BatchSmoke still covers FBX roundtripping.
+
+ABI 5 also exposes authored material-property flags, specular strength, texture
+blend operations and texture-layer counts. Assimp remains unchanged.

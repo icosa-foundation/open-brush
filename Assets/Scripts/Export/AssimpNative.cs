@@ -26,7 +26,7 @@ namespace TiltBrush
             {
                 if (!s_Available.HasValue)
                 {
-                    try { s_Available = ob_fbx_abi() == 4; }
+                    try { s_Available = ob_fbx_abi() == 5; }
                     catch (DllNotFoundException) { s_Available = false; }
                     catch (EntryPointNotFoundException) { s_Available = false; }
                     catch (BadImageFormatException) { s_Available = false; }
@@ -52,6 +52,8 @@ namespace TiltBrush
             public IntPtr Name, Texture, NormalTexture, BlendMode;
             public float SpecularR, SpecularG, SpecularB, Shininess, NormalScale, OcclusionStrength, AlphaCutoff;
             public int TwoSided, AlphaMode;
+            public float SpecularStrength;
+            public int Properties;
         }
         [StructLayout(LayoutKind.Sequential)]
         internal struct MaterialTextureInfo
@@ -59,6 +61,7 @@ namespace TiltBrush
             public IntPtr Path;
             public int UvChannel, WrapU, WrapV, Mapping, Flags;
             public float OffsetX, OffsetY, ScaleX, ScaleY, Rotation, Strength;
+            public int Operation, Layers;
         }
         internal enum MaterialSlot
         {

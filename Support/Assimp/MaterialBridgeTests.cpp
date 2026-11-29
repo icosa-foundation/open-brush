@@ -56,13 +56,14 @@ int main(int argc, char **argv) {
     try {
         std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
         const float color[] = {0.2f, 0.4f, 0.8f, 0.35f}, emission[] = {0.3f, 0.2f, 0.1f};
-        require(ob_fbx_abi() == 4, "Unexpected ABI");
+        require(ob_fbx_abi() == 5, "Unexpected ABI");
         require(ob_assimp_supports_extension(".STL") == 1 && ob_assimp_supports_extension(".3ds") == 1 &&
                     ob_assimp_supports_extension(".fbx") == 1 && ob_assimp_supports_extension(".obj") == 0,
                 "Import capabilities differ from enabled formats");
         int index = ob_fbx_add_material(s.get(), "Legacy", color, emission, 0, 1, "", "", "");
         require(index == 0, "Material creation failed");
         ObFbxMaterial details{};
+        details.specular_strength = 0.6f;
         details.specular[0] = 0.7f;
         details.shininess = 30;
         details.normal_scale = 0.75f;
@@ -82,6 +83,7 @@ int main(int argc, char **argv) {
         texture.offset[0] = 0.25f;
         texture.rotation = 0.5f;
         texture.strength = 0.8f;
+        texture.operation = aiTextureOp_SmoothAdd;
         require(ob_fbx_set_material_texture(s.get(), index, OB_BASE_COLOR, &texture) == 0, "Texture setter failed");
         seal(*s);
         s->strings.resize(1);
@@ -91,11 +93,14 @@ int main(int argc, char **argv) {
         require(near(result.roughness, 0.25f), "Phong roughness conversion failed");
         require(near(result.color[3], 0.35f) && near(result.emission[0], 0.3f), "Opacity or emission changed");
         require(near(result.normal_scale, 0.75f) && near(result.occlusion_strength, 0.6f), "Normal/AO factors lost");
+        require(near(result.specular_strength, 0.6f) && (result.properties & 9) == 9, "Legacy material intent lost");
         require(result.two_sided == 1 && result.alpha_mode == 1 && near(result.alpha_cutoff, 0.4f),
                 "Alpha settings lost");
         ObMaterialTexture read{};
         require(ob_fbx_material_texture(s.get(), 0, OB_BASE_COLOR, &read) == 1, "Diffuse fallback failed");
         require(std::string(read.path) == texture.path && read.uv_channel == 1, "Texture identity lost");
+        require(read.operation == aiTextureOp_SmoothAdd && read.layers == 1 && near(read.strength, 0.8f),
+                "Texture operation lost");
         require(read.wrap_u == 1 && read.wrap_v == 2 && near(read.scale[1], 3) && near(read.rotation, 0.5f),
                 "Texture coordinates lost");
         require(ob_fbx_material_texture(s.get(), 0, OB_NORMAL, &read) == 0, "Missing texture should be absent");

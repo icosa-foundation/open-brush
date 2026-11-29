@@ -21,6 +21,8 @@ typedef struct ObFbxMaterial {
     const char *name, *texture, *normal_texture, *blend_mode;
     float specular[3], shininess, normal_scale, occlusion_strength, alpha_cutoff;
     int32_t two_sided, alpha_mode;
+    float specular_strength;
+    int32_t properties; // 1: authored specular colour, 2: metallic, 4: roughness, 8: shininess
 } ObFbxMaterial;
 
 // Stable bridge slots, independent of Assimp's aiTextureType values.
@@ -41,6 +43,7 @@ typedef struct ObMaterialTexture {
     const char *path;
     int32_t uv_channel, wrap_u, wrap_v, mapping, flags;
     float offset[2], scale[2], rotation, strength;
+    int32_t operation, layers;
 } ObMaterialTexture;
 typedef struct ObFbxNode {
     int32_t parent, mesh_count;

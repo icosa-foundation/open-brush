@@ -157,7 +157,7 @@ void seal(Scene &s) {
 }
 } // namespace
 
-int32_t ob_fbx_abi(void) { return 4; }
+int32_t ob_fbx_abi(void) { return 5; }
 const char *ob_fbx_error(void) { return lastError.c_str(); }
 int32_t ob_assimp_supports_extension(const char *extension) {
     return call([&]() {
@@ -327,7 +327,19 @@ int32_t ob_fbx_material(void *h, int32_t i, ObFbxMaterial *out) {
             !m->GetTextureCount(aiTextureType_GLTF_METALLIC_ROUGHNESS))
             out->roughness = std::sqrt(2.0f / (std::max(0.0f, out->shininess) + 2.0f));
         aiColor3D specular(0, 0, 0);
-        m->Get(AI_MATKEY_COLOR_SPECULAR, specular);
+        if (m->Get(AI_MATKEY_COLOR_SPECULAR, specular) == aiReturn_SUCCESS)
+            out->properties |= 1;
+        else if (m->GetTextureCount(aiTextureType_SPECULAR))
+            specular = aiColor3D(1, 1, 1);
+        float propertyValue;
+        if (m->Get(AI_MATKEY_METALLIC_FACTOR, propertyValue) == aiReturn_SUCCESS)
+            out->properties |= 2;
+        if (m->Get(AI_MATKEY_ROUGHNESS_FACTOR, propertyValue) == aiReturn_SUCCESS)
+            out->properties |= 4;
+        if (m->Get(AI_MATKEY_SHININESS, propertyValue) == aiReturn_SUCCESS)
+            out->properties |= 8;
+        out->specular_strength = 1;
+        m->Get(AI_MATKEY_SHININESS_STRENGTH, out->specular_strength);
         std::copy_n(&specular.r, 3, out->specular);
         m->Get(AI_MATKEY_TWOSIDED, out->two_sided);
         out->normal_scale = out->occlusion_strength = 1;
@@ -361,8 +373,11 @@ int32_t ob_fbx_material_texture(void *h, int32_t material, int32_t slot, ObMater
         aiString path;
         unsigned uv = 0;
         aiTextureMapping mapping = aiTextureMapping_UV;
-        aiTextureMapMode wrap[2] = {aiTextureMapMode_Wrap, aiTextureMapMode_Wrap};
-        m->GetTexture(type, 0, &path, &mapping, &uv, nullptr, nullptr, wrap);
+        aiTextureMapMode wrap[3] = {aiTextureMapMode_Wrap, aiTextureMapMode_Wrap, aiTextureMapMode_Wrap};
+        aiTextureOp operation = aiTextureOp_Multiply;
+        m->GetTexture(type, 0, &path, &mapping, &uv, nullptr, &operation, wrap);
+        out->operation = operation;
+        out->layers = static_cast<int32_t>(m->GetTextureCount(type));
         out->path = str.paths[textureIndex].c_str();
         out->uv_channel = static_cast<int32_t>(uv);
         out->mapping = mapping;
@@ -407,6 +422,7 @@ int32_t ob_fbx_set_material_texture(void *h, int32_t material, int32_t slot, con
         m->AddProperty(&in->flags, 1, AI_MATKEY_TEXFLAGS(type, 0));
         m->AddProperty(&in->mapping, 1, AI_MATKEY_MAPPING(type, 0));
         m->AddProperty(&in->strength, 1, AI_MATKEY_TEXBLEND(type, 0));
+        m->AddProperty(&in->operation, 1, AI_MATKEY_TEXOP(type, 0));
         return 0;
     });
 }
@@ -418,6 +434,7 @@ int32_t ob_fbx_set_material_details(void *h, int32_t material, const ObFbxMateri
         aiColor3D specular(in->specular[0], in->specular[1], in->specular[2]);
         m->AddProperty(&specular, 1, AI_MATKEY_COLOR_SPECULAR);
         m->AddProperty(&in->shininess, 1, AI_MATKEY_SHININESS);
+        m->AddProperty(&in->specular_strength, 1, AI_MATKEY_SHININESS_STRENGTH);
         m->AddProperty(&in->two_sided, 1, AI_MATKEY_TWOSIDED);
         m->AddProperty(&in->normal_scale, 1, AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0));
         m->AddProperty(&in->occlusion_strength, 1, AI_MATKEY_GLTF_TEXTURE_STRENGTH(aiTextureType_LIGHTMAP, 0));
