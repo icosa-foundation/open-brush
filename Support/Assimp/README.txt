@@ -155,3 +155,7 @@ The material diagnostic additionally checks advanced channel factors, specular
 weight, volume attenuation, unlit forward shading, and scene-colour refraction
 with volume absorption. D3D readbacks and GLES3/Vulkan shader compilation are
 separate from Android player/IL2CPP or stereo headset validation.
+The current suite passes 47 GPU readbacks and 32 selected platform shader checks.
+An isolated URP single-camera render also verified tinted transmission of the
+camera background through the enabled UnityGLTF feature. This reads the final
+camera target: RenderGraph can reset global textures after completing a frame.
