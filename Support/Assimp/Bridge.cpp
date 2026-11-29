@@ -29,6 +29,7 @@ struct MaterialStrings {
     std::string name, texture, normal, blend;
     std::array<std::vector<std::string>, OB_MATERIAL_SLOTS> paths;
     std::array<aiTextureType, OB_MATERIAL_SLOTS> types;
+    std::array<unsigned, OB_MATERIAL_SLOTS> offsets;
 };
 struct Scene {
     Assimp::Importer importer;
@@ -93,8 +94,32 @@ aiTextureType slotType(int32_t slot) {
                                               aiTextureType_SPECULAR,
                                               aiTextureType_SHININESS,
                                               aiTextureType_GLTF_METALLIC_ROUGHNESS,
-                                              aiTextureType_HEIGHT};
+                                              aiTextureType_HEIGHT,
+                                              aiTextureType_CLEARCOAT,
+                                              aiTextureType_CLEARCOAT,
+                                              aiTextureType_CLEARCOAT,
+                                              aiTextureType_SHEEN,
+                                              aiTextureType_SHEEN,
+                                              aiTextureType_TRANSMISSION,
+                                              aiTextureType_TRANSMISSION,
+                                              aiTextureType_ANISOTROPY,
+                                              aiTextureType_SPECULAR};
     return types[indexOf(slot, OB_MATERIAL_SLOTS)];
+}
+bool khrSpecular(const aiMaterial *m) {
+    float factor;
+    return m->Get(AI_MATKEY_SPECULAR_FACTOR, factor) == aiReturn_SUCCESS;
+}
+unsigned slotOffset(const aiMaterial *m, int slot) {
+    if (slot == OB_CLEARCOAT_ROUGHNESS || slot == OB_SHEEN_ROUGHNESS || slot == OB_THICKNESS ||
+        (slot == OB_SPECULAR && khrSpecular(m)))
+        return 1;
+    if (slot == OB_CLEARCOAT_NORMAL)
+        return 2;
+    return 0;
+}
+bool layeredSlot(const aiMaterial *m, int slot) {
+    return slot <= OB_HEIGHT && !(slot == OB_SPECULAR && khrSpecular(m)) || slot == OB_ANISOTROPY;
 }
 void readMaterialStrings(const aiMaterial *m, MaterialStrings &str) {
     aiString value;
@@ -106,18 +131,28 @@ void readMaterialStrings(const aiMaterial *m, MaterialStrings &str) {
         auto type = slotType(slot);
         if (!m->GetTextureCount(type)) {
             if (slot == OB_BASE_COLOR)
-                type = aiTextureType_DIFFUSE;
+                type = m->GetTextureCount(aiTextureType_DIFFUSE) ? aiTextureType_DIFFUSE : aiTextureType_MAYA_BASE;
             if (slot == OB_EMISSION)
                 type = aiTextureType_EMISSIVE;
             if (slot == OB_OCCLUSION)
                 type = aiTextureType_LIGHTMAP;
+            if (slot == OB_SPECULAR && !khrSpecular(m))
+                type = aiTextureType_MAYA_SPECULAR_COLOR;
+            if (slot == OB_ROUGHNESS)
+                type = aiTextureType_MAYA_SPECULAR_ROUGHNESS;
         }
+        unsigned offset = slotOffset(m, slot), count = m->GetTextureCount(type);
+        if (slot == OB_SPECULAR_WEIGHT && !khrSpecular(m))
+            count = 0;
+        if (!layeredSlot(m, slot))
+            count = count > offset ? 1 : 0;
         str.types[slot] = type;
+        str.offsets[slot] = offset;
         str.paths[slot].clear();
-        for (unsigned layer = 0; layer < m->GetTextureCount(type); ++layer) {
-            if (m->GetTexture(type, layer, &value) == aiReturn_SUCCESS)
-                str.paths[slot].emplace_back(value.C_Str());
-        }
+        str.paths[slot].resize(count);
+        for (unsigned layer = 0; layer < count; layer++)
+            if (m->GetTexture(type, offset + layer, &value) == aiReturn_SUCCESS)
+                str.paths[slot][layer] = value.C_Str();
     }
     str.texture = str.paths[OB_BASE_COLOR].empty() ? "" : str.paths[OB_BASE_COLOR][0];
     str.normal = str.paths[OB_NORMAL].empty() ? "" : str.paths[OB_NORMAL][0];
@@ -166,7 +201,7 @@ void seal(Scene &s) {
 }
 } // namespace
 
-int32_t ob_fbx_abi(void) { return 6; }
+int32_t ob_fbx_abi(void) { return 7; }
 const char *ob_fbx_error(void) { return lastError.c_str(); }
 int32_t ob_assimp_supports_extension(const char *extension) {
     return call([&]() {
@@ -381,40 +416,43 @@ int32_t ob_material_texture_layer(void *h, int32_t material, int32_t slot, int32
     return call([&]() {
         auto &s = scene(h);
         auto index = indexOf(material, s.data->mNumMaterials);
-        auto textureIndex = indexOf(slot, OB_MATERIAL_SLOTS);
+        auto slotIndex = indexOf(slot, OB_MATERIAL_SLOTS);
         const auto &str = s.strings[index];
         *out = {};
         if (layer < 0)
             throw std::out_of_range("Negative texture layer");
-        if (static_cast<size_t>(layer) >= str.paths[textureIndex].size())
+        if (static_cast<size_t>(layer) >= str.paths[slotIndex].size())
+            return 0;
+        if (str.paths[slotIndex][layer].empty())
             return 0;
         const auto *m = s.data->mMaterials[index];
-        const auto type = str.types[textureIndex];
+        const auto type = str.types[slotIndex];
+        unsigned textureIndex = str.offsets[indexOf(slot, OB_MATERIAL_SLOTS)] + static_cast<unsigned>(layer);
         aiString path;
         unsigned uv = 0;
         aiTextureMapping mapping = aiTextureMapping_UV;
         aiTextureMapMode wrap[3] = {aiTextureMapMode_Wrap, aiTextureMapMode_Wrap, aiTextureMapMode_Wrap};
         aiTextureOp operation = aiTextureOp_Multiply;
-        m->GetTexture(type, layer, &path, &mapping, &uv, nullptr, &operation, wrap);
+        m->GetTexture(type, textureIndex, &path, &mapping, &uv, nullptr, &operation, wrap);
         out->operation = operation;
-        out->layers = static_cast<int32_t>(m->GetTextureCount(type));
-        out->path = str.paths[textureIndex][layer].c_str();
+        out->layers = static_cast<int32_t>(str.paths[indexOf(slot, OB_MATERIAL_SLOTS)].size());
+        out->path = str.paths[slotIndex][layer].c_str();
         out->uv_channel = static_cast<int32_t>(uv);
         out->mapping = mapping;
         out->wrap_u = wrap[0];
         out->wrap_v = wrap[1];
         aiUVTransform transform;
-        m->Get(AI_MATKEY_UVTRANSFORM(type, layer), transform);
+        m->Get(AI_MATKEY_UVTRANSFORM(type, textureIndex), transform);
         out->offset[0] = transform.mTranslation.x;
         out->offset[1] = transform.mTranslation.y;
         out->scale[0] = transform.mScaling.x;
         out->scale[1] = transform.mScaling.y;
         out->rotation = transform.mRotation;
         out->strength = 1;
-        m->Get(AI_MATKEY_TEXBLEND(type, layer), out->strength);
-        m->Get(AI_MATKEY_TEXFLAGS(type, layer), out->flags);
+        m->Get(AI_MATKEY_TEXBLEND(type, textureIndex), out->strength);
+        m->Get(AI_MATKEY_TEXFLAGS(type, textureIndex), out->flags);
         aiVector3D axis(0, 1, 0);
-        m->Get(AI_MATKEY_TEXMAP_AXIS(type, layer), axis);
+        m->Get(AI_MATKEY_TEXMAP_AXIS(type, textureIndex), axis);
         std::copy_n(&axis.x, 3, out->axis);
         return 1;
     });
@@ -430,6 +468,9 @@ int32_t ob_set_material_texture_layer(void *h, int32_t material, int32_t slot, i
         auto *m = s.materials[indexOf(material, s.materials.size())].get();
         if (layer < 0)
             throw std::out_of_range("Negative texture layer");
+        if (!layeredSlot(m, slot) && layer != 0)
+            throw std::out_of_range("This parameter has a dedicated texture index");
+        unsigned textureIndex = slotOffset(m, slot) + static_cast<unsigned>(layer);
         auto type = slotType(slot);
         // The FBX writer consumes the legacy texture keys.
         if (slot == OB_BASE_COLOR)
@@ -439,21 +480,86 @@ int32_t ob_set_material_texture_layer(void *h, int32_t material, int32_t slot, i
         if (slot == OB_OCCLUSION)
             type = aiTextureType_LIGHTMAP;
         aiString path(in->path ? in->path : "");
-        m->AddProperty(&path, AI_MATKEY_TEXTURE(type, layer));
-        m->AddProperty(&in->uv_channel, 1, AI_MATKEY_UVWSRC(type, layer));
-        m->AddProperty(&in->wrap_u, 1, AI_MATKEY_MAPPINGMODE_U(type, layer));
-        m->AddProperty(&in->wrap_v, 1, AI_MATKEY_MAPPINGMODE_V(type, layer));
+        m->AddProperty(&path, AI_MATKEY_TEXTURE(type, textureIndex));
+        m->AddProperty(&in->uv_channel, 1, AI_MATKEY_UVWSRC(type, textureIndex));
+        m->AddProperty(&in->wrap_u, 1, AI_MATKEY_MAPPINGMODE_U(type, textureIndex));
+        m->AddProperty(&in->wrap_v, 1, AI_MATKEY_MAPPINGMODE_V(type, textureIndex));
         aiUVTransform transform;
         transform.mTranslation = aiVector2D(in->offset[0], in->offset[1]);
         transform.mScaling = aiVector2D(in->scale[0], in->scale[1]);
         transform.mRotation = in->rotation;
-        m->AddProperty(&transform, 1, AI_MATKEY_UVTRANSFORM(type, layer));
-        m->AddProperty(&in->flags, 1, AI_MATKEY_TEXFLAGS(type, layer));
-        m->AddProperty(&in->mapping, 1, AI_MATKEY_MAPPING(type, layer));
-        m->AddProperty(&in->strength, 1, AI_MATKEY_TEXBLEND(type, layer));
-        m->AddProperty(&in->operation, 1, AI_MATKEY_TEXOP(type, layer));
+        m->AddProperty(&transform, 1, AI_MATKEY_UVTRANSFORM(type, textureIndex));
+        m->AddProperty(&in->flags, 1, AI_MATKEY_TEXFLAGS(type, textureIndex));
+        m->AddProperty(&in->mapping, 1, AI_MATKEY_MAPPING(type, textureIndex));
+        m->AddProperty(&in->strength, 1, AI_MATKEY_TEXBLEND(type, textureIndex));
+        m->AddProperty(&in->operation, 1, AI_MATKEY_TEXOP(type, textureIndex));
         aiVector3D axis(in->axis[0], in->axis[1], in->axis[2]);
-        m->AddProperty(&axis, 1, AI_MATKEY_TEXMAP_AXIS(type, layer));
+        m->AddProperty(&axis, 1, AI_MATKEY_TEXMAP_AXIS(type, textureIndex));
+        return 0;
+    });
+}
+int32_t ob_material_extensions(void *h, int32_t material, ObMaterialExtensions *out) {
+    return call([&]() {
+        auto &s = scene(h);
+        const auto *m = s.data->mMaterials[indexOf(material, s.data->mNumMaterials)];
+        *out = {};
+        out->clearcoat_normal_scale = 1;
+        out->sheen_roughness = 1;
+        out->attenuation[0] = out->attenuation[1] = out->attenuation[2] = 1;
+        out->attenuation_distance = std::numeric_limits<float>::infinity();
+        out->ior = 1.5f;
+        out->specular_weight = 1;
+        m->Get(AI_MATKEY_CLEARCOAT_FACTOR, out->clearcoat);
+        m->Get(AI_MATKEY_CLEARCOAT_ROUGHNESS_FACTOR, out->clearcoat_roughness);
+        m->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_CLEARCOAT, 2), out->clearcoat_normal_scale);
+        aiColor3D sheen(0, 0, 0), attenuation(1, 1, 1);
+        m->Get(AI_MATKEY_SHEEN_COLOR_FACTOR, sheen);
+        std::copy_n(&sheen.r, 3, out->sheen);
+        m->Get(AI_MATKEY_SHEEN_ROUGHNESS_FACTOR, out->sheen_roughness);
+        m->Get(AI_MATKEY_TRANSMISSION_FACTOR, out->transmission);
+        m->Get(AI_MATKEY_VOLUME_THICKNESS_FACTOR, out->thickness);
+        m->Get(AI_MATKEY_VOLUME_ATTENUATION_COLOR, attenuation);
+        std::copy_n(&attenuation.r, 3, out->attenuation);
+        m->Get(AI_MATKEY_VOLUME_ATTENUATION_DISTANCE, out->attenuation_distance);
+        if (m->Get(AI_MATKEY_REFRACTI, out->ior) == aiReturn_SUCCESS)
+            out->flags |= 1;
+        m->Get(AI_MATKEY_ANISOTROPY_FACTOR, out->anisotropy);
+        m->Get(AI_MATKEY_ANISOTROPY_ROTATION, out->anisotropy_rotation);
+        if (m->Get(AI_MATKEY_SPECULAR_FACTOR, out->specular_weight) == aiReturn_SUCCESS)
+            out->flags |= 2;
+        int shading = aiShadingMode_Phong;
+        m->Get(AI_MATKEY_SHADING_MODEL, shading);
+        if (shading == aiShadingMode_NoShading)
+            out->flags |= 4;
+        return 0;
+    });
+}
+int32_t ob_set_material_extensions(void *h, int32_t material, const ObMaterialExtensions *in) {
+    return call([&]() {
+        auto &s = scene(h);
+        writable(s);
+        auto *m = s.materials[indexOf(material, s.materials.size())].get();
+        m->AddProperty(&in->clearcoat, 1, AI_MATKEY_CLEARCOAT_FACTOR);
+        m->AddProperty(&in->clearcoat_roughness, 1, AI_MATKEY_CLEARCOAT_ROUGHNESS_FACTOR);
+        m->AddProperty(&in->clearcoat_normal_scale, 1, AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_CLEARCOAT, 2));
+        aiColor3D sheen(in->sheen[0], in->sheen[1], in->sheen[2]),
+            attenuation(in->attenuation[0], in->attenuation[1], in->attenuation[2]);
+        m->AddProperty(&sheen, 1, AI_MATKEY_SHEEN_COLOR_FACTOR);
+        m->AddProperty(&in->sheen_roughness, 1, AI_MATKEY_SHEEN_ROUGHNESS_FACTOR);
+        m->AddProperty(&in->transmission, 1, AI_MATKEY_TRANSMISSION_FACTOR);
+        m->AddProperty(&in->thickness, 1, AI_MATKEY_VOLUME_THICKNESS_FACTOR);
+        m->AddProperty(&attenuation, 1, AI_MATKEY_VOLUME_ATTENUATION_COLOR);
+        m->AddProperty(&in->attenuation_distance, 1, AI_MATKEY_VOLUME_ATTENUATION_DISTANCE);
+        m->AddProperty(&in->anisotropy, 1, AI_MATKEY_ANISOTROPY_FACTOR);
+        m->AddProperty(&in->anisotropy_rotation, 1, AI_MATKEY_ANISOTROPY_ROTATION);
+        if (in->flags & 1)
+            m->AddProperty(&in->ior, 1, AI_MATKEY_REFRACTI);
+        if (in->flags & 2)
+            m->AddProperty(&in->specular_weight, 1, AI_MATKEY_SPECULAR_FACTOR);
+        if (in->flags & 4) {
+            int shading = aiShadingMode_NoShading;
+            m->AddProperty(&shading, 1, AI_MATKEY_SHADING_MODEL);
+        }
         return 0;
     });
 }

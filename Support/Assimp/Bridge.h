@@ -39,6 +39,15 @@ typedef enum ObMaterialSlot {
     OB_SHININESS,
     OB_METALLIC_ROUGHNESS,
     OB_HEIGHT,
+    OB_CLEARCOAT,
+    OB_CLEARCOAT_ROUGHNESS,
+    OB_CLEARCOAT_NORMAL,
+    OB_SHEEN_COLOR,
+    OB_SHEEN_ROUGHNESS,
+    OB_TRANSMISSION,
+    OB_THICKNESS,
+    OB_ANISOTROPY,
+    OB_SPECULAR_WEIGHT,
     OB_MATERIAL_SLOTS
 } ObMaterialSlot;
 typedef struct ObMaterialTexture {
@@ -48,6 +57,13 @@ typedef struct ObMaterialTexture {
     int32_t operation, layers;
     float axis[3];
 } ObMaterialTexture;
+typedef struct ObMaterialExtensions {
+    float clearcoat, clearcoat_roughness, clearcoat_normal_scale;
+    float sheen[3], sheen_roughness, transmission, thickness;
+    float attenuation[3], attenuation_distance, ior, anisotropy, anisotropy_rotation, specular_weight;
+    int32_t flags; // 1: IOR supplied, 2: KHR specular factor supplied, 4: unlit
+} ObMaterialExtensions;
+
 typedef struct ObFbxNode {
     int32_t parent, mesh_count;
     const uint32_t *meshes;
@@ -81,6 +97,8 @@ OB_FBX_API int32_t ob_material_texture_layer(void *handle, int32_t material, int
                                              ObMaterialTexture *texture);
 OB_FBX_API int32_t ob_set_material_texture_layer(void *handle, int32_t material, int32_t slot, int32_t layer,
                                                  const ObMaterialTexture *texture);
+OB_FBX_API int32_t ob_material_extensions(void *handle, int32_t material, ObMaterialExtensions *extensions);
+OB_FBX_API int32_t ob_set_material_extensions(void *handle, int32_t material, const ObMaterialExtensions *extensions);
 OB_FBX_API int32_t ob_set_mesh_uv(void *handle, int32_t mesh, int32_t channel, int32_t vertices, const float *uv);
 OB_FBX_API int32_t ob_fbx_set_material_details(void *handle, int32_t material, const ObFbxMaterial *details);
 OB_FBX_API int32_t ob_fbx_node(void *handle, int32_t index, ObFbxNode *node);

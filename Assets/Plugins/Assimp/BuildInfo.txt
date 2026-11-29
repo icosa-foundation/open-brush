@@ -1,4 +1,4 @@
-Native bridge ABI: 6
+Native bridge ABI: 7
 Assimp fork: https://github.com/icosa-mirror/assimp
 Upstream: https://github.com/assimp/assimp
 Base: v6.0.6 (a79ff6bbce54d3e01186a918dc6374ed55317426)

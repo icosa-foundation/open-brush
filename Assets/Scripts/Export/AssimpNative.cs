@@ -26,7 +26,7 @@ namespace TiltBrush
             {
                 if (!s_Available.HasValue)
                 {
-                    try { s_Available = ob_fbx_abi() == 6; }
+                    try { s_Available = ob_fbx_abi() == 7; }
                     catch (DllNotFoundException) { s_Available = false; }
                     catch (EntryPointNotFoundException) { s_Available = false; }
                     catch (BadImageFormatException) { s_Available = false; }
@@ -65,10 +65,24 @@ namespace TiltBrush
             public int Operation, Layers;
             public float AxisX, AxisY, AxisZ;
         }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct MaterialExtensions
+        {
+            public float Clearcoat, ClearcoatRoughness, ClearcoatNormalScale;
+            public float SheenR, SheenG, SheenB, SheenRoughness, Transmission, Thickness;
+            public float AttenuationR, AttenuationG, AttenuationB, AttenuationDistance, Ior, Anisotropy, AnisotropyRotation, SpecularWeight;
+            public int Flags;
+            internal static MaterialExtensions Default => new MaterialExtensions {
+                ClearcoatNormalScale=1,SheenRoughness=1,AttenuationR=1,AttenuationG=1,AttenuationB=1,
+                AttenuationDistance=float.PositiveInfinity,Ior=1.5f,SpecularWeight=1
+            };
+        }
         internal enum MaterialSlot
         {
             BaseColor, Normal, Emission, Metallic, Roughness, Occlusion, Opacity,
-            Specular, Shininess, MetallicRoughness, Height
+            Specular, Shininess, MetallicRoughness, Height,
+            Clearcoat, ClearcoatRoughness, ClearcoatNormal, SheenColor, SheenRoughness,
+            Transmission, Thickness, Anisotropy, SpecularWeight
         }
         [StructLayout(LayoutKind.Sequential)]
         internal struct NodeInfo
@@ -115,6 +129,8 @@ namespace TiltBrush
                 finally { Marshal.FreeCoTaskMem(utf8); }
             }
             internal void SetMaterialDetails(int material, MaterialInfo info) => Check(ob_fbx_set_material_details(this, material, ref info));
+            internal MaterialExtensions GetMaterialExtensions(int material) {Check(ob_material_extensions(this,material,out var info));return info;}
+            internal void SetMaterialExtensions(int material,MaterialExtensions info) => Check(ob_set_material_extensions(this,material,ref info));
             internal void SetMeshUv(int mesh, int channel, float[] uv)
             {
                 if (uv == null || uv.Length % 2 != 0) throw new ArgumentException("UVs must contain xy values", nameof(uv));
@@ -186,6 +202,8 @@ namespace TiltBrush
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_material_texture_layer(Scene scene, int material, int slot, int layer, out MaterialTextureInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_material_texture_layer(Scene scene, int material, int slot, int layer, ref MaterialTextureInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_mesh_uv(Scene scene, int mesh, int channel, int vertices, [In] float[] uv);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_material_extensions(Scene scene,int material,out MaterialExtensions info);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_material_extensions(Scene scene,int material,ref MaterialExtensions info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_abi();
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_assimp_supports_extension([MarshalAs(UnmanagedType.LPUTF8Str)] string extension);
         [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_error();

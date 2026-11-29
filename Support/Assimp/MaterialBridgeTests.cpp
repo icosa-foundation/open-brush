@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
     try {
         std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
         const float color[] = {0.2f, 0.4f, 0.8f, 0.35f}, emission[] = {0.3f, 0.2f, 0.1f};
-        require(ob_fbx_abi() == 6, "Unexpected ABI");
+        require(ob_fbx_abi() == 7, "Unexpected ABI");
         require(ob_assimp_supports_extension(".STL") == 1 && ob_assimp_supports_extension(".3ds") == 1 &&
                     ob_assimp_supports_extension(".fbx") == 1 && ob_assimp_supports_extension(".obj") == 0,
                 "Import capabilities differ from enabled formats");
@@ -95,6 +95,32 @@ int main(int argc, char **argv) {
         second.path = "detail.png";
         require(ob_set_material_texture_layer(s.get(), index, OB_BASE_COLOR, 1, &second) == 0,
                 "Second layer setter failed");
+        ObMaterialExtensions extensions{};
+        extensions.clearcoat = .7f;
+        extensions.clearcoat_roughness = .2f;
+        extensions.clearcoat_normal_scale = .4f;
+        extensions.sheen[1] = .6f;
+        extensions.sheen_roughness = .8f;
+        extensions.transmission = .9f;
+        extensions.thickness = .3f;
+        extensions.attenuation[0] = .2f;
+        extensions.attenuation_distance = 2;
+        extensions.ior = 1.33f;
+        extensions.anisotropy = .5f;
+        extensions.anisotropy_rotation = .6f;
+        extensions.specular_weight = .4f;
+        extensions.flags = 3;
+        require(ob_set_material_extensions(s.get(), 0, &extensions) == 0, "Material extensions setter failed");
+        ObMaterialTexture coat = texture;
+        coat.path = "coat-normal.png";
+        require(ob_fbx_set_material_texture(s.get(), 0, OB_CLEARCOAT_NORMAL, &coat) == 0,
+                "Clearcoat normal slot failed");
+        ObMaterialTexture specular = texture;
+        specular.path = "specular-weight.png";
+        require(ob_fbx_set_material_texture(s.get(), 0, OB_SPECULAR_WEIGHT, &specular) == 0,
+                "Specular weight slot failed");
+        specular.path = "specular-color.png";
+        require(ob_fbx_set_material_texture(s.get(), 0, OB_SPECULAR, &specular) == 0, "Specular colour slot failed");
         seal(*s);
         s->strings.resize(1);
         readMaterialStrings(s->data->mMaterials[0], s->strings[0]);
