@@ -26,7 +26,7 @@ namespace TiltBrush
             {
                 if (!s_Available.HasValue)
                 {
-                    try { s_Available = ob_fbx_abi() == 2; }
+                    try { s_Available = ob_fbx_abi() == 3; }
                     catch (DllNotFoundException) { s_Available = false; }
                     catch (EntryPointNotFoundException) { s_Available = false; }
                     catch (BadImageFormatException) { s_Available = false; }
@@ -47,6 +47,20 @@ namespace TiltBrush
         {
             public float R, G, B, A, EmissionR, EmissionG, EmissionB, Metallic, Roughness;
             public IntPtr Name, Texture, NormalTexture, BlendMode;
+            public float SpecularR, SpecularG, SpecularB, Shininess, NormalScale, OcclusionStrength, AlphaCutoff;
+            public int TwoSided, AlphaMode;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct MaterialTextureInfo
+        {
+            public IntPtr Path;
+            public int UvChannel, WrapU, WrapV, Mapping, Flags;
+            public float OffsetX, OffsetY, ScaleX, ScaleY, Rotation, Strength;
+        }
+        internal enum MaterialSlot
+        {
+            BaseColor, Normal, Emission, Metallic, Roughness, Occlusion, Opacity,
+            Specular, Shininess, MetallicRoughness
         }
         [StructLayout(LayoutKind.Sequential)]
         internal struct NodeInfo
@@ -82,6 +96,17 @@ namespace TiltBrush
             internal Settings GetSettings() { Check(ob_fbx_settings(this, out var info)); return info; }
             internal MeshInfo GetMesh(int index) { Check(ob_fbx_mesh(this, index, out var info)); return info; }
             internal MaterialInfo GetMaterial(int index) { Check(ob_fbx_material(this, index, out var info)); return info; }
+            internal MaterialTextureInfo? GetMaterialTexture(int material, MaterialSlot slot)
+            {
+                return Check(ob_fbx_material_texture(this, material, (int)slot, out var info)) == 0 ? (MaterialTextureInfo?)null : info;
+            }
+            internal void SetMaterialTexture(int material, MaterialSlot slot, string path, MaterialTextureInfo info)
+            {
+                IntPtr utf8 = Marshal.AllocCoTaskMem(Encoding.UTF8.GetByteCount(path) + 1);
+                try { byte[] bytes = Encoding.UTF8.GetBytes($"{path}\0"); Marshal.Copy(bytes, 0, utf8, bytes.Length); info.Path = utf8; Check(ob_fbx_set_material_texture(this, material, (int)slot, ref info)); }
+                finally { Marshal.FreeCoTaskMem(utf8); }
+            }
+            internal void SetMaterialDetails(int material, MaterialInfo info) => Check(ob_fbx_set_material_details(this, material, ref info));
             internal NodeInfo GetNode(int index) { Check(ob_fbx_node(this, index, out var info)); return info; }
             internal TextureInfo GetTexture(string path) { Check(ob_fbx_texture(this, path, out var info)); return info; }
             internal int AddMaterial(string name, float[] color, float[] emission, float metallic,
@@ -154,6 +179,9 @@ namespace TiltBrush
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_settings(Scene scene, out Settings settings);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_mesh(Scene scene, int index, out MeshInfo mesh);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_material(Scene scene, int index, out MaterialInfo material);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_material_texture(Scene scene, int material, int slot, out MaterialTextureInfo info);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_set_material_texture(Scene scene, int material, int slot, ref MaterialTextureInfo info);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_set_material_details(Scene scene, int material, ref MaterialInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_node(Scene scene, int index, out NodeInfo node);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_texture(Scene scene, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, out TextureInfo texture);
         [DllImport(Library, CallingConvention = Convention)]

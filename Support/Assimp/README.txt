@@ -29,7 +29,7 @@ native normalization module; Open Brush explicitly disables animation import.
 Legacy binary, legacy animation, skinning and blend shapes are not covered by
 that module. Four 2D UV sets are packed into Open Brush's two channels. Primary
 vertex RGBA uses the existing Color32 path, with expected quantization. Imported
-materials display with the existing PBR material; original brush shader visual
+materials display with UnityGLTF/PBRGraph; original brush shader visual
 parity, full PBR extensions and additional vertex-colour sets are not promised.
 
 Only Windows x64 Editor/managed interop has run locally. The Android ARM64
@@ -37,3 +37,21 @@ plugin compiles and has 16 KiB ELF load alignment, but needs IL2CPP/device
 validation. macOS, Linux and iOS native packaging remain to be implemented and
 validated. An unavailable native plugin preserves the existing SDK path where
 compiled. Explicit FBX version overrides also retain the SDK path.
+
+Material bridge ABI 3 exposes base colour, normal, emission, metallic, roughness,
+occlusion, opacity, specular and shininess maps, including UV source/transform,
+wrap mode and blending metadata. Separate metallic/roughness maps are packed
+into G/B for the glTF shader; compatible opacity maps multiply base alpha.
+Legacy shininess converts to roughness when no PBR roughness is supplied.
+Original map references and settings are retained in the export description.
+The FBX writer consumes legacy diffuse/normal/emission/specular/opacity/gloss
+keys; its existing coverage limits PBR-only texture and material metadata export.
+Display uses UV0 for FBX's packed brush layout. Texture rotation, texture-stack
+blending, inversion/decal flags and legacy specular/gloss maps are retained but
+not rendered; affected materials produce import warnings. Separate maps that
+need packing must share their UV transforms and wrap modes.
+
+Focused native material checks (optional, no Unity required):
+  cmake -S Support/Assimp -B <build> -DASSIMP_SOURCE=<checkout> -DOB_ASSIMP_TESTS=ON
+  cmake --build <build> --config Release
+  ctest --test-dir <build> -C Release --output-on-failure

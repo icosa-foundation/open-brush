@@ -50,13 +50,22 @@ namespace TiltBrush
                         if (material.FloatParams.TryGetValue("MetallicFactor", out float metal)) metallic = metal;
                         if (material.FloatParams.TryGetValue("RoughnessFactor", out float rough)) roughness = rough;
                     }
-                    string texture = ExportTexture(material, path, names, "BaseColorTex");
-                    string normalTexture = ExportTexture(material, path, names, "NormalTex");
+                    string texture = material is AssimpImportedMaterial ? "" : ExportTexture(material, path, names, "BaseColorTex");
+                    string normalTexture = material is AssimpImportedMaterial ? "" : ExportTexture(material, path, names, "NormalTex");
                     float emission = material.EmissiveFactor;
                     Color emissionColor = material is AssimpImportedMaterial importedEmission ? importedEmission.Emission : new Color(emission, emission, emission);
                     index = scene.AddMaterial(name, new[] { color.r, color.g, color.b, color.a },
                         new[] { emissionColor.r, emissionColor.g, emissionColor.b }, metallic, roughness,
                         material.BlendMode == ExportableMaterialBlendMode.None ? "" : material.BlendMode.ToString(), texture, normalTexture);
+                    if (material is AssimpImportedMaterial imported)
+                    {
+                        scene.SetMaterialDetails(index, imported.Details);
+                        foreach (var entry in imported.Textures)
+                        {
+                            string copied = ExportTexture(material, path, names, AssimpMaterialReader.TextureKey(entry.Key));
+                            if (!string.IsNullOrEmpty(copied)) scene.SetMaterialTexture(index, entry.Key, copied, entry.Value.Info);
+                        }
+                    }
                     materials.Add(material, index); return index;
                 }
                 int Mesh(BaseMeshPayload item)

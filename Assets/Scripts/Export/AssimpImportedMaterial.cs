@@ -13,6 +13,8 @@ namespace TiltBrush
         readonly DynamicExportableMaterial m_Material;
         readonly ExportableMaterialBlendMode m_Blend;
         internal GeometryPool.VertexLayout Layout;
+        internal AssimpNative.MaterialInfo Details;
+        internal Dictionary<AssimpNative.MaterialSlot, AssimpMaterialReader.Source> Textures;
         internal AssimpImportedMaterial(DynamicExportableMaterial material, string name, Color emission,
             string blend, GeometryPool.VertexLayout layout)
         {

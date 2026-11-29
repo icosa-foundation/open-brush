@@ -1,12 +1,16 @@
-// Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 The Open Brush Authors. Licensed under the Apache License,
+// Version 2.0.
 #include "Bridge.h"
+#include <algorithm>
+#include <array>
+#include <assimp/Exporter.hpp>
+#include <assimp/GltfMaterial.h>
+#include <assimp/Importer.hpp>
 #include <assimp/config.h>
 #include <assimp/material.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
-#include <algorithm>
-#include <assimp/Exporter.hpp>
-#include <assimp/Importer.hpp>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -22,6 +26,8 @@ namespace {
 thread_local std::string lastError;
 struct MaterialStrings {
     std::string name, texture, normal, blend;
+    std::array<std::string, OB_MATERIAL_SLOTS> paths;
+    std::array<aiTextureType, OB_MATERIAL_SLOTS> types;
 };
 struct Scene {
     Assimp::Importer importer;
@@ -37,14 +43,15 @@ struct Scene {
     bool sealed = false;
 };
 Scene &scene(void *handle) {
-    if (!handle) throw std::invalid_argument("Missing FBX scene handle");
+    if (!handle)
+        throw std::invalid_argument("Missing FBX scene handle");
     return *static_cast<Scene *>(handle);
 }
 void writable(Scene &s) {
-    if (!s.owned || s.sealed) throw std::logic_error("FBX scene is not writable");
+    if (!s.owned || s.sealed)
+        throw std::logic_error("FBX scene is not writable");
 }
-template <typename F>
-int32_t call(F fn) {
+template <typename F> int32_t call(F fn) {
     try {
         lastError.clear();
         return fn();
@@ -56,8 +63,7 @@ int32_t call(F fn) {
         return -1;
     }
 }
-template <typename F>
-void *create(F fn) {
+template <typename F> void *create(F fn) {
     try {
         lastError.clear();
         return fn();
@@ -70,12 +76,40 @@ void *create(F fn) {
     }
 }
 size_t indexOf(int32_t index, size_t count) {
-    if (index < 0 || static_cast<size_t>(index) >= count) throw std::out_of_range("FBX index out of range");
+    if (index < 0 || static_cast<size_t>(index) >= count)
+        throw std::out_of_range("FBX index out of range");
     return static_cast<size_t>(index);
 }
-std::string texturePath(const aiMaterial *m, aiTextureType type) {
-    aiString path;
-    return m->GetTexture(type, 0, &path) == aiReturn_SUCCESS ? path.C_Str() : "";
+aiTextureType slotType(int32_t slot) {
+    static constexpr aiTextureType types[] = {aiTextureType_BASE_COLOR,        aiTextureType_NORMALS,
+                                              aiTextureType_EMISSION_COLOR,    aiTextureType_METALNESS,
+                                              aiTextureType_DIFFUSE_ROUGHNESS, aiTextureType_AMBIENT_OCCLUSION,
+                                              aiTextureType_OPACITY,           aiTextureType_SPECULAR,
+                                              aiTextureType_SHININESS,         aiTextureType_GLTF_METALLIC_ROUGHNESS};
+    return types[indexOf(slot, OB_MATERIAL_SLOTS)];
+}
+void readMaterialStrings(const aiMaterial *m, MaterialStrings &str) {
+    aiString value;
+    if (m->Get(AI_MATKEY_NAME, value) == aiReturn_SUCCESS)
+        str.name = value.C_Str();
+    if (m->Get("$raw.BlendMode", 0, 0, value) == aiReturn_SUCCESS)
+        str.blend = value.C_Str();
+    for (int slot = 0; slot < OB_MATERIAL_SLOTS; ++slot) {
+        auto type = slotType(slot);
+        if (!m->GetTextureCount(type)) {
+            if (slot == OB_BASE_COLOR)
+                type = aiTextureType_DIFFUSE;
+            if (slot == OB_EMISSION)
+                type = aiTextureType_EMISSIVE;
+            if (slot == OB_OCCLUSION)
+                type = aiTextureType_LIGHTMAP;
+        }
+        str.types[slot] = type;
+        if (m->GetTexture(type, 0, &value) == aiReturn_SUCCESS)
+            str.paths[slot] = value.C_Str();
+    }
+    str.texture = str.paths[OB_BASE_COLOR];
+    str.normal = str.paths[OB_NORMAL];
 }
 void metadata(aiScene &s) {
     s.mMetaData = aiMetadata::Alloc(7);
@@ -121,15 +155,12 @@ void seal(Scene &s) {
 }
 } // namespace
 
-int32_t ob_fbx_abi(void) {
-    return 2;
-}
-const char *ob_fbx_error(void) {
-    return lastError.c_str();
-}
+int32_t ob_fbx_abi(void) { return 3; }
+const char *ob_fbx_error(void) { return lastError.c_str(); }
 void *ob_fbx_load(const char *path) {
     return create([&]() -> void * {
-        if (!path || !*path) throw std::invalid_argument("Missing FBX path");
+        if (!path || !*path)
+            throw std::invalid_argument("Missing FBX path");
         auto s = std::make_unique<Scene>();
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, true);
         // Open Brush imports a static reference model, including legacy files.
@@ -138,9 +169,11 @@ void *ob_fbx_load(const char *path) {
         // second conversion in Assimp's synthetic root-node transform.
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_IGNORE_UP_DIRECTION, true);
         s->importer.SetPropertyInteger(AI_CONFIG_PP_SBP_REMOVE, aiPrimitiveType_POINT | aiPrimitiveType_LINE);
-        s->data = s->importer.ReadFile(path, aiProcess_Triangulate | aiProcess_SortByPType | aiProcess_ValidateDataStructure);
-        if (!s->data) throw std::runtime_error(s->importer.GetErrorString());
-        std::vector<std::pair<const aiNode *, int32_t>> stack{ { s->data->mRootNode, -1 } };
+        s->data =
+            s->importer.ReadFile(path, aiProcess_Triangulate | aiProcess_SortByPType | aiProcess_ValidateDataStructure);
+        if (!s->data)
+            throw std::runtime_error(s->importer.GetErrorString());
+        std::vector<std::pair<const aiNode *, int32_t>> stack{{s->data->mRootNode, -1}};
         while (!stack.empty()) {
             auto entry = stack.back();
             stack.pop_back();
@@ -156,20 +189,14 @@ void *ob_fbx_load(const char *path) {
             auto &out = s->triangles[i];
             out.reserve(static_cast<size_t>(m->mNumFaces) * 3);
             for (unsigned f = 0; f < m->mNumFaces; ++f) {
-                if (m->mFaces[f].mNumIndices != 3) throw std::runtime_error("FBX triangulation produced a non-triangle");
+                if (m->mFaces[f].mNumIndices != 3)
+                    throw std::runtime_error("FBX triangulation produced a non-triangle");
                 out.insert(out.end(), m->mFaces[f].mIndices, m->mFaces[f].mIndices + 3);
             }
         }
         s->strings.resize(s->data->mNumMaterials);
         for (unsigned i = 0; i < s->data->mNumMaterials; ++i) {
-            const aiMaterial *m = s->data->mMaterials[i];
-            auto &str = s->strings[i];
-            aiString value;
-            if (m->Get(AI_MATKEY_NAME, value) == aiReturn_SUCCESS) str.name = value.C_Str();
-            if (m->Get("$raw.BlendMode", 0, 0, value) == aiReturn_SUCCESS) str.blend = value.C_Str();
-            str.texture = texturePath(m, aiTextureType_BASE_COLOR);
-            if (str.texture.empty()) str.texture = texturePath(m, aiTextureType_DIFFUSE);
-            str.normal = texturePath(m, aiTextureType_NORMALS);
+            readMaterialStrings(s->data->mMaterials[i], s->strings[i]);
         }
         return s.release();
     });
@@ -186,16 +213,20 @@ void *ob_fbx_create(void) {
         return s.release();
     });
 }
-void ob_fbx_release(void *handle) {
-    delete static_cast<Scene *>(handle);
-}
+void ob_fbx_release(void *handle) { delete static_cast<Scene *>(handle); }
 int32_t ob_fbx_counts(void *h, int32_t *meshes, int32_t *materials, int32_t *nodes) {
-    return call([&]() { auto &s = scene(h); *meshes = static_cast<int32_t>(s.data->mNumMeshes); *materials = static_cast<int32_t>(s.data->mNumMaterials); *nodes = static_cast<int32_t>(s.nodes.size()); return 0; });
+    return call([&]() {
+        auto &s = scene(h);
+        *meshes = static_cast<int32_t>(s.data->mNumMeshes);
+        *materials = static_cast<int32_t>(s.data->mNumMaterials);
+        *nodes = static_cast<int32_t>(s.nodes.size());
+        return 0;
+    });
 }
 int32_t ob_fbx_settings(void *h, ObFbxSettings *settings) {
     return call([&]() {
         const auto *m = scene(h).data->mMetaData;
-        *settings = { 0.01f, 0, 1, 1, 1, 2, -1 };
+        *settings = {0.01f, 0, 1, 1, 1, 2, -1};
         if (m) {
             double units = 1;
             float unitsFloat = 1;
@@ -218,12 +249,21 @@ int32_t ob_fbx_mesh(void *h, int32_t i, ObFbxMesh *out) {
         auto &s = scene(h);
         size_t index = indexOf(i, s.data->mNumMeshes);
         const aiMesh *m = s.data->mMeshes[index];
-        if (m->mNumVertices > INT32_MAX || s.triangles[index].size() > INT32_MAX) throw std::length_error("FBX mesh is too large");
-        *out = { static_cast<int32_t>(m->mNumVertices), static_cast<int32_t>(s.triangles[index].size()), static_cast<int32_t>(m->mMaterialIndex),
-            reinterpret_cast<const float *>(m->mVertices), reinterpret_cast<const float *>(m->mNormals),
-            reinterpret_cast<const float *>(m->mTangents), reinterpret_cast<const float *>(m->mBitangents), reinterpret_cast<const float *>(m->mColors[0]),
-            reinterpret_cast<const float *>(m->mTextureCoords[0]), reinterpret_cast<const float *>(m->mTextureCoords[1]),
-            reinterpret_cast<const float *>(m->mTextureCoords[2]), reinterpret_cast<const float *>(m->mTextureCoords[3]), s.triangles[index].data() };
+        if (m->mNumVertices > INT32_MAX || s.triangles[index].size() > INT32_MAX)
+            throw std::length_error("FBX mesh is too large");
+        *out = {static_cast<int32_t>(m->mNumVertices),
+                static_cast<int32_t>(s.triangles[index].size()),
+                static_cast<int32_t>(m->mMaterialIndex),
+                reinterpret_cast<const float *>(m->mVertices),
+                reinterpret_cast<const float *>(m->mNormals),
+                reinterpret_cast<const float *>(m->mTangents),
+                reinterpret_cast<const float *>(m->mBitangents),
+                reinterpret_cast<const float *>(m->mColors[0]),
+                reinterpret_cast<const float *>(m->mTextureCoords[0]),
+                reinterpret_cast<const float *>(m->mTextureCoords[1]),
+                reinterpret_cast<const float *>(m->mTextureCoords[2]),
+                reinterpret_cast<const float *>(m->mTextureCoords[3]),
+                s.triangles[index].data()};
         return 0;
     });
 }
@@ -235,7 +275,8 @@ int32_t ob_fbx_material(void *h, int32_t i, ObFbxMaterial *out) {
         *out = {};
         aiColor4D color(1, 1, 1, 1);
         aiColor3D emission(0, 0, 0);
-        if (m->Get(AI_MATKEY_BASE_COLOR, color) != aiReturn_SUCCESS) m->Get(AI_MATKEY_COLOR_DIFFUSE, color);
+        if (m->Get(AI_MATKEY_BASE_COLOR, color) != aiReturn_SUCCESS)
+            m->Get(AI_MATKEY_COLOR_DIFFUSE, color);
         m->Get(AI_MATKEY_OPACITY, color.a);
         m->Get(AI_MATKEY_COLOR_EMISSIVE, emission);
         float emissionIntensity = 1;
@@ -248,7 +289,25 @@ int32_t ob_fbx_material(void *h, int32_t i, ObFbxMaterial *out) {
         out->metallic = 0;
         out->roughness = 1;
         m->Get(AI_MATKEY_METALLIC_FACTOR, out->metallic);
-        m->Get(AI_MATKEY_ROUGHNESS_FACTOR, out->roughness);
+        out->shininess = 0;
+        m->Get(AI_MATKEY_SHININESS, out->shininess);
+        if (m->Get(AI_MATKEY_ROUGHNESS_FACTOR, out->roughness) != aiReturn_SUCCESS &&
+            !m->GetTextureCount(aiTextureType_DIFFUSE_ROUGHNESS) &&
+            !m->GetTextureCount(aiTextureType_GLTF_METALLIC_ROUGHNESS))
+            out->roughness = std::sqrt(2.0f / (std::max(0.0f, out->shininess) + 2.0f));
+        aiColor3D specular(0, 0, 0);
+        m->Get(AI_MATKEY_COLOR_SPECULAR, specular);
+        std::copy_n(&specular.r, 3, out->specular);
+        m->Get(AI_MATKEY_TWOSIDED, out->two_sided);
+        out->normal_scale = out->occlusion_strength = 1;
+        m->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), out->normal_scale);
+        m->Get(AI_MATKEY_GLTF_TEXTURE_STRENGTH(aiTextureType_LIGHTMAP, 0), out->occlusion_strength);
+        out->alpha_cutoff = 0.5f;
+        m->Get(AI_MATKEY_GLTF_ALPHACUTOFF, out->alpha_cutoff);
+        aiString alphaMode;
+        out->alpha_mode = -1; // No declared mode: infer from opacity and maps.
+        if (m->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == aiReturn_SUCCESS)
+            out->alpha_mode = alphaMode == aiString("MASK") ? 1 : alphaMode == aiString("BLEND") ? 2 : 0;
         auto &str = s.strings[index];
         out->name = str.name.c_str();
         out->texture = str.texture.c_str();
@@ -257,9 +316,97 @@ int32_t ob_fbx_material(void *h, int32_t i, ObFbxMaterial *out) {
         return 0;
     });
 }
+int32_t ob_fbx_material_texture(void *h, int32_t material, int32_t slot, ObMaterialTexture *out) {
+    return call([&]() {
+        auto &s = scene(h);
+        auto index = indexOf(material, s.data->mNumMaterials);
+        auto textureIndex = indexOf(slot, OB_MATERIAL_SLOTS);
+        const auto &str = s.strings[index];
+        *out = {};
+        if (str.paths[textureIndex].empty())
+            return 0;
+        const auto *m = s.data->mMaterials[index];
+        const auto type = str.types[textureIndex];
+        aiString path;
+        unsigned uv = 0;
+        aiTextureMapping mapping = aiTextureMapping_UV;
+        aiTextureMapMode wrap[2] = {aiTextureMapMode_Wrap, aiTextureMapMode_Wrap};
+        m->GetTexture(type, 0, &path, &mapping, &uv, nullptr, nullptr, wrap);
+        out->path = str.paths[textureIndex].c_str();
+        out->uv_channel = static_cast<int32_t>(uv);
+        out->mapping = mapping;
+        out->wrap_u = wrap[0];
+        out->wrap_v = wrap[1];
+        aiUVTransform transform;
+        m->Get(AI_MATKEY_UVTRANSFORM(type, 0), transform);
+        out->offset[0] = transform.mTranslation.x;
+        out->offset[1] = transform.mTranslation.y;
+        out->scale[0] = transform.mScaling.x;
+        out->scale[1] = transform.mScaling.y;
+        out->rotation = transform.mRotation;
+        out->strength = 1;
+        m->Get(AI_MATKEY_TEXBLEND(type, 0), out->strength);
+        m->Get(AI_MATKEY_TEXFLAGS(type, 0), out->flags);
+        return 1;
+    });
+}
+int32_t ob_fbx_set_material_texture(void *h, int32_t material, int32_t slot, const ObMaterialTexture *in) {
+    return call([&]() {
+        auto &s = scene(h);
+        writable(s);
+        auto *m = s.materials[indexOf(material, s.materials.size())].get();
+        auto type = slotType(slot);
+        // The FBX writer consumes the legacy texture keys.
+        if (slot == OB_BASE_COLOR)
+            type = aiTextureType_DIFFUSE;
+        if (slot == OB_EMISSION)
+            type = aiTextureType_EMISSIVE;
+        if (slot == OB_OCCLUSION)
+            type = aiTextureType_LIGHTMAP;
+        aiString path(in->path ? in->path : "");
+        m->AddProperty(&path, AI_MATKEY_TEXTURE(type, 0));
+        m->AddProperty(&in->uv_channel, 1, AI_MATKEY_UVWSRC(type, 0));
+        m->AddProperty(&in->wrap_u, 1, AI_MATKEY_MAPPINGMODE_U(type, 0));
+        m->AddProperty(&in->wrap_v, 1, AI_MATKEY_MAPPINGMODE_V(type, 0));
+        aiUVTransform transform;
+        transform.mTranslation = aiVector2D(in->offset[0], in->offset[1]);
+        transform.mScaling = aiVector2D(in->scale[0], in->scale[1]);
+        transform.mRotation = in->rotation;
+        m->AddProperty(&transform, 1, AI_MATKEY_UVTRANSFORM(type, 0));
+        m->AddProperty(&in->flags, 1, AI_MATKEY_TEXFLAGS(type, 0));
+        m->AddProperty(&in->mapping, 1, AI_MATKEY_MAPPING(type, 0));
+        m->AddProperty(&in->strength, 1, AI_MATKEY_TEXBLEND(type, 0));
+        return 0;
+    });
+}
+int32_t ob_fbx_set_material_details(void *h, int32_t material, const ObFbxMaterial *in) {
+    return call([&]() {
+        auto &s = scene(h);
+        writable(s);
+        auto *m = s.materials[indexOf(material, s.materials.size())].get();
+        aiColor3D specular(in->specular[0], in->specular[1], in->specular[2]);
+        m->AddProperty(&specular, 1, AI_MATKEY_COLOR_SPECULAR);
+        m->AddProperty(&in->shininess, 1, AI_MATKEY_SHININESS);
+        m->AddProperty(&in->two_sided, 1, AI_MATKEY_TWOSIDED);
+        m->AddProperty(&in->normal_scale, 1, AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0));
+        m->AddProperty(&in->occlusion_strength, 1, AI_MATKEY_GLTF_TEXTURE_STRENGTH(aiTextureType_LIGHTMAP, 0));
+        if (in->alpha_mode >= 0) {
+            aiString alphaMode(in->alpha_mode == 1 ? "MASK" : in->alpha_mode == 2 ? "BLEND" : "OPAQUE");
+            m->AddProperty(&alphaMode, AI_MATKEY_GLTF_ALPHAMODE);
+            m->AddProperty(&in->alpha_cutoff, 1, AI_MATKEY_GLTF_ALPHACUTOFF);
+        }
+        return 0;
+    });
+}
 int32_t ob_fbx_node(void *h, int32_t i, ObFbxNode *out) {
-    return call([&]() { auto &s = scene(h); size_t index = indexOf(i, s.nodes.size()); const aiNode *n = s.nodes[index];
-        *out = {s.parents[index], static_cast<int32_t>(n->mNumMeshes), n->mMeshes, &n->mTransformation.a1, n->mName.C_Str()}; return 0; });
+    return call([&]() {
+        auto &s = scene(h);
+        size_t index = indexOf(i, s.nodes.size());
+        const aiNode *n = s.nodes[index];
+        *out = {s.parents[index], static_cast<int32_t>(n->mNumMeshes), n->mMeshes, &n->mTransformation.a1,
+                n->mName.C_Str()};
+        return 0;
+    });
 }
 int32_t ob_fbx_texture(void *h, const char *path, ObFbxTexture *out) {
     return call([&]() {
@@ -269,17 +416,20 @@ int32_t ob_fbx_texture(void *h, const char *path, ObFbxTexture *out) {
             return 0;
         }
         uint64_t bytes = t->mHeight ? uint64_t(t->mWidth) * t->mHeight * 4 : t->mWidth;
-        if (bytes > INT32_MAX || t->mWidth > INT32_MAX || t->mHeight > INT32_MAX) throw std::length_error("FBX texture is too large");
-        *out = { static_cast<int32_t>(t->mWidth), static_cast<int32_t>(t->mHeight), static_cast<int32_t>(bytes), reinterpret_cast<const uint8_t *>(t->pcData) };
+        if (bytes > INT32_MAX || t->mWidth > INT32_MAX || t->mHeight > INT32_MAX)
+            throw std::length_error("FBX texture is too large");
+        *out = {static_cast<int32_t>(t->mWidth), static_cast<int32_t>(t->mHeight), static_cast<int32_t>(bytes),
+                reinterpret_cast<const uint8_t *>(t->pcData)};
         return 0;
     });
 }
-int32_t ob_fbx_add_material(void *h, const char *name, const float *color, const float *emission,
-        float metallic, float roughness, const char *blend, const char *texture, const char *normalTexture) {
+int32_t ob_fbx_add_material(void *h, const char *name, const float *color, const float *emission, float metallic,
+                            float roughness, const char *blend, const char *texture, const char *normalTexture) {
     return call([&]() {
         auto &s = scene(h);
         writable(s);
-        if (!color || !emission) throw std::invalid_argument("Missing material data");
+        if (!color || !emission)
+            throw std::invalid_argument("Missing material data");
         auto m = std::make_unique<aiMaterial>();
         aiString n(name ? name : "Material");
         m->AddProperty(&n, AI_MATKEY_NAME);
@@ -309,15 +459,18 @@ int32_t ob_fbx_add_material(void *h, const char *name, const float *color, const
     });
 }
 int32_t ob_fbx_add_mesh(void *h, const char *name, int32_t material, int32_t vertices, int32_t indices,
-        const float *positions, const float *normals, const float *tangents, const float *colors,
-        const float *uv0, const float *uv1, const float *uv2, const float *uv3, const int32_t *triangles) {
+                        const float *positions, const float *normals, const float *tangents, const float *colors,
+                        const float *uv0, const float *uv1, const float *uv2, const float *uv3,
+                        const int32_t *triangles) {
     return call([&]() {
         auto &s = scene(h);
         writable(s);
         indexOf(material, s.materials.size());
-        if (vertices <= 0 || indices <= 0 || indices % 3 || !positions || !triangles) throw std::invalid_argument("Invalid triangle mesh");
+        if (vertices <= 0 || indices <= 0 || indices % 3 || !positions || !triangles)
+            throw std::invalid_argument("Invalid triangle mesh");
         for (int32_t i = 0; i < indices; ++i)
-            if (triangles[i] < 0 || triangles[i] >= vertices) throw std::out_of_range("Triangle index out of range");
+            if (triangles[i] < 0 || triangles[i] >= vertices)
+                throw std::out_of_range("Triangle index out of range");
         auto m = std::make_unique<aiMesh>();
         m->mName = aiString(name ? name : "Mesh");
         m->mMaterialIndex = static_cast<unsigned>(material);
@@ -342,7 +495,7 @@ int32_t ob_fbx_add_mesh(void *h, const char *name, int32_t material, int32_t ver
                 m->mBitangents[i] = (m->mNormals[i] ^ t) * tangents[i * 4 + 3];
             }
         }
-        const float *uvs[] = { uv0, uv1, uv2, uv3 };
+        const float *uvs[] = {uv0, uv1, uv2, uv3};
         m->mTextureCoordsNames = new aiString *[AI_MAX_NUMBER_OF_TEXTURECOORDS] {};
         for (unsigned u = 0; u < 4; ++u)
             if (uvs[u]) {
@@ -350,7 +503,7 @@ int32_t ob_fbx_add_mesh(void *h, const char *name, int32_t material, int32_t ver
                 m->mNumUVComponents[u] = 2;
                 m->mTextureCoordsNames[u] = new aiString("uv" + std::to_string(u));
                 for (int32_t i = 0; i < vertices; ++i)
-                    m->mTextureCoords[u][i] = { uvs[u][i * 2], uvs[u][i * 2 + 1], 0 };
+                    m->mTextureCoords[u][i] = {uvs[u][i * 2], uvs[u][i * 2 + 1], 0};
             }
         m->mNumFaces = static_cast<unsigned>(indices / 3);
         m->mFaces = new aiFace[m->mNumFaces];
@@ -370,13 +523,15 @@ int32_t ob_fbx_add_node(void *h, const char *name, int32_t parent, int32_t mesh,
         auto &s = scene(h);
         writable(s);
         indexOf(parent, s.nodes.size());
-        if (mesh >= 0) indexOf(mesh, s.meshes.size());
+        if (mesh >= 0)
+            indexOf(mesh, s.meshes.size());
         auto n = std::make_unique<aiNode>(name ? name : "Node");
         n->mParent = const_cast<aiNode *>(s.nodes[parent]);
-        if (matrix) std::memcpy(&n->mTransformation.a1, matrix, sizeof(aiMatrix4x4));
+        if (matrix)
+            std::memcpy(&n->mTransformation.a1, matrix, sizeof(aiMatrix4x4));
         if (mesh >= 0) {
             n->mNumMeshes = 1;
-            n->mMeshes = new unsigned[1]{ static_cast<unsigned>(mesh) };
+            n->mMeshes = new unsigned[1]{static_cast<unsigned>(mesh)};
         }
         int32_t result = static_cast<int32_t>(s.nodes.size());
         s.nodes.push_back(n.get());
@@ -386,7 +541,15 @@ int32_t ob_fbx_add_node(void *h, const char *name, int32_t parent, int32_t mesh,
     });
 }
 int32_t ob_fbx_write(void *h, const char *path, int32_t binary) {
-    return call([&]() { auto &s = scene(h); if (!path || !*path) throw std::invalid_argument("Missing export path"); if (!s.sealed) seal(s);
-        Assimp::Exporter exporter; if (exporter.Export(s.data, binary ? "fbx" : "fbxa", path) != aiReturn_SUCCESS) throw std::runtime_error(exporter.GetErrorString()); return 0; });
+    return call([&]() {
+        auto &s = scene(h);
+        if (!path || !*path)
+            throw std::invalid_argument("Missing export path");
+        if (!s.sealed)
+            seal(s);
+        Assimp::Exporter exporter;
+        if (exporter.Export(s.data, binary ? "fbx" : "fbxa", path) != aiReturn_SUCCESS)
+            throw std::runtime_error(exporter.GetErrorString());
+        return 0;
+    });
 }
-

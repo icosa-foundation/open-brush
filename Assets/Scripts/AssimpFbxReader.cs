@@ -37,7 +37,11 @@ namespace TiltBrush
                     var collector = new ImportMaterialCollector(Path.GetDirectoryName(m_Path), m_Path);
                     var materials = new Material[materialCount];
                     var exportableMaterials = new AssimpImportedMaterial[materialCount];
-                    for (int i = 0; i < materialCount; ++i) materials[i] = MakeMaterial(scene, scene.GetMaterial(i), collector, out exportableMaterials[i]);
+                    var materialReader = new AssimpMaterialReader(m_Warnings, m_Created,
+                        (string uri, bool linear, out string path) => ReadTexture(scene, uri, linear, out path), true);
+                    for (int i = 0; i < materialCount; ++i)
+                        materials[i] = materialReader.Create(scene, i, m_Settings != null ? m_Settings : TbtSettings.Instance,
+                            collector, Path.GetDirectoryName(m_Path), out exportableMaterials[i]);
                     var nativeMeshes = new AssimpNative.MeshInfo[meshCount];
                     for (int i = 0; i < meshCount; ++i)
                     {
@@ -92,6 +96,17 @@ namespace TiltBrush
                             renderer.sharedMaterial = materials[material];
                         }
                     }
+                    // Packing can replace source images. Only renderer-referenced textures
+                    // are adopted by Model; export retains their cached file paths.
+                    var usedTextures = new HashSet<Texture>(materials.SelectMany(material =>
+                        material.GetTexturePropertyNames().Select(material.GetTexture)));
+                    for (int i = m_Created.Count - 1; i >= 0; --i)
+                    {
+                        if (m_Created[i] is Texture texture && !usedTextures.Contains(texture))
+                        {
+                            Destroy(texture); m_Created.RemoveAt(i);
+                        }
+                    }
                     return (root, m_Warnings, collector);
                 }
             }
@@ -101,61 +116,6 @@ namespace TiltBrush
                 for (int i = m_Created.Count - 1; i >= 0; --i) Destroy(m_Created[i]);
                 throw;
             }
-        }
-
-        Material MakeMaterial(AssimpNative.Scene scene, AssimpNative.MaterialInfo info, ImportMaterialCollector collector,
-            out AssimpImportedMaterial imported)
-        {
-            string name = AssimpNative.Utf8(info.Name);
-            bool transparent = info.A < 1 || AssimpNative.Utf8(info.BlendMode) == "AdditiveBlend";
-            var settings = m_Settings != null ? m_Settings : TbtSettings.Instance;
-            var pbr = transparent ? settings.m_PbrBlendDoubleSided : settings.m_PbrOpaqueDoubleSided;
-            var material = new Material(pbr.material) { name = name };
-            m_Created.Add(material);
-            Color color = new Color(info.R, info.G, info.B, Mathf.Clamp01(info.A));
-            SetColor(material, "_BaseColorFactor", color); SetColor(material, "_Color", color); SetColor(material, "_BaseColor", color);
-            SetFloat(material, "_MetallicFactor", info.Metallic); SetFloat(material, "_RoughnessFactor", info.Roughness);
-            SetFloat(material, "_Metallic", info.Metallic); SetFloat(material, "_Smoothness", 1 - info.Roughness);
-            Color emission = new Color(info.EmissionR, info.EmissionG, info.EmissionB, 1);
-            SetColor(material, "_EmissionColor", emission);
-            string sourceTexture = AssimpNative.Utf8(info.Texture);
-            Texture2D texture = ReadTexture(scene, sourceTexture, false, out string exportedTexture);
-            if (texture != null)
-            {
-                SetTexture(material, "_BaseColorTex", texture); SetTexture(material, "_MainTex", texture); SetTexture(material, "_BaseMap", texture);
-            }
-            Texture2D normal = ReadTexture(scene, AssimpNative.Utf8(info.NormalTexture), true, out string exportedNormal);
-            if (normal != null) { SetTexture(material, "_BumpMap", normal); SetTexture(material, "_NormalTex", normal); material.EnableKeyword("_NORMALMAP"); }
-            var exportable = new DynamicExportableMaterial(pbr.descriptor, name,
-                collector.MakeDeterministicUniqueName(m_Created.Count, name), Path.GetDirectoryName(m_Path))
-            {
-                BaseColorFactor = color,
-                BaseColorTex = exportedTexture,
-                MetallicFactor = info.Metallic,
-                RoughnessFactor = info.Roughness,
-                EmissiveFactor = Mathf.Max(info.EmissionR, info.EmissionG, info.EmissionB)
-            };
-            if (!string.IsNullOrEmpty(exportedNormal)) exportable.TextureUris["NormalTex"] = exportedNormal;
-            var layout = pbr.descriptor.VertexLayout;
-            layout.texcoord0.size = 0; layout.texcoord1.size = 0;
-            layout.texcoord0.semantic = layout.texcoord1.semantic = GeometryPool.Semantic.XyIsUv;
-            if (BrushCatalog.m_Instance != null && name.Length >= 32 && Guid.TryParseExact(name.Substring(0, 32), "N", out Guid brushId))
-            {
-                var brush = BrushCatalog.m_Instance.GetBrush(brushId);
-                if (brush != null)
-                {
-                    layout = brush.VertexLayout;
-                    if (layout.bFbxExportNormalAsTexcoord1)
-                    {
-                        layout.texcoord1.size = 3; layout.texcoord1.semantic = layout.normalSemantic;
-                    }
-                }
-            }
-            layout.bFbxExportNormalAsTexcoord1 = false;
-            layout.bUseColors = true; layout.bUseNormals = true; layout.normalSemantic = GeometryPool.Semantic.UnitlessVector;
-            imported = new AssimpImportedMaterial(exportable, name, emission, AssimpNative.Utf8(info.BlendMode), layout);
-            collector.Add(material, imported);
-            return material;
         }
 
         Texture2D ReadTexture(AssimpNative.Scene scene, string uri, bool linear, out string exportPath)
@@ -176,8 +136,8 @@ namespace TiltBrush
                     exportPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(m_Path), uri.Replace('\\', Path.DirectorySeparatorChar)));
                     bytes = File.ReadAllBytes(exportPath);
                 }
-                texture = new Texture2D(Math.Max(2, embedded.Height > 0 ? embedded.Width : 2),
-                    Math.Max(2, embedded.Height), TextureFormat.RGBA32, true, linear);
+                texture = new Texture2D(Math.Max(1, embedded.Height > 0 ? embedded.Width : 2),
+                    Math.Max(1, embedded.Height), TextureFormat.RGBA32, true, linear);
                 if (embedded.Height > 0)
                 {
                     for (int i = 0; i < bytes.Length; i += 4) { byte b = bytes[i]; bytes[i] = bytes[i + 2]; bytes[i + 2] = b; }
@@ -187,7 +147,7 @@ namespace TiltBrush
                 m_Created.Add(texture);
                 if (embedded.Bytes > 0)
                 {
-                    string directory = Path.Combine(Application.temporaryCachePath, "fbx-textures", Hash128.Compute(m_Path).ToString());
+                    string directory = Path.Combine(Application.temporaryCachePath, "assimp-textures", Hash128.Compute(m_Path).ToString());
                     Directory.CreateDirectory(directory);
                     exportPath = Path.Combine(directory, $"{Hash128.Compute(uri)}.png");
                     File.WriteAllBytes(exportPath, texture.EncodeToPNG());
@@ -197,7 +157,7 @@ namespace TiltBrush
             catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnityException)
             {
                 Destroy(texture); exportPath = null;
-                m_Warnings.Add($"Could not load FBX texture '{uri}': {ex.Message}");
+                m_Warnings.Add($"Could not load model texture '{uri}': {ex.Message}");
                 return null;
             }
         }

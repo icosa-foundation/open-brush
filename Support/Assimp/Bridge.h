@@ -1,4 +1,5 @@
-// Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 The Open Brush Authors. Licensed under the Apache License,
+// Version 2.0.
 #pragma once
 #include <stdint.h>
 #if defined(_WIN32)
@@ -18,7 +19,29 @@ typedef struct ObFbxMesh {
 typedef struct ObFbxMaterial {
     float color[4], emission[3], metallic, roughness;
     const char *name, *texture, *normal_texture, *blend_mode;
+    float specular[3], shininess, normal_scale, occlusion_strength, alpha_cutoff;
+    int32_t two_sided, alpha_mode;
 } ObFbxMaterial;
+
+// Stable bridge slots, independent of Assimp's aiTextureType values.
+typedef enum ObMaterialSlot {
+    OB_BASE_COLOR,
+    OB_NORMAL,
+    OB_EMISSION,
+    OB_METALLIC,
+    OB_ROUGHNESS,
+    OB_OCCLUSION,
+    OB_OPACITY,
+    OB_SPECULAR,
+    OB_SHININESS,
+    OB_METALLIC_ROUGHNESS,
+    OB_MATERIAL_SLOTS
+} ObMaterialSlot;
+typedef struct ObMaterialTexture {
+    const char *path;
+    int32_t uv_channel, wrap_u, wrap_v, mapping, flags;
+    float offset[2], scale[2], rotation, strength;
+} ObMaterialTexture;
 typedef struct ObFbxNode {
     int32_t parent, mesh_count;
     const uint32_t *meshes;
@@ -42,14 +65,21 @@ OB_FBX_API int32_t ob_fbx_counts(void *handle, int32_t *meshes, int32_t *materia
 OB_FBX_API int32_t ob_fbx_settings(void *handle, ObFbxSettings *settings);
 OB_FBX_API int32_t ob_fbx_mesh(void *handle, int32_t index, ObFbxMesh *mesh);
 OB_FBX_API int32_t ob_fbx_material(void *handle, int32_t index, ObFbxMaterial *material);
+// Returns 1 for a texture, 0 when absent, -1 on error. Buffers belong to the
+// scene.
+OB_FBX_API int32_t ob_fbx_material_texture(void *handle, int32_t material, int32_t slot, ObMaterialTexture *texture);
+OB_FBX_API int32_t ob_fbx_set_material_texture(void *handle, int32_t material, int32_t slot,
+                                               const ObMaterialTexture *texture);
+OB_FBX_API int32_t ob_fbx_set_material_details(void *handle, int32_t material, const ObFbxMaterial *details);
 OB_FBX_API int32_t ob_fbx_node(void *handle, int32_t index, ObFbxNode *node);
 OB_FBX_API int32_t ob_fbx_texture(void *handle, const char *path, ObFbxTexture *texture);
-OB_FBX_API int32_t ob_fbx_add_material(void *handle, const char *name, const float *color,
-        const float *emission, float metallic, float roughness, const char *blend, const char *texture, const char *normal_texture);
-OB_FBX_API int32_t ob_fbx_add_mesh(void *handle, const char *name, int32_t material, int32_t vertices,
-        int32_t indices, const float *positions, const float *normals, const float *tangents,
-        const float *colors, const float *uv0, const float *uv1, const float *uv2, const float *uv3,
-        const int32_t *triangles);
+OB_FBX_API int32_t ob_fbx_add_material(void *handle, const char *name, const float *color, const float *emission,
+                                       float metallic, float roughness, const char *blend, const char *texture,
+                                       const char *normal_texture);
+OB_FBX_API int32_t ob_fbx_add_mesh(void *handle, const char *name, int32_t material, int32_t vertices, int32_t indices,
+                                   const float *positions, const float *normals, const float *tangents,
+                                   const float *colors, const float *uv0, const float *uv1, const float *uv2,
+                                   const float *uv3, const int32_t *triangles);
 OB_FBX_API int32_t ob_fbx_add_node(void *handle, const char *name, int32_t parent, int32_t mesh, const float *matrix);
 OB_FBX_API int32_t ob_fbx_write(void *handle, const char *path, int32_t binary);
 #ifdef __cplusplus
