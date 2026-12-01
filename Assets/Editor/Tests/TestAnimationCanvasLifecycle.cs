@@ -344,6 +344,58 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator MaterializingCurrentSpanRebindsCanvasAndLayerProjection()
+        {
+            const string logPrefix = "[OB_ANIM_REVIEW_1147]";
+            Debug.Log($"{logPrefix} test=materializeCurrentSpan state=started");
+            AnimationUI_Manager manager = App.Scene.animationUI_manager;
+            manager.StopAnimation();
+            manager.StartTimeline();
+            App.Scene.AddLayerNow();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1, 1 }, new[] { 1, 1 } },
+                new List<bool> { true, true });
+
+            manager.SelectTimelineFrame(0, 0);
+            CanvasScript mainDrawing = manager.GetOrCreateContentCanvas(0, 0);
+            Assert.AreSame(mainDrawing, App.Scene.ActiveCanvas);
+            Assert.AreSame(mainDrawing, App.Scene.CurrentMainCanvas);
+
+            CanvasScript layerDrawing = manager.GetOrCreateContentCanvas(1, 0);
+            Assert.AreSame(mainDrawing, App.Scene.ActiveCanvas,
+                "Materializing an inactive track must preserve the active track");
+            CollectionAssert.AreEqual(new[] { layerDrawing }, App.Scene.m_LayerCanvases);
+
+            CanvasScript futureLayerDrawing = manager.GetOrCreateContentCanvas(1, 1);
+            Assert.AreSame(mainDrawing, App.Scene.ActiveCanvas);
+            Assert.AreSame(mainDrawing, App.Scene.CurrentMainCanvas);
+            CollectionAssert.AreEqual(new[] { layerDrawing }, App.Scene.m_LayerCanvases,
+                "Materializing a future span must preserve the current layer projection");
+
+            manager.SelectTimelineFrame(0, 1);
+            CanvasScript futureMainDrawing = manager.GetOrCreateContentCanvas(0, 1);
+            Assert.AreSame(futureMainDrawing, App.Scene.ActiveCanvas);
+            Assert.AreSame(futureMainDrawing, App.Scene.CurrentMainCanvas);
+            CollectionAssert.AreEqual(new[] { futureLayerDrawing }, App.Scene.m_LayerCanvases);
+            Assert.AreEqual((0, 1), manager.GetCanvasLocation(App.Scene.ActiveCanvas));
+
+            // Repeat with the layer track active and another empty span at the playhead.
+            manager.StartTimeline();
+            App.Scene.AddLayerNow();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1, 1 }, new[] { 1, 1 } },
+                new List<bool> { true, true });
+            manager.SelectTimelineFrame(1, 0);
+            CanvasScript activeLayerDrawing = manager.GetOrCreateContentCanvas(1, 0);
+            Assert.AreSame(activeLayerDrawing, App.Scene.ActiveCanvas);
+            CollectionAssert.AreEqual(new[] { activeLayerDrawing }, App.Scene.m_LayerCanvases);
+            Assert.AreSame(manager.GetTimelineCanvas(0, 0), App.Scene.CurrentMainCanvas);
+            Assert.AreEqual((1, 0), manager.GetCanvasLocation(App.Scene.ActiveCanvas));
+            yield return null;
+            Debug.Log($"{logPrefix} test=materializeCurrentSpan state=passed");
+        }
+
+        [UnityTest]
         public IEnumerator DenseEmptyFallbackPreservesSparseAndPersistenceSemantics()
         {
             Debug.Log($"{kLogPrefix} test=denseEmptyFallback state=started");

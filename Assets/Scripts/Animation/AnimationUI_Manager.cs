@@ -1168,6 +1168,10 @@ namespace TiltBrush.FrameAnimation
 
             Track track = Timeline[trackIndex];
             CanvasScript emptyCanvas = track.Frames[span.StartFrame].Canvas;
+            bool materializingCurrentSpan =
+                FrameOn >= span.StartFrame && FrameOn < span.StartFrame + span.Duration;
+            bool materializingActiveCanvas =
+                materializingCurrentSpan && App.Scene.ActiveCanvas == emptyCanvas;
             CanvasScript contentCanvas = App.Scene.AddCanvas();
             contentCanvas.gameObject.name = emptyCanvas != null
                 ? emptyCanvas.gameObject.name
@@ -1186,6 +1190,11 @@ namespace TiltBrush.FrameAnimation
                     value => new AnimationTimelineModel.FrameValue(
                         drawingId, value.Deleted, value.FrameExists, value.PathToken));
             });
+            if (materializingCurrentSpan)
+            {
+                if (materializingActiveCanvas) App.Scene.ActiveCanvas = contentCanvas;
+                FocusFrame(FrameOn);
+            }
             return contentCanvas;
         }
 
