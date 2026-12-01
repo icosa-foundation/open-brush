@@ -52,7 +52,8 @@ namespace TiltBrush.Tests
                     m_Pressure = 0.7f + 0.3f * i / 13f,
                     m_TimestampMs = (uint)(row * 100 + i)
                 }).ToArray();
-                var stroke = new Stroke {
+                var stroke = new Stroke
+                {
                     m_BrushGuid = new Guid(Brushes[row]), m_Color = colors[row], m_BrushSize = 0.13f, m_BrushScale = 1,
                     m_ControlPoints = points, m_ControlPointsToDrop = new bool[points.Length]
                 };
@@ -176,7 +177,8 @@ namespace TiltBrush.Tests
 
         [Serializable] class Results { public Comparison[] sections; }
 
-        [Serializable] class Comparison
+        [Serializable]
+        class Comparison
         {
             public string section;
             public int canvasPixels, immPixels, intersection;

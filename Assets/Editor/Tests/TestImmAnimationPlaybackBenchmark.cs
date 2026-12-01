@@ -209,18 +209,34 @@ namespace TiltBrush.Tests
                         }
                         Debug.Log("[OB_IMM_BENCH] " + JsonConvert.SerializeObject(new
                         {
-                            pass, mode = imm ? "imm" : "canvas", gpu = SystemInfo.graphicsDeviceName,
-                            graphicsApi = SystemInfo.graphicsDeviceType.ToString(), resolution = Resolution,
-                            drawings = DrawingCount, strokesPerDrawing = StrokesPerDrawing, pointsPerStroke = PointsPerStroke,
-                            framesPerDrawing = FramesPerDrawing, fps = 8, samples = wallMs.Count,
-                            wallP50Ms = Percentile(wallMs, .5), wallP95Ms = Percentile(wallMs, .95),
-                            renderP50Ms = Percentile(renderMs, .5), renderP95Ms = Percentile(renderMs, .95),
+                            pass,
+                            mode = imm ? "imm" : "canvas",
+                            gpu = SystemInfo.graphicsDeviceName,
+                            graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
+                            resolution = Resolution,
+                            drawings = DrawingCount,
+                            strokesPerDrawing = StrokesPerDrawing,
+                            pointsPerStroke = PointsPerStroke,
+                            framesPerDrawing = FramesPerDrawing,
+                            fps = 8,
+                            samples = wallMs.Count,
+                            wallP50Ms = Percentile(wallMs, .5),
+                            wallP95Ms = Percentile(wallMs, .95),
+                            renderP50Ms = Percentile(renderMs, .5),
+                            renderP95Ms = Percentile(renderMs, .95),
                             disabledDuplicateEventSystems = duplicates.Length,
-                            gpuSamples = gpuMs.Count, gpuP50Ms = Percentile(gpuMs, .5), gpuP95Ms = Percentile(gpuMs, .95),
-                            nativeFrames = native, canvasFrames = wallMs.Count - native,
-                            holdTransitions = holds, holdTransitionsNative = nativeHolds,
-                            drawingTransitions = changes, drawingTransitionsNative = nativeChanges,
-                            verifiedNativeExposures = verified.Count, firstRenderMs, backendRenderMs
+                            gpuSamples = gpuMs.Count,
+                            gpuP50Ms = Percentile(gpuMs, .5),
+                            gpuP95Ms = Percentile(gpuMs, .95),
+                            nativeFrames = native,
+                            canvasFrames = wallMs.Count - native,
+                            holdTransitions = holds,
+                            holdTransitionsNative = nativeHolds,
+                            drawingTransitions = changes,
+                            drawingTransitionsNative = nativeChanges,
+                            verifiedNativeExposures = verified.Count,
+                            firstRenderMs,
+                            backendRenderMs
                         }));
                     }
                 }
@@ -498,9 +514,26 @@ namespace TiltBrush.Tests
                             probe.AfterRender = null;
                             var result = new
                             {
-                                strokes, ordinal, operation, sample, startTicks, frequency = Stopwatch.Frequency, commandMs,
-                                requestedMs, requestedRender, preparedMs, preparedRender, presentedMs, presentedRender,
-                                firstVisibleMs = firstCanvasMs ?? nativeMs, firstCanvasMs, nativeMs, renders, handle, prior, finalRevision
+                                strokes,
+                                ordinal,
+                                operation,
+                                sample,
+                                startTicks,
+                                frequency = Stopwatch.Frequency,
+                                commandMs,
+                                requestedMs,
+                                requestedRender,
+                                preparedMs,
+                                preparedRender,
+                                presentedMs,
+                                presentedRender,
+                                firstVisibleMs = firstCanvasMs ?? nativeMs,
+                                firstCanvasMs,
+                                nativeMs,
+                                renders,
+                                handle,
+                                prior,
+                                finalRevision
                             };
                             Debug.Log($"[OB_IMM_DENSE_EDIT] {JsonConvert.SerializeObject(result)}");
                         }
