@@ -28,15 +28,17 @@ namespace TiltBrush
             m_HoldFocus = false;
         }
 
+        public override bool TryGetPopupRequest(bool longPress, out PopupRequest request)
+        {
+            return longPress ? TryCreatePopupRequest(true, -1, out request) :
+                base.TryGetPopupRequest(false, out request);
+        }
+
         void OnLongPress()
         {
-            if (m_Manager)
+            if (TryGetPopupRequest(true, out var request))
             {
-                BasePanel panel = m_Manager.GetPanelForPopUps();
-                panel.CreatePopUp(m_Command, m_CommandParam, -1, PopupText);
-                panel.PositionPopUp(transform.position +
-                    transform.forward * panel.PopUpOffset +
-                    panel.transform.TransformVector(m_PopupOffset));
+                request.Panel.OpenPopup(request);
                 ResetState();
                 NotifyPressed();
             }

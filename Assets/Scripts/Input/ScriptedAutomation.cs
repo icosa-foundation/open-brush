@@ -708,11 +708,15 @@ namespace TiltBrush
                                         controls.AddPoint(point);
                                     }
                         }
-                        if (step.Op == "click" && item.Button is OptionButton option && option.GetAutomationPopupPrefab(step.LongPress) != null)
+                        if (step.Op == "click" && item.Button.TryGetPopupRequest(step.LongPress, out var popup) && popup.Prefab != null)
                         {
-                            popupPrefab = option.GetAutomationPopupPrefab(step.LongPress);
-                            popupOwner = item.Panel;
-                            popupPose = option.PredictPopupPose(pose, step.LongPress);
+                            popupPrefab = popup.Prefab;
+                            popupOwner = popup.Panel;
+                            UnityEngine.Pose ownerPose;
+                            if (popupOwner.m_Fixed) { ownerPose = PanelPose(popupOwner, predicted[0], ring); }
+                            else if (!floating.TryGetValue(popupOwner, out ownerPose))
+                                throw new ArgumentException("Open the floating popup owner before clicking its controls.");
+                            popupPose = popupOwner.GetPopupPose(popup, ownerPose);
                             BoxCollider box = popupPrefab.GetComponent<BoxCollider>();
                             if (box != null)
                                 for (int i = 0; i < 8; ++i)

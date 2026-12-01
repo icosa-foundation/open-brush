@@ -1530,6 +1530,46 @@ namespace TiltBrush
             m_GazeHitPositionCurrent = transform.position;
         }
 
+        public void OpenPopup(PopupRequest request)
+        {
+            CreatePopUp(request.Command, request.CommandParam, request.CommandParam2,
+                request.Offset, request.Text, request.OnConfirm);
+            if (request.CenterOnButton && m_ActivePopUp != null)
+            {
+                PositionPopUp(GetPopupPose(request).position);
+            }
+        }
+
+        // Recording supplies a planned pose and uses full-size geometry, even while hidden.
+        // Normal popup opening uses the panel's live transforms.
+        public UnityEngine.Pose GetPopupPose(PopupRequest request,
+            UnityEngine.Pose? plannedPanelPose = null) =>
+            GetPopupPose(request.Prefab, request.Offset,
+                request.CenterOnButton ? request.Button : null, plannedPanelPose);
+
+        private UnityEngine.Pose GetPopupPose(GameObject prefab, Vector3 offset,
+            Transform button = null, UnityEngine.Pose? plannedPanelPose = null)
+        {
+            Transform anchor = button != null ? button : m_Mesh.transform;
+            Transform offsetSpace = button != null ? transform : m_Mesh.transform;
+            Vector3 position = anchor.position;
+            Vector3 forward = anchor.forward;
+            Vector3 worldOffset = offsetSpace.TransformVector(offset);
+            Quaternion rotation = m_Mesh.transform.rotation;
+            if (plannedPanelPose.HasValue)
+            {
+                UnityEngine.Pose panel = plannedPanelPose.Value;
+                Quaternion change = panel.rotation * Quaternion.Inverse(transform.rotation);
+                position = panel.position + panel.rotation * FullScalePoint(anchor, Vector3.zero);
+                forward = change * forward;
+                worldOffset = panel.rotation * (FullScalePoint(offsetSpace, offset) -
+                    FullScalePoint(offsetSpace, Vector3.zero));
+                rotation = change * rotation;
+            }
+            position += forward * prefab.GetComponent<PopUpWindow>().GetPopUpForwardOffset() + worldOffset;
+            return new UnityEngine.Pose(position, rotation);
+        }
+
         public void CreatePopUp(SketchControlsScript.GlobalCommands rCommand,
                                 int iCommandParam, int iCommandParam2, string sDelayedText = "",
                                 Action delayedClose = null)
@@ -1598,9 +1638,7 @@ namespace TiltBrush
             else
             {
                 // Treat position as an offset
-                popUp.transform.position = m_Mesh.transform.position +
-                    (m_Mesh.transform.forward * m_ActivePopUp.GetPopUpForwardOffset()) +
-                    m_Mesh.transform.TransformVector(position);
+                popUp.transform.position = GetPopupPose(prefab, position).position;
             }
 
             popUp.transform.parent = m_Mesh.transform;

@@ -52,27 +52,24 @@ namespace TiltBrush
             }
         }
 
-        public GameObject AutomationPopupPrefab => GetAutomationPopupPrefab(false);
-
-        public GameObject GetAutomationPopupPrefab(bool longPress) =>
-            (m_RequiresPopup && !(this is LongPressToolButton)) || (longPress && this is LongPressButton)
-                ? GetComponentInParent<BasePanel>(true)?.PopupPrefab(m_Command) : null;
-
-        public UnityEngine.Pose PredictPopupPose(UnityEngine.Pose panelPose, bool longPress = false)
+        public override bool TryGetPopupRequest(bool longPress, out PopupRequest request)
         {
-            BasePanel panel = GetComponentInParent<BasePanel>(true);
-            GameObject prefab = GetAutomationPopupPrefab(longPress);
-            if (prefab == null) { throw new System.InvalidOperationException("This option has no popup prefab."); }
-            Transform mesh = panel.m_Mesh.transform;
-            Quaternion localRotation = Quaternion.Inverse(panel.transform.rotation) * mesh.rotation;
-            Quaternion rotation = panelPose.rotation * localRotation;
-            Vector3 local = panel.FullScalePoint(mesh, m_PopupOffset);
-            Vector3 position = panelPose.position + panelPose.rotation * local + rotation * Vector3.forward * prefab.GetComponent<PopUpWindow>().GetPopUpForwardOffset();
-            if (m_CenterPopupOnButton || longPress)
-                position = panelPose.position + panelPose.rotation * panel.FullScalePoint(transform, Vector3.zero) +
-                    panelPose.rotation * (Quaternion.Inverse(panel.transform.rotation) * transform.forward) * prefab.GetComponent<PopUpWindow>().GetPopUpForwardOffset() +
-                    panelPose.rotation * Vector3.Scale(panel.transform.localScale, m_PopupOffset);
-            return new UnityEngine.Pose(position, rotation);
+            request = default;
+            return m_RequiresPopup && TryCreatePopupRequest(m_CenterPopupOnButton,
+                m_CommandParam2, out request);
+        }
+
+        protected bool TryCreatePopupRequest(bool centerOnButton, int commandParam2,
+            out PopupRequest request)
+        {
+            BasePanel panel = m_Manager ? m_Manager.GetPanelForPopUps() : null;
+            request = new PopupRequest
+            {
+                Panel = panel, Button = transform, Command = m_Command,
+                CommandParam = m_CommandParam, CommandParam2 = commandParam2,
+                Offset = m_PopupOffset, CenterOnButton = centerOnButton, Text = PopupText
+            };
+            return panel != null;
         }
 
         public string PopupText
@@ -196,21 +193,10 @@ namespace TiltBrush
         {
             if (m_RequiresPopup)
             {
-                if (m_Manager)
+                if (TryGetPopupRequest(false, out var request))
                 {
-                    BasePanel panel = m_Manager.GetPanelForPopUps();
-                    if (panel != null)
-                    {
-                        panel.CreatePopUp(m_Command, m_CommandParam, m_CommandParam2, m_PopupOffset,
-                            PopupText);
-                        if (m_CenterPopupOnButton)
-                        {
-                            panel.PositionPopUp(transform.position +
-                                transform.forward * panel.PopUpOffset +
-                                panel.transform.TransformVector(m_PopupOffset));
-                        }
-                        ResetState();
-                    }
+                    request.Panel.OpenPopup(request);
+                    ResetState();
                 }
             }
             else
