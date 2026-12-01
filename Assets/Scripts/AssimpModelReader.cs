@@ -97,6 +97,9 @@ namespace TiltBrush
                                 target.transform.SetParent(go.transform, false); m_Created.Add(target);
                             }
                             target.AddComponent<MeshFilter>().sharedMesh = meshes[index];
+                            var collider = target.AddComponent<BoxCollider>();
+                            collider.center = meshes[index].bounds.center;
+                            collider.size = meshes[index].bounds.size;
                             var renderer = target.AddComponent<MeshRenderer>();
                             int material = meshMaterials[index];
                             if (material < 0 || material >= materials.Length) throw new InvalidDataException("Invalid model material reference");
