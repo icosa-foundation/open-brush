@@ -1128,8 +1128,13 @@ namespace TiltBrush
             else if (m_Stage == 2 && m_Elapsed >= 0.16f)
             { item.SliderStartValue = item.Slider.GetCurrentValue(); m_Stage = 3; m_Elapsed = 0; }
             else if (m_Stage == 3 && m_Elapsed >= item.DurationSeconds)
-            { m_Triggers[1] = false; m_Stage = 4; m_Elapsed = 0; }
-            else if (m_Stage == 4 && m_Elapsed >= 0.35f)
+            {
+                // Publish the final position while still held so native UI applies it.
+                m_Stage = 4; m_Elapsed = 0;
+            }
+            else if (m_Stage == 4)
+            { m_Triggers[1] = false; m_Stage = 5; m_Elapsed = 0; }
+            else if (m_Stage == 5 && m_Elapsed >= 0.35f)
             {
                 if (Mathf.Abs(item.Slider.GetCurrentValue() - item.Source.Value) > 0.025f)
                     throw new InvalidOperationException($"Native slider reached {item.Slider.GetCurrentValue():F3}; expected {item.Source.Value:F3}.");
