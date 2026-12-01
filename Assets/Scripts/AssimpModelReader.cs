@@ -183,7 +183,8 @@ namespace TiltBrush
                 }
                 return texture;
             }
-            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnityException)
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException ||
+                                       ex is ArgumentException || ex is UnityException)
             {
                 Destroy(texture); exportPath = null;
                 m_Warnings.Add($"Could not load model texture '{uri}': {ex.Message}");
