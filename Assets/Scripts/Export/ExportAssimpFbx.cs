@@ -14,7 +14,8 @@ namespace TiltBrush
         {
             if (!string.IsNullOrEmpty(App.UserConfig.Export.ExportFbxVersion))
                 throw new NotSupportedException("The Assimp exporter currently writes FBX 7.5. Clear the FBX version override to use it.");
-            var payload = ExportCollector.GetExportPayload(AxisConvention.kFbxAccordingToUnity);
+            var payload = ExportCollector.GetExportPayload(
+                AxisConvention.kFbxAccordingToUnity, includeLocalMediaContent: true);
             try { return ExportPayload(payload, path, binary); }
             finally { payload.Destroy(); }
         }
