@@ -33,7 +33,7 @@ namespace TiltBrush
                     scene.Counts(out int meshCount, out int materialCount, out int nodeCount);
                     if (meshCount == 0) throw new InvalidDataException("The model contains no supported triangle meshes");
                     var settings = scene.GetSettings();
-                    Matrix4x4 basis = ImportBasis(settings);
+                    Matrix4x4 basis = ImportBasis(settings, m_FbxBrushMetadata);
                     float units = settings.UnitMeters * App.METERS_TO_UNITS;
                     if (!(units > 0) || float.IsInfinity(units)) throw new InvalidDataException("Invalid model units");
                     var collector = new ImportMaterialCollector(Path.GetDirectoryName(m_Path), m_Path);
@@ -263,12 +263,15 @@ namespace TiltBrush
             for (int i = 0; i < count; ++i) result[i] = basis.MultiplyVector(new Vector3(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2])) * scale;
             return result;
         }
-        static Matrix4x4 ImportBasis(AssimpNative.Settings s)
+        static Matrix4x4 ImportBasis(AssimpNative.Settings s, bool fbxCoordinates)
         {
             if (s.RightAxis < 0 || s.RightAxis > 2 || s.UpAxis < 0 || s.UpAxis > 2 || s.FrontAxis < 0 || s.FrontAxis > 2 || s.RightAxis == s.UpAxis || s.RightAxis == s.FrontAxis || s.UpAxis == s.FrontAxis || Math.Abs(s.RightSign) != 1 || Math.Abs(s.UpSign) != 1 || Math.Abs(s.FrontSign) != 1)
                 throw new InvalidDataException("Invalid model coordinate axes");
             var basis = Matrix4x4.zero; basis.m33 = 1;
-            basis[0, s.RightAxis] = -s.RightSign; basis[1, s.UpAxis] = s.UpSign; basis[2, s.FrontAxis] = -s.FrontSign;
+            // FBX declares the signed right axis explicitly. Other Assimp formats use
+            // the bridge's right-handed conventions and still need the X reflection.
+            basis[0, s.RightAxis] = fbxCoordinates ? s.RightSign : -s.RightSign;
+            basis[1, s.UpAxis] = s.UpSign; basis[2, s.FrontAxis] = -s.FrontSign;
             return basis;
         }
         internal static Matrix4x4 FromRows(float[] rows)
