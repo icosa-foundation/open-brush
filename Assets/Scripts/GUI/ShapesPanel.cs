@@ -122,9 +122,16 @@ namespace TiltBrush
             FinishChange();
             var popup = CreatePopUp(m_ColorPickerPrefab, Vector3.zero, false, true);
             var target = m_Target;
+            object gesture = null;
             popup.GetComponent<DraftColorPickerPopUpWindow>().BindColor(
                 () => target != null && target.gameObject.activeInHierarchy ? target.m_Color : (Color?)null,
-                color => SketchMemoryScript.m_Instance.PerformAndRecordCommand(new RepaintShapeCommand(target, color)));
+                color =>
+                {
+                    if (gesture == null) gesture = new object();
+                    SketchMemoryScript.m_Instance.PerformAndRecordCommand(
+                        new RepaintShapeCommand(target, color, gesture: gesture));
+                },
+                applyImmediately: true, colorFinalized: () => gesture = null);
         }
 
         public void ChangeMaterialParameter(PbrMaterialParameter parameter, float value)
