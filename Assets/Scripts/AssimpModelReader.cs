@@ -116,6 +116,15 @@ namespace TiltBrush
                             }
                         }
                     }
+                    // Model bounds and instances require an identity root. Preserve file-root
+                    // transforms (including the 3DS axis/master-scale conversion) underneath it.
+                    if (root != null && Coords.AsGlobal[root.transform] != TrTransform.identity)
+                    {
+                        var modelRoot = new GameObject("ImportedAssimpRoot");
+                        m_Created.Add(modelRoot);
+                        root.transform.SetParent(modelRoot.transform, false);
+                        root = modelRoot;
+                    }
                     // Model adopts renderer-referenced textures. Release images of unsupported
                     // mappings while retaining their cached export paths.
                     var usedTextures = new HashSet<Texture>(materials.SelectMany(material =>
