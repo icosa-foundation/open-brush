@@ -1798,7 +1798,7 @@ jobs:
   publish_ios_viewer:
     name: Publish Viewer iOS
     needs: [configuration, build]
-    runs-on: macos-26
+    runs-on: xcode-27
     if: |
       github.event_name == 'push' &&
       github.repository == 'icosa-foundation/open-brush' &&
@@ -1854,6 +1854,8 @@ jobs:
           PROJECT_NAME: Open Brush Viewer
           FASTLANE_LANE: ${{ needs.configuration.outputs.viewerlane }}
         run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep 'iOS 27'
           eval "$(ssh-agent -s)"
           ssh-add - <<< "${MATCH_DEPLOY_KEY}"
           export FILENAME=$(basename $(readlink -f build/iOS/OpenBrush*))
@@ -1872,7 +1874,7 @@ jobs:
   publish_ios_zapbox:
     name: Publish Zapbox iOS
     needs: [configuration, build]
-    runs-on: macos-26
+    runs-on: xcode-27
     if: |
       github.event_name == 'push' &&
       github.repository == 'icosa-foundation/open-brush' &&
@@ -1927,6 +1929,8 @@ jobs:
           PROJECT_NAME: Open Brush for Zapbox
           FASTLANE_LANE: ${{ needs.configuration.outputs.zapboxlane }}
         run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep 'iOS 27'
           eval "$(ssh-agent -s)"
           ssh-add - <<< "${MATCH_DEPLOY_KEY}"
           export FILENAME=$(basename $(readlink -f build/iOS/OpenBrush*))
