@@ -172,7 +172,8 @@ namespace TiltBrush
                     for (int i = 0; i < bytes.Length; i += 4) { byte b = bytes[i]; bytes[i] = bytes[i + 2]; bytes[i + 2] = b; }
                     texture.LoadRawTextureData(bytes); texture.Apply();
                 }
-                else if (!texture.LoadImage(bytes)) throw new InvalidDataException("Unsupported image data");
+                else if (!texture.LoadImage(bytes) && !AssimpImageReader.TryLoad(texture, bytes, uri))
+                    throw new InvalidDataException("Unsupported image data");
                 m_Created.Add(texture);
                 if (embedded.Bytes > 0)
                 {
