@@ -296,6 +296,48 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator TimelineResetDestroysUndoRetainedDrawingGeometry()
+        {
+            const string logPrefix = "[OB_ANIM_REVIEW_1147]";
+            Debug.Log($"{logPrefix} test=resetRetainedDrawing state=started");
+            AnimationUI_Manager manager = App.Scene.animationUI_manager;
+            manager.StopAnimation();
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1, 1 } },
+                new List<bool> { true });
+            CanvasScript mainCanvas = App.Scene.MainCanvas;
+            CanvasScript selectionCanvas = App.Scene.SelectionCanvas;
+            CanvasScript drawingCanvas = manager.GetOrCreateContentCanvas(0, 1);
+            Stroke stroke = AddPerformanceStroke(manager, drawingCanvas, "Simple.tilt");
+            Batch batch = stroke.m_BatchSubset.m_ParentBatch;
+            Mesh mesh = batch.GetComponent<MeshFilter>().sharedMesh;
+            Assert.IsNotNull(mesh);
+            Assert.Greater(mesh.vertexCount, 0);
+
+            manager.SelectTimelineFrame(0, 1);
+            AnimationUI_Manager.DeleteFrameOperation operation = manager.RemoveKeyFrame(0, 1);
+            Assert.IsTrue(operation.Succeeded);
+            Assert.IsFalse(manager.Timeline.SelectMany(track => track.Frames.SpanFrames)
+                .Any(frame => frame.Canvas == drawingCanvas));
+            Assert.IsFalse(App.Scene.AllCanvases.Contains(drawingCanvas));
+            Assert.IsTrue(manager.TryGetFrameDrawingForTests(drawingCanvas, out _),
+                "Undo must retain the deleted drawing until the sketch is reset");
+            yield return null;
+            Assert.IsFalse(drawingCanvas == null);
+
+            manager.StartTimeline();
+            yield return null;
+            Assert.IsTrue(drawingCanvas == null,
+                "Sketch reset must destroy drawings retained only by undo history");
+            Assert.IsTrue(batch == null);
+            Assert.IsTrue(mesh == null, "Sketch reset must release the deleted drawing's mesh");
+            Assert.IsFalse(mainCanvas == null);
+            Assert.IsFalse(selectionCanvas == null);
+            Debug.Log($"{logPrefix} test=resetRetainedDrawing state=passed");
+        }
+
+        [UnityTest]
         public IEnumerator FrameCoordinateConsumerMaterializesOnlyRequestedSpan()
         {
             Debug.Log($"{kLogPrefix} test=frameCoordinateConsumer state=started");

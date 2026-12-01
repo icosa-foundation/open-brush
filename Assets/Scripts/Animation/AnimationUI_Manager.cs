@@ -1259,6 +1259,7 @@ namespace TiltBrush.FrameAnimation
                     if (canvas != null) previousCanvases.Add(canvas);
                 }
             }
+            previousCanvases.UnionWith(m_Drawings.Canvases.Where(canvas => canvas != null));
             previousCanvases.UnionWith(m_PendingEmptyCanvasDestruction.Where(
                 canvas => canvas != null));
             previousCanvases.Remove(App.Scene?.m_MainCanvas);
