@@ -12,7 +12,7 @@ namespace TiltBrush
     {
         internal static bool Export(string path, bool binary)
         {
-            if (!string.IsNullOrEmpty(App.UserConfig.Export.ExportFbxVersion))
+            if (App.UserConfig.Export.HasFbxVersionOverride)
                 throw new NotSupportedException("The Assimp exporter currently writes FBX 7.5. Clear the FBX version override to use it.");
             var payload = ExportCollector.GetExportPayload(
                 AxisConvention.kFbxAccordingToUnity, includeLocalMediaContent: true);

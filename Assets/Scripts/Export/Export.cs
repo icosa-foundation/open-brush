@@ -218,7 +218,7 @@ URL=" + kExportDocumentationUrl;
                     (filename = MakeExportPath(parent, basename, "fbx")) != null)
                 {
                     OverlayManager.m_Instance.UpdateProgress(0.3f);
-                    if (AssimpNative.IsAvailable && string.IsNullOrEmpty(App.UserConfig.Export.ExportFbxVersion))
+                    if (AssimpNative.IsAvailable && !App.UserConfig.Export.HasFbxVersionOverride)
                         ExportAssimpFbx.Export(filename, App.UserConfig.Export.ExportBinaryFbx);
 #if FBX_SUPPORTED
                     else ExportFbx.Export(filename,
