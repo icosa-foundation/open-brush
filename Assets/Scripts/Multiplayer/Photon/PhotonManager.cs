@@ -148,7 +148,7 @@ namespace OpenBrush.Multiplayer
         {
             // Keep Photon's default transport unless the user needs a restricted-network fallback.
             m_PhotonAppSettings.Protocol = App.UserConfig.Multiplayer.UseSecureWebSockets
-                ? ConnectionProtocol.WebSocketSecure
+                ? Photon.Client.ConnectionProtocol.WebSocketSecure
                 : new FusionAppSettings().Protocol;
         }
 
