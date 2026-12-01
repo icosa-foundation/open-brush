@@ -40,7 +40,8 @@ namespace TiltBrush
                     var materials = new Material[materialCount];
                     var exportableMaterials = new AssimpImportedMaterial[materialCount];
                     var materialReader = new AssimpMaterialReader(m_Warnings, m_Created,
-                        (string uri, bool linear, out string path) => ReadTexture(scene, uri, linear, out path), m_FbxBrushMetadata);
+                        (string uri, bool linear, out string path) => ReadTexture(scene, uri, linear, out path),
+                        m_FbxBrushMetadata, Path.GetExtension(m_Path).Equals(".stl", StringComparison.OrdinalIgnoreCase));
                     for (int i = 0; i < materialCount; ++i)
                         materials[i] = materialReader.Create(scene, i, m_Settings != null ? m_Settings : TbtSettings.Instance,
                             collector, Path.GetDirectoryName(m_Path), out exportableMaterials[i]);

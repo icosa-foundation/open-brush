@@ -1,5 +1,6 @@
 // Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
 using System;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -35,6 +36,41 @@ namespace TiltBrush
             var basis = (Matrix4x4)method.Invoke(null, new[] { settings, fbx });
             Assert.AreEqual(new Vector3(expectedX, expectedY, expectedZ),
                 basis.MultiplyPoint3x4(new Vector3(1, 2, 3)));
+        }
+
+        [Test]
+        public void StlFacetColoursUseADiffuseMaterial()
+        {
+            if (Application.platform != RuntimePlatform.WindowsEditor)
+                Assert.Ignore("Requires the packaged Windows Assimp bridge");
+            var settings = UnityEditor.AssetDatabase.FindAssets("t:TbtSettings")
+                .Select(UnityEditor.AssetDatabase.GUIDToAssetPath)
+                .Select(UnityEditor.AssetDatabase.LoadAssetAtPath<TiltBrushToolkit.TbtSettings>)
+                .First(item => item != null && item.m_PbrOpaqueDoubleSided.material != null &&
+                               item.m_PbrOpaqueDoubleSided.descriptor != null);
+            var readerType = typeof(Model).Assembly.GetType("TiltBrush.AssimpModelReader", true);
+            var reader = Activator.CreateInstance(readerType,
+                new object[] { "Support/Assimp/TestModels/triangle-color.stl", settings });
+            object imported = readerType.GetMethod("Import").Invoke(reader, null);
+            var root = (GameObject)imported.GetType().GetField("Item1").GetValue(imported);
+            var filter = root.GetComponentInChildren<MeshFilter>();
+            var mesh = filter.sharedMesh;
+            var material = filter.GetComponent<MeshRenderer>().sharedMaterial;
+            try
+            {
+                Assert.AreEqual(Color.red, mesh.colors[0]);
+                Assert.IsFalse(material.IsKeywordEnabled("_SPECULAR_SETUP"),
+                    "Synthetic STL specular must not suppress the vertex-colour diffuse contribution");
+                Assert.AreEqual(0, material.GetFloat("metallicFactor"));
+                Assert.AreEqual(1, material.GetFloat("roughnessFactor"));
+                Assert.AreEqual(new Color(0.04f, 0.04f, 0.04f, 1), material.GetColor("specularFactor"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(mesh);
+                UnityEngine.Object.DestroyImmediate(material);
+            }
         }
     }
 }

@@ -29,14 +29,26 @@ namespace TiltBrush
         readonly List<UObject> m_Created;
         readonly LoadTexture m_Load;
         readonly bool m_FbxBrushMetadata;
-        internal AssimpMaterialReader(List<string> warnings, List<UObject> created, LoadTexture load, bool fbxBrushMetadata)
+        readonly bool m_StlMaterial;
+        internal AssimpMaterialReader(List<string> warnings, List<UObject> created, LoadTexture load,
+            bool fbxBrushMetadata, bool stlMaterial = false)
         {
             m_Warnings = warnings; m_Created = created; m_Load = load; m_FbxBrushMetadata = fbxBrushMetadata;
+            m_StlMaterial = stlMaterial;
         }
         internal Material Create(AssimpNative.Scene scene, int index, TbtSettings settings,
             ImportMaterialCollector collector, string directory, out AssimpImportedMaterial imported)
         {
             var info = scene.GetMaterial(index);
+            if (m_StlMaterial)
+            {
+                // STL has no authored specular material. Assimp's synthetic white
+                // specular would remove all diffuse colour in URP's specular workflow.
+                info.SpecularR = info.SpecularG = info.SpecularB = 0.04f;
+                info.SpecularStrength = 1;
+                info.Metallic = 0; info.Roughness = 1;
+                info.Properties |= 2 | 4; // Explicit neutral metallic/roughness defaults.
+            }
             var extensions = scene.GetMaterialExtensions(index);
             string name = AssimpNative.Utf8(info.Name), blend = AssimpNative.Utf8(info.BlendMode);
             var sources = new Dictionary<Slot, Source>();
