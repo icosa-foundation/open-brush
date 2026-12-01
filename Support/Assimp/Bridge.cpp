@@ -163,7 +163,8 @@ void metadata(aiScene &s) {
     s.mMetaData->Set(1, "UpAxis", int32_t(1));
     s.mMetaData->Set(2, "UpAxisSign", int32_t(1));
     s.mMetaData->Set(3, "CoordAxis", int32_t(0));
-    s.mMetaData->Set(4, "CoordAxisSign", int32_t(1));
+    // Export payloads use AxisConvention.kFbxAccordingToUnity: (-X, +Y, +Z).
+    s.mMetaData->Set(4, "CoordAxisSign", int32_t(-1));
     s.mMetaData->Set(5, "FrontAxis", int32_t(2));
     s.mMetaData->Set(6, "FrontAxisSign", int32_t(-1));
 }
