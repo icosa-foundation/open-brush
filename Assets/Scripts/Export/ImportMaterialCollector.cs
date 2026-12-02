@@ -143,6 +143,11 @@ namespace TiltBrush
             {
                 color = unityMaterial.GetColor("_Color");
                 hasColor = true;
+                var litTransparent = Resources.Load<Material>("ShapeMaterials/LitTransparent");
+                var unlitTransparent = Resources.Load<Material>("ShapeMaterials/UnlitTransparent");
+                if ((litTransparent != null && unityMaterial.shader == litTransparent.shader) ||
+                    (unlitTransparent != null && unityMaterial.shader == unlitTransparent.shader))
+                    pbrInfo = TbtSettings.Instance.m_PbrBlendSingleSided;
             }
             if (!hasColor && unityMaterial.HasColor("_BaseColor"))
             {

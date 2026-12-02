@@ -61,6 +61,38 @@ namespace TiltBrush
             }
         }
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ShapeMaterialSnapshotPreservesTransparency(bool unlit, bool transparent)
+        {
+            var template = Resources.Load<Material>(
+                $"ShapeMaterials/{(unlit ? "Unlit" : "Lit")}{(transparent ? "Transparent" : "Opaque")}");
+            Assert.IsNotNull(template);
+            var material = new Material(template);
+            try
+            {
+                EditableModelMaterialRenderer.Apply(material, new EditableModelMaterialData
+                {
+                    Unlit = unlit,
+                    Transparent = transparent,
+                    Opacity = .4f
+                }, Color.white);
+                var collector = new ImportMaterialCollector(string.Empty, "shape-transparency-test");
+                collector.Add(material);
+                var snapshot = (DynamicExportableMaterial)collector.GetExportableMaterial(material);
+
+                Assert.AreEqual(transparent ? ExportableMaterialBlendMode.AlphaBlend : ExportableMaterialBlendMode.None,
+                    snapshot.BlendMode);
+                Assert.AreEqual(transparent ? .4f : 1f, snapshot.BaseColorFactor.a, 1e-6f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+            }
+        }
+
         [Test]
         public void SnapshotPreservesExplicitPbrFactors()
         {
