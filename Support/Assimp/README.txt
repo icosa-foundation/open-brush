@@ -7,7 +7,9 @@ The existing OpenBrushAssimp plugin is still needed for FBX export.
 
 Pinned native and binding source revisions are recorded in
 Assets/Plugins/Assimp/BuildInfo.txt. The binding DLL is built from the pinned
-AssimpNetter source after applying AssimpNetter-platform.patch, with:
+AssimpNetter source after applying AssimpNetter-platform.patch in that checkout:
+  git apply --ignore-whitespace <open-brush>/Support/Assimp/AssimpNetter-platform.patch
+Then build the binding with:
   dotnet build AssimpNet/AssimpNet.csproj -c Release -f netstandard2.1 -p:GeneratePackageOnBuild=false
 Copy AssimpNet/bin/Release/netstandard2.1/AssimpNetter.dll into
 Assets/Plugins/Assimp. Unity 6000.6 supplies System.Runtime.CompilerServices.Unsafe;
@@ -28,8 +30,9 @@ with the NDK llvm-strip and copy it to the existing Android/arm64-v8a folder.
 The packaged Android build uses NDK 28.1.13356709 and 16 KiB ELF load alignment.
 Preserve the plugin .meta files when replacing binaries.
 
-The import adapter has passed the existing Assimp Editor tests and a Windows
-IL2CPP C API compatibility probe. Android runtime validation remains outstanding.
+The import adapter has passed the existing Assimp Editor tests and an isolated
+Windows IL2CPP model import/deformation check with OpenBrushAssimp.dll omitted
+from the test player. Android runtime validation remains outstanding.
 
 Legacy export bridge
 
@@ -69,9 +72,10 @@ vertex RGBA uses the existing Color32 path, with expected quantization. Imported
 materials display with the dedicated imported-model PBR shader; original brush shader visual
 parity, full PBR extensions and additional vertex-colour sets are not promised.
 
-Only Windows x64 Editor/managed interop has run locally. The Android ARM64
-plugin compiles and has 16 KiB ELF load alignment, but needs IL2CPP/device
-validation. macOS, Linux and iOS native packaging remain to be implemented and
+Windows x64 Editor and isolated Windows IL2CPP import checks have run locally.
+The Android ARM64 libraries and Android-specific managed import branch compile;
+the native libraries have 16 KiB ELF load alignment. Android IL2CPP/device
+validation remains outstanding. macOS, Linux and iOS native packaging remain to be implemented and
 validated. An unavailable native plugin preserves the existing SDK path where
 compiled. Explicit FBX version overrides also retain the SDK path.
 
