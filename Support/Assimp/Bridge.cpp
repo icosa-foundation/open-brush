@@ -235,6 +235,7 @@ static void *loadScene(const char *path, bool animated) {
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, true);
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_ANIMATIONS, animated);
+        s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_REQUIRE_LINEAR_ANIMATION, animated);
         // The Unity adapter converts axes and file units explicitly. Avoid a
         // second conversion in Assimp's synthetic root-node transform.
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_IGNORE_UP_DIRECTION, true);

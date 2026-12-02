@@ -2,9 +2,33 @@
 #include "Bridge.cpp"
 #include <iostream>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 
 static void require(bool condition, const char *message) {
     if (!condition) throw std::runtime_error(message);
+}
+static void checkUnsupportedInterpolation(const std::filesystem::path &directory) {
+    std::ifstream input(directory / "bridge-animation-ascii.fbx", std::ios::binary);
+    std::string linear((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    require(linear.find("8452") != std::string::npos, "Missing linear key flags in generated fixture");
+    for (const auto &test : {std::make_pair("stepped", "8450"), std::make_pair("cubic", "8456")}) {
+        std::string source = linear;
+        size_t offset = 0;
+        while ((offset = source.find("8452", offset)) != std::string::npos) {
+            source.replace(offset, 4, test.second);
+            offset += 4;
+        }
+        auto path = directory / (std::string("unsupported-") + test.first + ".fbx");
+        { std::ofstream output(path, std::ios::binary); output << source; }
+        std::unique_ptr<Scene> animated(static_cast<Scene *>(ob_fbx_load_animated(path.string().c_str())));
+        require(!animated, "Unsupported FBX interpolation was silently imported as linear");
+        require(std::string(ob_fbx_error()).find("Unsupported FBX animation interpolation") != std::string::npos,
+            "Unsupported interpolation did not report a useful error");
+        std::unique_ptr<Scene> fallback(static_cast<Scene *>(ob_fbx_load(path.string().c_str())));
+        require(fallback != nullptr, "Static import changed when opting out of animation fidelity checks");
+        std::filesystem::remove(path);
+    }
 }
 static void checkWriter(const std::filesystem::path &directory) {
     std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
@@ -81,6 +105,7 @@ static void checkWriter(const std::filesystem::path &directory) {
         require(ob_morph_target(loaded.get(), 0, 0, &morph) == 0 && std::abs(morph.weight - 0.25f) < 1e-6,
             "Export lost default morph weight");
         require(ob_add_animation(s.get(), "after seal", 24, 24) == -1, "Sealed scene remained writable");
+        if (!binary) checkUnsupportedInterpolation(directory);
         std::filesystem::remove(path);
     }
 }

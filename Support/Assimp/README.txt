@@ -23,9 +23,9 @@ The Editor-only AssimpFbxDiagnostics.BatchSmoke entry point accepts
 without saving a scene. A successful check writes <output>.report.json.
 It covers the adapter, not the full application UI or rendered brush parity.
 
-Current scope is static FBX, 3DS and STL triangle geometry/material import. FBX 7.x import
+Current scope includes animated FBX plus static 3DS and STL geometry/material import. FBX 7.x import
 and binary/ASCII 7.5 export use the same engine. Static ASCII 6.1 imports use a
-native normalization module; Open Brush explicitly disables animation import.
+native normalization module which does not provide animation import.
 Legacy binary, legacy animation, skinning and blend shapes are not covered by
 that module. Eight 2D UV sets are packed into four mesh channels. Primary
 vertex RGBA uses the existing Color32 path, with expected quantization. Imported
@@ -169,6 +169,14 @@ modern FBX files in that path; callers must not assume it returns zero clips.
 The Unity adapter selects animated construction when ABI 10 stable bindings
 are available; earlier compatible ABIs retain the static path during rollout.
 
+Animated loading enables the maintained importer's opt-in
+IMPORT_FBX_REQUIRE_LINEAR_ANIMATION check. Multi-key curves must explicitly use
+linear interpolation. Constant/stepped, cubic and unspecified interpolation are
+rejected before Assimp can discard their source semantics. Static loading keeps
+the existing permissive behavior. Single-key curves do not interpolate. The
+bridge regression mutates generated ASCII curves to verify stepped/cubic input
+fails with an explicit diagnostic and still loads through the static API.
+
 AnimationBridge.inl exposes clips, indexed transform keys with interpolation and
 pre/post behavior, bone-node identities, inverse bind matrices, vertex weights,
 and morph targets/defaults/weight curves. Times use source ticks; zero ticks per
@@ -181,8 +189,9 @@ animation is explicitly rejected by the managed copier rather than discarded.
 These APIs preserve source-space data; coordinate conversion belongs to the
 Unity builder. AssimpModelAnimation constructs skins and additive blend shapes;
 AssimpAnimationClips constructs legacy clips and retains source curves in
-AssimpAnimationSource for runtime export. Linear and stepped vector curves are
-retained; quaternion slerp is sampled at 60 Hz for Unity's component curves.
+AssimpAnimationSource for runtime export. The Unity curve builder can represent
+linear and stepped vector curves, but native FBX input currently requires linear
+curves as described above; quaternion slerp is sampled at 60 Hz for Unity's component curves.
 Unsupported interpolation, extrapolation, morph methods and ambiguous binding
 paths produce explicit errors. The shared player supplies clip selection,
 looping and clone initialization. Global Unity skin-weight limits still apply;
