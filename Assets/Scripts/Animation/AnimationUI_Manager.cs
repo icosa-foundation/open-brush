@@ -1766,6 +1766,20 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        public List<AnimationSpanMetadata> GetTrackSpansSerialized(int trackIndex)
+        {
+            EnsureSparseTimeline();
+            return m_SparseTimeline.Tracks[trackIndex].Spans.Select(span =>
+            {
+                CanvasScript canvas = GetCanvasForDrawing(span.Value.DrawingId);
+                return new AnimationSpanMetadata
+                {
+                    Duration = span.Duration,
+                    Transform = canvas != null ? GetCanvasBasePose(canvas) : (TrTransform?)null
+                };
+            }).ToList();
+        }
+
         public List<int> GetTrackFrameLengths(int trackIndex)
         {
             EnsureSparseTimeline();

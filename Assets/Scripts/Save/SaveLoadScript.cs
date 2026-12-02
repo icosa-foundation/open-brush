@@ -819,6 +819,23 @@ namespace TiltBrush
                         App.Scene.animationUI_manager.ConfigureAnimationTracks(
                             spanDurations, trackVisibility,
                             hasSparseMetadata ? "sparseTimelineLoad" : "legacyTimelineLoad");
+                        if (hasSparseMetadata)
+                        {
+                            for (int trackIndex = 0; trackIndex < jsonData.AnimationTracks.Tracks.Length; trackIndex++)
+                            {
+                                int startFrame = 0;
+                                foreach (AnimationSpanMetadata span in jsonData.AnimationTracks.Tracks[trackIndex].Spans)
+                                {
+                                    if (span.Transform.HasValue)
+                                    {
+                                        CanvasScript canvas = App.Scene.animationUI_manager
+                                            .GetOrCreateContentCanvas(trackIndex, startFrame);
+                                        canvas.LocalPose = span.Transform.Value;
+                                    }
+                                    startFrame += Math.Max(1, span.Duration);
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -660,9 +660,7 @@ namespace TiltBrush
             {
                 var layer = layers[i];
                 List<AnimationSpanMetadata> spans = animationUI_manager
-                    .GetTrackFrameLengths(activeTrackIndexes[i])
-                    .Select(duration => new AnimationSpanMetadata { Duration = duration })
-                    .ToList();
+                    .GetTrackSpansSerialized(activeTrackIndexes[i]);
                 meta.Tracks[i] = new AnimationTrackMetadata
                 {
                     Visible = animationUI_manager.Timeline[activeTrackIndexes[i]].Visible,

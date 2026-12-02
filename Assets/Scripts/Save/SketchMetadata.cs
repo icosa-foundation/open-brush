@@ -688,6 +688,8 @@ namespace TiltBrush
     public class AnimationSpanMetadata
     {
         public int Duration;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public TrTransform? Transform;
     }
 
     [Serializable]

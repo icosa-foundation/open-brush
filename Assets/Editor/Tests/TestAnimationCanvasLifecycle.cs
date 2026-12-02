@@ -1234,6 +1234,17 @@ namespace TiltBrush.Tests
         [UnityTest]
         public IEnumerator SnapshotWriteAndLoadRoundTripsSparseTrackTimingAndVisibility()
         {
+            return SnapshotRoundTrip(false);
+        }
+
+        [UnityTest]
+        public IEnumerator SnapshotWriteAndLoadPreservesDistinctDrawingBasePoses()
+        {
+            return SnapshotRoundTrip(true);
+        }
+
+        private IEnumerator SnapshotRoundTrip(bool populateDrawings)
+        {
             Debug.Log($"{kLogPrefix} test=snapshotRoundTrip state=started");
             AnimationUI_Manager manager = App.Scene.animationUI_manager;
             manager.StopAnimation();
@@ -1246,6 +1257,21 @@ namespace TiltBrush.Tests
                     new List<int> { 1, 4 }
                 },
                 new List<bool> { true, false });
+            if (populateDrawings)
+            {
+                for (int trackIndex = 0; trackIndex < 2; trackIndex++)
+                {
+                    foreach (int frameIndex in new[] { 0, 4 })
+                    {
+                        CanvasScript canvas = manager.GetOrCreateContentCanvas(trackIndex, frameIndex);
+                        canvas.LocalPose = TrTransform.TRS(
+                            new Vector3(trackIndex, frameIndex, 2),
+                            Quaternion.Euler(0, frameIndex * 15, 0), 1 + frameIndex * 0.25f);
+                        AddPerformanceStroke(manager, canvas, "Simple.tilt");
+                    }
+                }
+                manager.ApplyPlaybackFrameForTests(4);
+            }
             AnimationMetadata before = App.Scene.AnimationTracksSerialized();
             manager.GetSparseTimelineCounts(
                 out int beforeSpanCount, out int beforeEmptySpanCount);
@@ -1351,6 +1377,10 @@ namespace TiltBrush.Tests
                         before.Tracks[trackIndex].Visible,
                         after.Tracks[trackIndex].Visible,
                         $"Track {trackIndex} visibility changed during save/load");
+                    CollectionAssert.AreEqual(
+                        before.Tracks[trackIndex].Spans.Select(span => span.Transform),
+                        after.Tracks[trackIndex].Spans.Select(span => span.Transform),
+                        $"Track {trackIndex} drawing transforms changed during save/load");
                 }
 
                 manager.GetSparseTimelineCounts(out int spanCount, out int emptySpanCount);
