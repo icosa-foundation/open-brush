@@ -26,6 +26,9 @@ It covers the adapter, not the full application UI or rendered brush parity.
 Current scope includes animated FBX plus static 3DS and STL geometry/material import. FBX 7.x import
 and binary/ASCII 7.5 export use the same engine. Static ASCII 6.1 imports use a
 native normalization module which does not provide animation import.
+Its single constant Default Take metadata is accepted with animated loading
+enabled, so static Blender 6.1 exports remain loadable. Moving, non-default and
+multiple legacy takes still require explicit static loading or a modern FBX file.
 Legacy binary, legacy animation, skinning and blend shapes are not covered by
 that module. Eight 2D UV sets are packed into four mesh channels. Primary
 vertex RGBA uses the existing Color32 path, with expected quantization. Imported
@@ -217,7 +220,7 @@ absolute morph targets/defaults, and morph-weight curves. Input arrays are copie
 before each call returns and owned by the scene. AnimationWriter.inl validates
 indices, finite values, time order, unique bindings and flattened morph-buffer
 offsets. The managed writer methods require ABI 9. Static operations remain
-compatible with ABI 7/8 during rollout; animated import accepts ABI 8/9.
+compatible with ABI 7/8 during rollout; current animated import requires ABI 10.
 
 The native regression constructs two clips with translation, rotation, animated
 scale, linear skinning, a default morph weight and negative animated morph
