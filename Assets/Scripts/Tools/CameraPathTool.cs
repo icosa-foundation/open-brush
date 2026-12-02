@@ -28,9 +28,9 @@ namespace TiltBrush
             AddFovKnot,
             RemoveKnot,
             Recording,
+            DrawPath = 6,
             AddAnimationPositionKnot,
             AddAnimationRotationKnot,
-            DrawPath,
         }
 
         public enum ExtendPathType
