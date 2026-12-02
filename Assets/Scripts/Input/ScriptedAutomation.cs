@@ -1243,7 +1243,9 @@ namespace TiltBrush
             else if (m_Stage == 2)
             {
                 m_Triggers[1] = true;
-                if (pressWasPublished && m_Elapsed >= pressSeconds) { m_Triggers[1] = false; m_Stage = 3; m_Elapsed = 0; }
+                // Native long presses start their timer on the press edge and
+                // activate during later held frames, so wait for their event.
+                if (pressWasPublished && m_Elapsed >= pressSeconds && (!item.Source.LongPress || m_Clicked)) { m_Triggers[1] = false; m_Stage = 3; m_Elapsed = 0; }
             }
             else if (m_Elapsed >= releaseSeconds)
             {
