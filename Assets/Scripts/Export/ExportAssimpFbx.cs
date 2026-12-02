@@ -112,6 +112,9 @@ namespace TiltBrush
                     foreach (var mesh in model) Node(mesh, parent, mesh.localXform);
                 }
                 foreach (var image in payload.imageQuads) Node(image, Group(image.group), image.xform);
+                foreach (var reference in payload.referenceThings)
+                    scene.AddNode($"reference_{reference.name}", Group(reference.group), -1,
+                        AssimpModelReader.ToRows(reference.xform));
                 scene.Write(path, binary); return true;
             }
         }
