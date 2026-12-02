@@ -823,7 +823,7 @@ namespace TiltBrush
             WidgetManager.m_Instance.AdjustModelVertCount(vertexCount - m_NumVertsTrackedByWidgetManager);
             m_NumVertsTrackedByWidgetManager = vertexCount;
             RecalculateColliderBounds();
-            UpdateBatchInfo();
+            HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
         }
 
         public void RecalculateColliderBounds()
