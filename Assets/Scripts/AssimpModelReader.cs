@@ -28,7 +28,8 @@ namespace TiltBrush
             GameObject root = null;
             try
             {
-                using (var scene = AssimpNative.Scene.Load(m_Path))
+                bool animated = m_FbxBrushMetadata && AssimpNative.SupportsAnimation;
+                using (var scene = animated ? AssimpNative.Scene.LoadAnimated(m_Path) : AssimpNative.Scene.Load(m_Path))
                 {
                     scene.Counts(out int meshCount, out int materialCount, out int nodeCount);
                     if (meshCount == 0) throw new InvalidDataException("The model contains no supported triangle meshes");
@@ -71,6 +72,8 @@ namespace TiltBrush
                         meshMaterials[i] = info.Material;
                     }
                     var nodes = new GameObject[nodeCount];
+                    var sourceMatrices = new Matrix4x4[nodeCount];
+                    var meshTargets = new Dictionary<int, List<GameObject>>();
                     for (int i = 0; i < nodeCount; ++i)
                     {
                         var info = scene.GetNode(i);
@@ -83,6 +86,7 @@ namespace TiltBrush
                             go.transform.SetParent(nodes[info.Parent].transform, false);
                         }
                         var matrix = FromRows(AssimpNative.Floats(info.Matrix, 16));
+                        sourceMatrices[i] = matrix;
                         matrix = basis * matrix * basis.inverse;
                         matrix.m03 *= units; matrix.m13 *= units; matrix.m23 *= units;
                         SetTransform(go.transform, matrix);
@@ -98,6 +102,9 @@ namespace TiltBrush
                                 target.transform.SetParent(go.transform, false); m_Created.Add(target);
                             }
                             target.AddComponent<MeshFilter>().sharedMesh = meshes[index];
+                            if (!meshTargets.TryGetValue(index, out var targets))
+                                meshTargets[index] = targets = new List<GameObject>();
+                            targets.Add(target);
                             var collider = target.AddComponent<BoxCollider>();
                             collider.center = meshes[index].bounds.center;
                             collider.size = meshes[index].bounds.size;
@@ -119,12 +126,51 @@ namespace TiltBrush
                     }
                     // Model bounds and instances require an identity root. Preserve file-root
                     // transforms (including the 3DS axis/master-scale conversion) underneath it.
-                    if (root != null && Coords.AsGlobal[root.transform] != TrTransform.identity)
+                    if (root != null && ((animated && scene.AnimationCount > 0) || Coords.AsGlobal[root.transform] != TrTransform.identity))
                     {
                         var modelRoot = new GameObject("ImportedAssimpRoot");
                         m_Created.Add(modelRoot);
                         root.transform.SetParent(modelRoot.transform, false);
                         root = modelRoot;
+                    }
+                    if (animated)
+                    {
+                        var deformations = new AssimpModelAnimation.Deformation[meshCount];
+                        var skinned = new Dictionary<int, List<SkinnedMeshRenderer>>();
+                        for (int i = 0; i < meshCount; ++i)
+                        {
+                            deformations[i] = AssimpModelAnimation.BuildDeformation(scene, i, meshes[i], basis, units);
+                            if (deformations[i].MaxInfluences > (int)QualitySettings.skinWeights)
+                                m_Warnings.Add($"Mesh '{deformations[i].MeshName}' has {deformations[i].MaxInfluences} bone influences per vertex; current Unity quality permits {(int)QualitySettings.skinWeights}");
+                            if (!meshTargets.TryGetValue(i, out var targets)) continue;
+                            foreach (var target in targets)
+                            {
+                                var renderer = AssimpModelAnimation.BindRenderer(target, meshes[i], deformations[i], nodes);
+                                if (renderer == null) continue;
+                                if (!skinned.TryGetValue(i, out var list)) skinned[i] = list = new List<SkinnedMeshRenderer>();
+                                list.Add(renderer);
+                            }
+                        }
+                        var data = new AssimpNative.AnimationData[scene.AnimationCount];
+                        var clips = new AnimationClip[data.Length];
+                        var names = new HashSet<string>();
+                        for (int i = 0; i < data.Length; ++i)
+                        {
+                            data[i] = scene.CopyAnimation(i);
+                            string name = string.IsNullOrEmpty(data[i].Name) ? $"animation_{i}" : data[i].Name;
+                            if (!names.Add(name)) { name = $"{name}_{i}"; if (!names.Add(name)) throw new InvalidDataException("Duplicate FBX clip names"); }
+                            clips[i] = AssimpAnimationClips.Build(data[i], name, root, nodes, sourceMatrices,
+                                basis, units, skinned, deformations, m_Warnings);
+                            m_Created.Add(clips[i]);
+                        }
+                        if (clips.Length > 0)
+                        {
+                            var source = root.AddComponent<AssimpAnimationSource>();
+                            source.Clips = data; source.Nodes = nodes.Select(n => n.transform).ToArray();
+                            source.Basis = basis; source.Units = units; source.Meshes = meshes;
+                            source.MeshNames = deformations.Select(d => d.MeshName).ToArray();
+                            root.AddComponent<PlayGltfAnimationClip>().PlayAnimation(clips);
+                        }
                     }
                     // Model adopts renderer-referenced textures. Release images of unsupported
                     // mappings while retaining their cached export paths.

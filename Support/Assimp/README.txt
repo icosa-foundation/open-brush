@@ -166,7 +166,8 @@ ob_fbx_load_animated opts into animated FBX loading, including the maintained
 importer's legacy-animation diagnostics. The original ob_fbx_load still uses
 READ_ANIMATIONS=false. Assimp v6.0.6 nevertheless converts animation stacks for
 modern FBX files in that path; callers must not assume it returns zero clips.
-The static Unity adapter remains unchanged until animated construction is ready.
+The Unity adapter uses animated construction when ABI 8 is available; ABI 7
+continues to use the original static import path during plugin rollout.
 
 AnimationBridge.inl exposes clips, indexed transform keys with interpolation and
 pre/post behavior, bone-node identities, inverse bind matrices, vertex weights,
@@ -178,7 +179,16 @@ All native pointers are borrowed until scene release. AssimpNativeAnimation.cs
 copies retained animation, skin and morph data into managed arrays. Vertex-cache
 animation is explicitly rejected by the managed copier rather than discarded.
 These APIs preserve source-space data; coordinate conversion belongs to the
-Unity builder. They do not establish animated Unity import or export support.
+Unity builder. AssimpModelAnimation constructs skins and additive blend shapes;
+AssimpAnimationClips constructs legacy clips and retains source curves in
+AssimpAnimationSource for runtime export. Linear and stepped vector curves are
+retained; quaternion slerp is sampled at 60 Hz for Unity's component curves.
+Unsupported interpolation, extrapolation, morph methods and ambiguous binding
+paths produce explicit errors. The shared player supplies clip selection,
+looping and clone initialization. Global Unity skin-weight limits still apply;
+the importer warns when they would truncate a model's retained influences.
+Editor fixture import, sampled deformation and clone checks do not establish
+built-player behavior, full lifecycle fidelity or animated FBX export support.
 
 With OB_ASSIMP_TESTS enabled, AssimpAnimationBridgeTests checks source timing,
 quaternion layout, interpolation, skinning, absolute morph/default values,

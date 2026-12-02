@@ -7,6 +7,7 @@ namespace TiltBrush
 {
     internal static partial class AssimpNative
     {
+        internal static bool SupportsAnimation => IsAvailable && ob_fbx_abi() == 8;
         [StructLayout(LayoutKind.Sequential)]
         internal struct AnimationInfo
         {
@@ -15,11 +16,13 @@ namespace TiltBrush
             public int NodeChannels, MorphChannels, MeshChannels;
         }
         [StructLayout(LayoutKind.Sequential)]
+        [Serializable]
         internal struct NodeChannelInfo
         {
             public int Node, Positions, Rotations, Scales, PreState, PostState;
         }
         [StructLayout(LayoutKind.Sequential)]
+        [Serializable]
         internal struct TransformKey
         {
             public double Time;
@@ -67,6 +70,7 @@ namespace TiltBrush
         }
 
         // These records own managed copies; they can be retained after Scene.Dispose.
+        [Serializable]
         internal sealed class AnimationData
         {
             public string Name;
@@ -74,6 +78,7 @@ namespace TiltBrush
             public NodeChannelData[] Nodes;
             public MorphChannelData[] Morphs;
         }
+        [Serializable]
         internal sealed class NodeChannelData
         {
             public NodeChannelInfo Info;
@@ -91,11 +96,13 @@ namespace TiltBrush
             public float Weight;
             public float[] Positions, Normals, Tangents, Bitangents;
         }
+        [Serializable]
         internal sealed class MorphChannelData
         {
             public string MeshName;
             public MorphKeyData[] Keys;
         }
+        [Serializable]
         internal sealed class MorphKeyData
         {
             public double Time;
