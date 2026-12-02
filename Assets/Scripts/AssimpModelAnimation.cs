@@ -26,6 +26,14 @@ namespace TiltBrush
             result.m03 *= units; result.m13 *= units; result.m23 *= units;
             return result;
         }
+        internal static Quaternion ConvertRotation(Quaternion rotation, Matrix4x4 basis)
+        {
+            // Import/export bases are orthogonal signed axis permutations. The
+            // quaternion vector part is axial: a reflection also flips its sign.
+            // Mapping components avoids lossy matrix-to-quaternion extraction.
+            var vector = basis.MultiplyVector(new Vector3(rotation.x, rotation.y, rotation.z)) * Mathf.Sign(basis.determinant);
+            return new Quaternion(vector.x, vector.y, vector.z, rotation.w);
+        }
 
         internal static Deformation BuildDeformation(AssimpNative.Scene scene, int index,
             Mesh mesh, Matrix4x4 basis, float units)

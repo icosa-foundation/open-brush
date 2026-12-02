@@ -162,7 +162,7 @@ namespace TiltBrush
             }
             void Add(double time, Quaternion value, bool step)
             {
-                var converted = (basis * Matrix4x4.Rotate(value) * basis.inverse).rotation;
+                var converted = AssimpModelAnimation.ConvertRotation(value, basis);
                 if (values.Count > 0 && Quaternion.Dot(values[values.Count - 1].value, converted) < 0)
                     converted = new Quaternion(-converted.x, -converted.y, -converted.z, -converted.w);
                 values.Add((Seconds(time, rate), converted, step));

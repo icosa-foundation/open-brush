@@ -39,6 +39,19 @@ namespace TiltBrush
             Assert.IsNull(Invoke("AssimpModelAnimation", "Deltas", null, new Vector3[1], basis, 10f),
                 "A missing replacement attribute must inherit its base value");
         }
+        [Test]
+        public void QuaternionBasisRoundTripPreservesComponentsNearGimbalLock()
+        {
+            var original = new Quaternion(-0.50133f, -0.49867f, -0.49867f, 0.50133f).normalized;
+            var basis = Matrix4x4.zero; basis.m01 = -1; basis.m12 = 1; basis.m20 = 1; basis.m33 = 1;
+            var converted = (Quaternion)Invoke("AssimpModelAnimation", "ConvertRotation", original, basis);
+            var restored = (Quaternion)Invoke("AssimpModelAnimation", "ConvertRotation", converted, basis.inverse);
+            Assert.AreEqual(original.x, restored.x); Assert.AreEqual(original.y, restored.y);
+            Assert.AreEqual(original.z, restored.z); Assert.AreEqual(original.w, restored.w);
+            var expected = basis * Matrix4x4.Rotate(original) * basis.inverse;
+            var actual = Matrix4x4.Rotate(converted);
+            for (int i = 0; i < 16; ++i) Assert.That(Mathf.Abs(expected[i] - actual[i]), Is.LessThan(1e-6f));
+        }
 
         [Test]
         public void VectorCurvesPreserveLinearAndSteppedMotion()
