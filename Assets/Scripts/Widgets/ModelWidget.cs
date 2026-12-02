@@ -84,6 +84,7 @@ namespace TiltBrush
         {
             return m_ObjModelScript?.m_MeshChildren ?? Array.Empty<MeshFilter>();
         }
+        internal Transform ExportModelRoot => m_ModelInstance;
 
         // Export the actual VOX materials, not selection/highlight clones or catalog originals.
         internal Material[] GetEditableVoxExportMaterials(Renderer renderer)

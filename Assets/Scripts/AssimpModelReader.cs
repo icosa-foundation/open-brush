@@ -166,13 +166,15 @@ namespace TiltBrush
                                 basis, units, skinned, deformations, m_Warnings);
                             m_Created.Add(clips[i]);
                         }
-                        if (clips.Length > 0)
+                        if (clips.Length > 0 || deformations.Any(d => d.Defaults.Length > 0))
                         {
                             var source = root.AddComponent<AssimpAnimationSource>();
                             source.Clips = data; source.Nodes = nodes.Select(n => n.transform).ToArray();
                             source.Basis = basis; source.Units = units; source.Meshes = meshes;
                             source.MeshNames = deformations.Select(d => d.MeshName).ToArray();
-                            root.AddComponent<PlayGltfAnimationClip>().PlayAnimation(clips);
+                            source.DefaultMorphWeights = deformations.Select(d =>
+                                new AssimpAnimationSource.MorphDefaults { Weights = d.Defaults, Names = d.TargetNames }).ToArray();
+                            if (clips.Length > 0) root.AddComponent<PlayGltfAnimationClip>().PlayAnimation(clips);
                         }
                     }
                     // Model adopts renderer-referenced textures. Release images of unsupported

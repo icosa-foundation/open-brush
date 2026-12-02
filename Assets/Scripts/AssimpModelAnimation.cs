@@ -17,6 +17,7 @@ namespace TiltBrush
             public string MeshName;
             public int[] Bones;
             public float[] Defaults;
+            public string[] TargetNames;
             public int MaxInfluences;
         }
 
@@ -43,6 +44,7 @@ namespace TiltBrush
             for (int i = 0; i < bones.Length; ++i) bones[i] = scene.CopyBone(index, i);
             if (bones.Length > 0) SetSkin(mesh, bones, basis, units);
             var defaults = new float[info.Targets];
+            var targetNames = new string[info.Targets];
             // FBX targets use replacement attributes with additive weights.
             // Vertex blends (1) and normalized morphing (2) need separate handling.
             if (info.Targets > 0 && info.Method != 0 && info.Method != 3)
@@ -50,6 +52,7 @@ namespace TiltBrush
             for (int i = 0; i < defaults.Length; ++i)
             {
                 var target = scene.CopyMorphTarget(index, i);
+                targetNames[i] = target.Name;
                 defaults[i] = target.Weight * 100;
                 // Index suffix makes every Unity binding unique, including empty
                 // or duplicate authored names. Source target index is preserved.
@@ -62,7 +65,7 @@ namespace TiltBrush
             }
             return new Deformation
             {
-                MeshName = AssimpNative.Utf8(info.Name), Bones = bones.Select(b => b.Node).ToArray(), Defaults = defaults,
+                MeshName = AssimpNative.Utf8(info.Name), Bones = bones.Select(b => b.Node).ToArray(), Defaults = defaults, TargetNames = targetNames,
                 MaxInfluences = bones.SelectMany(b => b.Weights).Where(w => w.Weight > 0)
                     .GroupBy(w => w.Vertex).Select(g => g.Count()).DefaultIfEmpty(0).Max()
             };

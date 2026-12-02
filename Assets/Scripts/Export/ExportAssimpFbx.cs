@@ -15,7 +15,7 @@ namespace TiltBrush
             if (App.UserConfig.Export.HasFbxVersionOverride)
                 throw new NotSupportedException("The Assimp exporter currently writes FBX 7.5. Clear the FBX version override to use it.");
             var payload = ExportCollector.GetExportPayload(
-                AxisConvention.kFbxAccordingToUnity, includeLocalMediaContent: true);
+                AxisConvention.kFbxAccordingToUnity, includeLocalMediaContent: true, preserveModelHierarchy: true);
             try { return ExportPayload(payload, path, binary); }
             finally { payload.Destroy(); }
         }
@@ -115,6 +115,47 @@ namespace TiltBrush
                 foreach (var reference in payload.referenceThings)
                     scene.AddNode($"reference_{reference.name}", Group(reference.group), -1,
                         AssimpModelReader.ToRows(reference.xform));
+                var animationNames = new HashSet<string>();
+                for (int instance = 0; instance < payload.modelHierarchies.Count; ++instance)
+                {
+                    var hierarchy = payload.modelHierarchies[instance];
+                    int parent = scene.AddNode($"animated_model_{instance}", Group(hierarchy.group), -1,
+                        AssimpModelReader.ToRows(hierarchy.parentXform));
+                    int meshSerial = 0;
+                    int[] WriteMeshes(Renderer renderer, UnityEngine.Mesh mesh)
+                    {
+                        var unityMaterials = hierarchy.materials != null ? hierarchy.materials(renderer) : renderer.sharedMaterials;
+                        if (unityMaterials.Length != mesh.subMeshCount) throw new InvalidDataException("Animated model material/submesh counts differ");
+                        var exportable = unityMaterials.Select(hierarchy.model.GetExportableMaterial).ToArray();
+                        if (exportable.Any(m => m == null)) throw new InvalidDataException("Animated model has a non-exportable material");
+                        var layouts = exportable.Select(m => (GeometryPool.VertexLayout?)m.VertexLayout).ToArray();
+                        var pools = GeometryPool.FromMesh(mesh, layouts, fallbackColor: Color.white, useFallbackTexcoord: true);
+                        try
+                        {
+                            var result = new int[pools.Length];
+                            for (int submesh = 0; submesh < pools.Length; ++submesh)
+                            {
+                                var pool = pools[submesh];
+                                // FromMesh retains the original vertex array for every
+                                // material split; skins and morphs keep their indices.
+                                if (pool.NumVerts != mesh.vertexCount) throw new InvalidDataException("Animated export changed vertex mapping");
+                                if (exportable[submesh] is AssimpImportedMaterial imported) imported.CaptureExtraUvs(pool, mesh);
+                                ExportUtils.ConvertUnitsAndChangeBasis(pool, payload);
+                                if (payload.reverseWinding) ExportUtils.ReverseTriangleWinding(pool, 1, 2);
+                                result[submesh] = Mesh(new ModelMeshPayload(hierarchy.group)
+                                {
+                                    model = hierarchy.model, geometry = pool, exportableMaterial = exportable[submesh],
+                                    geometryName = $"animated_{instance}_mesh_{meshSerial++}_{submesh}"
+                                });
+                            }
+                            return result;
+                        }
+                        finally { foreach (var pool in pools) pool?.Destroy(); }
+                    }
+                    ExportAssimpAnimation.Write(scene, hierarchy.root, parent, $"animated_{instance}",
+                        ExportUtils.GetFromUnity_Axes(payload), payload.exportUnitsFromAppUnits, WriteMeshes,
+                        name => CreateUniqueName(name, animationNames));
+                }
                 scene.Write(path, binary); return true;
             }
         }

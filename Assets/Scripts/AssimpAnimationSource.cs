@@ -1,4 +1,5 @@
 // Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
+using System;
 using UnityEngine;
 
 namespace TiltBrush
@@ -13,5 +14,7 @@ namespace TiltBrush
         [SerializeField] internal float Units;
         [SerializeField] internal Mesh[] Meshes;
         [SerializeField] internal string[] MeshNames;
+        [Serializable] internal sealed class MorphDefaults { public float[] Weights; public string[] Names; }
+        [SerializeField] internal MorphDefaults[] DefaultMorphWeights;
     }
 }

@@ -166,8 +166,8 @@ ob_fbx_load_animated opts into animated FBX loading, including the maintained
 importer's legacy-animation diagnostics. The original ob_fbx_load still uses
 READ_ANIMATIONS=false. Assimp v6.0.6 nevertheless converts animation stacks for
 modern FBX files in that path; callers must not assume it returns zero clips.
-The Unity adapter uses animated construction when ABI 8 is available; ABI 7
-continues to use the original static import path during plugin rollout.
+The Unity adapter selects animated construction when ABI 10 stable bindings
+are available; earlier compatible ABIs retain the static path during rollout.
 
 AnimationBridge.inl exposes clips, indexed transform keys with interpolation and
 pre/post behavior, bone-node identities, inverse bind matrices, vertex weights,
@@ -209,3 +209,30 @@ weights, writes binary and ASCII FBX, then reimports both. These are bridge and
 Assimp round-trip checks, not application-level or independent-reader fidelity.
 The maintained FBX writer currently emits linear curves; stepped/cubic curves
 and repeat/linear extrapolation are rejected rather than silently changed.
+
+Stable morph bindings and hierarchy export (ABI 10)
+-------------------------------------------------
+Animated import now requires ABI 10, which resolves mesh-name groups and FBX
+node-name*mesh-slot morph bindings to stable scene mesh indices. The copied
+indices survive source scene disposal and template cloning. Static operations
+continue to accept ABI 7 through 10. Writer APIs remain the ABI 9 interfaces.
+
+The FBX exporter opts into live model hierarchy payloads for animated/skinned
+models. It retains transform nodes, bones, inverse bind matrices, all vertex
+influences, every imported clip, morph shapes/default weights and weight curves.
+Material splits retain the full vertex mapping used by skin/morph arrays.
+Selection/highlight material replacements are resolved to model export materials.
+Authored morph defaults and names are retained separately from playback pose.
+
+The maintained Assimp source must include commits 15ac05b1 (near-gimbal quaternion
+precision and Euler singularity adjustment) and 59143072 (morph-name preservation). Its focused native
+suite and this bridge's near-gimbal and coincident-deformation regressions guard
+against orientation loss and merging vertices with distinct deformation data.
+Unity axis conversion maps quaternion axial components directly instead of
+round-tripping through a matrix.
+
+Imported FBX source curves are available at runtime. Models with animation but
+without retained source curves currently produce an explicit unsupported error
+instead of silently exporting a static pose; shared glTF/runtime and authored
+animation export support remains to be completed. Runtime/device execution and
+full model lifecycle validation are still required.

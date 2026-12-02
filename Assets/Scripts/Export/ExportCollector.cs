@@ -39,7 +39,8 @@ namespace TiltBrush
         public static SceneStatePayload GetExportPayload(
             AxisConvention axes,
             bool includeLocalMediaContent = false,
-            string temporaryDirectory = null)
+            string temporaryDirectory = null,
+            bool preserveModelHierarchy = false)
         {
             UnityEngine.Profiling.Profiler.BeginSample("GetSceneStatePayload");
 
@@ -71,7 +72,23 @@ namespace TiltBrush
                 var (exportable, notExportable) = WidgetManager.m_Instance.ModelWidgets
                     .Where(w => w.Model != null && w.isActiveAndEnabled)
                     .Partition(IsModelExportable);
-                BuildModelsAsModelMeshes(payload, exportable);
+                if (preserveModelHierarchy)
+                {
+                    var (hierarchies, staticModels) = exportable.Partition(w =>
+                        w.EditableVoxDocument == null && w.ExportModelRoot != null &&
+                        (w.ExportModelRoot.GetComponentInChildren<PlayGltfAnimationClip>(true)?.Initialized == true ||
+                         w.ExportModelRoot.GetComponentInChildren<SkinnedMeshRenderer>(true) != null));
+                    foreach (var widget in hierarchies)
+                        payload.modelHierarchies.Add(new ModelHierarchyPayload
+                        {
+                            model = widget.Model, root = widget.ExportModelRoot,
+                            parentXform = ExportUtils.ChangeBasis(widget.transform, payload),
+                            group = payload.groupIdMapping.GetId(widget.Group),
+                            materials = widget.GetEditableVoxExportMaterials
+                        });
+                    BuildModelsAsModelMeshes(payload, staticModels);
+                }
+                else BuildModelsAsModelMeshes(payload, exportable);
                 BuildEmptyXforms(payload, notExportable);
                 UnityEngine.Profiling.Profiler.EndSample();
             }
