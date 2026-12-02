@@ -3,7 +3,7 @@ Assimp fork: https://github.com/icosa-mirror/assimp
 Upstream: https://github.com/assimp/assimp
 Base: v6.0.6 (a79ff6bbce54d3e01186a918dc6374ed55317426)
 Local branch: open-brush-fbx
-Assimp source revision: 5914307294ec4d7891d1b456130db021e9b35bca
+Assimp source revision: f90fb35280ffbad854a7c4e0e34a430693ee56bc
 Build sources and commands: Support/Assimp/README.txt
 Packaged targets: Windows x64, Android ARM64
 Enabled importers: FBX, 3DS, STL
