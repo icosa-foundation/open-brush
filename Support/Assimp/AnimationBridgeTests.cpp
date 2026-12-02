@@ -4,14 +4,26 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <regex>
 
 static void require(bool condition, const char *message) {
     if (!condition) throw std::runtime_error(message);
 }
-static void checkUnsupportedInterpolation(const std::filesystem::path &directory) {
+static void checkUnsupportedDeformation(const std::filesystem::path &directory) {
     std::ifstream input(directory / "bridge-animation-ascii.fbx", std::ios::binary);
     std::string linear((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     require(linear.find("8452") != std::string::npos, "Missing linear key flags in generated fixture");
+    auto reject = [&](const std::string &name, const std::string &source, const char *diagnostic) {
+        auto path = directory / ("unsupported-" + name + ".fbx");
+        { std::ofstream output(path, std::ios::binary); output << source; }
+        std::unique_ptr<Scene> animated(static_cast<Scene *>(ob_fbx_load_animated(path.string().c_str())));
+        require(!animated, "Unsupported FBX deformation was silently imported");
+        require(std::string(ob_fbx_error()).find(diagnostic) != std::string::npos,
+            "Unsupported deformation did not report the expected diagnostic");
+        std::unique_ptr<Scene> fallback(static_cast<Scene *>(ob_fbx_load(path.string().c_str())));
+        require(fallback != nullptr, "Static import changed when opting out of animation fidelity checks");
+        std::filesystem::remove(path);
+    };
     for (const auto &test : {std::make_pair("stepped", "8450"), std::make_pair("cubic", "8456")}) {
         std::string source = linear;
         size_t offset = 0;
@@ -19,16 +31,36 @@ static void checkUnsupportedInterpolation(const std::filesystem::path &directory
             source.replace(offset, 4, test.second);
             offset += 4;
         }
-        auto path = directory / (std::string("unsupported-") + test.first + ".fbx");
-        { std::ofstream output(path, std::ios::binary); output << source; }
-        std::unique_ptr<Scene> animated(static_cast<Scene *>(ob_fbx_load_animated(path.string().c_str())));
-        require(!animated, "Unsupported FBX interpolation was silently imported as linear");
-        require(std::string(ob_fbx_error()).find("Unsupported FBX animation interpolation") != std::string::npos,
-            "Unsupported interpolation did not report a useful error");
-        std::unique_ptr<Scene> fallback(static_cast<Scene *>(ob_fbx_load(path.string().c_str())));
-        require(fallback != nullptr, "Static import changed when opting out of animation fidelity checks");
-        std::filesystem::remove(path);
+        reject(test.first, source, "Unsupported FBX animation interpolation");
     }
+    const std::string skinType = "SkinningType: \"Linear\"";
+    size_t skinOffset = linear.find(skinType);
+    require(skinOffset != std::string::npos, "Missing skinning type in generated fixture");
+    for (const char *type : {"DualQuaternion", "Blend"}) {
+        std::string source = linear;
+        source.replace(skinOffset, skinType.size(), std::string("SkinningType: \"") + type + "\"");
+        reject(type, source, "Unsupported FBX skinning type");
+    }
+    const std::string cluster = "\"Cluster\" {";
+    size_t clusterOffset = linear.find(cluster);
+    require(clusterOffset != std::string::npos, "Missing cluster in generated fixture");
+    for (const char *mode : {"Additive", "Total1"}) {
+        std::string source = linear;
+        source.insert(clusterOffset + cluster.size(), std::string("\n\tMode: \"") + mode + "\"\n");
+        reject(mode, source, "Unsupported FBX cluster mode");
+    }
+    std::regex layerPattern("AnimationLayer: ([0-9]+)");
+    auto firstLayer = std::sregex_iterator(linear.begin(), linear.end(), layerPattern);
+    require(firstLayer != std::sregex_iterator(), "Missing animation layers");
+    auto secondLayer = firstLayer; ++secondLayer;
+    require(secondLayer != std::sregex_iterator(), "Missing second animation layer");
+    std::smatch stack, connections;
+    require(std::regex_search(linear, stack, std::regex("AnimationStack: ([0-9]+)")) &&
+        std::regex_search(linear, connections, std::regex("Connections:[^{]*\\{")), "Missing animation stack/connections");
+    std::string layered = linear;
+    layered.insert(connections.position() + connections.length(),
+        "\n\tC: \"OO\", " + (*secondLayer)[1].str() + ", " + stack[1].str() + "\n");
+    reject("layers", layered, "Unsupported FBX animation layers");
 }
 static void checkWriter(const std::filesystem::path &directory) {
     std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
@@ -105,7 +137,7 @@ static void checkWriter(const std::filesystem::path &directory) {
         require(ob_morph_target(loaded.get(), 0, 0, &morph) == 0 && std::abs(morph.weight - 0.25f) < 1e-6,
             "Export lost default morph weight");
         require(ob_add_animation(s.get(), "after seal", 24, 24) == -1, "Sealed scene remained writable");
-        if (!binary) checkUnsupportedInterpolation(directory);
+        if (!binary) checkUnsupportedDeformation(directory);
         std::filesystem::remove(path);
     }
 }

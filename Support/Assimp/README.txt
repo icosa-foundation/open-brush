@@ -177,6 +177,13 @@ the existing permissive behavior. Single-key curves do not interpolate. The
 bridge regression mutates generated ASCII curves to verify stepped/cubic input
 fails with an explicit diagnostic and still loads through the static API.
 
+Animated loading also enables IMPORT_FBX_REQUIRE_SUPPORTED_DEFORMATION. Only
+linear skins with normalized cluster weights and a single animation layer per
+stack are retained. Dual-quaternion/blended skins, other cluster modes and
+layered blending are rejected explicitly instead of being reduced to different
+deformation. Missing skin-type/cluster-mode fields retain their format defaults.
+The native regression checks these limitations and unchanged static loading.
+
 AnimationBridge.inl exposes clips, indexed transform keys with interpolation and
 pre/post behavior, bone-node identities, inverse bind matrices, vertex weights,
 and morph targets/defaults/weight curves. Times use source ticks; zero ticks per
