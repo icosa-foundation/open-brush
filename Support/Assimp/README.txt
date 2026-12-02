@@ -236,3 +236,14 @@ without retained source curves currently produce an explicit unsupported error
 instead of silently exporting a static pose; shared glTF/runtime and authored
 animation export support remains to be completed. Runtime/device execution and
 full model lifecycle validation are still required.
+
+Imported resource ownership
+---------------------------
+AssimpModelResources shares a serialized AssimpModelAssetCache between template,
+widget and preview instances. It owns only objects created by the Assimp reader:
+meshes (including skinned meshes), imported materials/textures and animation
+clips. Activated clones remain registered while hidden. Reloading/unloading a
+template retains assets still used by another instance; destroying the final
+borrower releases all owned assets. The component also runs in EditMode so
+Editor-side imports and validation do not leak resources. Model.UnloadModel
+leaves those assets to this owner rather than destroying shared meshes early.

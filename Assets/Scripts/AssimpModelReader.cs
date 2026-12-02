@@ -188,6 +188,7 @@ namespace TiltBrush
                             Destroy(texture); m_Created.RemoveAt(i);
                         }
                     }
+                    root.AddComponent<AssimpModelResources>().Initialize(m_Created);
                     return (root, m_Warnings, collector);
                 }
             }

@@ -1441,10 +1441,15 @@ namespace TiltBrush
             {
                 // Procedurally created meshes need to be explicitly destroyed - you can't just destroy
                 // the MeshFilter that references them.
-                foreach (var mesh in m_ModelParent.GetComponentsInChildren<MeshFilter>()
-                    .Select(x => x.sharedMesh))
+                // Assimp instances share an explicit cache, including inactive
+                // skinned meshes and clips. Its final borrower releases assets.
+                if (m_ModelParent.GetComponent<AssimpModelResources>() == null)
                 {
-                    UObject.Destroy(mesh);
+                    foreach (var mesh in m_ModelParent.GetComponentsInChildren<MeshFilter>()
+                        .Select(x => x.sharedMesh))
+                    {
+                        UObject.Destroy(mesh);
+                    }
                 }
                 UObject.Destroy(m_ModelParent.gameObject);
                 m_ModelParent = null;
