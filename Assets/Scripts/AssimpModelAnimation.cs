@@ -36,19 +36,19 @@ namespace TiltBrush
             return new Quaternion(vector.x, vector.y, vector.z, rotation.w);
         }
 
-        internal static Deformation BuildDeformation(AssimpNative.Scene scene, int index,
+        internal static Deformation BuildDeformation(AssimpImportScene scene, int index,
             Mesh mesh, Matrix4x4 basis, float units)
         {
-            var info = scene.GetMeshDeformation(index);
-            var bones = new AssimpNative.BoneData[info.Bones];
+            var info = scene.Data.Meshes[index];
+            var bones = new AssimpNative.BoneData[info.BoneCount];
             for (int i = 0; i < bones.Length; ++i) bones[i] = scene.CopyBone(index, i);
             if (bones.Length > 0) SetSkin(mesh, bones, basis, units);
-            var defaults = new float[info.Targets];
-            var targetNames = new string[info.Targets];
+            var defaults = new float[info.MeshAnimationAttachmentCount];
+            var targetNames = new string[info.MeshAnimationAttachmentCount];
             // FBX targets use replacement attributes with additive weights.
             // Vertex blends (1) and normalized morphing (2) need separate handling.
-            if (info.Targets > 0 && info.Method != 0 && info.Method != 3)
-                throw new InvalidDataException($"Unsupported FBX morph method {info.Method} on '{AssimpNative.Utf8(info.Name)}'");
+            if (info.MeshAnimationAttachmentCount > 0 && (int)info.MorphMethod != 0 && (int)info.MorphMethod != 3)
+                throw new InvalidDataException($"Unsupported FBX morph method {(int)info.MorphMethod} on '{info.Name}'");
             for (int i = 0; i < defaults.Length; ++i)
             {
                 var target = scene.CopyMorphTarget(index, i);
@@ -65,7 +65,7 @@ namespace TiltBrush
             }
             return new Deformation
             {
-                MeshName = AssimpNative.Utf8(info.Name), Bones = bones.Select(b => b.Node).ToArray(), Defaults = defaults, TargetNames = targetNames,
+                MeshName = info.Name, Bones = bones.Select(b => b.Node).ToArray(), Defaults = defaults, TargetNames = targetNames,
                 MaxInfluences = bones.SelectMany(b => b.Weights).Where(w => w.Weight > 0)
                     .GroupBy(w => w.Vertex).Select(g => g.Count()).DefaultIfEmpty(0).Max()
             };

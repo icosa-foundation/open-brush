@@ -303,7 +303,7 @@ namespace TiltBrush
                 filename.ToLower().EndsWith(".obj") || filename.ToLower().EndsWith(".off") ||
                 filename.ToLower().EndsWith(".gltf") || filename.ToLower().EndsWith(".glb") ||
                 filename.ToLower().EndsWith(".usd") || filename.ToLower().EndsWith(".fbx") ||
-                AssimpNative.SupportsExtension(Path.GetExtension(filename)))
+                AssimpImportScene.SupportsExtension(Path.GetExtension(filename)))
             {
 
                 if (allowRedirects)

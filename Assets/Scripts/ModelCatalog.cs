@@ -390,7 +390,7 @@ namespace TiltBrush
                     extensions.Add(".fbx");
 #endif
                     foreach (string extension in AssimpNative.CandidateExtensions)
-                        if (!extensions.Contains(extension) && AssimpNative.SupportsExtension(extension)) extensions.Add(extension);
+                        if (!extensions.Contains(extension) && AssimpImportScene.SupportsExtension(extension)) extensions.Add(extension);
 
                     for (int i = 0; i < aFiles.Length; ++i)
                     {

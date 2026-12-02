@@ -984,7 +984,7 @@ namespace TiltBrush
             {
                 (GameObject gameObject, List<string> warnings, ImportMaterialCollector collector) result;
                 string extension = Path.GetExtension(m_Location.AbsolutePath).ToLowerInvariant();
-                if (AssimpNative.SupportsExtension(extension))
+                if (AssimpImportScene.SupportsExtension(extension))
                     result = new AssimpModelReader(m_Location.AbsolutePath).Import();
 #if FBX_SUPPORTED
                 else if (extension == ".fbx" || extension == ".obj") result = new FbxReader(m_Location.AbsolutePath).Import();

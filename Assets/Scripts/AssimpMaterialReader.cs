@@ -36,7 +36,7 @@ namespace TiltBrush
             m_Warnings = warnings; m_Created = created; m_Load = load; m_FbxBrushMetadata = fbxBrushMetadata;
             m_StlMaterial = stlMaterial;
         }
-        internal Material Create(AssimpNative.Scene scene, int index, TbtSettings settings,
+        internal Material Create(AssimpImportScene scene, int index, TbtSettings settings,
             ImportMaterialCollector collector, string directory, out AssimpImportedMaterial imported)
         {
             var info = scene.GetMaterial(index);
@@ -50,18 +50,18 @@ namespace TiltBrush
                 info.Properties |= 2 | 4; // Explicit neutral metallic/roughness defaults.
             }
             var extensions = scene.GetMaterialExtensions(index);
-            string name = AssimpNative.Utf8(info.Name), blend = AssimpNative.Utf8(info.BlendMode);
+            string name = scene.MaterialName(index), blend = scene.MaterialBlend(index);
             var sources = new Dictionary<Slot, Source>();
             foreach (Slot slot in Enum.GetValues(typeof(Slot)))
             {
                 var first = scene.GetMaterialTexture(index, slot);
                 if (!first.HasValue) continue;
-                for (int layer = 0; layer < first.Value.Layers; layer++)
+                for (int layer = 0; layer < first.Value.Info.Layers; layer++)
                 {
                     var metadata = layer == 0 ? first : scene.GetMaterialTexture(index, slot, layer);
                     if (!metadata.HasValue) continue;
-                    var detail = metadata.Value;
-                    string uri = AssimpNative.Utf8(detail.Path);
+                    var detail = metadata.Value.Info;
+                    string uri = metadata.Value.Path;
                     var texture = m_Load(uri, slot != Slot.BaseColor && slot != Slot.Emission && slot != Slot.Specular && slot != Slot.SheenColor, out string path);
                     detail.Path = IntPtr.Zero;
                     var source = new Source { Info = detail, Texture = texture, ExportPath = path, Layer = layer };

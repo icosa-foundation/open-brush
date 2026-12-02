@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace TiltBrush
 {
-    // The C ABI exposes borrowed buffers; copy them before disposing their scene.
+    // The remaining custom C ABI is used only to construct and export FBX scenes.
     internal static partial class AssimpNative
     {
 #if UNITY_IOS && !UNITY_EDITOR
@@ -37,15 +37,7 @@ namespace TiltBrush
         }
 
         internal static readonly string[] CandidateExtensions = { ".fbx", ".3ds", ".stl" };
-        internal static bool SupportsExtension(string extension) => IsAvailable && ob_assimp_supports_extension(extension) == 1;
 
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct MeshInfo
-        {
-            public int Vertices, Indices, Material;
-            public IntPtr Positions, Normals, Tangents, Bitangents, Colors;
-            public IntPtr Uv0, Uv1, Uv2, Uv3, Uv4, Uv5, Uv6, Uv7, Triangles;
-        }
         [StructLayout(LayoutKind.Sequential)]
         internal struct MaterialInfo
         {
@@ -87,42 +79,21 @@ namespace TiltBrush
             Transmission, Thickness, Anisotropy, SpecularWeight
         }
         [StructLayout(LayoutKind.Sequential)]
-        internal struct NodeInfo
-        {
-            public int Parent, MeshCount;
-            public IntPtr Meshes, Matrix, Name;
-        }
-        [StructLayout(LayoutKind.Sequential)]
         internal struct Settings
         {
             public float UnitMeters;
             public int RightAxis, RightSign, UpAxis, UpSign, FrontAxis, FrontSign;
-        }
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct TextureInfo
-        {
-            public int Width, Height, Bytes;
-            public IntPtr Data;
         }
 
         internal sealed partial class Scene : SafeHandleZeroOrMinusOneIsInvalid
         {
             Scene(IntPtr value) : base(true) { SetHandle(value); }
             protected override bool ReleaseHandle() { ob_fbx_release(handle); return true; }
-            internal static Scene Load(string path) => Wrap(ob_fbx_load(path));
             internal static Scene Create() => Wrap(ob_fbx_create());
             static Scene Wrap(IntPtr value)
             {
                 if (value == IntPtr.Zero) throw Error();
                 return new Scene(value);
-            }
-            internal void Counts(out int meshes, out int materials, out int nodes) => Check(ob_fbx_counts(this, out meshes, out materials, out nodes));
-            internal Settings GetSettings() { Check(ob_fbx_settings(this, out var info)); return info; }
-            internal MeshInfo GetMesh(int index) { Check(ob_fbx_mesh(this, index, out var info)); return info; }
-            internal MaterialInfo GetMaterial(int index) { Check(ob_fbx_material(this, index, out var info)); return info; }
-            internal MaterialTextureInfo? GetMaterialTexture(int material, MaterialSlot slot, int layer = 0)
-            {
-                return Check(ob_material_texture_layer(this, material, (int)slot, layer, out var info)) == 0 ? (MaterialTextureInfo?)null : info;
             }
             internal void SetMaterialTexture(int material, MaterialSlot slot, string path, MaterialTextureInfo info, int layer = 0)
             {
@@ -131,15 +102,12 @@ namespace TiltBrush
                 finally { Marshal.FreeCoTaskMem(utf8); }
             }
             internal void SetMaterialDetails(int material, MaterialInfo info) => Check(ob_fbx_set_material_details(this, material, ref info));
-            internal MaterialExtensions GetMaterialExtensions(int material) { Check(ob_material_extensions(this, material, out var info)); return info; }
             internal void SetMaterialExtensions(int material, MaterialExtensions info) => Check(ob_set_material_extensions(this, material, ref info));
             internal void SetMeshUv(int mesh, int channel, float[] uv)
             {
                 if (uv == null || uv.Length % 2 != 0) throw new ArgumentException("UVs must contain xy values", nameof(uv));
                 Check(ob_set_mesh_uv(this, mesh, channel, uv.Length / 2, uv));
             }
-            internal NodeInfo GetNode(int index) { Check(ob_fbx_node(this, index, out var info)); return info; }
-            internal TextureInfo GetTexture(string path) { Check(ob_fbx_texture(this, path, out var info)); return info; }
             internal int AddMaterial(string name, float[] color, float[] emission, float metallic,
                 float roughness, string blend, string texture, string normalTexture = "")
             {
@@ -190,37 +158,14 @@ namespace TiltBrush
             var bytes = new byte[length]; Marshal.Copy(pointer, bytes, 0, length);
             return Encoding.UTF8.GetString(bytes);
         }
-        internal static float[] Floats(IntPtr pointer, int count)
-        {
-            if (pointer == IntPtr.Zero) return null;
-            var values = new float[count]; Marshal.Copy(pointer, values, 0, count); return values;
-        }
-        internal static int[] Integers(IntPtr pointer, int count)
-        {
-            if (pointer == IntPtr.Zero && count != 0) throw new InvalidDataException("Missing native Assimp index buffer");
-            var values = new int[count]; if (count != 0) Marshal.Copy(pointer, values, 0, count); return values;
-        }
-
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_material_texture_layer(Scene scene, int material, int slot, int layer, out MaterialTextureInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_material_texture_layer(Scene scene, int material, int slot, int layer, ref MaterialTextureInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_mesh_uv(Scene scene, int mesh, int channel, int vertices, [In] float[] uv);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_material_extensions(Scene scene, int material, out MaterialExtensions info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_set_material_extensions(Scene scene, int material, ref MaterialExtensions info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_abi();
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_assimp_supports_extension([MarshalAs(UnmanagedType.LPUTF8Str)] string extension);
         [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_error();
-        [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_load([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
         [DllImport(Library, CallingConvention = Convention)] static extern IntPtr ob_fbx_create();
         [DllImport(Library, CallingConvention = Convention)] static extern void ob_fbx_release(IntPtr scene);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_counts(Scene scene, out int meshes, out int materials, out int nodes);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_settings(Scene scene, out Settings settings);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_mesh(Scene scene, int index, out MeshInfo mesh);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_material(Scene scene, int index, out MaterialInfo material);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_material_texture(Scene scene, int material, int slot, out MaterialTextureInfo info);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_set_material_texture(Scene scene, int material, int slot, ref MaterialTextureInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_set_material_details(Scene scene, int material, ref MaterialInfo info);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_node(Scene scene, int index, out NodeInfo node);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_fbx_texture(Scene scene, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, out TextureInfo texture);
         [DllImport(Library, CallingConvention = Convention)]
         static extern int ob_fbx_add_material(Scene scene,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [In] float[] color, [In] float[] emission,

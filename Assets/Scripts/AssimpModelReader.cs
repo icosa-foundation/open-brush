@@ -28,8 +28,8 @@ namespace TiltBrush
             GameObject root = null;
             try
             {
-                bool animated = m_FbxBrushMetadata && AssimpNative.SupportsAnimation;
-                using (var scene = animated ? AssimpNative.Scene.LoadAnimated(m_Path) : AssimpNative.Scene.Load(m_Path))
+                bool animated = m_FbxBrushMetadata;
+                using (var scene = new AssimpImportScene(m_Path, animated))
                 {
                     scene.Counts(out int meshCount, out int materialCount, out int nodeCount);
                     if (meshCount == 0) throw new InvalidDataException("The model contains no supported triangle meshes");
@@ -51,46 +51,46 @@ namespace TiltBrush
                         material.SetMatrix("_MappingToSource", basis.inverse);
                         material.SetFloat("_BumpUnitScale", units);
                     }
-                    var nativeMeshes = new AssimpNative.MeshInfo[meshCount];
+                    var sourceMeshes = new Assimp.Mesh[meshCount];
                     for (int i = 0; i < meshCount; ++i)
                     {
-                        var info = nativeMeshes[i] = scene.GetMesh(i);
-                        if (info.Material < 0 || info.Material >= materialCount) throw new InvalidDataException("Invalid model material reference");
-                        var material = exportableMaterials[info.Material];
+                        var info = sourceMeshes[i] = scene.Data.Meshes[i];
+                        if (info.MaterialIndex < 0 || info.MaterialIndex >= materialCount) throw new InvalidDataException("Invalid model material reference");
+                        var material = exportableMaterials[info.MaterialIndex];
                         var layout = material.Layout;
-                        layout.texcoord0.size = Math.Max(layout.texcoord0.size, info.Uv1 != IntPtr.Zero ? 4 : info.Uv0 != IntPtr.Zero ? 2 : 0);
-                        layout.texcoord1.size = Math.Max(layout.texcoord1.size, info.Uv3 != IntPtr.Zero ? 4 : info.Uv2 != IntPtr.Zero ? 2 : 0);
-                        layout.bUseTangents |= info.Tangents != IntPtr.Zero && info.Bitangents != IntPtr.Zero;
+                        layout.texcoord0.size = Math.Max(layout.texcoord0.size, info.TextureCoordinateChannels[1].Count > 0 ? 4 : info.TextureCoordinateChannels[0].Count > 0 ? 2 : 0);
+                        layout.texcoord1.size = Math.Max(layout.texcoord1.size, info.TextureCoordinateChannels[3].Count > 0 ? 4 : info.TextureCoordinateChannels[2].Count > 0 ? 2 : 0);
+                        layout.bUseTangents |= info.Tangents.Count > 0 && info.BiTangents.Count > 0;
                         material.Layout = layout;
                     }
                     var meshes = new Mesh[meshCount];
                     var meshMaterials = new int[meshCount];
                     for (int i = 0; i < meshCount; ++i)
                     {
-                        var info = nativeMeshes[i];
-                        meshes[i] = MakeMesh(info, basis, units, exportableMaterials[info.Material].VertexLayout);
-                        meshMaterials[i] = info.Material;
+                        var info = sourceMeshes[i];
+                        meshes[i] = MakeMesh(info, basis, units, exportableMaterials[info.MaterialIndex].VertexLayout);
+                        meshMaterials[i] = info.MaterialIndex;
                     }
                     var nodes = new GameObject[nodeCount];
                     var sourceMatrices = new Matrix4x4[nodeCount];
                     var meshTargets = new Dictionary<int, List<GameObject>>();
                     for (int i = 0; i < nodeCount; ++i)
                     {
-                        var info = scene.GetNode(i);
-                        var go = new GameObject(AssimpNative.Utf8(info.Name));
+                        var info = scene.Nodes[i];
+                        var go = new GameObject(info.Name);
                         m_Created.Add(go); nodes[i] = go;
                         if (i == 0) root = go;
                         else
                         {
-                            if (info.Parent < 0 || info.Parent >= i) throw new InvalidDataException("Invalid model node hierarchy");
-                            go.transform.SetParent(nodes[info.Parent].transform, false);
+                            if (scene.Parents[i] < 0 || scene.Parents[i] >= i) throw new InvalidDataException("Invalid model node hierarchy");
+                            go.transform.SetParent(nodes[scene.Parents[i]].transform, false);
                         }
-                        var matrix = FromRows(AssimpNative.Floats(info.Matrix, 16));
+                        var matrix = FromRows(AssimpImportScene.Rows(info.Transform));
                         sourceMatrices[i] = matrix;
                         matrix = basis * matrix * basis.inverse;
                         matrix.m03 *= units; matrix.m13 *= units; matrix.m23 *= units;
                         SetTransform(go.transform, matrix);
-                        var indices = AssimpNative.Integers(info.Meshes, info.MeshCount);
+                        var indices = info.MeshIndices.ToArray();
                         for (int j = 0; j < indices.Length; ++j)
                         {
                             int index = indices[j];
@@ -200,35 +200,36 @@ namespace TiltBrush
             }
         }
 
-        Texture2D ReadTexture(AssimpNative.Scene scene, string uri, bool linear, out string exportPath)
+        Texture2D ReadTexture(AssimpImportScene scene, string uri, bool linear, out string exportPath)
         {
             exportPath = null;
             if (string.IsNullOrEmpty(uri)) return null;
             Texture2D texture = null;
             try
             {
-                var embedded = scene.GetTexture(uri);
+                var embedded = scene.Data.GetEmbeddedTexture(uri);
+                bool hasEmbedded = embedded != null;
+                bool uncompressed = hasEmbedded && !embedded.IsCompressed;
                 byte[] bytes;
-                if (embedded.Bytes > 0)
+                if (hasEmbedded)
                 {
-                    bytes = new byte[embedded.Bytes]; System.Runtime.InteropServices.Marshal.Copy(embedded.Data, bytes, 0, bytes.Length);
+                    bytes = uncompressed ? embedded.NonCompressedData.SelectMany(t => new[] { t.R, t.G, t.B, t.A }).ToArray() : embedded.CompressedData;
                 }
                 else
                 {
                     exportPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(m_Path), uri.Replace('\\', Path.DirectorySeparatorChar)));
                     bytes = File.ReadAllBytes(exportPath);
                 }
-                texture = new Texture2D(Math.Max(1, embedded.Height > 0 ? embedded.Width : 2),
-                    Math.Max(1, embedded.Height), TextureFormat.RGBA32, true, linear);
-                if (embedded.Height > 0)
+                texture = new Texture2D(Math.Max(1, uncompressed ? embedded.Width : 2),
+                    Math.Max(1, uncompressed ? embedded.Height : 2), TextureFormat.RGBA32, true, linear);
+                if (uncompressed)
                 {
-                    for (int i = 0; i < bytes.Length; i += 4) { byte b = bytes[i]; bytes[i] = bytes[i + 2]; bytes[i + 2] = b; }
                     texture.LoadRawTextureData(bytes); texture.Apply();
                 }
                 else if (!texture.LoadImage(bytes) && !AssimpImageReader.TryLoad(texture, bytes, uri))
                     throw new InvalidDataException("Unsupported image data");
                 m_Created.Add(texture);
-                if (embedded.Bytes > 0)
+                if (hasEmbedded)
                 {
                     string directory = Path.Combine(Application.temporaryCachePath, "assimp-textures", Hash128.Compute(m_Path).ToString());
                     Directory.CreateDirectory(directory);
@@ -246,39 +247,42 @@ namespace TiltBrush
             }
         }
 
-        Mesh MakeMesh(AssimpNative.MeshInfo info, Matrix4x4 basis, float units, GeometryPool.VertexLayout layout)
+        Mesh MakeMesh(Assimp.Mesh info, Matrix4x4 basis, float units, GeometryPool.VertexLayout layout)
         {
-            if (info.Vertices <= 0 || info.Indices < 0) throw new InvalidDataException("Invalid model mesh size");
-            var mesh = new Mesh { name = "Imported Mesh", indexFormat = info.Vertices > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            if (info.VertexCount <= 0 || info.FaceCount == 0) throw new InvalidDataException("Invalid model mesh size");
+            var mesh = new Mesh { name = "Imported Mesh", indexFormat = info.VertexCount > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             m_Created.Add(mesh);
-            mesh.vertices = Vectors(info.Positions, info.Vertices, basis, units);
-            var normals = Vectors(info.Normals, info.Vertices, basis, 1);
+            mesh.vertices = Vectors(info.Vertices, info.VertexCount, basis, units);
+            var normals = Vectors(info.Normals, info.VertexCount, basis, 1);
             if (normals != null) mesh.normals = normals;
-            if (info.Colors != IntPtr.Zero)
+            if (info.VertexColorChannels[0].Count > 0)
             {
-                var raw = AssimpNative.Floats(info.Colors, checked(info.Vertices * 4));
-                var colors = new Color[info.Vertices];
-                for (int i = 0; i < colors.Length; ++i) colors[i] = new Color(raw[i * 4], raw[i * 4 + 1], raw[i * 4 + 2], raw[i * 4 + 3]);
+                var colors = new Color[info.VertexCount];
+                for (int i = 0; i < colors.Length; ++i)
+                {
+                    var color = info.VertexColorChannels[0][i];
+                    colors[i] = new Color(color.X, color.Y, color.Z, color.W);
+                }
                 ExportUtils.ConvertToSrgbColorspace(colors); mesh.colors = colors;
             }
-            else mesh.colors = Enumerable.Repeat(Color.white, info.Vertices).ToArray();
-            var uvPointers = new[] { info.Uv0, info.Uv1, info.Uv2, info.Uv3, info.Uv4, info.Uv5, info.Uv6, info.Uv7 };
+            else mesh.colors = Enumerable.Repeat(Color.white, info.VertexCount).ToArray();
+            var uvChannels = info.TextureCoordinateChannels;
             for (int channel = 0; channel < 4; ++channel)
             {
                 var uvInfo = channel == 0 ? layout.texcoord0 : channel == 1 ? layout.texcoord1 : layout.texcoord0;
                 if (channel > 1)
                 {
-                    uvInfo.size = uvPointers[channel * 2 + 1] != IntPtr.Zero ? 4 : uvPointers[channel * 2] != IntPtr.Zero ? 2 : 0;
+                    uvInfo.size = uvChannels[channel * 2 + 1].Count > 0 ? 4 : uvChannels[channel * 2].Count > 0 ? 2 : 0;
                     uvInfo.semantic = GeometryPool.Semantic.XyIsUv;
                 }
                 if (uvInfo.size == 0) continue;
-                var xy = AssimpNative.Floats(uvPointers[channel * 2], checked(info.Vertices * 3));
-                var zw = AssimpNative.Floats(uvPointers[channel * 2 + 1], checked(info.Vertices * 3));
-                var uv = new List<Vector4>(info.Vertices);
-                for (int i = 0; i < info.Vertices; ++i)
+                var xy = uvChannels[channel * 2];
+                var zw = uvChannels[channel * 2 + 1];
+                var uv = new List<Vector4>(info.VertexCount);
+                for (int i = 0; i < info.VertexCount; ++i)
                 {
-                    var value = new Vector4(xy == null ? 0 : xy[i * 3], xy == null ? 0 : xy[i * 3 + 1],
-                        zw == null ? 0 : zw[i * 3], zw == null ? 0 : zw[i * 3 + 1]);
+                    var value = new Vector4(xy.Count == 0 ? 0 : xy[i].X, xy.Count == 0 ? 0 : xy[i].Y,
+                        zw.Count == 0 ? 0 : zw[i].X, zw.Count == 0 ? 0 : zw[i].Y);
                     if (uvInfo.semantic == GeometryPool.Semantic.Position || uvInfo.semantic == GeometryPool.Semantic.Vector || uvInfo.semantic == GeometryPool.Semantic.UnitlessVector)
                     {
                         Vector3 vector = basis.MultiplyVector(value);
@@ -292,28 +296,29 @@ namespace TiltBrush
                 else if (uvInfo.size == 3) mesh.SetUVs(channel, uv.ConvertAll(v => (Vector3)v));
                 else mesh.SetUVs(channel, uv);
             }
-            var triangles = AssimpNative.Integers(info.Triangles, info.Indices);
+            var triangles = info.Faces.SelectMany(f => f.Indices.Count == 3 ? f.Indices : throw new InvalidDataException("Assimp triangulation produced a non-triangle")).ToArray();
             if (basis.determinant < 0)
                 for (int i = 0; i < triangles.Length; i += 3) { int temp = triangles[i + 1]; triangles[i + 1] = triangles[i + 2]; triangles[i + 2] = temp; }
             mesh.triangles = triangles;
             if (normals == null || Array.Exists(normals, value => value.sqrMagnitude < 1e-12f)) { mesh.RecalculateNormals(); normals = mesh.normals; }
-            if (info.Tangents != IntPtr.Zero && info.Bitangents != IntPtr.Zero)
+            if (info.Tangents.Count > 0 && info.BiTangents.Count > 0)
             {
-                var t = Vectors(info.Tangents, info.Vertices, basis, 1); var b = Vectors(info.Bitangents, info.Vertices, basis, 1);
-                var tangents = new Vector4[info.Vertices];
+                var t = Vectors(info.Tangents, info.VertexCount, basis, 1); var b = Vectors(info.BiTangents, info.VertexCount, basis, 1);
+                var tangents = new Vector4[info.VertexCount];
                 for (int i = 0; i < tangents.Length; ++i) tangents[i] = new Vector4(t[i].x, t[i].y, t[i].z, Vector3.Dot(Vector3.Cross(normals[i], t[i]), b[i]) < 0 ? -1 : 1);
                 mesh.tangents = tangents;
             }
-            else if (layout.bUseTangents && info.Uv0 != IntPtr.Zero) mesh.RecalculateTangents();
+            else if (layout.bUseTangents && info.TextureCoordinateChannels[0].Count > 0) mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             return mesh;
         }
 
-        static Vector3[] Vectors(IntPtr data, int count, Matrix4x4 basis, float scale)
+        static Vector3[] Vectors(IList<System.Numerics.Vector3> data, int count, Matrix4x4 basis, float scale)
         {
-            var raw = AssimpNative.Floats(data, checked(count * 3)); if (raw == null) return null;
+            if (data == null || data.Count == 0) return null;
+            if (data.Count != count) throw new InvalidDataException("Invalid Assimp vertex attribute count");
             var result = new Vector3[count];
-            for (int i = 0; i < count; ++i) result[i] = basis.MultiplyVector(new Vector3(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2])) * scale;
+            for (int i = 0; i < count; ++i) result[i] = basis.MultiplyVector(new Vector3(data[i].X, data[i].Y, data[i].Z)) * scale;
             return result;
         }
         static Matrix4x4 ImportBasis(AssimpNative.Settings s, bool fbxCoordinates)
