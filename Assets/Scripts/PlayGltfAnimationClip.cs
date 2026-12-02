@@ -204,9 +204,14 @@ namespace TiltBrush
                 animationComponent.RemoveClip(state.clip);
             }
 
-            // Add and configure the clip
+            // Keep every legacy clip visible to hierarchy exporters such as modern UnityGLTF.
+            // Selecting a clip changes playback and the default clip, not the available clips.
+            foreach (var candidate in m_Clips.Where(candidate => candidate.legacy))
+            {
+                animationComponent.AddClip(candidate, candidate.name);
+            }
+            animationComponent.clip = clip;
             string clipName = clip.name;
-            animationComponent.AddClip(clip, clipName);
 
             if (shouldLoop)
             {
