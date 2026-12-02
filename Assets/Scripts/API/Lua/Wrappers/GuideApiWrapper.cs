@@ -137,15 +137,15 @@ namespace TiltBrush
         [LuaDocsReturnValue("A new box-frame guide")]
         public static GuideApiWrapper NewBoxFrame(TrTransform transform) => _Add(StencilType.BoxFrame, transform);
 
-        [LuaDocsDescription("Creates a new SDF guide with a default size using the transform for position and orientation")]
+        [LuaDocsDescription("Creates a new SDF guide using a transform in active-canvas coordinates")]
         [LuaDocsExample("myGuide = Guide:NewSDF(Transform:New(0, 5, 2))")]
-        [LuaDocsParameter("transform", "The transform of the Guide Widget")]
+        [LuaDocsParameter("transform", "The guide's position, rotation, and scale relative to the active canvas")]
         [LuaDocsReturnValue("A new SDF guide")]
         public static GuideApiWrapper NewSDF(TrTransform transform) => _AddSdf(transform);
 
-        [LuaDocsDescription("Creates an empty SDF guide whose primitives can be defined at runtime")]
+        [LuaDocsDescription("Creates an empty SDF guide in active-canvas coordinates whose primitives can be defined at runtime")]
         [LuaDocsExample("myGuide = Guide:NewCustomSDF(Transform:New(0, 5, 2))")]
-        [LuaDocsParameter("transform", "The transform of the Guide Widget")]
+        [LuaDocsParameter("transform", "The guide's position, rotation, and scale relative to the active canvas")]
         [LuaDocsReturnValue("A new empty, editable SDF guide")]
         public static GuideApiWrapper NewCustomSDF(TrTransform transform)
         {
@@ -316,7 +316,12 @@ namespace TiltBrush
 
         private static GuideApiWrapper _AddSdf(TrTransform tr)
         {
-            return _Add(WidgetManager.m_Instance.SdfStencilPrefab, tr);
+            TrTransform transform_GS = App.Scene.ActiveCanvas.Pose * tr;
+            GuideApiWrapper guide = _Add(WidgetManager.m_Instance.SdfStencilPrefab, transform_GS);
+            // Intro animation preserves widget size rather than applying the spawn scale.
+            guide._StencilWidget.SetSignedWidgetSize(
+                (guide._StencilWidget.Canvas.Pose.inverse * transform_GS).scale);
+            return guide;
         }
 
         private static GuideApiWrapper _Add(StencilWidget prefab, TrTransform tr)
