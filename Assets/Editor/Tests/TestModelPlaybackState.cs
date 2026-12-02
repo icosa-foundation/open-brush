@@ -14,6 +14,32 @@ namespace TiltBrush
     {
         [TestCase(false)]
         [TestCase(true)]
+        public void DisableEnableRetainsPausedTransportBeforeNativeStateResets(bool legacy)
+        {
+            var root = new GameObject("Playback hide and undo fixture");
+            var clip = new AnimationClip { name = "idle", legacy = legacy };
+            clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 1));
+            try
+            {
+                var player = root.AddComponent<PlayGltfAnimationClip>();
+                player.PlayAnimation(new[] { clip }); player.Playing = false; player.Time = 0.6;
+                root.SetActive(false);
+                // Native Animation disables independently of MonoBehaviour order.
+                // ModelPlaybackController must still be able to capture transport.
+                if (legacy) root.GetComponent<Animation>()[clip.name].time = 0;
+                typeof(PlayGltfAnimationClip).GetMethod("OnDisable", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(player, null);
+                Assert.That(player.Time, Is.EqualTo(0.6).Within(0.0001));
+                Assert.IsFalse(player.Playing);
+                root.SetActive(true);
+                typeof(PlayGltfAnimationClip).GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(player, null);
+                Assert.That(player.Time, Is.EqualTo(0.6).Within(0.0001));
+                Assert.IsFalse(player.Playing);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(clip); }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
         public void HiddenAnimatedCloneCanBeSavedBeforeOnEnable(bool legacy)
         {
             var template = new GameObject("Hidden animated model template");
