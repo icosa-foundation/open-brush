@@ -16,7 +16,7 @@ namespace TiltBrush
         [SerializeField] private TextMeshPro m_PageLabel;
         [SerializeField] private TextMeshPro m_StatusLabel;
         [SerializeField] private ShapeParameterSlider[] m_ParameterSliders;
-        [SerializeField] private ShapeParameterToggle[] m_ParameterToggles;
+        [SerializeField] private GameObject[] m_ParameterToggles;
         [SerializeField] private ActionButton[] m_PresetButtons;
         [SerializeField] private BaseButton m_PreviousPage;
         [SerializeField] private BaseButton m_NextPage;
@@ -220,14 +220,15 @@ namespace TiltBrush
                 bool visible = index < count;
                 bool boolean = visible && (m_MaterialTab ? m_MaterialParameters[index].Boolean : m_Parameters[index].Boolean);
                 m_ParameterSliders[i].gameObject.SetActive(visible && !boolean);
-                m_ParameterToggles[i].gameObject.SetActive(boolean);
+                m_ParameterToggles[i].SetActive(boolean);
+                var toggle = m_ParameterToggles[i].GetComponentInChildren<ShapeParameterToggle>(true);
                 if (m_MaterialTab && visible)
                 {
                     var parameter = m_MaterialParameters[index];
-                    parameter.Bind(m_ParameterSliders[i], m_ParameterToggles[i], material,
+                    parameter.Bind(m_ParameterSliders[i], toggle, material,
                         value => ChangeMaterialParameter(parameter, value), FinishChange);
                 }
-                else if (boolean) { m_ParameterToggles[i].Configure(this, m_Parameters[index], m_DisplayedRecipe); }
+                else if (boolean) { toggle.Configure(this, m_Parameters[index], m_DisplayedRecipe); }
                 else if (visible) { m_ParameterSliders[i].Configure(this, m_Parameters[index], m_DisplayedRecipe); }
             }
         }

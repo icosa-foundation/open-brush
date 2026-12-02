@@ -3508,11 +3508,11 @@ MonoBehaviour:
   - {fileID: 2468330087122819337}
   - {fileID: 4806278519516973867}
   m_ParameterToggles:
-  - {fileID: 5098808710519936563}
-  - {fileID: 742690467282923326}
-  - {fileID: 2738456809573490237}
-  - {fileID: 3825820067988893363}
-  - {fileID: 8301005654283922987}
+  - {fileID: 8171313774444491890}
+  - {fileID: 4461479672873995647}
+  - {fileID: 1271210135163829372}
+  - {fileID: 197250189234900210}
+  - {fileID: 4942654124260478058}
   m_PresetButtons:
   - {fileID: 9154746077873527743}
   - {fileID: 7063894471933966316}
@@ -12109,17 +12109,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 556938958078574853, guid: 4019ad02401980646ba62764247d66a9, type: 3}
   m_PrefabInstance: {fileID: 65881156817075008}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &5098808710519936563 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 5055454485548920179, guid: 4019ad02401980646ba62764247d66a9, type: 3}
+--- !u!1 &8171313774444491890 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8182011404736007986, guid: 4019ad02401980646ba62764247d66a9, type: 3}
   m_PrefabInstance: {fileID: 65881156817075008}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c957f7be4d3b2b444930da3934a61044, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.ShapeParameterToggle
 --- !u!1001 &660576195549778860
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -13206,17 +13200,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 556938958078574853, guid: 4019ad02401980646ba62764247d66a9, type: 3}
   m_PrefabInstance: {fileID: 3826808132535206744}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &8301005654283922987 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 5055454485548920179, guid: 4019ad02401980646ba62764247d66a9, type: 3}
+--- !u!1 &4942654124260478058 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8182011404736007986, guid: 4019ad02401980646ba62764247d66a9, type: 3}
   m_PrefabInstance: {fileID: 3826808132535206744}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c957f7be4d3b2b444930da3934a61044, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.ShapeParameterToggle
 --- !u!1001 &4189723534304799888
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -13669,17 +13657,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 4019ad02401980646ba62764247d66a9, type: 3}
---- !u!114 &742690467282923326 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 5055454485548920179, guid: 4019ad02401980646ba62764247d66a9, type: 3}
+--- !u!1 &4461479672873995647 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8182011404736007986, guid: 4019ad02401980646ba62764247d66a9, type: 3}
   m_PrefabInstance: {fileID: 5505092105786868301}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c957f7be4d3b2b444930da3934a61044, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.ShapeParameterToggle
 --- !u!4 &5466421147625210696 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 556938958078574853, guid: 4019ad02401980646ba62764247d66a9, type: 3}
@@ -13883,17 +13865,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 4019ad02401980646ba62764247d66a9, type: 3}
---- !u!114 &2738456809573490237 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 5055454485548920179, guid: 4019ad02401980646ba62764247d66a9, type: 3}
+--- !u!1 &1271210135163829372 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8182011404736007986, guid: 4019ad02401980646ba62764247d66a9, type: 3}
   m_PrefabInstance: {fileID: 6928901157258326862}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c957f7be4d3b2b444930da3934a61044, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.ShapeParameterToggle
 --- !u!4 &7463242952361734731 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 556938958078574853, guid: 4019ad02401980646ba62764247d66a9, type: 3}
@@ -14097,17 +14073,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 4019ad02401980646ba62764247d66a9, type: 3}
---- !u!114 &3825820067988893363 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 5055454485548920179, guid: 4019ad02401980646ba62764247d66a9, type: 3}
+--- !u!1 &197250189234900210 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8182011404736007986, guid: 4019ad02401980646ba62764247d66a9, type: 3}
   m_PrefabInstance: {fileID: 8300307858533483456}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c957f7be4d3b2b444930da3934a61044, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.ShapeParameterToggle
 --- !u!4 &8397589383005078213 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 556938958078574853, guid: 4019ad02401980646ba62764247d66a9, type: 3}
