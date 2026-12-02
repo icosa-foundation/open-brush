@@ -32,6 +32,32 @@ namespace TiltBrush
         // TODO: Non-metallic materials should generally use 0.02-0.05
         const float kRefimageMetallicFactor = 0;
 
+        private static bool IsModelContentExportable(ModelWidget widget, bool includeLocalMediaContent)
+        {
+            if (!widget.Model.AllowExport) return false;
+            return widget.Model.GetLocation().GetLocationType() != Model.Location.Type.LocalFile ||
+                (includeLocalMediaContent && App.Config.m_EnableReferenceModelExport);
+        }
+
+        private static bool RequiresModelHierarchy(Transform root) => root != null &&
+            (root.GetComponentInChildren<SkinnedMeshRenderer>(true) != null ||
+             root.GetComponentsInChildren<PlayGltfAnimationClip>(true).Any(player => player.Initialized));
+
+        internal static void ValidateLegacyFbxModelRoot(Transform root)
+        {
+            if (RequiresModelHierarchy(root))
+                throw new NotSupportedException("The legacy FBX exporter cannot preserve model animation, skins or morphs. Use the Assimp exporter with no FBX version override.");
+        }
+
+        internal static void ValidateLegacyFbxModels()
+        {
+            if (WidgetManager.m_Instance == null) return;
+            foreach (var widget in WidgetManager.m_Instance.ModelWidgets.Where(w =>
+                w.Model != null && w.isActiveAndEnabled && w.EditableVoxDocument == null &&
+                IsModelContentExportable(w, includeLocalMediaContent: true)))
+                ValidateLegacyFbxModelRoot(widget.ExportModelRoot);
+        }
+
         // -------------------------------------------------------------------------------------------- //
         // Public API
         // -------------------------------------------------------------------------------------------- //
@@ -55,29 +81,15 @@ namespace TiltBrush
             UnityEngine.Profiling.Profiler.EndSample();
 
             {
-                bool IsModelExportable(ModelWidget w)
-                {
-                    if (!w.Model.AllowExport) { return false; }
-                    if (w.Model.GetLocation().GetLocationType() == Model.Location.Type.LocalFile)
-                    {
-                        return includeLocalMediaContent && App.Config.m_EnableReferenceModelExport;
-                    }
-                    else
-                    {
-                        return true;
-                    }
-                }
                 UnityEngine.Profiling.Profiler.BeginSample("BuildModelMeshes");
                 // TODO: inactive ModelWidgets should be fixed in WidgetManager.
                 var (exportable, notExportable) = WidgetManager.m_Instance.ModelWidgets
                     .Where(w => w.Model != null && w.isActiveAndEnabled)
-                    .Partition(IsModelExportable);
+                    .Partition(w => IsModelContentExportable(w, includeLocalMediaContent));
                 if (preserveModelHierarchy)
                 {
                     var (hierarchies, staticModels) = exportable.Partition(w =>
-                        w.EditableVoxDocument == null && w.ExportModelRoot != null &&
-                        (w.ExportModelRoot.GetComponentInChildren<PlayGltfAnimationClip>(true)?.Initialized == true ||
-                         w.ExportModelRoot.GetComponentInChildren<SkinnedMeshRenderer>(true) != null));
+                        w.EditableVoxDocument == null && RequiresModelHierarchy(w.ExportModelRoot));
                     foreach (var widget in hierarchies)
                         payload.modelHierarchies.Add(new ModelHierarchyPayload
                         {

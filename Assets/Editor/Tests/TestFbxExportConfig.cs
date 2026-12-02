@@ -1,13 +1,45 @@
 // Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
+using System;
 using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace TiltBrush
 {
     internal class TestFbxExportConfig
     {
+        [TestCase("static", false)]
+        [TestCase("uninitialized", false)]
+        [TestCase("clip", true)]
+        [TestCase("skin", true)]
+        public void LegacyFbxRejectsHierarchyDataInsteadOfDroppingIt(string kind, bool reject)
+        {
+            var root = new GameObject("Legacy FBX eligibility");
+            var clip = new AnimationClip { name = "idle", legacy = true };
+            try
+            {
+                if (kind == "skin") root.AddComponent<SkinnedMeshRenderer>();
+                if (kind == "clip" || kind == "uninitialized")
+                {
+                    var player = root.AddComponent<PlayGltfAnimationClip>();
+                    if (kind == "clip") typeof(PlayGltfAnimationClip)
+                        .GetField("m_SelectedClip", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(player, clip);
+                }
+                var validate = typeof(Model).Assembly.GetType("TiltBrush.ExportCollector", true)
+                    .GetMethod("ValidateLegacyFbxModelRoot", BindingFlags.Static | BindingFlags.NonPublic);
+                if (reject)
+                {
+                    var error = Assert.Throws<TargetInvocationException>(() => validate.Invoke(null, new object[] { root.transform }));
+                    Assert.IsInstanceOf<NotSupportedException>(error.InnerException);
+                    StringAssert.Contains("Assimp", error.InnerException.Message);
+                }
+                else Assert.DoesNotThrow(() => validate.Invoke(null, new object[] { root.transform }));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(clip); }
+        }
+
         static bool HasVersionOverride(UserConfig.ExportConfig config)
         {
             return (bool)typeof(UserConfig.ExportConfig)
