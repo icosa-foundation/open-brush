@@ -23,7 +23,8 @@ static void checkWriter(const std::filesystem::path &directory) {
     const float target[] = {1.25f, 0, 0, 0, 1.5f, 0, 0, 0, 0.75f};
     require(ob_add_morph_target(s.get(), mesh, "smile", 0.25f, 3, target, nullptr, nullptr) == 0, ob_fbx_error());
     ObTransformKey p[] = {{0, 0, 0, 0, 0, aiAnimInterpolation_Linear}, {24, 0.5f, 1, 2, 0, aiAnimInterpolation_Linear}};
-    ObTransformKey r[] = {{0, 0, 0, 0, 1, aiAnimInterpolation_Linear}, {24, 0, 0, 0.70710678f, 0.70710678f, aiAnimInterpolation_Linear}};
+    ObTransformKey r[] = {{0, -0.50133f, -0.49867f, -0.49867f, 0.50133f, aiAnimInterpolation_Linear},
+        {24, 0, 0, 0.70710678f, 0.70710678f, aiAnimInterpolation_Linear}};
     ObTransformKey scale[] = {{0, 1, 1, 1, 0, aiAnimInterpolation_Linear}, {24, 2, 3, 4, 0, aiAnimInterpolation_Linear}};
     const double times[] = {0, 24}, morphWeights[] = {-0.25, 0.75};
     const int32_t offsets[] = {0, 1, 2}; const uint32_t targets[] = {0, 0};
@@ -58,9 +59,21 @@ static void checkWriter(const std::filesystem::path &directory) {
             require(ob_node_channel(loaded.get(), clip, 0, &c) == 0 && c.scales >= 2, "Scale animation lost");
             require(ob_transform_key(loaded.get(), clip, 0, 2, c.scales - 1, &key) == 0 &&
                 std::abs(key.x - 2) < 1e-5 && std::abs(key.z - 4) < 1e-5, "Scale curve values changed");
+            require(ob_transform_key(loaded.get(), clip, 0, 1, 0, &key) == 0, ob_fbx_error());
+            aiQuaternion expected(r[0].w, r[0].x, r[0].y, r[0].z); expected.Normalize();
+            auto expectedMatrix = expected.GetMatrix();
+            auto actualMatrix = aiQuaternion(key.w, key.x, key.y, key.z).GetMatrix();
+            float rotationError = 0;
+            for (unsigned row = 0; row < 3; ++row)
+                for (unsigned column = 0; column < 3; ++column)
+                    rotationError = std::max(rotationError, std::abs(expectedMatrix[row][column] - actualMatrix[row][column]));
+            if (rotationError >= 1e-6f) std::cerr << "Near-gimbal matrix error: " << std::scientific << rotationError << '\n';
+            require(rotationError < 1e-6f, "Near-gimbal quaternion changed during FBX Euler conversion");
             ObMorphKey morph{};
             require(ob_morph_key(loaded.get(), clip, 0, 0, &morph) == 0 && morph.count == 1 &&
                 std::abs(morph.weights[0] + 0.25) < 1e-5, "Negative morph curve changed");
+            require(ob_morph_binding_count(loaded.get(), clip, 0) == 1 && ob_morph_binding(loaded.get(), clip, 0, 0) == 0,
+                "Imported node-slot morph binding did not resolve to the mesh index");
         }
         ObMeshDeformation deformation{}; ObMorphTarget morph{};
         require(ob_mesh_deformation(loaded.get(), 0, &deformation) == 0 && deformation.bones == 1 && deformation.targets == 1,
@@ -68,6 +81,45 @@ static void checkWriter(const std::filesystem::path &directory) {
         require(ob_morph_target(loaded.get(), 0, 0, &morph) == 0 && std::abs(morph.weight - 0.25f) < 1e-6,
             "Export lost default morph weight");
         require(ob_add_animation(s.get(), "after seal", 24, 24) == -1, "Sealed scene remained writable");
+        std::filesystem::remove(path);
+    }
+}
+static void checkDeformationSeams(const std::filesystem::path &directory) {
+    std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
+    const float color[] = {1, 1, 1, 1}, emission[] = {0, 0, 0};
+    int material = ob_fbx_add_material(s.get(), "seam material", color, emission, 0, 1, "", "", "");
+    // Coincident vertices deliberately belong to different bones and have
+    // different morph displacements. Position-only welding destroys this seam.
+    const float positions[] = {1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0};
+    const int32_t indices[] = {0, 1, 2, 3, 1, 2};
+    int mesh = ob_fbx_add_mesh(s.get(), "seam", material, 4, 6, positions, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, indices);
+    const float identity[] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    ob_fbx_add_node(s.get(), "seam mesh", 0, mesh, identity);
+    int a = ob_fbx_add_node(s.get(), "boneA", 0, -1, identity);
+    int b = ob_fbx_add_node(s.get(), "boneB", 0, -1, identity);
+    const ObVertexWeight wa[] = {{0, 1}, {1, 1}, {2, 1}}, wb[] = {{3, 1}};
+    require(ob_add_bone(s.get(), mesh, a, identity, 3, wa) >= 0 && ob_add_bone(s.get(), mesh, b, identity, 1, wb) >= 0, ob_fbx_error());
+    const float target[] = {1.25f, 0, 0, 0, 1, 0, 0, 0, 0, 1.75f, 0, 0};
+    require(ob_add_morph_target(s.get(), mesh, "seam shape", 0, 4, target, nullptr, nullptr) >= 0, ob_fbx_error());
+    for (int binary : {0, 1}) {
+        auto path = directory / (binary ? "deformation-seam-binary.fbx" : "deformation-seam-ascii.fbx");
+        require(ob_fbx_write(s.get(), path.string().c_str(), binary) == 0, ob_fbx_error());
+        std::unique_ptr<Scene> loaded(static_cast<Scene *>(ob_fbx_load_animated(path.string().c_str())));
+        require(loaded != nullptr, ob_fbx_error());
+        const auto &m = *loaded->data->mMeshes[0];
+        unsigned first = m.mFaces[0].mIndices[0], second = m.mFaces[1].mIndices[0];
+        float firstA = 0, firstB = 0, secondA = 0, secondB = 0;
+        for (unsigned bone = 0; bone < m.mNumBones; ++bone)
+            for (unsigned weight = 0; weight < m.mBones[bone]->mNumWeights; ++weight) {
+                const auto &w = m.mBones[bone]->mWeights[weight];
+                bool isA = std::string(m.mBones[bone]->mName.C_Str()) == "boneA";
+                if (w.mVertexId == first) (isA ? firstA : firstB) += w.mWeight;
+                if (w.mVertexId == second) (isA ? secondA : secondB) += w.mWeight;
+            }
+        require(firstA == 1 && firstB == 0 && secondA == 0 && secondB == 1, "Coincident vertices lost their distinct skin weights");
+        require(std::abs(m.mAnimMeshes[0]->mVertices[first].x - 1.25f) < 1e-6 &&
+            std::abs(m.mAnimMeshes[0]->mVertices[second].x - 1.75f) < 1e-6, "Coincident vertices lost their distinct morph offsets");
         std::filesystem::remove(path);
     }
 }
@@ -121,7 +173,7 @@ int main(int argc, char **argv) {
         m.mKeys[0].mTime = 12; m.mKeys[0].mNumValuesAndWeights = 1;
         m.mKeys[0].mValues = new unsigned[1]{0}; m.mKeys[0].mWeights = new double[1]{-0.5};
 
-        require(ob_fbx_abi() == 9 && ob_animation_count(&s) == 1, "ABI/count mismatch");
+        require(ob_fbx_abi() == 10 && ob_animation_count(&s) == 1, "ABI/count mismatch");
         ObAnimation clip{};
         require(ob_animation(&s, 0, &clip) == 0 && clip.duration == 48 && clip.ticks_per_second == 24 &&
             clip.node_channels == 1 && clip.morph_channels == 1, "Clip data lost");
@@ -139,6 +191,11 @@ int main(int argc, char **argv) {
             target.normals == nullptr, "Absolute morph/default data lost");
         require(ob_morph_key(&s, 0, 0, 0, &morphKey) == 0 && morphKey.time == 12 &&
             morphKey.targets[0] == 0 && morphKey.weights[0] == -0.5, "Morph curve data lost");
+        require(ob_morph_binding_count(&s, 0, 0) == 1 && ob_morph_binding(&s, 0, 0, 0) == 0,
+            "Mesh-name morph binding did not resolve");
+        m.mName = "missing mesh";
+        require(ob_morph_binding_count(&s, 0, 0) == -1, "Missing morph mesh silently accepted");
+        m.mName = "face";
         require(ob_animation(&s, -1, &clip) == -1 && ob_node_channel(&s, 0, 1, &channel) == -1 &&
             ob_transform_key(&s, 0, 0, 3, 0, &key) == -1 && ob_animation(&s, 0, nullptr) == -1,
             "Invalid request was accepted");
@@ -149,6 +206,7 @@ int main(int argc, char **argv) {
         require(ob_node_channel(&s, 0, 0, &channel) == -1, "Missing binding silently accepted");
         require(argc == 2, "Pass the build directory for generated test fixtures");
         checkWriter(argv[1]);
+        checkDeformationSeams(argv[1]);
         std::cout << "Animation bridge checks passed\n";
         return 0;
     } catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }

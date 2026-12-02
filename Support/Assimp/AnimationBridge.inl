@@ -29,6 +29,33 @@ const aiMeshMorphAnim &morphChannel(Scene &s, int32_t clip, int32_t channel) {
     const auto &a = animation(s, clip);
     return *a.mMorphMeshChannels[indexOf(channel, a.mNumMorphMeshChannels)];
 }
+std::vector<int32_t> morphBindings(Scene &s, const aiMeshMorphAnim &channel) {
+    std::vector<int32_t> meshes;
+    const std::string binding(channel.mName.C_Str());
+    if (binding.empty()) throw std::runtime_error("Empty morph animation binding");
+    for (unsigned i = 0; i < s.data->mNumMeshes; ++i)
+        if (binding == s.data->mMeshes[i]->mName.C_Str()) meshes.push_back(static_cast<int32_t>(i));
+    if (meshes.empty()) {
+        for (const auto *node : s.nodes)
+            for (unsigned i = 0; i < node->mNumMeshes; ++i)
+                if (binding == std::string(node->mName.C_Str()) + "*" + std::to_string(i) &&
+                    std::find(meshes.begin(), meshes.end(), node->mMeshes[i]) == meshes.end())
+                    meshes.push_back(static_cast<int32_t>(node->mMeshes[i]));
+    }
+    if (meshes.empty()) throw std::runtime_error("Unresolved morph animation binding: " + binding);
+    for (int32_t index : meshes) {
+        const auto &mesh = *s.data->mMeshes[indexOf(index, s.data->mNumMeshes)];
+        if (!mesh.mNumAnimMeshes) throw std::runtime_error("Morph animation mesh has no targets");
+        for (unsigned k = 0; k < channel.mNumKeys; ++k) {
+            const auto &key = channel.mKeys[k];
+            if (key.mNumValuesAndWeights && (!key.mValues || !key.mWeights)) throw std::runtime_error("Missing morph key buffer");
+            for (unsigned v = 0; v < key.mNumValuesAndWeights; ++v)
+                if (key.mValues[v] >= mesh.mNumAnimMeshes || !std::isfinite(key.mWeights[v]))
+                    throw std::runtime_error("Invalid morph target/weight binding");
+        }
+    }
+    return meshes;
+}
 template <typename T> T &animationOutput(T *out) {
     if (!out) throw std::invalid_argument("Missing animation output");
     return *out;
@@ -37,6 +64,18 @@ template <typename T> T &animationOutput(T *out) {
 
 int32_t ob_animation_count(void *h) {
     return call([&]() { return static_cast<int32_t>(scene(h).data->mNumAnimations); });
+}
+int32_t ob_morph_binding_count(void *h, int32_t clip, int32_t channel) {
+    return call([&]() {
+        auto &s = scene(h);
+        return static_cast<int32_t>(morphBindings(s, morphChannel(s, clip, channel)).size());
+    });
+}
+int32_t ob_morph_binding(void *h, int32_t clip, int32_t channel, int32_t binding) {
+    return call([&]() {
+        auto &s = scene(h); const auto meshes = morphBindings(s, morphChannel(s, clip, channel));
+        return meshes[indexOf(binding, meshes.size())];
+    });
 }
 int32_t ob_animation(void *h, int32_t clip, ObAnimation *out) {
     return call([&]() {

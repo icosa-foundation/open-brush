@@ -26,8 +26,8 @@ namespace TiltBrush
             {
                 if (!s_Available.HasValue)
                 {
-                    // ABI 8/9 add animation entry points without changing ABI 7's static layouts.
-                    try { int abi = ob_fbx_abi(); s_Available = abi >= 7 && abi <= 9; }
+                    // Animation entry points are additive to ABI 7's static layouts.
+                    try { int abi = ob_fbx_abi(); s_Available = abi >= 7 && abi <= 10; }
                     catch (DllNotFoundException) { s_Available = false; }
                     catch (EntryPointNotFoundException) { s_Available = false; }
                     catch (BadImageFormatException) { s_Available = false; }

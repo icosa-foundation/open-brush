@@ -7,7 +7,7 @@ namespace TiltBrush
 {
     internal static partial class AssimpNative
     {
-        internal static bool SupportsAnimation => IsAvailable && ob_fbx_abi() >= 8;
+        internal static bool SupportsAnimation => IsAvailable && ob_fbx_abi() >= 10;
         internal static bool SupportsAnimationExport => IsAvailable && ob_fbx_abi() >= 9;
         [StructLayout(LayoutKind.Sequential)]
         internal struct AnimationInfo
@@ -101,6 +101,7 @@ namespace TiltBrush
         internal sealed class MorphChannelData
         {
             public string MeshName;
+            public int[] MeshIndices;
             public MorphKeyData[] Keys;
         }
         [Serializable]
@@ -115,7 +116,7 @@ namespace TiltBrush
         {
             internal static Scene LoadAnimated(string path)
             {
-                if (!SupportsAnimation) throw new NotSupportedException("Animated FBX loading requires Assimp bridge ABI 8 or later");
+                if (!SupportsAnimation) throw new NotSupportedException("Animated FBX loading requires Assimp bridge ABI 10");
                 return Wrap(ob_fbx_load_animated(path));
             }
             internal int AnimationCount => Check(ob_animation_count(this));
@@ -146,7 +147,9 @@ namespace TiltBrush
                 {
                     Check(ob_morph_channel(this, clip, i, out var channel));
                     var keys = new MorphKeyData[channel.Keys];
-                    data.Morphs[i] = new MorphChannelData { MeshName = Utf8(channel.MeshName), Keys = keys };
+                    var bindings = new int[Check(ob_morph_binding_count(this, clip, i))];
+                    for (int j = 0; j < bindings.Length; ++j) bindings[j] = Check(ob_morph_binding(this, clip, i, j));
+                    data.Morphs[i] = new MorphChannelData { MeshName = Utf8(channel.MeshName), MeshIndices = bindings, Keys = keys };
                     for (int j = 0; j < keys.Length; ++j)
                     {
                         Check(ob_morph_key(this, clip, i, j, out var key));
@@ -250,13 +253,18 @@ namespace TiltBrush
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_morph_target(Scene scene, int mesh, int target, out MorphTargetInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_morph_channel(Scene scene, int clip, int channel, out MorphChannelInfo info);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_morph_key(Scene scene, int clip, int channel, int key, out MorphKeyInfo info);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_morph_binding_count(Scene scene, int clip, int channel);
+        [DllImport(Library, CallingConvention = Convention)] static extern int ob_morph_binding(Scene scene, int clip, int channel, int binding);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_add_animation(Scene scene, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, double duration, double ticksPerSecond);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_add_node_channel(Scene scene, int clip, int node, int preState, int postState,
+        [DllImport(Library, CallingConvention = Convention)]
+        static extern int ob_add_node_channel(Scene scene, int clip, int node, int preState, int postState,
             int positions, [In] TransformKey[] positionKeys, int rotations, [In] TransformKey[] rotationKeys, int scales, [In] TransformKey[] scaleKeys);
         [DllImport(Library, CallingConvention = Convention)] static extern int ob_add_bone(Scene scene, int mesh, int node, [In] float[] inverseBind, int weights, [In] VertexWeight[] vertexWeights);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_add_morph_target(Scene scene, int mesh, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, float weight,
+        [DllImport(Library, CallingConvention = Convention)]
+        static extern int ob_add_morph_target(Scene scene, int mesh, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, float weight,
             int vertices, [In] float[] positions, [In] float[] normals, [In] float[] tangents);
-        [DllImport(Library, CallingConvention = Convention)] static extern int ob_add_morph_channel(Scene scene, int clip, int mesh, int keys,
+        [DllImport(Library, CallingConvention = Convention)]
+        static extern int ob_add_morph_channel(Scene scene, int clip, int mesh, int keys,
             [In] double[] times, [In] int[] offsets, int values, [In] int[] targets, [In] double[] weights);
     }
 }

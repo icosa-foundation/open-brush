@@ -52,11 +52,12 @@ namespace TiltBrush
                 }
                 foreach (var channel in data.Morphs)
                 {
-                    var matches = Enumerable.Range(0, deformations.Length)
+                    var matches = channel.MeshIndices ?? Enumerable.Range(0, deformations.Length)
                         .Where(i => deformations[i].MeshName == channel.MeshName).ToArray();
                     if (matches.Length == 0) throw new InvalidDataException($"Missing FBX morph mesh '{channel.MeshName}'");
                     foreach (int mesh in matches)
                     {
+                        if (mesh < 0 || mesh >= deformations.Length) throw new InvalidDataException("Invalid FBX morph mesh index");
                         if (!renderers.TryGetValue(mesh, out var targets) || deformations[mesh].Defaults.Length == 0)
                             throw new InvalidDataException($"FBX morph channel has no blend shapes on '{channel.MeshName}'");
                         var keys = MorphCurves(channel, deformations[mesh].Defaults, rate, data.Duration);

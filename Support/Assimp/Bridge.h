@@ -141,6 +141,10 @@ OB_FBX_API int32_t ob_vertex_weight(void *handle, int32_t mesh, int32_t bone, in
 OB_FBX_API int32_t ob_morph_target(void *handle, int32_t mesh, int32_t target, ObMorphTarget *out);
 OB_FBX_API int32_t ob_morph_channel(void *handle, int32_t clip, int32_t channel, ObMorphChannel *out);
 OB_FBX_API int32_t ob_morph_key(void *handle, int32_t clip, int32_t channel, int32_t key, ObMorphKey *out);
+// ABI 10 resolves both mesh-name groups and Assimp's node-name*mesh-slot
+// bindings to stable scene mesh indices. Unresolved/invalid bindings are errors.
+OB_FBX_API int32_t ob_morph_binding_count(void *handle, int32_t clip, int32_t channel);
+OB_FBX_API int32_t ob_morph_binding(void *handle, int32_t clip, int32_t channel, int32_t binding);
 // ABI 9: write APIs copy all input buffers before returning. Animation node
 // names and animated mesh names must be unique in the destination scene.
 OB_FBX_API int32_t ob_add_animation(void *handle, const char *name, double duration, double ticks_per_second);
