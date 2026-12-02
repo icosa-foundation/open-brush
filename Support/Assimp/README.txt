@@ -6,12 +6,14 @@ animation builders. No OpenBrushAssimp entry points are used for model import.
 The existing OpenBrushAssimp plugin is still needed for FBX export.
 
 Pinned native and binding source revisions are recorded in
-Assets/Plugins/Assimp/BuildInfo.txt. The binding DLL is built from unmodified
-AssimpNetter source with:
+Assets/Plugins/Assimp/BuildInfo.txt. The binding DLL is built from the pinned
+AssimpNetter source after applying AssimpNetter-platform.patch, with:
   dotnet build AssimpNet/AssimpNet.csproj -c Release -f netstandard2.1 -p:GeneratePackageOnBuild=false
 Copy AssimpNet/bin/Release/netstandard2.1/AssimpNetter.dll into
 Assets/Plugins/Assimp. Unity 6000.6 supplies System.Runtime.CompilerServices.Unsafe;
-do not package a second copy. link.xml retains the dynamic C API delegates and
+do not package a second copy. The small binding patch allows Android hosts to
+select the Linux/libdl loader explicitly when Unity IL2CPP reports an unknown
+OS name through RuntimeInformation. It adds no native code. link.xml retains the dynamic C API delegates and
 scene marshalling for IL2CPP.
 
 Build standard Assimp in its own checkout, with an out-of-source build directory:
