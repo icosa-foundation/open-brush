@@ -1033,6 +1033,52 @@ namespace TiltBrush
             }
         }
 
+        protected override void OnLateUpdate()
+        {
+            // Animation has evaluated by LateUpdate. Use renderer boxes rather than baking
+            // vertices each frame; retain the imported box so the interaction volume cannot
+            // collapse at a compact pose. Never change the shared Model's normalization bounds.
+            if (m_Playback == null || !m_Playback.CanLoop || m_ObjModelScript == null ||
+                m_Model == null || !m_Model.m_Valid || Mathf.Abs(m_Size) < 1e-6f)
+            {
+                return;
+            }
+
+            Bounds bounds = MeshBounds;
+            Matrix4x4 worldToWidget = transform.worldToLocalMatrix;
+            foreach (var filter in m_ObjModelScript.m_MeshChildren)
+            {
+                if (filter == null || filter.sharedMesh == null) continue;
+                EncapsulateTransformedBounds(ref bounds, filter.sharedMesh.bounds,
+                    worldToWidget * filter.transform.localToWorldMatrix);
+            }
+            foreach (var renderer in m_ObjModelScript.m_SkinnedMeshChildren)
+            {
+                if (renderer == null || renderer.sharedMesh == null) continue;
+                // Unity's evaluated world bounds include skinning. Its automatic localBounds
+                // need not use the same space as the renderer transform (notably with FBX
+                // geometric transforms), so transforming that box again can inflate it greatly.
+                EncapsulateTransformedBounds(ref bounds, renderer.bounds, worldToWidget);
+            }
+            m_BoxCollider.transform.localPosition = bounds.center;
+            m_BoxCollider.size = bounds.size + m_ContainerBloat;
+        }
+
+        internal static void EncapsulateTransformedBounds(ref Bounds bounds, Bounds source,
+            Matrix4x4 matrix)
+        {
+            Vector3 center = matrix.MultiplyPoint3x4(source.center);
+            Vector3 x = matrix.MultiplyVector(new Vector3(source.extents.x, 0, 0));
+            Vector3 y = matrix.MultiplyVector(new Vector3(0, source.extents.y, 0));
+            Vector3 z = matrix.MultiplyVector(new Vector3(0, 0, source.extents.z));
+            Vector3 extents = new Vector3(
+                Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+            bounds.Encapsulate(center - extents);
+            bounds.Encapsulate(center + extents);
+        }
+
         protected override void UpdateIntroAnim()
         {
             base.UpdateIntroAnim();
