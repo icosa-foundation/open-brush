@@ -159,3 +159,27 @@ The current suite passes 47 GPU readbacks and 32 selected platform shader checks
 An isolated URP single-camera render also verified tinted transmission of the
 camera background through the enabled UnityGLTF feature. This reads the final
 camera target: RenderGraph can reset global textures after completing a frame.
+
+Animation bridge ABI 8
+----------------------
+ob_fbx_load_animated opts into animated FBX loading, including the maintained
+importer's legacy-animation diagnostics. The original ob_fbx_load still uses
+READ_ANIMATIONS=false. Assimp v6.0.6 nevertheless converts animation stacks for
+modern FBX files in that path; callers must not assume it returns zero clips.
+The static Unity adapter remains unchanged until animated construction is ready.
+
+AnimationBridge.inl exposes clips, indexed transform keys with interpolation and
+pre/post behavior, bone-node identities, inverse bind matrices, vertex weights,
+and morph targets/defaults/weight curves. Times use source ticks; zero ticks per
+second remains unspecified. Morph attributes are absolute replacement values,
+not Unity blend-shape deltas. Morph channel names can bind a group of meshes
+created by material splitting. Missing or ambiguous node bindings are errors.
+All native pointers are borrowed until scene release. AssimpNativeAnimation.cs
+copies retained animation, skin and morph data into managed arrays. Vertex-cache
+animation is explicitly rejected by the managed copier rather than discarded.
+These APIs preserve source-space data; coordinate conversion belongs to the
+Unity builder. They do not establish animated Unity import or export support.
+
+With OB_ASSIMP_TESTS enabled, AssimpAnimationBridgeTests checks source timing,
+quaternion layout, interpolation, skinning, absolute morph/default values,
+negative morph curves, invalid requests and ambiguous/missing node bindings.

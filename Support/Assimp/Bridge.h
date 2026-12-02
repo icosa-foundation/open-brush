@@ -82,6 +82,65 @@ OB_FBX_API int32_t ob_fbx_abi(void);
 OB_FBX_API const char *ob_fbx_error(void);
 OB_FBX_API int32_t ob_assimp_supports_extension(const char *extension);
 OB_FBX_API void *ob_fbx_load(const char *path);
+// Animated loading is opt-in until the runtime Unity builder adopts this API.
+OB_FBX_API void *ob_fbx_load_animated(const char *path);
+
+// ABI 8: all pointers are borrowed, read-only, and valid until scene release.
+// Times/durations are in source ticks. A zero tick rate means unspecified.
+// Node/mesh/target indices refer to the same scene's indexed static data.
+typedef struct ObAnimation {
+    const char *name;
+    double duration, ticks_per_second;
+    int32_t node_channels, morph_channels, mesh_channels;
+} ObAnimation;
+typedef struct ObNodeChannel {
+    int32_t node, positions, rotations, scales, pre_state, post_state;
+} ObNodeChannel;
+typedef struct ObTransformKey {
+    double time;
+    float x, y, z, w; // rotation is xyzw; vector keys use xyz
+    int32_t interpolation; // Assimp interpolation enum; not a Unity tangent mode
+} ObTransformKey;
+typedef struct ObMeshDeformation {
+    const char *name;
+    int32_t bones, targets, method;
+} ObMeshDeformation;
+typedef struct ObBone {
+    int32_t node, weights;
+    const float *inverse_bind; // row-major 4x4 in source coordinates
+} ObBone;
+typedef struct ObVertexWeight {
+    int32_t vertex;
+    float weight;
+} ObVertexWeight;
+typedef struct ObMorphTarget {
+    const char *name;
+    int32_t vertices;
+    float weight;
+    // Absolute replacement attributes, not deltas. Null means use base mesh.
+    const float *positions, *normals, *tangents, *bitangents;
+} ObMorphTarget;
+typedef struct ObMorphChannel {
+    const char *mesh_name; // may select several material-split meshes
+    int32_t keys;
+} ObMorphChannel;
+typedef struct ObMorphKey {
+    double time;
+    int32_t count;
+    const uint32_t *targets;
+    const double *weights;
+} ObMorphKey;
+OB_FBX_API int32_t ob_animation_count(void *handle);
+OB_FBX_API int32_t ob_animation(void *handle, int32_t clip, ObAnimation *out);
+OB_FBX_API int32_t ob_node_channel(void *handle, int32_t clip, int32_t channel, ObNodeChannel *out);
+// kind: 0 translation, 1 rotation, 2 scale.
+OB_FBX_API int32_t ob_transform_key(void *handle, int32_t clip, int32_t channel, int32_t kind, int32_t key, ObTransformKey *out);
+OB_FBX_API int32_t ob_mesh_deformation(void *handle, int32_t mesh, ObMeshDeformation *out);
+OB_FBX_API int32_t ob_bone(void *handle, int32_t mesh, int32_t bone, ObBone *out);
+OB_FBX_API int32_t ob_vertex_weight(void *handle, int32_t mesh, int32_t bone, int32_t weight, ObVertexWeight *out);
+OB_FBX_API int32_t ob_morph_target(void *handle, int32_t mesh, int32_t target, ObMorphTarget *out);
+OB_FBX_API int32_t ob_morph_channel(void *handle, int32_t clip, int32_t channel, ObMorphChannel *out);
+OB_FBX_API int32_t ob_morph_key(void *handle, int32_t clip, int32_t channel, int32_t key, ObMorphKey *out);
 OB_FBX_API void *ob_fbx_create(void);
 OB_FBX_API void ob_fbx_release(void *handle);
 OB_FBX_API int32_t ob_fbx_counts(void *handle, int32_t *meshes, int32_t *materials, int32_t *nodes);

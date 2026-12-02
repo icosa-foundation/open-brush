@@ -202,7 +202,7 @@ void seal(Scene &s) {
 }
 } // namespace
 
-int32_t ob_fbx_abi(void) { return 7; }
+int32_t ob_fbx_abi(void) { return 8; }
 const char *ob_fbx_error(void) { return lastError.c_str(); }
 int32_t ob_assimp_supports_extension(const char *extension) {
     return call([&]() {
@@ -217,7 +217,7 @@ int32_t ob_assimp_supports_extension(const char *extension) {
         return importer.IsExtensionSupported(ext) ? 1 : 0;
     });
 }
-void *ob_fbx_load(const char *path) {
+static void *loadScene(const char *path, bool animated) {
     return create([&]() -> void * {
         if (!path || !*path)
             throw std::invalid_argument("Missing FBX path");
@@ -228,8 +228,7 @@ void *ob_fbx_load(const char *path) {
         std::transform(s->extension.begin(), s->extension.end(), s->extension.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, true);
-        // Open Brush imports a static reference model, including legacy files.
-        s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_ANIMATIONS, false);
+        s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_ANIMATIONS, animated);
         // The Unity adapter converts axes and file units explicitly. Avoid a
         // second conversion in Assimp's synthetic root-node transform.
         s->importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_IGNORE_UP_DIRECTION, true);
@@ -266,6 +265,8 @@ void *ob_fbx_load(const char *path) {
         return s.release();
     });
 }
+void *ob_fbx_load(const char *path) { return loadScene(path, false); }
+void *ob_fbx_load_animated(const char *path) { return loadScene(path, true); }
 void *ob_fbx_create(void) {
     return create([]() -> void * {
         auto s = std::make_unique<Scene>();
@@ -757,3 +758,4 @@ int32_t ob_fbx_write(void *h, const char *path, int32_t binary) {
         return 0;
     });
 }
+#include "AnimationBridge.inl"

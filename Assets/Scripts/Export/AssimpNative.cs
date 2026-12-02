@@ -8,7 +8,7 @@ using Microsoft.Win32.SafeHandles;
 namespace TiltBrush
 {
     // The C ABI exposes borrowed buffers; copy them before disposing their scene.
-    internal static class AssimpNative
+    internal static partial class AssimpNative
     {
 #if UNITY_IOS && !UNITY_EDITOR
         const string Library = "__Internal";
@@ -26,7 +26,8 @@ namespace TiltBrush
             {
                 if (!s_Available.HasValue)
                 {
-                    try { s_Available = ob_fbx_abi() == 7; }
+                    // ABI 8 adds animation entry points without changing ABI 7's static layouts.
+                    try { int abi = ob_fbx_abi(); s_Available = abi == 7 || abi == 8; }
                     catch (DllNotFoundException) { s_Available = false; }
                     catch (EntryPointNotFoundException) { s_Available = false; }
                     catch (BadImageFormatException) { s_Available = false; }
@@ -104,7 +105,7 @@ namespace TiltBrush
             public IntPtr Data;
         }
 
-        internal sealed class Scene : SafeHandleZeroOrMinusOneIsInvalid
+        internal sealed partial class Scene : SafeHandleZeroOrMinusOneIsInvalid
         {
             Scene(IntPtr value) : base(true) { SetHandle(value); }
             protected override bool ReleaseHandle() { ob_fbx_release(handle); return true; }
