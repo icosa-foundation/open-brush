@@ -1406,7 +1406,7 @@ namespace TiltBrush
         // CRITICAL: This logic must match EnsureUniquePathsImportContext exactly.
         // Both functions ensure unique node names using the same naming pattern and safety checks.
         // If you modify this function, you MUST update EnsureUniquePathsImportContext accordingly.
-        private static void GenerateUniqueNames(Transform rootNode)
+        internal static void GenerateUniqueNames(Transform rootNode)
         {
             void SetUniqueNameForNode(Transform node)
             {

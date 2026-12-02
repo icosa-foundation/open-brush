@@ -135,6 +135,9 @@ namespace TiltBrush
                     }
                     if (animated)
                     {
+                        // EndCreatePrefab applies this same rule. Finalize paths
+                        // before constructing curves so adoption cannot break them.
+                        Model.GenerateUniqueNames(root.transform);
                         var deformations = new AssimpModelAnimation.Deformation[meshCount];
                         var skinned = new Dictionary<int, List<SkinnedMeshRenderer>>();
                         for (int i = 0; i < meshCount; ++i)

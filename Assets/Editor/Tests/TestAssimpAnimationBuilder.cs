@@ -185,5 +185,27 @@ namespace TiltBrush
             }
             finally { UnityEngine.Object.DestroyImmediate(clone); UnityEngine.Object.DestroyImmediate(root); }
         }
+
+        [Test]
+        public void FinalizedModelNamesKeepAnimationBindingsAfterAdoptionNaming()
+        {
+            var root = new GameObject("root");
+            var target = new GameObject("target"); target.transform.SetParent(root.transform, false);
+            var clip = new AnimationClip { legacy = true };
+            try
+            {
+                var naming = typeof(Model).GetMethod("GenerateUniqueNames", BindingFlags.Static | BindingFlags.NonPublic);
+                naming.Invoke(null, new object[] { root.transform });
+                string path = (string)Invoke("AssimpAnimationClips", "Path", root.transform, target.transform);
+                Invoke("AssimpAnimationClips", "VectorCurves", clip, path, "localPosition",
+                    Keys(Key(0, 0, 0, 0), Key(24, 1, 2, 3)), Vector3.zero,
+                    (Func<Vector3, Vector3>)(v => v), 24.0, 24.0, Behavior());
+                // Model adoption calls the naming pass again on the imported tree.
+                naming.Invoke(null, new object[] { root.transform });
+                clip.SampleAnimation(root, 0.5f);
+                Assert.That(Vector3.Distance(new Vector3(0.5f, 1, 1.5f), target.transform.localPosition), Is.LessThan(0.0001f));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(clip); }
+        }
     }
 }
