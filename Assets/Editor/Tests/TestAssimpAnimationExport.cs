@@ -43,9 +43,12 @@ namespace TiltBrush
                 ("Nodes", Records("AssimpNative+NodeChannelData", channel)), ("Morphs", Records("AssimpNative+MorphChannelData", morph)));
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void ApplicationRoundTripPreservesClipsSkinMorphDefaultsAndMaterialSplits(bool binary)
+        [TestCase(false, 1f)]
+        [TestCase(true, 1f)]
+        [TestCase(false, 2f)]
+        [TestCase(true, 2f)]
+        [TestCase(true, -2f)]
+        public void ApplicationRoundTripPreservesClipsSkinMorphDefaultsAndMaterialSplits(bool binary, float rootScale)
         {
             if (!(bool)Type("AssimpNative").GetProperty("SupportsAnimationExport", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null))
                 Assert.Ignore("Requires Assimp animation writer ABI 9");
@@ -55,6 +58,12 @@ namespace TiltBrush
                 .First(s => s != null && s.m_PbrOpaqueDoubleSided.material != null && s.m_PbrOpaqueDoubleSided.descriptor != null);
             var owned = new HashSet<UnityEngine.Object>();
             var root = new GameObject("model"); GameObject importedRoot = null;
+            if (rootScale != 1f)
+            {
+                root.transform.SetPositionAndRotation(new Vector3(3, -2, 1), Quaternion.Euler(23, 41, -9));
+                root.transform.localScale = new Vector3(rootScale, Mathf.Abs(rootScale) * 1.5f,
+                    Mathf.Abs(rootScale) * 0.5f);
+            }
             string directory = Path.Combine(Path.GetTempPath(), $"OpenBrush-AnimatedFbx-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
             var payload = new SceneStatePayload(AxisConvention.kFbxAccordingToUnity, null);
@@ -124,13 +133,14 @@ namespace TiltBrush
                     foreach (var skin in skins)
                     {
                         var baked = new Mesh();
-                        try { skin.BakeMesh(baked); actual.Add(skin.transform.TransformPoint(baked.vertices[baked.triangles[0]])); }
+                        try { skin.BakeMesh(baked, true); actual.Add(skin.transform.TransformPoint(baked.vertices[baked.triangles[0]])); }
                         finally { UnityEngine.Object.DestroyImmediate(baked); }
                     }
                     var translation = clip.name == "idle" ? Vector3.right * 0.5f : Vector3.up;
                     var expected = new[] { translation + Vector3.right * 0.05f, translation + Vector3.right * 0.1f };
                     foreach (var point in expected)
-                        Assert.That(actual.Min(p => Vector3.Distance(p, point)), Is.LessThan(0.0001f), $"{clip.name}: material-split skin/morph sample");
+                        Assert.That(actual.Min(p => Vector3.Distance(p, root.transform.TransformPoint(point))),
+                            Is.LessThan(0.0001f), $"{clip.name}: material-split skin/morph sample");
                 }
             }
             finally
