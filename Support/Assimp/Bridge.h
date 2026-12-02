@@ -141,6 +141,20 @@ OB_FBX_API int32_t ob_vertex_weight(void *handle, int32_t mesh, int32_t bone, in
 OB_FBX_API int32_t ob_morph_target(void *handle, int32_t mesh, int32_t target, ObMorphTarget *out);
 OB_FBX_API int32_t ob_morph_channel(void *handle, int32_t clip, int32_t channel, ObMorphChannel *out);
 OB_FBX_API int32_t ob_morph_key(void *handle, int32_t clip, int32_t channel, int32_t key, ObMorphKey *out);
+// ABI 9: write APIs copy all input buffers before returning. Animation node
+// names and animated mesh names must be unique in the destination scene.
+OB_FBX_API int32_t ob_add_animation(void *handle, const char *name, double duration, double ticks_per_second);
+OB_FBX_API int32_t ob_add_node_channel(void *handle, int32_t clip, int32_t node, int32_t pre_state, int32_t post_state,
+    int32_t positions, const ObTransformKey *position_keys, int32_t rotations, const ObTransformKey *rotation_keys,
+    int32_t scales, const ObTransformKey *scale_keys);
+OB_FBX_API int32_t ob_add_bone(void *handle, int32_t mesh, int32_t node, const float *inverse_bind,
+    int32_t weights, const ObVertexWeight *vertex_weights);
+OB_FBX_API int32_t ob_add_morph_target(void *handle, int32_t mesh, const char *name, float default_weight,
+    int32_t vertices, const float *positions, const float *normals, const float *tangents);
+// offsets contains keys+1 entries into flattened targets/weights, beginning at
+// zero and ending at values. Times are strictly increasing source ticks.
+OB_FBX_API int32_t ob_add_morph_channel(void *handle, int32_t clip, int32_t mesh, int32_t keys,
+    const double *times, const int32_t *offsets, int32_t values, const uint32_t *targets, const double *weights);
 OB_FBX_API void *ob_fbx_create(void);
 OB_FBX_API void ob_fbx_release(void *handle);
 OB_FBX_API int32_t ob_fbx_counts(void *handle, int32_t *meshes, int32_t *materials, int32_t *nodes);

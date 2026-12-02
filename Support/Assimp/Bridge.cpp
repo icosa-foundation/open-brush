@@ -42,6 +42,7 @@ struct Scene {
     std::vector<MaterialStrings> strings;
     std::vector<std::unique_ptr<aiMesh>> meshes;
     std::vector<std::unique_ptr<aiMaterial>> materials;
+    std::vector<std::unique_ptr<aiAnimation>> animations;
     std::vector<std::unique_ptr<aiNode>> pendingNodes;
     bool sealed = false;
 };
@@ -173,6 +174,7 @@ void seal(Scene &s) {
     // Prepare all allocations before transferring ownership to aiScene.
     std::unique_ptr<aiMesh *[]> meshArray(new aiMesh *[s.meshes.size()] {});
     std::unique_ptr<aiMaterial *[]> materialArray(new aiMaterial *[s.materials.size()] {});
+    std::unique_ptr<aiAnimation *[]> animationArray(new aiAnimation *[s.animations.size()] {});
     std::vector<std::vector<aiNode *>> children(s.nodes.size());
     std::vector<std::unique_ptr<aiNode *[]>> childArrays(s.nodes.size());
     for (size_t i = 1; i < s.nodes.size(); ++i)
@@ -192,17 +194,21 @@ void seal(Scene &s) {
         meshArray[i] = s.meshes[i].release();
     for (size_t i = 0; i < s.materials.size(); ++i)
         materialArray[i] = s.materials[i].release();
+    for (size_t i = 0; i < s.animations.size(); ++i)
+        animationArray[i] = s.animations[i].release();
     for (auto &node : s.pendingNodes)
         node.release();
     s.owned->mNumMeshes = static_cast<unsigned>(s.meshes.size());
     s.owned->mMeshes = meshArray.release();
     s.owned->mNumMaterials = static_cast<unsigned>(s.materials.size());
     s.owned->mMaterials = materialArray.release();
+    s.owned->mNumAnimations = static_cast<unsigned>(s.animations.size());
+    s.owned->mAnimations = animationArray.release();
     s.sealed = true;
 }
 } // namespace
 
-int32_t ob_fbx_abi(void) { return 8; }
+int32_t ob_fbx_abi(void) { return 9; }
 const char *ob_fbx_error(void) { return lastError.c_str(); }
 int32_t ob_assimp_supports_extension(const char *extension) {
     return call([&]() {
@@ -759,3 +765,4 @@ int32_t ob_fbx_write(void *h, const char *path, int32_t binary) {
     });
 }
 #include "AnimationBridge.inl"
+#include "AnimationWriter.inl"

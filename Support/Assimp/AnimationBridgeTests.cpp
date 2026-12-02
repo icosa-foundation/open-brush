@@ -1,11 +1,77 @@
 // Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
 #include "Bridge.cpp"
 #include <iostream>
+#include <filesystem>
 
 static void require(bool condition, const char *message) {
     if (!condition) throw std::runtime_error(message);
 }
-int main() {
+static void checkWriter(const std::filesystem::path &directory) {
+    std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
+    require(s != nullptr, ob_fbx_error());
+    const float color[] = {1, 1, 1, 1}, emission[] = {0, 0, 0};
+    int material = ob_fbx_add_material(s.get(), "material", color, emission, 0, 1, "", "", "");
+    const float positions[] = {1, 0, 0, 0, 1, 0, 0, 0, 0};
+    const int32_t triangles[] = {0, 1, 2};
+    int mesh = ob_fbx_add_mesh(s.get(), "face", material, 3, 3, positions, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, triangles);
+    const float identity[] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    require(mesh >= 0 && ob_fbx_add_node(s.get(), "mesh", 0, mesh, identity) >= 0, ob_fbx_error());
+    int joint = ob_fbx_add_node(s.get(), "joint", 0, -1, identity);
+    const ObVertexWeight weights[] = {{0, 1}, {1, 1}, {2, 1}};
+    require(ob_add_bone(s.get(), mesh, joint, identity, 3, weights) == 0, ob_fbx_error());
+    const float target[] = {1.25f, 0, 0, 0, 1.5f, 0, 0, 0, 0.75f};
+    require(ob_add_morph_target(s.get(), mesh, "smile", 0.25f, 3, target, nullptr, nullptr) == 0, ob_fbx_error());
+    ObTransformKey p[] = {{0, 0, 0, 0, 0, aiAnimInterpolation_Linear}, {24, 0.5f, 1, 2, 0, aiAnimInterpolation_Linear}};
+    ObTransformKey r[] = {{0, 0, 0, 0, 1, aiAnimInterpolation_Linear}, {24, 0, 0, 0.70710678f, 0.70710678f, aiAnimInterpolation_Linear}};
+    ObTransformKey scale[] = {{0, 1, 1, 1, 0, aiAnimInterpolation_Linear}, {24, 2, 3, 4, 0, aiAnimInterpolation_Linear}};
+    const double times[] = {0, 24}, morphWeights[] = {-0.25, 0.75};
+    const int32_t offsets[] = {0, 1, 2}; const uint32_t targets[] = {0, 0};
+    for (const auto *name : {"takeA", "takeB"}) {
+        int clip = ob_add_animation(s.get(), name, 24, 24);
+        require(clip >= 0, ob_fbx_error());
+        p[0].interpolation = aiAnimInterpolation_Step;
+        require(ob_add_node_channel(s.get(), clip, joint, 1, 1, 2, p, 2, r, 2, scale) == -1,
+            "Unsupported export interpolation silently accepted");
+        p[0].interpolation = aiAnimInterpolation_Linear;
+        require(ob_add_node_channel(s.get(), clip, joint, 2, 1, 2, p, 2, r, 2, scale) == -1,
+            "Unsupported export extrapolation silently accepted");
+        require(ob_add_node_channel(s.get(), clip, joint, 1, 1, 2, p, 2, r, 2, scale) == 0, ob_fbx_error());
+        require(ob_add_node_channel(s.get(), clip, joint, 1, 1, 2, p, 2, r, 2, scale) == -1,
+            "Duplicate export node channel accepted");
+        require(ob_add_morph_channel(s.get(), clip, mesh, 2, times, offsets, 2, targets, morphWeights) == 0, ob_fbx_error());
+    }
+    const int32_t badOffsets[] = {0, 2, 1};
+    require(ob_add_morph_channel(s.get(), 0, mesh, 2, times, badOffsets, 2, targets, morphWeights) == -1,
+        "Invalid morph buffer offsets accepted");
+    for (int binary : {0, 1}) {
+        auto path = directory / (binary ? "bridge-animation-binary.fbx" : "bridge-animation-ascii.fbx");
+        require(ob_fbx_write(s.get(), path.string().c_str(), binary) == 0, ob_fbx_error());
+        std::unique_ptr<Scene> loaded(static_cast<Scene *>(ob_fbx_load_animated(path.string().c_str())));
+        require(loaded != nullptr, ob_fbx_error());
+        require(ob_animation_count(loaded.get()) == 2, "Export lost a clip");
+        for (int clip = 0; clip < 2; ++clip) {
+            ObAnimation a{};
+            require(ob_animation(loaded.get(), clip, &a) == 0 && a.node_channels > 0 && a.morph_channels > 0 &&
+                std::abs(a.duration / a.ticks_per_second - 1) < 1e-6, "Round-trip clip timing/channels lost");
+            ObNodeChannel c{}; ObTransformKey key{};
+            require(ob_node_channel(loaded.get(), clip, 0, &c) == 0 && c.scales >= 2, "Scale animation lost");
+            require(ob_transform_key(loaded.get(), clip, 0, 2, c.scales - 1, &key) == 0 &&
+                std::abs(key.x - 2) < 1e-5 && std::abs(key.z - 4) < 1e-5, "Scale curve values changed");
+            ObMorphKey morph{};
+            require(ob_morph_key(loaded.get(), clip, 0, 0, &morph) == 0 && morph.count == 1 &&
+                std::abs(morph.weights[0] + 0.25) < 1e-5, "Negative morph curve changed");
+        }
+        ObMeshDeformation deformation{}; ObMorphTarget morph{};
+        require(ob_mesh_deformation(loaded.get(), 0, &deformation) == 0 && deformation.bones == 1 && deformation.targets == 1,
+            "Export lost skin/morph data");
+        require(ob_morph_target(loaded.get(), 0, 0, &morph) == 0 && std::abs(morph.weight - 0.25f) < 1e-6,
+            "Export lost default morph weight");
+        require(ob_add_animation(s.get(), "after seal", 24, 24) == -1, "Sealed scene remained writable");
+        std::filesystem::remove(path);
+    }
+}
+int main(int argc, char **argv) {
     try {
         Scene s;
         s.owned = std::make_unique<aiScene>();
@@ -55,7 +121,7 @@ int main() {
         m.mKeys[0].mTime = 12; m.mKeys[0].mNumValuesAndWeights = 1;
         m.mKeys[0].mValues = new unsigned[1]{0}; m.mKeys[0].mWeights = new double[1]{-0.5};
 
-        require(ob_fbx_abi() == 8 && ob_animation_count(&s) == 1, "ABI/count mismatch");
+        require(ob_fbx_abi() == 9 && ob_animation_count(&s) == 1, "ABI/count mismatch");
         ObAnimation clip{};
         require(ob_animation(&s, 0, &clip) == 0 && clip.duration == 48 && clip.ticks_per_second == 24 &&
             clip.node_channels == 1 && clip.morph_channels == 1, "Clip data lost");
@@ -81,6 +147,8 @@ int main() {
             "Ambiguous binding silently accepted");
         data.mRootNode->mName = "root"; c.mNodeName = "missing";
         require(ob_node_channel(&s, 0, 0, &channel) == -1, "Missing binding silently accepted");
+        require(argc == 2, "Pass the build directory for generated test fixtures");
+        checkWriter(argv[1]);
         std::cout << "Animation bridge checks passed\n";
         return 0;
     } catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }

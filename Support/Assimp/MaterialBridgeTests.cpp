@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
     try {
         std::unique_ptr<Scene> s(static_cast<Scene *>(ob_fbx_create()));
         const float color[] = {0.2f, 0.4f, 0.8f, 0.35f}, emission[] = {0.3f, 0.2f, 0.1f};
-        require(ob_fbx_abi() == 8, "Unexpected ABI");
+        require(ob_fbx_abi() == 9, "Unexpected ABI");
         require(ob_assimp_supports_extension(".STL") == 1 && ob_assimp_supports_extension(".3ds") == 1 &&
                     ob_assimp_supports_extension(".fbx") == 1 && ob_assimp_supports_extension(".obj") == 0,
                 "Import capabilities differ from enabled formats");

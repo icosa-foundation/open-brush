@@ -193,3 +193,19 @@ built-player behavior, full lifecycle fidelity or animated FBX export support.
 With OB_ASSIMP_TESTS enabled, AssimpAnimationBridgeTests checks source timing,
 quaternion layout, interpolation, skinning, absolute morph/default values,
 negative morph curves, invalid requests and ambiguous/missing node bindings.
+
+Animation writer ABI 9
+----------------------
+Writable scenes now accept clips, indexed node channels, bone bindings/weights,
+absolute morph targets/defaults, and morph-weight curves. Input arrays are copied
+before each call returns and owned by the scene. AnimationWriter.inl validates
+indices, finite values, time order, unique bindings and flattened morph-buffer
+offsets. The managed writer methods require ABI 9. Static operations remain
+compatible with ABI 7/8 during rollout; animated import accepts ABI 8/9.
+
+The native regression constructs two clips with translation, rotation, animated
+scale, linear skinning, a default morph weight and negative animated morph
+weights, writes binary and ASCII FBX, then reimports both. These are bridge and
+Assimp round-trip checks, not application-level or independent-reader fidelity.
+The maintained FBX writer currently emits linear curves; stepped/cubic curves
+and repeat/linear extrapolation are rejected rather than silently changed.
