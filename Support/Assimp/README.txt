@@ -1,9 +1,41 @@
-Assimp runtime model bridge
+Assimp runtime model dependencies
+
+Imports use AssimpNetter's managed scenes and the standard Assimp C API.
+AssimpImportScene converts that data for the existing Unity mesh, material and
+animation builders. No OpenBrushAssimp entry points are used for model import.
+The existing OpenBrushAssimp plugin is still needed for FBX export.
+
+Pinned native and binding source revisions are recorded in
+Assets/Plugins/Assimp/BuildInfo.txt. The binding DLL is built from unmodified
+AssimpNetter source with:
+  dotnet build AssimpNet/AssimpNet.csproj -c Release -f netstandard2.1 -p:GeneratePackageOnBuild=false
+Copy AssimpNet/bin/Release/netstandard2.1/AssimpNetter.dll into
+Assets/Plugins/Assimp. Unity 6000.6 supplies System.Runtime.CompilerServices.Unsafe;
+do not package a second copy. link.xml retains the dynamic C API delegates and
+scene marshalling for IL2CPP.
+
+Build standard Assimp in its own checkout, with an out-of-source build directory:
+  cmake -S <assimp-checkout> -B <native-build> -DBUILD_SHARED_LIBS=ON -DASSIMP_BUILD_TESTS=OFF -DASSIMP_BUILD_ASSIMP_TOOLS=OFF -DASSIMP_BUILD_SAMPLES=OFF -DASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF -DASSIMP_BUILD_FBX_IMPORTER=ON -DASSIMP_BUILD_3DS_IMPORTER=ON -DASSIMP_BUILD_STL_IMPORTER=ON -DASSIMP_BUILD_ALL_EXPORTERS_BY_DEFAULT=OFF -DASSIMP_BUILD_FBX_EXPORTER=ON -DASSIMP_BUILD_ZLIB=ON -DASSIMP_INSTALL=OFF
+  cmake --build <native-build> --config Release
+For Windows x64, configure with the Visual Studio 2022 generator and -A x64,
+then copy bin/Release/assimp-vc143-mt.dll to the existing Windows/x86_64 folder.
+For Android, use Ninja with -DCMAKE_BUILD_TYPE=Release,
+-DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake,
+-DANDROID_ABI=arm64-v8a and -DANDROID_PLATFORM=android-29. Strip bin/libassimp.so
+with the NDK llvm-strip and copy it to the existing Android/arm64-v8a folder.
+The packaged Android build uses NDK 28.1.13356709 and 16 KiB ELF load alignment.
+Preserve the plugin .meta files when replacing binaries.
+
+The import adapter has passed the existing Assimp Editor tests and a Windows
+IL2CPP C API compatibility probe. Android runtime validation remains outstanding.
+
+Legacy export bridge
 
 Build from the maintained Assimp checkout at the revision recorded in
 Assets/Plugins/Assimp/BuildInfo.txt. The bridge statically links FBX/3DS/STL Assimp
-and bundled zlib into one native plugin. No Assimp managed binding package is
-required. Bridge.h is the versioned C ABI; AssimpNative.cs owns scene handles.
+and bundled zlib into one native plugin. Bridge.h is the versioned export C ABI;
+AssimpNative.cs owns writable scene handles. Its legacy read entry points remain
+available for compatibility checks but are not the production import path.
 
 Windows x64 (Visual Studio 2022 C++ tools and CMake):
   pwsh Support/Assimp/Build.ps1 -AssimpSource <checkout> -Platform Windows

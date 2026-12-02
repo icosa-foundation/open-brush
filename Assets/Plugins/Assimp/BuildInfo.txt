@@ -8,3 +8,11 @@ Build sources and commands: Support/Assimp/README.txt
 Packaged targets: Windows x64, Android ARM64
 Enabled importers: FBX, 3DS, STL
 Enabled exporters: FBX
+
+Standard C API import libraries: assimp-vc143-mt.dll / libassimp.so
+Assimp source revision: b66873445fe01d12e5a96219ed59b365b5c01abf
+AssimpNetter: https://github.com/Saalvage/AssimpNetter
+Binding source revision: 03fd1e274d43ad93bb6ece492fdb60e3c3829ade
+Binding target: netstandard2.1, Release, unmodified source
+System.Runtime.CompilerServices.Unsafe: supplied by Unity 6000.6
+OpenBrushAssimp remains the export dependency; imports use the standard C API.
