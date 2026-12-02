@@ -209,6 +209,11 @@ namespace TiltBrush.MeshEditing
                 widget.RefreshGeneratedGeometry(mesh);
                 widget.m_PolyMesh = poly;
             }
+            var selection = SelectionManager.m_Instance;
+            if (selection != null && targets.Any(widget => selection.IsWidgetSelected(widget)))
+            {
+                selection.UpdateSelectionWidget();
+            }
         }
 
         public void UpdateMesh(GameObject root, Mesh mesh, Material material)
