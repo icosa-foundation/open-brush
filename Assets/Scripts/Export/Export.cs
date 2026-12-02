@@ -131,11 +131,15 @@ URL=" + kExportDocumentationUrl;
             {
                 progress.SetWork("json");
             }
+            bool canExportFbx = AssimpNative.IsAvailable;
 #if FBX_SUPPORTED
-            if (App.PlatformConfig.EnableExportFbx && IsExportEnabled("fbx"))
+            canExportFbx |= App.PlatformConfig.EnableExportFbx;
+#endif
+            if (canExportFbx && IsExportEnabled("fbx"))
             {
                 progress.SetWork("fbx");
             }
+#if FBX_SUPPORTED
             if (IsExportEnabled("obj"))
             {
                 progress.SetWork("obj");
@@ -208,20 +212,26 @@ URL=" + kExportDocumentationUrl;
                 }
             });
 
-#if FBX_SUPPORTED
             RunExport("fbx", () =>
             {
-                if (App.PlatformConfig.EnableExportFbx && IsExportEnabled("fbx") &&
+                if (canExportFbx && IsExportEnabled("fbx") &&
                     (filename = MakeExportPath(parent, basename, "fbx")) != null)
                 {
                     OverlayManager.m_Instance.UpdateProgress(0.3f);
-                    ExportFbx.Export(filename,
+                    if (AssimpNative.IsAvailable && !App.UserConfig.Export.HasFbxVersionOverride)
+                        ExportAssimpFbx.Export(filename, App.UserConfig.Export.ExportBinaryFbx);
+#if FBX_SUPPORTED
+                    else ExportFbx.Export(filename,
                         App.UserConfig.Export.ExportBinaryFbx ? ExportFbx.kFbxBinary : ExportFbx.kFbxAscii,
                         App.UserConfig.Export.ExportFbxVersion);
+#else
+                    else throw new NotSupportedException("The Assimp exporter writes FBX 7.5. Clear the FBX version override to use it.");
+#endif
                     OverlayManager.m_Instance.UpdateProgress(0.5f);
                 }
             });
 
+#if FBX_SUPPORTED
             RunExport("obj", () =>
             {
                 if (IsExportEnabled("obj") && App.PlatformConfig.EnableExportFbx &&

@@ -486,6 +486,8 @@ namespace TiltBrush
             }
 
             string m_ExportFbxVersion;
+            [JsonIgnore]
+            internal bool HasFbxVersionOverride => !string.IsNullOrEmpty(m_ExportFbxVersion);
             public string ExportFbxVersion
             {
                 get { return m_ExportFbxVersion ?? "FBX201400"; }

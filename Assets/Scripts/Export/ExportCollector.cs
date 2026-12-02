@@ -648,6 +648,7 @@ namespace TiltBrush
                 }
 
                 GeometryPool geo = subMeshPools[subMeshIndex];
+                if (exportableMaterial is AssimpImportedMaterial importedMaterial) importedMaterial.CaptureExtraUvs(geo, mesh);
                 // TODO(b/140634751): lingering sanity-checking; we can probably remove this for M24
                 if (geo.Layout.bUseColors)
                 {

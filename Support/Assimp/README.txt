@@ -1,0 +1,161 @@
+Assimp runtime model bridge
+
+Build from the maintained Assimp checkout at the revision recorded in
+Assets/Plugins/Assimp/BuildInfo.txt. The bridge statically links FBX/3DS/STL Assimp
+and bundled zlib into one native plugin. No Assimp managed binding package is
+required. Bridge.h is the versioned C ABI; AssimpNative.cs owns scene handles.
+
+Windows x64 (Visual Studio 2022 C++ tools and CMake):
+  pwsh Support/Assimp/Build.ps1 -AssimpSource <checkout> -Platform Windows
+
+Android ARM64 (CMake, Ninja and Android NDK):
+  pwsh Support/Assimp/Build.ps1 -AssimpSource <checkout> -Platform Android -AndroidNdk <ndk>
+
+Build.ps1 copies the plugin into Assets/Plugins/Assimp. Android uses API 29 and
+is stripped after linking. The plugin .meta files restrict Unity imports to
+Windows x64 and Android ARM64 respectively. Rebuild both after native changes;
+when changing the C ABI, increment both ob_fbx_abi and the managed ABI check.
+Update BuildInfo.txt with the dependency revision used for the packaged files.
+The Assimp fixes are maintained in its separate repository, not package cache.
+
+The Editor-only AssimpFbxDiagnostics.BatchSmoke entry point accepts
+-obFbxInput <file> -obFbxOutput <file> and imports/exports temporary objects
+without saving a scene. A successful check writes <output>.report.json.
+It covers the adapter, not the full application UI or rendered brush parity.
+
+Current scope is static FBX, 3DS and STL triangle geometry/material import. FBX 7.x import
+and binary/ASCII 7.5 export use the same engine. Static ASCII 6.1 imports use a
+native normalization module; Open Brush explicitly disables animation import.
+Legacy binary, legacy animation, skinning and blend shapes are not covered by
+that module. Eight 2D UV sets are packed into four mesh channels. Primary
+vertex RGBA uses the existing Color32 path, with expected quantization. Imported
+materials display with the dedicated imported-model PBR shader; original brush shader visual
+parity, full PBR extensions and additional vertex-colour sets are not promised.
+
+Only Windows x64 Editor/managed interop has run locally. The Android ARM64
+plugin compiles and has 16 KiB ELF load alignment, but needs IL2CPP/device
+validation. macOS, Linux and iOS native packaging remain to be implemented and
+validated. An unavailable native plugin preserves the existing SDK path where
+compiled. Explicit FBX version overrides also retain the SDK path.
+
+Material bridge ABI 6 exposes base colour, normal, emission, metallic, roughness,
+occlusion, opacity, specular and shininess maps, including UV source/transform,
+wrap mode, flags, blend operation, layer count and material-property presence.
+The Resources/Assimp/ImportedModel shader samples each map independently;
+there is no CPU map packing or requirement that maps share UV coordinates.
+All eight Assimp 2D UV sets are retained in four Vector4 channels. The extra
+channels also survive the imported-model FBX export path.
+FBX brush-name/layout decoding remains FBX-specific.
+
+Display supports centred Assimp UV rotation, nonuniform scale and translation;
+repeat, clamp, mirror and decal wrapping; inversion, alpha flags, texture strength
+and the six Assimp texture blend operations. Opacity samples its own UVs and
+multiplies coverage independently of colour-layer operations. Normal-map tangent
+frames follow the normal texture's UV set and transform. Materials use URP PBR,
+with an optional specular workflow for legacy materials, specular strength,
+coloured specular maps and per-pixel Phong-exponent-to-roughness conversion.
+Phong-to-PBR conversion is an approximation, not a reproduction of a Phong shader.
+The shader has forward, shadow, depth and depth-normal passes with XR instancing.
+Transparent materials do not write depth or cast opaque shadows.
+
+Original map references and settings remain in the export description; display
+changes do not bake or rewrite source images. The first texture of each supported
+type is imported. Multiple texture layers, non-UV/procedural mappings and UV sets
+beyond the eight-channel bridge are reported as unsupported; these are bridge
+boundaries, not Assimp limitations. Missing image files retain import warnings.
+The shader supports the mapped core material properties, not arbitrary source
+shader graphs or every advanced PBR extension.
+
+The FBX writer does not serialize numeric PBR roughness/metallic factors. It
+retains the source Phong shininess; reimport may derive a different roughness
+(e.g. shininess 30 maps to 0.25 on 3DS import and about 0.452 on FBX reimport).
+This is inherited Assimp FBX coverage, not a failed 3DS import conversion.
+The FBX writer consumes legacy diffuse/normal/emission/specular/opacity/gloss
+keys; its existing coverage limits PBR-only texture and material metadata export.
+
+Focused native material checks (optional, no Unity required):
+  cmake -S Support/Assimp -B <build> -DASSIMP_SOURCE=<checkout> -DOB_ASSIMP_TESTS=ON
+  cmake --build <build> --config Release
+  ctest --test-dir <build> -C Release --output-on-failure
+
+Static formats:
+3DS (.3ds) retains Assimp's root master-scale and Z-up conversion; the adapter
+uses one metre per resulting Assimp unit, without applying FBX centimetres.
+STL (.stl, ASCII/binary) has no declared units/axes: Open Brush defaults to
+millimetres and Z-up, preserving the binary facet colours Assimp supplies.
+These are import defaults, not guarantees about an author's intended size.
+The reference widget remains resizable. 3DS is not the .max format.
+All formats pack eight 2D UV sets into four Vector4 channels; the display shader
+selects each map's original UV set. FBX retains its brush-specific layout decoding.
+The catalogue and download API expose new formats only when the native plugin
+reports them available. OBJ and USD routes are unchanged.
+
+Unity Editor integration check (no player build or headset required):
+TiltBrush.AssimpFbxDiagnostics.BatchStaticSmoke
+  -obAssimpFixtures <absolute Support/Assimp/TestModels path>
+  -obAssimpOutput <absolute output directory>
+This checks adapter import/FBX export, world size/axes, material texture binding,
+roughness, UVs and STL colours. It does not check rendered appearance or the
+reference-panel UI. The existing BatchSmoke still covers FBX roundtripping.
+
+ABI 6 also exposes material-property availability flags, specular strength, texture
+blend operations and texture-layer counts. Assimp remains unchanged.
+
+Material rendering regression entry point (Editor, graphics enabled):
+TiltBrush.AssimpMaterialDiagnostics.Batch
+  -force-d3d11
+  -obAssimpFixtures <absolute Support/Assimp/TestModels path>
+  -obAssimpOutput <absolute output directory>
+  -obFbxInput <optional existing FBX regression fixture>
+Do not pass -nographics: the diagnostic performs 24 GPU pixel readbacks for
+rotation, independent UVs, opacity, flags, wrapping, texture blend operations,
+legacy specular/gloss, normal tangent frames, zero-strength normals, alpha masks
+and the real forward emission pass. It also checks the nonuniform UV matrix and
+compiles 32 selected D3D/GLES3/Vulkan programs, including stereo variants, without
+switching the project's build target or making a player build. It then runs the
+static import/FBX adapter checks. Device performance remains unmeasured.
+When scheduled through a resident Editor, AssimpMaterialDiagnostics.LastResult
+reports Running, PASS or FAIL, avoiding a synchronous CLI request timeout.
+
+ABI 6 additionally exposes height maps, bump scale, projection axes and indexed
+texture-layer access. Height maps perturb the surface gradient and compose with
+normal maps. The native regression checks cover indexed layer access and all
+eight UV channels; 30 GPU readbacks cover the original maps plus projections,
+bump gradients and UV channel eight. A native/Unity/FBX roundtrip retains UV8.
+
+Layer storage uses two texture arrays (sRGB and linear data) and an indexed float
+metadata texture, avoiding a fixed bridge layer-count limit or one sampler per
+layer. Array dimensions match the largest layer in each colour-space group;
+smaller layers are resampled. This can increase memory for mixed-resolution
+stacks. GPU texture-size/array-slice limits still apply and are reported.
+Source references and all layer settings are retained for re-export. The existing
+Assimp FBX writer may not reproduce source layered-texture composition exactly;
+that exporter limitation is separate from the bridge's layer preservation.
+Thirty-nine GPU checks include a 13-layer material and independent layer UVs,
+wrapping, opacity and normal frames, plus the earlier maps/projections/UV8 tests.
+
+ABI 7 maps clearcoat (including its normal map), sheen, transmission, volume
+thickness/attenuation, IOR, anisotropy, specular weight/colour, and unlit shading.
+Factors and texture metadata survive in the imported material for re-export;
+the stock Assimp FBX writer still determines which properties reach an FBX file.
+The URP shader uses approximate sheen and anisotropic direct lighting; indirect
+anisotropic reflections use URP's ordinary isotropic environment lighting.
+This is a mapping of Assimp material data, not a source application shader graph.
+
+Open Brush's shared renderer enables UnityGLTF's existing Rough Refraction
+feature. It copies opaque scene colour after the skybox and generates mipmaps
+per Game/Scene View camera while enabled, even without transmissive materials.
+Both UnityGLTF and Assimp materials use that buffer. Transparent objects are not
+part of this captured background. Assimp transmission uses roughness-dependent
+mip sampling, IOR refraction and volume absorption; it falls back to transparent
+coverage when no scene-colour buffer is available. Headset image quality and
+memory/frame-time costs have not been measured.
+
+The material diagnostic additionally checks advanced channel factors, specular
+weight, volume attenuation, unlit forward shading, and scene-colour refraction
+with volume absorption. D3D readbacks and GLES3/Vulkan shader compilation are
+separate from Android player/IL2CPP or stereo headset validation.
+The current suite passes 47 GPU readbacks and 32 selected platform shader checks.
+An isolated URP single-camera render also verified tinted transmission of the
+camera background through the enabled UnityGLTF feature. This reads the final
+camera target: RenderGraph can reset global textures after completing a frame.
