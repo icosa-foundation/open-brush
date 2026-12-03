@@ -9735,6 +9735,54 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 2300000, guid: 95a90b84ee174bd489f097b871d49986, type: 3}
   m_PrefabInstance: {fileID: 584147934}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &586080870
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 586080871}
+  - component: {fileID: 586080872}
+  m_Layer: 0
+  m_Name: BlocksTool
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &586080871
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 586080870}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 593121476}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &586080872
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 586080870}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3fe4a3378976e7e42808c799710d781e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.BlocksTool
+  m_Type: 6003
+  m_ShowTransformGizmo: 0
+  m_ExitOnAbortCommand: 1
+  m_ScalingSupported: 0
 --- !u!224 &586145411
 RectTransform:
   m_ObjectHideFlags: 0
@@ -9843,6 +9891,7 @@ Transform:
   - {fileID: 1906386440}
   - {fileID: 2116015200423560311}
   - {fileID: 2100000101}
+  - {fileID: 586080871}
   m_Father: {fileID: 1796800572}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &593121477

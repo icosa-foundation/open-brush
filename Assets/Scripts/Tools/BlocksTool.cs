@@ -1,0 +1,262 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using com.google.apps.peltzer.client.model.core;
+using OpenBrush.Multiplayer;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TiltBrush
+{
+    public class BlocksTool : BaseTool
+    {
+        private const float CubeHalfSize = 0.05f * App.METERS_TO_UNITS;
+        private static readonly int[] CubeOutline = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
+
+        internal struct FaceHit
+        {
+            internal ModelWidget Widget;
+            internal MMesh Mesh;
+            internal Face Face;
+            internal Transform Part;
+            internal Vector3 Point;
+
+            internal Vector3 Vertex(int id) =>
+                Part.TransformPoint(Mesh.VertexPositionInMeshCoords(id) * App.METERS_TO_UNITS);
+            internal Vector3 PullVector => Part.TransformVector(Face.normal * App.METERS_TO_UNITS);
+        }
+
+        private LineRenderer m_Outline;
+        private Material m_Material;
+        private FaceHit m_Target;
+        private Vector3 m_StartPosition;
+        private float m_Pull;
+        private bool m_Placing;
+        private bool Dragging => m_Target.Face != null;
+
+        public override bool LockPointerToSketchSurface() => false;
+        public override bool CanAdjustSize() => false;
+        public override bool AllowsWidgetManipulation() => false;
+        public override bool AllowWorldTransformation() => !Dragging && !m_Placing;
+        public override bool InputBlocked() => Dragging || m_Placing;
+
+        public override void EnableTool(bool enable)
+        {
+            base.EnableTool(enable);
+            CancelGesture();
+            if (enable) EatInput();
+        }
+
+        public override void HideTool(bool hide)
+        {
+            base.HideTool(hide);
+            if (hide) CancelGesture();
+        }
+
+        protected override void OnDestroy()
+        {
+            if (m_Material != null) Destroy(m_Material);
+            base.OnDestroy();
+        }
+
+        private void CancelGesture()
+        {
+            m_Target = default;
+            m_Placing = false;
+            m_Pull = 0;
+            if (m_Outline != null) m_Outline.enabled = false;
+        }
+
+        public override void UpdateTool()
+        {
+            base.UpdateTool();
+            if (ToolHidden() || IsEatingInput || ExitRequested() ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
+            {
+                CancelGesture();
+                return;
+            }
+            bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
+            Ray ray;
+            if (desktop)
+            {
+                if (Mouse.current == null) { CancelGesture(); return; }
+                var camera = App.VrSdk.GetVrCamera();
+                ray = Cursor.lockState == CursorLockMode.Locked
+                    ? camera.ViewportPointToRay(new Vector3(0.5f, 0.5f))
+                    : camera.ScreenPointToRay(Mouse.current.position.ReadValue());
+            }
+            else
+            {
+                if (!InputManager.Brush.IsTrackedObjectValid) { CancelGesture(); return; }
+                var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
+                ray = new Ray(brush.position, brush.forward);
+            }
+
+            var input = InputManager.m_Instance;
+            bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
+            bool held = input.GetCommand(InputManager.SketchCommands.Activate);
+            UpdateGesture(ray, down, held, desktop, desktop ? Mouse.current.delta.ReadValue().y : 0);
+        }
+
+        internal void UpdateGesture(Ray ray, bool down, bool held, bool desktop, float mouseDeltaY)
+        {
+            if (Dragging)
+            {
+                if (!IsCurrentTarget())
+                {
+                    CancelGesture();
+                    return;
+                }
+                var axis = m_Target.PullVector;
+                if (desktop)
+                {
+                    var camera = App.VrSdk.GetVrCamera();
+                    float depth = camera.WorldToScreenPoint(m_Target.Point).z;
+                    float unitsPerPixel = 2 * depth * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) /
+                        Mathf.Max(1, camera.pixelHeight);
+                    m_Pull += mouseDeltaY * unitsPerPixel / axis.magnitude;
+                }
+                else
+                {
+                    m_Pull = Vector3.Dot(ray.origin - m_StartPosition, axis) / axis.sqrMagnitude;
+                }
+                ShowFace(m_Target, Mathf.Max(0, m_Pull));
+                if (!held)
+                {
+                    if (m_Pull * axis.magnitude > 0.001f * App.METERS_TO_UNITS)
+                        m_Target.Widget.ExtrudeBlocksFace(m_Target.Mesh.id, m_Target.Face.id, m_Pull);
+                    CancelGesture();
+                }
+                return;
+            }
+
+            if (!m_Placing && FindFace(ray, out var hit))
+            {
+                ShowFace(hit, 0);
+                if (down)
+                {
+                    m_Target = hit;
+                    m_StartPosition = ray.origin;
+                    m_Pull = 0;
+                }
+                return;
+            }
+
+            var center = ray.GetPoint((desktop ? 0.6f : 0.16f) * App.METERS_TO_UNITS);
+            ShowCube(center);
+            if (down) m_Placing = true;
+            if (m_Placing && !held)
+            {
+                ModelWidget.PlaceBlocksCube(center, CubeHalfSize);
+                CancelGesture();
+            }
+        }
+
+        private static bool CanTarget(ModelWidget widget) => widget != null && widget.Showing &&
+            widget.gameObject.activeInHierarchy && !widget.Pinned && string.IsNullOrEmpty(widget.Subtree) &&
+            widget.Canvas == App.Scene.ActiveCanvas;
+
+        private bool IsCurrentTarget()
+        {
+            if (!CanTarget(m_Target.Widget) || m_Target.Part == null) return false;
+            var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model?.BlocksSource;
+            return document != null && document.meshes.Contains(m_Target.Mesh);
+        }
+
+        internal static bool FindFace(Ray ray, out FaceHit hit)
+        {
+            hit = default;
+            float closest = float.PositiveInfinity;
+            foreach (var widget in WidgetManager.m_Instance.ModelWidgets)
+            {
+                var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
+                if (document == null || !CanTarget(widget)) continue;
+                foreach (var filter in widget.GetMeshes())
+                {
+                    if (!filter.gameObject.activeInHierarchy || !filter.TryGetComponent(out BlocksMeshPart part))
+                        continue;
+                    var transform = filter.transform;
+                    var localRay = new Ray(transform.InverseTransformPoint(ray.origin),
+                        transform.InverseTransformVector(ray.direction));
+                    if (!filter.sharedMesh.bounds.IntersectRay(localRay)) continue;
+                    localRay.origin /= App.METERS_TO_UNITS;
+                    var mesh = document.meshes[part.DocumentIndex];
+                    foreach (var face in mesh.GetFaces())
+                    {
+                        if (face.vertexIds.Count < 3) continue;
+                        var normal = face.normal;
+                        float facing = Vector3.Dot(normal, localRay.direction);
+                        if (facing >= -0.000001f) continue;
+                        var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
+                        float along = Vector3.Dot(normal, first - localRay.origin) / facing;
+                        if (along < 0) continue;
+                        var point = localRay.GetPoint(along);
+                        var worldPoint = transform.TransformPoint(point * App.METERS_TO_UNITS);
+                        float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
+                        if (distance >= closest || !ContainsPoint(mesh, face, point)) continue;
+                        closest = distance;
+                        hit = new FaceHit { Widget = widget, Mesh = mesh, Face = face, Part = transform, Point = worldPoint };
+                    }
+                }
+            }
+            return hit.Face != null;
+        }
+
+        // Cast a 2D crossing ray in the face plane. This also handles concave polygons.
+        private static bool ContainsPoint(MMesh mesh, Face face, Vector3 point)
+        {
+            var normal = face.normal;
+            int drop = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
+            if (Mathf.Abs(normal.z) > Mathf.Abs(normal[drop])) drop = 2;
+            int x = (drop + 1) % 3, y = (drop + 2) % 3;
+            bool inside = false;
+            var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[face.vertexIds.Count - 1]);
+            foreach (int id in face.vertexIds)
+            {
+                var next = mesh.VertexPositionInMeshCoords(id);
+                if ((next[y] > point[y]) != (previous[y] > point[y]) &&
+                    point[x] < (previous[x] - next[x]) * (point[y] - next[y]) / (previous[y] - next[y]) + next[x])
+                    inside = !inside;
+                previous = next;
+            }
+            return inside;
+        }
+
+        private void BeginOutline(int count, bool closed)
+        {
+            if (m_Outline == null)
+            {
+                m_Outline = gameObject.AddComponent<LineRenderer>();
+                m_Material = new Material(Shader.Find("Unlit/Color")) { color = Color.cyan };
+                m_Outline.sharedMaterial = m_Material;
+                m_Outline.useWorldSpace = true;
+                m_Outline.widthMultiplier = 0.002f * App.METERS_TO_UNITS;
+            }
+            m_Outline.enabled = true;
+            m_Outline.loop = closed;
+            m_Outline.positionCount = count;
+        }
+
+        private void ShowFace(FaceHit hit, float pull)
+        {
+            BeginOutline(hit.Face.vertexIds.Count, true);
+            var offset = hit.PullVector * pull;
+            for (int i = 0; i < hit.Face.vertexIds.Count; i++)
+                m_Outline.SetPosition(i, hit.Vertex(hit.Face.vertexIds[i]) + offset);
+        }
+
+        private void ShowCube(Vector3 center)
+        {
+            BeginOutline(CubeOutline.Length, false);
+            var rotation = App.Scene.ActiveCanvas.transform.rotation;
+            for (int i = 0; i < CubeOutline.Length; i++)
+            {
+                int corner = CubeOutline[i];
+                var sign = new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1,
+                    (corner & 4) == 0 ? -1 : 1);
+                m_Outline.SetPosition(i, center + rotation * (sign * CubeHalfSize));
+            }
+        }
+    }
+}
