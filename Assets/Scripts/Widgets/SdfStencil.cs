@@ -950,6 +950,9 @@ namespace TiltBrush
             bool previousStartedWhileIdle = m_StartedVisualGenerationWhileIdle;
             int previousRequestCount = m_MeshGenerator.MeshGenerationRequestCount;
             FitPreviewGrid();
+            // Creation animation moves the guide after the group's Update. Snapshot the
+            // operand transforms at the same pose as the extraction grid before dispatch.
+            m_SdfManager.RequestUpdate(onlySendBufferOnChange: false);
             m_StartedVisualRevision = targetRevision;
             m_StartedVisualGenerationWhileIdle = editingIsIdle;
             m_MeshGenerator.UpdateMesh();
