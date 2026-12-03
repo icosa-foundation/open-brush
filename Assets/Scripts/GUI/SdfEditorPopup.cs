@@ -61,6 +61,8 @@ namespace TiltBrush
         private OptionButton m_DoneButton;
         private int m_LayoutPage = -1;
         private Vector3[] m_PendingLayoutScales;
+        private bool m_CheckSelection;
+        private bool m_Released;
 
         internal static SdfEditorPopup Active { get; private set; }
 
@@ -98,6 +100,7 @@ namespace TiltBrush
         internal bool CanHandle(
             SketchControlsScript.GlobalCommands command, int commandParam = -1)
         {
+            if (m_Closing) { return false; }
             if (!m_DisplaysVisible && command != SketchControlsScript.GlobalCommands.SdfDoneEditing)
             {
                 return false;
@@ -184,7 +187,7 @@ namespace TiltBrush
                     m_ListStart = m_ListStart + 4 < m_Stencil.ComponentCount ? m_ListStart + 4 : 0;
                     break;
                 case SketchControlsScript.GlobalCommands.SdfDoneEditing:
-                    m_Popup.GetParentPanel()?.CloseActivePopUp(true);
+                    CloseEditor();
                     return;
                 case SketchControlsScript.GlobalCommands.SdfSelectComponent:
                     m_ComponentIndex = commandParam;
@@ -492,6 +495,14 @@ namespace TiltBrush
 
         private void LateUpdate()
         {
+            if (m_CheckSelection)
+            {
+                m_CheckSelection = false;
+                if (Active == this && SelectionManager.m_Instance.SelectedSdfGuide != m_Stencil)
+                {
+                    CloseEditor();
+                }
+            }
             if (m_PendingLayoutScales == null) { return; }
             // Refresh BaseButton's hover/availability scale after its UI manager finishes iterating.
             for (int i = 0; i < m_Buttons.Count; ++i)
@@ -1229,17 +1240,19 @@ namespace TiltBrush
         private void OnSelectionChanged()
         {
             if (Active != this) { return; }
-            if (SelectionManager.m_Instance.SelectedSdfGuide != m_Stencil)
-            {
-                m_Popup.GetParentPanel()?.CloseActivePopUp(true);
-            }
+            // Selection-tool activation can clear and restore selection during one update.
+            m_CheckSelection = true;
         }
 
         private void OnToolChanged()
         {
             if (Active != this) { return; }
+            if (SketchSurfacePanel.m_Instance.ActiveToolType == BaseTool.ToolType.SelectionTool)
+            {
+                return;
+            }
             FinishGestures();
-            m_Popup.GetParentPanel()?.CloseActivePopUp(true);
+            CloseEditor();
         }
 
         private void Update()
@@ -1247,8 +1260,7 @@ namespace TiltBrush
             if (m_Closing) { return; }
             if (m_Stencil == null)
             {
-                CancelGestures();
-                if (Active == this) { m_Popup.GetParentPanel()?.CloseActivePopUp(true); }
+                if (Active == this) { CloseEditor(); }
                 return;
             }
             bool visible = m_Stencil.gameObject.activeInHierarchy &&
@@ -1262,8 +1274,22 @@ namespace TiltBrush
             }
         }
 
-        private void OnDestroy()
+        internal void CloseEditor()
         {
+            ReleaseEditingState();
+            if (m_Popup != null)
+            {
+                m_Popup.RequestClose(true);
+                m_Popup.GetParentPanel()?.InvalidateIfActivePopup(m_Popup);
+            }
+        }
+
+        private void OnDestroy() { ReleaseEditingState(); }
+
+        private void ReleaseEditingState()
+        {
+            if (m_Released) { return; }
+            m_Released = true;
             m_Closing = true;
             if (m_Stencil == null || !m_Stencil.gameObject.activeInHierarchy) { CancelGestures(); }
             else { FinishGestures(); }
@@ -1278,7 +1304,10 @@ namespace TiltBrush
             {
                 m_Stencil.ComponentsChanged -= Refresh;
                 m_Stencil.PreviewChanged -= Refresh;
-                if (Active == this) { m_Stencil.EditingOperands = false; }
+                if (Active == this || Active == null || Active.m_Stencil != m_Stencil)
+                {
+                    m_Stencil.EditingOperands = false;
+                }
             }
             DestroyComponentHandles();
             foreach (SdfOperandVisual visual in m_OperandVisuals.Values) { visual.Dispose(); }

@@ -108,6 +108,7 @@ namespace TiltBrush
                 return;
             }
 
+            SdfEditorPopup.Active?.CloseEditor();
             GameObject popupObject = panel.CreatePopUp(
                 m_SdfEditorPopupPrefab, Vector3.zero,
                 explicitPosition: false, transition: true,
