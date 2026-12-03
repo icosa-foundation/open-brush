@@ -108,31 +108,84 @@ namespace TiltBrush
                 .Single(b => b.m_Type == labs);
             Click(launcher);
             Assert.IsTrue(panels.IsPanelOpen(labs), "Panels picker opens Labs");
+            yield return null;
             var button = panels.GetActivePanelByType(labs)
                 .GetComponentsInChildren<ToolButton>().Single(b => b.name == "Button_Blocks");
             Click(button);
             var tool = SketchSurfacePanel.m_Instance.ActiveTool as BlocksTool;
             Assert.IsNotNull(tool, "Labs button activates the Blocks tool");
+            yield return null;
+            var modes = panels.GetActivePanelByType(labs).GetComponentsInChildren<BlocksModeButton>();
+            Assert.AreEqual(5, modes.Length, "Blocks tool opens its tray");
+            Physics.SyncTransforms();
+            foreach (var modeButton in modes)
+            {
+                var collider = modeButton.GetComponent<BoxCollider>();
+                var direction = modeButton.transform.forward;
+                var buttonRay = new Ray(collider.bounds.center - direction, direction);
+                var tray = modeButton.GetComponentInParent<BlocksToolTray>();
+                Assert.IsTrue(tray.RaycastAgainstCustomCollider(buttonRay, out _, 2), modeButton.name);
+            }
             Assert.IsTrue(tool.AllowsWidgetManipulation(), "Panels can be grabbed with the idle tool");
 
             var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
-            tool.UpdateGesture(ray, true, true, false, 0);
-            tool.UpdateGesture(ray, false, false, false, 0);
+            tool.UpdateGesture(ray, true, true, false, Vector2.zero);
+            tool.UpdateGesture(ray, false, false, false, Vector2.zero);
             Assert.IsTrue(BlocksTool.FindFace(ray, out var hit), "Ray picks the new cube");
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.IsNotNull(hit.Widget.EditableBlocksDocument);
             var moved = new Ray(ray.origin + hit.PullVector.normalized * 0.4f, ray.direction);
-            tool.UpdateGesture(ray, true, true, false, 0);
-            tool.UpdateGesture(moved, false, true, false, 0);
+            tool.UpdateGesture(ray, true, true, false, Vector2.zero);
+            tool.UpdateGesture(moved, false, true, false, Vector2.zero);
             Assert.IsFalse(tool.AllowsWidgetManipulation(), "The pull owns the active gesture");
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount, "Preview only");
-            tool.UpdateGesture(moved, false, false, false, 0);
+            tool.UpdateGesture(moved, false, false, false, Vector2.zero);
             Assert.AreEqual(10, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
+            foreach (var mode in new[] { BlocksTool.EditMode.MoveFace, BlocksTool.EditMode.MoveEdge,
+                                         BlocksTool.EditMode.MoveVertex })
+            {
+                Click(modes.Single(b => b.name == mode.ToString()));
+                Assert.AreEqual(mode, tool.Mode);
+                CheckMoveGesture(tool, hit, mode);
+            }
             Click(button);
             Assert.AreNotSame(tool, SketchSurfacePanel.m_Instance.ActiveTool, "Second press leaves Blocks");
             Assert.IsTrue(panels.IsPanelOpen(labs), "Switching tools leaves Labs open");
+        }
+
+        private static void CheckMoveGesture(BlocksTool tool, BlocksTool.FaceHit hit, BlocksTool.EditMode mode)
+        {
+            var ids = hit.Face.vertexIds;
+            var target = hit.Point;
+            int count = ids.Count;
+            if (mode == BlocksTool.EditMode.MoveVertex) { target = hit.Vertex(ids[0]); count = 1; }
+            if (mode == BlocksTool.EditMode.MoveEdge) { target = (hit.Vertex(ids[0]) + hit.Vertex(ids[1])) / 2; count = 2; }
+            var normal = hit.PullVector.normalized;
+            // Aim just inside the silhouette of the front face.
+            var ray = new Ray(Vector3.Lerp(target, hit.Point, 0.02f) + normal, -normal);
+            var delta = normal * 0.25f;
+            var moved = new Ray(ray.origin + delta, ray.direction);
+            var before = hit.Widget.EditableBlocksDocument;
+            tool.UpdateGesture(ray, true, true, false, Vector2.zero);
+            tool.UpdateGesture(moved, false, true, false, Vector2.zero);
+            Assert.AreSame(before, hit.Widget.EditableBlocksDocument);
+            tool.UpdateGesture(moved, false, false, false, Vector2.zero);
+            var after = hit.Widget.EditableBlocksDocument;
+            Assert.AreNotSame(before, after, mode.ToString());
+            var reopened = BlocksModelImporter.Read(BlocksModelImporter.Write(after)).meshes.Single();
+            var localDelta = hit.Part.InverseTransformVector(delta) / App.METERS_TO_UNITS;
+            foreach (var vertex in hit.Mesh.GetVertices())
+            {
+                var expected = vertex.loc + (ids.Take(count).Contains(vertex.id) ? localDelta : Vector3.zero);
+                Assert.Less((expected - reopened.VertexPositionInMeshCoords(vertex.id)).magnitude, 1e-5f);
+            }
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreSame(before, hit.Widget.EditableBlocksDocument);
+            SketchMemoryScript.m_Instance.StepForward();
+            Assert.AreSame(after, hit.Widget.EditableBlocksDocument);
+            SketchMemoryScript.m_Instance.StepBack();
         }
 
         private static void Click(BaseButton button)

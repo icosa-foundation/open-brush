@@ -2,14 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using com.google.apps.peltzer.client.model.core;
+using System;
 using OpenBrush.Multiplayer;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace TiltBrush
 {
-    public class BlocksTool : BaseTool
+    public partial class BlocksTool : BaseTool
     {
+        public enum EditMode { Cube, Extrude, MoveFace, MoveEdge, MoveVertex }
+        public EditMode Mode { get; private set; } = EditMode.Cube;
+        internal event Action ModeChanged;
+
+        internal void SelectMode(EditMode mode)
+        {
+            if (Mode == mode) return;
+            CancelGesture();
+            Mode = mode;
+            ModeChanged?.Invoke();
+        }
+
         private const float CubeHalfSize = 0.05f * App.METERS_TO_UNITS;
         private static readonly int[] CubeOutline = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
 
@@ -61,6 +74,7 @@ namespace TiltBrush
 
         private void CancelGesture()
         {
+            ClearMovePreview();
             m_Target = default;
             m_Placing = false;
             m_Pull = 0;
@@ -97,16 +111,21 @@ namespace TiltBrush
             var input = InputManager.m_Instance;
             bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
             bool held = input.GetCommand(InputManager.SketchCommands.Activate);
-            UpdateGesture(ray, down, held, desktop, desktop ? Mouse.current.delta.ReadValue().y : 0);
+            UpdateGesture(ray, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
         }
 
-        internal void UpdateGesture(Ray ray, bool down, bool held, bool desktop, float mouseDeltaY)
+        internal void UpdateGesture(Ray ray, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
             if (Dragging)
             {
                 if (!IsCurrentTarget())
                 {
                     CancelGesture();
+                    return;
+                }
+                if (Mode != EditMode.Extrude)
+                {
+                    UpdateMove(ray, held, desktop, mouseDelta);
                     return;
                 }
                 var axis = m_Target.PullVector;
@@ -116,13 +135,13 @@ namespace TiltBrush
                     float depth = camera.WorldToScreenPoint(m_Target.Point).z;
                     float unitsPerPixel = 2 * depth * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) /
                         Mathf.Max(1, camera.pixelHeight);
-                    m_Pull += mouseDeltaY * unitsPerPixel / axis.magnitude;
+                    m_Pull += mouseDelta.y * unitsPerPixel / axis.magnitude;
                 }
                 else
                 {
                     m_Pull = Vector3.Dot(ray.origin - m_StartPosition, axis) / axis.sqrMagnitude;
                 }
-                ShowFace(m_Target, Mathf.Max(0, m_Pull));
+                ShowElement(m_Target, axis * Mathf.Max(0, m_Pull));
                 if (!held)
                 {
                     if (m_Pull * axis.magnitude > 0.001f * App.METERS_TO_UNITS)
@@ -132,14 +151,20 @@ namespace TiltBrush
                 return;
             }
 
-            if (!m_Placing && FindFace(ray, out var hit))
+            if (Mode != EditMode.Cube)
             {
-                ShowFace(hit, 0);
+                if (!FindFace(ray, out var hit) || !PickElement(hit))
+                {
+                    if (m_Outline != null) m_Outline.enabled = false;
+                    return;
+                }
+                ShowElement(hit, Vector3.zero);
                 if (down)
                 {
                     m_Target = hit;
                     m_StartPosition = ray.origin;
                     m_Pull = 0;
+                    if (Mode != EditMode.Extrude) StartMove(hit);
                 }
                 return;
             }
@@ -150,7 +175,7 @@ namespace TiltBrush
             if (m_Placing && !held)
             {
                 ModelWidget.PlaceBlocksCube(center, CubeHalfSize);
-                CancelGesture();
+                SelectMode(EditMode.Extrude);
             }
         }
 
@@ -237,14 +262,6 @@ namespace TiltBrush
             m_Outline.enabled = true;
             m_Outline.loop = closed;
             m_Outline.positionCount = count;
-        }
-
-        private void ShowFace(FaceHit hit, float pull)
-        {
-            BeginOutline(hit.Face.vertexIds.Count, true);
-            var offset = hit.PullVector * pull;
-            for (int i = 0; i < hit.Face.vertexIds.Count; i++)
-                m_Outline.SetPosition(i, hit.Vertex(hit.Face.vertexIds[i]) + offset);
         }
 
         private void ShowCube(Vector3 center)
