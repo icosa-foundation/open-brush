@@ -1321,6 +1321,18 @@ namespace TiltBrush.FrameAnimation
         internal bool GetFrameFilledWithoutStats(CanvasScript canvas)
         {
             if (canvas == null) return false;
+            if (CanvasHasActiveContent(canvas)) return true;
+
+            // Selection can change its source canvases without moving anything on those canvases.
+            // Only cache content physically on the drawing.
+            var selection = SelectionManager.m_Instance;
+            return selection != null && selection.HasSelection &&
+                (selection.SelectedStrokes.Any(stroke => stroke.m_PreviousCanvas == canvas) ||
+                 selection.SelectedWidgets.Any(widget => widget != null && widget.m_PreviousCanvas == canvas));
+        }
+
+        private bool CanvasHasActiveContent(CanvasScript canvas)
+        {
             if (m_DrawingOccupancy.TryGetValue(canvas, out bool occupied)) return occupied;
             EnsureDrawingContentIndex();
             bool hasActiveStrokes = m_CanvasStrokes.TryGetValue(
