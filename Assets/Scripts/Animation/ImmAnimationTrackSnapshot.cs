@@ -164,10 +164,7 @@ namespace TiltBrush.FrameAnimation
             for (int i = 0; i < old.Points.Length; i++)
                 if (old.Points[i].Width != replacement.Points[i].Width) return false;
 
-            var strokes = (ImmLiveDrawingEdits.Stroke[])previous.Strokes.Clone();
-            strokes[index] = replacement;
-            updated = new ImmLivePaintTrack.Drawing(drawing.Id.Value, drawing.ContentRevision,
-                strokes, previous.BiggestStroke);
+            updated = ImmLivePaintTrack.Drawing.WithRecoloredStroke(previous, drawing.ContentRevision, index, replacement);
             return true;
         }
 
