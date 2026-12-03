@@ -2754,7 +2754,7 @@ namespace TiltBrush
             // A config reload takes effect between gestures, so a held grab cannot
             // become a brush trigger halfway through moving a panel.
             if (!m_Left.pinchHeld && !m_Right.pinchHeld && !m_LeftGripHeld && !m_RightGripHeld)
-                m_UseExplicitGrab = m_AppliedUserConfig != null && m_AppliedUserConfig.Handtracking.UseExplicitGrab;
+                m_UseExplicitGrab = App.Instance != null && App.Instance.UseExplicitHandGrab;
 
             // A pinch can start on the same frame the hand first touches a panel.
             if (!m_UseExplicitGrab)
