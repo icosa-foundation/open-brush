@@ -11,7 +11,8 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, MoveFace, MoveEdge, MoveVertex }
+        public enum EditMode { Cube, Extrude, Reshape }
+        internal enum Element { Face, Edge, Vertex }
         public EditMode Mode { get; private set; } = EditMode.Cube;
         internal event Action ModeChanged;
 
@@ -24,6 +25,7 @@ namespace TiltBrush
         }
 
         private const float CubeHalfSize = 0.05f * App.METERS_TO_UNITS;
+        private const float FaceDepth = 0.015f * App.METERS_TO_UNITS;
         private static readonly int[] CubeOutline = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
 
         internal struct FaceHit
@@ -33,6 +35,8 @@ namespace TiltBrush
             internal Face Face;
             internal Transform Part;
             internal Vector3 Point;
+            internal Element Kind;
+            internal int Index;
 
             internal Vector3 Vertex(int id) =>
                 Part.TransformPoint(Mesh.VertexPositionInMeshCoords(id) * App.METERS_TO_UNITS);
@@ -153,9 +157,10 @@ namespace TiltBrush
 
             if (Mode != EditMode.Cube)
             {
-                if (!FindFace(ray, out var hit) || !PickElement(hit))
+                if (!FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit))
                 {
-                    if (m_Outline != null) m_Outline.enabled = false;
+                    if (!desktop) ShowPoint(ray.origin);
+                    else if (m_Outline != null) m_Outline.enabled = false;
                     return;
                 }
                 ShowElement(hit, Vector3.zero);
@@ -175,7 +180,7 @@ namespace TiltBrush
             if (m_Placing && !held)
             {
                 ModelWidget.PlaceBlocksCube(center, CubeHalfSize);
-                SelectMode(EditMode.Extrude);
+                m_Placing = false;
             }
         }
 
@@ -190,7 +195,7 @@ namespace TiltBrush
             return document != null && document.meshes.Contains(m_Target.Mesh);
         }
 
-        internal static bool FindFace(Ray ray, out FaceHit hit)
+        internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit)
         {
             hit = default;
             float closest = float.PositiveInfinity;
@@ -205,16 +210,39 @@ namespace TiltBrush
                     var transform = filter.transform;
                     var localRay = new Ray(transform.InverseTransformPoint(ray.origin),
                         transform.InverseTransformVector(ray.direction));
-                    if (!filter.sharedMesh.bounds.IntersectRay(localRay)) continue;
+                    // Blocks uses controller-tip proximity. A mouse can only point at a visible surface.
+                    float scale = Mathf.Abs(transform.lossyScale.x);
+                    if (scale < Mathf.Epsilon) continue;
+                    float localReach = (TipRadius + FaceDepth) / scale;
+                    var bounds = filter.sharedMesh.bounds;
+                    if (desktop ? !bounds.IntersectRay(localRay) :
+                        bounds.SqrDistance(localRay.origin) > localReach * localReach) continue;
                     localRay.origin /= App.METERS_TO_UNITS;
                     var mesh = document.meshes[part.DocumentIndex];
                     foreach (var face in mesh.GetFaces())
                     {
                         if (face.vertexIds.Count < 3) continue;
+                        var candidate = new FaceHit { Widget = widget, Mesh = mesh, Face = face, Part = transform };
                         var normal = face.normal;
+                        var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
+                        if (!desktop)
+                        {
+                            if (reshape) PickBoundary(candidate, ray.origin, ref hit, ref closest);
+                            if (hit.Kind != Element.Face) continue;
+                            float depth = Vector3.Dot(localRay.origin - first, normal);
+                            float worldDepth = depth * App.METERS_TO_UNITS * scale;
+                            float frontReach = reshape ? TipRadius : TipRadius + FaceDepth;
+                            if (worldDepth < -FaceDepth || worldDepth > frontReach ||
+                                Mathf.Abs(worldDepth) >= closest) continue;
+                            var projection = localRay.origin - depth * normal;
+                            if (!ContainsPoint(mesh, face, projection)) continue;
+                            candidate.Point = transform.TransformPoint(projection * App.METERS_TO_UNITS);
+                            hit = candidate;
+                            closest = Mathf.Abs(worldDepth);
+                            continue;
+                        }
                         float facing = Vector3.Dot(normal, localRay.direction);
                         if (facing >= -0.000001f) continue;
-                        var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
                         float along = Vector3.Dot(normal, first - localRay.origin) / facing;
                         if (along < 0) continue;
                         var point = localRay.GetPoint(along);
@@ -222,9 +250,15 @@ namespace TiltBrush
                         float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
                         if (distance >= closest || !ContainsPoint(mesh, face, point)) continue;
                         closest = distance;
-                        hit = new FaceHit { Widget = widget, Mesh = mesh, Face = face, Part = transform, Point = worldPoint };
+                        candidate.Point = worldPoint;
+                        hit = candidate;
                     }
                 }
+            }
+            if (desktop && reshape && hit.Face != null)
+            {
+                closest = float.PositiveInfinity;
+                PickBoundary(hit, hit.Point, ref hit, ref closest);
             }
             return hit.Face != null;
         }

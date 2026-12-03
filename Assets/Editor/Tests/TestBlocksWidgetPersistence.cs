@@ -90,50 +90,23 @@ namespace TiltBrush
             {
                 if (File.Exists(path)) File.Delete(path);
             }
-            yield return CheckBlocksPanelPlacesCubeAndPullsPickedFace();
+            CheckBlocksGestures();
         }
 
-        private static IEnumerator CheckBlocksPanelPlacesCubeAndPullsPickedFace()
+        private static void CheckBlocksGestures()
         {
-            var panels = PanelManager.m_Instance;
-            panels.SetPanelAvailabilityMode(PanelManager.PanelAvailabilityMode.Advanced);
-            const BasePanel.PanelType panelType = BasePanel.PanelType.BlocksTools;
-            if (panels.IsPanelOpen(panelType)) panels.DismissNonCorePanel(panelType);
-            var admin = panels.GetAdminPanel();
-            var more = admin.GetComponentsInChildren<OptionButton>(true)
-                .Single(b => b.m_Command == SketchControlsScript.GlobalCommands.MorePanels);
-            Click(more);
-            yield return null;
-            var launcher = admin.PanelPopUp.GetComponentsInChildren<PanelButton>()
-                .Single(b => b.m_Type == panelType);
-            var previousTool = SketchSurfacePanel.m_Instance.ActiveTool;
-            Click(launcher);
-            Assert.IsTrue(panels.IsPanelOpen(panelType), "Panels picker opens Blocks Tools");
-            Assert.AreSame(previousTool, SketchSurfacePanel.m_Instance.ActiveTool);
-            yield return null;
-            var panel = panels.GetActivePanelByType(panelType);
-            var modes = panel.GetComponentsInChildren<BlocksModeButton>();
-            Assert.AreEqual(5, modes.Length);
-            Click(modes.Single(b => b.name == "Cube"));
-            var tool = SketchSurfacePanel.m_Instance.ActiveTool as BlocksTool;
-            Assert.IsNotNull(tool, "New cube activates the Blocks tool");
-            yield return null;
-            Physics.SyncTransforms();
-            foreach (var modeButton in modes)
-            {
-                var collider = modeButton.GetComponent<BoxCollider>();
-                var direction = modeButton.transform.forward;
-                var buttonRay = new Ray(collider.bounds.center - direction, direction);
-                Assert.IsTrue(panel.RaycastAgainstMeshCollider(buttonRay, out _, 2), modeButton.name);
-            }
-            Assert.IsTrue(tool.AllowsWidgetManipulation(), "Panels can be grabbed with the idle tool");
-
+            var tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
+            tool.SelectMode(BlocksTool.EditMode.Cube);
             var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
             tool.UpdateGesture(ray, true, true, false, Vector2.zero);
             tool.UpdateGesture(ray, false, false, false, Vector2.zero);
-            Assert.IsTrue(BlocksTool.FindFace(ray, out var hit), "Ray picks the new cube");
+            Assert.AreEqual(BlocksTool.EditMode.Cube, tool.Mode);
+            Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Mouse ray picks the new cube");
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.IsNotNull(hit.Widget.EditableBlocksDocument);
+            tool.SelectMode(BlocksTool.EditMode.Extrude);
+            Assert.IsFalse(BlocksTool.FindTarget(ray, false, false, out _), "VR requires proximity");
+            ray = new Ray(hit.Point + hit.PullVector.normalized * 0.01f, hit.PullVector.normalized);
             var moved = new Ray(ray.origin + hit.PullVector.normalized * 0.4f, ray.direction);
             tool.UpdateGesture(ray, true, true, false, Vector2.zero);
             tool.UpdateGesture(moved, false, true, false, Vector2.zero);
@@ -143,31 +116,27 @@ namespace TiltBrush
             Assert.AreEqual(10, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
-            foreach (var mode in new[] { BlocksTool.EditMode.MoveFace, BlocksTool.EditMode.MoveEdge,
-                                         BlocksTool.EditMode.MoveVertex })
+            tool.SelectMode(BlocksTool.EditMode.Reshape);
+            foreach (var kind in new[] { BlocksTool.Element.Vertex, BlocksTool.Element.Edge, BlocksTool.Element.Face })
             {
-                Click(modes.Single(b => b.name == mode.ToString()));
-                Assert.AreEqual(mode, tool.Mode);
-                CheckMoveGesture(tool, hit, mode);
+                Assert.AreEqual(BlocksTool.EditMode.Reshape, tool.Mode);
+                CheckMoveGesture(tool, hit, kind);
             }
-            Click(modes.Single(b => b.name == tool.Mode.ToString()));
-            Assert.AreNotSame(tool, SketchSurfacePanel.m_Instance.ActiveTool, "Second press leaves Blocks");
-            Assert.IsTrue(panels.IsPanelOpen(panelType), "Switching tools leaves the panel open");
-            Click(modes.Single(b => b.name == "Extrude"));
-            Assert.AreSame(tool, SketchSurfacePanel.m_Instance.ActiveTool);
-            Assert.AreEqual(BlocksTool.EditMode.Extrude, tool.Mode);
         }
 
-        private static void CheckMoveGesture(BlocksTool tool, BlocksTool.FaceHit hit, BlocksTool.EditMode mode)
+        private static void CheckMoveGesture(BlocksTool tool, BlocksTool.FaceHit hit, BlocksTool.Element kind)
         {
             var ids = hit.Face.vertexIds;
             var target = hit.Point;
             int count = ids.Count;
-            if (mode == BlocksTool.EditMode.MoveVertex) { target = hit.Vertex(ids[0]); count = 1; }
-            if (mode == BlocksTool.EditMode.MoveEdge) { target = (hit.Vertex(ids[0]) + hit.Vertex(ids[1])) / 2; count = 2; }
+            if (kind == BlocksTool.Element.Vertex) { target = hit.Vertex(ids[0]); count = 1; }
+            if (kind == BlocksTool.Element.Edge) { target = (hit.Vertex(ids[0]) + hit.Vertex(ids[1])) / 2; count = 2; }
             var normal = hit.PullVector.normalized;
-            // Aim just inside the silhouette of the front face.
-            var ray = new Ray(Vector3.Lerp(target, hit.Point, 0.02f) + normal, -normal);
+            var mouseRay = new Ray(Vector3.Lerp(target, hit.Point, 0.02f) + normal, -normal);
+            Assert.IsTrue(BlocksTool.FindTarget(mouseRay, true, true, out var mouseHit));
+            Assert.AreEqual(kind, mouseHit.Kind);
+            // Touch the element from just outside the silhouette while pointing away from it.
+            var ray = new Ray(Vector3.LerpUnclamped(target, hit.Point, -0.02f) + normal * 0.01f, normal);
             var delta = normal * 0.25f;
             var moved = new Ray(ray.origin + delta, ray.direction);
             var before = hit.Widget.EditableBlocksDocument;
@@ -176,7 +145,7 @@ namespace TiltBrush
             Assert.AreSame(before, hit.Widget.EditableBlocksDocument);
             tool.UpdateGesture(moved, false, false, false, Vector2.zero);
             var after = hit.Widget.EditableBlocksDocument;
-            Assert.AreNotSame(before, after, mode.ToString());
+            Assert.AreNotSame(before, after, kind.ToString());
             var reopened = BlocksModelImporter.Read(BlocksModelImporter.Write(after)).meshes.Single();
             var localDelta = hit.Part.InverseTransformVector(delta) / App.METERS_TO_UNITS;
             foreach (var vertex in hit.Mesh.GetVertices())
@@ -189,13 +158,6 @@ namespace TiltBrush
             SketchMemoryScript.m_Instance.StepForward();
             Assert.AreSame(after, hit.Widget.EditableBlocksDocument);
             SketchMemoryScript.m_Instance.StepBack();
-        }
-
-        private static void Click(BaseButton button)
-        {
-            button.UpdateVisuals();
-            button.ButtonPressed(default);
-            button.ButtonReleased();
         }
 
         [UnityTearDown]

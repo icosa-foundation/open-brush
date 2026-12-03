@@ -9,58 +9,74 @@ namespace TiltBrush
 {
     public partial class BlocksTool
     {
-        private const float PickRadius = 0.012f * App.METERS_TO_UNITS;
-        private int m_VertexIndex;
+        private const float TipRadius = 0.005f * App.METERS_TO_UNITS;
+        private const float PickRadius = TipRadius + 0.002f * App.METERS_TO_UNITS;
         private readonly List<int> m_MoveVertices = new();
         private readonly List<Face> m_AdjacentFaces = new();
         private readonly List<LineRenderer> m_PreviewLines = new();
         private Vector3 m_MoveDelta;
 
-        // The hit face limits selection to its visible polygon boundary, including concave faces.
-        private bool PickElement(FaceHit hit)
+        // Reshape prefers vertices over edges, and edges over faces, as in Blocks' Selector.
+        private static void PickBoundary(FaceHit candidate, Vector3 tip, ref FaceHit hit, ref float closest)
         {
-            if (Mode != EditMode.MoveEdge && Mode != EditMode.MoveVertex) return true;
-            var ids = hit.Face.vertexIds;
-            float best = PickRadius * PickRadius;
-            m_VertexIndex = -1;
+            var ids = candidate.Face.vertexIds;
+            var start = candidate.Vertex(ids[0]);
             for (int i = 0; i < ids.Count; ++i)
             {
-                var point = hit.Vertex(ids[i]);
-                if (Mode == EditMode.MoveEdge)
+                var end = candidate.Vertex(ids[(i + 1) % ids.Count]);
+                float distance = Vector3.Distance(tip, start);
+                if (distance <= PickRadius && (hit.Kind != Element.Vertex || distance < closest))
                 {
-                    var edge = hit.Vertex(ids[(i + 1) % ids.Count]) - point;
-                    if (edge.sqrMagnitude == 0) continue;
-                    point += edge * Mathf.Clamp01(Vector3.Dot(hit.Point - point, edge) / edge.sqrMagnitude);
+                    hit = candidate;
+                    hit.Kind = Element.Vertex;
+                    hit.Index = i;
+                    hit.Point = start;
+                    closest = distance;
                 }
-                float squared = (point - hit.Point).sqrMagnitude;
-                if (squared <= best)
+                if (hit.Kind != Element.Vertex)
                 {
-                    best = squared;
-                    m_VertexIndex = i;
+                    var edge = end - start;
+                    if (edge.sqrMagnitude > 0)
+                    {
+                        var point = start + edge * Mathf.Clamp01(Vector3.Dot(tip - start, edge) / edge.sqrMagnitude);
+                        distance = Vector3.Distance(tip, point);
+                        if (distance <= PickRadius && (hit.Kind == Element.Face || distance < closest))
+                        {
+                            hit = candidate;
+                            hit.Kind = Element.Edge;
+                            hit.Index = i;
+                            hit.Point = point;
+                            closest = distance;
+                        }
+                    }
                 }
+                start = end;
             }
-            return m_VertexIndex >= 0;
+        }
+
+        private void ShowPoint(Vector3 center)
+        {
+            var camera = App.VrSdk.GetVrCamera().transform;
+            float radius = TipRadius;
+            BeginOutline(4, true);
+            m_Outline.SetPosition(0, center + camera.up * radius);
+            m_Outline.SetPosition(1, center + camera.right * radius);
+            m_Outline.SetPosition(2, center - camera.up * radius);
+            m_Outline.SetPosition(3, center - camera.right * radius);
         }
 
         private void ShowElement(FaceHit hit, Vector3 offset)
         {
             var ids = hit.Face.vertexIds;
-            if (Mode == EditMode.MoveVertex)
+            if (hit.Kind == Element.Vertex)
             {
-                var center = hit.Vertex(ids[m_VertexIndex]) + offset;
-                var camera = App.VrSdk.GetVrCamera().transform;
-                float radius = PickRadius * 0.35f;
-                BeginOutline(4, true);
-                m_Outline.SetPosition(0, center + camera.up * radius);
-                m_Outline.SetPosition(1, center + camera.right * radius);
-                m_Outline.SetPosition(2, center - camera.up * radius);
-                m_Outline.SetPosition(3, center - camera.right * radius);
+                ShowPoint(hit.Vertex(ids[hit.Index]) + offset);
             }
-            else if (Mode == EditMode.MoveEdge)
+            else if (hit.Kind == Element.Edge)
             {
                 BeginOutline(2, false);
-                m_Outline.SetPosition(0, hit.Vertex(ids[m_VertexIndex]) + offset);
-                m_Outline.SetPosition(1, hit.Vertex(ids[(m_VertexIndex + 1) % ids.Count]) + offset);
+                m_Outline.SetPosition(0, hit.Vertex(ids[hit.Index]) + offset);
+                m_Outline.SetPosition(1, hit.Vertex(ids[(hit.Index + 1) % ids.Count]) + offset);
             }
             else
             {
@@ -72,11 +88,11 @@ namespace TiltBrush
         private void StartMove(FaceHit hit)
         {
             var ids = hit.Face.vertexIds;
-            if (Mode == EditMode.MoveFace) m_MoveVertices.AddRange(ids);
+            if (hit.Kind == Element.Face) m_MoveVertices.AddRange(ids);
             else
             {
-                m_MoveVertices.Add(ids[m_VertexIndex]);
-                if (Mode == EditMode.MoveEdge) m_MoveVertices.Add(ids[(m_VertexIndex + 1) % ids.Count]);
+                m_MoveVertices.Add(ids[hit.Index]);
+                if (hit.Kind == Element.Edge) m_MoveVertices.Add(ids[(hit.Index + 1) % ids.Count]);
             }
 
             var adjacent = new HashSet<int>();
