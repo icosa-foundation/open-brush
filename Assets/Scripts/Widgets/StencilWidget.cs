@@ -198,6 +198,17 @@ namespace TiltBrush
             surfaceNorm = transform.forward;
         }
 
+        /// Returns false when this guide cannot supply a surface point for the query.
+        public virtual bool TryFindClosestPointOnSurface(Vector3 pos,
+            out Vector3 surfacePos, out Vector3 surfaceNorm)
+        {
+            surfacePos = pos;
+            surfaceNorm = Vector3.zero;
+            if (!HasSurface) { return false; }
+            FindClosestPointOnSurface(pos, out surfacePos, out surfaceNorm);
+            return true;
+        }
+
         public virtual void RaycastToNearest(Vector3 pos, Quaternion rot, out Vector3 surfacePos, out Vector3 surfaceNorm)
         {
             // Not supported except on SDFs
@@ -257,7 +268,7 @@ namespace TiltBrush
             return new List<StencilWidget> { this };
         }
 
-        public void RefreshVisibility(bool bStencilDisabled)
+        public virtual void RefreshVisibility(bool bStencilDisabled)
         {
             if (m_TintableMeshes != null)
             {

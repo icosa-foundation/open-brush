@@ -100,7 +100,10 @@ namespace TiltBrush
             // union after each projection, and never publish an internal surface.
             for (int iteration = 0; iteration < 64; ++iteration)
             {
-                candidate = ProjectOntoStencil(stencil, candidate, point);
+                if (!stencil.TryFindClosestPointOnSurface(candidate, out candidate, out _))
+                {
+                    return point;
+                }
                 if (!TryFindClosestActiveStencil(candidate, out stencil, out float distance))
                 {
                     return point;
@@ -125,7 +128,10 @@ namespace TiltBrush
 
             for (int iteration = 0; iteration < 64; ++iteration)
             {
-                candidate = ProjectOntoStencil(stencil, candidate, point);
+                if (!stencil.TryFindClosestPointOnSurface(candidate, out candidate, out _))
+                {
+                    return point;
+                }
                 if (!TryFindClosestStencil(stencils, candidate, out stencil, out float distance))
                 {
                     return point;
@@ -193,14 +199,6 @@ namespace TiltBrush
             return closestStencil != null && IsFinite(closestDistance);
         }
 
-        static Vector3 ProjectOntoStencil(
-            StencilWidget stencil, Vector3 candidate, Vector3 fallback)
-        {
-            stencil.FindClosestPointOnSurface(
-                candidate, out Vector3 surfacePosition, out _);
-            return IsFinite(surfacePosition) ? surfacePosition : fallback;
-        }
-
         static bool IsFinite(float value)
         {
             return !float.IsNaN(value) && !float.IsInfinity(value);
@@ -243,7 +241,10 @@ namespace TiltBrush
         {
             Vector3 surfacePos;
             Vector3 surfaceNormal;
-            s.FindClosestPointOnSurface(worldPos, out surfacePos, out surfaceNormal);
+            if (!s.TryFindClosestPointOnSurface(worldPos, out surfacePos, out surfaceNormal))
+            {
+                return float.PositiveInfinity;
+            }
 
             if (IsFinite(surfacePos))
             {

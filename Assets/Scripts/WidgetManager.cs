@@ -1090,7 +1090,11 @@ namespace TiltBrush
 
                 // Using the 0 index of m_StencilContactInfos as a shortcut.
                 m_StencilContactInfos[0].widget = m_ActiveStencil;
-                FindClosestPointOnWidgetSurface(pos, ref m_StencilContactInfos[0]);
+                if (!FindClosestPointOnWidgetSurface(pos, ref m_StencilContactInfos[0]))
+                {
+                    ClearActiveStencil();
+                    return false;
+                }
 
                 m_ActiveStencil.SetInUse(true);
                 pos = m_StencilContactInfos[0].pos;
@@ -1132,7 +1136,10 @@ namespace TiltBrush
 
                     m_StencilContactInfos[sIndex].widget = sw;
 
-                    FindClosestPointOnWidgetSurface(samplePos, ref m_StencilContactInfos[sIndex]);
+                    if (!FindClosestPointOnWidgetSurface(samplePos, ref m_StencilContactInfos[sIndex]))
+                    {
+                        continue;
+                    }
 
                     // Find out how far we are from this point and save it as a score.
                     float distToSurfactPoint = (m_StencilContactInfos[sIndex].pos - samplePos).magnitude;
@@ -1201,9 +1208,9 @@ namespace TiltBrush
             return collider.Raycast(rRay, out rHitInfo, fDist);
         }
 
-        void FindClosestPointOnWidgetSurface(Vector3 pos, ref StencilContactInfo info)
+        bool FindClosestPointOnWidgetSurface(Vector3 pos, ref StencilContactInfo info)
         {
-            info.widget.FindClosestPointOnSurface(pos, out info.pos, out info.normal);
+            return info.widget.TryFindClosestPointOnSurface(pos, out info.pos, out info.normal);
         }
 
         public bool ShouldUpdateCollisions()

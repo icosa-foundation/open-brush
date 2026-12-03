@@ -23,6 +23,14 @@ namespace TiltBrush
     public class SdfStencil : StencilWidget
     {
         internal event Action ComponentsChanged;
+        internal event Action PreviewChanged;
+
+        internal enum PreviewStatus { Pending, Ready, Empty, Failed }
+        internal PreviewStatus VisualStatus { get; private set; } = PreviewStatus.Pending;
+        internal bool EditingOperands { get; set; }
+        private Renderer m_AccessMarker;
+        private MeshFilter m_GeneratedFilter;
+        private const float k_AccessMarkerDiameter = 0.06f;
 
         private const double k_VisualRefreshIntervalSeconds = 0.1;
         private const double k_VisualRetryIdleDelaySeconds = 0.2;
@@ -175,6 +183,7 @@ namespace TiltBrush
 
             CreateBoundsCollider();
             RegisterGeneratedMeshRenderer();
+            CreateAccessMarker();
             UpdateBoundsCollider();
             RequestVisualRefresh();
         }
@@ -194,6 +203,52 @@ namespace TiltBrush
             m_GrabCollider = boundsCollider;
             previousCollider.enabled = false;
             Destroy(previousCollider);
+        }
+
+        private void CreateAccessMarker()
+        {
+            GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            marker.name = "SDF guide access";
+            marker.transform.SetParent(transform, false);
+            Destroy(marker.GetComponent<Collider>());
+            m_AccessMarker = marker.GetComponent<Renderer>();
+            m_AccessMarker.sharedMaterial = m_TintableMeshes[0].sharedMaterial;
+            m_TintableMeshes = m_TintableMeshes.Concat(new[] { m_AccessMarker }).ToArray();
+            m_HighlightMeshFilters = m_HighlightMeshFilters.Concat(
+                new[] { marker.GetComponent<MeshFilter>() }).ToArray();
+            UpdateAccessMarker();
+        }
+
+        private void UpdateAccessMarker()
+        {
+            if (m_AccessMarker == null) { return; }
+            // A fixed world-space target at the guide origin survives empty operands and scaling.
+            m_AccessMarker.transform.localScale = Vector3.one *
+                (k_AccessMarkerDiameter / Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x)));
+            m_AccessMarker.gameObject.layer = Pinned ? WidgetManager.m_Instance.PinnedStencilLayerIndex :
+                WidgetManager.m_Instance.StencilLayerIndex;
+        }
+
+        public override Bounds GetBounds_SelectionCanvasSpace()
+        {
+            Bounds bounds = base.GetBounds_SelectionCanvasSpace();
+            Vector3 origin = App.Scene.SelectionCanvas.transform.InverseTransformPoint(transform.position);
+            float halfSize = k_AccessMarkerDiameter * 0.5f /
+                Mathf.Max(0.0001f, Mathf.Abs(App.Scene.SelectionCanvas.Pose.scale));
+            bounds.Encapsulate(origin - Vector3.one * halfSize);
+            bounds.Encapsulate(origin + Vector3.one * halfSize);
+            return bounds;
+        }
+
+        public override void RefreshVisibility(bool disabled)
+        {
+            base.RefreshVisibility(disabled);
+            if (m_MeshGenerator != null && m_MeshGenerator.MeshRenderer != null)
+            {
+                m_MeshGenerator.MeshRenderer.enabled = !disabled &&
+                    VisualStatus == PreviewStatus.Ready &&
+                    m_GeneratedVisualRevision == m_RequestedVisualRevision;
+            }
         }
 
         private void UpdateBoundsCollider()
@@ -237,6 +292,7 @@ namespace TiltBrush
             // not this guide's extraction result: detach it without clearing or destroying
             // the shared asset, so a pending/failed first extraction displays no stale shape.
             generatedFilter.sharedMesh = null;
+            m_GeneratedFilter = generatedFilter;
             m_TintableMeshes = new Renderer[] { generatedRenderer };
             m_HighlightMeshFilters = new MeshFilter[] { generatedFilter };
 
@@ -426,7 +482,8 @@ namespace TiltBrush
         {
             mesh = null;
             meshTransform = null;
-            if (m_MeshGenerator == null || m_MeshGenerator.MeshRenderer == null ||
+            if (VisualStatus != PreviewStatus.Ready ||
+                m_MeshGenerator == null || m_MeshGenerator.MeshRenderer == null ||
                 m_MeshGenerator.IsMeshGenerationPending ||
                 m_CompletedVisualRevision != m_RequestedVisualRevision ||
                 m_GeneratedVisualRevision != m_RequestedVisualRevision)
@@ -788,10 +845,37 @@ namespace TiltBrush
         {
             ++m_RequestedVisualRevision;
             m_LastVisualMutationTime = Time.realtimeSinceStartupAsDouble;
+            VisualStatus = PreviewStatus.Pending;
+            // Selection highlights draw mesh filters independently of renderer visibility.
+            if (m_GeneratedFilter != null && m_GeneratedFilter.sharedMesh != null)
+            {
+                m_GeneratedFilter.sharedMesh.Clear();
+            }
+            RefreshVisibility(WidgetManager.m_Instance.StencilsDisabled);
         }
 
         private void OnMeshGenerationFinished(bool succeeded)
         {
+            bool hasGeometry = succeeded && m_MeshGenerator.MeshRenderer.enabled &&
+                m_GeneratedFilter != null && m_GeneratedFilter.sharedMesh != null &&
+                m_GeneratedFilter.sharedMesh.vertexCount > 0;
+            if (!hasGeometry && m_GeneratedFilter != null && m_GeneratedFilter.sharedMesh != null)
+            {
+                m_GeneratedFilter.sharedMesh.Clear();
+            }
+            if (m_StartedVisualRevision == m_RequestedVisualRevision)
+            {
+                VisualStatus = !succeeded ? PreviewStatus.Failed :
+                    hasGeometry ? PreviewStatus.Ready : PreviewStatus.Empty;
+            }
+            else
+            {
+                VisualStatus = PreviewStatus.Pending;
+                if (m_GeneratedFilter != null && m_GeneratedFilter.sharedMesh != null)
+                {
+                    m_GeneratedFilter.sharedMesh.Clear();
+                }
+            }
             if (succeeded) { m_GeneratedVisualRevision = m_StartedVisualRevision; }
             // A revision is considered handled even if generation failed. This avoids an
             // unsupported or failing readback producing a retry-and-log loop every frame.
@@ -805,10 +889,12 @@ namespace TiltBrush
             }
 
             RefreshVisibility(WidgetManager.m_Instance.StencilsDisabled);
+            PreviewChanged?.Invoke();
         }
 
         protected override void OnUpdate()
         {
+            UpdateAccessMarker();
             base.OnUpdate();
 
             if (m_MeshGenerator == null || m_SdfManager == null ||
@@ -826,6 +912,12 @@ namespace TiltBrush
                 }
                 m_CompletedVisualRevision = m_RequestedVisualRevision;
                 m_LastIdleAttemptRevision = m_RequestedVisualRevision;
+                if (VisualStatus != PreviewStatus.Empty)
+                {
+                    VisualStatus = PreviewStatus.Empty;
+                    RefreshVisibility(WidgetManager.m_Instance.StencilsDisabled);
+                    PreviewChanged?.Invoke();
+                }
                 return;
             }
 
@@ -1247,16 +1339,25 @@ namespace TiltBrush
         public override void FindClosestPointOnSurface(
             Vector3 pos, out Vector3 surfacePos, out Vector3 surfaceNorm)
         {
+            if (!TryFindClosestPointOnSurface(pos, out surfacePos, out surfaceNorm))
+            {
+                throw new InvalidOperationException("No surface point could be obtained from this SDF guide.");
+            }
+        }
+
+        public override bool TryFindClosestPointOnSurface(
+            Vector3 pos, out Vector3 surfacePos, out Vector3 surfaceNorm)
+        {
             if (!HasSurface)
             {
                 surfacePos = pos;
                 surfaceNorm = Vector3.zero;
-                return;
+                return false;
             }
             if (m_SharpBox != null)
             {
                 ProjectToBox(m_SharpBox.transform, m_SharpBox.Data, pos, out surfacePos, out surfaceNorm);
-                return;
+                return true;
             }
             // IsoMesh evaluates distances in each shape's local units. Its nearest-point
             // query applies that distance directly in world space, which breaks when the
@@ -1271,11 +1372,15 @@ namespace TiltBrush
             float distanceToBounds = m_Collider != null ?
                 Mathf.Sqrt(m_Collider.bounds.SqrDistance(pos)) : Vector3.Distance(pos, transform.position);
             float maxStep = distanceToBounds + radius * 2f;
-            if (!TryProjectToSurface(mapper, pos, radius, maxStep, out surfacePos))
+            if (!TryProjectToSurface(mapper, pos, radius, maxStep, out surfacePos) &&
+                !TryProjectStationaryPointToSurface(mapper, pos, radius, maxStep, out surfacePos))
             {
-                surfacePos = ProjectStationaryPointToSurface(mapper, pos, radius, maxStep);
+                surfaceNorm = Vector3.zero;
+                return false;
             }
             surfaceNorm = m_SdfManager.GetSurfaceNormal(surfacePos);
+            return surfaceNorm.sqrMagnitude > 0f &&
+                !float.IsNaN(surfaceNorm.sqrMagnitude) && !float.IsInfinity(surfaceNorm.sqrMagnitude);
         }
 
         internal static void ProjectToBox(Transform box, Vector3 halfWidth, Vector3 query,
@@ -1293,7 +1398,7 @@ namespace TiltBrush
             normal = box.worldToLocalMatrix.transpose.MultiplyVector(normal).normalized;
         }
 
-        private static bool TryProjectToSurface(
+        internal static bool TryProjectToSurface(
             Mapper mapper, Vector3 query, float radius, float maxStep, out Vector3 surfacePos)
         {
             surfacePos = query;
@@ -1337,12 +1442,12 @@ namespace TiltBrush
             Vector3.down, Vector3.forward, Vector3.back,
         };
 
-        private Vector3 ProjectStationaryPointToSurface(
-            Mapper mapper, Vector3 query, float radius, float maxStep)
+        internal static bool TryProjectStationaryPointToSurface(
+            Mapper mapper, Vector3 query, float radius, float maxStep, out Vector3 closest)
         {
             // A field extremum has no projection direction. Probe nearby points when
             // the direct projection cannot converge, then retain the nearest result.
-            Vector3 closest = query;
+            closest = query;
             float closestSquared = float.PositiveInfinity;
             foreach (Vector3 direction in sm_ProjectionDirections)
             {
@@ -1357,7 +1462,7 @@ namespace TiltBrush
                     }
                 }
             }
-            return closest;
+            return !float.IsPositiveInfinity(closestSquared);
         }
 
         public override void RaycastToNearest(Vector3 origin, Quaternion rot, out Vector3 surfacePos, out Vector3 surfaceNorm)
@@ -1421,6 +1526,12 @@ namespace TiltBrush
         override public float GetActivationScore(
             Vector3 vControllerPos, InputManager.ControllerName name)
         {
+            if (m_AccessMarker != null && !EditingOperands &&
+                m_AccessMarker.bounds.SqrDistance(vControllerPos) <= 0.0025f)
+            {
+                return 1f;
+            }
+            if (EditingOperands) { return -1f; }
             if (!HasSurface) { return -1f; }
             // Use the fitted bounds collider as a cheap broad-phase test, but use the signed
             // distance field itself to decide whether the controller is inside the guide.

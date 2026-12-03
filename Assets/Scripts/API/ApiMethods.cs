@@ -2165,7 +2165,10 @@ namespace TiltBrush
             StencilWidget guide, Vector3 point, out Vector3 surfacePosition,
             out Vector3 surfaceNormal)
         {
-            guide.FindClosestPointOnSurface(point, out surfacePosition, out surfaceNormal);
+            if (!guide.TryFindClosestPointOnSurface(point, out surfacePosition, out surfaceNormal))
+            {
+                throw new InvalidOperationException("No surface point could be obtained from this guide.");
+            }
             if (surfaceNormal.sqrMagnitude > 0.000001f)
             {
                 surfaceNormal.Normalize();
