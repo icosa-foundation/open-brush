@@ -42,7 +42,7 @@ namespace TiltBrush
             Activate(m_PrevActiveLayer, m_PrevTrackId);
         }
 
-        private static void Activate(CanvasScript layer, int? trackId)
+        internal static void Activate(CanvasScript layer, int? trackId)
         {
             if (trackId.HasValue)
             {

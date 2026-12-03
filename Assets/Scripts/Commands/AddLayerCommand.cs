@@ -16,7 +16,8 @@ namespace TiltBrush
 {
     public class AddLayerCommand : BaseCommand
     {
-        private CanvasScript m_prevActiveLayer;
+        private readonly CanvasScript m_prevActiveLayer;
+        private readonly int? m_PrevTrackId;
         private CanvasScript m_Layer;
         private bool m_MakeActive;
 
@@ -24,6 +25,7 @@ namespace TiltBrush
         {
             m_MakeActive = makeActive;
             m_prevActiveLayer = App.Scene.ActiveCanvas;
+            m_PrevTrackId = App.Scene.animationUI_manager?.GetLayerTrackId(m_prevActiveLayer);
         }
 
         public override bool NeedsSave { get { return true; } }
@@ -50,7 +52,7 @@ namespace TiltBrush
         {
             m_Layer.gameObject.SetActive(false);
             App.Scene.MarkLayerAsDeleted(m_Layer);
-            App.Scene.ActiveCanvas = m_prevActiveLayer;
+            ActivateLayerCommand.Activate(m_prevActiveLayer, m_PrevTrackId);
         }
     }
 
