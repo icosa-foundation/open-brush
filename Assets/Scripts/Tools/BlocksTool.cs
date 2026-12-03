@@ -3,6 +3,7 @@
 
 using com.google.apps.peltzer.client.model.core;
 using System;
+using System.Linq;
 using OpenBrush.Multiplayer;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -38,9 +39,10 @@ namespace TiltBrush
             internal Element Kind;
             internal int Index;
 
+            internal Matrix4x4 LocalToWorld;
             internal Vector3 Vertex(int id) =>
-                Part.TransformPoint(Mesh.VertexPositionInMeshCoords(id) * App.METERS_TO_UNITS);
-            internal Vector3 PullVector => Part.TransformVector(Face.normal * App.METERS_TO_UNITS);
+                LocalToWorld.MultiplyPoint3x4(Mesh.VertexPositionInMeshCoords(id) * App.METERS_TO_UNITS);
+            internal Vector3 PullVector => LocalToWorld.MultiplyVector(Face.normal * App.METERS_TO_UNITS);
         }
 
         private LineRenderer m_Outline;
@@ -195,7 +197,8 @@ namespace TiltBrush
         private bool IsCurrentTarget()
         {
             if (!CanTarget(m_Target.Widget, App.Scene.ActiveCanvas) || m_Target.Part == null) return false;
-            var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model?.BlocksSource;
+            var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model?.BlocksSource;
             return document != null && document.meshes.Contains(m_Target.Mesh);
         }
 
@@ -213,31 +216,48 @@ namespace TiltBrush
         {
             hit = default;
             float closest = float.PositiveInfinity;
-            foreach (var widget in WidgetManager.m_Instance.ModelWidgets)
+            var manager = WidgetManager.m_Instance;
+            var candidates = manager.ModelWidgets;
+            // Only the modeling tools adopt a procedural shape. Ordinary color and eraser
+            // tools keep the shape widget's existing whole-shape behavior.
+            if (toolRadius < 0) candidates = candidates.Concat(manager.EditableModelWidgets);
+            foreach (var widget in candidates)
             {
                 if (onlyWidget != null && widget != onlyWidget) continue;
+                if (!CanTarget(widget, canvas ?? App.Scene.ActiveCanvas, sample)) continue;
+                var shape = widget as EditableModelWidget;
                 var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-                if (document == null || !CanTarget(widget, canvas ?? App.Scene.ActiveCanvas, sample)) continue;
+                if (document == null && shape == null) continue;
                 foreach (var filter in widget.GetMeshes())
                 {
-                    if (!filter.gameObject.activeInHierarchy || !filter.TryGetComponent(out BlocksMeshPart part))
-                        continue;
+                    if (!filter.gameObject.activeInHierarchy) continue;
                     var transform = filter.transform;
-                    var localRay = new Ray(transform.InverseTransformPoint(ray.origin),
-                        transform.InverseTransformVector(ray.direction));
+                    var frame = shape != null ? shape.BlocksLocalToWorld : transform.localToWorldMatrix;
+                    var inverse = frame.inverse;
+                    var localRay = new Ray(inverse.MultiplyPoint3x4(ray.origin), inverse.MultiplyVector(ray.direction));
                     // Blocks uses controller-tip proximity. A mouse can only point at a visible surface.
-                    float scale = Mathf.Abs(transform.lossyScale.x);
+                    float scale = frame.MultiplyVector(Vector3.right).magnitude;
                     if (scale < Mathf.Epsilon) continue;
-                    float localReach = (toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth) / scale;
-                    var bounds = filter.sharedMesh.bounds;
-                    if (desktop ? !bounds.IntersectRay(localRay) :
-                        bounds.SqrDistance(localRay.origin) > localReach * localReach) continue;
+                    var bounds = filter.GetComponent<Renderer>().bounds;
+                    float reach = toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth;
+                    if (desktop ? !bounds.IntersectRay(ray) : bounds.SqrDistance(ray.origin) > reach * reach) continue;
                     localRay.origin /= App.METERS_TO_UNITS;
-                    var mesh = document.meshes[part.DocumentIndex];
+                    MMesh mesh;
+                    if (shape != null)
+                    {
+                        var topology = shape.GetBlocksTopology();
+                        if (topology == null) continue;
+                        mesh = topology.meshes[0];
+                    }
+                    else if (filter.TryGetComponent(out BlocksMeshPart part)) mesh = document.meshes[part.DocumentIndex];
+                    else continue;
                     foreach (var face in mesh.GetFaces())
                     {
                         if (face.vertexIds.Count < 3) continue;
-                        var candidate = new FaceHit { Widget = widget, Mesh = mesh, Face = face, Part = transform };
+                        var candidate = new FaceHit
+                        {
+                            Widget = widget, Mesh = mesh, Face = face, Part = transform, LocalToWorld = frame
+                        };
                         var normal = face.normal;
                         var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
                         if (!desktop)
@@ -256,7 +276,7 @@ namespace TiltBrush
                                 if (toolRadius < 0) continue;
                                 projection = ClosestBoundaryPoint(mesh, face, projection);
                             }
-                            candidate.Point = transform.TransformPoint(projection * App.METERS_TO_UNITS);
+                            candidate.Point = frame.MultiplyPoint3x4(projection * App.METERS_TO_UNITS);
                             float distanceToFace = Vector3.Distance(candidate.Point, ray.origin);
                             if (distanceToFace >= closest || (toolRadius >= 0 && distanceToFace > toolRadius)) continue;
                             hit = candidate;
@@ -268,7 +288,7 @@ namespace TiltBrush
                         float along = Vector3.Dot(normal, first - localRay.origin) / facing;
                         if (along < 0) continue;
                         var point = localRay.GetPoint(along);
-                        var worldPoint = transform.TransformPoint(point * App.METERS_TO_UNITS);
+                        var worldPoint = frame.MultiplyPoint3x4(point * App.METERS_TO_UNITS);
                         float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
                         if (distance >= closest || !ContainsPoint(mesh, face, point)) continue;
                         closest = distance;

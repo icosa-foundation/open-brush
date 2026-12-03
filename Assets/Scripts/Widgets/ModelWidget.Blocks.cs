@@ -39,7 +39,7 @@ namespace TiltBrush
             {
                 model.LoadBlocks(document, new List<string>());
                 var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, pose,
-                    forceTransform: true);
+                    forceTransform: true, skipIntroAnimation: convertedShape != null);
                 if (convertedShape != null) new HideWidgetCommand(convertedShape, command, propagate: false);
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
                 var widget = (ModelWidget)command.Widget;
@@ -49,8 +49,12 @@ namespace TiltBrush
                 widget.Show(true, false);
                 widget.SetCanvas(canvas);
                 widget.transform.SetPositionAndRotation(pose.translation, pose.rotation);
-                widget.SetSignedWidgetSize(size);
-                if (convertedShape != null) widget.Group = convertedShape.Group;
+                if (convertedShape != null)
+                {
+                    widget.RestoreSignedWidgetSize(size);
+                    widget.Group = convertedShape.Group;
+                }
+                else widget.SetSignedWidgetSize(size);
                 command.SetWidgetCost(widget.GetTiltMeterCost());
                 return widget;
             }
@@ -101,7 +105,8 @@ namespace TiltBrush
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
                 throw new InvalidOperationException("Blocks editing requires a visible, unpinned whole model in a local sketch.");
-            var source = EditableBlocksDocument ?? Model?.BlocksSource;
+            var shape = this as EditableModelWidget;
+            var source = shape != null ? shape.GetBlocksTopology() : EditableBlocksDocument ?? Model?.BlocksSource;
             if (source == null) throw new InvalidOperationException("This widget has no native Blocks topology.");
             int index = source.meshes.FindIndex(mesh => mesh.id == meshId);
             if (index < 0) throw new ArgumentException($"Unknown Blocks mesh ID {meshId}.");
@@ -127,7 +132,11 @@ namespace TiltBrush
                 materials.Add(material);
             }
             var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new EditBlocksMeshCommand(this, after));
+            if (shape != null)
+                PlaceBlocksDocument(after, "Blocks Shape", Canvas,
+                    TrTransform.TRS(transform.position, transform.rotation, 1), GetSignedWidgetSize(), shape);
+            else
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new EditBlocksMeshCommand(this, after));
             return true;
         }
 

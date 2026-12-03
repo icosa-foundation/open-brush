@@ -2,6 +2,9 @@
 // Licensed under the Apache License, Version 2.0. See LICENSE for details.
 
 using System.Linq;
+using System.Collections.Generic;
+using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
 using Polyhydra.Core;
 using TiltBrush.DocumentImport;
 using TiltBrush.MeshEditing;
@@ -16,6 +19,37 @@ namespace TiltBrush
         public EditableModelDefinition Definition { get; internal set; }
         public GeometryRecipeData m_PolyRecipe => Definition?.Data.Recipe;
         public PolyMesh m_PolyMesh;
+        private PolyMesh m_BlocksSourcePoly;
+        private Vector3 m_BlocksSourceDimensions;
+        private Color32 m_BlocksSourceColor;
+        private PeltzerFile m_BlocksTopology;
+
+        // A Blocks widget has uniform scale. Bake the recipe widget's independent
+        // axis stretches into the polygon vertices, leaving its ordinary pose intact.
+        internal Matrix4x4 BlocksLocalToWorld => Matrix4x4.TRS(transform.position, transform.rotation,
+            Vector3.one * (Canvas.Pose.scale * GetSignedWidgetSize()));
+
+        internal PeltzerFile GetBlocksTopology()
+        {
+            if (m_PolyMesh == null) return null;
+            Color32 color = m_Color;
+            if (m_BlocksSourcePoly == m_PolyMesh && m_BlocksSourceDimensions.Equals(CustomDimension) &&
+                m_BlocksSourceColor.Equals(color)) return m_BlocksTopology;
+
+            var document = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
+            var material = BlocksModelImporter.PaintMaterial(document, color);
+            var dimensions = CustomDimension * m_PolyMesh.ScalingFactor;
+            var vertices = m_PolyMesh.ListVerticesByPoints().Select(p => Vector3.Scale(p, dimensions)).ToList();
+            var faces = m_PolyMesh.ListFacesByVertexIndices().ToList();
+            var properties = Enumerable.Repeat(new FaceProperties(material.materialId), faces.Count).ToList();
+            document.materials.Add(material);
+            document.meshes.Add(new MMesh(0, Vector3.zero, Quaternion.identity, vertices, faces, properties));
+            m_BlocksSourcePoly = m_PolyMesh;
+            m_BlocksSourceColor = color;
+            m_BlocksSourceDimensions = CustomDimension;
+            m_BlocksTopology = document;
+            return document;
+        }
         public Color m_Color = Color.white;
         private EditableModelMaterialData m_MaterialSettings;
         public EditableModelMaterialData MaterialSettings => m_MaterialSettings;

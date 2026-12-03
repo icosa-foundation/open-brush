@@ -137,7 +137,7 @@ namespace TiltBrush
                 {
                     var point = m_Target.Vertex(id);
                     if ((motion.MultiplyPoint3x4(point) - point).sqrMagnitude <= minMove * minMove) continue;
-                    var meshToWorld = m_Target.Part.localToWorldMatrix *
+                    var meshToWorld = m_Target.LocalToWorld *
                         Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
                     var meshMotion = meshToWorld.inverse * motion * meshToWorld;
                     if (!m_Target.Widget.MoveBlocksVertices(m_Target.Mesh.id, m_MoveVertices, meshMotion))
