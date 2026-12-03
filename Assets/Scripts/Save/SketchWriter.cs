@@ -422,34 +422,20 @@ namespace TiltBrush
             //     |0  |1Cx|2Cx|  =>  |0  |
             //     |0 x|1Cx|2C |  =>  |2  |
             bool resetGroupContinue = false;
-            var canvasToIndexMap = new Dictionary<CanvasScript, Tuple<uint, uint>>();
-            foreach ((CanvasScript canvas, int frame, int track) in
-                App.Scene.animationUI_manager.GetAnimationDrawingSaveLocations())
-            {
-                if (!canvasToIndexMap.ContainsKey(canvas))
-                {
-                    // Held spans repeat a drawing across frames. Persist it at the span start.
-                    canvasToIndexMap.Add(
-                        canvas, new Tuple<uint, uint>((uint)frame, (uint)track));
-                }
-            }
-            foreach (var stroke in strokes)
+            foreach (var (stroke, location) in App.Scene.animationUI_manager.GetStrokeSaveLocations(strokes))
             {
                 AdjustedMemoryBrushStroke snapshot = new AdjustedMemoryBrushStroke();
-                snapshot.strokeData = stroke.GetCopyForSaveThread();
                 snapshot.adjustedStrokeFlags = stroke.m_Flags;
                 if (resetGroupContinue)
                 {
                     snapshot.adjustedStrokeFlags &= ~StrokeFlags.IsGroupContinue;
                     resetGroupContinue = false;
                 }
-                CanvasScript canvas = stroke.Canvas == App.Scene.SelectionCanvas
-                    ? stroke.m_PreviousCanvas : stroke.Canvas;
-                if (stroke.IsGeometryEnabled && canvas != null &&
-                    canvasToIndexMap.TryGetValue(canvas, out var location))
+                if (location.HasValue)
                 {
-                    snapshot.frameIndex = location.Item1;
-                    snapshot.trackIndex = location.Item2;
+                    snapshot.strokeData = stroke.GetCopyForSaveThread();
+                    snapshot.frameIndex = (uint)location.Value.Frame;
+                    snapshot.trackIndex = (uint)location.Value.Track;
                     yield return snapshot;
                 }
                 else

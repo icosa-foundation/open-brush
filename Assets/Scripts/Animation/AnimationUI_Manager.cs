@@ -226,6 +226,7 @@ namespace TiltBrush.FrameAnimation
             public bool Deleted;
             public bool FrameExists;
             public CanvasScript Canvas;
+            internal AnimationDrawingId UnmaterializedDrawingId;
             public CameraPathWidget AnimatedPath;
             public long EmptySpanId;
         }
@@ -367,7 +368,7 @@ namespace TiltBrush.FrameAnimation
 
         public Frame NewFrame(CanvasScript canvas)
         {
-            Frame thisframeLayer;
+            Frame thisframeLayer = default;
             thisframeLayer.Canvas = canvas;
             thisframeLayer.Visible = App.Scene.IsLayerVisible(canvas);
             thisframeLayer.Deleted = false;
@@ -698,7 +699,8 @@ namespace TiltBrush.FrameAnimation
                     trackDeletion.Add(track.Deleted);
                     modelFrames.Add(track.Frames.Select(frame =>
                         new AnimationTimelineModel.FrameValue(
-                            GetOrCreateDrawingId(frame.Canvas), frame.Deleted, frame.FrameExists,
+                            frame.Canvas == null ? frame.UnmaterializedDrawingId : GetOrCreateDrawingId(frame.Canvas),
+                            frame.Deleted, frame.FrameExists,
                             frame.AnimatedPath, frame.EmptySpanId)).ToList());
                 }
             }
@@ -750,8 +752,8 @@ namespace TiltBrush.FrameAnimation
         private bool IsSparseFrameFilled(AnimationTimelineModel.FrameValue value)
         {
             if (value.PathToken != null) return true;
-            CanvasScript canvas = GetCanvasForDrawing(value.DrawingId);
-            return canvas != null && GetFrameFilledWithoutStats(canvas);
+            return m_Drawings.TryGet(value.DrawingId, out var drawing) &&
+                (drawing.HasUnmaterializedContent || GetFrameFilledWithoutStats(drawing.Canvas));
         }
 
         private int GetSparseTimelineContentLength(
@@ -814,6 +816,7 @@ namespace TiltBrush.FrameAnimation
                         Deleted = span.Value.Deleted,
                         FrameExists = span.Value.FrameExists,
                         Canvas = canvas,
+                        UnmaterializedDrawingId = canvas == null ? span.Value.DrawingId : default,
                         AnimatedPath = span.Value.PathToken as CameraPathWidget,
                         EmptySpanId = span.Value.SpanIdentity,
                     });
@@ -877,6 +880,12 @@ namespace TiltBrush.FrameAnimation
                             return;
                         }
                         drawingId = AnimationDrawingId.Empty;
+                    }
+                    else if (!denseFrame.UnmaterializedDrawingId.IsEmpty && denseFrame.Canvas == null &&
+                        m_Drawings.TryGet(denseFrame.UnmaterializedDrawingId, out var detached) &&
+                        detached.UnmaterializedStrokes != null)
+                    {
+                        drawingId = detached.Id;
                     }
                     else if (denseFrame.Canvas == null ||
                         !m_Drawings.TryGetDrawingId(denseFrame.Canvas, out drawingId) ||
@@ -1154,6 +1163,40 @@ namespace TiltBrush.FrameAnimation
             });
         }
 
+        // Install newly read, live strokes in the sketch's normal time-ordered memory list.
+        // Uncreated strokes elsewhere in that list can be erased or waiting for sketch playback.
+        // Only explicit drawing membership makes a stroke without geometry eligible to save.
+        internal void SetUnmaterializedDrawing(int trackIndex, int frameIndex, IEnumerable<Stroke> strokes,
+            TrTransform pose)
+        {
+            EnsureSparseTimeline();
+            if (!m_SparseTimeline.TryResolve(trackIndex, frameIndex, out var span) ||
+                !span.Value.DrawingId.IsEmpty || span.Value.PathToken != null)
+                throw new InvalidOperationException("An unmaterialized drawing needs an empty exposure.");
+
+            var source = strokes.ToArray();
+            if (source.Length == 0 || source.Any(s => s == null || s.Canvas != null ||
+                s.m_Type != Stroke.Type.NotCreated || s.m_NodeByTime.List != null ||
+                s.m_ControlPoints == null || s.m_ControlPoints.Length == 0) ||
+                source.Distinct().Count() != source.Length)
+                throw new ArgumentException("Expected distinct, newly read strokes.", nameof(strokes));
+
+            var drawing = new FrameDrawing(new AnimationDrawingId(m_NextDrawingId++), source, pose);
+            try
+            {
+                foreach (var stroke in source) SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
+            }
+            catch
+            {
+                drawing.RemoveUnmaterializedStrokesFromMemory();
+                throw;
+            }
+            m_Drawings.AddUnmaterialized(drawing);
+            ApplySparseTimelineEdit(tracks => TransformSparseRange(tracks[trackIndex].Frames,
+                span.StartFrame, span.Duration, value => new AnimationTimelineModel.FrameValue(
+                    drawing.Id, value.Deleted, value.FrameExists, value.PathToken)));
+        }
+
         public CanvasScript GetOrCreateContentCanvas(int trackIndex, int frameIndex)
         {
             EnsureSparseTimeline();
@@ -1182,7 +1225,37 @@ namespace TiltBrush.FrameAnimation
                 contentCanvas.gameObject.SetActive(!track.Deleted && track.Visible &&
                     FrameOn >= span.StartFrame && FrameOn < span.StartFrame + span.Duration);
             }
-            AnimationDrawingId drawingId = GetOrCreateDrawingId(contentCanvas);
+            AnimationDrawingId drawingId;
+            if (m_Drawings.TryGet(span.Value.DrawingId, out var drawing) && drawing.UnmaterializedStrokes != null)
+            {
+                contentCanvas.LocalPose = drawing.UnmaterializedPose.Value;
+                contentCanvas.gameObject.SetActive(!track.Deleted && track.Visible && materializingCurrentSpan);
+                var source = drawing.UnmaterializedStrokes;
+                try
+                {
+                    foreach (var stroke in source)
+                        if (stroke.m_NodeByTime.List != null) stroke.Recreate(canvas: contentCanvas);
+                }
+                catch
+                {
+                    foreach (var stroke in source.Where(s => s.Canvas == contentCanvas))
+                    {
+                        stroke.Uncreate();
+                        stroke.SetParent(null);
+                    }
+                    contentCanvas.BatchManager.ResetPools();
+                    Destroy(contentCanvas.gameObject);
+                    throw;
+                }
+                m_Drawings.AttachCanvas(drawing, contentCanvas);
+                foreach (var stroke in source)
+                    if (stroke.IsGeometryEnabled) TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
+                drawingId = drawing.Id;
+            }
+            else
+            {
+                drawingId = GetOrCreateDrawingId(contentCanvas);
+            }
             ApplySparseTimelineEdit(tracks =>
             {
                 TransformSparseRange(
@@ -1210,6 +1283,7 @@ namespace TiltBrush.FrameAnimation
             CommitAuthoringDrawing();
             DisposePlaybackProxies();
             DestroyPreviousTimelineCanvases();
+            foreach (var drawing in m_Drawings.Drawings) drawing.RemoveUnmaterializedStrokesFromMemory();
             InvalidateTimelineStructure();
             m_EmptyCanvasByTrackId.Clear();
             m_EmptyCanvasTrackIds.Clear();
@@ -1317,7 +1391,9 @@ namespace TiltBrush.FrameAnimation
             }
 
             Frame timelineFrame = Timeline[track].Frames[frame];
-            return timelineFrame.AnimatedPath != null || GetFrameFilledWithoutStats(timelineFrame.Canvas);
+            return timelineFrame.AnimatedPath != null || GetFrameFilledWithoutStats(timelineFrame.Canvas) ||
+                (m_Drawings.TryGet(timelineFrame.UnmaterializedDrawingId, out var drawing) &&
+                 drawing.HasUnmaterializedContent);
         }
 
         internal bool GetFrameFilledWithoutStats(CanvasScript canvas)
@@ -1768,15 +1844,45 @@ namespace TiltBrush.FrameAnimation
         public IEnumerable<(CanvasScript Canvas, int Frame, int Track)>
             GetAnimationDrawingSaveLocations()
         {
+            foreach (var (drawing, location) in GetDrawingsForSave())
+                if (drawing.Canvas != null) yield return (drawing.Canvas, location.Frame, location.Track);
+        }
+
+        private IEnumerable<(FrameDrawing Drawing, AnimationTimelineModel.SerializableDrawingLocation Location)>
+            GetDrawingsForSave()
+        {
             EnsureSparseTimeline();
             foreach (AnimationTimelineModel.SerializableDrawingLocation location in
                 m_SparseTimeline.EnumerateSerializableDrawingLocations())
             {
-                CanvasScript canvas = GetCanvasForDrawing(location.DrawingId);
-                if (canvas != null)
+                if (m_Drawings.TryGet(location.DrawingId, out var drawing)) yield return (drawing, location);
+            }
+        }
+
+        internal IEnumerable<(Stroke Stroke, (int Track, int Frame)? Location)> GetStrokeSaveLocations(
+            IEnumerable<Stroke> strokes)
+        {
+            var canvases = new Dictionary<CanvasScript, (int Track, int Frame)>();
+            var unmaterialized = new Dictionary<Stroke, (int Track, int Frame)>();
+            foreach (var (drawing, exposure) in GetDrawingsForSave())
+            {
+                var location = (exposure.Track, exposure.Frame);
+                // Held or repeated drawings use their first saved exposure.
+                if (drawing.Canvas != null) canvases.TryAdd(drawing.Canvas, location);
+                else if (drawing.UnmaterializedStrokes != null)
                 {
-                    yield return (canvas, location.Frame, location.Track);
+                    foreach (var stroke in drawing.UnmaterializedStrokes) unmaterialized.TryAdd(stroke, location);
                 }
+            }
+            foreach (var stroke in strokes)
+            {
+                var canvas = stroke.Canvas;
+                if (canvas == App.Scene.SelectionCanvas) canvas = stroke.m_PreviousCanvas;
+                if ((canvas != null && stroke.IsGeometryEnabled && canvases.TryGetValue(canvas, out var location)) ||
+                    (canvas == null && stroke.m_Type == Stroke.Type.NotCreated && unmaterialized.TryGetValue(stroke, out location)))
+                    yield return (stroke, location);
+                else
+                    yield return (stroke, null);
             }
         }
 
@@ -1789,7 +1895,8 @@ namespace TiltBrush.FrameAnimation
                 return new AnimationSpanMetadata
                 {
                     Duration = span.Duration,
-                    Transform = canvas != null ? GetCanvasBasePose(canvas) : (TrTransform?)null
+                    Transform = canvas != null ? GetCanvasBasePose(canvas) :
+                        m_Drawings.TryGet(span.Value.DrawingId, out var drawing) ? drawing.UnmaterializedPose : (TrTransform?)null
                 };
             }).ToList();
         }
@@ -3218,6 +3325,14 @@ namespace TiltBrush.FrameAnimation
 
         private void TryDestroyPendingDrawing(AnimationDrawingId drawingId)
         {
+            // A removed exposure can outlive its timeline entry through undo or a timesliced save.
+            if (m_Drawings.TryGet(drawingId, out var drawing) && drawing.UnmaterializedStrokes != null &&
+                !m_DrawingReferences.IsRetained(drawingId) && !m_SparseTimeline.TryGetDrawingLocation(drawingId, out _))
+            {
+                drawing.RemoveUnmaterializedStrokesFromMemory();
+                m_Drawings.Remove(drawingId);
+                return;
+            }
             if (!m_PendingDrawingDestruction.Contains(drawingId) ||
                 !m_Drawings.TryGetCanvas(drawingId, out CanvasScript canvas))
             {

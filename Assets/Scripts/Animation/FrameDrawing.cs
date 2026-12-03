@@ -13,19 +13,38 @@
 // limitations under the License.
 
 using System;
+using System.Linq;
 
 namespace TiltBrush.FrameAnimation
 {
     /// Logical identity and mutable-content boundary for one animation drawing.
     ///
-    /// Phase 4A keeps a universal Canvas backing so established authoring and rendering code
-    /// remains unchanged. Later phases can attach a render proxy without changing timeline
-    /// identity or the ownership rules represented here.
+    /// An unmaterialized drawing owns authored strokes in drawing-local coordinates.
     public sealed class FrameDrawing
     {
         public AnimationDrawingId Id { get; }
         public CanvasScript Canvas { get; private set; }
         public long ContentRevision { get; private set; }
+        // Allocate the pose and stroke array only for drawings that lack a Unity canvas.
+        private sealed class StrokeSource
+        {
+            internal readonly Stroke[] Strokes;
+            internal readonly TrTransform Pose;
+
+            internal StrokeSource(Stroke[] strokes, TrTransform pose) => (Strokes, Pose) = (strokes, pose);
+        }
+
+        private StrokeSource m_Source;
+        internal Stroke[] UnmaterializedStrokes => m_Source?.Strokes;
+        internal TrTransform? UnmaterializedPose => m_Source?.Pose;
+        internal bool HasUnmaterializedContent => UnmaterializedStrokes != null &&
+            UnmaterializedStrokes.Any(stroke => stroke.m_NodeByTime.List != null);
+
+        internal FrameDrawing(AnimationDrawingId id, Stroke[] strokes, TrTransform pose)
+        {
+            Id = id;
+            m_Source = new StrokeSource(strokes, pose);
+        }
 
         internal FrameDrawing(AnimationDrawingId id, CanvasScript canvas)
         {
@@ -37,6 +56,17 @@ namespace TiltBrush.FrameAnimation
         internal void AttachCanvas(CanvasScript canvas)
         {
             Canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
+            m_Source = null;
+        }
+
+        internal void RemoveUnmaterializedStrokesFromMemory()
+        {
+            if (UnmaterializedStrokes == null) return;
+            var memory = SketchMemoryScript.m_Instance;
+            foreach (var stroke in UnmaterializedStrokes)
+            {
+                if (stroke.m_NodeByTime.List == memory.GetMemoryList) memory.RemoveMemoryObject(stroke);
+            }
         }
 
         internal void MarkContentChanged()

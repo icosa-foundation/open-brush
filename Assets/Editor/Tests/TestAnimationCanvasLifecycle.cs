@@ -1243,7 +1243,10 @@ namespace TiltBrush.Tests
             return SnapshotRoundTrip(true);
         }
 
-        private IEnumerator SnapshotRoundTrip(bool populateDrawings)
+        [UnityTest]
+        public IEnumerator SnapshotSavesUnmaterializedDrawingAtStartOfHold() => SnapshotRoundTrip(false, true);
+
+        private IEnumerator SnapshotRoundTrip(bool populateDrawings, bool meshFree = false)
         {
             Debug.Log($"{kLogPrefix} test=snapshotRoundTrip state=started");
             AnimationUI_Manager manager = App.Scene.animationUI_manager;
@@ -1271,6 +1274,27 @@ namespace TiltBrush.Tests
                     }
                 }
                 manager.ApplyPlaybackFrameForTests(4);
+            }
+            Stroke coldStroke = null;
+            Stroke residentStroke = null;
+            if (meshFree)
+            {
+                var canvas = manager.GetOrCreateContentCanvas(1, 0);
+                var erased = AddPerformanceStroke(manager, canvas, "Simple.tilt");
+                erased.m_Flags = 0;
+                SketchMemoryScript.m_Instance.MemoryListAdd(erased);
+                erased.m_BatchSubset.m_ParentBatch.DisableSubset(erased.m_BatchSubset);
+
+                coldStroke = LoadFirstPerformanceStroke("Simple.tilt");
+                coldStroke.SetParent(null);
+                coldStroke.m_Flags = SketchMemoryScript.StrokeFlags.IsGroupContinue;
+                coldStroke.m_Color = Color.green;
+                manager.SetUnmaterializedDrawing(1, 3, new[] { coldStroke },
+                    TrTransform.T(new Vector3(1, 2, 3)));
+                residentStroke = AddPerformanceStroke(manager, canvas, "Simple.tilt");
+                residentStroke.m_Flags = SketchMemoryScript.StrokeFlags.IsGroupContinue;
+                residentStroke.m_Color = Color.blue;
+                SketchMemoryScript.m_Instance.MemoryListAdd(residentStroke);
             }
             AnimationMetadata before = App.Scene.AnimationTracksSerialized();
             manager.GetSparseTimelineCounts(
@@ -1314,6 +1338,16 @@ namespace TiltBrush.Tests
                 string writeError = snapshot.WriteSnapshotToFile(path);
                 Assert.IsNull(writeError, $"Snapshot write failed: {writeError}");
                 Assert.IsTrue(File.Exists(path));
+                if (meshFree)
+                {
+                    Assert.IsNull(manager.Timeline[1].Frames[3].Canvas);
+                    Assert.IsNull(coldStroke.Canvas);
+                    Assert.AreEqual(Stroke.Type.NotCreated, coldStroke.m_Type);
+                    var editCanvas = manager.GetOrCreateContentCanvas(1, 3);
+                    Assert.AreSame(editCanvas, coldStroke.Canvas);
+                    Assert.AreSame(editCanvas, manager.GetTimelineCanvas(1, 1));
+                    Assert.IsTrue(coldStroke.IsGeometryEnabled);
+                }
 
                 bool loaded;
                 List<Stroke> loadedStrokes;
@@ -1358,6 +1392,19 @@ namespace TiltBrush.Tests
                     $"Snapshot load emitted an unexpected failing log: {distinctLoadFailures}");
                 Assert.IsTrue(loaded, "The just-written animation snapshot failed to load");
                 Assert.IsNotNull(loadedStrokes);
+                if (meshFree)
+                {
+                    Assert.AreEqual(2, loadedStrokes.Count, "Erased strokes must stay out of the sketch.");
+                    Assert.AreEqual(coldStroke.m_Color, loadedStrokes[0].m_Color);
+                    Assert.AreEqual(residentStroke.m_Color, loadedStrokes[1].m_Color);
+                    CollectionAssert.AreEqual(coldStroke.m_ControlPoints, loadedStrokes[0].m_ControlPoints);
+                    Assert.AreEqual(coldStroke.m_BrushGuid, loadedStrokes[0].m_BrushGuid);
+                    Assert.AreEqual(0, (int)(loadedStrokes[0].m_Flags & SketchMemoryScript.StrokeFlags.IsGroupContinue));
+                    Assert.IsTrue(loadedStrokes[1].m_Flags.HasFlag(SketchMemoryScript.StrokeFlags.IsGroupContinue));
+                    Assert.AreEqual((1, 1), manager.GetCanvasLocation(loadedStrokes[0].Canvas));
+                    Assert.AreSame(loadedStrokes[0].Canvas, manager.GetTimelineCanvas(1, 4));
+                    Assert.AreEqual((1, 0), manager.GetCanvasLocation(loadedStrokes[1].Canvas));
+                }
                 AnimationMetadata after = App.Scene.AnimationTracksSerialized();
 
                 Assert.IsNotNull(before);
@@ -1394,7 +1441,7 @@ namespace TiltBrush.Tests
                     "Sparse span count changed during save/load");
                 Assert.AreEqual(beforeEmptySpanCount, emptySpanCount,
                     "Empty sparse span count changed during save/load");
-                Assert.AreEqual(beforeUniqueTimelineCanvases, uniqueTimelineCanvases,
+                Assert.AreEqual(beforeUniqueTimelineCanvases + (meshFree ? 1 : 0), uniqueTimelineCanvases,
                     "Unique animation canvas count changed during save/load");
                 Debug.Log(
                     $"{kLogPrefix} test=snapshotRoundTrip state=passed " +

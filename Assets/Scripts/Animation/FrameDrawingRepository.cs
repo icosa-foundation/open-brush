@@ -26,7 +26,8 @@ namespace TiltBrush.FrameAnimation
 
         public int Count => m_ById.Count;
         public IEnumerable<FrameDrawing> Drawings => m_ById.Values;
-        public IEnumerable<CanvasScript> Canvases => m_ById.Values.Select(drawing => drawing.Canvas);
+        public IEnumerable<CanvasScript> Canvases => m_ById.Values.Select(drawing => drawing.Canvas)
+            .Where(canvas => canvas != null);
 
         public FrameDrawing GetOrCreate(
             CanvasScript canvas, Func<AnimationDrawingId> createDrawingId)
@@ -50,6 +51,14 @@ namespace TiltBrush.FrameAnimation
         {
             drawing = null;
             return !drawingId.IsEmpty && m_ById.TryGetValue(drawingId, out drawing);
+        }
+
+        internal void AddUnmaterialized(FrameDrawing drawing) => m_ById.Add(drawing.Id, drawing);
+
+        internal void AttachCanvas(FrameDrawing drawing, CanvasScript canvas)
+        {
+            m_ByCanvas.Add(canvas, drawing);
+            drawing.AttachCanvas(canvas);
         }
 
         public bool TryGet(CanvasScript canvas, out FrameDrawing drawing)
