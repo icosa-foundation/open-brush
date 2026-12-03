@@ -67,6 +67,9 @@ namespace TiltBrush
         internal void ExtrudeBlocksFace(int meshId, int faceId, float distance)
             => EditBlocksMesh(meshId, mesh => FaceExtrusion.PullFace(mesh, faceId, distance));
 
+        internal bool SubdivideBlocksFace(int meshId, int faceId, FaceSubdivision.Endpoint first, FaceSubdivision.Endpoint second)
+            => EditBlocksMesh(meshId, mesh => FaceSubdivision.SplitFace(mesh, faceId, first, second));
+
         internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Matrix4x4 motion)
             => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion));
 

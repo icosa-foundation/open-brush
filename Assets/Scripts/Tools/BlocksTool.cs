@@ -12,7 +12,7 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, Reshape }
+        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace }
         internal enum Element { Face, Edge, Vertex }
         public EditMode Mode { get; private set; } = EditMode.Cube;
         internal event Action ModeChanged;
@@ -52,6 +52,7 @@ namespace TiltBrush
         private Quaternion m_StartRotation;
         private float m_Pull;
         private bool m_Placing;
+        private Vector2 m_CutMouseDrag;
         private bool Dragging => m_Target.Face != null;
 
         public override bool LockPointerToSketchSurface() => false;
@@ -84,6 +85,7 @@ namespace TiltBrush
             ClearMovePreview();
             m_Target = default;
             m_Placing = false;
+            m_CutMouseDrag = Vector2.zero;
             m_Pull = 0;
             if (m_Outline != null) m_Outline.enabled = false;
         }
@@ -125,6 +127,11 @@ namespace TiltBrush
 
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
+            if (Mode == EditMode.SubdivideFace)
+            {
+                UpdateSubdivision(ray, rotation, down, held, desktop, mouseDelta);
+                return;
+            }
             if (Dragging)
             {
                 if (!IsCurrentTarget())
@@ -193,6 +200,52 @@ namespace TiltBrush
         private static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>
             widget != null && widget.Showing && widget.gameObject.activeInHierarchy && (sample || !widget.Pinned) &&
             string.IsNullOrEmpty(widget.Subtree) && widget.Canvas == canvas;
+
+        private void UpdateSubdivision(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
+        {
+            if (Dragging && !IsCurrentTarget()) { CancelGesture(); return; }
+            FaceHit hit;
+            if (desktop && Dragging)
+            {
+                // The press fixes the point on the face; mouse movement sets the cut angle.
+                hit = m_Target;
+                m_CutMouseDrag += mouseDelta;
+            }
+            else if (!FindTarget(ray, desktop, false, out hit) ||
+                (Dragging && (hit.Widget != m_Target.Widget || hit.Mesh != m_Target.Mesh || hit.Face != m_Target.Face)))
+            {
+                if (!held) CancelGesture();
+                if (!desktop) ShowPoint(ray.origin);
+                else if (m_Outline != null) m_Outline.enabled = false;
+                return;
+            }
+
+            Vector3 direction = rotation * Vector3.right;
+            if (desktop)
+            {
+                var camera = App.VrSdk.GetVrCamera().transform;
+                direction = m_CutMouseDrag.sqrMagnitude < 4 ? camera.right :
+                    camera.right * m_CutMouseDrag.x + camera.up * m_CutMouseDrag.y;
+            }
+            var inverse = hit.LocalToWorld.inverse;
+            if (!FaceSubdivision.TryFindCut(hit.Mesh, hit.Face, inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS,
+                inverse.MultiplyVector(direction), out var first, out var second))
+            {
+                if (!held) CancelGesture();
+                if (m_Outline != null) m_Outline.enabled = false;
+                return;
+            }
+
+            BeginOutline(2, false);
+            m_Outline.SetPosition(0, hit.LocalToWorld.MultiplyPoint3x4(first.Position * App.METERS_TO_UNITS));
+            m_Outline.SetPosition(1, hit.LocalToWorld.MultiplyPoint3x4(second.Position * App.METERS_TO_UNITS));
+            if (down) m_Target = hit;
+            if (Dragging && !held)
+            {
+                hit.Widget.SubdivideBlocksFace(hit.Mesh.id, hit.Face.id, first, second);
+                CancelGesture();
+            }
+        }
 
         private bool IsCurrentTarget()
         {

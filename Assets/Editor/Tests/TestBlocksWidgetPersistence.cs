@@ -139,6 +139,18 @@ namespace TiltBrush
             memory.StepForward();
             Assert.IsFalse(shape.gameObject.activeSelf);
             memory.StepBack();
+            tool.SelectMode(BlocksTool.EditMode.SubdivideFace);
+            tool.UpdateGesture(tip, pose.rotation, true, true, false, Vector2.zero);
+            Assert.IsTrue(shape.gameObject.activeSelf);
+            tool.UpdateGesture(tip, pose.rotation, false, false, false, Vector2.zero);
+            Assert.IsFalse(shape.gameObject.activeSelf);
+            var halfRay = new Ray(ray.origin + pose.rotation * Vector3.up * 0.1f, ray.direction);
+            Assert.IsTrue(BlocksTool.FindTarget(halfRay, true, false, out var half));
+            Assert.AreEqual(7, half.Mesh.faceCount);
+            Assert.AreEqual(4, half.Face.vertexIds.Count);
+            Assert.AreEqual((Color32)Color.cyan, BlocksModelImporter.FaceColor(half.Widget.EditableBlocksDocument, half.Face));
+            memory.StepBack();
+            Assert.IsTrue(shape.gameObject.activeSelf);
             var radius = ProceduralShapes.GetParameters(recipe).Single(p => p.Name == "cornerRadius");
             memory.PerformAndRecordCommand(new ModifyShapeCommand(shape, ProceduralShapes.WithValue(recipe, radius, 0.03f),
                 ShapeEditScope.Instance, new object()));
