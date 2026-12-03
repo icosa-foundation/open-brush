@@ -377,7 +377,7 @@ namespace TiltBrush
                 if (!isBlocksRoot)
                 {
                     // Models we download from Poly are called ".gltf2", but ".gltf" is more standard
-                    List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox" };
+                    List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox", ".blocks" };
 
 #if USD_SUPPORTED
                     extensions.AddRange(new [] { ".usda", ".usdc", ".usd" });
@@ -386,13 +386,16 @@ namespace TiltBrush
                     extensions.Add( ".fbx" );
 #endif
 
+                    bool hasBlocksObj = isBlocksTree && aFiles.Any(path =>
+                        Path.GetFileName(path).Equals("model.obj", StringComparison.OrdinalIgnoreCase));
                     for (int i = 0; i < aFiles.Length; ++i)
                     {
                         string filename = Path.GetFileName(aFiles[i]);
                         string sExtension = Path.GetExtension(aFiles[i]).ToLower();
 
-                        // For Blocks tree: only process files named "model.obj"
-                        if (isBlocksTree && !filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase))
+                        // Keep the existing OBJ tile and saved path when both forms are present.
+                        if (isBlocksTree && !filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase) &&
+                            (hasBlocksObj || !filename.Equals("model.blocks", StringComparison.OrdinalIgnoreCase)))
                         {
                             continue;
                         }

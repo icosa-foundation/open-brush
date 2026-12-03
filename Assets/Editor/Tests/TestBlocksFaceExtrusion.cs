@@ -14,6 +14,29 @@ namespace TiltBrush
     internal class TestBlocksFaceExtrusion
     {
         [Test]
+        public void RenderMeshPreservesFlatNormalsColorsAndMaterialGroups()
+        {
+            var cube = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 8);
+            cube.GetFaces().First().SetProperties(new FaceProperties(24));
+            var mesh = new Mesh();
+            try
+            {
+                var slots = BlocksModelImporter.FillMesh(mesh, cube, new Dictionary<int, int>());
+                CollectionAssert.AreEqual(new[] { 0, 1 }, slots);
+                Assert.AreEqual(24, mesh.vertexCount);
+                Assert.AreEqual(30, mesh.GetIndexCount(0));
+                Assert.AreEqual(6, mesh.GetIndexCount(1));
+                Assert.AreEqual(Vector3.one * (2 * App.METERS_TO_UNITS), mesh.bounds.size);
+                CollectionAssert.Contains(mesh.colors32, new Color32(0xf4, 0x43, 0x36, 255));
+                Assert.AreEqual(6, mesh.normals.Distinct().Count());
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
         public void PulledQuadSurvivesNativeRoundTripAndLeavesSourceUntouched()
         {
             var cube = Primitives.AxisAlignedBox(1, new Vector3(2, 3, 4), Vector3.one, 21);

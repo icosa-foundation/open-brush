@@ -265,8 +265,9 @@ namespace TiltBrush
                 string relativePath = m_Location.RelativePath;
                 string filename = Path.GetFileName(relativePath);
 
-                // For Blocks models (always named "model.obj"), use the parent directory name
-                if (filename != null && filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase))
+                // Blocks saves each creation in its own named directory.
+                if (string.Equals(filename, "model.obj", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(filename, "model.blocks", StringComparison.OrdinalIgnoreCase))
                 {
                     string parentDir = Path.GetDirectoryName(relativePath);
                     if (!string.IsNullOrEmpty(parentDir))
@@ -1157,6 +1158,23 @@ namespace TiltBrush
                 {
                     go = LoadGsplat(warnings);
                     FinishGsplatLoad(go, warnings);
+                }
+                else if (ext == ".blocks")
+                {
+                    try
+                    {
+                        go = BlocksModelImporter.Import(m_Location.AbsolutePath);
+                        CalcBoundsNonGltf(go);
+                        m_ImportMaterialCollector = new ImportMaterialCollector(
+                            Path.GetDirectoryName(m_Location.AbsolutePath), m_Location.AbsolutePath);
+                        m_AllowExport = EndCreatePrefab(go, warnings);
+                    }
+                    catch (Exception ex)
+                    {
+                        m_LoadError = new LoadError("Invalid Blocks model", ex.Message);
+                        m_AllowExport = false;
+                        Debug.LogException(ex);
+                    }
                 }
                 else if (ext == ".vox")
                 {
