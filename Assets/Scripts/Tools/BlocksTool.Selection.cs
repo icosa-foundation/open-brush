@@ -13,6 +13,7 @@ namespace TiltBrush
     {
         private readonly List<FaceHit> m_Selection = new();
         private bool m_Sweeping;
+        private int? m_SnapVertex;
 
         private static IEnumerable<int> ElementIds(FaceHit hit)
         {
@@ -87,9 +88,8 @@ namespace TiltBrush
             Vector2 value;
             if (desktop)
             {
-                var mouse = Mouse.current;
-                return mouse == null ? Vector2.zero : Vector2.up * Mathf.Sign(mouse.scroll.ReadValue().y) *
-                    (mouse.scroll.ReadValue().y == 0 ? 0 : 1);
+                float scroll = Mouse.current?.scroll.ReadValue().y ?? 0;
+                return scroll == 0 ? Vector2.zero : Vector2.up * Mathf.Sign(scroll);
             }
             value = InputManager.Brush.GetThumbStickValue();
             if (value.sqrMagnitude < 0.09f) value = InputManager.Brush.GetPadValue();
@@ -119,12 +119,14 @@ namespace TiltBrush
                 else { m_MouseDrag += step; translation = m_MouseDrag; }
                 turn = Quaternion.identity;
             }
-            if (SnapHeld(desktop))
+            m_SnapVertex = null;
+            if (Mode != EditMode.Move && SnapHeld(desktop))
             {
                 turn = Quaternion.identity;
                 if (Mode == EditMode.Reshape)
                 {
-                    var frame = m_Target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                    var frame = m_Target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+                        m_Target.Mesh.GetTransform().inverse;
                     var move = frame.inverse.MultiplyVector(translation);
                     float grid = Mathf.Max(0.0001f, SelectionManager.m_Instance.ConfiguredSnappingGridSize / App.METERS_TO_UNITS);
                     move = new Vector3(Mathf.Round(move.x/grid), Mathf.Round(move.y/grid), Mathf.Round(move.z/grid))*grid;
@@ -134,12 +136,20 @@ namespace TiltBrush
                         int id = m_Target.Face.vertexIds[m_Target.Index];
                         Vector3 origin = m_Target.Vertex(id);
                         float best = PickRadius * PickRadius;
-                        foreach (var vertex in m_Target.Mesh.GetVertices())
+                        var doc = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                            m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
+                        foreach (var mesh in doc.meshes)
                         {
-                            if (vertex.id == id) continue;
-                            var candidate = m_Target.Vertex(vertex.id) - origin;
-                            float distance = (candidate - translation).sqrMagnitude;
-                            if (distance < best) { best = distance; snapped = candidate; }
+                            foreach (var vertex in mesh.GetVertices())
+                            {
+                                if (mesh == m_Target.Mesh && vertex.id == id) continue;
+                                var candidate = frame.MultiplyPoint3x4(mesh.MeshCoordsToModelCoords(vertex.loc)) - origin;
+                                float distance = (candidate - translation).sqrMagnitude;
+                                if (distance >= best) continue;
+                                best = distance;
+                                snapped = candidate;
+                                m_SnapVertex = mesh == m_Target.Mesh ? vertex.id : (int?)null;
+                            }
                         }
                     }
                     translation = snapped;
@@ -184,7 +194,7 @@ namespace TiltBrush
                         var local = frame.inverse * motion * frame;
                         var result = Mode == EditMode.Extrude
                             ? FaceExtrusion.PullFaces(h.Mesh, group.Select(f => f.Face.id), local)
-                            : MeshReshape.MoveVertices(h.Mesh, group.SelectMany(ElementIds).Distinct().ToList(), local);
+                            : MeshReshape.MoveVertices(h.Mesh, group.SelectMany(ElementIds).Distinct().ToList(), local, m_SnapVertex);
                         if (result == null) return null;
                         meshes[meshes.IndexOf(h.Mesh)] = result;
                     }

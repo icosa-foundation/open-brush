@@ -12,7 +12,7 @@ namespace com.google.apps.peltzer.client.model.core
             => MoveVertices(source, vertices, Matrix4x4.Translate(delta));
 
         // Work on a revision so a rejected drag cannot modify the source or its undo state.
-        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion)
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion, int? weldTo = null)
         {
             var result = source.Clone();
             var move = result.StartOperation();
@@ -20,16 +20,37 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int id in vertices)
             {
                 affected.UnionWith(source.reverseTable[id]);
-                move.ModifyVertexMeshSpace(id, motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id)));
+                if (weldTo == null)
+                {
+                    move.ModifyVertexMeshSpace(id, motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id)));
+                    continue;
+                }
+                if (vertices.Count != 1 || id == weldTo.Value || !source.HasVertex(weldTo.Value)) return null;
+                foreach (int faceId in source.reverseTable[id])
+                {
+                    var face = source.GetFace(faceId);
+                    var loop = new List<int>();
+                    foreach (int old in face.vertexIds)
+                    {
+                        int next = old == id ? weldTo.Value : old;
+                        if (loop.Count == 0 || loop[loop.Count - 1] != next) loop.Add(next);
+                    }
+                    if (loop.Count > 1 && loop[0] == loop[loop.Count-1]) loop.RemoveAt(loop.Count-1);
+                    if (loop.Count < 3) move.DeleteFace(faceId);
+                    else if (new HashSet<int>(loop).Count != loop.Count) return null;
+                    else move.ModifyFace(faceId, loop, face.properties);
+                }
+                move.DeleteVertex(id);
             }
             move.Commit();
+            if (result.faceCount == 0) return null;
 
             // Native Blocks faces are planar. Keep polygon loops wherever possible, and split
             // just the incident faces that a vertex or edge move has bent out of plane.
             var repair = result.StartOperation();
             foreach (int id in affected)
             {
-                var face = result.GetFace(id);
+                if (!result.TryGetFace(id, out var face)) continue;
                 if (face.normal.sqrMagnitude < 0.5f) return null;
                 var first = result.VertexPositionInMeshCoords(face.vertexIds[0]);
                 bool warped = false;
