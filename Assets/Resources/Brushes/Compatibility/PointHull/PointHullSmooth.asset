@@ -15,7 +15,7 @@ MonoBehaviour:
   m_Guid:
     m_storage: fa35383b-64a7-4561-9dc7-cc547a752318
   m_DurableName: PointHullSmooth
-  m_CreationVersion:
+  m_CreationVersion: 2.32
   m_ShaderVersion: 10.0
   m_BrushPrefab: {fileID: 2028195250689767660, guid: 6b28d39c96d635142bd32daa87752dda, type: 3}
   m_Tags:
