@@ -184,8 +184,11 @@ namespace TiltBrush
                 return null;
 
             string name = materialName.Substring(prefix.Length);
-            return BrushCatalog.m_Instance.AllBrushes.FirstOrDefault(
-                brush => brush.DurableName == name);
+            // Ink and its superseded single-sided descriptor share a durable name.
+            return BrushCatalog.m_Instance.AllBrushes
+                .Where(brush => brush.DurableName == name)
+                .OrderBy(brush => brush.m_SupersededBy != null)
+                .FirstOrDefault();
         }
     }
 }
