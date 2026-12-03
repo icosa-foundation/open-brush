@@ -2341,12 +2341,23 @@ namespace TiltBrush.FrameAnimation
             return visibleCanvases;
         }
 
+        internal void SuspendCanvasSounds(CanvasScript canvas)
+        {
+            EnsureDrawingContentIndex();
+            if (!m_CanvasWidgets.TryGetValue(canvas, out var widgets)) return;
+            foreach (var widget in widgets)
+            {
+                if (widget is SoundClipWidget sound && sound != null && sound.isActiveAndEnabled)
+                    sound.SoundClipController?.SuspendForCanvas();
+            }
+        }
+
         private void SetCanvasActive(CanvasScript canvas, bool active)
         {
             if (canvas == null || canvas.gameObject.activeSelf == active ||
                 (active && canvas == m_ImmSuppressedCanvas)) return;
             m_PerformanceStats?.RecordCanvasVisibilityRequest();
-            canvas.gameObject.SetActive(active);
+            App.Scene.SetCanvasVisibility(canvas, active);
         }
 
         private void ApplyDifferentialFrameVisibility(int previousFrame, int nextFrame)

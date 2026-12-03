@@ -1289,6 +1289,49 @@ namespace TiltBrush.Tests
         [UnityTest]
         public IEnumerator SnapshotSavesUnmaterializedDrawingAtStartOfHold() => SnapshotRoundTrip(false, true);
 
+        [UnityTest]
+        public IEnumerator DrawingVisibilityPreservesSoundTransport()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureAnimationTracks(new List<IReadOnlyList<int>> { new[] { 1, 1 } }, new List<bool> { true });
+            var canvas = manager.GetOrCreateContentCanvas(0, 0);
+            var widget = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab);
+            widget.SetCanvas(canvas);
+            widget.gameObject.SetActive(true);
+            var source = widget.GetComponent<AudioSource>();
+            var clip = AudioClip.Create("Drawing visibility", 44100 * 8, 1, 44100, false);
+            try
+            {
+                source.clip = clip;
+                source.playOnAwake = false;
+                var controller = new SoundClip.SoundClipController(null, widget);
+                typeof(SoundClipWidget).GetProperty(nameof(SoundClipWidget.SoundClipController)).SetValue(widget, controller);
+                manager.SelectTimelineFrame(0, 0);
+                foreach (bool playing in new[] { true, false })
+                {
+                    controller.Playing = playing;
+                    controller.Time = 3;
+                    manager.SelectTimelineFrame(0, 1);
+                    Assert.IsFalse(canvas.gameObject.activeSelf);
+                    var hidden = widget.GetAudioSaveState();
+                    Assert.AreEqual(!playing, hidden.paused);
+                    Assert.That(hidden.time, Is.EqualTo(3f).Within(0.2f));
+                    manager.SelectTimelineFrame(0, 0);
+                    Assert.AreEqual(playing, source.isPlaying);
+                    Assert.That(source.time, Is.EqualTo(hidden.time).Within(0.2f));
+                }
+            }
+            finally
+            {
+                source.Stop();
+                source.clip = null;
+                UnityEngine.Object.Destroy(clip);
+                UnityEngine.Object.Destroy(widget.gameObject);
+            }
+            yield return null;
+        }
+
         private IEnumerator SnapshotRoundTrip(bool populateDrawings, bool meshFree = false)
         {
             Debug.Log($"{kLogPrefix} test=snapshotRoundTrip state=started");

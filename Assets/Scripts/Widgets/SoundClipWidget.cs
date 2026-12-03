@@ -88,6 +88,8 @@ namespace TiltBrush
             Play();
         }
 
+        private void OnEnable() => SoundClipController?.ResumeForCanvas();
+
         protected override void OnShow()
         {
             base.OnShow();

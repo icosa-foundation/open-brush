@@ -168,7 +168,7 @@ namespace TiltBrush
             {
                 visible &= animationUI_manager.IsCanvasVisibleAtCurrentFrame(canvas);
             }
-            canvas.gameObject.SetActive(visible);
+            SetCanvasVisibility(canvas, visible);
         }
 
         public IEnumerable<CanvasScript> AllCanvases
@@ -438,8 +438,7 @@ namespace TiltBrush
 
         public void ToggleLayerVisibility(CanvasScript canvas)
         {
-            if (canvas.gameObject.activeSelf) canvas.gameObject.SetActive(false);
-            else canvas.gameObject.SetActive(true);
+            SetCanvasVisibility(canvas, !canvas.gameObject.activeSelf);
             animationUI_manager.UpdateLayerVisibilityRefresh(canvas);
         }
 
@@ -478,14 +477,21 @@ namespace TiltBrush
         public void HideLayer(int canvasIndex) { HideLayer(GetCanvasByLayerIndex(canvasIndex)); }
         public void HideLayer(CanvasScript canvas)
         {
-            canvas.gameObject.SetActive(false);
+            SetCanvasVisibility(canvas, false);
             animationUI_manager?.UpdateLayerVisibilityRefresh(canvas);
             NotifyLayerCanvasesUpdate();
         }
 
         public void HideCanvas(CanvasScript canvas)
         {
-            canvas.gameObject.SetActive(false);
+            SetCanvasVisibility(canvas, false);
+        }
+
+        internal void SetCanvasVisibility(CanvasScript canvas, bool visible)
+        {
+            if (canvas == null || canvas.gameObject.activeSelf == visible) return;
+            if (!visible) animationUI_manager?.SuspendCanvasSounds(canvas);
+            canvas.gameObject.SetActive(visible);
         }
 
         public CanvasScript GetOrCreateLayer(int layerIndex, int frameIndex)
