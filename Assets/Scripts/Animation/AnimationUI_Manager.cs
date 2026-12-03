@@ -1264,6 +1264,8 @@ namespace TiltBrush.FrameAnimation
                 canvas => canvas != null));
             previousCanvases.Remove(App.Scene?.m_MainCanvas);
             previousCanvases.Remove(App.Scene?.SelectionCanvas);
+            // ResetLayers may already have scheduled these canvases for destruction this frame.
+            previousCanvases.ExceptWith(m_CanvasesBeingDestroyed);
             foreach (CanvasScript canvas in previousCanvases)
             {
                 DestroyTimelineCanvas(canvas, force: true);
