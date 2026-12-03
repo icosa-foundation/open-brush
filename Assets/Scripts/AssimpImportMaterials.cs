@@ -37,7 +37,8 @@ namespace TiltBrush
             if (Property(m, "$mat.roughnessFactor") == null && m.GetMaterialTextureCount(TextureType.Roughness) == 0 && m.GetMaterialTextureCount(TextureType.GltfMetallicRoughness) == 0)
                 roughness = (float)Math.Sqrt(2 / (Math.Max(0, shininess) + 2));
             string alpha = Text(m, "$mat.gltf.alphaMode");
-            return new AssimpData.MaterialInfo {
+            return new AssimpData.MaterialInfo
+            {
                 R = color.X, G = color.Y, B = color.Z, A = color.W, EmissionR = emission.X, EmissionG = emission.Y, EmissionB = emission.Z,
                 Metallic = Number(m, "$mat.metallicFactor"), Roughness = roughness, Shininess = shininess,
                 SpecularR = specular.X, SpecularG = specular.Y, SpecularB = specular.Z,
@@ -111,7 +112,8 @@ namespace TiltBrush
             if (layer >= count || !m.GetMaterialTexture(type, offset + layer, out var texture) || string.IsNullOrEmpty(texture.FilePath)) return null;
             var transform = Property(m, "$tex.uvtrafo", type, offset + layer)?.GetFloatArrayValue();
             var axis = Property(m, "$tex.mapaxis", type, offset + layer)?.GetVector3Value() ?? System.Numerics.Vector3.UnitY;
-            return (texture.FilePath, new AssimpData.MaterialTextureInfo {
+            return (texture.FilePath, new AssimpData.MaterialTextureInfo
+            {
                 UvChannel = texture.UVIndex, WrapU = (int)texture.WrapModeU, WrapV = (int)texture.WrapModeV, Mapping = (int)texture.Mapping,
                 Flags = texture.Flags, Operation = (int)texture.Operation, Layers = count, Strength = Number(m, "$tex.blend", 1, type, offset + layer),
                 OffsetX = transform?[0] ?? 0, OffsetY = transform?[1] ?? 0, ScaleX = transform?[2] ?? 1, ScaleY = transform?[3] ?? 1,
