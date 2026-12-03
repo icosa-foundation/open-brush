@@ -34,7 +34,7 @@ namespace TiltBrush
         private TrTransform m_LastThumbnail_SS;
         private List<SketchWriter.AdjustedMemoryBrushStroke> m_Strokes;
         private SketchMetadata m_Metadata;
-        private readonly Dictionary<string, byte[]> m_EditableGeometry = new();
+        private readonly Dictionary<string, byte[]> m_EditableGeometry = new Dictionary<string, byte[]>();
         private MetadataUtils.EditableVoxSavePayload[] m_EditableVoxPayloads;
 
         private JsonSerializer m_JsonSerializer;
@@ -96,6 +96,7 @@ namespace TiltBrush
             m_GroupIdMapping = new GroupIdMapping();
             UnrecordedChangesRevision = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
             m_Metadata = GetSketchMetadata();
+            CaptureEditableGeometry();
             m_LastThumbnail_SS = SaveLoadScript.m_Instance.ReasonableThumbnail_SS;
         }
 
@@ -156,7 +157,7 @@ namespace TiltBrush
         {
             if (m_Metadata.EditableModelDefinitions == null) { return; }
             EditableModelDefinitionData.CollectGeometryFiles(m_Metadata.EditableModelDefinitions.Values, m_EditableGeometry);
-            foreach (var entry in m_Metadata.EditableModelDefinitions)
+            foreach (var entry in m_Metadata.EditableModelDefinitions.ToArray())
             {
                 if (entry.Value.ExtraData == null || !entry.Value.ExtraData.TryGetValue("Geometry", out var source) ||
                     source["Vertices"] == null || source["Faces"] == null) { continue; }
@@ -177,7 +178,10 @@ namespace TiltBrush
                 definition.FaceRoles = null;
                 definition.VertexRoles = null;
                 definition.FaceTags = null;
-                PolyRecipeSerialization.StoreGeometry(entry.Value, definition);
+                // The widget and its undo history still use the inline geometry.
+                var snapshotDefinition = entry.Value.WithRecipe(entry.Value.Recipe);
+                PolyRecipeSerialization.StoreGeometry(snapshotDefinition, definition);
+                m_Metadata.EditableModelDefinitions[entry.Key] = snapshotDefinition;
             }
         }
 
@@ -215,7 +219,7 @@ namespace TiltBrush
                 m_WidgetLinks ??= new WidgetLinkSaveContext(SymmetryWidgetGroup.ActiveWidgets, false);
                 metadata.ModelIndex = MetadataUtils.GetTiltModels(m_GroupIdMapping, out m_EditableVoxPayloads, m_WidgetLinks);
                 metadata.EditableModelDefinitions = MetadataUtils.GetEditableModelDefinitions();
-                metadata.EditableModelIndex = MetadataUtils.GetTiltEditableModels(m_GroupIdMapping);
+                metadata.EditableModelIndex = MetadataUtils.GetTiltEditableModels(m_GroupIdMapping, m_WidgetLinks);
                 metadata.LightIndex = MetadataUtils.GetTiltLights(m_GroupIdMapping, m_WidgetLinks);
                 metadata.ImageIndex = MetadataUtils.GetTiltImages(m_GroupIdMapping, m_WidgetLinks);
                 metadata.Videos = MetadataUtils.GetTiltVideos(m_GroupIdMapping, m_WidgetLinks);
@@ -300,7 +304,6 @@ namespace TiltBrush
         {
             try
             {
-                CaptureEditableGeometry();
                 using (var zip = new ZipOutputStream(outputStream))
                 {
                     zip.SetLevel(9); // Set compression level
@@ -313,6 +316,7 @@ namespace TiltBrush
                     }
                     zip.CloseEntry();
 
+                    // Prepare the necessary data for WriteMemory
                     foreach (var geometry in m_EditableGeometry)
                     {
                         zip.PutNextEntry(new ZipEntry(geometry.Key));
@@ -320,7 +324,6 @@ namespace TiltBrush
                         zip.CloseEntry();
                     }
 
-                    // Prepare the necessary data for WriteMemory
                     List<Stroke> strokes = new List<Stroke>(SketchMemoryScript.m_Instance.GetMemoryList);
                     IList<AdjustedMemoryBrushStroke> strokeCopies = EnumerateAdjustedSnapshots(strokes).ToList();
                     GroupIdMapping groupIdMapping = new GroupIdMapping();
@@ -367,7 +370,6 @@ namespace TiltBrush
         {
             try
             {
-                CaptureEditableGeometry();
                 using (var tiltWriter = new TiltFile.AtomicWriter(path))
                 {
                     if (m_ThumbnailBytes != null)

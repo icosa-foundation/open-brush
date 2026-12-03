@@ -17,36 +17,9 @@ using TiltBrush.MeshEditing;
 
 namespace TiltBrush
 {
-    public class ModifyPolyCommand : BaseCommand
+    public class ModifyPolyCommand : ModifyShapeCommand
     {
-        private readonly EditableModelWidget m_Ewidget;
-        private readonly PolyMesh m_NewPoly;
-        private readonly PolyMesh m_PreviousPoly;
-        private readonly PolyRecipe m_NewPolyRecipe;
-        private readonly PolyRecipe m_PreviousPolyRecipe;
-
-        public override bool NeedsSave { get { return true; } }
-
-        public ModifyPolyCommand(EditableModelWidget ewidget, PolyMesh newPoly, PolyRecipe newPolyRecipe)
-        {
-            m_Ewidget = ewidget;
-            m_NewPoly = newPoly;
-            m_NewPolyRecipe = newPolyRecipe;
-            m_PreviousPoly = ewidget.m_PolyMesh;
-            m_PreviousPolyRecipe = ewidget.m_PolyRecipe;
-        }
-
-        protected override void OnRedo()
-        {
-            m_Ewidget.m_PolyRecipe = m_NewPolyRecipe.Clone();
-            EditableModelManager.m_Instance.RegenerateMesh(m_Ewidget, m_NewPoly);
-        }
-
-        protected override void OnUndo()
-        {
-            m_Ewidget.m_PolyRecipe = m_PreviousPolyRecipe.Clone();
-            EditableModelManager.m_Instance.RegenerateMesh(m_Ewidget, m_PreviousPoly);
-        }
-
+        public ModifyPolyCommand(EditableModelWidget widget, PolyMesh poly, PolyRecipe recipe)
+            : base(widget, recipe.ToDefinition(), poly) { }
     }
 }

@@ -67,7 +67,7 @@ namespace TiltBrush
                 gameObject, unityMesh, EditableModelManager.m_Instance.m_Materials[recipe.MaterialIndex]);
 
             var collector = new ImportMaterialCollector(Path.GetDirectoryName(m_Path), m_Path);
-            collector.AddAllEditableModelMaterials();
+            collector.Add(gameObject.GetComponent<MeshRenderer>().sharedMaterial);
             return (gameObject, warnings, collector, poly, recipe);
         }
 

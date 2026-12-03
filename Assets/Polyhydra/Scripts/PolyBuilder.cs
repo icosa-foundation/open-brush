@@ -303,6 +303,14 @@ namespace TiltBrush
     {
         public static (PolyMesh, PolyMesh.MeshData) BuildFromPolyDef(PolyRecipe p)
         {
+            var poly = BuildPoly(p);
+            var meshData = poly.BuildMeshData(generateSubmeshes: false,
+                colors: p.Colors, colorMethod: p.ColorMethod);
+            return (poly, meshData);
+        }
+
+        internal static PolyMesh BuildPoly(PolyRecipe p)
+        {
             var data = PolyRecipeSerialization.ToRecipe(p);
             var poly = GeometryRecipeRuntime.Evaluate(data, step =>
             {
@@ -312,9 +320,7 @@ namespace TiltBrush
                 return generated;
             });
             poly.ScalingFactor *= App.METERS_TO_UNITS;
-            var meshData = poly.BuildMeshData(generateSubmeshes: false,
-                colors: p.Colors, colorMethod: p.ColorMethod);
-            return (poly, meshData);
+            return poly;
         }
 
         private static PolyMesh GenerateLegacy(PolyRecipe p)

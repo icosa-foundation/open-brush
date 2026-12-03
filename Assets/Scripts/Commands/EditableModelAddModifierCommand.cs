@@ -17,45 +17,17 @@ using Polyhydra.Core;
 using TiltBrush.MeshEditing;
 namespace TiltBrush
 {
-    public class EditableModelAddModifierCommand : BaseCommand
+    public class EditableModelAddModifierCommand : ModifyShapeCommand
     {
+        public EditableModelAddModifierCommand(EditableModelWidget widget, PreviewPolyhedron.OpDefinition op,
+            BaseCommand parent = null) : base(widget, AddModifier(widget, op), null, parent) { }
 
-        private EditableModelWidget m_widget;
-        private PreviewPolyhedron.OpDefinition m_OpDefinition;
-        private PolyMesh m_previousPoly;
-        private PolyRecipe m_previousPolyRecipe;
-
-        override public bool NeedsSave
+        private static EditableModelDefinitionData AddModifier(EditableModelWidget widget, PreviewPolyhedron.OpDefinition op)
         {
-            get
-            {
-                return true;
-            }
-        }
-
-        public EditableModelAddModifierCommand(EditableModelWidget widget, PreviewPolyhedron.OpDefinition opDefinition, BaseCommand parent = null) : base(parent)
-        {
-            m_widget = widget;
-            m_OpDefinition = opDefinition;
-        }
-
-        protected override void OnRedo()
-        {
-            var poly = m_widget.m_PolyMesh;
-            m_previousPoly = poly;
-            m_previousPolyRecipe = m_widget.m_PolyRecipe.Clone();
-            poly = PreviewPolyhedron.ApplyOp(poly, m_OpDefinition);
-            var newRecipe = m_previousPolyRecipe.Clone();
-            newRecipe.Operators ??= new List<PreviewPolyhedron.OpDefinition>();
-            newRecipe.Operators.Add(m_OpDefinition);
-            m_widget.m_PolyRecipe = newRecipe;
-            EditableModelManager.m_Instance.RegenerateMesh(m_widget, poly);
-        }
-
-        protected override void OnUndo()
-        {
-            m_widget.m_PolyRecipe = m_previousPolyRecipe.Clone();
-            EditableModelManager.m_Instance.RegenerateMesh(m_widget, m_previousPoly);
+            var recipe = widget.AuthoringRecipe;
+            recipe.Operators ??= new List<PreviewPolyhedron.OpDefinition>();
+            recipe.Operators.Add(op);
+            return recipe.ToDefinition();
         }
     }
-} // namespace TiltBrush
+}

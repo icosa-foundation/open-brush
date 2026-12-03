@@ -29,12 +29,9 @@
 #pragma warning disable UAC1001, UAC1015
 
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Polyhydra.Core;
-using TiltBrush.MeshEditing;
 using UnityEngine;
 
 namespace TiltBrush
@@ -477,78 +474,6 @@ namespace TiltBrush
         public List<string> NotSplittableMeshPaths { get; set; }
     }
 
-    public class TiltEditableModels
-    {
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public string FilePath { get; set; }
-
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public string AssetId { get; private set; }
-
-        /// Prior to M13, never null or empty; but an empty array is allowed on read.
-        /// Post M13, always null.
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public TrTransform[] Transforms { get; set; }
-
-        // True if model should be pinned on load.
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public bool[] PinStates { get; set; }
-
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public TrTransform[] RawTransforms
-        {
-            get { return m_rawTransforms; }
-            set { m_rawTransforms = MetadataUtils.Sanitize(value); }
-        }
-
-        // Only for use by MetadataUtils.cs
-        [JsonIgnore]
-        public TrTransform[] m_rawTransforms;
-
-        /// used to bridge the gap between strict Tilt Brush and not-so-strict json
-        [JsonIgnore]
-        public Model.Location Location
-        {
-            get
-            {
-                if (AssetId != null)
-                {
-                    return Model.Location.Generated(AssetId);
-                }
-                else if (FilePath != null)
-                {
-                    return Model.Location.File(FilePath);
-                }
-                else
-                {
-                    return new Model.Location(); // invalid location
-                }
-            }
-            set
-            {
-                if (value.GetLocationType() == Model.Location.Type.LocalFile)
-                {
-                    FilePath = value.RelativePath;
-                    AssetId = null;
-                }
-                else if (value.GetLocationType() == Model.Location.Type.Generated)
-                {
-                    FilePath = null;
-                    AssetId = $"{value.AssetId}";
-                }
-            }
-        }
-
-        // Group IDs for widgets. 0 for ungrouped items.
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public uint[] GroupIds { get; set; }
-
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public int[] LayerIds { get; set; }
-        [JsonExtensionData]
-        public IDictionary<string, JToken> ExtraData { get; set; }
-    }
-
     [Serializable]
     public class Guides
     {
@@ -671,6 +596,9 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Color32[] GradientColors { get; set; }
         public Quaternion GradientSkew { get; set; }
+        // Bottom, horizon, top. Absent in legacy skies; preserves authored float precision.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Color[] GradientColorsHdr { get; set; }
         public Color32 FogColor { get; set; }
         public float FogDensity { get; set; }
         public float ReflectionIntensity { get; set; }
@@ -762,6 +690,10 @@ namespace TiltBrush
         public Color? LightColor;
         public float? Intensity;
         public LightType PunctualLightType;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? Enabled;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public LightShadows? Shadows;
         public float? Range;
         public float? InnerConeAngle;
         public float? OuterConeAngle;
@@ -798,9 +730,24 @@ namespace TiltBrush
         public bool[] TwoSidedFlags { get; set; }
         public float[] ExtrusionDepths { get; set; }
         public Color[] ExtrusionColors { get; set; }
-        // Per-image alpha multiplier; only written when an image is not fully opaque.
+        // Per-instance texture RGBA multiplier; omitted when every color is white.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public float[] Opacities { get; set; }
+        public Color[] Colors { get; set; }
+        // Older sketches stored only alpha. Explicit Colors win in either JSON field order.
+        [JsonProperty("Opacities", NullValueHandling = NullValueHandling.Ignore)]
+        private float[] LegacyOpacities
+        {
+            set
+            {
+                if (Colors == null)
+                {
+                    Colors = Array.ConvertAll(value, alpha => new Color(1f, 1f, 1f, Mathf.Clamp01(alpha)));
+                }
+            }
+        }
+        // Missing values use the established cutout behavior.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public ImageBlendMode[] BlendModes { get; set; }
     }
 
     [Serializable]
@@ -819,6 +766,8 @@ namespace TiltBrush
         public Color FillColor { get; set; }
         public Color StrokeColor { get; set; }
         public string Font { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public TextWidgetLayout Layout { get; set; }
         public float ExtrudeDepth { get; set; }
         public TextWidgetMode Mode { get; set; }
         public bool Pinned { get; set; }
@@ -946,10 +895,13 @@ namespace TiltBrush
         }
 
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public Dictionary<string, EditableModelDefinitionData> EditableModelDefinitions;
+        public int SchemaVersion { get; set; }
 
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public int SchemaVersion { get; set; }
+        public Dictionary<string, EditableModelDefinitionData> EditableModelDefinitions { get; set; }
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public TiltEditableModels[] EditableModelIndex { get; set; }
 
         /// Deprecated
         /// Only written in 7.0-7.2
@@ -983,9 +935,6 @@ namespace TiltBrush
                 ImageIndex = value.Select(i75b => i75b.Upgrade()).ToArray();
             }
         }
-
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-        public TiltEditableModels[] EditableModelIndex { get; set; }
 
         // Added in 7.5
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]

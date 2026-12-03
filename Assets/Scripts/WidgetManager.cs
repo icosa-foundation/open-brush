@@ -370,7 +370,8 @@ namespace TiltBrush
         }
 
         public ModelWidget ModelWidgetPrefab { get { return m_ModelWidgetPrefab; } }
-        public EditableModelWidget EditableModelWidgetPrefab { get { return m_EditableModelWidgetPrefab; } }
+        public EditableModelWidget EditableModelWidgetPrefab => m_EditableModelWidgetPrefab ??=
+            Resources.Load<EditableModelWidget>("EditableModelWidget");
         public ImageWidget ImageWidgetPrefab { get { return m_ImageWidgetPrefab; } }
         public VideoWidget VideoWidgetPrefab { get { return m_VideoWidgetPrefab; } }
         public TextWidget TextWidgetPrefab { get { return m_TextWidgetPrefab; } }
@@ -459,7 +460,7 @@ namespace TiltBrush
             }
             for (int i = 0; i < m_EditableModelWidgets.Count; ++i)
             {
-                if (m_EditableModelWidgets[i].m_WidgetObject.activeSelf)
+                if (IsWidgetObjectActive(m_EditableModelWidgets[i]))
                 {
                     yield return m_EditableModelWidgets[i];
                 }
@@ -534,15 +535,19 @@ namespace TiltBrush
             get
             {
                 IEnumerable<GrabWidgetData> ret = m_ModelWidgets;
-                return ret
-                    .Concat(m_EditableModelWidgets)
-                    .Concat(m_ImageWidgets)
+                return ret.Concat(m_EditableModelWidgets).Concat(m_ImageWidgets)
                     .Concat(m_VideoWidgets)
                     .Concat(m_TextWidgets)
                     .Concat(m_SoundClipWidgets)
                     .Concat(m_LightWidgets);
             }
         }
+
+        // Keep save availability aligned with the widget collections written to sketch metadata.
+        // MediaWidgets includes procedural models, text and audio as well as imported media.
+        public bool HasSaveableWidgets => MediaWidgets.Concat(m_PortalWidgets)
+            .Concat(m_GaussianCaptureWidgets).Concat(m_StencilWidgets).Concat(m_CameraPathWidgets)
+            .Any(IsWidgetObjectActive);
 
         // Include hidden widgets retained by undo, so unlinking cannot leave dormant groups.
         internal IEnumerable<SymmetryWidgetGroup> LinkedWidgetGroups => MediaWidgets
@@ -746,8 +751,7 @@ namespace TiltBrush
 
         public bool HasSelectableWidgets()
         {
-            return m_ModelWidgets.Count > 0 ||
-                m_EditableModelWidgets.Count > 0 ||
+            return m_ModelWidgets.Count > 0 || m_EditableModelWidgets.Count > 0 ||
                 m_ImageWidgets.Count > 0 ||
                 m_TextWidgets.Count > 0 ||
                 m_VideoWidgets.Count > 0 ||
@@ -898,7 +902,7 @@ namespace TiltBrush
         }
         public void SetDataFromTilt(IEnumerable<TiltEditableModels> value)
         {
-            m_loadingEditableTiltModels = value.ToArray();
+            m_loadingEditableTiltModels = m_loadingEditableTiltModels == null ? value.ToArray() : m_loadingEditableTiltModels.Concat(value).ToArray();
         }
 
         // Used only at .tilt-loading time
@@ -1212,6 +1216,9 @@ namespace TiltBrush
             return ActiveGrabWidgets.Any(elt => elt.m_WidgetScript.IsCollisionEnabled());
         }
 
+        public IEnumerable<EditableModelWidget> EditableModelWidgets =>
+            m_EditableModelWidgets.Select(widget => widget.WidgetScript).Where(widget => widget != null);
+
         public IEnumerable<ModelWidget> ModelWidgets
         {
             get
@@ -1222,15 +1229,6 @@ namespace TiltBrush
             }
         }
 
-        public IEnumerable<EditableModelWidget> EditableModelWidgets
-        {
-            get
-            {
-                return m_EditableModelWidgets
-                    .Select(w => w == null ? null : w.WidgetScript)
-                    .Where(w => w != null);
-            }
-        }
 
         public IEnumerable<LightWidget> LightWidgets
         {
@@ -1276,9 +1274,7 @@ namespace TiltBrush
         {
             get
             {
-                return m_ModelWidgets
-                    .Select(w => w == null ? null : w.WidgetScript)
-                    .Where(w => w != null).Where(w => !w.Model.AllowExport);
+                return ModelWidgets.Concat(EditableModelWidgets).Where(widget => widget.Model != null && !widget.Model.AllowExport);
             }
         }
 
@@ -1286,9 +1282,7 @@ namespace TiltBrush
         {
             get
             {
-                return m_ModelWidgets
-                    .Select(w => w == null ? null : w.WidgetScript)
-                    .Where(w => w != null).Where(w => w.Model.AllowExport);
+                return ModelWidgets.Concat(EditableModelWidgets).Where(widget => widget.Model != null && widget.Model.AllowExport);
             }
         }
 
@@ -1441,9 +1435,9 @@ namespace TiltBrush
                 throw new InvalidOperationException($"Object {rWidget.name} is not a GrabWidget");
             }
 
-            if (generic is EditableModelWidget emw)
+            if (generic is EditableModelWidget editable)
             {
-                m_EditableModelWidgets.Add(new TypedWidgetData<EditableModelWidget>(emw));
+                m_EditableModelWidgets.Add(new TypedWidgetData<EditableModelWidget>(editable));
             }
             else if (generic is ModelWidget mw)
             {
@@ -1842,33 +1836,6 @@ namespace TiltBrush
                     {
                         OverlayManager.m_Instance.RefuseProgressBarChanges(true);
 
-                        if (App.Config.kModelWidgetsWaitForLoad)
-                        {
-                            var assetIds = m_loadingEditableTiltModels
-                                .Select(tm => tm.AssetId).Where(aid => aid != null).ToArray();
-                            // Kick off a bunch of loads...
-                            foreach (var assetId in assetIds)
-                            {
-                                if (App.IcosaAssetCatalog.GetAssetLoadState(assetId)
-                                    != IcosaAssetCatalog.AssetLoadState.Loaded)
-                                {
-                                    App.IcosaAssetCatalog.RequestModelLoad(assetId, "tiltload");
-                                }
-                            }
-                            // ... and wait for them to complete
-                            // No widgets have been created yet, so we can't use AreMediaWidgetsStillLoading.
-                            bool IsLoading(string assetId)
-                            {
-                                var state = App.IcosaAssetCatalog.GetAssetLoadState(assetId);
-                                return (state == IcosaAssetCatalog.AssetLoadState.Downloading ||
-                                    state == IcosaAssetCatalog.AssetLoadState.Loading);
-                            }
-                            while (assetIds.Any(IsLoading))
-                            {
-                                yield return null;
-                            }
-                        }
-
                         for (int i = 0; i < m_loadingEditableTiltModels.Length; i++)
                         {
                             Task createTask = EditableModelWidget.CreateEditableModelFromSaveData(
@@ -2012,10 +1979,11 @@ namespace TiltBrush
             m_PortalWidgets.Where(IsWidgetObjectActive).ToList();
         public List<TypedWidgetData<GaussianCaptureWidgetBase>> ActiveGaussianCaptureWidgets =>
             m_GaussianCaptureWidgets.Where(IsWidgetObjectActive).ToList();
+        public List<TypedWidgetData<EditableModelWidget>> ActiveEditableModelWidgets =>
+            m_EditableModelWidgets.Where(IsWidgetObjectActive).ToList();
+
         public List<TypedWidgetData<ModelWidget>> ActiveModelWidgets =>
             m_ModelWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<EditableModelWidget>> ActiveEditableModelWidgets =>
-            m_EditableModelWidgets.Where(w => w.WidgetScript.gameObject.activeSelf).ToList();
         public List<TypedWidgetData<VideoWidget>> ActiveVideoWidgets =>
             m_VideoWidgets.Where(IsWidgetObjectActive).ToList();
         public List<TypedWidgetData<SoundClipWidget>> ActiveSoundClipWidgets =>

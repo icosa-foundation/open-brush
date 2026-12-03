@@ -44,14 +44,16 @@ namespace TiltBrush
                 Generated
             }
 
-            public bool IsGenerated()
-            {
-                return type == Type.Generated;
-            }
-
             private Type type;
             private string path;
-            private string id; // Only valid when the type is IcosaAssetId.
+            private string id; // Valid for IcosaAssetId and Generated locations.
+
+            public bool IsGenerated() => type == Type.Generated;
+
+            public static Location Generated(string id)
+            {
+                return new Location { type = Type.Generated, id = id };
+            }
 
             public static Location File(string relativePath)
             {
@@ -75,6 +77,9 @@ namespace TiltBrush
                 };
             }
 
+            /// A filesystem path, without the legacy URI-fragment interpretation of File().
+            public static Location FilePath(string path) => new Location { type = Type.LocalFile, path = path };
+
             public static Location IcosaAsset(string assetId, string path)
             {
                 return new Location
@@ -84,29 +89,6 @@ namespace TiltBrush
                     id = assetId
                 };
             }
-
-            public static Location Generated(String id)
-            {
-                return new Location
-                {
-                    type = Type.Generated,
-                    id = id
-                };
-            }
-
-            // public static Location Generated(string guid)
-            // {
-            //     if (!EditableModelManager.m_Instance.EditableModels.ContainsKey(guid))
-            //     {
-            //         Debug.LogError($"Failed to generate editable model location for id: {guid}");
-            //         return new Location();
-            //     }
-            //     return new Location
-            //     {
-            //         type = Type.Generated,
-            //         id = guid
-            //     };
-            // }
 
             /// Can return null if this is a location for a fake Model (like the ones ModelWidget
             /// assigns itself while the real Model content is in progress of being loaded).
@@ -187,7 +169,8 @@ namespace TiltBrush
 
             public static bool operator ==(Location a, Location b)
             {
-                return a.type == b.type && a.path == b.path;
+                return a.type == b.type && a.path == b.path &&
+                    (a.type != Type.Generated || a.id == b.id);
             }
 
             public static bool operator !=(Location a, Location b)
@@ -219,6 +202,9 @@ namespace TiltBrush
         // It is the object that contains ObjModelScript.
         public Transform m_ModelParent;
         public Bounds m_MeshBounds;
+        // The legacy importers convert metres to canvas units; UnityGLTF retains metre units.
+        // This describes the loaded hierarchy, without changing existing model loading behavior.
+        public float UnitsPerMetre { get; internal set; } = App.METERS_TO_UNITS;
 
         // Data & properties associated with current the state:
         // - Unloaded
@@ -272,6 +258,34 @@ namespace TiltBrush
         public bool IsNativeBlocksModel => BlocksReader.IsSupportedExtension(m_Location.Extension);
         public bool IsGsplatModel { get; private set; }
         private GsplatAsset m_OwnedGsplatAsset;
+        private readonly List<Material> m_OwnedGeneratedMaterials = new List<Material>();
+        private GeneratedMeshHandle m_GeneratedMesh;
+
+        // Each procedural model owns one reference, even when linked widgets share its mesh.
+        internal sealed class GeneratedMeshHandle
+        {
+            internal readonly Mesh Mesh;
+            private int m_References;
+
+            internal GeneratedMeshHandle(Mesh mesh) { Mesh = mesh; }
+            internal void Retain() { ++m_References; }
+            internal void Release()
+            {
+                if (--m_References == 0) { UObject.Destroy(Mesh); }
+            }
+        }
+
+        internal Mesh GeneratedMesh => m_GeneratedMesh?.Mesh;
+
+        internal void SetGeneratedMesh(GeneratedMeshHandle mesh)
+        {
+            if (ReferenceEquals(m_GeneratedMesh, mesh)) { return; }
+            mesh?.Retain();
+            m_GeneratedMesh?.Release();
+            m_GeneratedMesh = mesh;
+        }
+
+        internal void TakeGeneratedMaterialOwnership(Material material) => m_OwnedGeneratedMaterials.Add(material);
         // Models are catalog-cached and shared by widgets, so retain immutable source bytes here.
         // Each widget creates its own mutable RuntimeVoxDocument from this template.
         private byte[] m_EditableVoxSource;
@@ -292,7 +306,7 @@ namespace TiltBrush
         {
             get
             {
-                if (GetLocation().GetLocationType() == Location.Type.Generated) { return "[Generated]"; }
+                if (m_Location.IsGenerated()) { return "[Generated]"; }
                 if (m_Location.GetLocationType() == Location.Type.IcosaAssetId)
                 {
                     return AssetId;
@@ -378,14 +392,11 @@ namespace TiltBrush
             Init();
         }
 
+        // Generated model support ported from the 3D Shapes branch.
         public Model(Location location)
         {
             m_Location = location;
             Init();
-            if (location.GetLocationType() == Location.Type.Generated)
-            {
-                m_Valid = true;
-            }
         }
 
         // Constructor for remote models i.e. Icosa Gallery assets
@@ -1190,9 +1201,9 @@ namespace TiltBrush
             _ = StartCreatePrefab(null, false);
         }
 
-        public void LoadEditableModel(GameObject go = null)
+        public void LoadEditableModel()
         {
-            _ = StartCreatePrefab(go, true);
+            _ = StartCreatePrefab(null, true);
         }
 
         public async Task LoadEditableModelAsync()
@@ -1249,6 +1260,26 @@ namespace TiltBrush
             return widget;
         }
 
+        public void LoadEditableModel(GameObject go)
+        {
+            if (go == null) { throw new ArgumentNullException(nameof(go)); }
+            InitializeGeneratedModel();
+            AdoptModelHierarchy(go, new List<string>());
+        }
+
+        private void InitializeGeneratedModel()
+        {
+            if (!m_Location.IsGenerated()) { return; }
+            m_AllowExport = true;
+            m_ImportMaterialCollector = new ImportMaterialCollector("generated", m_Location.ToString());
+        }
+
+        private void AdoptModelHierarchy(GameObject go, List<string> warnings)
+        {
+            CalcBoundsNonGltf(go);
+            EndCreatePrefab(go, warnings);
+        }
+
         /// Either synchronously load a GameObject hierarchy and convert it to a "prefab"
         /// or take a previously (probably asynchronously-loaded) GameObject hierarchy and do the same.
         ///
@@ -1260,29 +1291,20 @@ namespace TiltBrush
         /// - Every BoxCollider also has a visible mesh
         private async Task StartCreatePrefab(GameObject go, bool editable)
         {
-            if (m_Valid)
+            if (m_Valid && !m_Location.IsGenerated())
             {
                 // This case is handled properly but it seems wasteful.
-                if (!m_Location.IsGenerated())
-                {
-                    Debug.LogWarning($"Replacing already-loaded {m_Location}: did you mean to?");
-                }
+                Debug.LogWarning($"Replacing already-loaded {m_Location}: did you mean to?");
             }
 
             List<string> warnings = new List<string>();
 
-#if !FBX_SUPPORTED
-            bool nofbx = true;
+#if FBX_SUPPORTED
+            const bool nofbx = false;
 #else
-            bool nofbx = false;
+            const bool nofbx = true;
 #endif
-
-            if (m_Location.GetLocationType() == Location.Type.Generated)
-            {
-                m_AllowExport = true;
-                m_ImportMaterialCollector = new ImportMaterialCollector("generated", "generated");
-                m_ImportMaterialCollector.AddAllEditableModelMaterials();
-            }
+            InitializeGeneratedModel();
 
             // If we weren't provided a GameObject, construct one now.
             if (go == null)
@@ -1636,13 +1658,16 @@ namespace TiltBrush
                 foreach (var mesh in m_ModelParent.GetComponentsInChildren<MeshFilter>()
                     .Select(x => x.sharedMesh))
                 {
-                    UObject.Destroy(mesh);
+                    if (mesh != GeneratedMesh) { UObject.Destroy(mesh); }
                 }
                 UObject.Destroy(m_ModelParent.gameObject);
                 m_ModelParent = null;
             }
+            SetGeneratedMesh(null);
             DestroyRuntimeGsplatAsset(m_OwnedGsplatAsset);
             m_OwnedGsplatAsset = null;
+            foreach (var material in m_OwnedGeneratedMaterials) { UObject.Destroy(material); }
+            m_OwnedGeneratedMaterials.Clear();
             SetEditableVoxSource(null);
             m_AppliedMeshSplits?.Clear();
         }
@@ -1739,6 +1764,8 @@ namespace TiltBrush
                     return Path.GetFileNameWithoutExtension(RelativePath);
                 case Model.Location.Type.IcosaAssetId:
                     return AssetId;
+                case Model.Location.Type.Generated:
+                    return HumanName;
             }
             return "Unknown";
         }

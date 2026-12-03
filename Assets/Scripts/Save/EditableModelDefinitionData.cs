@@ -11,6 +11,20 @@ using TiltBrush.DocumentImport;
 
 namespace TiltBrush
 {
+    // A widget's binding to a version of its definition. A shared edit keeps the ID;
+    // an independent edit can fork it. Command history retains the previous bindings.
+    public sealed class EditableModelDefinition
+    {
+        public string Id { get; }
+        public EditableModelDefinitionData Data { get; }
+
+        public EditableModelDefinition(EditableModelDefinitionData data, string id = null)
+        {
+            Id = id ?? Guid.NewGuid().ToString();
+            Data = data;
+        }
+    }
+
     // Shared saved definition. Geometry evaluation consumes Recipe; appearance and
     // additional source data survive loading even when this application cannot use them.
     [JsonConverter(typeof(EditableModelDefinitionDataJsonConverter))]
@@ -51,6 +65,21 @@ namespace TiltBrush
                 ExtraData = ExtraData?.ToDictionary(entry => entry.Key, entry => entry.Value?.DeepClone()),
                 SourceFiles = new Dictionary<string, byte[]>(SourceFiles)
             };
+
+        internal EditableModelDefinitionData CopyForImport(string assetId)
+        {
+            var copy = WithRecipe(Recipe);
+            string file = GeometryFile;
+            if (file != null && copy.SourceFiles.TryGetValue(file, out var bytes))
+            {
+                // Source filenames share the sketch archive's namespace too.
+                string importedFile = $"editable-model-{assetId}.bin";
+                ((JObject)copy.ExtraData["Geometry"])["GeometryFile"] = importedFile;
+                copy.SourceFiles.Remove(file);
+                copy.SourceFiles.Add(importedFile, bytes);
+            }
+            return copy;
+        }
 
         public static EditableModelDefinitionData FromJson(JObject data)
         {

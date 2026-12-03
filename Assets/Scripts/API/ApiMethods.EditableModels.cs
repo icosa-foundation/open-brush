@@ -285,7 +285,7 @@ namespace TiltBrush
             var tr = _CurrentBrushTransform();
 
             var widget = _GetModelIdByIndex(index);
-            var poly = widget.m_PolyMesh;
+            var poly = widget.GetAuthoringMesh();
             var alltrs = new List<List<TrTransform>>(poly.Halfedges.Count);
 
             foreach (var halfedge in poly.Halfedges)
@@ -314,7 +314,7 @@ namespace TiltBrush
             var rotations = new List<List<Quaternion>>();
 
             var widget = _GetModelIdByIndex(index);
-            var poly = widget.m_PolyMesh;
+            var poly = widget.GetAuthoringMesh();
             var alltrs = new List<List<TrTransform>>(poly.Halfedges.Count);
 
             foreach (var face in poly.Faces)
@@ -700,7 +700,7 @@ namespace TiltBrush
         {
             EditableModelWidget modelWidget = GetActiveEditableModel(index);
             var tr = App.ActiveCanvas.Pose.inverse * _CurrentBrushTransform();
-            var stencilWidget = EditableModelManager.AddCustomGuide(modelWidget.m_PolyMesh, tr);
+            var stencilWidget = EditableModelManager.AddCustomGuide(modelWidget.GetAuthoringMesh(), tr);
             stencilWidget.SetSignedWidgetSize(modelWidget.GetSignedWidgetSize());
         }
 

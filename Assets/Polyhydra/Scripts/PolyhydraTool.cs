@@ -215,7 +215,7 @@ namespace TiltBrush
                         Color color = PointerManager.m_Instance.CalculateJitteredColor(
                             PointerManager.m_Instance.PointerColor
                         );
-                        int colorCount = Mathf.Max(1, ewidget.m_PolyRecipe.Colors?.Length ?? 0);
+                        int colorCount = Mathf.Max(1, ewidget.AuthoringRecipe.Colors?.Length ?? 0);
                         Color[] colors = Enumerable.Repeat(color, colorCount).ToArray();
 
                         SketchMemoryScript.m_Instance.PerformAndRecordCommand(
@@ -225,17 +225,17 @@ namespace TiltBrush
 
                     case ModifyModes.ApplyBrushStrokesToFaces:
                         CreateBrushStrokesForPoly(
-                            ewidget.m_PolyMesh,
+                            ewidget.GetAuthoringMesh(),
                             Coords.AsCanvas[ewidget.transform],
-                            ewidget.m_PolyRecipe
+                            ewidget.AuthoringRecipe
                         );
                         break;
 
                     case ModifyModes.ApplyBrushStrokesToEdges:
                         CreateBrushStrokesForPolyEdges(
-                            ewidget.m_PolyMesh,
+                            ewidget.GetAuthoringMesh(),
                             Coords.AsCanvas[ewidget.transform],
-                            ewidget.m_PolyRecipe
+                            ewidget.AuthoringRecipe
                         );
                         break;
                 }

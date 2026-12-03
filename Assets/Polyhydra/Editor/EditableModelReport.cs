@@ -66,7 +66,7 @@ namespace TiltBrush
             m_LeftPane.bindItem = (item, index) =>
             {
                 var widget = m_AllWidgets[index];
-                ((Label)item).text = $"{index}: {widget.m_PolyRecipe.GeneratorType} + {widget.m_PolyRecipe.Operators.Count} ops"; ;
+                ((Label)item).text = $"{index}: {widget.AuthoringRecipe.GeneratorType} + {widget.AuthoringRecipe.Operators.Count} ops"; ;
             };
             m_SelectedIndex = 0;
             DoUpdate();
@@ -88,12 +88,12 @@ namespace TiltBrush
             var widget = selectedItems.First() as EditableModelWidget;
             if (widget == null) return;
 
-            EditableModelDefinitionData emDef = widget.m_PolyRecipe.ToDefinition();
+            EditableModelDefinitionData emDef = widget.AuthoringRecipe.ToDefinition();
             var jsonSerializer = new JsonSerializer { ContractResolver = new CustomJsonContractResolver() };
             using var stringWriter = new StringWriter();
             using var jsonWriter = new CustomJsonWriter(stringWriter);
             jsonSerializer.Serialize(jsonWriter, emDef);
-            m_RightPane.Add(new Label($"{m_SelectedIndex} {widget.m_PolyRecipe.GeneratorType} + {widget.m_PolyRecipe.Operators.Count} ops"));
+            m_RightPane.Add(new Label($"{m_SelectedIndex} {widget.AuthoringRecipe.GeneratorType} + {widget.AuthoringRecipe.Operators.Count} ops"));
             m_RightPane.Add(new Label(""));
             m_RightPane.Add(new Label($"{stringWriter}"));
         }

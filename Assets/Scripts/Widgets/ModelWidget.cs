@@ -826,7 +826,6 @@ namespace TiltBrush
             WidgetManager.m_Instance.AdjustModelVertCount(vertexCount - m_NumVertsTrackedByWidgetManager);
             m_NumVertsTrackedByWidgetManager = vertexCount;
             RecalculateColliderBounds();
-            // Reapply the existing ID after material changes without registering a new batch on every edit.
             HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
         }
 
@@ -1401,6 +1400,8 @@ namespace TiltBrush
                                 string assetId = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null)
         {
             var modelWidget = Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab) as ModelWidget;
+            modelWidget.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
+            modelWidget.m_LoadingFromSketch = true;
             modelWidget.transform.localPosition = xf.translation;
             modelWidget.transform.localRotation = xf.rotation;
             modelWidget.m_Subtree = subtree;
@@ -1409,7 +1410,6 @@ namespace TiltBrush
             {
                 modelWidget.AdoptEditableVoxDocument(editableDocument);
             }
-            modelWidget.m_LoadingFromSketch = true;
             modelWidget.Show(true, false);
             if (isNonRawTransform)
             {
@@ -1419,7 +1419,7 @@ namespace TiltBrush
             }
             else
             {
-                modelWidget.SetSignedWidgetSize(xf.scale);
+                modelWidget.RestoreSignedWidgetSize(xf.scale);
             }
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(modelWidget.GetTiltMeterCost(), up: true);
             if (pin)
@@ -1433,7 +1433,6 @@ namespace TiltBrush
                 modelWidget.m_PolyCallbackActive = true;
             }
             modelWidget.Group = App.GroupManager.GetGroupFromId(groupId);
-            modelWidget.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
             widgetLink?.Attach(modelWidget);
         }
 

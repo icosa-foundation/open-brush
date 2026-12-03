@@ -15,7 +15,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using TiltBrush.MeshEditing;
 #if FBX_SUPPORTED
 using Autodesk.Fbx;
 #endif
@@ -38,8 +37,6 @@ namespace TiltBrush
         private Dictionary<Material, IExportableMaterial> m_MaterialToIem =
             new Dictionary<Material, IExportableMaterial>();
         private int m_numAdded = 0;
-        private static readonly int Metallic = Shader.PropertyToID("_Metallic");
-        private static readonly int Glossiness = Shader.PropertyToID("_Glossiness");
 
         // Pass:
         //   randomSeed -
@@ -146,6 +143,11 @@ namespace TiltBrush
             {
                 color = unityMaterial.GetColor("_Color");
                 hasColor = true;
+                var litTransparent = Resources.Load<Material>("ShapeMaterials/LitTransparent");
+                var unlitTransparent = Resources.Load<Material>("ShapeMaterials/UnlitTransparent");
+                if ((litTransparent != null && unityMaterial.shader == litTransparent.shader) ||
+                    (unlitTransparent != null && unityMaterial.shader == unlitTransparent.shader))
+                    pbrInfo = TbtSettings.Instance.m_PbrBlendSingleSided;
             }
             if (!hasColor && unityMaterial.HasColor("_BaseColor"))
             {
@@ -162,8 +164,12 @@ namespace TiltBrush
             dynMat.BaseColorFactor = color;
             if (unityMaterial.HasProperty("_MetallicFactor"))
                 dynMat.MetallicFactor = unityMaterial.GetFloat("_MetallicFactor");
+            else if (unityMaterial.HasProperty("_Metallic"))
+                dynMat.MetallicFactor = unityMaterial.GetFloat("_Metallic");
             if (unityMaterial.HasProperty("_RoughnessFactor"))
                 dynMat.RoughnessFactor = unityMaterial.GetFloat("_RoughnessFactor");
+            else if (unityMaterial.HasProperty("_Glossiness"))
+                dynMat.RoughnessFactor = PbrMaterialValues.RoughnessFromSmoothness(unityMaterial.GetFloat("_Glossiness"));
 
             if (unityMaterial.HasProperty("_EmissionGain"))
             {
@@ -245,16 +251,6 @@ namespace TiltBrush
             if (iem != null)
             {
                 m_MaterialToIem.Add(um.material, iem);
-            }
-        }
-
-        // Used for generated models
-        public void AddAllEditableModelMaterials()
-        {
-            var dict = EditableModelManager.m_Instance.m_ExportableMaterials;
-            foreach (var key in dict.Keys)
-            {
-                m_MaterialToIem.Add(key, dict[key]);
             }
         }
 

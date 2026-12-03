@@ -18,38 +18,17 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    public class RecolorPolyCommand : BaseCommand
+    public class RecolorPolyCommand : ModifyShapeCommand
     {
-        private readonly EditableModelWidget m_Ewidget;
-        private readonly PolyMesh m_PolyMesh;
-        private readonly Color[] m_NewColors;
-        private readonly Color[] m_PreviousColors;
-        private readonly ColorMethods m_PreviousColorMethod;
+        public RecolorPolyCommand(EditableModelWidget widget, Color[] colors)
+            : base(widget, Recolor(widget, colors), null) { }
 
-        public override bool NeedsSave { get { return true; } }
-
-        public RecolorPolyCommand(EditableModelWidget ewidget, Color[] colors)
+        private static EditableModelDefinitionData Recolor(EditableModelWidget widget, Color[] colors)
         {
-            m_Ewidget = ewidget;
-            m_PolyMesh = ewidget.m_PolyMesh;
-            m_NewColors = colors;
-            m_PreviousColors = (Color[])ewidget.m_PolyRecipe.Colors.Clone();
-            m_PreviousColorMethod = ewidget.m_PolyRecipe.ColorMethod;
+            var recipe = widget.AuthoringRecipe;
+            recipe.Colors = colors;
+            recipe.ColorMethod = ColorMethods.ByIndex;
+            return recipe.ToDefinition();
         }
-
-        protected override void OnRedo()
-        {
-            m_Ewidget.m_PolyRecipe.Colors = m_NewColors;
-            m_Ewidget.m_PolyRecipe.ColorMethod = ColorMethods.ByIndex;
-            EditableModelManager.m_Instance.RegenerateMesh(m_Ewidget, m_PolyMesh);
-        }
-
-        protected override void OnUndo()
-        {
-            m_Ewidget.m_PolyRecipe.Colors = m_PreviousColors;
-            m_Ewidget.m_PolyRecipe.ColorMethod = m_PreviousColorMethod;
-            EditableModelManager.m_Instance.RegenerateMesh(m_Ewidget, m_PolyMesh);
-        }
-
     }
 }

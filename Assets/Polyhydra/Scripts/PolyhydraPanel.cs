@@ -1024,7 +1024,7 @@ namespace TiltBrush
 
         public void LoadFromWidget(EditableModelWidget ewidget)
         {
-            var recipe = ewidget.m_PolyRecipe.CloneWithUnitGeometryBounds();
+            var recipe = ewidget.AuthoringRecipe.CloneWithUnitGeometryBounds();
             var edef = recipe.ToDefinition();
             LoadFromDefinition(edef);
             CurrentPresetPath = "";
