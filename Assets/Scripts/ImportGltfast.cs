@@ -140,19 +140,30 @@ namespace TiltBrush
                 }
 
                 model.CalcBoundsGltf(go);
+                // The remapping plugin replaces source materials with brush variants.
+                // Preserve the original glTF identity in the model's actual collector,
+                // before EndCreatePrefab restores saved splits and instances materials.
+                for (int i = 0; i < gltf.Root.Nodes.Count; ++i)
+                {
+                    var sourceMesh = gltf.Root.Nodes[i].Mesh?.Value;
+                    var nodeObject = gltf.NodeCache[i];
+                    if (sourceMesh == null || nodeObject == null) continue;
+                    var renderer = nodeObject.GetComponent<Renderer>();
+                    if (renderer == null) continue;
+                    var materials = renderer.sharedMaterials;
+                    for (int slot = 0; slot < sourceMesh.Primitives.Count && slot < materials.Length; ++slot)
+                    {
+                        var name = sourceMesh.Primitives[slot].Material?.Value?.Name;
+                        var brush = ResolveImportedBrush(name);
+                        if (brush != null && materials[slot] != null)
+                        {
+                            model.RegisterImportedBrushMaterial(materials[slot], brush);
+                        }
+                    }
+                }
                 if (!model.EndCreatePrefab(go, warnings))
                 {
                     return;
-                }
-                var materialCollector = new ImportMaterialCollector(assetLocation, uniqueSeed: localPath);
-                // Gather all the unity materials created by UnityGltf
-                var mrs = go.GetComponentsInChildren<MeshRenderer>(true);
-                foreach (var mr in mrs)
-                {
-                    foreach (var material in mr.materials)
-                    {
-                        materialCollector.Add(material);
-                    }
                 }
             }
             catch (Exception e)
@@ -163,6 +174,21 @@ namespace TiltBrush
                 model.CalcBoundsGltf(go);
                 model.EndCreatePrefab(go, warnings);
             }
+        }
+
+        private static BrushDescriptor ResolveImportedBrush(string materialName)
+        {
+            // Widget geometry is re-exported as imported. Only ob- identifies the baked layout.
+            const string prefix = "ob-";
+            if (materialName == null || !materialName.StartsWith(prefix, StringComparison.Ordinal))
+                return null;
+
+            string name = materialName.Substring(prefix.Length);
+            // Ink and its superseded single-sided descriptor share a durable name.
+            return BrushCatalog.m_Instance.AllBrushes
+                .Where(brush => brush.DurableName == name)
+                .OrderBy(brush => brush.m_SupersededBy != null)
+                .FirstOrDefault();
         }
     }
 }
