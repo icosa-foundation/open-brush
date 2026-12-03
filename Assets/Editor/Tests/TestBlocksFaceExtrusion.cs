@@ -1,0 +1,58 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Generic;
+using System.Linq;
+using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
+using com.google.apps.peltzer.client.serialization;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace TiltBrush
+{
+    internal class TestBlocksFaceExtrusion
+    {
+        [Test]
+        public void PulledQuadSurvivesNativeRoundTripAndLeavesSourceUntouched()
+        {
+            var cube = Primitives.AxisAlignedBox(1, new Vector3(2, 3, 4), Vector3.one, 21);
+            var face = cube.GetFaces().First();
+            var result = FaceExtrusion.PullFace(cube, face.id, 0.5f);
+            Assert.AreEqual(8, cube.vertexCount);
+            Assert.AreEqual(6, cube.faceCount);
+
+            var file = new PeltzerFile(new Metadata("artist", "", ""), 1,
+                new List<PeltzerMaterial> { new PeltzerMaterial(21) }, new List<MMesh> { result });
+            var serializer = new PolySerializer();
+            serializer.SetupForWriting();
+            file.Serialize(serializer);
+            serializer.FinishWriting();
+            var bytes = serializer.ToByteArray();
+            serializer.SetupForReading(bytes, 0, bytes.Length);
+            var loaded = new PeltzerFile(serializer).meshes.Single();
+
+            Assert.AreEqual(cube.offset, loaded.offset);
+            Assert.AreEqual(12, loaded.vertexCount);
+            Assert.AreEqual(10, loaded.faceCount);
+            var cap = loaded.GetFace(face.id);
+            for (int i = 0; i < cap.vertexIds.Count; ++i)
+            {
+                var original = cube.VertexPositionInMeshCoords(face.vertexIds[i]);
+                Assert.AreEqual(original + face.normal * 0.5f, loaded.VertexPositionInMeshCoords(cap.vertexIds[i]));
+            }
+            // Every oriented edge of the closed solid must have one opposite partner.
+            var edges = new HashSet<(int, int)>();
+            foreach (var polygon in loaded.GetFaces())
+            {
+                Assert.AreEqual(4, polygon.vertexIds.Count);
+                Assert.AreEqual(21, polygon.properties.materialId);
+                for (int i = 0; i < polygon.vertexIds.Count; ++i)
+                {
+                    Assert.IsTrue(edges.Add((polygon.vertexIds[i], polygon.vertexIds[(i + 1) % 4])));
+                }
+            }
+            Assert.IsTrue(edges.All(edge => edges.Contains((edge.Item2, edge.Item1))));
+        }
+    }
+}
