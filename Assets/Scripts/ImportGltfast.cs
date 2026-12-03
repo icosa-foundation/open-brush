@@ -178,28 +178,12 @@ namespace TiltBrush
 
         private static BrushDescriptor ResolveImportedBrush(string materialName)
         {
-            if (string.IsNullOrEmpty(materialName)) return null;
-            if (materialName.StartsWith("material_", StringComparison.Ordinal))
-            {
-                // Legacy names contain either a GUID or a brush-name/GUID pair.
-                var identity = materialName.Substring("material_".Length).Trim();
-                if (identity.Length >= 36 &&
-                    Guid.TryParse(identity.Substring(identity.Length - 36), out var guid))
-                {
-                    return BrushCatalog.m_Instance.GetBrush(guid);
-                }
-                return null;
-            }
-
-            string name;
-            if (materialName.StartsWith("ob-", StringComparison.Ordinal))
-                name = materialName.Substring(3);
-            else if (materialName.StartsWith("brush_", StringComparison.Ordinal))
-                name = materialName.Substring(6);
-            else
+            // Widget geometry is re-exported as imported. Only ob- identifies the baked layout.
+            const string prefix = "ob-";
+            if (materialName == null || !materialName.StartsWith(prefix, StringComparison.Ordinal))
                 return null;
 
-            // These are source-file brush identities, not Unity material asset names.
+            string name = materialName.Substring(prefix.Length);
             return BrushCatalog.m_Instance.AllBrushes.FirstOrDefault(
                 brush => brush.DurableName == name);
         }
