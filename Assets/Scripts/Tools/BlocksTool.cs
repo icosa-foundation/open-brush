@@ -93,7 +93,6 @@ namespace TiltBrush
             m_CutMouseDrag = Vector2.zero;
             m_Pull = 0;
             m_Taper = 1;
-            m_StickLatched = false;
             m_Sweeping = false;
             m_Selection.Clear();
             m_MeshScale = 1;
@@ -194,7 +193,7 @@ namespace TiltBrush
             foreach (var line in m_PreviewLines) line.enabled = false;
             if (Dragging && !IsCurrentTarget()) { CancelGesture(); return; }
             FaceHit hit;
-            if (desktop && Dragging)
+            if (Dragging && (desktop || m_CutMode == CutMode.Plane))
             {
                 // The press fixes the point on the face; mouse movement sets the cut angle.
                 hit = m_Target;
@@ -217,24 +216,28 @@ namespace TiltBrush
                     camera.right * m_CutMouseDrag.x + camera.up * m_CutMouseDrag.y;
             }
             var inverse = hit.LocalToWorld.inverse;
-            if (!FaceSubdivision.TryFindCut(hit.Mesh, hit.Face, inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS,
-                inverse.MultiplyVector(direction), out var first, out var second))
+            System.Collections.Generic.List<MeshSubdivision.Cut> cuts;
+            if (m_CutMode == CutMode.Plane)
             {
-                if (!held) CancelGesture();
-                if (m_Outline != null) m_Outline.enabled = false;
-                return;
+                Vector3 point = desktop ? hit.Point : ray.origin;
+                Vector3 normal = desktop ? Vector3.Cross(direction, ray.direction) : rotation * Vector3.up;
+                cuts = MeshSubdivision.Plane(hit.Mesh, inverse.MultiplyPoint3x4(point) / App.METERS_TO_UNITS,
+                    hit.LocalToWorld.transpose.MultiplyVector(normal).normalized);
             }
-
-            var cuts = m_CutMode switch
+            else
             {
-                CutMode.Loop => MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second),
-                CutMode.Plane => MeshSubdivision.Plane(hit.Mesh, first.Position,
-                    Vector3.Cross(second.Position - first.Position, hit.Face.normal).normalized),
-                _ => new System.Collections.Generic.List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) }
-            };
-            BeginOutline(2, false);
-            m_Outline.SetPosition(0, hit.LocalToWorld.MultiplyPoint3x4(first.Position * App.METERS_TO_UNITS));
-            m_Outline.SetPosition(1, hit.LocalToWorld.MultiplyPoint3x4(second.Position * App.METERS_TO_UNITS));
+                if (!FaceSubdivision.TryFindCut(hit.Mesh, hit.Face,
+                    inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS, inverse.MultiplyVector(direction),
+                    out var first, out var second))
+                {
+                    if (!held) CancelGesture();
+                    if (m_Outline != null) m_Outline.enabled = false;
+                    return;
+                }
+                cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second) :
+                    new System.Collections.Generic.List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
+            }
+            BeginOutline(0, false);
             PreparePreviewLines(cuts.Count, false);
             for (int i = 0; i < cuts.Count; i++)
             {
