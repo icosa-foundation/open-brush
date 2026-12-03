@@ -19,6 +19,19 @@ namespace TiltBrush
         public EditMode Mode { get; private set; } = EditMode.Cube;
         internal event Action ModeChanged;
 
+        internal void ShowCurrentMode()
+        {
+            string label = Mode switch
+            {
+                EditMode.Boolean => BooleanNames[m_BooleanMode],
+                EditMode.Move => m_Clone ? "Clone" : "Move",
+                EditMode.SubdivideFace => $"{m_CutMode} Cut",
+                _ => null
+            };
+            if (label != null) OutputWindowScript.m_Instance?.CreateInfoCardAtController(
+                InputManager.ControllerName.Brush, label, alsoConsole: false);
+        }
+
         internal void SelectMode(EditMode mode)
         {
             if (Mode == mode) return;
@@ -132,21 +145,12 @@ namespace TiltBrush
             var input = InputManager.m_Instance;
             bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
             bool held = input.GetCommand(InputManager.SketchCommands.Activate);
-            if (Mode == EditMode.Boolean && !held && input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
-                CycleBoolean();
-            if (Mode == EditMode.Move && !InputBlocked() && !held &&
-                input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
+            if (!InputBlocked() && !held && input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
             {
-                m_Clone = !m_Clone;
-                OutputWindowScript.m_Instance.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                    m_Clone ? "Clone" : "Move", alsoConsole: false);
-            }
-            if (Mode == EditMode.SubdivideFace && !Dragging && !held &&
-                input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
-            {
-                m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
-                OutputWindowScript.m_Instance.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                    $"{m_CutMode} Cut", alsoConsole: false);
+                if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
+                else if (Mode == EditMode.Move) m_Clone = !m_Clone;
+                else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
+                ShowCurrentMode();
             }
             UpdateGesture(ray, rotation, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
         }

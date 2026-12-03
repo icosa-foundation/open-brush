@@ -20,13 +20,7 @@ namespace TiltBrush
         private MMesh m_Cutter;
         private float m_CutterScale = 1;
 
-        private void CycleBoolean()
-        {
-            m_BooleanMode = (m_BooleanMode+1) % BooleanModes.Length;
-            string[] names = { "Subtract", "Intersect", "Union", "Split", "Paint overlap" };
-            OutputWindowScript.m_Instance.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                names[m_BooleanMode], alsoConsole: false);
-        }
+        private static readonly string[] BooleanNames = { "Subtract", "Intersect", "Union", "Split", "Paint overlap" };
 
         internal void SetBooleanShape(int preset)
         {

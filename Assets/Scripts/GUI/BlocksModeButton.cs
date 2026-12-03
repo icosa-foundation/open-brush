@@ -29,6 +29,7 @@ namespace TiltBrush
             // ToolButton handles activation and pressing the current tool again to leave it.
             if (!m_ToggleActive || m_Tool.Mode == m_Mode) base.OnButtonPressed();
             m_Tool.SelectMode(m_Mode);
+            if (SketchSurfacePanel.m_Instance.ActiveTool == m_Tool) m_Tool.ShowCurrentMode();
         }
 
         public override void UpdateVisuals()
