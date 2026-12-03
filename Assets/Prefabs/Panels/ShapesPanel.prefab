@@ -1625,6 +1625,7 @@ Transform:
   - {fileID: 3648241912589042269}
   - {fileID: 83279642147037265}
   - {fileID: 9184832164120498664}
+  - {fileID: 4765115636926049855}
   m_Father: {fileID: 2093205857536561594}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1450505565018741096
@@ -3513,6 +3514,7 @@ MonoBehaviour:
   - {fileID: 1271210135163829372}
   - {fileID: 197250189234900210}
   - {fileID: 4942654124260478058}
+  m_SolidPicker: {fileID: 4765115636926049856}
   m_PresetButtons:
   - {fileID: 9154746077873527743}
   - {fileID: 7063894471933966316}
@@ -12031,6 +12033,71 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Icon: {fileID: 0}
+--- !u!1001 &4765115636926049854
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 5513694428501470636}
+    m_Modifications:
+    - target: {fileID: 4281696175606093255, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_Name
+      value: Platonic solid picker
+      objectReference: {fileID: 0}
+    - target: {fileID: 4281696175606093255, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280463800945328151, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.25
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280463800945328151, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.32599923
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280463800945328151, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.02
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionText
+      value: Choose solid
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_AfterPopupAction.m_PersistentCalls.m_Calls.Array.data[0].m_Target
+      value:
+      objectReference: {fileID: 8226241655565221544}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_AfterPopupAction.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
+      value: TiltBrush.ShapesPanel, Assembly-CSharp
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_AfterPopupAction.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
+      value: SelectSolid
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+--- !u!4 &4765115636926049855 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4280463800945328151, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+  m_PrefabInstance: {fileID: 4765115636926049854}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4765115636926049856 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+  m_PrefabInstance: {fileID: 4765115636926049854}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51d0623998054cb7bafe03cbcf580cab, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!1001 &65881156817075008
 PrefabInstance:
   m_ObjectHideFlags: 0

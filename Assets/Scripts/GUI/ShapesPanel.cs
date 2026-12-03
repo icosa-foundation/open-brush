@@ -17,6 +17,7 @@ namespace TiltBrush
         [SerializeField] private TextMeshPro m_StatusLabel;
         [SerializeField] private ShapeParameterSlider[] m_ParameterSliders;
         [SerializeField] private GameObject[] m_ParameterToggles;
+        [SerializeField] private OpenListPickerPopupButton m_SolidPicker;
         [SerializeField] private ActionButton[] m_PresetButtons;
         [SerializeField] private BaseButton m_PreviousPage;
         [SerializeField] private BaseButton m_NextPage;
@@ -28,6 +29,7 @@ namespace TiltBrush
         private EditableModelWidget m_Target;
         private GeometryRecipeData m_DisplayedRecipe;
         private List<ProceduralShapes.Parameter> m_Parameters = new List<ProceduralShapes.Parameter>();
+        private ProceduralShapes.Parameter m_SolidParameter;
         private int m_Page;
         private object m_Gesture;
         private bool m_MaterialTab;
@@ -152,6 +154,13 @@ namespace TiltBrush
             catch (Exception e) { ShowError(e); }
         }
 
+        public void SelectSolid(OpenListPickerPopupButton button)
+        {
+            if (m_SolidParameter == null) { return; }
+            ChangeParameter(m_SolidParameter, button.ItemIndex);
+            FinishChange();
+        }
+
         public void ChangeParameter(ProceduralShapes.Parameter parameter, float value)
         {
             if (m_Target == null || !m_Target.gameObject.activeInHierarchy) { return; }
@@ -214,12 +223,14 @@ namespace TiltBrush
             m_ShapeTab.SetButtonSelected(!m_MaterialTab);
             m_MaterialTabButton.SetButtonSelected(m_MaterialTab);
             m_ColorButton.SetButtonAvailable(m_Target != null);
+            m_SolidParameter = null;
             for (int i = 0; i < m_ParameterSliders.Length; ++i)
             {
                 int index = m_Page * m_ParameterSliders.Length + i;
                 bool visible = index < count;
                 bool boolean = visible && (m_MaterialTab ? m_MaterialParameters[index].Boolean : m_Parameters[index].Boolean);
-                m_ParameterSliders[i].gameObject.SetActive(visible && !boolean);
+                bool solid = visible && !m_MaterialTab && m_Parameters[index].Name == "solid";
+                m_ParameterSliders[i].gameObject.SetActive(visible && !boolean && !solid);
                 m_ParameterToggles[i].SetActive(boolean);
                 var toggle = m_ParameterToggles[i].GetComponentInChildren<ShapeParameterToggle>(true);
                 if (m_MaterialTab && visible)
@@ -229,7 +240,16 @@ namespace TiltBrush
                         value => ChangeMaterialParameter(parameter, value), FinishChange);
                 }
                 else if (boolean) { toggle.Configure(this, m_Parameters[index], m_DisplayedRecipe); }
+                else if (solid) { m_SolidParameter = m_Parameters[index]; }
                 else if (visible) { m_ParameterSliders[i].Configure(this, m_Parameters[index], m_DisplayedRecipe); }
+            }
+            m_SolidPicker.gameObject.SetActive(m_SolidParameter != null);
+            if (m_SolidParameter != null)
+            {
+                m_SolidPicker.m_Items = new List<string>(m_SolidParameter.Choices);
+                int index = (int)m_SolidParameter.Read(m_DisplayedRecipe);
+                m_SolidPicker.ItemIndex = index;
+                m_SolidPicker.ButtonLabel = index >= 0 ? m_SolidPicker.m_Items[index] : "Choose solid";
             }
         }
 

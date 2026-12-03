@@ -429,6 +429,7 @@ namespace TiltBrush.MeshEditing
                     result.Add(new Parameter
                     {
                         Name = "solid", Label = "Solid", Min = 0, Max = 4, Integer = true,
+                        Default = 3, // The uniform generator uses Dodecahedron when solid is omitted.
                         Choices = new[] { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron" }
                     });
                     result.Add(Operation("operator", "amount", "Bevel amount", 0, .5f, "Bevel"));
