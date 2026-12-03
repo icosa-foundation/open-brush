@@ -896,6 +896,9 @@ namespace TiltBrush
         {
             UpdateAccessMarker();
             base.OnUpdate();
+            // IsoMesh readback spans frames. Build the first mesh in the final creation
+            // frame rather than letting the intro animation change its coordinate frame.
+            if (m_IntroAnimState == IntroAnimState.In) { return; }
 
             if (m_MeshGenerator == null || m_SdfManager == null ||
                 !m_SdfManager.gameObject.activeInHierarchy)
