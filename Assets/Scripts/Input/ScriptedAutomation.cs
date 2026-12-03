@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using GlobalCommands = TiltBrush.SketchControlsScript.GlobalCommands;
 
 namespace TiltBrush
 {
@@ -25,6 +26,8 @@ namespace TiltBrush
             public UnityEngine.Pose Start;
             public int Turns;
             public bool Deferred;
+            public BasePanel ConfirmationPanel;
+            public GameObject ExpectedPopup;
             public bool Floating;
             public VrInput[] Buttons;
             public float DurationSeconds;
@@ -569,6 +572,51 @@ namespace TiltBrush
             throw new InvalidOperationException("Cannot withdraw the wand below the recording view with a comfortable reach. Adjust the shot or panel positions.");
         }
 
+        // The sketchbook can skip intermediate dialogs depending on unsaved work,
+        // download status and sketch complexity. Playback checks the actual outcome.
+        private static IEnumerable<GlobalCommands> ConfirmationReplacements(GlobalCommands command)
+        {
+            switch (command)
+            {
+                case GlobalCommands.SaveAndUpload:
+                    yield return GlobalCommands.UploadToGenericCloud;
+                    break;
+                case GlobalCommands.LoadConfirmUnsaved:
+                    yield return GlobalCommands.LoadWaitOnDownload;
+                    goto case GlobalCommands.LoadWaitOnDownload;
+                case GlobalCommands.LoadWaitOnDownload:
+                    yield return GlobalCommands.LoadConfirmComplex;
+                    goto case GlobalCommands.LoadConfirmComplex;
+                case GlobalCommands.LoadConfirmComplex:
+                    yield return GlobalCommands.LoadConfirmComplexHigh;
+                    yield return GlobalCommands.Load;
+                    break;
+                case GlobalCommands.LoadQuillConfirmUnsaved:
+                    yield return GlobalCommands.LoadQuillFile;
+                    break;
+            }
+        }
+
+        private static (GlobalCommands command, GameObject prefab, BaseButton button) FindReplacementControl(
+            BasePanel owner, GlobalCommands confirmed, AutomationScript.Selector target)
+        {
+            (GlobalCommands, GameObject, BaseButton button) match = default;
+            foreach (var command in ConfirmationReplacements(confirmed))
+            {
+                var prefab = command == GlobalCommands.LoadQuillFile
+                    ? (owner as QuillLibraryPanel)?.ConfirmLoadPopUpPrefab : owner.PopupPrefab(command);
+                if (prefab == null) { continue; }
+                foreach (var button in prefab.GetComponentsInChildren<BaseButton>(true))
+                {
+                    if (!target.MatchesPopup(button, prefab, owner)) { continue; }
+                    if (match.button != null)
+                        throw new ArgumentException("Multiple replacement popup controls match; use an exact hierarchy path.");
+                    match = (command, prefab, button);
+                }
+            }
+            return match;
+        }
+
         private AutomationShot Compile()
         {
             m_Instructions.Clear();
@@ -579,6 +627,10 @@ namespace TiltBrush
             var sliderValues = new Dictionary<BaseSlider, float>();
             GameObject popupPrefab = null;
             BasePanel popupOwner = null;
+            BasePanel confirmationPanel = null;
+            var popupCommand = GlobalCommands.Null;
+            var confirmedCommand = GlobalCommands.Null;
+            bool confirmationMayClose = false;
             UnityEngine.Pose popupPose = default;
             foreach (var subject in m_Script.Subjects)
             {
@@ -618,6 +670,31 @@ namespace TiltBrush
                 {
                     item.Button = step.Op == "click" && popupPrefab != null
                         ? popupPrefab.GetComponentsInChildren<BaseButton>(true).SingleOrDefault(b => step.Target.MatchesPopup(b, popupPrefab, popupOwner)) : null;
+                    if (step.Op == "click" && confirmationPanel != null)
+                    {
+                        item.ConfirmationPanel = confirmationPanel;
+                        if (item.Button == null)
+                        {
+                            var replacement = FindReplacementControl(confirmationPanel, confirmedCommand, step.Target);
+                            if (replacement.button != null)
+                            {
+                                (popupCommand, popupPrefab, item.Button) = replacement;
+                                popupOwner = confirmationPanel;
+                                // Mapped command replacements use CreatePopUp's explicit world
+                                // position (zero). Quill opens its dialog at the normal panel offset.
+                                var ownerPose = popupOwner.m_Fixed ? PanelPose(popupOwner, predicted[0], ring) : floating[popupOwner];
+                                popupPose = popupOwner.GetPopupPose(popupPrefab, Vector3.zero, plannedPanelPose: ownerPose);
+                                if (popupCommand != GlobalCommands.LoadQuillFile) { popupPose.position = Vector3.zero; }
+                            }
+                            else if (confirmationMayClose)
+                            {
+                                popupPrefab = null;
+                                popupOwner = null;
+                            }
+                        }
+                        item.ExpectedPopup = popupPrefab;
+                        confirmationPanel = null;
+                    }
                     if (step.Op == "click" && popupPrefab != null && item.Button == null)
                         throw new ArgumentException($"Step {m_Instructions.Count + 1}: the target is not in the open popup.");
                     if (item.Button != null)
@@ -712,6 +789,7 @@ namespace TiltBrush
                         {
                             popupPrefab = popup.Prefab;
                             popupOwner = popup.Panel;
+                            popupCommand = popup.Command;
                             UnityEngine.Pose ownerPose;
                             if (popupOwner.m_Fixed) { ownerPose = PanelPose(popupOwner, predicted[0], ring); }
                             else if (!floating.TryGetValue(popupOwner, out ownerPose))
@@ -745,8 +823,20 @@ namespace TiltBrush
                             popupOwner = null;
                         }
                         predicted[1] = item.Path[0];
-                        if (step.Op == "click" && item.Button is NavButton nav &&
-                            nav.m_ButtonType == UIComponent.ComponentMessage.ClosePopup)
+                        if (step.Op == "click" && item.Deferred && item.Button is ConfirmationButton confirmation)
+                        {
+                            confirmationPanel = popupOwner;
+                            confirmedCommand = confirmation.m_Confirm ? popupCommand : GlobalCommands.Null;
+                            popupCommand = GlobalCommands.Null;
+                            confirmationMayClose = !confirmation.m_KeepParentOpen;
+                            if (confirmationMayClose && !popupPrefab.GetComponent<PopUpWindow>().IsPersistent)
+                            {
+                                popupPrefab = null;
+                                popupOwner = null;
+                            }
+                        }
+                        else if (step.Op == "click" && item.Button is NavButton nav &&
+                                 nav.m_ButtonType == UIComponent.ComponentMessage.ClosePopup)
                         {
                             popupPrefab = null;
                             popupOwner = null;
@@ -1209,6 +1299,13 @@ namespace TiltBrush
                     Advance();
                 }
                 return;
+            }
+            if (m_Stage == 0 && item.ConfirmationPanel != null)
+            {
+                var active = item.ConfirmationPanel.PanelPopUp;
+                if (active != null && active.IsClosingOrClosed()) { m_Elapsed = 0; return; }
+                if (item.ExpectedPopup == null ? active != null : active == null || active.name != $"{item.ExpectedPopup.name}(Clone)")
+                    throw new InvalidOperationException($"After confirmation, expected {item.ExpectedPopup?.name ?? "no popup"} on {item.ConfirmationPanel.Type}, found {active?.name ?? "no popup"}.");
             }
             if (item.Button == null && item.Deferred)
             {

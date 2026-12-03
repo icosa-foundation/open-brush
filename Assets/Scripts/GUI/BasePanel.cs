@@ -1547,7 +1547,7 @@ namespace TiltBrush
             GetPopupPose(request.Prefab, request.Offset,
                 request.CenterOnButton ? request.Button : null, plannedPanelPose);
 
-        private UnityEngine.Pose GetPopupPose(GameObject prefab, Vector3 offset,
+        internal UnityEngine.Pose GetPopupPose(GameObject prefab, Vector3 offset,
             Transform button = null, UnityEngine.Pose? plannedPanelPose = null)
         {
             Transform anchor = button != null ? button : m_Mesh.transform;
