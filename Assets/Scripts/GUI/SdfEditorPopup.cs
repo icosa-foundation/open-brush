@@ -1244,7 +1244,13 @@ namespace TiltBrush
 
         private void Update()
         {
-            if (m_Closing || m_Stencil == null) { return; }
+            if (m_Closing) { return; }
+            if (m_Stencil == null)
+            {
+                CancelGestures();
+                if (Active == this) { m_Popup.GetParentPanel()?.CloseActivePopUp(true); }
+                return;
+            }
             bool visible = m_Stencil.gameObject.activeInHierarchy &&
                 !WidgetManager.m_Instance.StencilsDisabled;
             if (visible != m_DisplaysVisible)
