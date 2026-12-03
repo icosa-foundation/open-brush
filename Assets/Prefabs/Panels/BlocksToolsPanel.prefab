@@ -1155,7 +1155,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.BlocksModeButton
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
-  m_DescriptionText: Extrude face
+  m_DescriptionText: Extrude
   m_LocalizedDescription:
     m_TableReference:
       m_TableCollectionName:
@@ -1165,7 +1165,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Pull a face outward
+  m_DescriptionTextExtra: Pull and turn faces. Push the stick up or down to taper.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:

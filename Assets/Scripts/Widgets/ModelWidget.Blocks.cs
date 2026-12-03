@@ -131,18 +131,24 @@ namespace TiltBrush
 
         private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)
         {
+            return EditBlocksMeshes(source =>
+            {
+                int index = source.meshes.FindIndex(mesh => mesh.id == meshId);
+                if (index < 0) throw new ArgumentException($"Unknown Blocks mesh ID {meshId}.");
+                var edited = edit(source.meshes[index]);
+                return edited == null ? null : new List<MMesh>(source.meshes) { [index] = edited };
+            }, material);
+        }
+
+        internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null)
+        {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
-                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
-                throw new InvalidOperationException("Blocks editing requires a visible, unpinned whole model in a local sketch.");
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
             var shape = this as EditableModelWidget;
             var source = shape != null ? shape.GetBlocksTopology() : EditableBlocksDocument ?? Model?.BlocksSource;
-            if (source == null) throw new InvalidOperationException("This widget has no native Blocks topology.");
-            int index = source.meshes.FindIndex(mesh => mesh.id == meshId);
-            if (index < 0) throw new ArgumentException($"Unknown Blocks mesh ID {meshId}.");
-
-            var edited = edit(source.meshes[index]);
-            if (edited == null) return false;
-            var meshes = new List<MMesh>(source.meshes) { [index] = edited };
+            if (source == null) return false;
+            var meshes = edit(source);
+            if (meshes == null) return false;
             // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
             var materials = source.materials;
             if (material != null && !materials.Exists(m => m.materialId == material.materialId))

@@ -1,0 +1,239 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Generic;
+using System.Linq;
+using com.google.apps.peltzer.client.model.core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TiltBrush
+{
+    public partial class BlocksTool
+    {
+        private readonly List<FaceHit> m_Selection = new();
+        private bool m_Sweeping;
+
+        private static IEnumerable<int> ElementIds(FaceHit hit)
+        {
+            var ids = hit.Face.vertexIds;
+            if (hit.Kind == Element.Face) return ids;
+            int a = ids[hit.Index];
+            return hit.Kind == Element.Vertex ? new[] { a } : new[] { a, ids[(hit.Index + 1) % ids.Count] };
+        }
+
+        private static bool SameElement(FaceHit a, FaceHit b)
+        {
+            if (a.Mesh != b.Mesh || a.Widget != b.Widget || a.Kind != b.Kind) return false;
+            if (a.Kind == Element.Face) return a.Face.id == b.Face.id;
+            var ids = ElementIds(a);
+            return ElementIds(b).All(ids.Contains);
+        }
+
+        private static bool Current(FaceHit hit)
+        {
+            if (hit.Part == null || !CanTarget(hit.Widget, App.Scene.ActiveCanvas)) return false;
+            var doc = hit.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                hit.Widget.EditableBlocksDocument ?? hit.Widget.Model?.BlocksSource;
+            return doc != null && doc.meshes.Contains(hit.Mesh);
+        }
+
+        private void UpdateElements(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta)
+        {
+            if (Dragging)
+            {
+                if (m_Selection.Any(hit => !Current(hit))) { CancelGesture(); return; }
+                UpdateElementDrag(ray, rotation, held, desktop, delta);
+                return;
+            }
+            m_Selection.RemoveAll(hit => !Current(hit));
+            bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit);
+            if (down && !found)
+            {
+                m_Selection.Clear();
+                m_Sweeping = true;
+            }
+            if (m_Sweeping)
+            {
+                if (held && found && (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget) &&
+                    !m_Selection.Any(item => SameElement(item, hit))) m_Selection.Add(hit);
+                if (!held) m_Sweeping = false;
+            }
+            else if (down && found)
+            {
+                if (!m_Selection.Any(item => SameElement(item, hit)))
+                {
+                    m_Selection.Clear();
+                    m_Selection.Add(hit);
+                }
+                m_Target = hit;
+                m_StartPosition = ray.origin;
+                m_StartRotation = rotation;
+            }
+
+            if (found) ShowElement(hit, Matrix4x4.identity);
+            else if (!desktop) ShowPoint(ray.origin);
+            else if (m_Outline != null) m_Outline.enabled = false;
+            DrawSelected(Matrix4x4.identity, false);
+        }
+
+        private static bool SnapHeld(bool desktop) => desktop
+            ? Keyboard.current?.shiftKey.isPressed == true
+            : InputManager.Wand.GetCommand(InputManager.SketchCommands.Activate);
+
+        // One step per deflection, re-armed on return to the centre.
+        private Vector2 StickStep(bool desktop)
+        {
+            Vector2 value;
+            if (desktop)
+            {
+                var mouse = Mouse.current;
+                return mouse == null ? Vector2.zero : Vector2.up * Mathf.Sign(mouse.scroll.ReadValue().y) *
+                    (mouse.scroll.ReadValue().y == 0 ? 0 : 1);
+            }
+            value = InputManager.Brush.GetThumbStickValue();
+            if (value.sqrMagnitude < 0.09f) value = InputManager.Brush.GetPadValue();
+            if (value.sqrMagnitude < 0.09f) m_StickLatched = false;
+            if (m_StickLatched || value.sqrMagnitude < 0.36f) return Vector2.zero;
+            m_StickLatched = true;
+            return Mathf.Abs(value.y) >= Mathf.Abs(value.x) ? Vector2.up * Mathf.Sign(value.y) :
+                Vector2.right * Mathf.Sign(value.x);
+        }
+
+        private Matrix4x4 DragMotion(Ray ray, Quaternion rotation, bool desktop, Vector2 delta)
+        {
+            Vector3 translation = ray.origin - m_StartPosition;
+            var turn = rotation * Quaternion.Inverse(m_StartRotation);
+            if (desktop)
+            {
+                var camera = App.VrSdk.GetVrCamera();
+                var screen = camera.WorldToScreenPoint(m_Target.Point);
+                var step = camera.ScreenToWorldPoint(screen + (Vector3)delta) - camera.ScreenToWorldPoint(screen);
+                if (Mode == EditMode.Extrude)
+                {
+                    m_Pull += delta.y * (camera.ScreenToWorldPoint(screen + Vector3.up) -
+                        camera.ScreenToWorldPoint(screen)).magnitude;
+                    m_MouseDrag += Vector3.Project(step, camera.transform.right);
+                    translation = m_Target.PullVector.normalized * m_Pull + m_MouseDrag;
+                }
+                else { m_MouseDrag += step; translation = m_MouseDrag; }
+                turn = Quaternion.identity;
+            }
+            if (SnapHeld(desktop))
+            {
+                turn = Quaternion.identity;
+                if (Mode == EditMode.Reshape)
+                {
+                    var frame = m_Target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                    var move = frame.inverse.MultiplyVector(translation);
+                    float grid = Mathf.Max(0.0001f, SelectionManager.m_Instance.ConfiguredSnappingGridSize / App.METERS_TO_UNITS);
+                    move = new Vector3(Mathf.Round(move.x/grid), Mathf.Round(move.y/grid), Mathf.Round(move.z/grid))*grid;
+                    Vector3 snapped = frame.MultiplyVector(move);
+                    if (m_Selection.Count == 1 && m_Target.Kind == Element.Vertex)
+                    {
+                        int id = m_Target.Face.vertexIds[m_Target.Index];
+                        Vector3 origin = m_Target.Vertex(id);
+                        float best = PickRadius * PickRadius;
+                        foreach (var vertex in m_Target.Mesh.GetVertices())
+                        {
+                            if (vertex.id == id) continue;
+                            var candidate = m_Target.Vertex(vertex.id) - origin;
+                            float distance = (candidate - translation).sqrMagnitude;
+                            if (distance < best) { best = distance; snapped = candidate; }
+                        }
+                    }
+                    translation = snapped;
+                }
+                if (m_Target.Kind == Element.Face) translation = Vector3.Project(translation, m_Target.PullVector);
+            }
+            Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
+            return Matrix4x4.TRS(pivot + translation, turn, Vector3.one) * Matrix4x4.Translate(-pivot);
+        }
+
+        private void UpdateElementDrag(Ray ray, Quaternion rotation, bool held, bool desktop, Vector2 delta)
+        {
+            var motion = DragMotion(ray, rotation, desktop, delta);
+            if (Mode == EditMode.Extrude)
+            {
+                m_Taper = Mathf.Clamp(m_Taper * Mathf.Pow(1.2f, StickStep(desktop).y), 0.05f, 20);
+                if (m_Taper != 1)
+                {
+                    Vector3 total = Vector3.zero;
+                    int count = 0;
+                    foreach (var group in m_Selection.GroupBy(h => h.Mesh))
+                    {
+                        var target = group.First();
+                        foreach (int id in group.SelectMany(ElementIds).Distinct()) { total += target.Vertex(id); count++; }
+                    }
+                    var center = total / count;
+                    motion *= Matrix4x4.TRS(center, Quaternion.identity, Vector3.one*m_Taper) * Matrix4x4.Translate(-center);
+                }
+            }
+            if (held) { DrawSelected(motion, true); return; }
+            const float tolerance = 0.001f * App.METERS_TO_UNITS;
+            if (m_Selection.Any(h => ElementIds(h).Any(id =>
+                (motion.MultiplyPoint3x4(h.Vertex(id)) - h.Vertex(id)).sqrMagnitude > tolerance*tolerance)))
+            {
+                bool ok = m_Target.Widget.EditBlocksMeshes(document =>
+                {
+                    var meshes = new List<MMesh>(document.meshes);
+                    foreach (var group in m_Selection.GroupBy(h => h.Mesh))
+                    {
+                        var h = group.First();
+                        var frame = h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                        var local = frame.inverse * motion * frame;
+                        var result = Mode == EditMode.Extrude
+                            ? FaceExtrusion.PullFaces(h.Mesh, group.Select(f => f.Face.id), local)
+                            : MeshReshape.MoveVertices(h.Mesh, group.SelectMany(ElementIds).Distinct().ToList(), local);
+                        if (result == null) return null;
+                        meshes[meshes.IndexOf(h.Mesh)] = result;
+                    }
+                    return meshes;
+                });
+                if (!ok) OutputWindowScript.Error("That edit would collapse a Blocks face.");
+            }
+            CancelGesture();
+        }
+
+        private void DrawSelected(Matrix4x4 motion, bool dragging)
+        {
+            int index = 0;
+            foreach (var group in m_Selection.GroupBy(h => h.Mesh))
+            {
+                var h = group.First();
+                var vertices = new HashSet<int>(group.SelectMany(ElementIds));
+                if (dragging && Mode == EditMode.Reshape)
+                {
+                    foreach (int face in vertices.SelectMany(id => h.Mesh.reverseTable[id]).Distinct())
+                        Draw(h.Mesh.GetFace(face).vertexIds.Select(id => vertices.Contains(id) ?
+                            motion.MultiplyPoint3x4(h.Vertex(id)) : h.Vertex(id)), true);
+                }
+                else foreach (var item in group)
+                {
+                    var ids = ElementIds(item);
+                    if (item.Kind == Element.Vertex)
+                    {
+                        var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
+                        var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
+                        Draw(new[] { point-right, point+right }, false);
+                    }
+                    else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
+                    if (dragging && Mode == EditMode.Extrude)
+                        foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
+                }
+            }
+            for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
+
+            void Draw(IEnumerable<Vector3> points, bool loop)
+            {
+                if (index >= m_PreviewLines.Count) GrowPreviewLines(index+1);
+                var line = m_PreviewLines[index++];
+                var positions = points.ToArray();
+                line.enabled = true;
+                line.loop = loop;
+                line.positionCount = positions.Length;
+                line.SetPositions(positions);
+            }
+        }
+    }
+}

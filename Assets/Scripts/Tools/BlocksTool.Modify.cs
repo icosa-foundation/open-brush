@@ -11,8 +11,6 @@ namespace TiltBrush
     {
         private const float TipRadius = 0.005f * App.METERS_TO_UNITS;
         private const float PickRadius = TipRadius + 0.002f * App.METERS_TO_UNITS;
-        private readonly List<int> m_MoveVertices = new();
-        private readonly List<Face> m_AdjacentFaces = new();
         private readonly List<LineRenderer> m_PreviewLines = new();
         private Vector3 m_MouseDrag;
 
@@ -86,23 +84,7 @@ namespace TiltBrush
             }
         }
 
-        private void StartMove(FaceHit hit)
-        {
-            var ids = hit.Face.vertexIds;
-            if (hit.Kind == Element.Face) m_MoveVertices.AddRange(ids);
-            else
-            {
-                m_MoveVertices.Add(ids[hit.Index]);
-                if (hit.Kind == Element.Edge) m_MoveVertices.Add(ids[(hit.Index + 1) % ids.Count]);
-            }
-
-            var adjacent = new HashSet<int>();
-            foreach (int vertex in m_MoveVertices) adjacent.UnionWith(hit.Mesh.reverseTable[vertex]);
-            foreach (int faceId in adjacent) m_AdjacentFaces.Add(hit.Mesh.GetFace(faceId));
-            PreparePreviewLines(m_AdjacentFaces.Count, true);
-        }
-
-        private void PreparePreviewLines(int count, bool closed)
+        private void GrowPreviewLines(int count)
         {
             while (m_PreviewLines.Count < count)
             {
@@ -115,6 +97,11 @@ namespace TiltBrush
                 line.widthMultiplier = m_Outline.widthMultiplier * 0.55f;
                 m_PreviewLines.Add(line);
             }
+        }
+
+        private void PreparePreviewLines(int count, bool closed)
+        {
+            GrowPreviewLines(count);
             for (int i = 0; i < m_PreviewLines.Count; i++)
             {
                 m_PreviewLines[i].loop = closed;
@@ -122,63 +109,9 @@ namespace TiltBrush
             }
         }
 
-        private void UpdateMove(Ray ray, Quaternion rotation, bool held, bool desktop, Vector2 mouseDelta)
-        {
-            Matrix4x4 motion;
-            if (desktop)
-            {
-                var camera = App.VrSdk.GetVrCamera();
-                var screenPoint = camera.WorldToScreenPoint(m_Target.Point);
-                m_MouseDrag += camera.ScreenToWorldPoint(screenPoint + (Vector3)mouseDelta) -
-                    camera.ScreenToWorldPoint(screenPoint);
-                motion = Matrix4x4.Translate(m_MouseDrag);
-            }
-            else
-            {
-                // Keep each grabbed vertex at the same offset in the controller's frame.
-                var turn = rotation * Quaternion.Inverse(m_StartRotation);
-                motion = Matrix4x4.TRS(ray.origin, turn, Vector3.one) * Matrix4x4.Translate(-m_StartPosition);
-            }
-
-            if (!held)
-            {
-                const float minMove = 0.001f * App.METERS_TO_UNITS;
-                foreach (int id in m_MoveVertices)
-                {
-                    var point = m_Target.Vertex(id);
-                    if ((motion.MultiplyPoint3x4(point) - point).sqrMagnitude <= minMove * minMove) continue;
-                    var meshToWorld = m_Target.LocalToWorld *
-                        Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-                    var meshMotion = meshToWorld.inverse * motion * meshToWorld;
-                    if (!m_Target.Widget.MoveBlocksVertices(m_Target.Mesh.id, m_MoveVertices, meshMotion))
-                        OutputWindowScript.Error("That move would collapse a Blocks face.");
-                    break;
-                }
-                CancelGesture();
-                return;
-            }
-
-            ShowElement(m_Target, motion);
-            for (int i = 0; i < m_AdjacentFaces.Count; ++i)
-            {
-                var ids = m_AdjacentFaces[i].vertexIds;
-                var line = m_PreviewLines[i];
-                line.enabled = true;
-                line.positionCount = ids.Count;
-                for (int j = 0; j < ids.Count; j++)
-                {
-                    var position = m_Target.Vertex(ids[j]);
-                    if (m_MoveVertices.Contains(ids[j])) position = motion.MultiplyPoint3x4(position);
-                    line.SetPosition(j, position);
-                }
-            }
-        }
-
         private void ClearMovePreview()
         {
             m_MouseDrag = Vector3.zero;
-            m_MoveVertices.Clear();
-            m_AdjacentFaces.Clear();
             foreach (var line in m_PreviewLines) line.enabled = false;
         }
     }

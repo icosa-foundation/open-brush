@@ -53,6 +53,8 @@ namespace TiltBrush
         private Vector3 m_StartPosition;
         private Quaternion m_StartRotation;
         private float m_Pull;
+        private float m_Taper = 1;
+        private bool m_StickLatched;
         private bool m_Placing;
         private Vector2 m_CutMouseDrag;
         private bool Dragging => m_Target.Face != null;
@@ -60,8 +62,8 @@ namespace TiltBrush
         public override bool LockPointerToSketchSurface() => false;
         public override bool CanAdjustSize() => false;
         public override bool AllowsWidgetManipulation() => !InputBlocked();
-        public override bool AllowWorldTransformation() => !Dragging && !m_Placing;
-        public override bool InputBlocked() => Dragging || m_Placing;
+        public override bool AllowWorldTransformation() => !InputBlocked();
+        public override bool InputBlocked() => Dragging || m_Placing || m_Sweeping;
 
         public override void EnableTool(bool enable)
         {
@@ -89,6 +91,10 @@ namespace TiltBrush
             m_Placing = false;
             m_CutMouseDrag = Vector2.zero;
             m_Pull = 0;
+            m_Taper = 1;
+            m_StickLatched = false;
+            m_Sweeping = false;
+            m_Selection.Clear();
             if (m_Outline != null) m_Outline.enabled = false;
         }
 
@@ -141,58 +147,9 @@ namespace TiltBrush
                 UpdateSubdivision(ray, rotation, down, held, desktop, mouseDelta);
                 return;
             }
-            if (Dragging)
-            {
-                if (!IsCurrentTarget())
-                {
-                    CancelGesture();
-                    return;
-                }
-                if (Mode != EditMode.Extrude)
-                {
-                    UpdateMove(ray, rotation, held, desktop, mouseDelta);
-                    return;
-                }
-                var axis = m_Target.PullVector;
-                if (desktop)
-                {
-                    var camera = App.VrSdk.GetVrCamera();
-                    float depth = camera.WorldToScreenPoint(m_Target.Point).z;
-                    float unitsPerPixel = 2 * depth * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) /
-                        Mathf.Max(1, camera.pixelHeight);
-                    m_Pull += mouseDelta.y * unitsPerPixel / axis.magnitude;
-                }
-                else
-                {
-                    m_Pull = Vector3.Dot(ray.origin - m_StartPosition, axis) / axis.sqrMagnitude;
-                }
-                ShowElement(m_Target, Matrix4x4.Translate(axis * Mathf.Max(0, m_Pull)));
-                if (!held)
-                {
-                    if (m_Pull * axis.magnitude > 0.001f * App.METERS_TO_UNITS)
-                        m_Target.Widget.ExtrudeBlocksFace(m_Target.Mesh.id, m_Target.Face.id, m_Pull);
-                    CancelGesture();
-                }
-                return;
-            }
-
             if (Mode != EditMode.Cube)
             {
-                if (!FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit))
-                {
-                    if (!desktop) ShowPoint(ray.origin);
-                    else if (m_Outline != null) m_Outline.enabled = false;
-                    return;
-                }
-                ShowElement(hit, Matrix4x4.identity);
-                if (down)
-                {
-                    m_Target = hit;
-                    m_StartPosition = ray.origin;
-                    m_StartRotation = rotation;
-                    m_Pull = 0;
-                    if (Mode != EditMode.Extrude) StartMove(hit);
-                }
+                UpdateElements(ray, rotation, down, held, desktop, mouseDelta);
                 return;
             }
 
