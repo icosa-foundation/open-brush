@@ -18,13 +18,30 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         // Follow opposite edges of quads, retaining the fractional distance along each edge.
-        public static List<Cut> Loop(MMesh mesh, Face face, Endpoint a, Endpoint b)
+        public static List<Cut> Loop(MMesh mesh, Face face, Endpoint a, Endpoint b, bool snap = false)
         {
-            var cuts = new List<Cut> { new Cut(face.id, a, b) };
+            var cuts = new List<Cut>();
+            var ring = face.vertexIds;
+            if (ring.Count != 4) return cuts;
+            if (a.Start == a.End) (a,b) = (b,a);
+            if (a.Start == a.End) return cuts;
+            int index = ring.IndexOf(a.Start);
+            if (index < 0) return cuts;
+            if (ring[(index+1)%4] != a.End) index = ring.IndexOf(a.End);
+            Vector3 start = mesh.VertexPositionInMeshCoords(ring[index]);
+            Vector3 edge = mesh.VertexPositionInMeshCoords(ring[(index+1)%4]) - start;
+            if (edge.sqrMagnitude == 0) return cuts;
+            float fraction = snap ? 0.5f : Mathf.Clamp01(Vector3.Dot(a.Position-start,edge)/edge.sqrMagnitude);
+            a = Along(ring[index],ring[(index+1)%4],fraction);
+            b = Along(ring[(index+3)%4],ring[(index+2)%4],fraction);
+            cuts.Add(new Cut(face.id, a, b));
             var visited = new HashSet<int> { face.id };
             Follow(a);
             Follow(b);
             return cuts;
+
+            Endpoint Along(int from, int to, float t) => new Endpoint { Start = from, End = to,
+                Position = Vector3.Lerp(mesh.VertexPositionInMeshCoords(from),mesh.VertexPositionInMeshCoords(to),t) };
 
             void Follow(Endpoint entry)
             {

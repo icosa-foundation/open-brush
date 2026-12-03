@@ -234,7 +234,7 @@ namespace TiltBrush
                     if (m_Outline != null) m_Outline.enabled = false;
                     return;
                 }
-                cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second) :
+                cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, SnapHeld(desktop)) :
                     new System.Collections.Generic.List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
             }
             BeginOutline(0, false);
