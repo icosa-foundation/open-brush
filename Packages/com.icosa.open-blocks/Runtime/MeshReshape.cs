@@ -8,8 +8,11 @@ namespace com.google.apps.peltzer.client.model.core
 {
     public static class MeshReshape
     {
-        // Work on a revision so a rejected drag cannot modify the source or its undo state.
         public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Vector3 delta)
+            => MoveVertices(source, vertices, Matrix4x4.Translate(delta));
+
+        // Work on a revision so a rejected drag cannot modify the source or its undo state.
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion)
         {
             var result = source.Clone();
             var move = result.StartOperation();
@@ -17,7 +20,7 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int id in vertices)
             {
                 affected.UnionWith(source.reverseTable[id]);
-                move.ModifyVertexMeshSpace(id, source.VertexPositionInMeshCoords(id) + delta);
+                move.ModifyVertexMeshSpace(id, motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id)));
             }
             move.Commit();
 

@@ -47,6 +47,7 @@ namespace TiltBrush
         private Material m_Material;
         private FaceHit m_Target;
         private Vector3 m_StartPosition;
+        private Quaternion m_StartRotation;
         private float m_Pull;
         private bool m_Placing;
         private bool Dragging => m_Target.Face != null;
@@ -97,6 +98,7 @@ namespace TiltBrush
             }
             bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
             Ray ray;
+            var rotation = Quaternion.identity;
             if (desktop)
             {
                 if (Mouse.current == null) { CancelGesture(); return; }
@@ -110,15 +112,16 @@ namespace TiltBrush
                 if (!InputManager.Brush.IsTrackedObjectValid) { CancelGesture(); return; }
                 var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
                 ray = new Ray(brush.position, brush.forward);
+                rotation = brush.rotation;
             }
 
             var input = InputManager.m_Instance;
             bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
             bool held = input.GetCommand(InputManager.SketchCommands.Activate);
-            UpdateGesture(ray, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
+            UpdateGesture(ray, rotation, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
         }
 
-        internal void UpdateGesture(Ray ray, bool down, bool held, bool desktop, Vector2 mouseDelta)
+        internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
             if (Dragging)
             {
@@ -129,7 +132,7 @@ namespace TiltBrush
                 }
                 if (Mode != EditMode.Extrude)
                 {
-                    UpdateMove(ray, held, desktop, mouseDelta);
+                    UpdateMove(ray, rotation, held, desktop, mouseDelta);
                     return;
                 }
                 var axis = m_Target.PullVector;
@@ -145,7 +148,7 @@ namespace TiltBrush
                 {
                     m_Pull = Vector3.Dot(ray.origin - m_StartPosition, axis) / axis.sqrMagnitude;
                 }
-                ShowElement(m_Target, axis * Mathf.Max(0, m_Pull));
+                ShowElement(m_Target, Matrix4x4.Translate(axis * Mathf.Max(0, m_Pull)));
                 if (!held)
                 {
                     if (m_Pull * axis.magnitude > 0.001f * App.METERS_TO_UNITS)
@@ -163,11 +166,12 @@ namespace TiltBrush
                     else if (m_Outline != null) m_Outline.enabled = false;
                     return;
                 }
-                ShowElement(hit, Vector3.zero);
+                ShowElement(hit, Matrix4x4.identity);
                 if (down)
                 {
                     m_Target = hit;
                     m_StartPosition = ray.origin;
+                    m_StartRotation = rotation;
                     m_Pull = 0;
                     if (Mode != EditMode.Extrude) StartMove(hit);
                 }

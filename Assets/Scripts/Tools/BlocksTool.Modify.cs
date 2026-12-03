@@ -14,7 +14,7 @@ namespace TiltBrush
         private readonly List<int> m_MoveVertices = new();
         private readonly List<Face> m_AdjacentFaces = new();
         private readonly List<LineRenderer> m_PreviewLines = new();
-        private Vector3 m_MoveDelta;
+        private Vector3 m_MouseDrag;
 
         // Reshape prefers vertices over edges, and edges over faces, as in Blocks' Selector.
         private static void PickBoundary(FaceHit candidate, Vector3 tip, ref FaceHit hit, ref float closest)
@@ -65,23 +65,24 @@ namespace TiltBrush
             m_Outline.SetPosition(3, center - camera.right * radius);
         }
 
-        private void ShowElement(FaceHit hit, Vector3 offset)
+        private void ShowElement(FaceHit hit, Matrix4x4 motion)
         {
             var ids = hit.Face.vertexIds;
             if (hit.Kind == Element.Vertex)
             {
-                ShowPoint(hit.Vertex(ids[hit.Index]) + offset);
+                ShowPoint(motion.MultiplyPoint3x4(hit.Vertex(ids[hit.Index])));
             }
             else if (hit.Kind == Element.Edge)
             {
                 BeginOutline(2, false);
-                m_Outline.SetPosition(0, hit.Vertex(ids[hit.Index]) + offset);
-                m_Outline.SetPosition(1, hit.Vertex(ids[(hit.Index + 1) % ids.Count]) + offset);
+                m_Outline.SetPosition(0, motion.MultiplyPoint3x4(hit.Vertex(ids[hit.Index])));
+                m_Outline.SetPosition(1, motion.MultiplyPoint3x4(hit.Vertex(ids[(hit.Index + 1) % ids.Count])));
             }
             else
             {
                 BeginOutline(ids.Count, true);
-                for (int i = 0; i < ids.Count; i++) m_Outline.SetPosition(i, hit.Vertex(ids[i]) + offset);
+                for (int i = 0; i < ids.Count; i++)
+                    m_Outline.SetPosition(i, motion.MultiplyPoint3x4(hit.Vertex(ids[i])));
             }
         }
 
@@ -111,30 +112,43 @@ namespace TiltBrush
             }
         }
 
-        private void UpdateMove(Ray ray, bool held, bool desktop, Vector2 mouseDelta)
+        private void UpdateMove(Ray ray, Quaternion rotation, bool held, bool desktop, Vector2 mouseDelta)
         {
+            Matrix4x4 motion;
             if (desktop)
             {
                 var camera = App.VrSdk.GetVrCamera();
                 var screenPoint = camera.WorldToScreenPoint(m_Target.Point);
-                m_MoveDelta += camera.ScreenToWorldPoint(screenPoint + (Vector3)mouseDelta) -
+                m_MouseDrag += camera.ScreenToWorldPoint(screenPoint + (Vector3)mouseDelta) -
                     camera.ScreenToWorldPoint(screenPoint);
+                motion = Matrix4x4.Translate(m_MouseDrag);
             }
-            else m_MoveDelta = ray.origin - m_StartPosition;
+            else
+            {
+                // Keep each grabbed vertex at the same offset in the controller's frame.
+                var turn = rotation * Quaternion.Inverse(m_StartRotation);
+                motion = Matrix4x4.TRS(ray.origin, turn, Vector3.one) * Matrix4x4.Translate(-m_StartPosition);
+            }
 
             if (!held)
             {
-                if (m_MoveDelta.magnitude > 0.001f * App.METERS_TO_UNITS)
+                const float minMove = 0.001f * App.METERS_TO_UNITS;
+                foreach (int id in m_MoveVertices)
                 {
-                    var local = m_Target.Part.InverseTransformVector(m_MoveDelta) / App.METERS_TO_UNITS;
-                    if (!m_Target.Widget.MoveBlocksVertices(m_Target.Mesh.id, m_MoveVertices, local))
+                    var point = m_Target.Vertex(id);
+                    if ((motion.MultiplyPoint3x4(point) - point).sqrMagnitude <= minMove * minMove) continue;
+                    var meshToWorld = m_Target.Part.localToWorldMatrix *
+                        Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                    var meshMotion = meshToWorld.inverse * motion * meshToWorld;
+                    if (!m_Target.Widget.MoveBlocksVertices(m_Target.Mesh.id, m_MoveVertices, meshMotion))
                         OutputWindowScript.Error("That move would collapse a Blocks face.");
+                    break;
                 }
                 CancelGesture();
                 return;
             }
 
-            ShowElement(m_Target, m_MoveDelta);
+            ShowElement(m_Target, motion);
             for (int i = 0; i < m_AdjacentFaces.Count; ++i)
             {
                 var ids = m_AdjacentFaces[i].vertexIds;
@@ -144,7 +158,7 @@ namespace TiltBrush
                 for (int j = 0; j < ids.Count; j++)
                 {
                     var position = m_Target.Vertex(ids[j]);
-                    if (m_MoveVertices.Contains(ids[j])) position += m_MoveDelta;
+                    if (m_MoveVertices.Contains(ids[j])) position = motion.MultiplyPoint3x4(position);
                     line.SetPosition(j, position);
                 }
             }
@@ -152,7 +166,7 @@ namespace TiltBrush
 
         private void ClearMovePreview()
         {
-            m_MoveDelta = Vector3.zero;
+            m_MouseDrag = Vector3.zero;
             m_MoveVertices.Clear();
             m_AdjacentFaces.Clear();
             foreach (var line in m_PreviewLines) line.enabled = false;

@@ -98,8 +98,8 @@ namespace TiltBrush
             var tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
             tool.SelectMode(BlocksTool.EditMode.Cube);
             var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
-            tool.UpdateGesture(ray, true, true, false, Vector2.zero);
-            tool.UpdateGesture(ray, false, false, false, Vector2.zero);
+            tool.UpdateGesture(ray, Quaternion.identity, true, true, false, Vector2.zero);
+            tool.UpdateGesture(ray, Quaternion.identity, false, false, false, Vector2.zero);
             Assert.AreEqual(BlocksTool.EditMode.Cube, tool.Mode);
             Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Mouse ray picks the new cube");
             Assert.AreEqual(6, hit.Mesh.faceCount);
@@ -108,11 +108,11 @@ namespace TiltBrush
             Assert.IsFalse(BlocksTool.FindTarget(ray, false, false, out _), "VR requires proximity");
             ray = new Ray(hit.Point + hit.PullVector.normalized * 0.01f, hit.PullVector.normalized);
             var moved = new Ray(ray.origin + hit.PullVector.normalized * 0.4f, ray.direction);
-            tool.UpdateGesture(ray, true, true, false, Vector2.zero);
-            tool.UpdateGesture(moved, false, true, false, Vector2.zero);
+            tool.UpdateGesture(ray, Quaternion.identity, true, true, false, Vector2.zero);
+            tool.UpdateGesture(moved, Quaternion.identity, false, true, false, Vector2.zero);
             Assert.IsFalse(tool.AllowsWidgetManipulation(), "The pull owns the active gesture");
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount, "Preview only");
-            tool.UpdateGesture(moved, false, false, false, Vector2.zero);
+            tool.UpdateGesture(moved, Quaternion.identity, false, false, false, Vector2.zero);
             Assert.AreEqual(10, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
@@ -137,20 +137,26 @@ namespace TiltBrush
             Assert.AreEqual(kind, mouseHit.Kind);
             // Touch the element from just outside the silhouette while pointing away from it.
             var ray = new Ray(Vector3.LerpUnclamped(target, hit.Point, -0.02f) + normal * 0.01f, normal);
-            var delta = normal * 0.25f;
+            var startRotation = Quaternion.LookRotation(ray.direction);
+            var turn = kind == BlocksTool.Element.Face ? Quaternion.AngleAxis(15f, normal) : Quaternion.identity;
+            var delta = kind == BlocksTool.Element.Face ? Vector3.zero : normal * 0.25f;
             var moved = new Ray(ray.origin + delta, ray.direction);
             var before = hit.Widget.EditableBlocksDocument;
-            tool.UpdateGesture(ray, true, true, false, Vector2.zero);
-            tool.UpdateGesture(moved, false, true, false, Vector2.zero);
+            tool.UpdateGesture(ray, startRotation, true, true, false, Vector2.zero);
+            tool.UpdateGesture(moved, turn * startRotation, false, true, false, Vector2.zero);
             Assert.AreSame(before, hit.Widget.EditableBlocksDocument);
-            tool.UpdateGesture(moved, false, false, false, Vector2.zero);
+            tool.UpdateGesture(moved, turn * startRotation, false, false, false, Vector2.zero);
             var after = hit.Widget.EditableBlocksDocument;
             Assert.AreNotSame(before, after, kind.ToString());
             var reopened = BlocksModelImporter.Read(BlocksModelImporter.Write(after)).meshes.Single();
-            var localDelta = hit.Part.InverseTransformVector(delta) / App.METERS_TO_UNITS;
             foreach (var vertex in hit.Mesh.GetVertices())
             {
-                var expected = vertex.loc + (ids.Take(count).Contains(vertex.id) ? localDelta : Vector3.zero);
+                var expected = vertex.loc;
+                if (ids.Take(count).Contains(vertex.id))
+                {
+                    var world = moved.origin + turn * (hit.Vertex(vertex.id) - ray.origin);
+                    expected = hit.Part.InverseTransformPoint(world) / App.METERS_TO_UNITS;
+                }
                 Assert.Less((expected - reopened.VertexPositionInMeshCoords(vertex.id)).magnitude, 1e-5f);
             }
             SketchMemoryScript.m_Instance.StepBack();
