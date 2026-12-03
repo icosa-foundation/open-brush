@@ -25,24 +25,32 @@ namespace TiltBrush
             var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor);
             document.materials.Add(material);
             document.meshes.Add(Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, material.materialId));
-            var model = new Model($"Blocks Cube {Guid.NewGuid():N}.blocks");
+            var canvas = App.Scene.ActiveCanvas;
+            return PlaceBlocksDocument(document, "Blocks Cube", canvas,
+                TrTransform.TRS(worldCenter, canvas.transform.rotation, 1),
+                worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
+        }
+
+        private static ModelWidget PlaceBlocksDocument(PeltzerFile document, string name, CanvasScript canvas,
+            TrTransform pose, float size, ModelWidget convertedShape = null)
+        {
+            var model = new Model($"{name} {Guid.NewGuid():N}.blocks");
             try
             {
                 model.LoadBlocks(document, new List<string>());
-                var canvas = App.Scene.ActiveCanvas;
-                var pose = TrTransform.TRS(worldCenter, canvas.transform.rotation, 1);
                 var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, pose,
                     forceTransform: true);
+                if (convertedShape != null) new HideWidgetCommand(convertedShape, command, propagate: false);
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
                 var widget = (ModelWidget)command.Widget;
                 widget.LoadingFromSketch = true;
                 widget.Model = model;
-                // A new primitive has no library file, including before its first edit.
                 widget.EditableBlocksDocument = document;
                 widget.Show(true, false);
                 widget.SetCanvas(canvas);
-                widget.transform.SetPositionAndRotation(worldCenter, pose.rotation);
-                widget.SetSignedWidgetSize(worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
+                widget.transform.SetPositionAndRotation(pose.translation, pose.rotation);
+                widget.SetSignedWidgetSize(size);
+                if (convertedShape != null) widget.Group = convertedShape.Group;
                 command.SetWidgetCost(widget.GetTiltMeterCost());
                 return widget;
             }
