@@ -555,6 +555,130 @@ namespace TiltBrush.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator PlayFromControlPointsAndMaterializeOneDrawing()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                Assert.Ignore("Native paint presentation requires a graphics device.");
+
+            const int drawingCount = 4;
+            var source = new Stroke[drawingCount][];
+            var paint = new ImmLivePaintTrack.Drawing[drawingCount];
+            var frames = new long[drawingCount * FramesPerDrawing];
+            var space = App.Scene.transform;
+            var camera = CreateDrawingCaptureCamera(256, 30, out var target);
+            var pixels = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+            int frame = 0;
+            ImmPlayerManager manager = null;
+            NativeImmRenderer registration = null, capture = null;
+            ImmLivePaintTrack player = null;
+            CanvasScript editCanvas = null;
+            void Prepare() => player.PrepareFrame(frame);
+            try
+            {
+                for (int i = 0; i < drawingCount; ++i)
+                {
+                    source[i] = Enumerable.Range(0, StrokesPerDrawing)
+                        .Select(j => CreateStroke(space, camera, i * 2, j)).ToArray();
+                    Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectDrawing(i + 1, 0, source[i], out paint[i]));
+                    for (int j = 0; j < FramesPerDrawing; ++j) frames[i * FramesPerDrawing + j] = i + 1;
+                }
+
+                Assert.IsTrue(NativeImmRenderer.TryRetainForAnimation(out manager, out registration));
+                capture = NativeImmRenderer.RetainForCapture(camera);
+                Assert.IsNotNull(capture);
+                player = new ImmLivePaintTrack(manager, 8);
+                player.SetTrack(paint, frames);
+                manager.BeforeGlobalWork += Prepare;
+                using (var probe = new CameraProbe(camera))
+                {
+                    bool presented = false;
+                    probe.BeforeRender = () => presented = player.TryPresent(frame, space.localToWorldMatrix);
+                    yield return probe.Until(() =>
+                    {
+                        Assert.IsNull(player.Error);
+                        return presented && ReadDrawingColor(target, pixels, drawingCount) == 0;
+                    });
+
+                    // Sample the first render after each playhead change, including a hold and a loop.
+                    foreach (int requested in new[] { 1, 2, 4, 6, 0 })
+                    {
+                        frame = requested;
+                        int? firstColor = null;
+                        probe.AfterRender = _ => firstColor ??= ReadDrawingColor(target, pixels, drawingCount);
+                        yield return probe.Until(() => firstColor.HasValue);
+                        Assert.IsTrue(presented, $"IMM did not own the first render of frame {frame}.");
+                        Assert.AreEqual(frame / FramesPerDrawing, firstColor, $"Wrong pixels at frame {frame}.");
+                    }
+                    probe.AfterRender = null;
+                    Assert.IsTrue(source.SelectMany(s => s).All(s => s.Canvas == null && s.m_Type == Stroke.Type.NotCreated));
+
+                    // Open only drawing 0 for an edit. Its peers retain only their authoring data.
+                    probe.BeforeRender = null;
+                    player.Hide();
+                    editCanvas = App.Scene.AddCanvas();
+                    var edited = source[0];
+                    foreach (var stroke in edited) stroke.Recreate(canvas: editCanvas);
+                    editCanvas.BatchManager.FlushMeshUpdates();
+                    var meshes = editCanvas.BatchManager.AllBatches()
+                        .Select(b => b.GetComponent<MeshFilter>().sharedMesh).Distinct().ToArray();
+                    Assert.IsNotEmpty(meshes);
+                    Assert.IsTrue(edited.All(s => s.IsGeometryEnabled));
+                    Assert.IsTrue(source.Skip(1).SelectMany(s => s).All(s => s.Canvas == null));
+                    foreach (var batch in editCanvas.BatchManager.AllBatches()) batch.gameObject.layer = 30;
+                    camera.Render();
+                    Assert.AreEqual(0, ReadDrawingColor(target, pixels, drawingCount), "Editable canvas pixels.");
+                    UnityEngine.Debug.Log($"[OB_IMM_DRAWING_RESIDENCY] {drawingCount} drawings, " +
+                        $"{drawingCount * StrokesPerDrawing} strokes, 0 playback canvases or Unity brush meshes. " +
+                        $"Editing one drawing created {meshes.Length} meshes " +
+                        $"({meshes.Sum(m => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(m))} bytes).");
+
+                    foreach (var stroke in edited)
+                    {
+                        stroke.m_Color = Color.blue;
+                        stroke.Uncreate();
+                        stroke.SetParent(null);
+                    }
+                    editCanvas.BatchManager.ResetPools();
+                    UnityEngine.Object.Destroy(editCanvas.gameObject);
+                    editCanvas = null;
+                    int closedAt = Time.frameCount;
+                    yield return probe.Until(() => Time.frameCount >= closedAt + 2);
+                    Assert.IsTrue(meshes.All(m => m == null), "Closing the drawing retained its Unity meshes.");
+                    var updated = (ImmLivePaintTrack.Drawing[])paint.Clone();
+                    Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectDrawing(1, 1, edited, out updated[0]));
+                    player.SetTrack(updated, frames);
+                    probe.BeforeRender = () => presented = player.TryPresent(frame, space.localToWorldMatrix);
+                    yield return probe.Until(() =>
+                    {
+                        Assert.IsNull(player.Error);
+                        return presented && ReadDrawingColor(target, pixels, 3) == 2;
+                    });
+                }
+            }
+            finally
+            {
+                if (manager != null) manager.BeforeGlobalWork -= Prepare;
+                player?.Dispose();
+                if (capture != null) capture.Release();
+                if (registration != null) registration.Release();
+                if (editCanvas != null)
+                {
+                    foreach (var stroke in source[0].Where(s => s.Canvas == editCanvas))
+                    {
+                        stroke.Uncreate();
+                        stroke.SetParent(null);
+                    }
+                    editCanvas.BatchManager.ResetPools();
+                    UnityEngine.Object.Destroy(editCanvas.gameObject);
+                }
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.Destroy(pixels);
+                UnityEngine.Object.Destroy(camera.gameObject);
+            }
+        }
+
         private static Camera CreateDrawingCaptureCamera(int size, int captureLayer, out RenderTexture target)
         {
             var cameraObject = new GameObject("IMM drawing capture camera");
@@ -619,10 +743,19 @@ namespace TiltBrush.Tests
         private static Stroke AddStroke(CanvasScript canvas, Camera camera, int drawing, int index,
             Vector2? position = null, string brushGuid = Quill.BRUSH_QUILL_CYLINDER)
         {
+            var stroke = CreateStroke(canvas.transform, camera, drawing, index, position, brushGuid);
+            stroke.Recreate(canvas: canvas);
+            Assert.That(stroke.m_BatchSubset?.m_VertLength, Is.GreaterThan(0));
+            SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
+            return stroke;
+        }
+
+        private static Stroke CreateStroke(Transform local, Camera camera, int drawing, int index,
+            Vector2? position = null, string brushGuid = Quill.BRUSH_QUILL_CYLINDER)
+        {
             // Each canvas carries a different position and color. The grid fits in the registered camera's view.
             float x = position?.x ?? ((index % 8 - 3.5f) * .08f + drawing * .003f);
             float y = position?.y ?? ((index / 8 - 3.5f) * .08f);
-            var local = canvas.transform;
             var forward = local.InverseTransformDirection(camera.transform.up);
             var normal = local.InverseTransformDirection(-camera.transform.forward);
             var rotation = Quaternion.LookRotation(forward, normal);
@@ -636,16 +769,12 @@ namespace TiltBrush.Tests
                     m_Orient = rotation, m_Pressure = 1, m_TimestampMs = (uint)((drawing * StrokesPerDrawing + index) * 32 + i)
                 };
             }
-            var stroke = new Stroke
+            return new Stroke
             {
                 m_BrushGuid = new Guid(brushGuid), m_Color = Color.HSVToRGB(drawing / 8f, .8f, 1),
                 m_BrushScale = 1, m_BrushSize = .012f / Mathf.Abs(local.lossyScale.x),
                 m_ControlPoints = points, m_ControlPointsToDrop = new bool[points.Length]
             };
-            stroke.Recreate(canvas: canvas);
-            Assert.That(stroke.m_BatchSubset?.m_VertLength, Is.GreaterThan(0));
-            SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
-            return stroke;
         }
 
         // The test coroutine resumes before LateUpdate. Sample after the playhead, canvas visibility,
@@ -655,6 +784,7 @@ namespace TiltBrush.Tests
             private readonly PlayerLoopSystem original;
             private readonly Camera camera;
             private Exception failure;
+            public Action BeforeRender;
             public Action<double> AfterRender;
             public double LastRenderMs { get; private set; }
 
@@ -679,6 +809,7 @@ namespace TiltBrush.Tests
                 if (failure != null) return;
                 try
                 {
+                    BeforeRender?.Invoke();
                     double start = Now;
                     camera.Render();
                     double end = Now;

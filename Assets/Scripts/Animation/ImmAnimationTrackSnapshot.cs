@@ -14,6 +14,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ImmPlayer.Authoring;
 using ImmPlayer.Exporter;
 using UnityEngine;
@@ -111,7 +112,8 @@ namespace TiltBrush.FrameAnimation
                     }
                     else if (!cached || verifyCachedGeometry != null)
                     {
-                        if (!TryProjectDrawing(drawing, strokes(drawing.Canvas), out var current, out order))
+                        order = strokes(drawing.Canvas).ToArray();
+                        if (!TryProjectDrawing(id, drawing.ContentRevision, order, out var current))
                         {
                             if (cached) verifyCachedGeometry(drawing);
                             return false;
@@ -189,26 +191,24 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        private static bool TryProjectDrawing(FrameDrawing drawing, IEnumerable<Stroke> source,
-            out ImmLivePaintTrack.Drawing result, out Stroke[] order)
+        // Projection uses authored control points. Callers loading a paint drawing can supply
+        // its ordered strokes before creating any Canvas, brush GameObjects or Unity meshes.
+        internal static bool TryProjectDrawing(long drawingId, long revision, Stroke[] source,
+            out ImmLivePaintTrack.Drawing result)
         {
             result = default;
-            order = null;
-            var sources = new List<Stroke>();
-            var strokes = new List<ImmLiveDrawingEdits.Stroke>();
+            if (source.Length > 65536) return false;
+            var strokes = new ImmLiveDrawingEdits.Stroke[source.Length];
             float biggest = 0;
             int pointCount = 0;
-            foreach (Stroke stroke in source)
+            for (int i = 0; i < source.Length; ++i)
             {
-                if (!TryProjectStroke(stroke, out var paint, out float width)) return false;
-                pointCount += paint.Points.Length;
-                if (strokes.Count >= 65536 || pointCount > 1048576) return false;
-                strokes.Add(paint);
-                sources.Add(stroke);
+                if (!TryProjectStroke(source[i], out strokes[i], out float width)) return false;
+                pointCount += strokes[i].Points.Length;
+                if (pointCount > 1048576) return false;
                 biggest = Mathf.Max(biggest, width);
             }
-            order = sources.ToArray();
-            result = new ImmLivePaintTrack.Drawing(drawing.Id.Value, drawing.ContentRevision, strokes.ToArray(), biggest);
+            result = new ImmLivePaintTrack.Drawing(drawingId, revision, strokes, biggest);
             return true;
         }
 
