@@ -742,6 +742,26 @@ namespace TiltBrush
                 (m_PotentialGrabWidgetBrush != null && m_PotentialGrabWidgetBrushValid) ||
                 (m_PotentialGrabWidgetWand != null && m_PotentialGrabWidgetWandValid);
         }
+        // UpdateGrab clears its target references before checking for release.
+        // The grab state still identifies the owner while those references are being rebuilt.
+        public bool IsHoldingWidget(InputManager.ControllerName hand)
+        {
+            return m_GrabWidgetState == GrabWidgetState.TwoHands ||
+                (m_GrabWidgetState == GrabWidgetState.OneHand && m_GrabWidgetOneHandInfo.m_Name == hand);
+        }
+
+        public GrabWidget GetPotentialGrabWidget(InputManager.ControllerName hand)
+        {
+            switch (hand)
+            {
+                case InputManager.ControllerName.Brush:
+                    return m_PotentialGrabWidgetBrushValid ? m_PotentialGrabWidgetBrush : null;
+                case InputManager.ControllerName.Wand:
+                    return m_PotentialGrabWidgetWandValid ? m_PotentialGrabWidgetWand : null;
+                default:
+                    return null;
+            }
+        }
         public bool IsUserInteractingWithAnyWidget() { return m_CurrentGrabWidget != null; }
         public bool IsUserGrabbingAnyPanel()
         {
