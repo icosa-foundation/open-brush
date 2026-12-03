@@ -73,6 +73,9 @@ namespace TiltBrush
         internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Matrix4x4 motion)
             => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion));
 
+        internal bool SubdivideBlocksMesh(int meshId, IReadOnlyList<MeshSubdivision.Cut> cuts)
+            => EditBlocksMesh(meshId, mesh => MeshSubdivision.Apply(mesh, cuts));
+
         internal bool PaintBlocksFace(int meshId, int faceId, Color32 color, bool wholeMesh = false)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;

@@ -1,0 +1,161 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Endpoint = com.google.apps.peltzer.client.model.core.FaceSubdivision.Endpoint;
+
+namespace com.google.apps.peltzer.client.model.core
+{
+    public static class MeshSubdivision
+    {
+        public readonly struct Cut
+        {
+            public readonly int FaceId;
+            public readonly Endpoint A, B;
+            public Cut(int faceId, Endpoint a, Endpoint b) { FaceId = faceId; A = a; B = b; }
+        }
+
+        // Follow opposite edges of quads, retaining the fractional distance along each edge.
+        public static List<Cut> Loop(MMesh mesh, Face face, Endpoint a, Endpoint b)
+        {
+            var cuts = new List<Cut> { new Cut(face.id, a, b) };
+            var visited = new HashSet<int> { face.id };
+            Follow(a);
+            Follow(b);
+            return cuts;
+
+            void Follow(Endpoint entry)
+            {
+                while (entry.Start != entry.End)
+                {
+                    Face next = null;
+                    int index = -1;
+                    foreach (int id in mesh.reverseTable[entry.Start])
+                    {
+                        var candidate = mesh.GetFace(id);
+                        if (visited.Contains(id) || candidate.vertexIds.Count != 4) continue;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            int x = candidate.vertexIds[i], y = candidate.vertexIds[(i + 1) % 4];
+                            if (Key(x,y) != Key(entry.Start,entry.End)) continue;
+                            if (next != null) return;
+                            next = candidate;
+                            index = i;
+                        }
+                    }
+                    if (next == null) return;
+                    var ids = next.vertexIds;
+                    var start = mesh.VertexPositionInMeshCoords(ids[index]);
+                    var edge = mesh.VertexPositionInMeshCoords(ids[(index + 1) % 4]) - start;
+                    if (edge.sqrMagnitude == 0) return;
+                    float t = Vector3.Dot(entry.Position - start, edge) / edge.sqrMagnitude;
+                    int v0 = ids[(index + 3) % 4], v1 = ids[(index + 2) % 4];
+                    var exit = new Endpoint { Start = v0, End = v1, Position = Vector3.Lerp(
+                        mesh.VertexPositionInMeshCoords(v0), mesh.VertexPositionInMeshCoords(v1), t) };
+                    if (Key(v0,v1) == Key(a.Start,a.End)) exit = a;
+                    if (Key(v0,v1) == Key(b.Start,b.End)) exit = b;
+                    cuts.Add(new Cut(next.id, entry, exit));
+                    visited.Add(next.id);
+                    entry = exit;
+                }
+            }
+        }
+
+        public static List<Cut> Plane(MMesh mesh, Vector3 point, Vector3 normal)
+        {
+            var cuts = new List<Cut>();
+            var plane = new Plane(normal, point);
+            foreach (var face in mesh.GetFaces())
+            {
+                var axis = Vector3.Cross(normal, face.normal).normalized;
+                if (axis == Vector3.zero) continue;
+                var hits = new List<Endpoint>();
+                var ids = face.vertexIds;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    int a = ids[i], b = ids[(i + 1) % ids.Count];
+                    var start = mesh.VertexPositionInMeshCoords(a);
+                    var end = mesh.VertexPositionInMeshCoords(b);
+                    float da = plane.GetDistanceToPoint(start), db = plane.GetDistanceToPoint(end);
+                    if (Mathf.Abs(da) < 1e-6f) hits.Add(new Endpoint { Start = a, End = a, Position = start });
+                    else if (Mathf.Abs(db) >= 1e-6f && (da > 0) != (db > 0))
+                        hits.Add(new Endpoint { Start = a, End = b, Position = Vector3.Lerp(start, end, da / (da-db)) });
+                }
+                hits.Sort((x,y) => Vector3.Dot(x.Position-y.Position, axis).CompareTo(0f));
+                for (int i = 1; i < hits.Count; i++)
+                {
+                    Vector3 mid = (hits[i-1].Position + hits[i].Position) * 0.5f;
+                    // Reject boundary edges and the intervals outside a concave polygon.
+                    var across = Vector3.Cross(face.normal, axis);
+                    bool inside = false;
+                    for (int j = 0; j < ids.Count; j++)
+                    {
+                        Vector3 v = mesh.VertexPositionInMeshCoords(ids[j]) - mid;
+                        Vector3 w = mesh.VertexPositionInMeshCoords(ids[(j+1)%ids.Count]) - mid;
+                        float h = Vector3.Dot(v, across), k = Vector3.Dot(w, across);
+                        if ((h > 0) != (k > 0) && Vector3.Dot(Vector3.Lerp(v,w,h/(h-k)), axis) > 0) inside = !inside;
+                    }
+                    if (inside && FaceSubdivision.TryFindCut(mesh, face, mid, axis, out var a, out var b))
+                        cuts.Add(new Cut(face.id, a, b));
+                }
+            }
+            return cuts;
+        }
+
+        private static (int,int) Key(int a, int b) => a < b ? (a,b) : (b,a);
+
+        public static MMesh Apply(MMesh source, IReadOnlyList<Cut> cuts)
+        {
+            if (cuts.Count == 0) return null;
+            var mesh = source.Clone();
+            var op = mesh.StartOperation();
+            var vertices = new Dictionary<(int,int), int>();
+            var chords = new Dictionary<int,List<(int,int)>>();
+            int Resolve(Endpoint p)
+            {
+                if (p.Start == p.End) return p.Start;
+                var key = Key(p.Start,p.End);
+                if (!vertices.TryGetValue(key, out int id)) vertices[key] = id = op.AddVertexMeshSpace(p.Position).id;
+                return id;
+            }
+            foreach (var cut in cuts)
+            {
+                if (!chords.TryGetValue(cut.FaceId, out var list)) chords[cut.FaceId] = list = new List<(int,int)>();
+                list.Add((Resolve(cut.A), Resolve(cut.B)));
+            }
+            foreach (var face in source.GetFaces())
+            {
+                var ids = face.vertexIds;
+                var loop = new List<int>();
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    loop.Add(ids[i]);
+                    if (vertices.TryGetValue(Key(ids[i],ids[(i+1)%ids.Count]), out int id)) loop.Add(id);
+                }
+                if (!chords.TryGetValue(face.id, out var splits))
+                {
+                    if (loop.Count != ids.Count) op.ModifyFace(face.id, loop, face.properties);
+                    continue;
+                }
+                var polygons = new List<List<int>> { loop };
+                foreach (var (a,b) in splits)
+                {
+                    var part = polygons.Find(p => p.Contains(a) && p.Contains(b));
+                    if (part == null) return null;
+                    int i = part.IndexOf(a), j = part.IndexOf(b);
+                    if (i > j) (i,j) = (j,i);
+                    if (j-i < 2 || part.Count-(j-i) < 2) return null;
+                    polygons.Add(part.GetRange(i,j-i+1));
+                    part.RemoveRange(i+1,j-i-1);
+                }
+                op.ModifyFace(face.id, loop, face.properties);
+                foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);
+            }
+            op.Commit();
+            mesh.RecalcBounds();
+            return mesh;
+        }
+    }
+}

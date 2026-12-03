@@ -99,7 +99,12 @@ namespace TiltBrush
             var adjacent = new HashSet<int>();
             foreach (int vertex in m_MoveVertices) adjacent.UnionWith(hit.Mesh.reverseTable[vertex]);
             foreach (int faceId in adjacent) m_AdjacentFaces.Add(hit.Mesh.GetFace(faceId));
-            while (m_PreviewLines.Count < m_AdjacentFaces.Count)
+            PreparePreviewLines(m_AdjacentFaces.Count, true);
+        }
+
+        private void PreparePreviewLines(int count, bool closed)
+        {
+            while (m_PreviewLines.Count < count)
             {
                 var child = new GameObject("Blocks move preview");
                 child.transform.SetParent(transform, false);
@@ -109,6 +114,11 @@ namespace TiltBrush
                 line.loop = true;
                 line.widthMultiplier = m_Outline.widthMultiplier * 0.55f;
                 m_PreviewLines.Add(line);
+            }
+            for (int i = 0; i < m_PreviewLines.Count; i++)
+            {
+                m_PreviewLines[i].loop = closed;
+                m_PreviewLines[i].enabled = i < count;
             }
         }
 

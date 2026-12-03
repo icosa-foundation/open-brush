@@ -14,6 +14,8 @@ namespace TiltBrush
     {
         public enum EditMode { Cube, Extrude, Reshape, SubdivideFace }
         internal enum Element { Face, Edge, Vertex }
+        private enum CutMode { Face, Loop, Plane }
+        private CutMode m_CutMode;
         public EditMode Mode { get; private set; } = EditMode.Cube;
         internal event Action ModeChanged;
 
@@ -122,6 +124,13 @@ namespace TiltBrush
             var input = InputManager.m_Instance;
             bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
             bool held = input.GetCommand(InputManager.SketchCommands.Activate);
+            if (Mode == EditMode.SubdivideFace && !Dragging && !held &&
+                input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
+            {
+                m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
+                OutputWindowScript.m_Instance.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                    $"{m_CutMode} Cut", alsoConsole: false);
+            }
             UpdateGesture(ray, rotation, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
         }
 
@@ -203,6 +212,7 @@ namespace TiltBrush
 
         private void UpdateSubdivision(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
+            foreach (var line in m_PreviewLines) line.enabled = false;
             if (Dragging && !IsCurrentTarget()) { CancelGesture(); return; }
             FaceHit hit;
             if (desktop && Dragging)
@@ -236,13 +246,28 @@ namespace TiltBrush
                 return;
             }
 
+            var cuts = m_CutMode switch
+            {
+                CutMode.Loop => MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second),
+                CutMode.Plane => MeshSubdivision.Plane(hit.Mesh, first.Position,
+                    Vector3.Cross(second.Position - first.Position, hit.Face.normal).normalized),
+                _ => new System.Collections.Generic.List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) }
+            };
             BeginOutline(2, false);
             m_Outline.SetPosition(0, hit.LocalToWorld.MultiplyPoint3x4(first.Position * App.METERS_TO_UNITS));
             m_Outline.SetPosition(1, hit.LocalToWorld.MultiplyPoint3x4(second.Position * App.METERS_TO_UNITS));
+            PreparePreviewLines(cuts.Count, false);
+            for (int i = 0; i < cuts.Count; i++)
+            {
+                var line = m_PreviewLines[i];
+                line.positionCount = 2;
+                line.SetPosition(0, hit.LocalToWorld.MultiplyPoint3x4(cuts[i].A.Position * App.METERS_TO_UNITS));
+                line.SetPosition(1, hit.LocalToWorld.MultiplyPoint3x4(cuts[i].B.Position * App.METERS_TO_UNITS));
+            }
             if (down) m_Target = hit;
             if (Dragging && !held)
             {
-                hit.Widget.SubdivideBlocksFace(hit.Mesh.id, hit.Face.id, first, second);
+                hit.Widget.SubdivideBlocksMesh(hit.Mesh.id, cuts);
                 CancelGesture();
             }
         }

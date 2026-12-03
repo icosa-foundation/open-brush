@@ -825,7 +825,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.BlocksModeButton
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
-  m_DescriptionText: Subdivide face
+  m_DescriptionText: Subdivide
   m_LocalizedDescription:
     m_TableReference:
       m_TableCollectionName:
@@ -835,7 +835,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Release to cut along the preview line
+  m_DescriptionTextExtra: Switch between face, loop and plane cuts
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
