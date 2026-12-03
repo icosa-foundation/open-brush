@@ -10,5 +10,6 @@ namespace TiltBrush
     {
         public int DocumentIndex;
         public Mesh OriginalMesh;
+        public int[] MaterialSlots;
     }
 }

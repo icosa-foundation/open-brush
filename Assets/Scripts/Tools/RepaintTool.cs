@@ -73,10 +73,12 @@ namespace TiltBrush
 
         override protected bool HandleNonGpuWidgetIntersections(Vector3 center_GS, float radius_GS)
         {
+            if (!PointerManager.m_Instance.RecolorOn) return false;
+            if (BlocksTool.FindToolFace(center_GS, radius_GS, m_CurrentCanvas, out var face) && PaintFace(face))
+                return true;
             // Batched GPU detection already supplies model widget hits. The CPU stroke
             // paths need their own occupied-cell query for voxel recoloring.
-            if (!PointerManager.m_Instance.RecolorOn ||
-                (App.Config.m_UseBatchedBrushes && App.Config.m_GpuIntersectionEnabled)) return false;
+            if (App.Config.m_UseBatchedBrushes && App.Config.m_GpuIntersectionEnabled) return false;
             return m_VoxTarget.TryFindCell(m_CurrentCanvas, center_GS, radius_GS, out var voxel) &&
                 HandleIntersectionWithWidget(voxel.Widget);
         }
@@ -86,6 +88,9 @@ namespace TiltBrush
             // Rebrush, resize and jitter have no voxel equivalent.
             if (!PointerManager.m_Instance.RecolorOn || widget is not ModelWidget modelWidget ||
                 modelWidget.Pinned || m_RecoloredVoxWidgets.Contains(modelWidget)) return false;
+            if (modelWidget.Model?.BlocksSource != null)
+                return BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), m_CurrentCanvas,
+                    out var face, modelWidget) && PaintFace(face);
             var document = m_VoxTarget.GetDocument(modelWidget);
             if (document == null) return false;
             Color32 color = App.BrushColor.CurrentColor;
@@ -93,6 +98,13 @@ namespace TiltBrush
             m_RecoloredVoxWidgets.Add(modelWidget);
             if (changed) PlayModifyStrokeSound();
             return changed;
+        }
+
+        private bool PaintFace(BlocksTool.FaceHit hit)
+        {
+            if (!hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, App.BrushColor.CurrentColor)) return false;
+            PlayModifyStrokeSound();
+            return true;
         }
 
         override protected void UpdateDetection()

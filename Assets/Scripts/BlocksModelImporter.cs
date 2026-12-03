@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Generic;
+using System;
 using System.IO;
 using System.Linq;
 using com.google.apps.peltzer.client.model.core;
@@ -9,6 +10,7 @@ using com.google.apps.peltzer.client.model.export;
 using com.google.apps.peltzer.client.serialization;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 
 namespace TiltBrush
 {
@@ -21,6 +23,35 @@ namespace TiltBrush
             0xffeb3b, 0xff9800, 0xff5722, 0xcfd8dc, 0x78909c, 0x455a64,
             0xffcc88, 0xdd9944, 0x795548, 0xffffff, 0x9e9e9e, 0x1a1a1a
         };
+
+        private static int MaterialSlot(int id) => id == Palette.Length ? 1 : id == Palette.Length + 1 ? 2 : 0;
+
+        private static int FaceRgb(int id, int customRgb) => (uint)id < Palette.Length ? Palette[id] :
+            MaterialSlot(id) == 0 ? customRgb : 0xffffff;
+
+        internal static Color32 FaceColor(PeltzerFile document, Face face)
+        {
+            int id = face.properties.materialId;
+            int rgb = FaceRgb(id, document.materials.Find(m => m.materialId == id)?.color ?? 0xffffff);
+            return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+        }
+
+        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color)
+        {
+            int rgb = (color.r << 16) | (color.g << 8) | color.b;
+            int id = Array.IndexOf(Palette, rgb);
+            if (id >= 0) return document.materials.Find(m => m.materialId == id) ?? new PeltzerMaterial(id, rgb);
+            // Reserve the native palette and special materials. Store arbitrary Open Brush RGB
+            // colors in the native file's material table, which travels with the sketch.
+            var existing = document.materials.Find(m => m.materialId >= 32 && m.color == rgb);
+            if (existing != null) return existing;
+            var used = new HashSet<int>(document.materials.Select(m => m.materialId));
+            foreach (var mesh in document.meshes)
+                foreach (var face in mesh.GetFaces()) used.Add(face.properties.materialId);
+            id = 32;
+            while (used.Contains(id)) ++id;
+            return new PeltzerMaterial(id, rgb);
+        }
 
         internal static PeltzerFile Read(byte[] bytes)
         {
@@ -67,6 +98,7 @@ namespace TiltBrush
                     partInfo.DocumentIndex = i;
                     partInfo.OriginalMesh = mesh;
                     var slots = FillMesh(mesh, source, colors);
+                    partInfo.MaterialSlots = slots;
                     part.AddComponent<MeshRenderer>().sharedMaterials = slots.Select(i => materials[i]).ToArray();
                     var collider = part.AddComponent<BoxCollider>();
                     collider.center = mesh.bounds.center;
@@ -94,7 +126,7 @@ namespace TiltBrush
         }
 
         // Each polygon owns its render vertices so adjacent faces can have distinct colors and normals.
-        internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, int> colors)
+        internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, int> colors, int[] slots = null)
         {
             var positions = new List<Vector3>();
             var normals = new List<Vector3>();
@@ -104,9 +136,8 @@ namespace TiltBrush
             foreach (var face in source.GetFaces())
             {
                 int id = face.properties.materialId;
-                int slot = id == Palette.Length ? 1 : id == Palette.Length + 1 ? 2 : 0;
-                int rgb = (uint)id < Palette.Length ? Palette[id] : colors.GetValueOrDefault(id, 0xffffff);
-                if (slot != 0) rgb = 0xffffff;
+                int slot = MaterialSlot(id);
+                int rgb = FaceRgb(id, colors.GetValueOrDefault(id, 0xffffff));
                 var color = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
                 indices.Clear();
                 foreach (int vertex in face.vertexIds)
@@ -124,8 +155,9 @@ namespace TiltBrush
                 }
             }
 
-            int[] slots = Enumerable.Range(0, triangles.Length).Where(i => triangles[i].Count > 0).ToArray();
-            if (slots.Length == 0) throw new InvalidDataException($"Mesh {source.id} contains no triangles.");
+            if (!triangles.Any(t => t.Count > 0)) throw new InvalidDataException($"Mesh {source.id} contains no triangles.");
+            // Paint can turn a glass or gem face opaque. Keep the renderer's slot indices stable.
+            slots ??= Enumerable.Range(0, triangles.Length).Where(i => i == 0 || triangles[i].Count > 0).ToArray();
             mesh.indexFormat = positions.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(positions);
             mesh.SetNormals(normals);

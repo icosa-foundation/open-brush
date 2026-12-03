@@ -7,6 +7,7 @@ using System.Linq;
 using System.IO;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.export;
+using com.google.apps.peltzer.client.serialization;
 using OpenBrush.Multiplayer;
 using UnityEngine;
 
@@ -19,9 +20,11 @@ namespace TiltBrush
 
         internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize)
         {
-            var cube = Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, 21);
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
-                new List<PeltzerMaterial> { new PeltzerMaterial(21, 0xffffff) }, new List<MMesh> { cube });
+                new List<PeltzerMaterial>(), new List<MMesh>());
+            var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor);
+            document.materials.Add(material);
+            document.meshes.Add(Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, material.materialId));
             var model = new Model($"Blocks Cube {Guid.NewGuid():N}.blocks");
             try
             {
@@ -55,7 +58,23 @@ namespace TiltBrush
         internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Matrix4x4 motion)
             => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion));
 
-        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit)
+        internal bool PaintBlocksFace(int meshId, int faceId, Color32 color)
+        {
+            var source = EditableBlocksDocument ?? Model.BlocksSource;
+            var material = BlocksModelImporter.PaintMaterial(source, color);
+            return EditBlocksMesh(meshId, mesh =>
+            {
+                var face = mesh.GetFace(faceId);
+                if (face.properties.materialId == material.materialId) return null;
+                var painted = mesh.Clone();
+                var op = painted.StartOperation();
+                op.ModifyFace(face.id, face.vertexIds, new FaceProperties(material.materialId));
+                op.Commit();
+                return painted;
+            }, material);
+        }
+
+        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
@@ -69,7 +88,23 @@ namespace TiltBrush
             if (edited == null) return false;
             var meshes = new List<MMesh>(source.meshes) { [index] = edited };
             // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
-            var after = new PeltzerFile(source.metadata, source.zoomFactor, source.materials, meshes);
+            var materials = source.materials;
+            if (material != null && !materials.Exists(m => m.materialId == material.materialId))
+            {
+                materials = new List<PeltzerMaterial>(materials);
+                if (materials.Count >= SerializationConsts.MAX_MATERIALS_PER_FILE)
+                {
+                    var used = new HashSet<int>(meshes.SelectMany(m => m.GetFaces()).Select(f => f.properties.materialId));
+                    materials.RemoveAll(m => !used.Contains(m.materialId));
+                    if (materials.Count >= SerializationConsts.MAX_MATERIALS_PER_FILE)
+                    {
+                        OutputWindowScript.Error("This Blocks model has reached its material limit.");
+                        return false;
+                    }
+                }
+                materials.Add(material);
+            }
+            var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(new EditBlocksMeshCommand(this, after));
             return true;
         }
@@ -89,7 +124,8 @@ namespace TiltBrush
                     if (next.meshes[i] == previous.meshes[i] || next.meshes[i] == template.meshes[i]) continue;
                     var mesh = new Mesh { name = $"Mesh {next.meshes[i].id}" };
                     replacements.Add(i, mesh);
-                    BlocksModelImporter.FillMesh(mesh, next.meshes[i], colors);
+                    BlocksModelImporter.FillMesh(mesh, next.meshes[i], colors,
+                        parts.First(p => p.DocumentIndex == i).MaterialSlots);
                 }
             }
             catch
@@ -98,8 +134,7 @@ namespace TiltBrush
                 throw;
             }
 
-            // Extrusion retains the material slots. The visible renderer and its snap ghost
-            // can both use the replacement geometry with their existing instance materials.
+            // The visible renderer and snap ghost share geometry and retain their own materials.
             int previousCost = GetTiltMeterCost();
             foreach (var part in parts)
             {

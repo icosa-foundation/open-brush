@@ -188,25 +188,36 @@ namespace TiltBrush
             }
         }
 
-        private static bool CanTarget(ModelWidget widget) => widget != null && widget.Showing &&
-            widget.gameObject.activeInHierarchy && !widget.Pinned && string.IsNullOrEmpty(widget.Subtree) &&
-            widget.Canvas == App.Scene.ActiveCanvas;
+        private static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>
+            widget != null && widget.Showing && widget.gameObject.activeInHierarchy && (sample || !widget.Pinned) &&
+            string.IsNullOrEmpty(widget.Subtree) && widget.Canvas == canvas;
 
         private bool IsCurrentTarget()
         {
-            if (!CanTarget(m_Target.Widget) || m_Target.Part == null) return false;
+            if (!CanTarget(m_Target.Widget, App.Scene.ActiveCanvas) || m_Target.Part == null) return false;
             var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model?.BlocksSource;
             return document != null && document.meshes.Contains(m_Target.Mesh);
         }
 
-        internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit)
+        internal static bool FindToolFace(Vector3 center, float radius, CanvasScript canvas, out FaceHit hit,
+            ModelWidget widget = null, bool sample = false)
+        {
+            hit = default;
+            if (!sample && (SketchControlsScript.m_Instance.IsViewOnly ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)) return false;
+            return FindTarget(new Ray(center, Vector3.forward), false, false, out hit, radius, canvas, widget, sample);
+        }
+
+        internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
+            float toolRadius = -1, CanvasScript canvas = null, ModelWidget onlyWidget = null, bool sample = false)
         {
             hit = default;
             float closest = float.PositiveInfinity;
             foreach (var widget in WidgetManager.m_Instance.ModelWidgets)
             {
+                if (onlyWidget != null && widget != onlyWidget) continue;
                 var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-                if (document == null || !CanTarget(widget)) continue;
+                if (document == null || !CanTarget(widget, canvas ?? App.Scene.ActiveCanvas, sample)) continue;
                 foreach (var filter in widget.GetMeshes())
                 {
                     if (!filter.gameObject.activeInHierarchy || !filter.TryGetComponent(out BlocksMeshPart part))
@@ -217,7 +228,7 @@ namespace TiltBrush
                     // Blocks uses controller-tip proximity. A mouse can only point at a visible surface.
                     float scale = Mathf.Abs(transform.lossyScale.x);
                     if (scale < Mathf.Epsilon) continue;
-                    float localReach = (TipRadius + FaceDepth) / scale;
+                    float localReach = (toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth) / scale;
                     var bounds = filter.sharedMesh.bounds;
                     if (desktop ? !bounds.IntersectRay(localRay) :
                         bounds.SqrDistance(localRay.origin) > localReach * localReach) continue;
@@ -235,14 +246,21 @@ namespace TiltBrush
                             if (hit.Kind != Element.Face) continue;
                             float depth = Vector3.Dot(localRay.origin - first, normal);
                             float worldDepth = depth * App.METERS_TO_UNITS * scale;
-                            float frontReach = reshape ? TipRadius : TipRadius + FaceDepth;
-                            if (worldDepth < -FaceDepth || worldDepth > frontReach ||
+                            float frontReach = toolRadius >= 0 ? toolRadius : reshape ? TipRadius : TipRadius + FaceDepth;
+                            float backReach = toolRadius >= 0 ? toolRadius : FaceDepth;
+                            if (worldDepth < -backReach || worldDepth > frontReach ||
                                 Mathf.Abs(worldDepth) >= closest) continue;
                             var projection = localRay.origin - depth * normal;
-                            if (!ContainsPoint(mesh, face, projection)) continue;
+                            if (!ContainsPoint(mesh, face, projection))
+                            {
+                                if (toolRadius < 0) continue;
+                                projection = ClosestBoundaryPoint(mesh, face, projection);
+                            }
                             candidate.Point = transform.TransformPoint(projection * App.METERS_TO_UNITS);
+                            float distanceToFace = Vector3.Distance(candidate.Point, ray.origin);
+                            if (distanceToFace >= closest || (toolRadius >= 0 && distanceToFace > toolRadius)) continue;
                             hit = candidate;
-                            closest = Mathf.Abs(worldDepth);
+                            closest = distanceToFace;
                             continue;
                         }
                         float facing = Vector3.Dot(normal, localRay.direction);
@@ -265,6 +283,25 @@ namespace TiltBrush
                 PickBoundary(hit, hit.Point, ref hit, ref closest);
             }
             return hit.Face != null;
+        }
+
+        private static Vector3 ClosestBoundaryPoint(MMesh mesh, Face face, Vector3 point)
+        {
+            var ids = face.vertexIds;
+            var start = mesh.VertexPositionInMeshCoords(ids[ids.Count - 1]);
+            var closest = start;
+            float best = float.PositiveInfinity;
+            foreach (int id in ids)
+            {
+                var end = mesh.VertexPositionInMeshCoords(id);
+                var edge = end - start;
+                var next = edge.sqrMagnitude == 0 ? start :
+                    start + edge * Mathf.Clamp01(Vector3.Dot(point - start, edge) / edge.sqrMagnitude);
+                float distance = (point - next).sqrMagnitude;
+                if (distance < best) { closest = next; best = distance; }
+                start = end;
+            }
+            return closest;
         }
 
         // Cast a 2D crossing ray in the face plane. This also handles concave polygons.
