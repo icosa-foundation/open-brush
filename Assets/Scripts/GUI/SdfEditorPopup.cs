@@ -54,13 +54,15 @@ namespace TiltBrush
         private bool m_Refreshing;
         private bool m_DisplaysVisible = true;
         private readonly Dictionary<Guid, SdfOperandVisual> m_OperandVisuals = new Dictionary<Guid, SdfOperandVisual>();
-        private readonly List<TextMeshPro> m_OperandLabels = new List<TextMeshPro>();
-        private readonly List<Vector3> m_ButtonPositions = new List<Vector3>();
-        private readonly List<Vector3> m_ButtonScales = new List<Vector3>();
+        [SerializeField] private TextOptionButton m_TextButtonPrefab;
         private TextMeshPro m_Title;
+        private TextMeshPro m_StatusText;
+        private TextMeshPro m_OperandContext;
+        private TextOptionButton m_PreviousPageButton;
         private OptionButton m_DoneButton;
         private int m_LayoutPage = -1;
         private Vector3[] m_PendingLayoutScales;
+        private readonly Vector3[] m_DesiredScales = new Vector3[6];
         private bool m_CheckSelection;
         private bool m_Released;
 
@@ -136,6 +138,8 @@ namespace TiltBrush
                     return count > 0 && m_ComponentIndex >= 0;
                 case SketchControlsScript.GlobalCommands.SdfEditorNextPage:
                     return true;
+                case SketchControlsScript.GlobalCommands.SdfEditorPreviousPage:
+                    return m_Page > 0;
                 case SketchControlsScript.GlobalCommands.SdfAddPrimitive:
                     return Enum.IsDefined(typeof(SDFPrimitiveType), commandParam);
                 case SketchControlsScript.GlobalCommands.SdfNextPrimitiveDimension:
@@ -230,6 +234,9 @@ namespace TiltBrush
                         m_Stencil, m_ComponentIndex));
                     ++m_ComponentIndex;
                     break;
+                case SketchControlsScript.GlobalCommands.SdfEditorPreviousPage:
+                    --m_Page;
+                    break;
                 case SketchControlsScript.GlobalCommands.SdfEditorNextPage:
                     m_Page = (m_Page + 1) % 7;
                     ConfigurePage();
@@ -274,61 +281,72 @@ namespace TiltBrush
 
         private void ConfigureButtons()
         {
-            Dictionary<string, OptionButton> buttons =
-                GetComponentsInChildren<OptionButton>(true)
-                    .ToDictionary(button => button.gameObject.name);
-
-            GameObject removeObject = Instantiate(
-                buttons["FlipSelection"].gameObject,
-                buttons["FlipSelection"].transform.parent);
-            removeObject.name = "RemoveComponent";
-            removeObject.transform.localPosition = new Vector3(0f, 0f, -0.02f);
-            OptionButton removeButton = removeObject.GetComponent<OptionButton>();
-            removeButton.RegisterComponent();
-
-            m_Buttons.Add(buttons["FlipSelection"]);
-            m_Buttons.Add(buttons["SelectAll"]);
-            m_Buttons.Add(buttons["Ungroup"]);
-            m_Buttons.Add(buttons["Group"]);
-            m_Buttons.Add(buttons["InvertSelection"]);
-            m_Buttons.Add(removeButton);
-            foreach (OptionButton button in m_Buttons)
+            if (m_TextButtonPrefab == null)
             {
-                m_ButtonPositions.Add(button.transform.localPosition);
-                m_ButtonScales.Add(button.transform.localScale);
+                throw new InvalidOperationException("The SDF editor requires its text-button prefab.");
             }
-            for (int i = 0; i < 5; ++i)
+            for (int i = 0; i < 6; ++i)
             {
-                var row = new GameObject($"Operand row {i + 1}");
-                row.transform.SetParent(m_Buttons[0].transform.parent, false);
-                row.layer = m_Buttons[0].gameObject.layer;
-                var label = row.AddComponent<TextMeshPro>();
-                label.font = m_Popup.GetComponentInChildren<TextMeshPro>().font;
-                label.fontSize = 0.45f;
-                label.textWrappingMode = TextWrappingModes.NoWrap;
-                label.overflowMode = TextOverflowModes.Ellipsis;
-                label.alignment = TextAlignmentOptions.MidlineLeft;
-                label.rectTransform.sizeDelta = new Vector2(0.54f, 0.14f);
-                m_OperandLabels.Add(label);
+                var button = Instantiate(m_TextButtonPrefab, transform, false);
+                button.name = $"Operand action {i + 1}";
+                button.m_ColorSelected = new Color(1f, 0.75f, 0.15f, 0.25f);
+                button.m_ColorDeselected = Color.clear;
+                m_Buttons.Add(button);
             }
-            var titleObject = new GameObject("Operand editor title");
-            titleObject.transform.SetParent(m_Buttons[0].transform.parent, false);
-            titleObject.transform.localPosition = new Vector3(-0.22f, 0.64f, -0.03f);
-            titleObject.layer = m_Buttons[0].gameObject.layer;
-            m_Title = titleObject.AddComponent<TextMeshPro>();
-            m_Title.font = m_OperandLabels[0].font;
-            m_Title.fontSize = 0.3f;
-            m_Title.alignment = TextAlignmentOptions.MidlineLeft;
-            m_Title.textWrappingMode = TextWrappingModes.NoWrap;
-            m_Title.rectTransform.sizeDelta = new Vector2(0.64f, 0.12f);
-            m_DoneButton = Instantiate(m_Buttons[0], m_Buttons[0].transform.parent);
+            m_Title = CreateLabel("Title", new Vector3(-0.14f, 0.66f, -0.06f), 0.5f, 1.02f);
+            m_Title.text = "Edit operands";
+            m_StatusText = CreateLabel("Page and status", new Vector3(0f, 0.51f, -0.06f), 0.3f, 1.23f);
+            m_OperandContext = CreateLabel("Selected operand", new Vector3(0f, 0.39f, -0.06f), 0.32f, 1.23f);
+            m_DoneButton = Instantiate(m_TextButtonPrefab, transform, false);
             m_DoneButton.name = "Done editing operands";
-            m_DoneButton.transform.localPosition = new Vector3(0.16f, 0.64f, -0.02f);
-            m_DoneButton.transform.localScale = Vector3.one * 0.13f;
+            SetButtonLayout(m_DoneButton, new Vector2(0.5f, 0.66f), 0.25f, 0.12f);
             m_DoneButton.RegisterComponent();
-            Configure(m_DoneButton, SketchControlsScript.GlobalCommands.SdfDoneEditing,
-                "Icons/checked_overlay", "Done editing operands");
+            Configure(m_DoneButton, SketchControlsScript.GlobalCommands.SdfDoneEditing, "", "Done");
+            m_PreviousPageButton = Instantiate(m_TextButtonPrefab, transform, false);
+            m_PreviousPageButton.name = "Previous operand page";
+            SetButtonLayout(m_PreviousPageButton, new Vector2(-0.44f, -0.64f), 0.38f, 0.13f);
+            m_PreviousPageButton.RegisterComponent();
+            Configure(m_PreviousPageButton, SketchControlsScript.GlobalCommands.SdfEditorPreviousPage, "", "Back");
             ConfigurePage();
+        }
+
+        private TextMeshPro CreateLabel(string name, Vector3 position, float fontSize, float width)
+        {
+            var labelObject = new GameObject(name);
+            labelObject.transform.SetParent(transform, false);
+            labelObject.transform.localPosition = position;
+            labelObject.layer = gameObject.layer;
+            var label = labelObject.AddComponent<TextMeshPro>();
+            label.font = m_TextButtonPrefab.GetComponentInChildren<TextMeshPro>().font;
+            label.fontSize = fontSize;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            label.rectTransform.sizeDelta = new Vector2(width, 0.12f);
+            return label;
+        }
+
+        private static Vector3 SetButtonLayout(OptionButton button, Vector2 center, float width, float height)
+        {
+            Vector3 size = button.GetComponent<BoxCollider>().size;
+            Vector3 scale = new Vector3(width / size.x, height / size.y, 1f);
+            button.transform.localPosition = new Vector3(center.x, center.y, -0.04f);
+            button.transform.localRotation = Quaternion.identity;
+            button.transform.localScale = scale;
+            var text = button.GetComponentInChildren<TextMeshPro>();
+            text.transform.localPosition = new Vector3(0f, 0f, -0.06f);
+            text.transform.localScale = new Vector3(0.1f / scale.x, 0.1f / scale.y, 0.1f);
+            text.rectTransform.sizeDelta = new Vector2((width - 0.07f) / 0.1f, (height - 0.02f) / 0.1f);
+            text.margin = Vector4.zero;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 3.5f;
+            text.fontSizeMax = 6f;
+            text.fontSize = 6f;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            text.alignment = TextAlignmentOptions.Midline;
+            HierarchyUtils.RecursivelySetLayer(button.transform, button.transform.parent.gameObject.layer);
+            return scale;
         }
 
         private void Configure(
@@ -336,9 +354,31 @@ namespace TiltBrush
             string resourcePath, string description, int commandParam = -1)
         {
             button.gameObject.SetActive(true);
-            Texture2D texture = Resources.Load<Texture2D>(resourcePath);
-            button.SetContextCommand(command, texture ?? button.ButtonTexture, description);
+            button.SetContextCommand(command, null, description);
             button.SetCommandParameters(commandParam);
+            string caption = description;
+            switch (command)
+            {
+                case SketchControlsScript.GlobalCommands.SdfNextPrimitiveDimension:
+                    caption = $"Dimension: {DimensionName}";
+                    break;
+                case SketchControlsScript.GlobalCommands.SdfAdjustPrimitiveDimension:
+                    caption = $"{DimensionName} {(commandParam > 0 ? "+" : "-")}";
+                    break;
+                case SketchControlsScript.GlobalCommands.SdfAdjustComponentBlend:
+                    caption = $"Blend {(commandParam > 0 ? "+" : "-")}";
+                    break;
+                case SketchControlsScript.GlobalCommands.SdfNextTransformValue:
+                    caption = $"Value: {TransformValueName}";
+                    break;
+                case SketchControlsScript.GlobalCommands.SdfSetTransformValue:
+                    caption = $"Set {TransformValueName}";
+                    break;
+                case SketchControlsScript.GlobalCommands.SdfEditorNextPage:
+                    caption = m_Page == 0 ? "Controls" : m_Page == 6 ? "Operands" : "Next";
+                    break;
+            }
+            ((TextOptionButton)button).ButtonLabel = caption;
         }
 
         private static void Disable(OptionButton button)
@@ -352,10 +392,29 @@ namespace TiltBrush
             m_LayoutPage = m_Page;
             for (int i = 0; i < m_Buttons.Count; ++i)
             {
-                m_Buttons[i].transform.localPosition = m_ButtonPositions[i];
-                m_Buttons[i].transform.localScale = m_ButtonScales[i];
+                Vector2 center;
+                float width;
+                float height;
+                if (i == 5)
+                {
+                    center = new Vector2(0.44f, -0.64f); width = 0.38f; height = 0.13f;
+                }
+                else if (m_Page == 0 && i < 4)
+                {
+                    center = new Vector2(0f, 0.25f - i * 0.17f); width = 1.22f; height = 0.135f;
+                }
+                else if (m_Page == 0)
+                {
+                    center = new Vector2(0f, -0.64f); width = 0.38f; height = 0.13f;
+                }
+                else
+                {
+                    center = new Vector2(i % 2 == 0 ? -0.32f : 0.32f, 0.21f - i / 2 * 0.25f);
+                    width = 0.58f; height = 0.16f;
+                }
+                m_DesiredScales[i] = SetButtonLayout(m_Buttons[i], center, width, height);
             }
-            foreach (TextMeshPro label in m_OperandLabels) { label.gameObject.SetActive(m_Page == 0); }
+            m_PreviousPageButton.gameObject.SetActive(m_Page != 0);
             switch (m_Page)
             {
                 case 0:
@@ -364,35 +423,20 @@ namespace TiltBrush
                     for (int slot = 0; slot < 4; ++slot)
                     {
                         int index = start + slot;
-                        OptionButton row = m_Buttons[slot];
-                        row.transform.localPosition = new Vector3(-0.46f, 0.43f - slot * 0.14f, -0.02f);
-                        row.transform.localScale = Vector3.one * 0.13f;
-                        TextMeshPro label = m_OperandLabels[slot];
-                        label.transform.localPosition = new Vector3(-0.12f, 0.43f - slot * 0.14f, -0.03f);
-                        label.text = index < components.Count ? OperandLabel(components[index], index) : string.Empty;
-                        label.color = index == m_ComponentIndex ? new Color(1f, 0.8f, 0.2f) : Color.white;
-                        Configure(row, SketchControlsScript.GlobalCommands.SdfSelectComponent,
-                            "Icons/selection", label.text, index);
-                        row.SetButtonAvailable(index < components.Count);
-                        row.gameObject.SetActive(index < components.Count);
+                        Configure(m_Buttons[slot], SketchControlsScript.GlobalCommands.SdfSelectComponent,
+                            "", index < components.Count ? OperandLabel(components[index], index) : "", index);
+                        m_Buttons[slot].gameObject.SetActive(index < components.Count);
                     }
                     if (components.Count == 0)
                     {
-                        m_OperandLabels[0].text = "Add sphere operand";
                         Configure(m_Buttons[0], SketchControlsScript.GlobalCommands.SdfAddPrimitive,
-                            "Icons/additive", "Add sphere operand", (int)SDFPrimitiveType.Sphere);
-                        m_Buttons[0].SetButtonAvailable(true);
+                            "", "Add sphere operand", (int)SDFPrimitiveType.Sphere);
                     }
-                    m_OperandLabels[4].gameObject.SetActive(false);
                     Configure(m_Buttons[4], SketchControlsScript.GlobalCommands.SdfOperandListPage,
-                        "Icons/forwardarrow", "Next operands");
-                    m_Buttons[4].transform.localPosition = new Vector3(-0.42f, -0.14f, -0.02f);
-                    m_Buttons[4].transform.localScale = Vector3.one * 0.13f;
+                        "", "More operands");
                     m_Buttons[4].gameObject.SetActive(components.Count > 4);
                     Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
-                        "Icons/forwardarrow", "Operand controls");
-                    m_Buttons[5].transform.localPosition = new Vector3(0f, -0.14f, -0.02f);
-                    m_Buttons[5].transform.localScale = Vector3.one * 0.13f;
+                        "", "Controls");
                     break;
                 case 1:
                     Configure(m_Buttons[0], SketchControlsScript.GlobalCommands.SdfPreviousComponent,
@@ -487,9 +531,7 @@ namespace TiltBrush
             }
             if (layoutChanged)
             {
-                m_PendingLayoutScales = m_Page == 0
-                    ? Enumerable.Repeat(Vector3.one * 0.13f, m_Buttons.Count).ToArray()
-                    : m_ButtonScales.ToArray();
+                m_PendingLayoutScales = (Vector3[])m_DesiredScales.Clone();
             }
         }
 
@@ -509,7 +551,7 @@ namespace TiltBrush
             {
                 m_Buttons[i].transform.localScale = m_PendingLayoutScales[i];
                 Vector3 position = m_Buttons[i].transform.localPosition;
-                position.z = m_Page == 0 ? -0.02f : m_ButtonPositions[i].z;
+                position.z = -0.04f;
                 m_Buttons[i].transform.localPosition = position;
                 m_Buttons[i].RegisterComponent();
             }
@@ -1204,9 +1246,11 @@ namespace TiltBrush
             string status = m_Stencil.VisualStatus == SdfStencil.PreviewStatus.Pending ? "Updating" :
                 m_Stencil.VisualStatus == SdfStencil.PreviewStatus.Empty ? "No preview surface" :
                 m_Stencil.VisualStatus == SdfStencil.PreviewStatus.Failed ? "Preview failed" : "Ready";
-            m_Title.text = $"Edit operands - {status}";
+            string[] pages = { "Operands", "Order and operation", "Dimensions and blend",
+                "Numeric values", "Operand tools", "Add operand", "More shapes" };
+            m_StatusText.text = $"{pages[m_Page]} - {status}";
             int count = m_Stencil != null ? m_Stencil.ComponentCount : 0;
-            string label = "SDF Components\nEmpty";
+            string label = "No operands";
             if (m_ComponentIndex >= 0)
             {
                 SdfStencil.ComponentDefinition component =
@@ -1217,10 +1261,14 @@ namespace TiltBrush
                 string dimension = component.IsPrimitive
                     ? $" · {DimensionName} {component.Primitive.Value.Geometry[m_DimensionIndex]:0.###}"
                     : string.Empty;
-                label = $"SDF Component {m_ComponentIndex + 1}/{count}\n" +
+                label = $"Operand {m_ComponentIndex + 1}/{count}: " +
                     $"{type} · {SdfStencil.OperationName(component.Operation)}" +
                     $"{dimension} · blend {component.Blend:0.###}";
             }
+            m_OperandContext.text = label;
+            m_OperandContext.enableAutoSizing = true;
+            m_OperandContext.fontSizeMin = 0.25f;
+            m_OperandContext.fontSizeMax = 0.32f;
             m_Popup.SetWindowText($"Edit operands · {m_Stencil.VisualStatus}\n{label}");
 
             if (m_Page >= 0)
@@ -1232,8 +1280,12 @@ namespace TiltBrush
 
             foreach (OptionButton button in m_Buttons)
             {
-                button.SetButtonAvailable(CanHandle(
-                    button.m_Command, button.m_CommandParam));
+                bool available = CanHandle(button.m_Command, button.m_CommandParam);
+                button.SetButtonAvailable(available);
+                bool selected = button.m_Command == SketchControlsScript.GlobalCommands.SdfSelectComponent &&
+                    button.m_CommandParam == m_ComponentIndex;
+                button.SetButtonSelected(selected);
+                button.GetComponentInChildren<TextMeshPro>().color = available ? Color.black : Color.gray;
             }
         }
 

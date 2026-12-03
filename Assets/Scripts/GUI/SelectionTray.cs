@@ -113,7 +113,7 @@ namespace TiltBrush
                 m_SdfEditorPopupPrefab, Vector3.zero,
                 explicitPosition: false, transition: true,
                 sDelayedText: "Edit operands");
-            SdfEditorPopup controller = popupObject.AddComponent<SdfEditorPopup>();
+            SdfEditorPopup controller = popupObject.GetComponent<SdfEditorPopup>();
             controller.Initialize(
                 stencil, componentIndex, dimensionIndex, page, transformValueIndex);
         }

@@ -234,6 +234,7 @@ namespace TiltBrush
             SdfToggleOperandIsolation = 15022,
             SdfDoneEditing = 15023,
             SdfOperandListPage = 15024,
+            SdfEditorPreviousPage = 15025,
             OpenNavigationPopup = 14000,
         }
 
@@ -5221,6 +5222,7 @@ namespace TiltBrush
                 case GlobalCommands.SdfNextTransformValue:
                 case GlobalCommands.SdfSetTransformValue:
                 case GlobalCommands.SdfToggleComponentFlip:
+                case GlobalCommands.SdfEditorPreviousPage:
                 case GlobalCommands.SdfOperandListPage:
                 case GlobalCommands.SdfSelectComponent:
                 case GlobalCommands.SdfToggleOperandIsolation:
@@ -5668,6 +5670,7 @@ namespace TiltBrush
                 case GlobalCommands.SdfNextTransformValue:
                 case GlobalCommands.SdfSetTransformValue:
                 case GlobalCommands.SdfToggleComponentFlip:
+                case GlobalCommands.SdfEditorPreviousPage:
                 case GlobalCommands.SdfOperandListPage:
                 case GlobalCommands.SdfSelectComponent:
                 case GlobalCommands.SdfToggleOperandIsolation:
@@ -5846,6 +5849,7 @@ namespace TiltBrush
                 case GlobalCommands.SdfNextTransformValue:
                 case GlobalCommands.SdfSetTransformValue:
                 case GlobalCommands.SdfToggleComponentFlip:
+                case GlobalCommands.SdfEditorPreviousPage:
                 case GlobalCommands.SdfOperandListPage:
                 case GlobalCommands.SdfSelectComponent:
                 case GlobalCommands.SdfToggleOperandIsolation:
