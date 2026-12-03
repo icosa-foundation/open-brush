@@ -90,18 +90,30 @@ namespace TiltBrush
             {
                 if (File.Exists(path)) File.Delete(path);
             }
-            CheckLabsButtonPlacesCubeAndPullsPickedFace();
+            yield return CheckLabsButtonPlacesCubeAndPullsPickedFace();
         }
 
-        private static void CheckLabsButtonPlacesCubeAndPullsPickedFace()
+        private static IEnumerator CheckLabsButtonPlacesCubeAndPullsPickedFace()
         {
             var panels = PanelManager.m_Instance;
-            panels.OpenPanel(BasePanel.PanelType.Labs, TrTransform.identity, true);
-            var button = panels.GetPanelByType(BasePanel.PanelType.Labs)
-                .GetComponentsInChildren<ToolButton>(true).Single(b => b.name == "Button_Blocks");
-            button.ButtonPressed(default);
+            panels.SetPanelAvailabilityMode(PanelManager.PanelAvailabilityMode.Advanced);
+            var labs = App.Config.IsMobileHardware ? BasePanel.PanelType.LabsMobile : BasePanel.PanelType.Labs;
+            if (panels.IsPanelOpen(labs)) panels.DismissNonCorePanel(labs);
+            var admin = panels.GetAdminPanel();
+            var more = admin.GetComponentsInChildren<OptionButton>(true)
+                .Single(b => b.m_Command == SketchControlsScript.GlobalCommands.MorePanels);
+            Click(more);
+            yield return null;
+            var launcher = admin.PanelPopUp.GetComponentsInChildren<PanelButton>()
+                .Single(b => b.m_Type == labs);
+            Click(launcher);
+            Assert.IsTrue(panels.IsPanelOpen(labs), "Panels picker opens Labs");
+            var button = panels.GetActivePanelByType(labs)
+                .GetComponentsInChildren<ToolButton>().Single(b => b.name == "Button_Blocks");
+            Click(button);
             var tool = SketchSurfacePanel.m_Instance.ActiveTool as BlocksTool;
             Assert.IsNotNull(tool, "Labs button activates the Blocks tool");
+            Assert.IsTrue(tool.AllowsWidgetManipulation(), "Panels can be grabbed with the idle tool");
 
             var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
             tool.UpdateGesture(ray, true, true, false, 0);
@@ -112,11 +124,22 @@ namespace TiltBrush
             var moved = new Ray(ray.origin + hit.PullVector.normalized * 0.4f, ray.direction);
             tool.UpdateGesture(ray, true, true, false, 0);
             tool.UpdateGesture(moved, false, true, false, 0);
+            Assert.IsFalse(tool.AllowsWidgetManipulation(), "The pull owns the active gesture");
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount, "Preview only");
             tool.UpdateGesture(moved, false, false, false, 0);
             Assert.AreEqual(10, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
+            Click(button);
+            Assert.AreNotSame(tool, SketchSurfacePanel.m_Instance.ActiveTool, "Second press leaves Blocks");
+            Assert.IsTrue(panels.IsPanelOpen(labs), "Switching tools leaves Labs open");
+        }
+
+        private static void Click(BaseButton button)
+        {
+            button.UpdateVisuals();
+            button.ButtonPressed(default);
+            button.ButtonReleased();
         }
 
         [UnityTearDown]
