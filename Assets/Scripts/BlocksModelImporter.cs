@@ -24,7 +24,7 @@ namespace TiltBrush
             0xffcc88, 0xdd9944, 0x795548, 0xffffff, 0x9e9e9e, 0x1a1a1a
         };
 
-        private static int MaterialSlot(int id) => id == Palette.Length ? 1 : id == Palette.Length + 1 ? 2 : 0;
+        internal static int MaterialSlot(int id) => id == Palette.Length ? 1 : id == Palette.Length + 1 ? 2 : 0;
 
         private static int FaceRgb(int id, int customRgb) => (uint)id < Palette.Length ? Palette[id] :
             MaterialSlot(id) == 0 ? customRgb : 0xffffff;
@@ -114,6 +114,13 @@ namespace TiltBrush
                 Object.Destroy(root);
                 throw;
             }
+        }
+
+        internal static Material SlotMaterial(int slot)
+        {
+            var basic = ModelCatalog.m_Instance.m_VoxLoaderStandardMaterial;
+            return slot == 1 ? FindMaterial("BlocksGlass", basic) :
+                slot == 2 ? FindMaterial("BlocksGem", basic) : basic;
         }
 
         private static Material FindMaterial(string name, Material fallback)

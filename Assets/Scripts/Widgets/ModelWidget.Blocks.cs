@@ -180,19 +180,22 @@ namespace TiltBrush
             var template = Model.BlocksSource;
             var previous = EditableBlocksDocument ?? template;
             var next = document ?? template;
-            var parts = m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true);
+            var parts = m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true).ToList();
             var replacements = new Dictionary<int, Mesh>();
+            var slotMap = new Dictionary<int, int[]>();
+            var origin = template.meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / template.meshes.Count;
             try
             {
                 var colors = next.materials.ToDictionary(material => material.materialId, material => material.color);
                 for (int i = 0; i < next.meshes.Count; i++)
                 {
-                    if (next.meshes[i] == previous.meshes[i] || next.meshes[i] == template.meshes[i]) continue;
-                    var mesh = new Mesh { name = $"Mesh {next.meshes[i].id}" };
+                    var source = next.meshes[i];
+                    if ((i < previous.meshes.Count && source == previous.meshes[i]) ||
+                        (i < template.meshes.Count && source == template.meshes[i])) continue;
+                    var mesh = new Mesh { name = $"Mesh {source.id}" };
                     replacements.Add(i, mesh);
-                    if (next.meshes[i].faceCount != 0)
-                        BlocksModelImporter.FillMesh(mesh, next.meshes[i], colors,
-                            parts.First(p => p.DocumentIndex == i).MaterialSlots);
+                    if (source.faceCount == 0) continue;
+                    slotMap[i] = BlocksModelImporter.FillMesh(mesh, source, colors);
                 }
             }
             catch
@@ -201,27 +204,79 @@ namespace TiltBrush
                 throw;
             }
 
-            // The visible renderer and snap ghost share geometry and retain their own materials.
             int previousCost = GetTiltMeterCost();
+            bool hierarchyChanged = next.meshes.Count != previous.meshes.Count;
+            for (int i = 0; i < next.meshes.Count; i++)
+            {
+                var source = next.meshes[i];
+                if (source.faceCount == 0 || parts.Any(p => p.DocumentIndex == i)) continue;
+                // The model and its snap ghost each own a sibling set of parts.
+                foreach (var sibling in parts.GroupBy(p => p.transform.parent).Select(g => g.First()).ToArray())
+                {
+                    var added = Instantiate(sibling, sibling.transform.parent);
+                    added.name = $"Mesh {source.id}";
+                    added.DocumentIndex = i;
+                    added.OriginalMesh = null;
+                    parts.Add(added);
+                }
+                hierarchyChanged = true;
+            }
             foreach (var part in parts)
             {
                 int i = part.DocumentIndex;
-                if (next.meshes[i] == previous.meshes[i]) continue;
+                if (i >= next.meshes.Count)
+                {
+                    part.gameObject.SetActive(false);
+                    part.GetComponent<MeshFilter>().sharedMesh = null;
+                    continue;
+                }
+                var source = next.meshes[i];
+                if (i < previous.meshes.Count && source == previous.meshes[i]) continue;
+                bool visible = source.faceCount > 0;
+                hierarchyChanged |= part.gameObject.activeSelf != visible;
+                part.gameObject.SetActive(visible);
+                part.transform.localPosition = (source.offset - origin) * App.METERS_TO_UNITS;
+                part.transform.localRotation = source.rotation;
                 var mesh = replacements.TryGetValue(i, out var replacement) ? replacement : part.OriginalMesh;
                 part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                if (!visible || mesh == null) continue;
+                // Preserve renderer materials and ghost overrides. New parts inherit the
+                // source material layout when cloning or splitting an existing mesh.
+                int[] slots = slotMap.TryGetValue(i, out var editedSlots) ? editedSlots :
+                    template.meshes[i].GetFaces().Select(f => BlocksModelImporter.MaterialSlot(f.properties.materialId))
+                        .Append(0).Distinct().OrderBy(slot => slot).ToArray();
+                if (!part.MaterialSlots.SequenceEqual(slots))
+                {
+                    var renderer = part.GetComponent<MeshRenderer>();
+                    var oldMaterials = renderer.sharedMaterials;
+                    renderer.sharedMaterials = slots.Select(slot =>
+                    {
+                        int old = System.Array.IndexOf(part.MaterialSlots, slot);
+                        return old >= 0 ? oldMaterials[old] :
+                            (part.GetComponentInParent<ObjModelScript>() == m_ObjModelScript
+                                ? BlocksModelImporter.SlotMaterial(slot) : oldMaterials[0]);
+                    }).ToArray();
+                    part.MaterialSlots = slots;
+                }
                 if (part.TryGetComponent(out BoxCollider collider))
                 {
                     collider.center = mesh.bounds.center;
                     collider.size = mesh.bounds.size;
                 }
             }
-            for (int i = 0; i < next.meshes.Count; i++)
+            foreach (int i in m_BlocksMeshes.Keys.ToArray())
             {
-                if (next.meshes[i] == previous.meshes[i]) continue;
-                if (m_BlocksMeshes.Remove(i, out var old)) Destroy(old);
-                if (replacements.TryGetValue(i, out var mesh)) m_BlocksMeshes.Add(i, mesh);
+                if (i < next.meshes.Count && i < previous.meshes.Count && next.meshes[i] == previous.meshes[i]) continue;
+                Destroy(m_BlocksMeshes[i]);
+                m_BlocksMeshes.Remove(i);
             }
+            foreach (var pair in replacements) m_BlocksMeshes.Add(pair.Key, pair.Value);
             EditableBlocksDocument = document;
+            if (hierarchyChanged)
+            {
+                m_ObjModelScript.UpdateAllMeshChildren();
+                HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
+            }
             m_ObjModelScript.InvalidateMeshVertexCount();
             var vertices = m_ObjModelScript.GetNumVertsInMeshes();
             WidgetManager.m_Instance.AdjustModelVertCount(vertices - m_NumVertsTrackedByWidgetManager);
@@ -232,12 +287,8 @@ namespace TiltBrush
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(previousCost, up: false);
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(cost, up: true);
             }
-            if (document != null)
             {
                 // Native bounds include each mesh pose. The display origin is fixed at import.
-                var origin = Vector3.zero;
-                foreach (var mesh in template.meshes) origin += mesh.offset;
-                origin /= template.meshes.Count;
                 var bounds = next.meshes.First(mesh => mesh.faceCount != 0).bounds;
                 foreach (var mesh in next.meshes)
                     if (mesh.faceCount != 0) bounds.Encapsulate(mesh.bounds);
