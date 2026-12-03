@@ -12,7 +12,10 @@ namespace com.google.apps.peltzer.client.model.core
             => MoveVertices(source, vertices, Matrix4x4.Translate(delta));
 
         // Work on a revision so a rejected drag cannot modify the source or its undo state.
-        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion, int? weldTo = null)
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion)
+            => MoveVertices(source, vertices, motion, null);
+
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion, int? weldTo)
         {
             var result = source.Clone();
             var move = result.StartOperation();
