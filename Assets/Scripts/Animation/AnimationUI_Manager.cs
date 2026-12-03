@@ -134,7 +134,7 @@ namespace TiltBrush.FrameAnimation
         public List<GameObject> trackNodesWidget;
         public GameObject frameNotchesWidget;
 
-        int FrameOn => Math.Clamp((int)m_FrameOn, 0, GetTimelineLength() - 1);
+        internal int FrameOn => Math.Clamp((int)m_FrameOn, 0, GetTimelineLength() - 1);
         internal int AppliedFrameForStats => m_PreviousShowingFrame;
 
 #if UNITY_EDITOR
@@ -1496,7 +1496,7 @@ namespace TiltBrush.FrameAnimation
                 !GetFrameFilled(nextIndex.Item1, nextIndex.Item2);
         }
 
-        public bool CanSplitKeyFrame(int track, int frame)
+        public bool CanSplitKeyFrame(int track, int frame, int? splitFrame = null)
         {
             if (!IsTimelineLocationValid(track, frame) || !GetFrameFilled(track, frame))
             {
@@ -1504,7 +1504,8 @@ namespace TiltBrush.FrameAnimation
             }
 
             int frameLength = GetFrameLength(track, frame);
-            return FrameOn > frame && FrameOn < frame + frameLength;
+            int position = splitFrame ?? FrameOn;
+            return position > frame && position < frame + frameLength;
         }
 
         public bool CanDuplicateKeyFrame(int track, int frame)
@@ -3569,7 +3570,7 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
-        public KeyFrameOperation SplitKeyFrame(int trackNum = -1, int frameNum = -1)
+        public KeyFrameOperation SplitKeyFrame(int trackNum = -1, int frameNum = -1, int? splitFrame = null)
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
                 AnimationPerformanceStats.MeasureOperation("split");
@@ -3582,7 +3583,7 @@ namespace TiltBrush.FrameAnimation
                 .Where(x => x.Canvas == oldCanvas).ToList();
 
             int frameLength = GetFrameLength(index.Item1, index.Item2);
-            int splittingIndex = FrameOn;
+            int splittingIndex = splitFrame ?? FrameOn;
             if (splittingIndex <= index.Item2 || splittingIndex > index.Item2 + frameLength - 1)
             {
                 return new KeyFrameOperation { Location = (-1, -1) };

@@ -23,13 +23,14 @@ namespace TiltBrush.FrameAnimation
         bool m_IsApplied;
         bool m_ExpandTimeline;
         bool m_JustMoved = true;
-        int m_FrameOnStart;
+        readonly int m_SplitFrame;
         AnimationUI_Manager.DeletedFrame m_DeletedFrame;
 
         public SplitFrameCommand()
         {
             m_Manager = App.Scene.animationUI_manager;
             m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
+            m_SplitFrame = m_Manager.FrameOn;
             if (SelectionManager.m_Instance.HasSelection)
             {
                 m_DeselectCommand = SelectionManager.m_Instance.CreateEndSelectionCommand();
@@ -38,13 +39,13 @@ namespace TiltBrush.FrameAnimation
 
         public override bool NeedsSave => true;
         public override bool IsAvailable =>
-            m_Manager.CanSplitKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
+            m_Manager.CanSplitKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2, m_SplitFrame);
 
         protected override void OnRedo()
         {
             // Settle selected content onto its authored canvases before copying the drawing.
             m_DeselectCommand?.Redo();
-            m_Operation = m_Manager.SplitKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
+            m_Operation = m_Manager.SplitKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2, m_SplitFrame);
             m_IsApplied = m_Operation.Succeeded;
         }
 
