@@ -14,6 +14,50 @@ namespace TiltBrush
     internal class TestBlocksFaceExtrusion
     {
         [Test]
+        public void SubdivideSharesCutVerticesWithNeighborsAndReusesCorners()
+        {
+            var cube = Primitives.AxisAlignedBox(7, Vector3.zero, Vector3.one, 8);
+            var face = cube.GetFaces().First();
+            var p = face.vertexIds.Select(cube.VertexPositionInMeshCoords).ToArray();
+            var center = (p[0] + p[2]) / 2;
+            Assert.IsTrue(FaceSubdivision.TryFindCut(cube, face, center, p[1] - p[0], out var a, out var b));
+            var split = FaceSubdivision.SplitFace(cube, face.id, a, b);
+            Assert.AreEqual(10, split.vertexCount);
+            Assert.AreEqual(7, split.faceCount);
+            Assert.AreEqual(6, cube.faceCount);
+            var edges = new HashSet<(int, int)>();
+            foreach (var f in split.GetFaces())
+            {
+                Assert.AreEqual(8, f.properties.materialId);
+                for (int i = 0; i < f.vertexIds.Count; ++i)
+                    Assert.IsTrue(edges.Add((f.vertexIds[i], f.vertexIds[(i + 1) % f.vertexIds.Count])));
+            }
+            Assert.IsTrue(edges.All(edge => edges.Contains((edge.Item2, edge.Item1))));
+            Assert.AreEqual(11, FaceExtrusion.PullFace(split, face.id, 0.2f).faceCount);
+            Assert.IsTrue(FaceSubdivision.TryFindCut(cube, face, center, p[2] - p[0], out a, out b));
+            Assert.AreEqual(8, FaceSubdivision.SplitFace(cube, face.id, a, b).vertexCount);
+            Assert.IsFalse(FaceSubdivision.TryFindCut(cube, face, (p[0] + p[1]) / 2, p[1] - p[0], out _, out _));
+        }
+
+        [Test]
+        public void CutOnConcaveFaceStaysInTheHoveredArm()
+        {
+            var points = new List<Vector3> {
+                new(0, 0, 0), new(3, 0, 0), new(3, 3, 0), new(2, 3, 0),
+                new(2, 1, 0), new(1, 1, 0), new(1, 3, 0), new(0, 3, 0)
+            };
+            var mesh = new MMesh(0, Vector3.zero, Quaternion.identity, points,
+                new List<List<int>> { Enumerable.Range(0, points.Count).ToList() },
+                new List<FaceProperties> { new FaceProperties(8) });
+            var face = mesh.GetFace(0);
+            Assert.IsTrue(FaceSubdivision.TryFindCut(mesh, face, new Vector3(2.5f, 2, 0),
+                Vector3.right, out var first, out var second));
+            Assert.AreEqual(new Vector3(2, 2, 0), first.Position);
+            Assert.AreEqual(new Vector3(3, 2, 0), second.Position);
+            Assert.AreEqual(2, FaceSubdivision.SplitFace(mesh, face.id, first, second).faceCount);
+        }
+
+        [Test]
         public void RenderMeshPreservesFlatNormalsColorsAndMaterialGroups()
         {
             var cube = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 8);
