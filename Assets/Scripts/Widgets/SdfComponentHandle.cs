@@ -153,7 +153,10 @@ namespace TiltBrush
                 float distance = OperandVisual.DistanceToSurface(position);
                 score = Mathf.Max(score, 1f - distance / m_GrabDistance);
             }
-            return score >= 0f && m_Selected ? score + 0.05f : score;
+            // The guide remains selected while its editor is open. Its selection
+            // widget scores 1 on a hit, so operand targets must outrank that proxy
+            // throughout their grab range, including operands not yet selected.
+            return score >= 0f ? 2f + score + (m_Selected ? 0.05f : 0f) : score;
         }
 
         private void ApplyRestingColor()
