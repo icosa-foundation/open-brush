@@ -16,6 +16,12 @@
       "source": "embedded",
       "dependencies": {}
     },
+    "com.icosa.open-blocks": {
+      "version": "file:com.icosa.open-blocks",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.icosa.open-brush-unity-tools": {
       "version": "https://github.com/icosa-foundation/open-brush-unity-tools.git#upm",
       "depth": 0,
