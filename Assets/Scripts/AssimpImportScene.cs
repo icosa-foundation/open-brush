@@ -82,10 +82,10 @@ namespace TiltBrush
         internal void Counts(out int meshes, out int materials, out int nodes)
         { meshes = Data.MeshCount; materials = Data.MaterialCount; nodes = Nodes.Count; }
 
-        internal AssimpNative.Settings GetSettings()
+        internal AssimpData.Settings GetSettings()
         {
-            if (m_Extension == ".stl") return new AssimpNative.Settings { UnitMeters = .001f, RightAxis = 0, RightSign = 1, UpAxis = 2, UpSign = 1, FrontAxis = 1, FrontSign = 1 };
-            var settings = new AssimpNative.Settings { UnitMeters = m_Extension == ".fbx" ? .01f : 1, RightAxis = 0, RightSign = 1, UpAxis = 1, UpSign = 1, FrontAxis = 2, FrontSign = -1 };
+            if (m_Extension == ".stl") return new AssimpData.Settings { UnitMeters = .001f, RightAxis = 0, RightSign = 1, UpAxis = 2, UpSign = 1, FrontAxis = 1, FrontSign = 1 };
+            var settings = new AssimpData.Settings { UnitMeters = m_Extension == ".fbx" ? .01f : 1, RightAxis = 0, RightSign = 1, UpAxis = 1, UpSign = 1, FrontAxis = 2, FrontSign = -1 };
             if (m_Extension != ".fbx") return settings;
             settings.UnitMeters = (float)Metadata("UnitScaleFactor", 1) * .01f;
             settings.RightAxis = (int)Metadata("CoordAxis", 0); settings.RightSign = (int)Metadata("CoordAxisSign", 1);
@@ -113,35 +113,35 @@ namespace TiltBrush
             return result;
         }
 
-        internal AssimpNative.BoneData CopyBone(int mesh, int bone)
+        internal AssimpData.BoneData CopyBone(int mesh, int bone)
         {
             var source = Data.Meshes[mesh].Bones[bone];
-            return new AssimpNative.BoneData { Node = NodeIndex(source.Name), InverseBind = Rows(source.OffsetMatrix),
-                Weights = source.VertexWeights.Select(w => new AssimpNative.VertexWeight { Vertex = w.VertexID, Weight = w.Weight }).ToArray() };
+            return new AssimpData.BoneData { Node = NodeIndex(source.Name), InverseBind = Rows(source.OffsetMatrix),
+                Weights = source.VertexWeights.Select(w => new AssimpData.VertexWeight { Vertex = w.VertexID, Weight = w.Weight }).ToArray() };
         }
-        internal AssimpNative.MorphTargetData CopyMorphTarget(int mesh, int target)
+        internal AssimpData.MorphTargetData CopyMorphTarget(int mesh, int target)
         {
             var source = Data.Meshes[mesh].MeshAnimationAttachments[target];
-            return new AssimpNative.MorphTargetData { Name = source.Name, Weight = source.Weight,
+            return new AssimpData.MorphTargetData { Name = source.Name, Weight = source.Weight,
                 Positions = Vectors(source.Vertices), Normals = Vectors(source.Normals), Tangents = Vectors(source.Tangents), Bitangents = Vectors(source.BiTangents) };
         }
-        internal AssimpNative.AnimationData CopyAnimation(int clip)
+        internal AssimpData.AnimationData CopyAnimation(int clip)
         {
             var source = Data.Animations[clip];
             if (source.MeshAnimationChannelCount != 0) throw new InvalidDataException("FBX vertex-cache animation is not supported");
-            return new AssimpNative.AnimationData { Name = source.Name, Duration = source.DurationInTicks, TicksPerSecond = source.TicksPerSecond,
-                Nodes = source.NodeAnimationChannels.Select(c => new AssimpNative.NodeChannelData {
-                    Info = new AssimpNative.NodeChannelInfo { Node = NodeIndex(c.NodeName), Positions = c.PositionKeyCount, Rotations = c.RotationKeyCount,
+            return new AssimpData.AnimationData { Name = source.Name, Duration = source.DurationInTicks, TicksPerSecond = source.TicksPerSecond,
+                Nodes = source.NodeAnimationChannels.Select(c => new AssimpData.NodeChannelData {
+                    Info = new AssimpData.NodeChannelInfo { Node = NodeIndex(c.NodeName), Positions = c.PositionKeyCount, Rotations = c.RotationKeyCount,
                         Scales = c.ScalingKeyCount, PreState = (int)c.PreState, PostState = (int)c.PostState },
                     Positions = c.PositionKeys.Select(VectorKey).ToArray(), Scales = c.ScalingKeys.Select(VectorKey).ToArray(),
-                    Rotations = c.RotationKeys.Select(k => new AssimpNative.TransformKey { Time = k.Time, X = k.Value.X, Y = k.Value.Y, Z = k.Value.Z, W = k.Value.W, Interpolation = (int)k.Interpolation }).ToArray()
+                    Rotations = c.RotationKeys.Select(k => new AssimpData.TransformKey { Time = k.Time, X = k.Value.X, Y = k.Value.Y, Z = k.Value.Z, W = k.Value.W, Interpolation = (int)k.Interpolation }).ToArray()
                 }).ToArray(),
-                Morphs = source.MeshMorphAnimationChannels.Select(c => new AssimpNative.MorphChannelData {
+                Morphs = source.MeshMorphAnimationChannels.Select(c => new AssimpData.MorphChannelData {
                     MeshName = c.Name, MeshIndices = MorphBindings(c),
-                    Keys = c.MeshMorphKeys.Select(k => new AssimpNative.MorphKeyData { Time = k.Time, Targets = k.Values.ToArray(), Weights = k.Weights.ToArray() }).ToArray()
+                    Keys = c.MeshMorphKeys.Select(k => new AssimpData.MorphKeyData { Time = k.Time, Targets = k.Values.ToArray(), Weights = k.Weights.ToArray() }).ToArray()
                 }).ToArray() };
         }
-        static AssimpNative.TransformKey VectorKey(VectorKey k) => new AssimpNative.TransformKey { Time = k.Time, X = k.Value.X, Y = k.Value.Y, Z = k.Value.Z, Interpolation = (int)k.Interpolation };
+        static AssimpData.TransformKey VectorKey(VectorKey k) => new AssimpData.TransformKey { Time = k.Time, X = k.Value.X, Y = k.Value.Y, Z = k.Value.Z, Interpolation = (int)k.Interpolation };
 
         int[] MorphBindings(MeshMorphAnimationChannel channel)
         {

@@ -8,9 +8,9 @@ using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Slot = TiltBrush.AssimpNative.MaterialSlot;
+using Slot = TiltBrush.AssimpData.MaterialSlot;
 using Source = TiltBrush.AssimpMaterialReader.Source;
-using TextureInfo = TiltBrush.AssimpNative.MaterialTextureInfo;
+using TextureInfo = TiltBrush.AssimpData.MaterialTextureInfo;
 
 namespace TiltBrush
 {
@@ -22,7 +22,7 @@ namespace TiltBrush
         public static string LastResult { get; private set; } = "Not run";
         static T Own<T>(T value) where T : UnityEngine.Object { s_Objects.Add(value); return value; }
         static void Require(bool condition, string message) { if (!condition) throw new InvalidDataException($"[AssimpMaterialBridge] {message}"); }
-        static AssimpNative.MaterialInfo DefaultInfo() => new AssimpNative.MaterialInfo
+        static AssimpData.MaterialInfo DefaultInfo() => new AssimpData.MaterialInfo
         {
             R = 1, G = 1, B = 1, A = 1, Roughness = 1, Shininess = 30,
             NormalScale = 1, BumpScale = 1, OcclusionStrength = 1, SpecularStrength = 1, AlphaMode = -1, AlphaCutoff = 0.5f
@@ -38,7 +38,7 @@ namespace TiltBrush
             Texture = texture, Info = new TextureInfo { UvChannel = uv, ScaleX = 1, ScaleY = 1,
                 Rotation = rotation, Flags = flags, Strength = strength, WrapU = wrap, WrapV = wrap, OffsetX = offsetX, Operation = operation }
         };
-        static Material Material(AssimpNative.MaterialInfo info, params (Slot, Source)[] maps)
+        static Material Material(AssimpData.MaterialInfo info, params (Slot, Source)[] maps)
         {
             var material=Own(AssimpMaterialReader.MakeDisplayMaterial(info,maps.ToDictionary(pair=>pair.Item1,pair=>pair.Item2)));
             foreach(string property in material.GetTexturePropertyNames()) {
@@ -47,7 +47,7 @@ namespace TiltBrush
             }
             return material;
         }
-        static Material Advanced(AssimpNative.MaterialInfo info,AssimpNative.MaterialExtensions extension,params (Slot,Source)[] maps) {
+        static Material Advanced(AssimpData.MaterialInfo info,AssimpData.MaterialExtensions extension,params (Slot,Source)[] maps) {
             var material=Own(AssimpMaterialReader.MakeDisplayMaterial(info,maps.ToDictionary(pair=>pair.Item1,pair=>pair.Item2),extensions:extension));
             foreach(string property in material.GetTexturePropertyNames()) {
                 var texture=material.GetTexture(property);
@@ -199,7 +199,7 @@ namespace TiltBrush
                 var alphaMaterial=Material(DefaultInfo(),(Slot.BaseColor,alphaLayers));
                 Require(alphaMaterial.renderQueue==(int)RenderQueue.Transparent,"Layer alpha flag did not select blending");
                 Pixel("layer alpha coverage",Read(alphaMaterial,1),new Color(1,1,1,.25f));
-                var extension=AssimpNative.MaterialExtensions.Default;
+                var extension=AssimpData.MaterialExtensions.Default;
                 extension.Clearcoat=.8f;extension.ClearcoatRoughness=.6f;extension.SheenR=.4f;extension.SheenG=.2f;extension.SheenB=.1f;extension.SheenRoughness=.7f;
                 extension.Transmission=.9f;extension.Thickness=.5f;extension.Anisotropy=.8f;extension.Ior=1.33f;
                 extension.AttenuationR=.25f;extension.AttenuationG=.5f;extension.AttenuationB=1;extension.AttenuationDistance=.5f;
@@ -216,14 +216,14 @@ namespace TiltBrush
                 Pixel("volume and anisotropy channels",Read(advanced,8),new Color(.25f,1.33f,.4f,0));
                 Pixel("volume attenuation",Read(advanced,9),new Color(.5f,Mathf.Sqrt(.5f),1,1));
                 Require(advanced.renderQueue==(int)RenderQueue.Transparent,"Transmission did not select transparent rendering");
-                extension=AssimpNative.MaterialExtensions.Default;extension.Flags=3;extension.Ior=1.5f;extension.SpecularWeight=.8f;
+                extension=AssimpData.MaterialExtensions.Default;extension.Flags=3;extension.Ior=1.5f;extension.SpecularWeight=.8f;
                 info=DefaultInfo();info.SpecularR=info.SpecularG=info.SpecularB=1;info.Properties=1;
                 var physical=Advanced(info,extension,(Slot.SpecularWeight,Map(Image(new Color(1,1,1,.5f)))));
                 Pixel("physical specular weight",Read(physical,3),new Color(.016f,.016f,.016f,0));
-                extension=AssimpNative.MaterialExtensions.Default;extension.Flags=1;extension.Ior=1;extension.Transmission=1;
+                extension=AssimpData.MaterialExtensions.Default;extension.Flags=1;extension.Ior=1;extension.Transmission=1;
                 extension.Thickness=.5f;extension.AttenuationR=.25f;extension.AttenuationG=.5f;extension.AttenuationB=1;extension.AttenuationDistance=.5f;
                 Pixel("refracted scene with volume absorption",Read(Advanced(DefaultInfo(),extension),1,pass:"ForwardLit",scene:Image(Color.white)),new Color(.25f,.5f,1,1));
-                extension=AssimpNative.MaterialExtensions.Default;extension.Flags=4;
+                extension=AssimpData.MaterialExtensions.Default;extension.Flags=4;
                 info=DefaultInfo();info.R=.2f;info.G=.4f;info.B=.6f;
                 Pixel("unlit forward",Read(Advanced(info,extension),1,pass:"ForwardLit"),new Color(.2f,.4f,.6f,1));
                 var srgb=Own(new Texture2D(1,1,TextureFormat.RGBA32,false,false));srgb.SetPixel(0,0,new Color(.5f,.25f,.75f,1));srgb.Apply();
@@ -231,9 +231,8 @@ namespace TiltBrush
                 var srgbStack=Map(Image(Color.white));srgbStack.Additional.Add(Map(srgb));
                 Pixel("array colour space matches direct map",Read(Material(DefaultInfo(),(Slot.BaseColor,srgbStack)),1),directColor);
                 CompilePlatforms(shader);
-                AssimpFbxDiagnostics.BatchStaticSmoke();
-                LastResult = $"PASS: {s_Checks} GPU readbacks, {s_Variants} shader variants, static imports and FBX regression";
-                Debug.Log($"[AssimpMaterialBridge] PASS: {s_Checks} GPU readbacks, {s_Variants} platform shader variants; static import and FBX regression passed; {SystemInfo.graphicsDeviceType}");
+                LastResult = $"PASS: {s_Checks} GPU readbacks, {s_Variants} shader variants";
+                Debug.Log($"[AssimpMaterialBridge] PASS: {s_Checks} GPU readbacks, {s_Variants} platform shader variants; {SystemInfo.graphicsDeviceType}");
             }
             catch (Exception ex)
             {

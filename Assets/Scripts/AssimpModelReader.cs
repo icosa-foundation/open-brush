@@ -112,7 +112,7 @@ namespace TiltBrush
                             int material = meshMaterials[index];
                             if (material < 0 || material >= materials.Length) throw new InvalidDataException("Invalid model material reference");
                             renderer.sharedMaterial = materials[material];
-                            if (exportableMaterials[material].Textures.Values.SelectMany(source => source.All()).Any(source => source.Info.Mapping != 0))
+                            if (exportableMaterials[material].UsesProceduralMapping)
                             {
                                 // Basis is an axis permutation/reflection, so its inverse preserves AABB extents.
                                 var bounds = meshes[index].bounds;
@@ -154,28 +154,18 @@ namespace TiltBrush
                                 list.Add(renderer);
                             }
                         }
-                        var data = new AssimpNative.AnimationData[scene.AnimationCount];
-                        var clips = new AnimationClip[data.Length];
+                        var clips = new AnimationClip[scene.AnimationCount];
                         var names = new HashSet<string>();
-                        for (int i = 0; i < data.Length; ++i)
+                        for (int i = 0; i < clips.Length; ++i)
                         {
-                            data[i] = scene.CopyAnimation(i);
-                            string name = string.IsNullOrEmpty(data[i].Name) ? $"animation_{i}" : data[i].Name;
+                            var data = scene.CopyAnimation(i);
+                            string name = string.IsNullOrEmpty(data.Name) ? $"animation_{i}" : data.Name;
                             if (!names.Add(name)) { name = $"{name}_{i}"; if (!names.Add(name)) throw new InvalidDataException("Duplicate FBX clip names"); }
-                            clips[i] = AssimpAnimationClips.Build(data[i], name, root, nodes, sourceMatrices,
+                            clips[i] = AssimpAnimationClips.Build(data, name, root, nodes, sourceMatrices,
                                 basis, units, skinned, deformations, m_Warnings);
                             m_Created.Add(clips[i]);
                         }
-                        if (clips.Length > 0 || deformations.Any(d => d.Defaults.Length > 0))
-                        {
-                            var source = root.AddComponent<AssimpAnimationSource>();
-                            source.Clips = data; source.Nodes = nodes.Select(n => n.transform).ToArray();
-                            source.Basis = basis; source.Units = units; source.Meshes = meshes;
-                            source.MeshNames = deformations.Select(d => d.MeshName).ToArray();
-                            source.DefaultMorphWeights = deformations.Select(d =>
-                                new AssimpAnimationSource.MorphDefaults { Weights = d.Defaults, Names = d.TargetNames }).ToArray();
-                            if (clips.Length > 0) root.AddComponent<PlayGltfAnimationClip>().PlayAnimation(clips);
-                        }
+                        if (clips.Length > 0) root.AddComponent<PlayGltfAnimationClip>().PlayAnimation(clips);
                     }
                     // Model adopts renderer-referenced textures. Release images of unsupported
                     // mappings while retaining their cached export paths.
@@ -321,7 +311,7 @@ namespace TiltBrush
             for (int i = 0; i < count; ++i) result[i] = basis.MultiplyVector(new Vector3(data[i].X, data[i].Y, data[i].Z)) * scale;
             return result;
         }
-        static Matrix4x4 ImportBasis(AssimpNative.Settings s, bool fbxCoordinates)
+        static Matrix4x4 ImportBasis(AssimpData.Settings s, bool fbxCoordinates)
         {
             if (s.RightAxis < 0 || s.RightAxis > 2 || s.UpAxis < 0 || s.UpAxis > 2 || s.FrontAxis < 0 || s.FrontAxis > 2 || s.RightAxis == s.UpAxis || s.RightAxis == s.FrontAxis || s.UpAxis == s.FrontAxis || Math.Abs(s.RightSign) != 1 || Math.Abs(s.UpSign) != 1 || Math.Abs(s.FrontSign) != 1)
                 throw new InvalidDataException("Invalid model coordinate axes");

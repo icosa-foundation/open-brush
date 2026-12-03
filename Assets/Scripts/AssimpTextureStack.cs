@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using Slot = TiltBrush.AssimpNative.MaterialSlot;
+using Slot = TiltBrush.AssimpData.MaterialSlot;
 using Source = TiltBrush.AssimpMaterialReader.Source;
 
 namespace TiltBrush

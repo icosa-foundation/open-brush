@@ -14,7 +14,7 @@ namespace TiltBrush
         const int Linear = 1;
         const int Spherical = 2;
 
-        internal static AnimationClip Build(AssimpNative.AnimationData data, string name,
+        internal static AnimationClip Build(AssimpData.AnimationData data, string name,
             GameObject root, GameObject[] nodes, Matrix4x4[] sourceMatrices,
             Matrix4x4 basis, float units, Dictionary<int, List<SkinnedMeshRenderer>> renderers,
             AssimpModelAnimation.Deformation[] deformations, List<string> warnings)
@@ -95,7 +95,7 @@ namespace TiltBrush
             }
             names.Reverse(); return string.Join("/", names);
         }
-        static void ValidateKeys(AssimpNative.TransformKey[] keys, bool quaternion)
+        static void ValidateKeys(AssimpData.TransformKey[] keys, bool quaternion)
         {
             double previous = double.NegativeInfinity;
             foreach (var key in keys)
@@ -129,15 +129,15 @@ namespace TiltBrush
             }
             return new AnimationCurve(keys);
         }
-        static void CheckBoundary(AssimpNative.TransformKey[] keys, double duration, AssimpNative.NodeChannelInfo behavior)
+        static void CheckBoundary(AssimpData.TransformKey[] keys, double duration, AssimpData.NodeChannelInfo behavior)
         {
             if (keys.Length == 0) return;
             if ((keys[0].Time > 0 && behavior.PreState == 0) || (keys[keys.Length - 1].Time < duration && behavior.PostState == 0))
                 throw new InvalidDataException("FBX default-pose extrapolation outside keyed range requires explicit support");
         }
         static void VectorCurves(AnimationClip clip, string path, string property,
-            AssimpNative.TransformKey[] keys, Vector3 fallback, Func<Vector3, Vector3> convert,
-            double rate, double duration, AssimpNative.NodeChannelInfo behavior)
+            AssimpData.TransformKey[] keys, Vector3 fallback, Func<Vector3, Vector3> convert,
+            double rate, double duration, AssimpData.NodeChannelInfo behavior)
         {
             ValidateKeys(keys, false); CheckBoundary(keys, duration, behavior);
             var values = new List<(float time, Vector3 value, bool step)>();
@@ -150,12 +150,12 @@ namespace TiltBrush
                 clip.SetCurve(path, typeof(Transform), $"{property}.{"xyz"[axis]}",
                     Curve(values.Select(v => (v.time, v.value[axis], v.step)).ToList()));
         }
-        static void RotationCurves(AnimationClip clip, string path, AssimpNative.TransformKey[] keys,
-            Quaternion fallback, Matrix4x4 basis, double rate, double duration, AssimpNative.NodeChannelInfo behavior)
+        static void RotationCurves(AnimationClip clip, string path, AssimpData.TransformKey[] keys,
+            Quaternion fallback, Matrix4x4 basis, double rate, double duration, AssimpData.NodeChannelInfo behavior)
         {
             ValidateKeys(keys, true); CheckBoundary(keys, duration, behavior);
             var values = new List<(float time, Quaternion value, bool step)>();
-            Quaternion Read(AssimpNative.TransformKey key)
+            Quaternion Read(AssimpData.TransformKey key)
             {
                 var q = new Quaternion(key.X, key.Y, key.Z, key.W);
                 if (Quaternion.Dot(q, q) < 1e-12f) throw new InvalidDataException("Invalid zero FBX quaternion");
@@ -191,7 +191,7 @@ namespace TiltBrush
                 clip.SetCurve(path, typeof(Transform), $"localRotation.{"xyzw"[axis]}",
                     Curve(values.Select(v => (v.time, v.value[axis], v.step)).ToList()));
         }
-        static AnimationCurve[] MorphCurves(AssimpNative.MorphChannelData channel, float[] defaults, double rate, double duration)
+        static AnimationCurve[] MorphCurves(AssimpData.MorphChannelData channel, float[] defaults, double rate, double duration)
         {
             var values = defaults.Select(_ => new List<(float time, float value, bool step)>()).ToArray();
             double previous = double.NegativeInfinity;

@@ -5,7 +5,7 @@ namespace TiltBrush
 {
     internal static class AssimpPbrMaterial
     {
-        internal static void Configure(Material material, AssimpNative.MaterialInfo core, AssimpNative.MaterialExtensions info)
+        internal static void Configure(Material material, AssimpData.MaterialInfo core, AssimpData.MaterialExtensions info)
         {
             material.SetFloat("clearcoatFactor", Mathf.Clamp01(info.Clearcoat));
             material.SetFloat("clearcoatRoughness", Mathf.Clamp01(info.ClearcoatRoughness));
@@ -27,7 +27,7 @@ namespace TiltBrush
             material.SetColor("physicalSpecularColor", (core.Properties & 1) != 0 ? new Color(core.SpecularR, core.SpecularG, core.SpecularB, 1) : Color.white);
             if (physicalSpecular) material.EnableKeyword("_SPECULAR_SETUP");
         }
-        internal static void Preserve(DynamicExportableMaterial material, AssimpNative.MaterialExtensions info)
+        internal static void Preserve(DynamicExportableMaterial material, AssimpData.MaterialExtensions info)
         {
             material.FloatParams["ClearcoatFactor"] = info.Clearcoat; material.FloatParams["ClearcoatRoughness"] = info.ClearcoatRoughness;
             material.FloatParams["ClearcoatNormalScale"] = info.ClearcoatNormalScale;

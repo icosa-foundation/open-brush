@@ -23,7 +23,7 @@ namespace TiltBrush
             float expectedX, float expectedY, float expectedZ)
         {
             var assembly = typeof(Model).Assembly;
-            var settingsType = assembly.GetType("TiltBrush.AssimpNative+Settings", true);
+            var settingsType = assembly.GetType("TiltBrush.AssimpData+Settings", true);
             object settings = Activator.CreateInstance(settingsType);
             settingsType.GetField("RightAxis").SetValue(settings, rightAxis);
             settingsType.GetField("RightSign").SetValue(settings, rightSign);

@@ -39,25 +39,6 @@ namespace TiltBrush
                 (includeLocalMediaContent && App.Config.m_EnableReferenceModelExport);
         }
 
-        private static bool RequiresModelHierarchy(Transform root) => root != null &&
-            (root.GetComponentInChildren<SkinnedMeshRenderer>(true) != null ||
-             root.GetComponentsInChildren<PlayGltfAnimationClip>(true).Any(player => player.Initialized));
-
-        internal static void ValidateLegacyFbxModelRoot(Transform root)
-        {
-            if (RequiresModelHierarchy(root))
-                throw new NotSupportedException("The legacy FBX exporter cannot preserve model animation, skins or morphs. Use the Assimp exporter with no FBX version override.");
-        }
-
-        internal static void ValidateLegacyFbxModels()
-        {
-            if (WidgetManager.m_Instance == null) return;
-            foreach (var widget in WidgetManager.m_Instance.ModelWidgets.Where(w =>
-                w.Model != null && w.isActiveAndEnabled && w.EditableVoxDocument == null &&
-                IsModelContentExportable(w, includeLocalMediaContent: true)))
-                ValidateLegacyFbxModelRoot(widget.ExportModelRoot);
-        }
-
         // -------------------------------------------------------------------------------------------- //
         // Public API
         // -------------------------------------------------------------------------------------------- //
@@ -65,8 +46,7 @@ namespace TiltBrush
         public static SceneStatePayload GetExportPayload(
             AxisConvention axes,
             bool includeLocalMediaContent = false,
-            string temporaryDirectory = null,
-            bool preserveModelHierarchy = false)
+            string temporaryDirectory = null)
         {
             UnityEngine.Profiling.Profiler.BeginSample("GetSceneStatePayload");
 
@@ -86,21 +66,7 @@ namespace TiltBrush
                 var (exportable, notExportable) = WidgetManager.m_Instance.ModelWidgets
                     .Where(w => w.Model != null && w.isActiveAndEnabled)
                     .Partition(w => IsModelContentExportable(w, includeLocalMediaContent));
-                if (preserveModelHierarchy)
-                {
-                    var (hierarchies, staticModels) = exportable.Partition(w =>
-                        w.EditableVoxDocument == null && RequiresModelHierarchy(w.ExportModelRoot));
-                    foreach (var widget in hierarchies)
-                        payload.modelHierarchies.Add(new ModelHierarchyPayload
-                        {
-                            model = widget.Model, root = widget.ExportModelRoot,
-                            parentXform = ExportUtils.ChangeBasis(widget.transform, payload),
-                            group = payload.groupIdMapping.GetId(widget.Group),
-                            materials = widget.GetEditableVoxExportMaterials
-                        });
-                    BuildModelsAsModelMeshes(payload, staticModels);
-                }
-                else BuildModelsAsModelMeshes(payload, exportable);
+                BuildModelsAsModelMeshes(payload, exportable);
                 BuildEmptyXforms(payload, notExportable);
                 UnityEngine.Profiling.Profiler.EndSample();
             }
@@ -677,7 +643,6 @@ namespace TiltBrush
                 }
 
                 GeometryPool geo = subMeshPools[subMeshIndex];
-                if (exportableMaterial is AssimpImportedMaterial importedMaterial) importedMaterial.CaptureExtraUvs(geo, mesh);
                 // TODO(b/140634751): lingering sanity-checking; we can probably remove this for M24
                 if (geo.Layout.bUseColors)
                 {

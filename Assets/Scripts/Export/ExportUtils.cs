@@ -316,8 +316,6 @@ namespace TiltBrush
             public GroupIdMapping groupIdMapping = new GroupIdMapping();
             // These actually contain the model/image data
             public List<ModelMeshPayload> modelMeshes = new List<ModelMeshPayload>();
-            // Live model hierarchies are borrowed for exporters that preserve animation.
-            public List<ModelHierarchyPayload> modelHierarchies = new List<ModelHierarchyPayload>();
             public List<ImageQuadPayload> imageQuads = new List<ImageQuadPayload>();
             // These are bare nodes representing things that we currently can't export
             public List<XformPayload> referenceThings = new List<XformPayload>();
@@ -453,14 +451,6 @@ namespace TiltBrush
 
         // MeshPayload for a poly or media library model; might also be used for
         // exporting environments from the editor?
-        public class ModelHierarchyPayload
-        {
-            public Model model;
-            public Transform root;
-            public Matrix4x4 parentXform;
-            public uint group;
-            public Func<Renderer, Material[]> materials;
-        }
 
         public class ModelMeshPayload : BaseMeshPayload
         {

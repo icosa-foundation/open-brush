@@ -1,7 +1,7 @@
 // Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
 using System;
 using Assimp;
-using Slot = TiltBrush.AssimpNative.MaterialSlot;
+using Slot = TiltBrush.AssimpData.MaterialSlot;
 
 namespace TiltBrush
 {
@@ -25,7 +25,7 @@ namespace TiltBrush
         internal string MaterialName(int index) => Data.Materials[index].Name;
         internal string MaterialBlend(int index) => Text(Data.Materials[index], "$raw.BlendMode");
 
-        internal AssimpNative.MaterialInfo GetMaterial(int index)
+        internal AssimpData.MaterialInfo GetMaterial(int index)
         {
             var m = Data.Materials[index];
             var color = Color(m, "$clr.base", Color(m, "$clr.diffuse", System.Numerics.Vector4.One));
@@ -37,7 +37,7 @@ namespace TiltBrush
             if (Property(m, "$mat.roughnessFactor") == null && m.GetMaterialTextureCount(TextureType.Roughness) == 0 && m.GetMaterialTextureCount(TextureType.GltfMetallicRoughness) == 0)
                 roughness = (float)Math.Sqrt(2 / (Math.Max(0, shininess) + 2));
             string alpha = Text(m, "$mat.gltf.alphaMode");
-            return new AssimpNative.MaterialInfo {
+            return new AssimpData.MaterialInfo {
                 R = color.X, G = color.Y, B = color.Z, A = color.W, EmissionR = emission.X, EmissionG = emission.Y, EmissionB = emission.Z,
                 Metallic = Number(m, "$mat.metallicFactor"), Roughness = roughness, Shininess = shininess,
                 SpecularR = specular.X, SpecularG = specular.Y, SpecularB = specular.Z,
@@ -50,10 +50,10 @@ namespace TiltBrush
             };
         }
 
-        internal AssimpNative.MaterialExtensions GetMaterialExtensions(int index)
+        internal AssimpData.MaterialExtensions GetMaterialExtensions(int index)
         {
             var m = Data.Materials[index];
-            var info = AssimpNative.MaterialExtensions.Default;
+            var info = AssimpData.MaterialExtensions.Default;
             info.Clearcoat = Number(m, "$mat.clearcoat.factor"); info.ClearcoatRoughness = Number(m, "$mat.clearcoat.roughnessFactor");
             info.ClearcoatNormalScale = Number(m, "$tex.scale", 1, TextureType.Clearcoat, 2);
             var sheen = Color(m, "$clr.sheen.factor", System.Numerics.Vector4.Zero);
@@ -70,7 +70,7 @@ namespace TiltBrush
             return info;
         }
 
-        internal (string Path, AssimpNative.MaterialTextureInfo Info)? GetMaterialTexture(int material, Slot slot, int layer = 0)
+        internal (string Path, AssimpData.MaterialTextureInfo Info)? GetMaterialTexture(int material, Slot slot, int layer = 0)
         {
             if (layer < 0) throw new ArgumentOutOfRangeException(nameof(layer));
             var m = Data.Materials[material];
@@ -111,7 +111,7 @@ namespace TiltBrush
             if (layer >= count || !m.GetMaterialTexture(type, offset + layer, out var texture) || string.IsNullOrEmpty(texture.FilePath)) return null;
             var transform = Property(m, "$tex.uvtrafo", type, offset + layer)?.GetFloatArrayValue();
             var axis = Property(m, "$tex.mapaxis", type, offset + layer)?.GetVector3Value() ?? System.Numerics.Vector3.UnitY;
-            return (texture.FilePath, new AssimpNative.MaterialTextureInfo {
+            return (texture.FilePath, new AssimpData.MaterialTextureInfo {
                 UvChannel = texture.UVIndex, WrapU = (int)texture.WrapModeU, WrapV = (int)texture.WrapModeV, Mapping = (int)texture.Mapping,
                 Flags = texture.Flags, Operation = (int)texture.Operation, Layers = count, Strength = Number(m, "$tex.blend", 1, type, offset + layer),
                 OffsetX = transform?[0] ?? 0, OffsetY = transform?[1] ?? 0, ScaleX = transform?[2] ?? 1, ScaleY = transform?[3] ?? 1,

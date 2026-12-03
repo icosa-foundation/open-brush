@@ -5,8 +5,8 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using TiltBrushToolkit;
-using Slot = TiltBrush.AssimpNative.MaterialSlot;
-using TextureInfo = TiltBrush.AssimpNative.MaterialTextureInfo;
+using Slot = TiltBrush.AssimpData.MaterialSlot;
+using TextureInfo = TiltBrush.AssimpData.MaterialTextureInfo;
 using UObject = UnityEngine.Object;
 
 namespace TiltBrush
@@ -63,11 +63,10 @@ namespace TiltBrush
                     var detail = metadata.Value.Info;
                     string uri = metadata.Value.Path;
                     var texture = m_Load(uri, slot != Slot.BaseColor && slot != Slot.Emission && slot != Slot.Specular && slot != Slot.SheenColor, out string path);
-                    detail.Path = IntPtr.Zero;
                     var source = new Source { Info = detail, Texture = texture, ExportPath = path, Layer = layer };
                     if (layer == 0) sources.Add(slot, source); else sources[slot].Additional.Add(source);
                     if (detail.Mapping < 0 || detail.Mapping > 4 || detail.Mapping == 0 && (detail.UvChannel < 0 || detail.UvChannel > 7))
-                        Warn(name, $"{slot} layer {layer} uses a custom procedural mapping or invalid UV channel; preserved for export");
+                        Warn(name, $"{slot} layer {layer} uses an unsupported procedural mapping or invalid UV channel");
                 }
             }
             var material = MakeDisplayMaterial(info, sources, blend, extensions);
@@ -109,18 +108,17 @@ namespace TiltBrush
             layout.bUseColors = layout.bUseNormals = true;
             layout.bUseTangents |= sources.ContainsKey(Slot.Normal) || sources.ContainsKey(Slot.Height);
             layout.normalSemantic = GeometryPool.Semantic.UnitlessVector;
-            info.Name = info.Texture = info.NormalTexture = info.BlendMode = IntPtr.Zero;
-            imported = new AssimpImportedMaterial(exportable, name, emission, blend, layout)
-            { Details = info, Extensions = extensions, Textures = sources, PackedUvs = true };
+            imported = new AssimpImportedMaterial(exportable, blend, layout,
+                sources.Values.SelectMany(source => source.All()).Any(source => source.Info.Mapping != 0));
             collector.Add(material, imported);
             return material;
         }
-        internal static Material MakeDisplayMaterial(AssimpNative.MaterialInfo info, Dictionary<Slot, Source> sources, string blend = "", AssimpNative.MaterialExtensions? extensions = null)
+        internal static Material MakeDisplayMaterial(AssimpData.MaterialInfo info, Dictionary<Slot, Source> sources, string blend = "", AssimpData.MaterialExtensions? extensions = null)
         {
             var shader = Resources.Load<Shader>("Assimp/ImportedModel");
             if (shader == null) throw new InvalidOperationException("The Assimp imported-model shader is missing");
             var material = new Material(shader);
-            var extensionInfo = extensions ?? AssimpNative.MaterialExtensions.Default;
+            var extensionInfo = extensions ?? AssimpData.MaterialExtensions.Default;
             bool useAlpha = sources.TryGetValue(Slot.BaseColor, out var albedo) && albedo.All().Any(source => (source.Info.Flags & 2) != 0 && (source.Info.Flags & 4) == 0);
             int alphaMode = info.AlphaMode >= 0 ? info.AlphaMode :
                 info.A < 1 || sources.ContainsKey(Slot.Opacity) || useAlpha || blend == "AdditiveBlend" ? 2 : 0;

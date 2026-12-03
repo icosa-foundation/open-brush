@@ -40,7 +40,7 @@ namespace TiltBrush
             Mesh mesh, Matrix4x4 basis, float units)
         {
             var info = scene.Data.Meshes[index];
-            var bones = new AssimpNative.BoneData[info.BoneCount];
+            var bones = new AssimpData.BoneData[info.BoneCount];
             for (int i = 0; i < bones.Length; ++i) bones[i] = scene.CopyBone(index, i);
             if (bones.Length > 0) SetSkin(mesh, bones, basis, units);
             var defaults = new float[info.MeshAnimationAttachmentCount];
@@ -83,7 +83,7 @@ namespace TiltBrush
             return deltas;
         }
 
-        internal static void SetSkin(Mesh mesh, AssimpNative.BoneData[] bones, Matrix4x4 basis, float units)
+        internal static void SetSkin(Mesh mesh, AssimpData.BoneData[] bones, Matrix4x4 basis, float units)
         {
             var perVertex = new List<BoneWeight1>[mesh.vertexCount];
             var bindPoses = new Matrix4x4[bones.Length + 1];

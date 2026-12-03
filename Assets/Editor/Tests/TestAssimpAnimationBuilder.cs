@@ -10,7 +10,7 @@ namespace TiltBrush
     internal class TestAssimpAnimationBuilder
     {
         static readonly Assembly Runtime = typeof(Model).Assembly;
-        static Type Native(string name) => Runtime.GetType($"TiltBrush.AssimpNative+{name}", true);
+        static Type Native(string name) => Runtime.GetType($"TiltBrush.AssimpData+{name}", true);
         static object Record(string name, params (string name, object value)[] fields)
         {
             object value = Activator.CreateInstance(Native(name));
@@ -171,32 +171,6 @@ namespace TiltBrush
                 UnityEngine.Object.DestroyImmediate(root);
                 UnityEngine.Object.DestroyImmediate(mesh); UnityEngine.Object.DestroyImmediate(baked);
             }
-        }
-
-        [Test]
-        public void HiddenCloneRetainsSourceCurvesAndRemapsSourceNodes()
-        {
-            var root = new GameObject("root");
-            var node = new GameObject("node"); node.transform.SetParent(root.transform, false);
-            GameObject clone = null;
-            try
-            {
-                var type = Runtime.GetType("TiltBrush.AssimpAnimationSource", true);
-                var component = root.AddComponent(type);
-                var clips = Array.CreateInstance(Native("AnimationData"), 1);
-                clips.SetValue(Record("AnimationData", ("Name", "take"), ("Duration", 48.0), ("TicksPerSecond", 24.0)), 0);
-                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-                type.GetField("Clips", flags).SetValue(component, clips);
-                type.GetField("Nodes", flags).SetValue(component, new[] { node.transform });
-                root.SetActive(false); clone = UnityEngine.Object.Instantiate(root);
-                var copied = clone.GetComponent(type);
-                var copiedClips = (Array)type.GetField("Clips", flags).GetValue(copied);
-                Assert.AreEqual("take", Native("AnimationData").GetField("Name").GetValue(copiedClips.GetValue(0)));
-                var copiedNodes = (Transform[])type.GetField("Nodes", flags).GetValue(copied);
-                Assert.IsTrue(clone.transform.GetChild(0) == copiedNodes[0]);
-                Assert.IsFalse(node.transform == copiedNodes[0]);
-            }
-            finally { UnityEngine.Object.DestroyImmediate(clone); UnityEngine.Object.DestroyImmediate(root); }
         }
 
         [Test]
