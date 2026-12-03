@@ -12,7 +12,7 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace }
+        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move }
         internal enum Element { Face, Edge, Vertex }
         private enum CutMode { Face, Loop, Plane }
         private CutMode m_CutMode;
@@ -80,6 +80,7 @@ namespace TiltBrush
 
         protected override void OnDestroy()
         {
+            ClearWireMeshes();
             if (m_Material != null) Destroy(m_Material);
             base.OnDestroy();
         }
@@ -95,6 +96,8 @@ namespace TiltBrush
             m_StickLatched = false;
             m_Sweeping = false;
             m_Selection.Clear();
+            m_MeshScale = 1;
+            m_Mirror = Matrix4x4.identity;
             if (m_Outline != null) m_Outline.enabled = false;
         }
 
@@ -130,6 +133,13 @@ namespace TiltBrush
             var input = InputManager.m_Instance;
             bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
             bool held = input.GetCommand(InputManager.SketchCommands.Activate);
+            if (Mode == EditMode.Move && !InputBlocked() && !held &&
+                input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
+            {
+                m_Clone = !m_Clone;
+                OutputWindowScript.m_Instance.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                    m_Clone ? "Clone" : "Move", alsoConsole: false);
+            }
             if (Mode == EditMode.SubdivideFace && !Dragging && !held &&
                 input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
             {
@@ -142,6 +152,11 @@ namespace TiltBrush
 
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
+            if (Mode == EditMode.Move)
+            {
+                UpdateMeshMove(ray, rotation, down, held, desktop, mouseDelta);
+                return;
+            }
             if (Mode == EditMode.SubdivideFace)
             {
                 UpdateSubdivision(ray, rotation, down, held, desktop, mouseDelta);
