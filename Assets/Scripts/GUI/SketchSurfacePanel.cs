@@ -131,7 +131,8 @@ namespace TiltBrush
             BaseUpdate();
 
             //update tool rendering according to state
-            if (!m_FreePaintMode || InputManager.Brush.IsTrackedObjectValid)
+            if (!m_FreePaintMode || InputManager.Brush.IsTrackedObjectValid ||
+                ActiveTool is BlocksTool blocks && blocks.UsingMouse)
             {
                 //show tool according to requested visibility
                 if (m_ToolHideRequested && !ActiveTool.ToolHidden())

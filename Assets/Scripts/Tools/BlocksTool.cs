@@ -33,6 +33,7 @@ namespace TiltBrush
         private float m_Pull;
         private bool m_Placing;
         private bool Dragging => m_Target.Face != null;
+        internal bool UsingMouse => App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
 
         public override bool LockPointerToSketchSurface() => false;
         public override bool CanAdjustSize() => false;
@@ -70,13 +71,14 @@ namespace TiltBrush
         public override void UpdateTool()
         {
             base.UpdateTool();
-            if (ToolHidden() || IsEatingInput || ExitRequested() ||
+            if (!m_AllowDrawing || ToolHidden() || IsEatingInput || ExitRequested() ||
+                SketchControlsScript.m_Instance.IsViewOnly ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
             {
                 CancelGesture();
                 return;
             }
-            bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
+            bool desktop = UsingMouse;
             Ray ray;
             if (desktop)
             {
