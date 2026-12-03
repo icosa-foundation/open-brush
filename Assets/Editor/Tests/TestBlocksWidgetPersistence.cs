@@ -90,41 +90,41 @@ namespace TiltBrush
             {
                 if (File.Exists(path)) File.Delete(path);
             }
-            yield return CheckLabsButtonPlacesCubeAndPullsPickedFace();
+            yield return CheckBlocksPanelPlacesCubeAndPullsPickedFace();
         }
 
-        private static IEnumerator CheckLabsButtonPlacesCubeAndPullsPickedFace()
+        private static IEnumerator CheckBlocksPanelPlacesCubeAndPullsPickedFace()
         {
             var panels = PanelManager.m_Instance;
             panels.SetPanelAvailabilityMode(PanelManager.PanelAvailabilityMode.Advanced);
-            var labs = App.Config.IsMobileHardware ? BasePanel.PanelType.LabsMobile : BasePanel.PanelType.Labs;
-            if (panels.IsPanelOpen(labs)) panels.DismissNonCorePanel(labs);
+            const BasePanel.PanelType panelType = BasePanel.PanelType.BlocksTools;
+            if (panels.IsPanelOpen(panelType)) panels.DismissNonCorePanel(panelType);
             var admin = panels.GetAdminPanel();
             var more = admin.GetComponentsInChildren<OptionButton>(true)
                 .Single(b => b.m_Command == SketchControlsScript.GlobalCommands.MorePanels);
             Click(more);
             yield return null;
             var launcher = admin.PanelPopUp.GetComponentsInChildren<PanelButton>()
-                .Single(b => b.m_Type == labs);
+                .Single(b => b.m_Type == panelType);
+            var previousTool = SketchSurfacePanel.m_Instance.ActiveTool;
             Click(launcher);
-            Assert.IsTrue(panels.IsPanelOpen(labs), "Panels picker opens Labs");
+            Assert.IsTrue(panels.IsPanelOpen(panelType), "Panels picker opens Blocks Tools");
+            Assert.AreSame(previousTool, SketchSurfacePanel.m_Instance.ActiveTool);
             yield return null;
-            var button = panels.GetActivePanelByType(labs)
-                .GetComponentsInChildren<ToolButton>().Single(b => b.name == "Button_Blocks");
-            Click(button);
+            var panel = panels.GetActivePanelByType(panelType);
+            var modes = panel.GetComponentsInChildren<BlocksModeButton>();
+            Assert.AreEqual(5, modes.Length);
+            Click(modes.Single(b => b.name == "Cube"));
             var tool = SketchSurfacePanel.m_Instance.ActiveTool as BlocksTool;
-            Assert.IsNotNull(tool, "Labs button activates the Blocks tool");
+            Assert.IsNotNull(tool, "New cube activates the Blocks tool");
             yield return null;
-            var modes = panels.GetActivePanelByType(labs).GetComponentsInChildren<BlocksModeButton>();
-            Assert.AreEqual(5, modes.Length, "Blocks tool opens its tray");
             Physics.SyncTransforms();
             foreach (var modeButton in modes)
             {
                 var collider = modeButton.GetComponent<BoxCollider>();
                 var direction = modeButton.transform.forward;
                 var buttonRay = new Ray(collider.bounds.center - direction, direction);
-                var tray = modeButton.GetComponentInParent<BlocksToolTray>();
-                Assert.IsTrue(tray.RaycastAgainstCustomCollider(buttonRay, out _, 2), modeButton.name);
+                Assert.IsTrue(panel.RaycastAgainstMeshCollider(buttonRay, out _, 2), modeButton.name);
             }
             Assert.IsTrue(tool.AllowsWidgetManipulation(), "Panels can be grabbed with the idle tool");
 
@@ -150,9 +150,12 @@ namespace TiltBrush
                 Assert.AreEqual(mode, tool.Mode);
                 CheckMoveGesture(tool, hit, mode);
             }
-            Click(button);
+            Click(modes.Single(b => b.name == tool.Mode.ToString()));
             Assert.AreNotSame(tool, SketchSurfacePanel.m_Instance.ActiveTool, "Second press leaves Blocks");
-            Assert.IsTrue(panels.IsPanelOpen(labs), "Switching tools leaves Labs open");
+            Assert.IsTrue(panels.IsPanelOpen(panelType), "Switching tools leaves the panel open");
+            Click(modes.Single(b => b.name == "Extrude"));
+            Assert.AreSame(tool, SketchSurfacePanel.m_Instance.ActiveTool);
+            Assert.AreEqual(BlocksTool.EditMode.Extrude, tool.Mode);
         }
 
         private static void CheckMoveGesture(BlocksTool tool, BlocksTool.FaceHit hit, BlocksTool.EditMode mode)

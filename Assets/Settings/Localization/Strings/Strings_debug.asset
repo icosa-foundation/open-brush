@@ -1332,6 +1332,10 @@ MonoBehaviour:
       Colors lets you vary the copies.]'
     m_Metadata:
       m_Items: []
+  - m_Id: 571835443777724416
+    m_Localized: BLOCKS_TOOLS_PANEL_DESCRIPTION
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

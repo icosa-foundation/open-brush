@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    public sealed class BlocksModeButton : BaseButton
+    public sealed class BlocksModeButton : ToolButton
     {
         [SerializeField] private BlocksTool.EditMode m_Mode;
         private BlocksTool m_Tool;
@@ -14,18 +14,27 @@ namespace TiltBrush
         {
             base.Start();
             m_Tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
-            m_Tool.ModeChanged += RefreshSelection;
-            RefreshSelection();
+            m_Tool.ModeChanged += UpdateVisuals;
+            UpdateVisuals();
         }
 
         protected override void OnDestroy()
         {
-            if (m_Tool != null) m_Tool.ModeChanged -= RefreshSelection;
+            if (m_Tool != null) m_Tool.ModeChanged -= UpdateVisuals;
             base.OnDestroy();
         }
 
-        protected override void OnButtonPressed() => m_Tool.SelectMode(m_Mode);
+        protected override void OnButtonPressed()
+        {
+            // ToolButton handles activation and pressing the current tool again to leave it.
+            if (!m_ToggleActive || m_Tool.Mode == m_Mode) base.OnButtonPressed();
+            m_Tool.SelectMode(m_Mode);
+        }
 
-        private void RefreshSelection() => SetButtonSelected(m_Tool.Mode == m_Mode);
+        public override void UpdateVisuals()
+        {
+            base.UpdateVisuals();
+            SetButtonSelected(m_ToggleActive && m_Tool != null && m_Tool.Mode == m_Mode);
+        }
     }
 }

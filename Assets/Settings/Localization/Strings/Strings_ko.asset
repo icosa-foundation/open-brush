@@ -4706,6 +4706,10 @@ MonoBehaviour:
     m_Localized: "\uCD94\uAC00 \uBBF8\uB9AC \uBCF4\uAE30 \uAC00\uC774\uB4DC \uC228\uAE30\uAE30"
     m_Metadata:
       m_Items: []
+  - m_Id: 571835443777724416
+    m_Localized: "Blocks \uB3C4\uAD6C"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

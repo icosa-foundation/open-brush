@@ -4207,6 +4207,10 @@ MonoBehaviour:
     m_Key: MULTIMIRROR_PANEL_HIDE_EXTRA_PREVIEWS
     m_Metadata:
       m_Items: []
+  - m_Id: 571835443777724416
+    m_Key: BLOCKS_TOOLS_PANEL_DESCRIPTION
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

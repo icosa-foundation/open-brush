@@ -4736,6 +4736,10 @@ MonoBehaviour:
     m_Localized: "Masquer les rep\xE8res suppl\xE9mentaires de pr\xE9visualisation"
     m_Metadata:
       m_Items: []
+  - m_Id: 571835443777724416
+    m_Localized: Outils Blocks
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
