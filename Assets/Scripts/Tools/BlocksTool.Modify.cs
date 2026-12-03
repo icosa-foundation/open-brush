@@ -65,22 +65,35 @@ namespace TiltBrush
 
         private void ShowElement(FaceHit hit, Matrix4x4 motion)
         {
+            BeginOutline(0, false);
+            DrawPartOutline(m_Outline, hit, motion);
+        }
+
+        internal static void DrawPartOutline(LineRenderer line, FaceHit hit, Matrix4x4 motion)
+        {
             var ids = hit.Face.vertexIds;
+            line.loop = hit.Kind != Element.Edge;
             if (hit.Kind == Element.Vertex)
             {
-                ShowPoint(motion.MultiplyPoint3x4(hit.Vertex(ids[hit.Index])));
+                var point = motion.MultiplyPoint3x4(hit.Vertex(ids[hit.Index]));
+                var camera = App.VrSdk.GetVrCamera().transform;
+                line.positionCount = 4;
+                line.SetPosition(0, point + camera.up * TipRadius);
+                line.SetPosition(1, point + camera.right * TipRadius);
+                line.SetPosition(2, point - camera.up * TipRadius);
+                line.SetPosition(3, point - camera.right * TipRadius);
             }
             else if (hit.Kind == Element.Edge)
             {
-                BeginOutline(2, false);
-                m_Outline.SetPosition(0, motion.MultiplyPoint3x4(hit.Vertex(ids[hit.Index])));
-                m_Outline.SetPosition(1, motion.MultiplyPoint3x4(hit.Vertex(ids[(hit.Index + 1) % ids.Count])));
+                line.positionCount = 2;
+                line.SetPosition(0, motion.MultiplyPoint3x4(hit.Vertex(ids[hit.Index])));
+                line.SetPosition(1, motion.MultiplyPoint3x4(hit.Vertex(ids[(hit.Index + 1) % ids.Count])));
             }
             else
             {
-                BeginOutline(ids.Count, true);
+                line.positionCount = ids.Count;
                 for (int i = 0; i < ids.Count; i++)
-                    m_Outline.SetPosition(i, motion.MultiplyPoint3x4(hit.Vertex(ids[i])));
+                    line.SetPosition(i, motion.MultiplyPoint3x4(hit.Vertex(ids[i])));
             }
         }
 

@@ -22,6 +22,8 @@ namespace TiltBrush
     {
         private bool m_DeletePart;
         private bool m_DissolvedThisPress;
+        private LineRenderer m_PartOutline;
+        private Material m_PartMaterial;
 
         protected override void UpdateDetection()
         {
@@ -31,7 +33,31 @@ namespace TiltBrush
                 m_DeletePart = !m_DeletePart;
                 ShowTargetMode(m_DeletePart ? "Delete Part" : "Erase Whole");
             }
+            if (m_DeletePart && !m_DissolvedThisPress && !ToolHidden() &&
+                BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), App.Scene.ActiveCanvas,
+                    out var hover, pickParts: true))
+            {
+                if (m_PartOutline == null)
+                {
+                    var child = new GameObject("Delete Part preview");
+                    child.transform.SetParent(transform, false);
+                    m_PartOutline = child.AddComponent<LineRenderer>();
+                    m_PartMaterial = new Material(Shader.Find("Unlit/Color")) { color = Color.cyan };
+                    m_PartOutline.sharedMaterial = m_PartMaterial;
+                    m_PartOutline.useWorldSpace = true;
+                    m_PartOutline.widthMultiplier = 0.002f * App.METERS_TO_UNITS;
+                }
+                m_PartOutline.enabled = true;
+                BlocksTool.DrawPartOutline(m_PartOutline, hover, Matrix4x4.identity);
+            }
+            else if (m_PartOutline != null) m_PartOutline.enabled = false;
             base.UpdateDetection();
+        }
+
+        protected override void OnDestroy()
+        {
+            if (m_PartMaterial != null) Destroy(m_PartMaterial);
+            base.OnDestroy();
         }
         public float m_MaxSpinSpeed;
         public float m_SpinSpeedAcceleration;
@@ -43,6 +69,7 @@ namespace TiltBrush
         override public void HideTool(bool bHide)
         {
             base.HideTool(bHide);
+            if (bHide && m_PartOutline != null) m_PartOutline.enabled = false;
             if (m_SketchSurface.IsInFreePaintMode())
             {
                 m_ToolTransform.GetComponent<Renderer>().enabled = !bHide;
