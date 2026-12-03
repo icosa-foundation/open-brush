@@ -465,11 +465,14 @@ namespace TiltBrush.MeshEditing
                     return result;
             }
 
-            result.Add(new Parameter
+            if (generator.Type != "stairs")
             {
-                Name = "AutoSmoothAngle", Label = "Smooth surface",
-                Min = 0, Max = 1, Integer = true, Boolean = true, FinalSmoothing = true
-            });
+                result.Add(new Parameter
+                {
+                    Name = "AutoSmoothAngle", Label = "Smooth surface",
+                    Min = 0, Max = 1, Integer = true, Boolean = true, FinalSmoothing = true
+                });
+            }
 
             // Panels have controllable sampling for curved bends. Existing imported bends on
             // other generators remain editable without adding a new operation stack UI.
