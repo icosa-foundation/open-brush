@@ -346,11 +346,13 @@ namespace TiltBrush
 
         public bool IsLayerDeleted(CanvasScript layer)
         {
-            var layerIndex = GetIndexOfCanvas(layer).Item1 - 1;
+            var layerIndex = GetIndexOfCanvas(layer) - 1;
             return IsLayerDeleted(layerIndex);
         }
 
-        public (int, int) GetIndexOfCanvas(CanvasScript canvas)
+        public int GetIndexOfCanvas(CanvasScript canvas) => GetLayerAndFrameOfCanvas(canvas).layer;
+
+        public (int layer, int frame) GetLayerAndFrameOfCanvas(CanvasScript canvas)
         {
             if (App.Scene.animationUI_manager == null || App.Scene.animationUI_manager.GetTimelineLength() == 0)
             {
@@ -384,7 +386,7 @@ namespace TiltBrush
         {
             if (animationUI_manager == null || animationUI_manager.GetTimelineLength() == 0)
             {
-                return GetIndexOfCanvas(canvas);
+                return GetLayerAndFrameOfCanvas(canvas);
             }
             return animationUI_manager.GetSerializableCanvasLocation(canvas);
         }
@@ -522,7 +524,7 @@ namespace TiltBrush
         public void MarkLayerAsDeleted(CanvasScript layer)
         {
             if (layer == MainCanvas || layer == CurrentMainCanvas) return;
-            m_DeletedLayers.Add(GetIndexOfCanvas(layer).Item1 - 1);
+            m_DeletedLayers.Add(GetIndexOfCanvas(layer) - 1);
             NotifyLayerCanvasesUpdate();
 
             animationUI_manager.MarkLayerAsDeleteRefresh(layer);
@@ -531,10 +533,10 @@ namespace TiltBrush
         public void RenameLayer(CanvasScript layer, string newName)
         {
             if (layer == MainCanvas || layer == CurrentMainCanvas) return;
-            var location = GetIndexOfCanvas(layer);
-            if (animationUI_manager != null && location.Item1 >= 0)
+            int layerIndex = GetIndexOfCanvas(layer);
+            if (animationUI_manager != null && layerIndex >= 0)
             {
-                foreach (var frame in animationUI_manager.Timeline[location.Item1].Frames)
+                foreach (var frame in animationUI_manager.Timeline[layerIndex].Frames)
                 {
                     if (frame.Canvas != null) frame.Canvas.gameObject.name = newName;
                 }
@@ -615,7 +617,7 @@ namespace TiltBrush
 
         public void MarkLayerAsNotDeleted(CanvasScript layer)
         {
-            m_DeletedLayers.Remove(GetIndexOfCanvas(layer).Item1 - 1);
+            m_DeletedLayers.Remove(GetIndexOfCanvas(layer) - 1);
             animationUI_manager.MarkLayerAsNotDeleteRefresh(layer);
 
             NotifyLayerCanvasesUpdate();
