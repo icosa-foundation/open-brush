@@ -50,6 +50,12 @@ namespace TiltBrush
         }
 
         internal void ExtrudeBlocksFace(int meshId, int faceId, float distance)
+            => EditBlocksMesh(meshId, mesh => FaceExtrusion.PullFace(mesh, faceId, distance));
+
+        internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Vector3 delta)
+            => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, delta));
+
+        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
@@ -59,11 +65,13 @@ namespace TiltBrush
             int index = source.meshes.FindIndex(mesh => mesh.id == meshId);
             if (index < 0) throw new ArgumentException($"Unknown Blocks mesh ID {meshId}.");
 
-            var meshes = new List<MMesh>(source.meshes);
-            meshes[index] = FaceExtrusion.PullFace(meshes[index], faceId, distance);
+            var edited = edit(source.meshes[index]);
+            if (edited == null) return false;
+            var meshes = new List<MMesh>(source.meshes) { [index] = edited };
             // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
             var after = new PeltzerFile(source.metadata, source.zoomFactor, source.materials, meshes);
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ExtrudeBlocksFaceCommand(this, after));
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new EditBlocksMeshCommand(this, after));
+            return true;
         }
 
         internal void SetBlocksDocument(PeltzerFile document)

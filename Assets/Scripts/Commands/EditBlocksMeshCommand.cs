@@ -5,13 +5,13 @@ using com.google.apps.peltzer.client.model.export;
 
 namespace TiltBrush
 {
-    internal sealed class ExtrudeBlocksFaceCommand : BaseCommand
+    internal sealed class EditBlocksMeshCommand : BaseCommand
     {
         private readonly ModelWidget m_Widget;
         private readonly PeltzerFile m_Before;
         private readonly PeltzerFile m_After;
 
-        internal ExtrudeBlocksFaceCommand(ModelWidget widget, PeltzerFile after)
+        internal EditBlocksMeshCommand(ModelWidget widget, PeltzerFile after)
         {
             m_Widget = widget;
             m_Before = widget.EditableBlocksDocument;
