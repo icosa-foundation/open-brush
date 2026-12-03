@@ -12,7 +12,7 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move }
+        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean }
         internal enum Element { Face, Edge, Vertex }
         private enum CutMode { Face, Loop, Plane }
         private CutMode m_CutMode;
@@ -133,6 +133,8 @@ namespace TiltBrush
             var input = InputManager.m_Instance;
             bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
             bool held = input.GetCommand(InputManager.SketchCommands.Activate);
+            if (Mode == EditMode.Boolean && !held && input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
+                CycleBoolean();
             if (Mode == EditMode.Move && !InputBlocked() && !held &&
                 input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
             {
@@ -152,6 +154,11 @@ namespace TiltBrush
 
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
+            if (Mode == EditMode.Boolean)
+            {
+                UpdateBoolean(ray, rotation, down, desktop);
+                return;
+            }
             if (Mode == EditMode.Move)
             {
                 UpdateMeshMove(ray, rotation, down, held, desktop, mouseDelta);

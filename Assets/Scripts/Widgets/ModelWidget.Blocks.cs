@@ -149,6 +149,11 @@ namespace TiltBrush
             if (source == null) return false;
             var meshes = edit(source);
             if (meshes == null) return false;
+            if (meshes.All(mesh => mesh.faceCount == 0))
+            {
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(this));
+                return true;
+            }
             // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
             var materials = source.materials;
             if (material != null && !materials.Exists(m => m.materialId == material.materialId))

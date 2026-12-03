@@ -38,17 +38,22 @@ namespace TiltBrush
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
             var material = BlocksModelImporter.PaintMaterial(document, color);
-            var dimensions = CustomDimension * m_PolyMesh.ScalingFactor;
-            var vertices = m_PolyMesh.ListVerticesByPoints().Select(p => Vector3.Scale(p, dimensions)).ToList();
-            var faces = m_PolyMesh.ListFacesByVertexIndices().ToList();
-            var properties = Enumerable.Repeat(new FaceProperties(material.materialId), faces.Count).ToList();
             document.materials.Add(material);
-            document.meshes.Add(new MMesh(0, Vector3.zero, Quaternion.identity, vertices, faces, properties));
+            document.meshes.Add(BuildBlocksMesh(m_PolyMesh, CustomDimension, material.materialId));
             m_BlocksSourcePoly = m_PolyMesh;
             m_BlocksSourceColor = color;
             m_BlocksSourceDimensions = CustomDimension;
             m_BlocksTopology = document;
             return document;
+        }
+
+        internal static MMesh BuildBlocksMesh(PolyMesh poly, Vector3 dimensions, int materialId)
+        {
+            dimensions *= poly.ScalingFactor;
+            var vertices = poly.ListVerticesByPoints().Select(p => Vector3.Scale(p, dimensions)).ToList();
+            var faces = poly.ListFacesByVertexIndices().ToList();
+            var properties = Enumerable.Repeat(new FaceProperties(materialId), faces.Count).ToList();
+            return new MMesh(0, Vector3.zero, Quaternion.identity, vertices, faces, properties);
         }
         public Color m_Color = Color.white;
         private EditableModelMaterialData m_MaterialSettings;

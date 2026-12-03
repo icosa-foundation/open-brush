@@ -79,6 +79,12 @@ namespace TiltBrush
         {
             if (!ProceduralShapes.IsPresetVisible(preset)) { return; }
             FinishChange();
+            if (SketchSurfacePanel.m_Instance.ActiveTool is BlocksTool blocks &&
+                blocks.Mode == BlocksTool.EditMode.Boolean)
+            {
+                blocks.SetBooleanShape(preset);
+                return;
+            }
             try
             {
                 var recipe = ProceduralShapes.CreateRecipe(preset);
