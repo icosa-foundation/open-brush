@@ -90,6 +90,33 @@ namespace TiltBrush
             {
                 if (File.Exists(path)) File.Delete(path);
             }
+            CheckLabsButtonPlacesCubeAndPullsPickedFace();
+        }
+
+        private static void CheckLabsButtonPlacesCubeAndPullsPickedFace()
+        {
+            var panels = PanelManager.m_Instance;
+            panels.OpenPanel(BasePanel.PanelType.Labs, TrTransform.identity, true);
+            var button = panels.GetPanelByType(BasePanel.PanelType.Labs)
+                .GetComponentsInChildren<ToolButton>(true).Single(b => b.name == "Button_Blocks");
+            button.ButtonPressed(default);
+            var tool = SketchSurfacePanel.m_Instance.ActiveTool as BlocksTool;
+            Assert.IsNotNull(tool, "Labs button activates the Blocks tool");
+
+            var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
+            tool.UpdateGesture(ray, true, true, false, 0);
+            tool.UpdateGesture(ray, false, false, false, 0);
+            Assert.IsTrue(BlocksTool.FindFace(ray, out var hit), "Ray picks the new cube");
+            Assert.AreEqual(6, hit.Mesh.faceCount);
+            Assert.IsNotNull(hit.Widget.EditableBlocksDocument);
+            var moved = new Ray(ray.origin + hit.PullVector.normalized * 0.4f, ray.direction);
+            tool.UpdateGesture(ray, true, true, false, 0);
+            tool.UpdateGesture(moved, false, true, false, 0);
+            Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount, "Preview only");
+            tool.UpdateGesture(moved, false, false, false, 0);
+            Assert.AreEqual(10, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
         }
 
         [UnityTearDown]
