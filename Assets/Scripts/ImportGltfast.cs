@@ -148,7 +148,7 @@ namespace TiltBrush
                     var sourceMesh = gltf.Root.Nodes[i].Mesh?.Value;
                     var nodeObject = gltf.NodeCache[i];
                     if (sourceMesh == null || nodeObject == null) continue;
-                    var renderer = nodeObject.GetComponent<MeshRenderer>();
+                    var renderer = nodeObject.GetComponent<Renderer>();
                     if (renderer == null) continue;
                     var materials = renderer.sharedMaterials;
                     for (int slot = 0; slot < sourceMesh.Primitives.Count && slot < materials.Length; ++slot)
