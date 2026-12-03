@@ -9,6 +9,7 @@ using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.export;
 using NUnit.Framework;
+using TiltBrush.MeshEditing;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -91,6 +92,57 @@ namespace TiltBrush
                 if (File.Exists(path)) File.Delete(path);
             }
             CheckBlocksGestures();
+            yield return CheckProceduralBoxHandoff();
+        }
+
+        private static IEnumerator CheckProceduralBoxHandoff()
+        {
+            var recipe = ProceduralShapes.CreateRecipe(0);
+            var pose = TrTransform.TRS(new Vector3(11, 8, 13), Quaternion.Euler(10, 40, 20), 1);
+            var shape = EditableModelManager.GetOrCreate().GeneratePolyMesh(EditableModelManager.Evaluate(recipe),
+                recipe, pose, forceTransform: true, color: Color.cyan, skipIntroAnimation: true);
+            shape.CustomDimension = new Vector3(1.4f, 0.8f, 1.1f);
+            shape.RestoreSignedWidgetSize(0.75f);
+            yield return null;
+            var ray = new Ray(shape.transform.position - pose.rotation * Vector3.forward * 6, pose.rotation * Vector3.forward);
+            Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit));
+            Assert.AreSame(shape, hit.Widget);
+            Assert.AreEqual(6, hit.Mesh.faceCount);
+            Assert.AreEqual(4, hit.Face.vertexIds.Count);
+            Assert.Greater(Vector3.Dot(hit.PullVector.normalized, -ray.direction), 0.99f);
+            var tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
+            tool.SelectMode(BlocksTool.EditMode.Extrude);
+            var tip = new Ray(hit.Point, ray.direction);
+            var pulled = new Ray(hit.Point + hit.PullVector.normalized * 0.25f, ray.direction);
+            tool.UpdateGesture(tip, Quaternion.identity, true, true, false, Vector2.zero);
+            tool.UpdateGesture(pulled, Quaternion.identity, false, true, false, Vector2.zero);
+            tool.SelectMode(BlocksTool.EditMode.Reshape);
+            Assert.IsTrue(shape.Showing);
+            Assert.AreSame(recipe, shape.m_PolyRecipe);
+
+            tool.SelectMode(BlocksTool.EditMode.Extrude);
+            tool.UpdateGesture(tip, Quaternion.identity, true, true, false, Vector2.zero);
+            tool.UpdateGesture(pulled, Quaternion.identity, false, false, false, Vector2.zero);
+            Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var converted));
+            Assert.IsFalse(shape.gameObject.activeSelf);
+            Assert.AreEqual(10, converted.Mesh.faceCount);
+            Assert.AreEqual(shape.Canvas, converted.Widget.Canvas);
+            Assert.AreEqual((Color32)Color.cyan, BlocksModelImporter.FaceColor(converted.Widget.EditableBlocksDocument, converted.Face));
+            Assert.Less(Vector3.Distance(pulled.origin, converted.Point), 1e-4f);
+            foreach (var vertex in hit.Mesh.GetVertices())
+                Assert.Less(Vector3.Distance(hit.Vertex(vertex.id), converted.Vertex(vertex.id)), 1e-4f);
+
+            var memory = SketchMemoryScript.m_Instance;
+            memory.StepBack();
+            Assert.IsTrue(shape.gameObject.activeSelf);
+            Assert.AreSame(recipe, shape.m_PolyRecipe);
+            memory.StepForward();
+            Assert.IsFalse(shape.gameObject.activeSelf);
+            memory.StepBack();
+            var radius = ProceduralShapes.GetParameters(recipe).Single(p => p.Name == "cornerRadius");
+            memory.PerformAndRecordCommand(new ModifyShapeCommand(shape, ProceduralShapes.WithValue(recipe, radius, 0.03f),
+                ShapeEditScope.Instance, new object()));
+            Assert.That(radius.Read(shape.m_PolyRecipe), Is.EqualTo(0.03f).Within(1e-5f));
         }
 
         private static void CheckBlocksGestures()
