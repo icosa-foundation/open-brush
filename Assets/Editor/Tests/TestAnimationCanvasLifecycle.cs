@@ -230,6 +230,42 @@ namespace TiltBrush.Tests
             memory.StepBack();
             yield return ScrubToDrawing(2, original);
             CollectionAssert.AreEqual(new[] { a, a, a, a }, Enumerable.Range(0, 4).Select(ReadFrame));
+            manager.SelectTimelineFrame(1, 0);
+            memory.StepForward();
+            Assert.AreSame(duplicate, manager.GetTimelineCanvas(1, 2));
+            memory.StepForward();
+            Assert.AreEqual(Color.blue, copiedStroke.m_Color);
+            Assert.AreSame(duplicate, copiedStroke.Canvas);
+        }
+
+        [UnityTest]
+        public IEnumerator DuplicateRedoPreservesEditedStrokeUntilHistoryIsDiscarded()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            var original = manager.GetOrCreateContentCanvas(0, 0);
+            var stroke = AddPerformanceStroke(manager, original, "Simple.tilt");
+            memory.MemoryListAdd(stroke);
+            manager.SelectTimelineFrame(0, 0);
+            memory.PerformAndRecordCommand(new DuplicateFrameCommand());
+            var copy = manager.GetTimelineCanvas(0, 1);
+            var painted = memory.GetMemoryList.Single(s => s.Canvas == copy);
+            memory.PerformAndRecordCommand(new RepaintStrokeCommand(painted, Color.blue, painted.m_BrushGuid, painted.m_BrushSize));
+            memory.StepBack();
+            memory.StepBack();
+            Assert.IsFalse(copy.gameObject.activeSelf);
+            Assert.IsEmpty(SketchWriter.EnumerateAdjustedSnapshots(new[] { painted }));
+            memory.StepForward();
+            memory.StepForward();
+            Assert.AreSame(copy, manager.GetTimelineCanvas(0, 1));
+            Assert.AreSame(copy, painted.Canvas);
+            Assert.AreEqual(Color.blue, painted.m_Color);
+            memory.StepBack();
+            memory.StepBack();
+            memory.ClearRedo();
+            Assert.IsNull(painted.m_NodeByTime.List);
+            yield return null;
         }
 
         [UnityTest]

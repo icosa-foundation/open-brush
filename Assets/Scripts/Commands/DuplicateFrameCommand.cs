@@ -44,22 +44,22 @@ namespace TiltBrush.FrameAnimation
         {
             // Settle selected content onto its authored canvases before copying the drawing.
             m_DeselectCommand?.Redo();
-            m_Operation = m_Manager.DuplicateKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
+            if (m_Operation?.Succeeded == true)
+                m_Manager.RestoreKeyFrameOperation(m_Operation, m_Operation.Location);
+            else
+                m_Operation = m_Manager.DuplicateKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
             m_IsApplied = m_Operation.Succeeded;
         }
 
         protected override void OnDispose()
         {
             m_DeselectCommand?.Dispose();
-            if (m_IsApplied)
-            {
-                m_Manager.DiscardKeyFrameOperationUndoState(m_Operation);
-            }
+            m_Manager.DiscardKeyFrameOperationUndoState(m_Operation, m_IsApplied);
         }
 
         protected override void OnUndo()
         {
-            m_Manager.UndoKeyFrameOperation(m_Operation, m_TimelineLocation);
+            m_Manager.RestoreKeyFrameOperation(m_Operation, m_TimelineLocation);
             m_IsApplied = false;
             // Restore the selection only after the original drawing is current again.
             m_DeselectCommand?.Undo();

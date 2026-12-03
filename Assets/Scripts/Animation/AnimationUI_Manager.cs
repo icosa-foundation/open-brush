@@ -347,16 +347,16 @@ namespace TiltBrush.FrameAnimation
             public bool Succeeded => PreviousTimeline != null;
         }
 
-        public struct KeyFrameOperation
+        public sealed class KeyFrameOperation
         {
             public (int, int) Location;
             public CanvasScript CreatedCanvas;
             public List<Stroke> CreatedStrokes;
-            internal AnimationTimelineModel.Snapshot PreviousTimeline;
+            internal AnimationTimelineModel.Snapshot InactiveTimeline;
             internal List<CanvasScript> CreatedCanvases;
             internal List<CanvasScript> DisplacedCanvases;
 
-            public bool Succeeded => CreatedCanvas != null;
+            public bool Succeeded => InactiveTimeline != null;
         }
 
         public struct Track
@@ -3524,44 +3524,37 @@ namespace TiltBrush.FrameAnimation
                 Location = location,
                 CreatedCanvas = createdCanvas,
                 CreatedStrokes = createdStrokes,
-                PreviousTimeline = previousTimeline,
+                InactiveTimeline = previousTimeline,
                 CreatedCanvases = createdCanvases,
                 DisplacedCanvases = displacedCanvases,
             };
         }
 
-        public void UndoKeyFrameOperation(KeyFrameOperation operation, (int, int) selection)
+        public void RestoreKeyFrameOperation(KeyFrameOperation operation, (int, int) selection)
         {
-            if (!operation.Succeeded) return;
-            InvalidateTimelineProjection();
-
-            RestoreTimelineSnapshot(operation.PreviousTimeline);
-            ReleaseTimelineSnapshot(operation.PreviousTimeline);
+            if (operation?.Succeeded != true) return;
+            // Keep the departing drawings alive before removing their timeline references.
+            // Only the inactive timeline needs a lease between Undo and Redo.
+            var restoring = operation.InactiveTimeline;
+            operation.InactiveTimeline = CreateTimelineSnapshot();
+            RestoreTimelineSnapshot(restoring);
+            ReleaseTimelineSnapshot(restoring);
             SelectTimelineFrame(selection.Item1, selection.Item2);
-
-            foreach (CanvasScript canvas in operation.CreatedCanvases)
-            {
-                if (canvas != null)
-                {
-                    IEnumerable<Stroke> createdStrokes = canvas == operation.CreatedCanvas
-                        ? operation.CreatedStrokes
-                        : null;
-                    DestroyTimelineCanvas(canvas, createdStrokes);
-                }
-            }
+            ApplyFullFrameVisibility(FrameOn);
             ResetTimeline();
         }
 
         private bool TimelineReferencesPath(CameraPathWidget path) => Timeline
             .SelectMany(track => track.Frames.SpanFrames).Any(frame => frame.AnimatedPath == path);
 
-        public void DiscardKeyFrameOperationUndoState(KeyFrameOperation operation)
+        public void DiscardKeyFrameOperationUndoState(KeyFrameOperation operation, bool applied)
         {
-            if (!operation.Succeeded) return;
-            ReleaseTimelineSnapshot(operation.PreviousTimeline);
+            if (operation?.Succeeded != true) return;
+            ReleaseTimelineSnapshot(operation.InactiveTimeline);
+            operation.InactiveTimeline = null;
 
             HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
-            foreach (CanvasScript canvas in operation.DisplacedCanvases)
+            foreach (CanvasScript canvas in applied ? operation.DisplacedCanvases : operation.CreatedCanvases)
             {
                 if (canvas != null && !currentCanvases.Contains(canvas))
                 {
