@@ -90,7 +90,7 @@ namespace TiltBrush
                     ? m_ConvertToSdfTexture
                     : m_DefaultGroupTexture,
                 singleSdf
-                    ? "Edit SDF"
+                    ? "Edit operands"
                     : singleModel
                     ? "Create Guide from Model"
                     : guidesOnly ? "Convert to SDF" : m_DefaultGroupDescription);
@@ -111,7 +111,7 @@ namespace TiltBrush
             GameObject popupObject = panel.CreatePopUp(
                 m_SdfEditorPopupPrefab, Vector3.zero,
                 explicitPosition: false, transition: true,
-                sDelayedText: "SDF Components");
+                sDelayedText: "Edit operands");
             SdfEditorPopup controller = popupObject.AddComponent<SdfEditorPopup>();
             controller.Initialize(
                 stencil, componentIndex, dimensionIndex, page, transformValueIndex);

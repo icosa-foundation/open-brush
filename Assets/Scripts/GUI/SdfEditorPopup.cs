@@ -19,6 +19,7 @@ using System.Globalization;
 using System.Linq;
 using IsoMesh;
 using UnityEngine;
+using TMPro;
 
 namespace TiltBrush
 {
@@ -46,7 +47,18 @@ namespace TiltBrush
         private int m_DimensionIndex;
         private int m_TransformValueIndex;
         private int m_Page;
-        private bool m_EditComponentHandles;
+        private int m_ListStart;
+        private bool m_EditComponentHandles = true;
+        private bool m_IsolateOperand;
+        private bool m_Closing;
+        private bool m_Refreshing;
+        private bool m_DisplaysVisible = true;
+        private readonly Dictionary<Guid, SdfOperandVisual> m_OperandVisuals = new Dictionary<Guid, SdfOperandVisual>();
+        private readonly List<TextMeshPro> m_OperandLabels = new List<TextMeshPro>();
+        private readonly List<Vector3> m_ButtonPositions = new List<Vector3>();
+        private readonly List<Vector3> m_ButtonScales = new List<Vector3>();
+        private TextMeshPro m_Title;
+        private OptionButton m_DoneButton;
 
         internal static SdfEditorPopup Active { get; private set; }
 
@@ -67,18 +79,27 @@ namespace TiltBrush
             m_ComponentIndex = componentIndex;
             m_DimensionIndex = dimensionIndex;
             m_TransformValueIndex = Mathf.Clamp(transformValueIndex, 0, 6);
-            m_Page = Mathf.Clamp(page, 0, 5);
+            m_Page = Mathf.Clamp(page, 0, 6);
             ClampComponentSelection();
             ConfigureButtons();
             Active = this;
             App.Switchboard.SelectionChanged += OnSelectionChanged;
+            App.Switchboard.ToolChanged += OnToolChanged;
             m_Stencil.ComponentsChanged += Refresh;
+            m_Stencil.PreviewChanged += Refresh;
+            m_Stencil.EditingOperands = true;
+            SketchMemoryScript.m_Instance.CommandUndo += OnHistoryChanged;
+            SketchMemoryScript.m_Instance.CommandRedo += OnHistoryChanged;
             Refresh();
         }
 
         internal bool CanHandle(
             SketchControlsScript.GlobalCommands command, int commandParam = -1)
         {
+            if (!m_DisplaysVisible && command != SketchControlsScript.GlobalCommands.SdfDoneEditing)
+            {
+                return false;
+            }
             int count = m_Stencil != null ? m_Stencil.ComponentCount : 0;
             if (count > 0 && (m_ComponentIndex < 0 || m_ComponentIndex >= count))
             {
@@ -86,6 +107,14 @@ namespace TiltBrush
             }
             switch (command)
             {
+                case SketchControlsScript.GlobalCommands.SdfOperandListPage:
+                    return count > 4;
+                case SketchControlsScript.GlobalCommands.SdfDoneEditing:
+                    return true;
+                case SketchControlsScript.GlobalCommands.SdfSelectComponent:
+                    return commandParam >= 0 && commandParam < count;
+                case SketchControlsScript.GlobalCommands.SdfToggleOperandIsolation:
+                    return count > 0;
                 case SketchControlsScript.GlobalCommands.SdfPreviousComponent:
                     return count > 1 && m_ComponentIndex > 0;
                 case SketchControlsScript.GlobalCommands.SdfNextComponent:
@@ -146,8 +175,22 @@ namespace TiltBrush
                 return;
             }
 
+            FinishGestures();
             switch (command)
             {
+                case SketchControlsScript.GlobalCommands.SdfOperandListPage:
+                    m_ListStart = m_ListStart + 4 < m_Stencil.ComponentCount ? m_ListStart + 4 : 0;
+                    break;
+                case SketchControlsScript.GlobalCommands.SdfDoneEditing:
+                    m_Popup.GetParentPanel()?.CloseActivePopUp(true);
+                    return;
+                case SketchControlsScript.GlobalCommands.SdfSelectComponent:
+                    m_ComponentIndex = commandParam;
+                    m_DimensionIndex = 0;
+                    break;
+                case SketchControlsScript.GlobalCommands.SdfToggleOperandIsolation:
+                    m_IsolateOperand = !m_IsolateOperand;
+                    break;
                 case SketchControlsScript.GlobalCommands.SdfPreviousComponent:
                     --m_ComponentIndex;
                     m_DimensionIndex = 0;
@@ -183,7 +226,7 @@ namespace TiltBrush
                     ++m_ComponentIndex;
                     break;
                 case SketchControlsScript.GlobalCommands.SdfEditorNextPage:
-                    m_Page = (m_Page + 1) % 6;
+                    m_Page = (m_Page + 1) % 7;
                     ConfigurePage();
                     break;
                 case SketchControlsScript.GlobalCommands.SdfAddPrimitive:
@@ -214,6 +257,7 @@ namespace TiltBrush
                     return;
                 case SketchControlsScript.GlobalCommands.SdfToggleComponentHandles:
                     m_EditComponentHandles = !m_EditComponentHandles;
+                    m_Stencil.EditingOperands = m_EditComponentHandles;
                     ConfigurePage();
                     break;
                 case SketchControlsScript.GlobalCommands.SdfToggleComponentFlip:
@@ -243,6 +287,42 @@ namespace TiltBrush
             m_Buttons.Add(buttons["Group"]);
             m_Buttons.Add(buttons["InvertSelection"]);
             m_Buttons.Add(removeButton);
+            foreach (OptionButton button in m_Buttons)
+            {
+                m_ButtonPositions.Add(button.transform.localPosition);
+                m_ButtonScales.Add(button.transform.localScale);
+            }
+            for (int i = 0; i < 5; ++i)
+            {
+                var row = new GameObject($"Operand row {i + 1}");
+                row.transform.SetParent(m_Buttons[0].transform.parent, false);
+                row.layer = m_Buttons[0].gameObject.layer;
+                var label = row.AddComponent<TextMeshPro>();
+                label.font = m_Popup.GetComponentInChildren<TextMeshPro>().font;
+                label.fontSize = 0.45f;
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.overflowMode = TextOverflowModes.Ellipsis;
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.rectTransform.sizeDelta = new Vector2(0.54f, 0.14f);
+                m_OperandLabels.Add(label);
+            }
+            var titleObject = new GameObject("Operand editor title");
+            titleObject.transform.SetParent(m_Buttons[0].transform.parent, false);
+            titleObject.transform.localPosition = new Vector3(-0.22f, 0.64f, -0.03f);
+            titleObject.layer = m_Buttons[0].gameObject.layer;
+            m_Title = titleObject.AddComponent<TextMeshPro>();
+            m_Title.font = m_OperandLabels[0].font;
+            m_Title.fontSize = 0.3f;
+            m_Title.alignment = TextAlignmentOptions.MidlineLeft;
+            m_Title.textWrappingMode = TextWrappingModes.NoWrap;
+            m_Title.rectTransform.sizeDelta = new Vector2(0.64f, 0.12f);
+            m_DoneButton = Instantiate(m_Buttons[0], m_Buttons[0].transform.parent);
+            m_DoneButton.name = "Done editing operands";
+            m_DoneButton.transform.localPosition = new Vector3(0.16f, 0.64f, -0.02f);
+            m_DoneButton.transform.localScale = Vector3.one * 0.13f;
+            m_DoneButton.RegisterComponent();
+            Configure(m_DoneButton, SketchControlsScript.GlobalCommands.SdfDoneEditing,
+                "Icons/checked_overlay", "Done editing operands");
             ConfigurePage();
         }
 
@@ -263,24 +343,59 @@ namespace TiltBrush
 
         private void ConfigurePage()
         {
+            for (int i = 0; i < m_Buttons.Count; ++i)
+            {
+                m_Buttons[i].transform.localPosition = m_ButtonPositions[i];
+                m_Buttons[i].transform.localScale = m_ButtonScales[i];
+            }
+            foreach (TextMeshPro label in m_OperandLabels) { label.gameObject.SetActive(m_Page == 0); }
             switch (m_Page)
             {
                 case 0:
-                    Configure(m_Buttons[0], SketchControlsScript.GlobalCommands.SdfPreviousComponent,
-                        "Icons/backwardarrow", "Previous component");
-                    Configure(m_Buttons[1], SketchControlsScript.GlobalCommands.SdfNextComponent,
-                        "Icons/forwardarrow", "Next component");
-                    Configure(m_Buttons[2], SketchControlsScript.GlobalCommands.SdfMoveComponentUp,
-                        "Icons/uparrow", "Move component up");
-                    Configure(m_Buttons[3], SketchControlsScript.GlobalCommands.SdfMoveComponentDown,
-                        "Icons/downarrow", "Move component down");
-                    Configure(m_Buttons[4],
-                        SketchControlsScript.GlobalCommands.SdfCycleComponentOperation,
-                        "Icons/rebrush", "Change operation");
+                    var components = m_Stencil.GetComponentDefinitions();
+                    int start = m_ListStart < components.Count ? m_ListStart : 0;
+                    for (int slot = 0; slot < 4; ++slot)
+                    {
+                        int index = start + slot;
+                        OptionButton row = m_Buttons[slot];
+                        row.transform.localPosition = new Vector3(-0.46f, 0.43f - slot * 0.18f, -0.02f);
+                        row.transform.localScale = Vector3.one * 0.13f;
+                        TextMeshPro label = m_OperandLabels[slot];
+                        label.transform.localPosition = new Vector3(-0.12f, 0.43f - slot * 0.18f, -0.03f);
+                        label.text = index < components.Count ? OperandLabel(components[index], index) : string.Empty;
+                        label.color = index == m_ComponentIndex ? new Color(1f, 0.8f, 0.2f) : Color.white;
+                        Configure(row, SketchControlsScript.GlobalCommands.SdfSelectComponent,
+                            "Icons/selection", label.text, index);
+                        row.SetButtonAvailable(index < components.Count);
+                    }
+                    if (components.Count == 0)
+                    {
+                        m_OperandLabels[0].text = "Add sphere operand";
+                        Configure(m_Buttons[0], SketchControlsScript.GlobalCommands.SdfAddPrimitive,
+                            "Icons/additive", "Add sphere operand", (int)SDFPrimitiveType.Sphere);
+                        m_Buttons[0].SetButtonAvailable(true);
+                    }
+                    m_OperandLabels[4].gameObject.SetActive(false);
+                    Configure(m_Buttons[4], SketchControlsScript.GlobalCommands.SdfOperandListPage,
+                        "Icons/forwardarrow", "Next operands");
                     Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
-                        "Icons/forwardarrow", "Edit component values");
+                        "Icons/forwardarrow", "Operand controls");
                     break;
                 case 1:
+                    Configure(m_Buttons[0], SketchControlsScript.GlobalCommands.SdfPreviousComponent,
+                        "Icons/backwardarrow", "Previous operand");
+                    Configure(m_Buttons[1], SketchControlsScript.GlobalCommands.SdfNextComponent,
+                        "Icons/forwardarrow", "Next operand");
+                    Configure(m_Buttons[2], SketchControlsScript.GlobalCommands.SdfMoveComponentUp,
+                        "Icons/uparrow", "Move operand up");
+                    Configure(m_Buttons[3], SketchControlsScript.GlobalCommands.SdfMoveComponentDown,
+                        "Icons/downarrow", "Move operand down");
+                    Configure(m_Buttons[4], SketchControlsScript.GlobalCommands.SdfCycleComponentOperation,
+                        "Icons/rebrush", "Change operation");
+                    Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
+                        "Icons/forwardarrow", "Edit operand values");
+                    break;
+                case 2:
                     Configure(m_Buttons[0],
                         SketchControlsScript.GlobalCommands.SdfNextPrimitiveDimension,
                         "Icons/settings", $"Next dimension ({DimensionName})");
@@ -299,7 +414,7 @@ namespace TiltBrush
                     Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
                         "Icons/forwardarrow", "Numeric values");
                     break;
-                case 2:
+                case 3:
                     Configure(m_Buttons[0],
                         SketchControlsScript.GlobalCommands.SdfNextPrimitiveDimension,
                         "Icons/settings", $"Next dimension ({DimensionName})");
@@ -318,11 +433,10 @@ namespace TiltBrush
                     Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
                         "Icons/forwardarrow", "Component tools");
                     break;
-                case 3:
+                case 4:
                     Configure(m_Buttons[0],
-                        SketchControlsScript.GlobalCommands.SdfToggleComponentHandles,
-                        "Icons/selection",
-                        m_EditComponentHandles ? "Hide component handles" : "Edit components");
+                        SketchControlsScript.GlobalCommands.SdfToggleOperandIsolation,
+                        "Icons/selection", m_IsolateOperand ? "Show all operands" : "Isolate operand");
                     Configure(m_Buttons[1], SketchControlsScript.GlobalCommands.SdfRemoveComponent,
                         "Icons/Knot_Delete", "Remove component");
                     bool componentIsFlipped = m_ComponentIndex >= 0 &&
@@ -334,11 +448,12 @@ namespace TiltBrush
                     Configure(m_Buttons[3],
                         SketchControlsScript.GlobalCommands.SdfDuplicateComponent,
                         "Icons/copy", "Duplicate component");
-                    Disable(m_Buttons[4]);
+                    Configure(m_Buttons[4], SketchControlsScript.GlobalCommands.SdfDoneEditing,
+                        "Icons/check", "Done editing operands");
                     Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
-                        "Icons/forwardarrow", "Add components");
+                        "Icons/forwardarrow", "Add operands");
                     break;
-                case 4:
+                case 5:
                     ConfigureAddButton(0, SDFPrimitiveType.Sphere, "Icons/guide_sphere");
                     ConfigureAddButton(1, SDFPrimitiveType.Torus, "Icons/settings");
                     ConfigureAddButton(2, SDFPrimitiveType.Cuboid, "Icons/guide_cube");
@@ -711,6 +826,9 @@ namespace TiltBrush
         internal TrTransform BeginHandleTransform(SdfComponentHandle handle)
         {
             m_ComponentIndex = handle.ComponentIndex;
+            m_ListStart = m_ComponentIndex / 4 * 4;
+            handle.GestureStart = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
+            handle.GesturePreview = handle.GestureStart;
             m_DimensionIndex = 0;
             Refresh();
             return m_Stencil.GetComponentDefinitions()[m_ComponentIndex].Transform;
@@ -719,14 +837,25 @@ namespace TiltBrush
         internal Vector4 BeginHandleResize(SdfComponentHandle handle)
         {
             m_ComponentIndex = handle.ComponentIndex;
-            m_DimensionIndex = handle.DimensionIndex;
+            m_ListStart = m_ComponentIndex / 4 * 4;
+            handle.GestureStart = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
+            handle.GesturePreview = handle.GestureStart;
+            if (!handle.IsScaleHandle) { m_DimensionIndex = handle.DimensionIndex; }
             Refresh();
+            if (handle.IsScaleHandle)
+            {
+                var component = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
+                Vector3 center = (TrTransform.FromTransform(m_Stencil.transform) * component.Transform).translation;
+                return new Vector4(component.Transform.scale,
+                    Vector3.Distance(center, handle.transform.position), 0f, 0f);
+            }
             return m_Stencil.GetComponentDefinitions()[m_ComponentIndex]
                 .Primitive.Value.Geometry;
         }
 
         internal void PreviewHandleTransform(SdfComponentHandle handle)
         {
+            if (!HandleTargetsCurrentOperand(handle)) { return; }
             if (!m_EditComponentHandles || handle.ComponentIndex < 0 ||
                 handle.ComponentIndex >= m_Stencil.ComponentCount)
             {
@@ -739,12 +868,14 @@ namespace TiltBrush
             if (!TrTransform.Approximately(current, transform))
             {
                 m_Stencil.SetComponentTransform(handle.ComponentIndex, transform);
+                handle.GesturePreview = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
             }
         }
 
         internal void CommitHandleTransform(
             SdfComponentHandle handle, TrTransform dragStart)
         {
+            if (!HandleTargetsCurrentOperand(handle)) { return; }
             if (!m_EditComponentHandles || handle.ComponentIndex < 0 ||
                 handle.ComponentIndex >= m_Stencil.ComponentCount)
             {
@@ -765,7 +896,8 @@ namespace TiltBrush
 
         internal void PreviewHandleResize(SdfComponentHandle handle)
         {
-            if (!m_EditComponentHandles || !handle.IsDimensionHandle ||
+            if (!HandleTargetsCurrentOperand(handle)) { return; }
+            if (!m_EditComponentHandles || (!handle.IsDimensionHandle && !handle.IsScaleHandle) ||
                 handle.ComponentIndex < 0 ||
                 handle.ComponentIndex >= m_Stencil.ComponentCount)
             {
@@ -774,10 +906,18 @@ namespace TiltBrush
 
             SdfStencil.ComponentDefinition component =
                 m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
-            if (!component.IsPrimitive)
+            if (handle.IsScaleHandle)
             {
+                TrTransform next = component.Transform;
+                Vector3 center = (TrTransform.FromTransform(m_Stencil.transform) * next).translation;
+                Vector4 start = handle.ResizeStart;
+                next.scale = Mathf.Max(k_MinimumDimension,
+                    start.x * Vector3.Distance(center, handle.transform.position) / Mathf.Max(0.001f, start.y));
+                m_Stencil.SetComponentTransform(handle.ComponentIndex, next);
+                handle.GesturePreview = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
                 return;
             }
+            if (!component.IsPrimitive) { return; }
 
             TrTransform componentPose_GS =
                 TrTransform.FromTransform(m_Stencil.transform) * component.Transform;
@@ -792,19 +932,35 @@ namespace TiltBrush
                 geometry[handle.DimensionIndex]))
             {
                 m_Stencil.SetComponentPrimitiveGeometry(handle.ComponentIndex, geometry);
+                handle.GesturePreview = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
             }
         }
 
         internal void CommitHandleResize(
             SdfComponentHandle handle, Vector4 dragStart)
         {
-            if (!m_EditComponentHandles || !handle.IsDimensionHandle ||
+            if (!HandleTargetsCurrentOperand(handle)) { return; }
+            if (!m_EditComponentHandles || (!handle.IsDimensionHandle && !handle.IsScaleHandle) ||
                 handle.ComponentIndex < 0 ||
                 handle.ComponentIndex >= m_Stencil.ComponentCount)
             {
                 return;
             }
 
+            if (handle.IsScaleHandle)
+            {
+                PreviewHandleResize(handle);
+                TrTransform next = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex].Transform;
+                TrTransform previous = next;
+                previous.scale = dragStart.x;
+                if (!TrTransform.Approximately(previous, next))
+                {
+                    m_Stencil.SetComponentTransform(handle.ComponentIndex, previous);
+                    Perform(EditSdfGuideCommand.SetComponentTransform(m_Stencil, handle.ComponentIndex, next));
+                }
+                Refresh();
+                return;
+            }
             PreviewHandleResize(handle);
             SdfStencil.PrimitiveDefinition primitive =
                 m_Stencil.GetComponentDefinitions()[handle.ComponentIndex].Primitive.Value;
@@ -830,11 +986,67 @@ namespace TiltBrush
             return sdfPose_GS.inverse * handlePose_GS;
         }
 
+        private static string OperandLabel(SdfStencil.ComponentDefinition component, int index)
+        {
+            string shape = component.IsPrimitive ? SdfStencil.PrimitiveTypeName(component.Primitive.Value.Type) : "mesh";
+            return $"{index + 1}. {shape} - {SdfStencil.OperationName(component.Operation)}{(component.Flip ? " - inverted" : string.Empty)}";
+        }
+
+        private void FinishGestures()
+        {
+            foreach (SdfComponentHandle[] handles in m_ComponentHandles.Values.ToArray())
+            foreach (SdfComponentHandle handle in handles)
+            {
+                if (handle != null) { handle.FinishGesture(); }
+            }
+        }
+
+        private bool HandleTargetsCurrentOperand(SdfComponentHandle handle)
+        {
+            return m_Stencil != null && handle.GestureStart != null &&
+                handle.ComponentIndex >= 0 && handle.ComponentIndex < m_Stencil.ComponentCount &&
+                m_Stencil.GetComponentDefinitions()[handle.ComponentIndex].Identity == handle.GestureStart.Identity;
+        }
+
+        internal void CancelHandleGesture(SdfComponentHandle handle)
+        {
+            if (!HandleTargetsCurrentOperand(handle)) { return; }
+            var current = m_Stencil.GetComponentDefinitions()[handle.ComponentIndex];
+            var last = handle.GesturePreview;
+            // An undo or external edit may already have replaced this field. Never overwrite it.
+            if (last != null && TrTransform.Approximately(current.Transform, last.Transform))
+            {
+                m_Stencil.SetComponentTransform(handle.ComponentIndex, handle.GestureStart.Transform);
+            }
+            if (current.IsPrimitive && last != null && last.IsPrimitive &&
+                current.Primitive.Value.Geometry == last.Primitive.Value.Geometry)
+            {
+                m_Stencil.SetComponentPrimitiveGeometry(handle.ComponentIndex,
+                    handle.GestureStart.Primitive.Value.Geometry);
+            }
+        }
+
+        private void OnHistoryChanged(BaseCommand command)
+        {
+            CancelGestures();
+            Refresh();
+        }
+
+        private void CancelGestures()
+        {
+            foreach (var handles in m_ComponentHandles.Values.ToArray())
+            foreach (var handle in handles)
+            {
+                if (handle != null) { handle.CancelGesture(); }
+            }
+        }
+
         private void RefreshComponentHandles()
         {
-            if (!m_EditComponentHandles || m_Stencil == null)
+            if (!m_EditComponentHandles || m_Stencil == null || !m_DisplaysVisible)
             {
                 DestroyComponentHandles();
+                foreach (var visual in m_OperandVisuals.Values) { visual.Hide(); }
                 return;
             }
 
@@ -848,25 +1060,46 @@ namespace TiltBrush
                     ? DimensionCountForPrimitive(component.Primitive.Value.Type) : 0;
                 TrTransform pose = guidePose * component.Transform;
                 if (!m_ComponentHandles.TryGetValue(component.Identity, out var handles) ||
-                    handles.Length != dimensions + 1)
+                    handles.Length != dimensions + 2)
                 {
                     if (handles != null) { DisposeHandles(handles); }
                     Material material = m_Stencil.GetComponentInChildren<Renderer>(true)?.sharedMaterial;
-                    handles = new SdfComponentHandle[dimensions + 1];
+                    handles = new SdfComponentHandle[dimensions + 2];
                     handles[0] = SdfComponentHandle.Create(this, i, pose, material);
                     for (int d = 0; d < dimensions; ++d)
                     {
                         handles[d + 1] = SdfComponentHandle.CreateDimension(
                             this, i, d, DimensionAxis(d), pose, material);
                     }
+                    handles[dimensions + 1] = SdfComponentHandle.CreateScale(this, i, pose, material);
                     m_ComponentHandles[component.Identity] = handles;
                 }
 
+                if (!m_OperandVisuals.TryGetValue(component.Identity, out SdfOperandVisual visual))
+                {
+                    visual = new SdfOperandVisual(m_Stencil.transform);
+                    m_OperandVisuals.Add(component.Identity, visual);
+                }
+                visual.Update(component, i == m_ComponentIndex, !m_IsolateOperand || i == m_ComponentIndex);
+                handles[0].OperandVisual = visual;
+                handles[0].CanPick = !m_IsolateOperand || i == m_ComponentIndex;
                 for (int slot = 0; slot < handles.Length; ++slot)
                 {
                     int dimension = slot - 1;
                     var handle = handles[slot];
                     handle.SetComponentIndex(i);
+                    bool selected = i == m_ComponentIndex;
+                    handle.gameObject.SetActive(slot == 0 || selected);
+                    handle.SetControlsVisible(selected);
+                    if (handle.IsScaleHandle)
+                    {
+                        Bounds bounds = SdfStencil.CalculatePreviewBounds(new[] { component });
+                        float reach = Mathf.Max(bounds.extents.magnitude, 0.05f);
+                        Vector3 center = m_Stencil.transform.TransformPoint(bounds.center);
+                        handle.SetPose(TrTransform.TR(center + pose.rotation * Vector3.one.normalized *
+                            (reach * Mathf.Abs(m_Stencil.transform.lossyScale.x) + 0.08f), pose.rotation));
+                        continue;
+                    }
                     handle.SetPose(slot == 0 ? pose : TrTransform.TRS(
                         pose * (DimensionAxis(dimension) * component.Primitive.Value.Geometry[dimension]),
                         pose.rotation, 1f));
@@ -882,6 +1115,11 @@ namespace TiltBrush
                 {
                     DisposeHandles(m_ComponentHandles[id]);
                     m_ComponentHandles.Remove(id);
+                    if (m_OperandVisuals.TryGetValue(id, out SdfOperandVisual visual))
+                    {
+                        visual.Dispose();
+                        m_OperandVisuals.Remove(id);
+                    }
                 }
             }
         }
@@ -912,7 +1150,19 @@ namespace TiltBrush
 
         private void Refresh()
         {
+            if (m_Closing || m_Refreshing || m_Stencil == null) { return; }
+            m_Refreshing = true;
+            try { RefreshContents(); }
+            finally { m_Refreshing = false; }
+        }
+
+        private void RefreshContents()
+        {
             ClampComponentSelection();
+            string status = m_Stencil.VisualStatus == SdfStencil.PreviewStatus.Pending ? "Updating" :
+                m_Stencil.VisualStatus == SdfStencil.PreviewStatus.Empty ? "No preview surface" :
+                m_Stencil.VisualStatus == SdfStencil.PreviewStatus.Failed ? "Preview failed" : "Ready";
+            m_Title.text = $"Edit operands - {status}";
             int count = m_Stencil != null ? m_Stencil.ComponentCount : 0;
             string label = "SDF Components\nEmpty";
             if (m_ComponentIndex >= 0)
@@ -929,9 +1179,9 @@ namespace TiltBrush
                     $"{type} · {SdfStencil.OperationName(component.Operation)}" +
                     $"{dimension} · blend {component.Blend:0.###}";
             }
-            m_Popup.SetWindowText(label);
+            m_Popup.SetWindowText($"Edit operands · {m_Stencil.VisualStatus}\n{label}");
 
-            if (m_Page == 1 || m_Page == 2 || m_Page == 3)
+            if (m_Page >= 0)
             {
                 ConfigurePage();
             }
@@ -947,20 +1197,55 @@ namespace TiltBrush
 
         private void OnSelectionChanged()
         {
+            if (Active != this) { return; }
             if (SelectionManager.m_Instance.SelectedSdfGuide != m_Stencil)
             {
                 m_Popup.GetParentPanel()?.CloseActivePopUp(true);
             }
         }
 
+        private void OnToolChanged()
+        {
+            if (Active != this) { return; }
+            FinishGestures();
+            m_Popup.GetParentPanel()?.CloseActivePopUp(true);
+        }
+
+        private void Update()
+        {
+            if (m_Closing || m_Stencil == null) { return; }
+            bool visible = m_Stencil.gameObject.activeInHierarchy &&
+                !WidgetManager.m_Instance.StencilsDisabled;
+            if (visible != m_DisplaysVisible)
+            {
+                if (!m_Stencil.gameObject.activeInHierarchy) { CancelGestures(); }
+                else { FinishGestures(); }
+                m_DisplaysVisible = visible;
+                Refresh();
+            }
+        }
+
         private void OnDestroy()
         {
+            m_Closing = true;
+            if (m_Stencil == null || !m_Stencil.gameObject.activeInHierarchy) { CancelGestures(); }
+            else { FinishGestures(); }
+            if (SketchMemoryScript.m_Instance != null)
+            {
+                SketchMemoryScript.m_Instance.CommandUndo -= OnHistoryChanged;
+                SketchMemoryScript.m_Instance.CommandRedo -= OnHistoryChanged;
+            }
             App.Switchboard.SelectionChanged -= OnSelectionChanged;
+            App.Switchboard.ToolChanged -= OnToolChanged;
             if (m_Stencil != null)
             {
                 m_Stencil.ComponentsChanged -= Refresh;
+                m_Stencil.PreviewChanged -= Refresh;
+                if (Active == this) { m_Stencil.EditingOperands = false; }
             }
             DestroyComponentHandles();
+            foreach (SdfOperandVisual visual in m_OperandVisuals.Values) { visual.Dispose(); }
+            m_OperandVisuals.Clear();
             if (Active == this)
             {
                 Active = null;

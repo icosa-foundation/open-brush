@@ -31,6 +31,13 @@ namespace TiltBrush
         private TrTransform m_DragStart;
         private Vector4 m_ResizeStart;
         private bool m_Selected;
+        private bool m_GesturePending;
+        internal Vector4 ResizeStart => m_ResizeStart;
+        internal bool IsScaleHandle => m_DimensionIndex == -2;
+        internal SdfOperandVisual OperandVisual { get; set; }
+        internal bool CanPick { get; set; } = true;
+        internal SdfStencil.ComponentDefinition GestureStart { get; set; }
+        internal SdfStencil.ComponentDefinition GesturePreview { get; set; }
 
         internal bool IsBeingDragged => m_UserInteracting;
         internal int ComponentIndex => m_ComponentIndex;
@@ -54,6 +61,13 @@ namespace TiltBrush
             return Create(
                 owner, componentIndex, dimensionIndex, dimensionAxis, pose_GS,
                 PrimitiveType.Cube, k_DimensionVisualDiameter, sourceMaterial);
+        }
+
+        internal static SdfComponentHandle CreateScale(
+            SdfEditorPopup owner, int componentIndex, TrTransform pose_GS, Material material)
+        {
+            return Create(owner, componentIndex, -2, Vector3.one.normalized, pose_GS,
+                PrimitiveType.Cube, k_DimensionVisualDiameter, material);
         }
 
         private static SdfComponentHandle Create(
@@ -125,6 +139,23 @@ namespace TiltBrush
             ApplyRestingColor();
         }
 
+        internal void SetControlsVisible(bool visible)
+        {
+            m_Renderer.enabled = visible;
+        }
+
+        public override float GetActivationScore(Vector3 position, InputManager.ControllerName name)
+        {
+            if (!CanPick) { return -1f; }
+            float score = base.GetActivationScore(position, name);
+            if (OperandVisual != null)
+            {
+                float distance = OperandVisual.DistanceToSurface(position);
+                score = Mathf.Max(score, 1f - distance / m_GrabDistance);
+            }
+            return score >= 0f && m_Selected ? score + 0.05f : score;
+        }
+
         private void ApplyRestingColor()
         {
             if (m_Renderer == null)
@@ -155,6 +186,7 @@ namespace TiltBrush
 
         internal void DisposeHandle()
         {
+            FinishGesture();
             m_Owner = null;
             if (m_Registered && WidgetManager.m_Instance != null &&
                 WidgetManager.m_Instance.IsInitialized)
@@ -182,9 +214,9 @@ namespace TiltBrush
         protected override void OnUpdate()
         {
             base.OnUpdate();
-            if (m_UserInteracting)
+            if (m_UserInteracting && m_GesturePending)
             {
-                if (IsDimensionHandle)
+                if (IsDimensionHandle || IsScaleHandle)
                 {
                     m_Owner?.PreviewHandleResize(this);
                 }
@@ -198,7 +230,8 @@ namespace TiltBrush
         protected override void OnUserBeginInteracting()
         {
             base.OnUserBeginInteracting();
-            if (IsDimensionHandle)
+            m_GesturePending = true;
+            if (IsDimensionHandle || IsScaleHandle)
             {
                 m_ResizeStart = m_Owner != null
                     ? m_Owner.BeginHandleResize(this)
@@ -215,7 +248,14 @@ namespace TiltBrush
         protected override void OnUserEndInteracting()
         {
             base.OnUserEndInteracting();
-            if (IsDimensionHandle)
+            FinishGesture();
+        }
+
+        internal void FinishGesture()
+        {
+            if (!m_GesturePending) { return; }
+            m_GesturePending = false;
+            if (IsDimensionHandle || IsScaleHandle)
             {
                 m_Owner?.CommitHandleResize(this, m_ResizeStart);
             }
@@ -225,8 +265,16 @@ namespace TiltBrush
             }
         }
 
+        internal void CancelGesture()
+        {
+            if (!m_GesturePending) { return; }
+            m_GesturePending = false;
+            m_Owner?.CancelHandleGesture(this);
+        }
+
         protected override void OnDestroy()
         {
+            CancelGesture();
             if (m_Registered && WidgetManager.m_Instance != null &&
                 WidgetManager.m_Instance.IsInitialized)
             {
