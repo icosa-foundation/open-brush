@@ -33,11 +33,10 @@ namespace TiltBrush
         private float m_Pull;
         private bool m_Placing;
         private bool Dragging => m_Target.Face != null;
-        internal bool UsingMouse => App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
 
         public override bool LockPointerToSketchSurface() => false;
         public override bool CanAdjustSize() => false;
-        public override bool AllowsWidgetManipulation() => false;
+        public override bool AllowsWidgetManipulation() => !InputBlocked();
         public override bool AllowWorldTransformation() => !Dragging && !m_Placing;
         public override bool InputBlocked() => Dragging || m_Placing;
 
@@ -78,7 +77,7 @@ namespace TiltBrush
                 CancelGesture();
                 return;
             }
-            bool desktop = UsingMouse;
+            bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
             Ray ray;
             if (desktop)
             {

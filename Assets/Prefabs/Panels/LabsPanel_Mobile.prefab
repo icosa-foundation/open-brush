@@ -2985,7 +2985,7 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   m_Tool: 6003
-  m_EatGazeInputOnPress: 1
+  m_EatGazeInputOnPress: 0
   references:
     version: 2
     RefIds: []
