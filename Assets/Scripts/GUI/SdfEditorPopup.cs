@@ -59,6 +59,8 @@ namespace TiltBrush
         private readonly List<Vector3> m_ButtonScales = new List<Vector3>();
         private TextMeshPro m_Title;
         private OptionButton m_DoneButton;
+        private int m_LayoutPage = -1;
+        private Vector3[] m_PendingLayoutScales;
 
         internal static SdfEditorPopup Active { get; private set; }
 
@@ -343,6 +345,8 @@ namespace TiltBrush
 
         private void ConfigurePage()
         {
+            bool layoutChanged = m_LayoutPage != m_Page;
+            m_LayoutPage = m_Page;
             for (int i = 0; i < m_Buttons.Count; ++i)
             {
                 m_Buttons[i].transform.localPosition = m_ButtonPositions[i];
@@ -358,15 +362,16 @@ namespace TiltBrush
                     {
                         int index = start + slot;
                         OptionButton row = m_Buttons[slot];
-                        row.transform.localPosition = new Vector3(-0.46f, 0.43f - slot * 0.18f, -0.02f);
+                        row.transform.localPosition = new Vector3(-0.46f, 0.43f - slot * 0.14f, -0.02f);
                         row.transform.localScale = Vector3.one * 0.13f;
                         TextMeshPro label = m_OperandLabels[slot];
-                        label.transform.localPosition = new Vector3(-0.12f, 0.43f - slot * 0.18f, -0.03f);
+                        label.transform.localPosition = new Vector3(-0.12f, 0.43f - slot * 0.14f, -0.03f);
                         label.text = index < components.Count ? OperandLabel(components[index], index) : string.Empty;
                         label.color = index == m_ComponentIndex ? new Color(1f, 0.8f, 0.2f) : Color.white;
                         Configure(row, SketchControlsScript.GlobalCommands.SdfSelectComponent,
                             "Icons/selection", label.text, index);
                         row.SetButtonAvailable(index < components.Count);
+                        row.gameObject.SetActive(index < components.Count);
                     }
                     if (components.Count == 0)
                     {
@@ -378,8 +383,13 @@ namespace TiltBrush
                     m_OperandLabels[4].gameObject.SetActive(false);
                     Configure(m_Buttons[4], SketchControlsScript.GlobalCommands.SdfOperandListPage,
                         "Icons/forwardarrow", "Next operands");
+                    m_Buttons[4].transform.localPosition = new Vector3(-0.42f, -0.14f, -0.02f);
+                    m_Buttons[4].transform.localScale = Vector3.one * 0.13f;
+                    m_Buttons[4].gameObject.SetActive(components.Count > 4);
                     Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
                         "Icons/forwardarrow", "Operand controls");
+                    m_Buttons[5].transform.localPosition = new Vector3(0f, -0.14f, -0.02f);
+                    m_Buttons[5].transform.localScale = Vector3.one * 0.13f;
                     break;
                 case 1:
                     Configure(m_Buttons[0], SketchControlsScript.GlobalCommands.SdfPreviousComponent,
@@ -449,7 +459,7 @@ namespace TiltBrush
                         SketchControlsScript.GlobalCommands.SdfDuplicateComponent,
                         "Icons/copy", "Duplicate component");
                     Configure(m_Buttons[4], SketchControlsScript.GlobalCommands.SdfDoneEditing,
-                        "Icons/check", "Done editing operands");
+                        "Icons/checked_overlay", "Done editing operands");
                     Configure(m_Buttons[5], SketchControlsScript.GlobalCommands.SdfEditorNextPage,
                         "Icons/forwardarrow", "Add operands");
                     break;
@@ -472,6 +482,27 @@ namespace TiltBrush
                         "Icons/backwardarrow", "Component controls");
                     break;
             }
+            if (layoutChanged)
+            {
+                m_PendingLayoutScales = m_Page == 0
+                    ? Enumerable.Repeat(Vector3.one * 0.13f, m_Buttons.Count).ToArray()
+                    : m_ButtonScales.ToArray();
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (m_PendingLayoutScales == null) { return; }
+            // Refresh BaseButton's hover/availability scale after its UI manager finishes iterating.
+            for (int i = 0; i < m_Buttons.Count; ++i)
+            {
+                m_Buttons[i].transform.localScale = m_PendingLayoutScales[i];
+                Vector3 position = m_Buttons[i].transform.localPosition;
+                position.z = m_Page == 0 ? -0.02f : m_ButtonPositions[i].z;
+                m_Buttons[i].transform.localPosition = position;
+                m_Buttons[i].RegisterComponent();
+            }
+            m_PendingLayoutScales = null;
         }
 
         private void ConfigureAddButton(
