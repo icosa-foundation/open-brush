@@ -92,6 +92,12 @@ namespace TiltBrush
             ApiManager.Instance.LoadPolyModel(modelId);
         }
 
+        [ApiEndpoint("model.blocks.extrude", "Pulls a native Blocks face outward. Arguments are model index, native mesh ID, native face ID and distance in model units.")]
+        public static void ExtrudeBlocksFace(int index, int meshId, int faceId, float distance)
+        {
+            _GetActiveModel(index).ExtrudeBlocksFace(meshId, faceId, distance);
+        }
+
         private static async Task SetupWidgetAfterLoadAsync(Model model, ModelWidget widget, string subtree, CreateWidgetCommand cmd)
         {
             bool assignedToWidget = false;

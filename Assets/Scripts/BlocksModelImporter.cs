@@ -22,12 +22,15 @@ namespace TiltBrush
             0xffcc88, 0xdd9944, 0x795548, 0xffffff, 0x9e9e9e, 0x1a1a1a
         };
 
-        internal static GameObject Import(string path)
+        internal static PeltzerFile Read(byte[] bytes)
         {
-            var bytes = File.ReadAllBytes(path);
             var reader = new PolySerializer();
             reader.SetupForReading(bytes, 0, bytes.Length);
-            var document = new PeltzerFile(reader);
+            return new PeltzerFile(reader);
+        }
+
+        internal static GameObject Import(PeltzerFile document, string name)
+        {
             var colors = document.materials.ToDictionary(m => m.materialId, m => m.color);
             if (document.meshes.Count == 0) throw new InvalidDataException("The Blocks model is empty.");
 
@@ -37,11 +40,12 @@ namespace TiltBrush
             origin /= document.meshes.Count;
             var basic = ModelCatalog.m_Instance.m_VoxLoaderStandardMaterial;
             var materials = new[] { basic, FindMaterial("BlocksGlass", basic), FindMaterial("BlocksGem", basic) };
-            var root = new GameObject(Path.GetFileNameWithoutExtension(path));
+            var root = new GameObject(name);
             try
             {
-                foreach (var source in document.meshes)
+                for (int i = 0; i < document.meshes.Count; ++i)
                 {
+                    var source = document.meshes[i];
                     if (source.faceCount == 0) continue;
                     var part = new GameObject($"Mesh {source.id}");
                     part.transform.SetParent(root.transform, false);
@@ -50,6 +54,9 @@ namespace TiltBrush
                     var filter = part.AddComponent<MeshFilter>();
                     var mesh = new Mesh { name = part.name };
                     filter.sharedMesh = mesh;
+                    var partInfo = part.AddComponent<BlocksMeshPart>();
+                    partInfo.DocumentIndex = i;
+                    partInfo.OriginalMesh = mesh;
                     var slots = FillMesh(mesh, source, colors);
                     part.AddComponent<MeshRenderer>().sharedMaterials = slots.Select(i => materials[i]).ToArray();
                     var collider = part.AddComponent<BoxCollider>();

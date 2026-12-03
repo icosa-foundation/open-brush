@@ -286,6 +286,9 @@ namespace TiltBrush
             get { return m_AllowExport; }
         }
 
+        // Once published, this native document is immutable. Instances replace only the mesh they edit.
+        internal com.google.apps.peltzer.client.model.export.PeltzerFile BlocksSource { get; private set; }
+
         internal RuntimeVoxDocument CreateEditableVoxDocument()
         {
             return m_EditableVoxSource == null
@@ -1163,11 +1166,13 @@ namespace TiltBrush
                 {
                     try
                     {
-                        go = BlocksModelImporter.Import(m_Location.AbsolutePath);
+                        var source = BlocksModelImporter.Read(File.ReadAllBytes(m_Location.AbsolutePath));
+                        go = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(m_Location.RelativePath));
                         CalcBoundsNonGltf(go);
                         m_ImportMaterialCollector = new ImportMaterialCollector(
                             Path.GetDirectoryName(m_Location.AbsolutePath), m_Location.AbsolutePath);
                         m_AllowExport = EndCreatePrefab(go, warnings);
+                        if (m_AllowExport) BlocksSource = source;
                     }
                     catch (Exception ex)
                     {
@@ -1382,6 +1387,7 @@ namespace TiltBrush
             DestroyRuntimeGsplatAsset(m_OwnedGsplatAsset);
             m_OwnedGsplatAsset = null;
             SetEditableVoxSource(null);
+            BlocksSource = null;
             m_AppliedMeshSplits?.Clear();
         }
 

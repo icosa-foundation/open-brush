@@ -94,6 +94,8 @@ namespace TiltBrush
             get { return m_Model; }
             set
             {
+                ReleaseBlocksMeshes();
+                EditableBlocksDocument = null;
                 // Reduce usage count on old model.
                 if (m_Model != null)
                 {
@@ -327,6 +329,7 @@ namespace TiltBrush
                 {
                     clone.RefreshEditableVoxMeshes();
                 }
+                if (EditableBlocksDocument != null) clone.SetBlocksDocument(EditableBlocksDocument);
                 clone.AddSceneLightGizmos();
                 clone.transform.parent = transform.parent;
                 clone.SetSignedWidgetSize(size);
@@ -627,6 +630,7 @@ namespace TiltBrush
 
         public bool HasMultipleNodes()
         {
+            if (EditableBlocksDocument != null) return false;
             if (IsVoxModel() && string.IsNullOrEmpty(Subtree)) { return true; }
             // VOX internal models remain document implementation details. Exposing the generic
             // model Break Apart operation would create subtree widgets that no longer own a
@@ -657,6 +661,7 @@ namespace TiltBrush
 
         public bool MeshSplitPossible()
         {
+            if (EditableBlocksDocument != null) return false;
             if (IsVoxModel() && string.IsNullOrEmpty(Subtree)) { return true; }
             if (m_EditableVoxDocument != null)
             {
@@ -1040,7 +1045,7 @@ namespace TiltBrush
         {
             get
             {
-                if (m_HasEditableVoxVisuals || !string.IsNullOrEmpty(m_Subtree))
+                if (EditableBlocksDocument != null || m_HasEditableVoxVisuals || !string.IsNullOrEmpty(m_Subtree))
                 {
                     return m_MeshBounds;
                 }
@@ -1142,8 +1147,8 @@ namespace TiltBrush
                 // It will be contrained when the model loads in and the bounds are known.
                 return new Vector2(float.MinValue, float.MaxValue);
             }
-            float maxExtent = 2 * Mathf.Max(m_Model.m_MeshBounds.extents.x,
-                Mathf.Max(m_Model.m_MeshBounds.extents.y, m_Model.m_MeshBounds.extents.z));
+            var extents = MeshBounds.extents;
+            float maxExtent = 2 * Mathf.Max(extents.x, Mathf.Max(extents.y, extents.z));
             // If we created a widget with a model that doesn't have geo, we won't have calculated a
             // bounds with great data.  Protect against divide by zero.
             if (maxExtent == 0.0f)
