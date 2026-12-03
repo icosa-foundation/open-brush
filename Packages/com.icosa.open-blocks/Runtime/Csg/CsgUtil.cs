@@ -189,4 +189,3 @@ namespace com.google.apps.peltzer.client.model.csg
         }
     }
 }
-

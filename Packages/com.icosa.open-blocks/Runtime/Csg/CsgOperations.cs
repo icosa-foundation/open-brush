@@ -76,7 +76,8 @@ namespace com.google.apps.peltzer.client.model.csg
                         meshes.Add(targetClone);
                         return meshes;
                     case CsgOperation.PAINT_INTERSECT:
-                        // No intersection when bounds don't overlap
+                        // Nothing is painted; retain the surface being edited.
+                        meshes.Add(brush.Clone());
                         return meshes;
 
                 }
