@@ -74,6 +74,20 @@ namespace TiltBrush
             }, material);
         }
 
+        internal bool EraseBlocksMesh(int meshId)
+        {
+            var document = EditableBlocksDocument ?? Model.BlocksSource;
+            if (document.meshes.Count(m => m.faceCount > 0) == 1)
+            {
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(this));
+                return true;
+            }
+            // The import origin is the mean of all native mesh offsets. Retain the empty
+            // mesh's ID and offset so surviving parts keep their placement after reopening.
+            return EditBlocksMesh(meshId, mesh => new MMesh(mesh.id, mesh.offset, mesh.rotation,
+                new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds));
+        }
+
         private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
@@ -124,8 +138,9 @@ namespace TiltBrush
                     if (next.meshes[i] == previous.meshes[i] || next.meshes[i] == template.meshes[i]) continue;
                     var mesh = new Mesh { name = $"Mesh {next.meshes[i].id}" };
                     replacements.Add(i, mesh);
-                    BlocksModelImporter.FillMesh(mesh, next.meshes[i], colors,
-                        parts.First(p => p.DocumentIndex == i).MaterialSlots);
+                    if (next.meshes[i].faceCount != 0)
+                        BlocksModelImporter.FillMesh(mesh, next.meshes[i], colors,
+                            parts.First(p => p.DocumentIndex == i).MaterialSlots);
                 }
             }
             catch
@@ -139,9 +154,14 @@ namespace TiltBrush
             foreach (var part in parts)
             {
                 int i = part.DocumentIndex;
-                if (next.meshes[i] != previous.meshes[i])
-                    part.GetComponent<MeshFilter>().sharedMesh =
-                        replacements.TryGetValue(i, out var mesh) ? mesh : part.OriginalMesh;
+                if (next.meshes[i] == previous.meshes[i]) continue;
+                var mesh = replacements.TryGetValue(i, out var replacement) ? replacement : part.OriginalMesh;
+                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                if (part.TryGetComponent(out BoxCollider collider))
+                {
+                    collider.center = mesh.bounds.center;
+                    collider.size = mesh.bounds.size;
+                }
             }
             for (int i = 0; i < next.meshes.Count; i++)
             {

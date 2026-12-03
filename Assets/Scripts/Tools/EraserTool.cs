@@ -84,11 +84,16 @@ namespace TiltBrush
 
         override protected bool HandleNonGpuWidgetIntersections(Vector3 center_GS, float radius_GS)
         {
+            if (BlocksTool.FindToolFace(center_GS, radius_GS, m_CurrentCanvas, out var face))
+                return EraseMesh(face);
             return IntersectNonGpuModelWidgets(center_GS, radius_GS);
         }
 
         override protected bool HandleIntersectionWithWidget(GrabWidget widget)
         {
+            if (widget is ModelWidget model && model.Model?.BlocksSource != null && string.IsNullOrEmpty(model.Subtree))
+                return BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), m_CurrentCanvas,
+                    out var face, model) && EraseMesh(face);
             if (widget is MediaWidget && !widget.Pinned)
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(widget));
@@ -97,6 +102,14 @@ namespace TiltBrush
                 return true;
             }
             return false;
+        }
+
+        private bool EraseMesh(BlocksTool.FaceHit hit)
+        {
+            if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id)) return false;
+            AudioManager.m_Instance.ShowHideWidget(false, transform.position);
+            PlayModifyStrokeSound();
+            return true;
         }
 
         override protected bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)

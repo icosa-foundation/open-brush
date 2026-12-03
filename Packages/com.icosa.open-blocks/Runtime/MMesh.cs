@@ -497,6 +497,12 @@ namespace com.google.apps.peltzer.client.model.core
         /// </summary>
         public void RecalcBounds()
         {
+            if (verticesById.Count == 0)
+            {
+                bounds = new Bounds(offset, Vector3.zero);
+                localBounds = new Bounds(Vector3.zero, Vector3.zero);
+                return;
+            }
             // This code is duplicated in CalculateFaceBounds above for maximum efficiency, given that this method
             // is an extreme hotspot.
             float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
