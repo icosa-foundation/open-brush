@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using OpenBrush.Multiplayer;
 using UnityEngine;
 
 namespace TiltBrush
@@ -19,6 +20,19 @@ namespace TiltBrush
 
     public class EraserTool : StrokeModificationTool
     {
+        private bool m_DeletePart;
+        private bool m_DissolvedThisPress;
+
+        protected override void UpdateDetection()
+        {
+            if (!IsHot) m_DissolvedThisPress = false;
+            if (PartModeSwitchPressed())
+            {
+                m_DeletePart = !m_DeletePart;
+                ShowTargetMode(m_DeletePart ? "Delete Part" : "Erase Whole");
+            }
+            base.UpdateDetection();
+        }
         public float m_MaxSpinSpeed;
         public float m_SpinSpeedAcceleration;
         public float m_SpinSpeedDecay;
@@ -84,7 +98,7 @@ namespace TiltBrush
 
         override protected bool HandleNonGpuWidgetIntersections(Vector3 center_GS, float radius_GS)
         {
-            if (BlocksTool.FindToolFace(center_GS, radius_GS, m_CurrentCanvas, out var face))
+            if (BlocksTool.FindToolFace(center_GS, radius_GS, m_CurrentCanvas, out var face, pickParts: m_DeletePart))
                 return EraseMesh(face);
             return IntersectNonGpuModelWidgets(center_GS, radius_GS);
         }
@@ -93,7 +107,7 @@ namespace TiltBrush
         {
             if (widget is ModelWidget model && model.Model?.BlocksSource != null && string.IsNullOrEmpty(model.Subtree))
                 return BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), m_CurrentCanvas,
-                    out var face, model) && EraseMesh(face);
+                    out var face, model, pickParts: m_DeletePart) && EraseMesh(face);
             if (widget is MediaWidget && !widget.Pinned)
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(widget));
@@ -106,7 +120,12 @@ namespace TiltBrush
 
         private bool EraseMesh(BlocksTool.FaceHit hit)
         {
-            if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id)) return false;
+            if (m_DeletePart)
+            {
+                if (m_DissolvedThisPress || !hit.Widget.DissolveBlocksPart(hit)) return false;
+                m_DissolvedThisPress = true;
+            }
+            else if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id)) return false;
             AudioManager.m_Instance.ShowHideWidget(false, transform.position);
             PlayModifyStrokeSound();
             return true;
@@ -136,6 +155,7 @@ namespace TiltBrush
             else
                 m_BatchFilter = null;
 
+            if (m_DeletePart) return EraseStrokeSpan(rGroup.m_Stroke);
             SketchMemoryScript.m_Instance.MemorizeDeleteSelection(rGroup.m_Stroke);
             PlayModifyStrokeSound();
             return true;
@@ -143,7 +163,19 @@ namespace TiltBrush
 
         override protected bool HandleIntersectionWithSolitaryObject(GameObject rGameObject)
         {
+            if (m_DeletePart) return EraseStrokeSpan(rGameObject.GetComponent<BaseBrushScript>()?.Stroke);
             SketchMemoryScript.m_Instance.MemorizeDeleteSelection(rGameObject);
+            PlayModifyStrokeSound();
+            return true;
+        }
+
+        private bool EraseStrokeSpan(Stroke stroke)
+        {
+            if (stroke == null || SelectionManager.m_Instance.HasSelection ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
+            var pieces = StrokeCropping.CropStrokesToSphere(m_ToolTransform.position, GetSize(),
+                new[] { stroke }, keepInside: false);
+            if (pieces.Contains(stroke)) return false;
             PlayModifyStrokeSound();
             return true;
         }

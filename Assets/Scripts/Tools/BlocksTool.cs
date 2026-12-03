@@ -256,12 +256,12 @@ namespace TiltBrush
         }
 
         internal static bool FindToolFace(Vector3 center, float radius, CanvasScript canvas, out FaceHit hit,
-            ModelWidget widget = null, bool sample = false)
+            ModelWidget widget = null, bool sample = false, bool pickParts = false)
         {
             hit = default;
             if (!sample && (SketchControlsScript.m_Instance.IsViewOnly ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)) return false;
-            return FindTarget(new Ray(center, Vector3.forward), false, false, out hit, radius, canvas, widget, sample);
+            return FindTarget(new Ray(center, Vector3.forward), false, pickParts, out hit, radius, canvas, widget, sample);
         }
 
         internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,

@@ -105,6 +105,27 @@ namespace TiltBrush
                 new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds));
         }
 
+        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit) => EditBlocksMesh(hit.Mesh.id, source =>
+        {
+            var mesh = source.Clone();
+            var ids = hit.Face.vertexIds;
+            try
+            {
+                if (hit.Kind == BlocksTool.Element.Face) MeshDissolve.DeleteFaceAndMergeAdjacentFaces(mesh, hit.Face.id);
+                else if (hit.Kind == BlocksTool.Element.Vertex) MeshDissolve.DeleteVertexAndMergeAdjacentFaces(mesh, ids[hit.Index]);
+                else if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count])) return null;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {ex.Message}");
+                return null;
+            }
+            if (mesh.faceCount == 0 || mesh.GetFaces().Any(f => f.vertexIds.Count < 3 ||
+                f.normal.sqrMagnitude < 0.5f || f.GetTriangulation(mesh).Count != f.vertexIds.Count - 2)) return null;
+            mesh.RecalcBounds();
+            return mesh;
+        });
+
         private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
