@@ -73,17 +73,19 @@ namespace TiltBrush
         internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Matrix4x4 motion)
             => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion));
 
-        internal bool PaintBlocksFace(int meshId, int faceId, Color32 color)
+        internal bool PaintBlocksFace(int meshId, int faceId, Color32 color, bool wholeMesh = false)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
             var material = BlocksModelImporter.PaintMaterial(source, color);
             return EditBlocksMesh(meshId, mesh =>
             {
-                var face = mesh.GetFace(faceId);
-                if (face.properties.materialId == material.materialId) return null;
+                IEnumerable<Face> targets = wholeMesh ? mesh.GetFaces() : new[] { mesh.GetFace(faceId) };
+                var changed = targets.Where(face => face.properties.materialId != material.materialId).ToList();
+                if (changed.Count == 0) return null;
                 var painted = mesh.Clone();
                 var op = painted.StartOperation();
-                op.ModifyFace(face.id, face.vertexIds, new FaceProperties(material.materialId));
+                foreach (var face in changed)
+                    op.ModifyFace(face.id, face.vertexIds, new FaceProperties(material.materialId));
                 op.Commit();
                 return painted;
             }, material);

@@ -29,6 +29,7 @@ namespace TiltBrush
         private readonly VoxToolTarget m_VoxTarget = new();
         private readonly HashSet<ModelWidget> m_RecoloredVoxWidgets = new();
         private Color32 m_VoxColor;
+        private bool m_PaintWhole;
 
         public override void EnableTool(bool enable)
         {
@@ -109,13 +110,18 @@ namespace TiltBrush
 
         private bool PaintFace(BlocksTool.FaceHit hit)
         {
-            if (!hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, App.BrushColor.CurrentColor)) return false;
+            if (!hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, App.BrushColor.CurrentColor, m_PaintWhole)) return false;
             PlayModifyStrokeSound();
             return true;
         }
 
         override protected void UpdateDetection()
         {
+            if (PartModeSwitchPressed())
+            {
+                m_PaintWhole = !m_PaintWhole;
+                ShowTargetMode(m_PaintWhole ? "Paint Whole" : "Paint Part");
+            }
             Color32 color = App.BrushColor.CurrentColor;
             if (!IsHot || !color.Equals(m_VoxColor)) m_RecoloredVoxWidgets.Clear();
             m_VoxColor = color;
