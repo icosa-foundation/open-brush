@@ -290,8 +290,10 @@ namespace TiltBrush
         internal com.google.apps.peltzer.client.model.export.PeltzerFile BlocksSource { get; private set; }
 
         internal void LoadBlocks(byte[] bytes, List<string> warnings)
+            => LoadBlocks(BlocksModelImporter.Read(bytes), warnings);
+
+        internal void LoadBlocks(com.google.apps.peltzer.client.model.export.PeltzerFile source, List<string> warnings)
         {
-            var source = BlocksModelImporter.Read(bytes);
             var root = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(RelativePath));
             CalcBoundsNonGltf(root);
             m_ImportMaterialCollector = new ImportMaterialCollector(

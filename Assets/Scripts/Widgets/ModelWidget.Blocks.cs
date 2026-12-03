@@ -17,6 +17,38 @@ namespace TiltBrush
         internal PeltzerFile EditableBlocksDocument { get; private set; }
         private readonly Dictionary<int, Mesh> m_BlocksMeshes = new Dictionary<int, Mesh>();
 
+        internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize)
+        {
+            var cube = Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, 21);
+            var document = new PeltzerFile(new Metadata("", "", ""), 1,
+                new List<PeltzerMaterial> { new PeltzerMaterial(21, 0xffffff) }, new List<MMesh> { cube });
+            var model = new Model($"Blocks Cube {Guid.NewGuid():N}.blocks");
+            try
+            {
+                model.LoadBlocks(document, new List<string>());
+                var canvas = App.Scene.ActiveCanvas;
+                var pose = TrTransform.TRS(worldCenter, canvas.transform.rotation, 1);
+                var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, pose,
+                    forceTransform: true);
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+                var widget = (ModelWidget)command.Widget;
+                widget.LoadingFromSketch = true;
+                widget.Model = model;
+                // A new primitive has no library file, including before its first edit.
+                widget.EditableBlocksDocument = document;
+                widget.Show(true, false);
+                widget.SetCanvas(canvas);
+                widget.transform.SetPositionAndRotation(worldCenter, pose.rotation);
+                widget.SetSignedWidgetSize(worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
+                command.SetWidgetCost(widget.GetTiltMeterCost());
+                return widget;
+            }
+            finally
+            {
+                model.ReleaseFromCatalog();
+            }
+        }
+
         internal void ExtrudeBlocksFace(int meshId, int faceId, float distance)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
