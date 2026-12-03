@@ -29,6 +29,15 @@ namespace TiltBrush
             return new PeltzerFile(reader);
         }
 
+        internal static byte[] Write(PeltzerFile document)
+        {
+            var writer = new PolySerializer();
+            writer.SetupForWriting(document.GetSerializedSizeEstimate());
+            document.Serialize(writer, includeDisplayRotation: true);
+            writer.FinishWriting();
+            return writer.ToByteArray();
+        }
+
         internal static GameObject Import(PeltzerFile document, string name)
         {
             var colors = document.materials.ToDictionary(m => m.materialId, m => m.color);

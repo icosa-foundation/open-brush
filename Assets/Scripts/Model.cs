@@ -289,6 +289,18 @@ namespace TiltBrush
         // Once published, this native document is immutable. Instances replace only the mesh they edit.
         internal com.google.apps.peltzer.client.model.export.PeltzerFile BlocksSource { get; private set; }
 
+        internal void LoadBlocks(byte[] bytes, List<string> warnings)
+        {
+            var source = BlocksModelImporter.Read(bytes);
+            var root = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(RelativePath));
+            CalcBoundsNonGltf(root);
+            m_ImportMaterialCollector = new ImportMaterialCollector(
+                Path.GetDirectoryName(RelativePath), RelativePath);
+            m_AllowExport = EndCreatePrefab(root, warnings);
+            if (!m_AllowExport) throw new InvalidDataException($"Cannot load Blocks model '{RelativePath}'.");
+            BlocksSource = source;
+        }
+
         internal RuntimeVoxDocument CreateEditableVoxDocument()
         {
             return m_EditableVoxSource == null
@@ -1166,13 +1178,7 @@ namespace TiltBrush
                 {
                     try
                     {
-                        var source = BlocksModelImporter.Read(File.ReadAllBytes(m_Location.AbsolutePath));
-                        go = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(m_Location.RelativePath));
-                        CalcBoundsNonGltf(go);
-                        m_ImportMaterialCollector = new ImportMaterialCollector(
-                            Path.GetDirectoryName(m_Location.AbsolutePath), m_Location.AbsolutePath);
-                        m_AllowExport = EndCreatePrefab(go, warnings);
-                        if (m_AllowExport) BlocksSource = source;
+                        LoadBlocks(File.ReadAllBytes(m_Location.AbsolutePath), warnings);
                     }
                     catch (Exception ex)
                     {

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using UnityEngine;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -35,6 +36,12 @@ namespace TiltBrush
             public float extrusionDepth;
             public Color extrusionColor;
             public float opacity;
+        }
+
+        internal sealed class EmbeddedModelPayload
+        {
+            public string FilePath;
+            public byte[] Bytes;
         }
 
         public sealed class EditableVoxSavePayload
@@ -100,17 +107,29 @@ namespace TiltBrush
         }
 
         public static TiltModels75[] GetTiltModels(GroupIdMapping groupIdMapping, WidgetLinkSaveContext links = null)
-            => GetTiltModels(groupIdMapping, out _, links);
+            => GetTiltModelsWithPayloads(groupIdMapping, out _, links);
 
         public static TiltModels75[] GetTiltModels(
             GroupIdMapping groupIdMapping, out EditableVoxSavePayload[] editableVoxPayloads, WidgetLinkSaveContext links = null)
         {
-            var voxPayloads = new List<EditableVoxSavePayload>();
+            var models = GetTiltModelsWithPayloads(groupIdMapping, out var payloads, links);
+            editableVoxPayloads = payloads?.Where(p => p.FilePath.StartsWith("vox/", StringComparison.Ordinal))
+                .Select(p => new EditableVoxSavePayload { FilePath = p.FilePath, VoxBytes = p.Bytes }).ToArray();
+            if (editableVoxPayloads?.Length == 0) editableVoxPayloads = null;
+            return models;
+        }
+
+        internal static TiltModels75[] GetTiltModelsWithPayloads(
+            GroupIdMapping groupIdMapping, out EmbeddedModelPayload[] embeddedPayloads, WidgetLinkSaveContext links = null)
+        {
+            var payloads = new List<EmbeddedModelPayload>();
+            int voxCount = 0;
+            int blocksCount = 0;
             var widgets =
                 WidgetManager.m_Instance.ModelWidgets.Where(w => w.gameObject.activeSelf && (links == null || links.Includes(w))).ToArray();
             if (widgets.Length == 0 && !ModelCatalog.m_Instance.MissingModels.Any())
             {
-                editableVoxPayloads = null;
+                embeddedPayloads = null;
                 return null;
             }
             var widgetModels = widgets.Select(w => w.Model).Distinct();
@@ -143,8 +162,8 @@ namespace TiltBrush
                 // Editable VOX widgets carry embedded document paths, while legacy split/subtree
                 // widgets reload from the original model location. Keep those representations in
                 // separate entries so an embedded-path array never contains null legacy slots.
-                foreach (IGrouping<bool, WidgetMetadata> widgetGroup in elem.Value.GroupBy(
-                             metadata => metadata.modelWidget.EditableVoxDocument != null))
+                foreach (var widgetGroup in elem.Value.GroupBy(metadata =>
+                             (metadata.modelWidget.EditableVoxDocument != null, metadata.modelWidget.EditableBlocksDocument != null)))
                 {
                     var val = new TiltModels75
                     {
@@ -170,18 +189,26 @@ namespace TiltBrush
                         val.RawTransforms[i] = ordered[i].xf;
                         val.GroupIds[i] = ordered[i].groupId;
                         val.LayerIds[i] = ordered[i].layerId;
+                        var blocks = ordered[i].modelWidget.EditableBlocksDocument;
+                        if (blocks != null)
+                        {
+                            val.EditableBlocksPaths ??= new string[ordered.Length];
+                            string path = $"blocks/widgets/{blocksCount++}.blocks";
+                            val.EditableBlocksPaths[i] = path;
+                            payloads.Add(new EmbeddedModelPayload { FilePath = path, Bytes = BlocksModelImporter.Write(blocks) });
+                        }
                         RuntimeVoxDocument document = ordered[i].modelWidget.EditableVoxDocument;
                         if (document != null)
                         {
                             editableVoxPaths ??= new string[ordered.Length];
                             editableVoxPreserveSource ??= new bool[ordered.Length];
-                            string path = $"vox/widgets/{voxPayloads.Count}.vox";
+                            string path = $"vox/widgets/{voxCount++}.vox";
                             editableVoxPaths[i] = path;
                             editableVoxPreserveSource[i] = document.HasPreservedSourceData;
-                            voxPayloads.Add(new EditableVoxSavePayload
+                            payloads.Add(new EmbeddedModelPayload
                             {
                                 FilePath = path,
-                                VoxBytes = document.ToVoxBytes(),
+                                Bytes = document.ToVoxBytes(),
                             });
                         }
                     }
@@ -191,11 +218,27 @@ namespace TiltBrush
                 }
             }
 
-            editableVoxPayloads = voxPayloads.Count == 0 ? null : voxPayloads.ToArray();
-            return models
-                .Concat(links?.SelectedOnly == true ? Enumerable.Empty<TiltModels75>() :
-                    ModelCatalog.m_Instance.MissingModels.Select(m => links == null ? m : links.CaptureMissing(m)))
-                .OrderBy(ByModelLocation).ToArray();
+            if (links?.SelectedOnly != true)
+            {
+                foreach (var missing in ModelCatalog.m_Instance.MissingModels)
+                {
+                    var copy = links == null ? missing.CopyForSave(missing.WidgetLinks) : links.CaptureMissing(missing);
+                    if (missing.EditableBlocksPaths != null)
+                    {
+                        copy.EditableBlocksPaths = new string[missing.EditableBlocksPaths.Length];
+                        for (int i = 0; i < copy.EditableBlocksPaths.Length; i++)
+                        {
+                            string path = $"blocks/widgets/{blocksCount++}.blocks";
+                            copy.EditableBlocksPaths[i] = path;
+                            var bytes = missing.MissingBlocksBytes?[i];
+                            if (bytes != null) payloads.Add(new EmbeddedModelPayload { FilePath = path, Bytes = bytes });
+                        }
+                    }
+                    models.Add(copy);
+                }
+            }
+            embeddedPayloads = payloads.Count == 0 ? null : payloads.ToArray();
+            return models.OrderBy(ByModelLocation).ToArray();
         }
 
         public static TiltText[] GetTiltText(GroupIdMapping groupIdMapping, WidgetLinkSaveContext links = null)

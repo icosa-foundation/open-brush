@@ -1212,7 +1212,11 @@ namespace TiltBrush
                 "InSet should have been removed at load time");
 
             bool ok;
-            if (modelDatas.EditableVoxPaths != null)
+            if (modelDatas.EditableBlocksPaths != null)
+            {
+                ok = CreateEmbeddedBlocksWidgets(modelDatas, fileInfo);
+            }
+            else if (modelDatas.EditableVoxPaths != null)
             {
                 ok = CreateEmbeddedVoxWidgetsFromSaveData(modelDatas, fileInfo);
             }
@@ -1257,6 +1261,24 @@ namespace TiltBrush
                 ModelCatalog.m_Instance.AddMissingModel(
                     modelDatas);
             }
+        }
+
+        private static void CreateEmbeddedWidget(Model model, TiltModels75 modelDatas, int i,
+            RuntimeVoxDocument vox = null, bool blocks = false)
+        {
+            bool pin = modelDatas.PinStates != null && i < modelDatas.PinStates.Length &&
+                modelDatas.PinStates[i];
+            uint groupId = modelDatas.GroupIds != null && i < modelDatas.GroupIds.Length
+                ? modelDatas.GroupIds[i] : 0;
+            int layerId = modelDatas.LayerIds != null && i < modelDatas.LayerIds.Length
+                ? modelDatas.LayerIds[i] : 0;
+            string subtree = modelDatas.Subtrees != null && i < modelDatas.Subtrees.Length
+                ? modelDatas.Subtrees[i] : null;
+            CreateModel(model, subtree, modelDatas.RawTransforms[i], pin,
+                isNonRawTransform: false, groupId, layerId,
+                editableDocument: vox, embeddedBlocks: blocks,
+                widgetLink: modelDatas.WidgetLinks != null && i < modelDatas.WidgetLinks.Length
+                    ? modelDatas.WidgetLinks[i] : null);
         }
 
         private static bool CreateEmbeddedVoxWidgetsFromSaveData(
@@ -1306,19 +1328,7 @@ namespace TiltBrush
 
                 for (int i = 0; i < models.Count; i++)
                 {
-                    bool pin = modelDatas.PinStates != null && i < modelDatas.PinStates.Length &&
-                        modelDatas.PinStates[i];
-                    uint groupId = modelDatas.GroupIds != null && i < modelDatas.GroupIds.Length
-                        ? modelDatas.GroupIds[i] : 0;
-                    int layerId = modelDatas.LayerIds != null && i < modelDatas.LayerIds.Length
-                        ? modelDatas.LayerIds[i] : 0;
-                    string subtree = modelDatas.Subtrees != null && i < modelDatas.Subtrees.Length
-                        ? modelDatas.Subtrees[i] : null;
-                    CreateModel(models[i], subtree, transforms[i], pin,
-                        isNonRawTransform: false, groupId, layerId,
-                        editableDocument: documents[i],
-                        widgetLink: modelDatas.WidgetLinks != null && i < modelDatas.WidgetLinks.Length
-                            ? modelDatas.WidgetLinks[i] : null);
+                    CreateEmbeddedWidget(models[i], modelDatas, i, vox: documents[i]);
                 }
                 return true;
             }
@@ -1389,13 +1399,15 @@ namespace TiltBrush
         /// isNonRawTransform - true if the transform uses the pre-M13 meaning of transform.scale.
         static void CreateModel(Model model, string subtree, TrTransform xf, bool pin,
                                 bool isNonRawTransform, uint groupId, int layerId,
-                                string assetId = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null)
+                                string assetId = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null,
+                                bool embeddedBlocks = false)
         {
             var modelWidget = Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab) as ModelWidget;
             modelWidget.transform.localPosition = xf.translation;
             modelWidget.transform.localRotation = xf.rotation;
             modelWidget.m_Subtree = subtree;
             modelWidget.Model = model;
+            if (embeddedBlocks) modelWidget.EditableBlocksDocument = model.BlocksSource;
             if (editableDocument != null)
             {
                 modelWidget.AdoptEditableVoxDocument(editableDocument);

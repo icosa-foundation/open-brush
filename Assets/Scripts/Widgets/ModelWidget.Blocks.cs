@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.export;
 using OpenBrush.Multiplayer;
@@ -99,6 +100,64 @@ namespace TiltBrush
             m_BoxCollider.transform.localPosition = MeshBounds.center;
             m_BoxCollider.size = MeshBounds.size + m_ContainerBloat;
             if (SelectionManager.m_Instance.IsWidgetSelected(this)) SelectionManager.m_Instance.UpdateSelectionWidget();
+        }
+
+        private static bool CreateEmbeddedBlocksWidgets(TiltModels75 entry, SceneFileInfo file)
+        {
+            string[] paths = entry.EditableBlocksPaths;
+            var bytes = new byte[paths.Length][];
+            var models = new List<Model>(paths.Length);
+            try
+            {
+                // Read every available payload first. If any part of a group fails to load, the
+                // missing-model record can carry the original bytes through a subsequent save.
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    string path = paths[i];
+                    const string prefix = "blocks/widgets/";
+                    if (file == null || path == null || !path.StartsWith(prefix, StringComparison.Ordinal) ||
+                        !path.EndsWith(".blocks", StringComparison.OrdinalIgnoreCase)) continue;
+                    string leaf = path.Substring(prefix.Length);
+                    if (leaf.Length == ".blocks".Length || leaf.Contains("..") ||
+                        leaf.IndexOfAny(new[] { '/', '\\', ':', '\0' }) >= 0) continue;
+                    try
+                    {
+                        using var input = file.GetReadStream(path);
+                        if (input == null) continue;
+                        using var buffer = new MemoryStream();
+                        input.CopyTo(buffer);
+                        bytes[i] = buffer.ToArray();
+                    }
+                    catch (IOException ex)
+                    {
+                        Debug.LogWarning($"[BlocksLoad] Cannot read {path}: {ex.Message}");
+                    }
+                }
+                if (entry.RawTransforms?.Length != paths.Length || entry.EditableVoxPaths != null ||
+                    paths.Length == 0 || bytes.Any(data => data == null) ||
+                    entry.Subtrees?.Any(subtree => !string.IsNullOrEmpty(subtree)) == true)
+                    throw new InvalidDataException("Incomplete embedded Blocks widget index.");
+
+                foreach (byte[] data in bytes)
+                {
+                    var model = new Model(entry.FilePath ?? $"EmbeddedBlocks_{Guid.NewGuid():N}.blocks");
+                    models.Add(model);
+                    model.LoadBlocks(data, new List<string>());
+                }
+                for (int i = 0; i < models.Count; i++)
+                    CreateEmbeddedWidget(models[i], entry, i, blocks: true);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                entry.MissingBlocksBytes = bytes;
+                Debug.LogWarning($"[BlocksLoad] Cannot restore '{entry.FilePath}': {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                foreach (var model in models) model.ReleaseFromCatalog();
+            }
         }
 
         private void ReleaseBlocksMeshes()

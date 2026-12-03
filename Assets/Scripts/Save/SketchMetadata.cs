@@ -409,6 +409,12 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string[] EditableVoxPaths { get; set; }
 
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string[] EditableBlocksPaths { get; set; }
+
+        // Retain readable subfiles of a missing/corrupt record so resaving cannot discard them.
+        [JsonIgnore] internal byte[][] MissingBlocksBytes;
+
         // Whether each embedded VOX payload retains imported source chunks. Generated
         // documents reload as extensible documents; imported documents retain source data.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
