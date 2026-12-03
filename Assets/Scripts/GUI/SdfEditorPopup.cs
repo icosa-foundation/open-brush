@@ -995,10 +995,10 @@ namespace TiltBrush
         private void FinishGestures()
         {
             foreach (SdfComponentHandle[] handles in m_ComponentHandles.Values.ToArray())
-            foreach (SdfComponentHandle handle in handles)
-            {
-                if (handle != null) { handle.FinishGesture(); }
-            }
+                foreach (SdfComponentHandle handle in handles)
+                {
+                    if (handle != null) { handle.FinishGesture(); }
+                }
         }
 
         private bool HandleTargetsCurrentOperand(SdfComponentHandle handle)
@@ -1035,10 +1035,10 @@ namespace TiltBrush
         private void CancelGestures()
         {
             foreach (var handles in m_ComponentHandles.Values.ToArray())
-            foreach (var handle in handles)
-            {
-                if (handle != null) { handle.CancelGesture(); }
-            }
+                foreach (var handle in handles)
+                {
+                    if (handle != null) { handle.CancelGesture(); }
+                }
         }
 
         private void RefreshComponentHandles()

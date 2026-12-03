@@ -116,12 +116,12 @@ namespace TiltBrush
             var values = new float[side * side * side];
             Vector3 step = bounds.size / cells;
             for (int z = 0; z < side; ++z)
-            for (int y = 0; y < side; ++y)
-            for (int x = 0; x < side; ++x)
-            {
-                values[x + side * (y + side * z)] = m_Mapper.Map(
-                    bounds.min + Vector3.Scale(step, new Vector3(x, y, z)));
-            }
+                for (int y = 0; y < side; ++y)
+                    for (int x = 0; x < side; ++x)
+                    {
+                        values[x + side * (y + side * z)] = m_Mapper.Map(
+                            bounds.min + Vector3.Scale(step, new Vector3(x, y, z)));
+                    }
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();
             var points = new Vector3[8];
@@ -129,40 +129,40 @@ namespace TiltBrush
             var inside = new int[4];
             var outside = new int[4];
             for (int z = 0; z < cells; ++z)
-            for (int y = 0; y < cells; ++y)
-            for (int x = 0; x < cells; ++x)
-            {
-                for (int i = 0; i < 8; ++i)
-                {
-                    int px = x + (i & 1), py = y + ((i >> 1) & 1), pz = z + ((i >> 2) & 1);
-                    points[i] = bounds.min + Vector3.Scale(step, new Vector3(px, py, pz));
-                    samples[i] = values[px + side * (py + side * pz)];
-                }
-                for (int t = 0; t < 6; ++t)
-                {
-                    int ni = 0, no = 0;
-                    for (int j = 0; j < 4; ++j)
+                for (int y = 0; y < cells; ++y)
+                    for (int x = 0; x < cells; ++x)
                     {
-                        int i = sm_Tetrahedra[t, j];
-                        if (samples[i] < 0f) { inside[ni++] = i; }
-                        else { outside[no++] = i; }
+                        for (int i = 0; i < 8; ++i)
+                        {
+                            int px = x + (i & 1), py = y + ((i >> 1) & 1), pz = z + ((i >> 2) & 1);
+                            points[i] = bounds.min + Vector3.Scale(step, new Vector3(px, py, pz));
+                            samples[i] = values[px + side * (py + side * pz)];
+                        }
+                        for (int t = 0; t < 6; ++t)
+                        {
+                            int ni = 0, no = 0;
+                            for (int j = 0; j < 4; ++j)
+                            {
+                                int i = sm_Tetrahedra[t, j];
+                                if (samples[i] < 0f) { inside[ni++] = i; }
+                                else { outside[no++] = i; }
+                            }
+                            if (ni == 0 || ni == 4) { continue; }
+                            if (ni == 1 || ni == 3)
+                            {
+                                int lone = ni == 1 ? inside[0] : outside[0];
+                                int[] others = ni == 1 ? outside : inside;
+                                Triangle(Edge(lone, others[0]), Edge(lone, others[1]), Edge(lone, others[2]));
+                            }
+                            else
+                            {
+                                Vector3 a = Edge(inside[0], outside[0]), b = Edge(inside[0], outside[1]);
+                                Vector3 c = Edge(inside[1], outside[0]), d = Edge(inside[1], outside[1]);
+                                Triangle(a, b, c);
+                                Triangle(b, d, c);
+                            }
+                        }
                     }
-                    if (ni == 0 || ni == 4) { continue; }
-                    if (ni == 1 || ni == 3)
-                    {
-                        int lone = ni == 1 ? inside[0] : outside[0];
-                        int[] others = ni == 1 ? outside : inside;
-                        Triangle(Edge(lone, others[0]), Edge(lone, others[1]), Edge(lone, others[2]));
-                    }
-                    else
-                    {
-                        Vector3 a = Edge(inside[0], outside[0]), b = Edge(inside[0], outside[1]);
-                        Vector3 c = Edge(inside[1], outside[0]), d = Edge(inside[1], outside[1]);
-                        Triangle(a, b, c);
-                        Triangle(b, d, c);
-                    }
-                }
-            }
             var mesh = new Mesh { name = "SDF operand editing surface", indexFormat = IndexFormat.UInt32 };
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
