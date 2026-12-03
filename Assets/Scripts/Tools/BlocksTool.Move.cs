@@ -101,11 +101,11 @@ namespace TiltBrush
                 CancelGesture();
                 return;
             }
-            var points = new Bounds(targets[0].Vertex(targets[0].Face.vertexIds[0]), Vector3.zero);
-            foreach (var h in targets)
-            {
-                foreach (var v in h.Mesh.GetVertices()) points.Encapsulate(h.Vertex(v.id));
-            }
+            var points = TransformBounds(targets[0].Mesh.localBounds,
+                targets[0].LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
+            for (int i = 1; i < targets.Count; i++)
+                points.Encapsulate(TransformBounds(targets[i].Mesh.localBounds,
+                    targets[i].LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS)));
             m_MeshScale = Mathf.Clamp(m_MeshScale * Mathf.Pow(1.2f, step.y), 0.05f, 20);
             if (step.x > 0)
             {
