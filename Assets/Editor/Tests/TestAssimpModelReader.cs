@@ -42,7 +42,7 @@ namespace TiltBrush
         public void StlFacetColoursUseADiffuseMaterial()
         {
             if (Application.platform != RuntimePlatform.WindowsEditor)
-                Assert.Ignore("Requires the packaged Windows Assimp bridge");
+                Assert.Ignore("Requires the packaged Windows Assimp library");
             var settings = UnityEditor.AssetDatabase.FindAssets("t:TbtSettings")
                 .Select(UnityEditor.AssetDatabase.GUIDToAssetPath)
                 .Select(UnityEditor.AssetDatabase.LoadAssetAtPath<TiltBrushToolkit.TbtSettings>)
