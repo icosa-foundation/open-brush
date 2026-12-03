@@ -620,8 +620,7 @@ namespace com.google.apps.peltzer.client.model.csg
                 count++;
                 if (count > MAX_SPLIT_ITERATIONS)
                 {
-                    Debug.LogWarning($"CSG: SplitObject aborted after {MAX_SPLIT_ITERATIONS} iterations; result may be incomplete.");
-                    return;
+                    throw new System.InvalidOperationException($"Polygon splitting exceeded {MAX_SPLIT_ITERATIONS} iterations.");
                 }
                 foreach (CsgPolygon toSplitPoly in toSplit.polygons)
                 {
