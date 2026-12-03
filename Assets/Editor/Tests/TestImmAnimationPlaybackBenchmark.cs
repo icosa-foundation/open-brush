@@ -584,7 +584,7 @@ namespace TiltBrush.Tests
                     for (int j = 0; j < FramesPerDrawing; ++j) frames[i * FramesPerDrawing + j] = i + 1;
                 }
 
-                Assert.IsTrue(NativeImmRenderer.TryRetainForAnimation(out manager, out registration));
+                Assert.IsTrue(AnimationUI_Manager.TryRetainForAnimation(out manager, out registration));
                 capture = NativeImmRenderer.RetainForCapture(camera);
                 Assert.IsNotNull(capture);
                 player = new ImmLivePaintTrack(manager, 8);

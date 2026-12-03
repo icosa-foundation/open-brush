@@ -2370,6 +2370,21 @@ namespace TiltBrush.FrameAnimation
             m_AuthoringBaselineRevision = 0;
         }
 
+        internal static bool TryRetainForAnimation(out ImmPlayerManager manager, out NativeImmRenderer renderer)
+        {
+            manager = null;
+            renderer = null;
+            if (!(UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset))
+                return false;
+            var camera = App.VrSdk?.GetVrCamera();
+            if (camera == null) return false;
+            var player = ImmPlayerManager.Instance;
+            if (!player.IsInitialized && !player.Initialize()) return false;
+            renderer = NativeImmRenderer.Retain(camera, player);
+            manager = player;
+            return true;
+        }
+
         private AnimationTimelineModel.Track GetVisibleImmTrack()
         {
             var tracks = m_SparseTimeline.Tracks;
@@ -2453,7 +2468,7 @@ namespace TiltBrush.FrameAnimation
                 if (m_ImmInitializationFailed || App.VrSdk?.GetVrCamera() == null) return;
                 try
                 {
-                    m_ImmInitializationFailed = !NativeImmRenderer.TryRetainForAnimation(
+                    m_ImmInitializationFailed = !TryRetainForAnimation(
                         out m_ImmManager, out m_ImmRenderer);
                     if (m_ImmInitializationFailed) return;
                     m_ImmPlayer = new ImmLivePaintTrack(m_ImmManager, m_Fps);

@@ -20,21 +20,6 @@ namespace TiltBrush
         private bool m_OwnsRegistration;
         private bool m_UsesRenderGraph;
 
-        internal static bool TryRetainForAnimation(out ImmPlayerManager manager, out NativeImmRenderer renderer)
-        {
-            manager = null;
-            renderer = null;
-            if (!(GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset))
-                return false;
-            var camera = App.VrSdk?.GetVrCamera();
-            if (camera == null) return false;
-            var player = ImmPlayerManager.Instance;
-            if (!player.IsInitialized && !player.Initialize()) return false;
-            renderer = Retain(camera, player);
-            manager = player;
-            return true;
-        }
-
         internal static NativeImmRenderer RetainForCapture(Camera camera)
         {
             return sm_ActiveUsers > 0 && sm_ActiveManager != null
