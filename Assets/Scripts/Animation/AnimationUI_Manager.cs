@@ -320,6 +320,7 @@ namespace TiltBrush.FrameAnimation
         {
             public (int, int) Location;
             public CameraPathWidget RemovedPath;
+            internal bool PathWasActive;
             internal AnimationTimelineModel.Snapshot PreviousTimeline;
             internal List<CanvasScript> CreatedCanvases;
             internal List<CanvasScript> DisplacedCanvases;
@@ -3385,10 +3386,21 @@ namespace TiltBrush.FrameAnimation
         {
             HashSet<CanvasScript> previousCanvases = GetTimelineCanvases(previousTimeline);
             HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
+            if (removedPath != null && TimelineReferencesPath(removedPath)) removedPath = null;
+            bool pathWasActive = removedPath != null && removedPath.gameObject.activeSelf;
+            if (pathWasActive)
+            {
+                TiltMeterScript.m_Instance.AdjustMeterWithWidget(removedPath.GetTiltMeterCost(), up: false);
+                removedPath.Path.SetKnotsActive(false);
+                removedPath.gameObject.SetActive(false);
+                WidgetManager.m_Instance.ValidateCurrentCameraPath();
+                App.Switchboard.TriggerCameraPathDeleted();
+            }
             return new DeleteFrameOperation
             {
                 Location = location,
                 RemovedPath = removedPath,
+                PathWasActive = pathWasActive,
                 PreviousTimeline = previousTimeline,
                 CreatedCanvases = currentCanvases
                     .Where(canvas => !previousCanvases.Contains(canvas)).ToList(),
@@ -3403,6 +3415,14 @@ namespace TiltBrush.FrameAnimation
             InvalidateTimelineProjection();
 
             RestoreTimelineSnapshot(operation.PreviousTimeline);
+            if (operation.PathWasActive && operation.RemovedPath != null)
+            {
+                operation.RemovedPath.gameObject.SetActive(true);
+                TiltMeterScript.m_Instance.AdjustMeterWithWidget(operation.RemovedPath.GetTiltMeterCost(), up: true);
+                operation.RemovedPath.Path.SetKnotsActive(WidgetManager.m_Instance.CameraPathsVisible);
+                WidgetManager.m_Instance.ValidateCurrentCameraPath();
+                App.Switchboard.TriggerCameraPathCreated();
+            }
             ReleaseTimelineSnapshot(operation.PreviousTimeline);
             SelectTimelineFrame(operation.Location.Item1, operation.Location.Item2);
 
@@ -3421,11 +3441,10 @@ namespace TiltBrush.FrameAnimation
             if (!operation.Succeeded) return;
             ReleaseTimelineSnapshot(operation.PreviousTimeline);
 
-            if (operation.RemovedPath != null &&
-                !Timeline.SelectMany(track => track.Frames.SpanFrames)
-                    .Any(frame => frame.AnimatedPath == operation.RemovedPath))
+            if (operation.RemovedPath != null && !TimelineReferencesPath(operation.RemovedPath))
             {
-                WidgetManager.m_Instance.DeleteCameraPath(operation.RemovedPath);
+                WidgetManager.m_Instance.UnregisterGrabWidget(operation.RemovedPath.gameObject);
+                Destroy(operation.RemovedPath.gameObject);
             }
 
             HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
@@ -3531,6 +3550,9 @@ namespace TiltBrush.FrameAnimation
             }
             ResetTimeline();
         }
+
+        private bool TimelineReferencesPath(CameraPathWidget path) => Timeline
+            .SelectMany(track => track.Frames.SpanFrames).Any(frame => frame.AnimatedPath == path);
 
         public void DiscardKeyFrameOperationUndoState(KeyFrameOperation operation)
         {

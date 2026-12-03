@@ -975,6 +975,13 @@ namespace TiltBrush.Tests
 
             manager.StopAnimation();
             manager.ConfigureDrawingRenderProxiesForTests(enabled: false);
+            var removal = manager.RemoveKeyFrame(0, 0);
+            Assert.IsFalse(createPath.Widget.gameObject.activeSelf);
+            WidgetManager.m_Instance.CameraPathsVisible = false;
+            manager.UndoDeleteFrameOperation(removal);
+            Assert.AreSame(createPath.Widget, manager.Timeline[0].Frames[0].AnimatedPath);
+            Assert.IsTrue(createPath.Widget.gameObject.activeSelf);
+            Assert.IsTrue(createPath.Widget.Path.AllKnots.All(k => !k.gameObject.activeSelf));
             yield return null;
             Debug.Log(
                 $"{transformLogPrefix} test=animatedPath state=passed " +
