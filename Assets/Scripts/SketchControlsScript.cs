@@ -210,6 +210,7 @@ namespace TiltBrush
             LoadQuillFile = 13001,
             OpenQuillPanelSearchPopup = 13002,
             OpenNavigationPopup = 14000,
+            CombineBlocksSelection = 15000,
         }
 
         public enum ControlsType
@@ -5172,6 +5173,10 @@ namespace TiltBrush
                     SelectionManager.m_Instance.ToggleGroupSelectedStrokesAndWidgets();
                     EatToolScaleInput();
                     break;
+                case GlobalCommands.CombineBlocksSelection:
+                    ModelWidget.CombineBlocksSelection();
+                    EatToolScaleInput();
+                    break;
                 case GlobalCommands.SaveModel:
                     SaveModel();
                     break;
@@ -5741,6 +5746,7 @@ namespace TiltBrush
                 case GlobalCommands.ResetAllPanels: return m_PanelManager.PanelsHaveBeenCustomized();
                 case GlobalCommands.Duplicate: return ClipboardManager.Instance.CanCopy;
                 case GlobalCommands.ToggleGroupStrokesAndWidgets: return SelectionManager.m_Instance.SelectionCanBeGrouped;
+                case GlobalCommands.CombineBlocksSelection: return ModelWidget.CanCombineBlocksSelection();
                 case GlobalCommands.SaveModel:
                 case GlobalCommands.SaveSelected:
                     return SelectionManager.m_Instance.HasSelection;
