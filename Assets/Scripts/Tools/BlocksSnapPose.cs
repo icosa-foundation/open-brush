@@ -1,0 +1,155 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using UnityEngine;
+using Match = TiltBrush.BlocksSnapGeometry.Match;
+using Space = TiltBrush.BlocksSnapGeometry.Space;
+
+namespace TiltBrush
+{
+    internal struct BlocksSnapPose
+    {
+        private const float PointReach = 0.03f * App.METERS_TO_UNITS;
+        private const float AxisReach = 0.04f * App.METERS_TO_UNITS;
+        internal Matrix4x4 Correction;
+        internal Vector3 From, To;
+        internal bool HasEdge;
+        internal Vector3 EdgeStart, EdgeEnd;
+
+        private static Vector3 RoundPoint(Vector3 v, float grid)
+        {
+            if (grid <= 0) return v;
+            return new Vector3(Mathf.Round(v.x/grid), Mathf.Round(v.y/grid), Mathf.Round(v.z/grid)) * grid;
+        }
+
+        private static BlocksSnapPose Align(Vector3 reference, Vector3 destination, Quaternion rotation) =>
+            new BlocksSnapPose { From = reference, To = destination,
+                Correction = Matrix4x4.TRS(destination, rotation, Vector3.one) * Matrix4x4.Translate(-reference) };
+
+        internal static BlocksSnapPose Solve(Match match, Matrix4x4 from, Matrix4x4 to,
+            Bounds heldBounds, Vector3 targetCenter, Quaternion axes, float grid)
+        {
+            if (match.Kind == Space.Face) return FacePose(match, from, to, grid);
+
+            var center = from.MultiplyPoint3x4(heldBounds.center);
+            var orientation = Quaternion.LookRotation(from.MultiplyVector(Vector3.forward), from.MultiplyVector(Vector3.up));
+            var relative = Quaternion.Inverse(axes) * orientation;
+            var turn = axes * Quaternion.Euler(RoundPoint(relative.eulerAngles,90)) * Quaternion.Inverse(orientation);
+            var position = Quaternion.Inverse(axes) * (center-targetCenter);
+            var result = RoundPoint(position,grid);
+            if (match.Kind == Space.Mesh)
+            {
+                if (position.magnitude < PointReach) result = Vector3.zero;
+                else
+                {
+                    int axis = Mathf.Abs(position.x) > Mathf.Abs(position.y) ? 0 : 1;
+                    if (Mathf.Abs(position.z) > Mathf.Abs(position[axis])) axis = 2;
+                    var projected = Vector3.zero;
+                    projected[axis] = position[axis];
+                    if ((projected-position).sqrMagnitude < AxisReach*AxisReach) result = RoundPoint(projected,grid);
+                }
+            }
+            else if (grid > 0)
+            {
+                // As in Blocks, bring the closer side of the rotated bounding box onto each grid plane.
+                var basis = Matrix4x4.Rotate(Quaternion.Inverse(axes)*turn) * from;
+                var extents = heldBounds.extents;
+                for (int i = 0; i < 3; i++)
+                {
+                    float extent = Mathf.Abs(basis[i,0])*extents.x + Mathf.Abs(basis[i,1])*extents.y + Mathf.Abs(basis[i,2])*extents.z;
+                    float lo = position[i]-extent, hi = position[i]+extent;
+                    float lower = Mathf.Round(lo/grid)*grid-lo, upper = Mathf.Round(hi/grid)*grid-hi;
+                    result[i] = position[i] + (Mathf.Abs(lower) < Mathf.Abs(upper) ? lower : upper);
+                }
+            }
+            return Align(center,targetCenter + axes*result,turn);
+        }
+
+        private static BlocksSnapPose FacePose(Match match, Matrix4x4 from, Matrix4x4 to, float grid)
+        {
+            var src = match.SourceFace;
+            var dst = match.TargetFace;
+            var center = from.MultiplyPoint3x4(src.Center);
+            var origin = to.MultiplyPoint3x4(dst.Center);
+            var normal = to.inverse.transpose.MultiplyVector(dst.Normal).normalized;
+            var tangent = to.MultiplyVector(dst.Tangent).normalized;
+            var turn = Quaternion.FromToRotation(from.inverse.transpose.MultiplyVector(src.Normal),-normal);
+            // Align the closest source edge with the representative target edge. Use the
+            // closest direction of that line so grabbing an already flush part doesn't flip it.
+            float bestAngle = -1;
+            var twist = Quaternion.identity;
+            for (int i = 0; i < src.Points.Length; i++)
+            {
+                var edge = turn * from.MultiplyVector(src.Edge(i)).normalized;
+                float cosine = Vector3.Dot(edge,tangent);
+                if (Mathf.Abs(cosine) <= bestAngle || edge == Vector3.zero) continue;
+                bestAngle = Mathf.Abs(cosine);
+                twist = Quaternion.FromToRotation(edge,cosine < 0 ? -tangent : tangent);
+            }
+            turn = twist * turn;
+            var projection = center - normal * Vector3.Dot(center-origin,normal);
+            if ((projection-origin).sqrMagnitude < PointReach*PointReach) return Align(center,origin,turn);
+            if (grid > 0)
+            {
+                var basis = Quaternion.LookRotation(normal,Vector3.Cross(normal,tangent));
+                projection = origin + basis*RoundPoint(Quaternion.Inverse(basis)*(projection-origin),grid);
+            }
+
+            var flush = Align(center,projection,turn);
+            var aligned = flush.Correction * from;
+            float closest = PointReach;
+            Vector3 a = default, b = default, c = default, d = default;
+            for (int i = 0; i < src.Points.Length; i++)
+            {
+                var p = aligned.MultiplyPoint3x4(src.Points[i]);
+                var q = aligned.MultiplyPoint3x4(src.Points[(i+1)%src.Points.Length]);
+                var sourceEdge = q-p;
+                if (sourceEdge.sqrMagnitude <= 1e-12f) continue;
+                for (int j = 0; j < dst.Points.Length; j++)
+                {
+                    var u = to.MultiplyPoint3x4(dst.Points[j]);
+                    var v = to.MultiplyPoint3x4(dst.Points[(j+1)%dst.Points.Length]);
+                    var edge = v-u;
+                    if (edge.sqrMagnitude <= 1e-12f) continue;
+                    if (!Overlaps(p,q,u,edge) && !Overlaps(u,v,p,sourceEdge)) continue;
+                    var line = edge.normalized;
+                    float distance = (Vector3.Cross(p-u,line).magnitude + Vector3.Cross(q-u,line).magnitude)*0.5f;
+                    if (distance >= closest) continue;
+                    closest = distance;
+                    a=p; b=q; c=u; d=v;
+                }
+            }
+            if (closest >= PointReach) return flush;
+            var direction = (d-c).normalized;
+            if (Vector3.Dot(b-a,direction)<0) direction = -direction;
+            var edgeTurn = Quaternion.FromToRotation(b-a,direction);
+            var snappedA = c + Vector3.Project(a-c,direction);
+            var snappedB = snappedA + edgeTurn*(b-a);
+            Vector3 shift = Vector3.zero;
+            float shortest = PointReach*PointReach;
+            CheckCorner(c-snappedA); CheckCorner(d-snappedA);
+            CheckCorner(c-snappedB); CheckCorner(d-snappedB);
+            var edgePose = Align(a,snappedA+shift,edgeTurn);
+            edgePose.Correction *= flush.Correction;
+            edgePose.From = center;
+            edgePose.To = edgePose.Correction.MultiplyPoint3x4(center);
+            edgePose.HasEdge = true;
+            edgePose.EdgeStart = c;
+            edgePose.EdgeEnd = d;
+            return edgePose;
+
+            void CheckCorner(Vector3 delta)
+            {
+                if (delta.sqrMagnitude >= shortest) return;
+                shortest = delta.sqrMagnitude;
+                shift = delta;
+            }
+        }
+
+        private static bool Overlaps(Vector3 a, Vector3 b, Vector3 origin, Vector3 edge)
+        {
+            float start = Vector3.Dot(a-origin,edge), end = Vector3.Dot(b-origin,edge);
+            return Mathf.Min(start,end) <= edge.sqrMagnitude && Mathf.Max(start,end) >= 0;
+        }
+    }
+}
