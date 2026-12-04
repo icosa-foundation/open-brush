@@ -94,6 +94,7 @@ namespace TiltBrush
         protected override void OnDestroy()
         {
             ClearWireMeshes();
+            if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
             if (m_Material != null) Destroy(m_Material);
             base.OnDestroy();
         }
@@ -101,6 +102,7 @@ namespace TiltBrush
         private void CancelGesture()
         {
             ClearMovePreview();
+            ClearMoveSnap();
             m_Target = default;
             m_Placing = false;
             m_CutMouseDrag = Vector2.zero;
@@ -164,7 +166,7 @@ namespace TiltBrush
             }
             if (Mode == EditMode.Move)
             {
-                UpdateMeshMove(ray, rotation, down, held, desktop, mouseDelta);
+                UpdateMeshMove(ray, rotation, down, held, desktop, mouseDelta, MoveSnapPressure(desktop));
                 return;
             }
             if (Mode == EditMode.SubdivideFace)

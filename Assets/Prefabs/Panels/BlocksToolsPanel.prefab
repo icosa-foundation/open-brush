@@ -1332,7 +1332,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Move or clone a mesh. Stick up/down scales, right flips, left groups.
+  m_DescriptionTextExtra: Half-squeeze the wand trigger to preview, squeeze fully to snap. Stick up/down scales, right flips, left groups.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:

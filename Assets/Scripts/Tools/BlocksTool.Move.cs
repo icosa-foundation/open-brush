@@ -21,7 +21,7 @@ namespace TiltBrush
             m_Wires.Clear();
         }
 
-        private void DrawWire(MMesh source, Matrix4x4 frame)
+        private void DrawWire(MMesh source, Matrix4x4 frame, Material material = null)
         {
             if (!m_Wires.TryGetValue(source, out var wire))
             {
@@ -41,7 +41,7 @@ namespace TiltBrush
                 m_Wires.Add(source,wire);
             }
             if (m_Material == null) BeginOutline(0, false);
-            Graphics.DrawMesh(wire, frame, m_Material, gameObject.layer);
+            Graphics.DrawMesh(wire, frame, material != null ? material : m_Material, gameObject.layer);
         }
 
         private IEnumerable<FaceHit> MeshGroup(FaceHit hit)
@@ -65,10 +65,12 @@ namespace TiltBrush
                 if (!m_Selection.Any(s => s.Mesh == item.Mesh)) m_Selection.Add(item);
         }
 
-        private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta)
+        private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
+            float snapPressure)
         {
             if (m_Selection.Any(h => !Current(h))) { CancelGesture(); return; }
-            bool found = FindTarget(ray, desktop, false, out var hover);
+            FaceHit hover = default;
+            bool found = !Dragging && FindTarget(ray, desktop, false, out hover);
             if (!Dragging && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
             if (m_Sweeping)
             {
@@ -120,10 +122,17 @@ namespace TiltBrush
             var motion = Dragging ? DragMotion(ray, rotation, desktop, delta) : Matrix4x4.identity;
             motion *= Matrix4x4.Translate(points.center) * Matrix4x4.Scale(Vector3.one*m_MeshScale) *
                 m_Mirror * Matrix4x4.Translate(-points.center);
+            var worldTurn = Dragging && !desktop ? rotation * Quaternion.Inverse(m_StartRotation) : Quaternion.identity;
+            if (Dragging && targets.Count == 1 &&
+                !UpdateMoveSnap(targets[0], snapPressure, !held, desktop, ref motion, ref worldTurn))
+            {
+                CancelGesture();
+                return;
+            }
             if ((Dragging && !held) || (!Dragging && (step.y != 0 || step.x > 0)))
             {
                 if ((Dragging && m_Clone) || !motion.isIdentity)
-                    ApplyMeshMotion(targets, motion, Dragging && m_Clone);
+                    ApplyMeshMotion(targets, motion, worldTurn, Dragging && m_Clone);
                 m_MeshScale = 1;
                 m_Mirror = Matrix4x4.identity;
                 CancelGesture();
@@ -166,7 +175,7 @@ namespace TiltBrush
             return result;
         }
 
-        private static void ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, bool clone)
+        private static void ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn, bool clone)
         {
             targets[0].Widget.EditBlocksMeshes(doc =>
             {
@@ -187,7 +196,12 @@ namespace TiltBrush
                         group = copy;
                     }
                     local = Matrix4x4.Translate(Quaternion.Inverse(mesh.rotation)*(mesh.offset-offset)) * local;
-                    var result = TransformMesh(mesh,local,clone ? nextId++ : mesh.id,group,offset,mesh.rotation);
+                    // Retain the moved mesh's own axes for subsequent snaps and native saves.
+                    // Offset remains fixed for the importer's origin convention.
+                    var basis = h.Widget is EditableModelWidget ? h.Widget.transform.rotation : h.Part.rotation;
+                    var localTurn = Quaternion.Inverse(basis) * worldTurn * basis;
+                    local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
+                    var result = TransformMesh(mesh,local,clone ? nextId++ : mesh.id,group,offset,mesh.rotation*localTurn);
                     if (clone) meshes.Add(result);
                     else meshes[meshes.IndexOf(mesh)] = result;
                 }
