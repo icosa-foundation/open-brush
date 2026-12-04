@@ -71,7 +71,13 @@ namespace com.google.apps.peltzer.client.model.core
                     var a = result.VertexPositionInMeshCoords(tri.vertId0);
                     var b = result.VertexPositionInMeshCoords(tri.vertId1);
                     var c = result.VertexPositionInMeshCoords(tri.vertId2);
-                    if (Vector3.Dot(Vector3.Cross(b - a, c - a), face.normal) <= 0) return null;
+                    // A collapsed wall can retain a sliver of area after a world-to-mesh transform.
+                    // Scale the tolerance to this triangle's original area so small models still reshape.
+                    var originalA = source.VertexPositionInMeshCoords(tri.vertId0);
+                    var originalB = source.VertexPositionInMeshCoords(tri.vertId1);
+                    var originalC = source.VertexPositionInMeshCoords(tri.vertId2);
+                    float originalArea = Vector3.Cross(originalB - originalA, originalC - originalA).magnitude;
+                    if (Vector3.Dot(Vector3.Cross(b - a, c - a), face.normal) <= originalArea * 0.00001f) return null;
                     if (!warped) continue;
                     var loop = new List<int> { tri.vertId0, tri.vertId1, tri.vertId2 };
                     if (i == 0) repair.ModifyFace(id, loop, face.properties);

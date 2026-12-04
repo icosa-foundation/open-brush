@@ -209,7 +209,23 @@ namespace TiltBrush
             tool.UpdateGesture(ray, startRotation, true, true, false, Vector2.zero);
             tool.UpdateGesture(moved, turn * startRotation, false, true, false, Vector2.zero);
             Assert.AreSame(before, hit.Widget.EditableBlocksDocument);
-            tool.UpdateGesture(moved, turn * startRotation, false, false, false, Vector2.zero);
+            var renderer = hit.Part.GetComponent<Renderer>();
+            Assert.IsTrue(renderer.forceRenderingOff, "The valid surface replaces the original while dragging");
+            if (kind == BlocksTool.Element.Face)
+            {
+                // Place the entire face on its opposite face, collapsing all four side walls.
+                var opposite = hit.Mesh.GetVertices().Where(v => !ids.Contains(v.id)).ToList();
+                var oppositeCenter = opposite.Aggregate(Vector3.zero, (sum,v) => sum + hit.Vertex(v.id)) / opposite.Count;
+                var faceCenter = ids.Aggregate(Vector3.zero, (sum,id) => sum + hit.Vertex(id)) / ids.Count;
+                var collapsed = new Ray(ray.origin + (oppositeCenter - faceCenter), ray.direction);
+                tool.UpdateGesture(collapsed, startRotation, false, true, false, Vector2.zero);
+                Assert.AreEqual(Color.red, tool.GetComponent<LineRenderer>().sharedMaterial.color);
+                tool.UpdateGesture(moved, turn * startRotation, false, true, false, Vector2.zero);
+                Assert.AreEqual(Color.cyan, tool.GetComponent<LineRenderer>().sharedMaterial.color);
+                tool.UpdateGesture(collapsed, startRotation, false, false, false, Vector2.zero);
+            }
+            else tool.UpdateGesture(moved, turn * startRotation, false, false, false, Vector2.zero);
+            Assert.IsFalse(renderer.forceRenderingOff);
             var after = hit.Widget.EditableBlocksDocument;
             Assert.AreNotSame(before, after, kind.ToString());
             var reopened = BlocksModelImporter.Read(BlocksModelImporter.Write(after)).meshes.Single();
