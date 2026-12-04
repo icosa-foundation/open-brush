@@ -26,6 +26,8 @@ namespace TiltBrush
 
         internal static int MaterialSlot(int id) => id == Palette.Length ? 1 : id == Palette.Length + 1 ? 2 : 0;
 
+        internal static bool IsNativeMaterial(int id) => (uint)id < Palette.Length + 2;
+
         private static int FaceRgb(int id, int customRgb) => (uint)id < Palette.Length ? Palette[id] :
             MaterialSlot(id) == 0 ? customRgb : 0xffffff;
 

@@ -32,15 +32,17 @@ namespace TiltBrush
         }
 
         private static ModelWidget PlaceBlocksDocument(PeltzerFile document, string name, CanvasScript canvas,
-            TrTransform pose, float size, ModelWidget convertedShape = null)
+            TrTransform pose, float size, ModelWidget convertedShape = null, List<GrabWidget> combinedSelection = null)
         {
             var model = new Model($"{name} {Guid.NewGuid():N}.blocks");
             try
             {
                 model.LoadBlocks(document, new List<string>());
                 var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, pose,
-                    forceTransform: true, skipIntroAnimation: convertedShape != null);
+                    forceTransform: true, skipIntroAnimation: convertedShape != null || combinedSelection != null);
                 if (convertedShape != null) new HideWidgetCommand(convertedShape, command, propagate: false);
+                if (combinedSelection != null)
+                    new DeleteSelectionCommand(Array.Empty<Stroke>(), combinedSelection, command);
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
                 var widget = (ModelWidget)command.Widget;
                 widget.LoadingFromSketch = true;
@@ -54,8 +56,17 @@ namespace TiltBrush
                     widget.RestoreSignedWidgetSize(size);
                     widget.Group = convertedShape.Group;
                 }
+                else if (combinedSelection != null)
+                {
+                    widget.RestoreSignedWidgetSize(size);
+                    var group = combinedSelection[0].Group;
+                    if (combinedSelection.All(source => source.Group == group)) widget.Group = group;
+                    SelectionManager.m_Instance.RemoveFromSelection(false);
+                }
                 else widget.SetSignedWidgetSize(size);
-                command.SetWidgetCost(widget.GetTiltMeterCost());
+                // Ordinary widgets hidden by DeleteSelection remain counted. Record the net cost of replacement.
+                int replacedCost = combinedSelection?.Sum(source => source.GetTiltMeterCost()) ?? 0;
+                command.SetWidgetCost(widget.GetTiltMeterCost() - replacedCost);
                 return widget;
             }
             finally
