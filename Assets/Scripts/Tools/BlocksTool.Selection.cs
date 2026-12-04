@@ -70,6 +70,7 @@ namespace TiltBrush
                 m_Target = hit;
                 m_StartPosition = ray.origin;
                 m_StartRotation = rotation;
+                if (Mode == EditMode.Reshape) BeginReshapePreview();
             }
 
             if (found) ShowElement(hit, Matrix4x4.identity);
@@ -163,6 +164,11 @@ namespace TiltBrush
         private void UpdateElementDrag(Ray ray, Quaternion rotation, bool held, bool desktop, Vector2 delta)
         {
             var motion = DragMotion(ray, rotation, desktop, delta);
+            if (Mode == EditMode.Reshape)
+            {
+                UpdateReshapePreview(motion, held);
+                return;
+            }
             if (Mode == EditMode.Extrude)
             {
                 m_Taper = Mathf.Clamp(m_Taper * Mathf.Pow(1.2f, StickStep(desktop).y), 0.05f, 20);
@@ -192,9 +198,7 @@ namespace TiltBrush
                         var h = group.First();
                         var frame = h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
                         var local = frame.inverse * motion * frame;
-                        var result = Mode == EditMode.Extrude
-                            ? FaceExtrusion.PullFaces(h.Mesh, group.Select(f => f.Face.id), local)
-                            : MeshReshape.MoveVertices(h.Mesh, group.SelectMany(ElementIds).Distinct().ToList(), local, m_SnapVertex);
+                        var result = FaceExtrusion.PullFaces(h.Mesh, group.Select(f => f.Face.id), local);
                         if (result == null) return null;
                         meshes[meshes.IndexOf(h.Mesh)] = result;
                     }

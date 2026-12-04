@@ -93,6 +93,7 @@ namespace TiltBrush
 
         protected override void OnDestroy()
         {
+            ClearReshapePreview();
             ClearWireMeshes();
             if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
             if (m_Material != null) Destroy(m_Material);
@@ -101,6 +102,7 @@ namespace TiltBrush
 
         private void CancelGesture()
         {
+            ClearReshapePreview();
             ClearMovePreview();
             ClearMoveSnap();
             m_Target = default;
