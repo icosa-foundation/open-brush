@@ -2922,8 +2922,6 @@ namespace TiltBrush
             }
 
             var candidate = controls != null ? controls.GetPotentialGrabWidget(controller) : null;
-            if (isBrush && candidate is StencilWidget)
-                return PinchAction.Trigger;
             if (candidate != null)
             {
                 target = candidate;
