@@ -70,7 +70,7 @@ namespace TiltBrush
                 m_Target = hit;
                 m_StartPosition = ray.origin;
                 m_StartRotation = rotation;
-                if (Mode == EditMode.Reshape) BeginReshapePreview();
+                BeginSurfacePreview();
             }
 
             if (found) ShowElement(hit, Matrix4x4.identity);
@@ -163,50 +163,22 @@ namespace TiltBrush
 
         private void UpdateElementDrag(Ray ray, Quaternion rotation, bool held, bool desktop, Vector2 delta)
         {
-            var motion = DragMotion(ray, rotation, desktop, delta);
-            if (Mode == EditMode.Reshape)
+            if (!held && Mode == EditMode.Extrude && m_HasHeldSurface)
             {
-                UpdateReshapePreview(motion, held);
+                CommitSurfacePreview();
                 return;
             }
+            var motion = DragMotion(ray, rotation, desktop, delta);
             if (Mode == EditMode.Extrude)
             {
                 m_Taper = Mathf.Clamp(m_Taper * Mathf.Pow(1.2f, StickStep(desktop).y), 0.05f, 20);
                 if (m_Taper != 1)
                 {
-                    Vector3 total = Vector3.zero;
-                    int count = 0;
-                    foreach (var group in m_Selection.GroupBy(h => h.Mesh))
-                    {
-                        var target = group.First();
-                        foreach (int id in group.SelectMany(ElementIds).Distinct()) { total += target.Vertex(id); count++; }
-                    }
-                    var center = total / count;
-                    motion *= Matrix4x4.TRS(center, Quaternion.identity, Vector3.one*m_Taper) * Matrix4x4.Translate(-center);
+                    motion *= Matrix4x4.TRS(m_TaperCenter, Quaternion.identity, Vector3.one * m_Taper) *
+                        Matrix4x4.Translate(-m_TaperCenter);
                 }
             }
-            if (held) { DrawSelected(motion, true); return; }
-            const float tolerance = 0.001f * App.METERS_TO_UNITS;
-            if (m_Selection.Any(h => ElementIds(h).Any(id =>
-                (motion.MultiplyPoint3x4(h.Vertex(id)) - h.Vertex(id)).sqrMagnitude > tolerance*tolerance)))
-            {
-                bool ok = m_Target.Widget.EditBlocksMeshes(document =>
-                {
-                    var meshes = new List<MMesh>(document.meshes);
-                    foreach (var group in m_Selection.GroupBy(h => h.Mesh))
-                    {
-                        var h = group.First();
-                        var frame = h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-                        var local = frame.inverse * motion * frame;
-                        var result = FaceExtrusion.PullFaces(h.Mesh, group.Select(f => f.Face.id), local);
-                        if (result == null) return null;
-                        meshes[meshes.IndexOf(h.Mesh)] = result;
-                    }
-                    return meshes;
-                });
-                if (!ok) OutputWindowScript.Error("That edit would collapse a Blocks face.");
-            }
-            CancelGesture();
+            UpdateSurfacePreview(motion, held);
         }
 
         private void DrawSelected(Matrix4x4 motion, bool dragging)
@@ -232,7 +204,7 @@ namespace TiltBrush
                         Draw(new[] { point-right, point+right }, false);
                     }
                     else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
-                    if (dragging && Mode == EditMode.Extrude)
+                    if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
                         foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
                 }
             }

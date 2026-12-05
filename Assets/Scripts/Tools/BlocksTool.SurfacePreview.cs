@@ -10,10 +10,11 @@ namespace TiltBrush
 {
     public partial class BlocksTool
     {
-        private sealed class ReshapePart
+        private sealed class PreviewPart
         {
             public FaceHit Hit;
             public int[] Vertices;
+            public int[] Faces;
             public Matrix4x4 Frame;
             public Renderer SourceRenderer;
             public bool WasHidden;
@@ -24,27 +25,30 @@ namespace TiltBrush
             public MMesh Accepted;
         }
 
-        private readonly List<ReshapePart> m_ReshapeParts = new();
-        private Dictionary<int, int> m_ReshapeColors;
-        private Matrix4x4 m_ReshapePose;
-        private int? m_ReshapeWeld;
-        private bool m_ReshapeValid;
+        private readonly List<PreviewPart> m_PreviewParts = new();
+        private Dictionary<int, int> m_PreviewColors;
+        private Matrix4x4 m_PreviewPose;
+        private int? m_PreviewWeld;
+        private bool m_PreviewValid;
+        private bool m_HasHeldSurface;
+        private Vector3 m_TaperCenter;
 
-        private void BeginReshapePreview()
+        private void BeginSurfacePreview()
         {
             var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
                 m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
-            m_ReshapeColors = document.materials.ToDictionary(m => m.materialId, m => m.color);
+            m_PreviewColors = document.materials.ToDictionary(m => m.materialId, m => m.color);
             foreach (var group in m_Selection.GroupBy(h => h.Mesh))
             {
                 var hit = group.First();
                 var renderer = hit.Part.GetComponent<Renderer>();
                 var slots = hit.Part.TryGetComponent(out BlocksMeshPart nativePart) ?
                     nativePart.MaterialSlots : new[] { 0 };
-                m_ReshapeParts.Add(new ReshapePart
+                m_PreviewParts.Add(new PreviewPart
                 {
                     Hit = hit,
                     Vertices = group.SelectMany(ElementIds).Distinct().ToArray(),
+                    Faces = Mode == EditMode.Extrude ? group.Select(h => h.Face.id).ToArray() : null,
                     Frame = hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS),
                     SourceRenderer = renderer,
                     WasHidden = renderer.forceRenderingOff,
@@ -53,54 +57,67 @@ namespace TiltBrush
                         new[] { BlocksModelImporter.SlotMaterial(0) }
                 });
             }
-            m_ReshapePose = Matrix4x4.identity;
-            m_ReshapeWeld = null;
-            m_ReshapeValid = true;
-            SketchMemoryScript.m_Instance.CommandUndo += CancelReshape;
-            SketchMemoryScript.m_Instance.CommandRedo += CancelReshape;
+            if (Mode == EditMode.Extrude)
+            {
+                var sum = Vector3.zero;
+                int count = 0;
+                foreach (var part in m_PreviewParts)
+                {
+                    foreach (int id in part.Vertices) sum += part.Hit.Vertex(id);
+                    count += part.Vertices.Length;
+                }
+                m_TaperCenter = sum / count;
+            }
+            m_HasHeldSurface = false;
+            m_PreviewPose = Matrix4x4.identity;
+            m_PreviewWeld = null;
+            m_PreviewValid = true;
+            SketchMemoryScript.m_Instance.CommandUndo += CancelSurfaceDrag;
+            SketchMemoryScript.m_Instance.CommandRedo += CancelSurfaceDrag;
         }
 
-        private void CancelReshape(BaseCommand command) => CancelGesture();
+        private void CancelSurfaceDrag(BaseCommand command) => CancelGesture();
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused && m_ReshapeParts.Count > 0) CancelGesture();
+            if (!focused && m_PreviewParts.Count > 0) CancelGesture();
         }
 
         private void OnDisable()
         {
-            if (m_ReshapeParts.Count > 0) CancelGesture();
+            if (m_PreviewParts.Count > 0) CancelGesture();
         }
 
-        private void ClearReshapePreview()
+        private void ClearSurfacePreview()
         {
-            if (m_ReshapeParts.Count == 0) return;
+            if (m_PreviewParts.Count == 0) return;
             if (SketchMemoryScript.m_Instance != null)
             {
-                SketchMemoryScript.m_Instance.CommandUndo -= CancelReshape;
-                SketchMemoryScript.m_Instance.CommandRedo -= CancelReshape;
+                SketchMemoryScript.m_Instance.CommandUndo -= CancelSurfaceDrag;
+                SketchMemoryScript.m_Instance.CommandRedo -= CancelSurfaceDrag;
             }
-            foreach (var part in m_ReshapeParts)
+            foreach (var part in m_PreviewParts)
             {
                 if (part.SourceRenderer != null) part.SourceRenderer.forceRenderingOff = part.WasHidden;
                 if (part.Surface != null) Destroy(part.Surface);
             }
-            m_ReshapeParts.Clear();
-            m_ReshapeColors = null;
+            m_PreviewParts.Clear();
+            m_PreviewColors = null;
             if (m_Material != null) m_Material.color = Color.cyan;
         }
 
-        private void UpdateReshapePreview(Matrix4x4 motion, bool held)
+        private void UpdateSurfacePreview(Matrix4x4 motion, bool held)
         {
-            if (!motion.Equals(m_ReshapePose) || m_SnapVertex != m_ReshapeWeld)
+            if (!motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld)
             {
-                m_ReshapePose = motion;
-                m_ReshapeWeld = m_SnapVertex;
-                m_ReshapeValid = EvaluateReshape(motion, held);
+                m_PreviewPose = motion;
+                m_PreviewWeld = m_SnapVertex;
+                m_PreviewValid = EvaluateSurface(motion, held);
             }
             if (held)
             {
-                foreach (var part in m_ReshapeParts)
+                m_HasHeldSurface = true;
+                foreach (var part in m_PreviewParts)
                 {
                     if (part.Accepted == null || part.WasHidden) continue;
                     for (int slot = 0; slot < part.Slots.Length; ++slot)
@@ -108,34 +125,46 @@ namespace TiltBrush
                             part.SourceRenderer.gameObject.layer, null, slot);
                 }
                 m_Outline.enabled = false;
-                m_Material.color = m_ReshapeValid ? Color.cyan : Color.red;
+                m_Material.color = m_PreviewValid ? Color.cyan : Color.red;
                 DrawSelected(motion, true);
                 return;
             }
 
+            CommitSurfacePreview();
+        }
+
+        private void CommitSurfacePreview()
+        {
             var widget = m_Target.Widget;
-            var edits = m_ReshapeParts.Where(p => p.Accepted != null).ToDictionary(p => p.Hit.Mesh, p => p.Accepted);
+            var edits = m_PreviewParts.Where(p => p.Accepted != null).ToDictionary(p => p.Hit.Mesh, p => p.Accepted);
             CancelGesture();
             if (edits.Count > 0)
                 widget.EditBlocksMeshes(doc => doc.meshes.Select(mesh => edits.GetValueOrDefault(mesh, mesh)).ToList());
         }
 
-        private bool EvaluateReshape(Matrix4x4 motion, bool preview)
+        private bool EvaluateSurface(Matrix4x4 motion, bool preview)
         {
             const float tolerance = 0.001f * App.METERS_TO_UNITS;
-            bool moved = m_ReshapeParts.Any(part => part.Vertices.Any(id =>
+            bool moved = m_PreviewParts.Any(part => part.Vertices.Any(id =>
             {
                 var point = part.Hit.Vertex(id);
                 return (motion.MultiplyPoint3x4(point) - point).sqrMagnitude > tolerance * tolerance;
             }));
-            foreach (var part in m_ReshapeParts)
+            foreach (var part in m_PreviewParts)
             {
-                part.Candidate = moved ? MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices,
-                    part.Frame.inverse * motion * part.Frame, m_ReshapeWeld) : null;
-                if (moved && part.Candidate == null) return false;
+                if (!moved)
+                {
+                    part.Candidate = null;
+                    continue;
+                }
+                var local = part.Frame.inverse * motion * part.Frame;
+                part.Candidate = Mode == EditMode.Extrude
+                    ? FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, local)
+                    : MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, local, m_PreviewWeld);
+                if (part.Candidate == null) return false;
             }
             // Accept all selected parts together. An invalid sample leaves the previous surfaces visible.
-            foreach (var part in m_ReshapeParts)
+            foreach (var part in m_PreviewParts)
             {
                 part.Accepted = part.Candidate;
                 if (!preview) continue;
@@ -143,11 +172,11 @@ namespace TiltBrush
                 {
                     if (part.Surface == null)
                     {
-                        part.Surface = new Mesh { name = "Blocks reshape preview" };
+                        part.Surface = new Mesh { name = "Blocks surface preview" };
                         part.Surface.MarkDynamic();
                     }
                     part.Surface.Clear();
-                    BlocksModelImporter.FillMesh(part.Surface, part.Accepted, m_ReshapeColors, part.Slots);
+                    BlocksModelImporter.FillMesh(part.Surface, part.Accepted, m_PreviewColors, part.Slots);
                 }
                 part.SourceRenderer.forceRenderingOff = moved || part.WasHidden;
             }
