@@ -183,8 +183,15 @@ namespace TiltBrush
             tool.UpdateGesture(moved, Quaternion.identity, false, true, false, Vector2.zero);
             Assert.IsFalse(tool.AllowsWidgetManipulation(), "The pull owns the active gesture");
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount, "Preview only");
-            tool.UpdateGesture(moved, Quaternion.identity, false, false, false, Vector2.zero);
-            Assert.AreEqual(10, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
+            Assert.IsTrue(hit.Part.GetComponent<Renderer>().forceRenderingOff, "The solid extrusion preview is visible");
+            // Release at the starting position. The cap should stay where it was last shown.
+            tool.UpdateGesture(ray, Quaternion.identity, false, false, false, Vector2.zero);
+            var extruded = hit.Widget.EditableBlocksDocument.meshes[0];
+            Assert.AreEqual(10, extruded.faceCount);
+            var cap = extruded.GetFace(hit.Face.id);
+            var capPoint = hit.LocalToWorld.MultiplyPoint3x4(extruded.VertexPositionInMeshCoords(cap.vertexIds[0]) * App.METERS_TO_UNITS);
+            Assert.Less((capPoint - hit.Vertex(hit.Face.vertexIds[0]) - (moved.origin - ray.origin)).magnitude, 1e-5f);
+            Assert.IsFalse(hit.Part.GetComponent<Renderer>().forceRenderingOff);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
             tool.SelectMode(BlocksTool.EditMode.Reshape);
