@@ -1355,5 +1355,24 @@ namespace TiltBrush
             yield return SendCommand("spectator.hide", "usertools");
             Assert.AreEqual(0, cam.cullingMask & (1 << LayerMask.NameToLayer("UserTools")));
         }
+
+        [UnityTest]
+        public IEnumerator Http_QualityQueryReturnsImmediateAnswer()
+        {
+            yield return EnsureReady();
+            foreach (bool usePost in new[] { false, true })
+            {
+                var form = new WWWForm();
+                form.AddField("query.quality", "");
+                using (var request = usePost
+                    ? UnityWebRequest.Post($"{kApiBaseUrl}/api/v1", form)
+                    : UnityWebRequest.Get($"{kApiBaseUrl}/api/v1?query.quality"))
+                {
+                    yield return request.SendWebRequest();
+                    Assert.AreEqual(UnityWebRequest.Result.Success, request.result, request.error);
+                    StringAssert.StartsWith("Quality level=", request.downloadHandler.text);
+                }
+            }
+        }
     }
 }
