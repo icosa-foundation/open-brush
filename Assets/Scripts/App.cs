@@ -66,6 +66,7 @@ namespace TiltBrush
         public const string kDriveFolderName = kAppDisplayName;
 
         public const string kPlayerPrefHasPlayedBefore = "Has played before";
+        private const string kPlayerPrefExplicitHandGrab = "Handtracking.UseExplicitGrab";
         public const string kPlayerPrefSeededDefaultModels = "SeededDefaultModels";
         public const string kPlayerPrefSeededDefaultQuillFiles = "SeededDefaultQuillFiles";
         public const string kPlayerPrefSeededDefaultBackgroundImages = "SeededDefaultBackgroundImages";
@@ -112,6 +113,7 @@ namespace TiltBrush
         public static Config Config => Config.m_SingletonState;
 
         public static UserConfig UserConfig => m_Instance.m_UserConfig;
+        public bool UseExplicitHandGrab { get; private set; }
 
         public static PlatformConfig PlatformConfig => Config.PlatformConfig;
 
@@ -1925,7 +1927,23 @@ namespace TiltBrush
                 // Apply any overrides sent through via the command line, even if reading from Tilt Brush.cfg
                 // goes horribly wrong.
                 Config.ApplyUserConfigOverrides(m_UserConfig);
+                bool configured = m_UserConfig.Handtracking.UseExplicitGrab;
+                int saved = PlayerPrefs.GetInt(kPlayerPrefExplicitHandGrab, -1);
+                UseExplicitHandGrab = saved < 0 ? configured : saved != 0;
+                // Once the file matches the UI choice, later file edits take effect again.
+                if (saved >= 0 && UseExplicitHandGrab == configured)
+                    PlayerPrefs.DeleteKey(kPlayerPrefExplicitHandGrab);
             }
+        }
+
+        public void SetExplicitHandGrab(bool enabled)
+        {
+            UseExplicitHandGrab = enabled;
+            if (enabled == m_UserConfig.Handtracking.UseExplicitGrab)
+                PlayerPrefs.DeleteKey(kPlayerPrefExplicitHandGrab);
+            else
+                PlayerPrefs.SetInt(kPlayerPrefExplicitHandGrab, enabled ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         public void CreateFailedToDetectVrDialog(string msg = null, bool allowViewing = true)

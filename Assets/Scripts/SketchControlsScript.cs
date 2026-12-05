@@ -210,6 +210,7 @@ namespace TiltBrush
             LoadQuillFile = 13001,
             OpenQuillPanelSearchPopup = 13002,
             OpenNavigationPopup = 14000,
+            ToggleExplicitHandGrab = 15000,
         }
 
         public enum ControlsType
@@ -741,6 +742,26 @@ namespace TiltBrush
             return IsUserInteractingWithAnyWidget() ||
                 (m_PotentialGrabWidgetBrush != null && m_PotentialGrabWidgetBrushValid) ||
                 (m_PotentialGrabWidgetWand != null && m_PotentialGrabWidgetWandValid);
+        }
+        // UpdateGrab clears its target references before checking for release.
+        // The grab state still identifies the owner while those references are being rebuilt.
+        public bool IsHoldingWidget(InputManager.ControllerName hand)
+        {
+            return m_GrabWidgetState == GrabWidgetState.TwoHands ||
+                (m_GrabWidgetState == GrabWidgetState.OneHand && m_GrabWidgetOneHandInfo.m_Name == hand);
+        }
+
+        public GrabWidget GetPotentialGrabWidget(InputManager.ControllerName hand)
+        {
+            switch (hand)
+            {
+                case InputManager.ControllerName.Brush:
+                    return m_PotentialGrabWidgetBrushValid ? m_PotentialGrabWidgetBrush : null;
+                case InputManager.ControllerName.Wand:
+                    return m_PotentialGrabWidgetWandValid ? m_PotentialGrabWidgetWand : null;
+                default:
+                    return null;
+            }
         }
         public bool IsUserInteractingWithAnyWidget() { return m_CurrentGrabWidget != null; }
         public bool IsUserGrabbingAnyPanel()
@@ -4951,6 +4972,9 @@ namespace TiltBrush
                 case GlobalCommands.StraightEdgeMeterDisplay:
                     PointerManager.m_Instance.StraightEdgeGuide.FlipMeter();
                     break;
+                case GlobalCommands.ToggleExplicitHandGrab:
+                    App.Instance.SetExplicitHandGrab(!App.Instance.UseExplicitHandGrab);
+                    break;
                 case GlobalCommands.Sketchbook:
                     m_PanelManager.ToggleSketchbookPanels();
                     PointerManager.m_Instance.EatLineEnabledInput();
@@ -5564,6 +5588,7 @@ namespace TiltBrush
             {
                 case GlobalCommands.StraightEdge: return PointerManager.m_Instance.StraightEdgeModeEnabled;
                 case GlobalCommands.StraightEdgeMeterDisplay: return PointerManager.m_Instance.StraightEdgeGuide.IsShowingMeter();
+                case GlobalCommands.ToggleExplicitHandGrab: return App.Instance.UseExplicitHandGrab;
                 case GlobalCommands.SymmetryPlane: return PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.SinglePlane;
                 case GlobalCommands.MultiMirror: return PointerManager.m_Instance.MirrorModeEnabled;
                 case GlobalCommands.ToggleLinkedMirror: return SymmetryMirrors.Showing != null;
