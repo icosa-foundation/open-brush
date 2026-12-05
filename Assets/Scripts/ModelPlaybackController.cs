@@ -352,7 +352,7 @@ namespace TiltBrush
 
         public ModelViewpointInfo[] GetViewpoints()
         {
-            RequireReady();
+            RequireReady(clearFailedRestore: false);
             if (Document == null) throw new InvalidOperationException("This model has no IMM viewpoints");
             var snapshot = ReadSnapshot(Document);
             return Document.GetSpawnAreas().Select(area => new ModelViewpointInfo
@@ -602,11 +602,11 @@ namespace TiltBrush
             Debug.LogWarning($"[OB_MODEL_PLAYBACK_20261016] {error.Message}");
             OutputWindowScript.Error(NativeImmStrings.Get("PLAYBACK_FAILED", "Model playback failed"), error.Message);
         }
-        private void RequireReady()
+        private void RequireReady(bool clearFailedRestore = true)
         {
             if (!Initialized) throw new InvalidOperationException("Model playback is not ready or not supported");
             if (Busy || m_InitialState != null && !m_RestoreFailed) throw new InvalidOperationException("Model playback is busy");
-            if (m_RestoreFailed) { m_InitialState = null; m_RestoreFailed = false; LastError = null; }
+            if (clearFailedRestore && m_RestoreFailed) { m_InitialState = null; m_RestoreFailed = false; LastError = null; }
         }
         private static void ValidateTime(double time)
         {
