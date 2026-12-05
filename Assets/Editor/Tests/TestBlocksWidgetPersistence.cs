@@ -34,6 +34,13 @@ namespace TiltBrush
             }
 
             LogAssert.ignoreFailingMessages = false;
+            yield return CheckPersistenceAndGestures();
+        }
+
+        // The EnterPlayMode instruction can reload the domain. Create the iterator that captures
+        // the model name and widgets after that reload, so its captured locals survive the test.
+        private static IEnumerator CheckPersistenceAndGestures()
+        {
             string sourceName = $"BlocksUndo-{Guid.NewGuid():N}.blocks";
             string path = Path.Combine(Application.temporaryCachePath, $"{Guid.NewGuid():N}.tilt");
             try
