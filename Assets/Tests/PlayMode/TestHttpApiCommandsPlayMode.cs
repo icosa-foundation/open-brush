@@ -426,6 +426,8 @@ namespace TiltBrush
                 yield return request.SendWebRequest();
                 Assert.AreEqual(UnityWebRequest.Result.Success, request.result,
                     $"HTTP command failed: {command} ({request.error})");
+                Assert.AreEqual("", request.downloadHandler.text,
+                    $"Commands must not return HTTP result bodies: {command}");
             }
             yield return WaitForApiQueueEmpty(2f);
         }
@@ -462,6 +464,67 @@ namespace TiltBrush
 
         [UnityTest] public IEnumerator Cmd_DebugBrush() { yield return EnsureReady(); yield return SendCommand("debug.brush"); }
         [UnityTest] public IEnumerator Cmd_StrokesDebug() { yield return EnsureReady(); yield return SendCommand("strokes.debug"); }
+
+        [UnityTest]
+        public IEnumerator Http_MixedGetAndPostReturnsOnlyQueryAnswers()
+        {
+            yield return EnsureReady();
+            yield return SendCommand("brush.move.to", "1,2,3");
+            var quality = GetStaticField(GetTypeOrFail("TiltBrush.QualityControls"), "m_Instance");
+            bool automatic = (bool)GetInstanceProperty(quality, "AutomaticQualityEnabled");
+            try
+            {
+                // quality.auto has a non-void C# return type. It still contributes
+                // no response line, and both GET and POST commands still execute.
+                string url = $"{kApiBaseUrl}/api/v1?query.command={Guid.NewGuid()}&quality.auto=false";
+                var form = new WWWForm();
+                form.AddField("brush.move.to", "5,4,3");
+                form.AddField("query.command", Guid.NewGuid().ToString());
+                using (var request = UnityWebRequest.Post(url, form))
+                {
+                    yield return request.SendWebRequest();
+                    Assert.AreEqual(UnityWebRequest.Result.Success, request.result, request.error);
+                    Assert.AreEqual("pending\npending", request.downloadHandler.text);
+                }
+                yield return WaitForApiQueueEmpty(2f);
+                Assert.IsFalse((bool)GetInstanceProperty(quality, "AutomaticQualityEnabled"));
+                AssertVector3Approx(new Vector3(5, 4, 3), GetBrushPosition());
+            }
+            finally
+            {
+                SetInstanceProperty(quality, "AutomaticQualityEnabled", automatic);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Http_RejectedCommandReturnsEmptyBodyAndLogsFailure()
+        {
+            yield return EnsureReady();
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(
+                "^model.pause: error: Model index 2147483647 is out of range"));
+            yield return SendCommand("model.pause", "2147483647");
+        }
+
+        [UnityTest]
+        public IEnumerator Http_ModelQueriesReturnImmediateAnswers()
+        {
+            yield return EnsureReady();
+            foreach (var query in new[] { "query.model.playback", "query.model.viewpoints" })
+            {
+                foreach (var suffix in new[] { "", "=invalid", "=2147483647" })
+                {
+                    using (var request = UnityWebRequest.Get($"{kApiBaseUrl}/api/v1?{query}{suffix}"))
+                    {
+                        yield return request.SendWebRequest();
+                        Assert.AreEqual(UnityWebRequest.Result.Success, request.result, request.error);
+                        if (suffix == "=2147483647")
+                            StringAssert.StartsWith("error: Model index 2147483647 is out of range", request.downloadHandler.text);
+                        else
+                            Assert.AreEqual("error: Expected a model index", request.downloadHandler.text);
+                    }
+                }
+            }
+        }
 
         [UnityTest]
         public IEnumerator ScriptedTool_DisablingActiveGestureClosesUndoGroup()
