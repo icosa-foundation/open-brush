@@ -15,7 +15,7 @@ MonoBehaviour:
   m_Guid:
     m_storage: 37ecddad-4a43-4bf7-a492-8429dce7f01b
   m_DurableName: NativeRibbonAdditive
-  m_CreationVersion:
+  m_CreationVersion: 2.32
   m_ShaderVersion: 10.0
   m_BrushPrefab: {fileID: 1000012766643651, guid: ce3834e0b85a3994e91b381ba401eec6, type: 3}
   m_Tags:

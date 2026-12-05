@@ -940,14 +940,14 @@
       }
     },
     "com.ixxy.polyhydra.core": {
-      "version": "https://github.com/IxxyXR/polyhydra-core.git#c3305c7b12977160b916d07b914f477c3c1daff6",
+      "version": "https://github.com/IxxyXR/polyhydra-core.git#b43732b57c43019d42290c1f824a84d11bf9dfd8",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.syomus.proceduraltoolkit": "0.2.3",
         "com.nition.unity-octree": "0.0.1-preview"
       },
-      "hash": "c3305c7b12977160b916d07b914f477c3c1daff6"
+      "hash": "b43732b57c43019d42290c1f824a84d11bf9dfd8"
     },
     "com.nition.unity-octree": {
       "version": "0.0.1-preview",

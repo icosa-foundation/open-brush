@@ -57,6 +57,10 @@ namespace TiltBrush
             Assert.AreEqual(3, widgets.Length);
             var shared = widgets[0].Definition;
             Assert.AreSame(shared, widgets[1].Definition);
+            var batchIds = widgets.Select(widget => widget.BatchId).ToArray();
+            var batchMap = (IDictionary)typeof(WidgetManager).GetField("sm_BatchMap",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            int batchCount = batchMap.Count;
 
             var wide = Panel(2);
             var sharedEdit = new ModifyShapeCommand(widgets[0], wide, ShapeEditScope.Definition, null);
@@ -80,6 +84,19 @@ namespace TiltBrush
             Assert.AreSame(widgets[1].Definition, widgets[0].Definition);
             edit.Redo();
             Assert.AreEqual(forkId, widgets[0].Definition.Id);
+
+            CollectionAssert.AreEqual(batchIds, widgets.Select(widget => widget.BatchId));
+            Assert.AreEqual(batchCount, batchMap.Count, "Geometry edits must not register new picking IDs");
+            var properties = new MaterialPropertyBlock();
+            foreach (var widget in widgets)
+            {
+                Assert.AreSame(widget, WidgetManager.m_Instance.GetBatch(widget.BatchId));
+                foreach (var renderer in widget.GetModelGameObject().GetComponentsInChildren<Renderer>())
+                {
+                    renderer.GetPropertyBlock(properties);
+                    Assert.AreEqual((float)widget.BatchId, properties.GetFloat("_BatchID"));
+                }
+            }
 
             var metadata = new SketchMetadata
             {

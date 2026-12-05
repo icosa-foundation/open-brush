@@ -15,7 +15,7 @@ MonoBehaviour:
   m_Guid:
     m_storage: c8a23976-d986-4dd0-ae52-d49c64c73ae7
   m_DurableName: NativeRibbonAlphaBlendDiscard
-  m_CreationVersion:
+  m_CreationVersion: 2.32
   m_ShaderVersion: 10.0
   m_BrushPrefab: {fileID: 1000012766643651, guid: ce3834e0b85a3994e91b381ba401eec6, type: 3}
   m_Tags:

@@ -14,6 +14,9 @@ namespace TiltBrush.MeshEditing
     // preserves the other generator parameters and the existing order of modifiers.
     public static class ProceduralShapes
     {
+        private const string FilletOperator = "FilletEdges";
+        private const int DefaultFilletSegments = 8;
+
         public static readonly string[] PresetNames =
         {
             "Box", "Panel", "Frame",
@@ -320,6 +323,16 @@ namespace TiltBrush.MeshEditing
                 }
                 JObject step = FindStep(data, this);
                 var parameters = step?["Parameters"];
+                if (Operator == FilletOperator && step != null)
+                {
+                    if (Name == "amount2")
+                    {
+                        // The second parameter of the legacy Bevel was a face offset.
+                        return (string)parameters?["operation"] == "Bevel" ? 1 :
+                            Mathf.Clamp(Mathf.RoundToInt((float?)parameters?["amount2"] ?? 1f), 1, 16);
+                    }
+                    return (bool?)parameters?["active"] == false ? 0f : (float?)parameters?["amount"] ?? .3f;
+                }
                 if (Operator != null && (bool?)parameters?["active"] == false) { return Default; }
                 if (Taper)
                 {
@@ -429,9 +442,14 @@ namespace TiltBrush.MeshEditing
                     result.Add(new Parameter
                     {
                         Name = "solid", Label = "Solid", Min = 0, Max = 4, Integer = true,
+                        Default = 3, // The uniform generator uses Dodecahedron when solid is omitted.
                         Choices = new[] { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron" }
                     });
-                    result.Add(Operation("operator", "amount", "Bevel amount", 0, .5f, "Bevel"));
+                    result.Add(Operation("operator", "amount", "Bevel amount", 0, .5f, FilletOperator));
+                    var edgeSegments = Operation("operator", "amount2", "Edge segments", 1, 16, FilletOperator);
+                    edgeSegments.Integer = true;
+                    edgeSegments.Default = DefaultFilletSegments;
+                    result.Add(edgeSegments);
                     break;
                 case "uvSphere":
                     result.Add(Number("longitudeSegments", "Longitude segments", 3, 24, 24, true));
@@ -447,11 +465,14 @@ namespace TiltBrush.MeshEditing
                     return result;
             }
 
-            result.Add(new Parameter
+            if (generator.Type != "stairs")
             {
-                Name = "AutoSmoothAngle", Label = "Smooth surface",
-                Min = 0, Max = 1, Integer = true, Boolean = true, FinalSmoothing = true
-            });
+                result.Add(new Parameter
+                {
+                    Name = "AutoSmoothAngle", Label = "Smooth surface",
+                    Min = 0, Max = 1, Integer = true, Boolean = true, FinalSmoothing = true
+                });
+            }
 
             // Panels have controllable sampling for curved bends. Existing imported bends on
             // other generators remain editable without adding a new operation stack UI.
@@ -517,6 +538,12 @@ namespace TiltBrush.MeshEditing
                 if (parameter.Operation == null) { throw new InvalidOperationException("Missing shape generator"); }
                 var createdParameters = new JObject();
                 if (parameter.Operator != null) { createdParameters["operation"] = parameter.Operator; }
+                if (parameter.Operator == FilletOperator)
+                {
+                    createdParameters["amount"] = 0f;
+                    createdParameters["amount2"] = DefaultFilletSegments;
+                    createdParameters["active"] = false;
+                }
                 step = Step(parameter.Operation, createdParameters);
                 // Work in generator coordinates, before any imported placement transform.
                 int insert = modifiers.TakeWhile(op => (string)op["Type"] != "transform").Count();
@@ -533,7 +560,13 @@ namespace TiltBrush.MeshEditing
                 p = new JObject();
                 step["Parameters"] = p;
             }
-            if (parameter.Operator != null) { p["active"] = true; }
+            if (parameter.Operator == FilletOperator)
+            {
+                // Preserve a saved Bevel until its segment count is explicitly edited.
+                if (parameter.Name == "amount2") { p["operation"] = FilletOperator; }
+                else { p["active"] = value > 0; }
+            }
+            else if (parameter.Operator != null) { p["active"] = true; }
             if (parameter.Taper)
             {
                 float radius = Mathf.Max((float?)p["bottomRadius"] ?? .5f, (float?)p["topRadius"] ?? .5f);
@@ -553,7 +586,7 @@ namespace TiltBrush.MeshEditing
             else if (parameter.Integer) { p[parameter.Name] = Mathf.RoundToInt(value); }
             else { p[parameter.Name] = value; }
 
-            if ((parameter.Operator == "Shell" || parameter.Operator == "Bevel") && value == 0) { step.Remove(); }
+            if (parameter.Operator == "Shell" && value == 0) { step.Remove(); }
             if (parameter.Operation == null)
             {
                 for (int i = 0; i < modifiers.Count; ++i)
@@ -583,7 +616,9 @@ namespace TiltBrush.MeshEditing
             if (p.Operation == null) { return data["Generator"] as JObject; }
             return (data["Modifiers"] as JArray)?.OfType<JObject>().LastOrDefault(op =>
                 (string)op["Type"] == p.Operation &&
-                (p.Operator == null || (string)op["Parameters"]?["operation"] == p.Operator) && (p.Axis == null || ((string)op["Parameters"]?["axis"] ?? "x") == p.Axis));
+                (p.Operator == null || (string)op["Parameters"]?["operation"] == p.Operator ||
+                 (p.Operator == FilletOperator && (string)op["Parameters"]?["operation"] == "Bevel")) &&
+                (p.Axis == null || ((string)op["Parameters"]?["axis"] ?? "x") == p.Axis));
         }
 
         private static JObject Step(string type, JObject parameters) => new JObject { ["Type"] = type, ["Parameters"] = parameters };

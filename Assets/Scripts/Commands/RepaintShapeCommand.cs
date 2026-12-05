@@ -8,8 +8,9 @@ namespace TiltBrush
 {
     public sealed class RepaintShapeCommand : WidgetPropertyCommand<EditableModelWidget, Color>
     {
-        public RepaintShapeCommand(EditableModelWidget widget, Color color, BaseCommand parent = null)
-            : base(widget, color, peer => peer.m_Color, parent: parent) { }
+        public RepaintShapeCommand(EditableModelWidget widget, Color color, BaseCommand parent = null,
+            object gesture = null)
+            : base(widget, color, peer => peer.m_Color, gesture, parent) { }
 
         protected override void Apply(IReadOnlyList<EditableModelWidget> widgets, Color color)
         {
