@@ -610,6 +610,16 @@ namespace TiltBrush
                 ? request.Asset.SelectedFormat
                 : request.Asset.DesiredTypes.Length == 1 ? request.Asset.DesiredTypes[0] : VrAssetFormat.Unknown);
 
+        internal void OnDownloadFormatSelected(IcosaRawAsset asset)
+        {
+            if (asset.DesiredTypes.Length > 1 && asset.SelectedFormat != VrAssetFormat.IMM)
+            {
+                // Older sketches keep polling without a format while the selected files download.
+                m_DefaultModelFormats[asset.Id] = asset.SelectedFormat;
+                m_IsLoadingMemo = null;
+            }
+        }
+
         /// A request to pull a Model into memory.
         /// It's assumed that the Model already exists on disk.
         public class ModelLoadRequest
@@ -1544,8 +1554,6 @@ namespace TiltBrush
                 var key = new ModelCacheKey(asset.Id, format);
                 // A precache and an interactive request can finish for the same representation.
                 // Preserve the instance already held by widgets and pending loads.
-                if (asset.DesiredTypes.Length > 1 && format != VrAssetFormat.IMM)
-                    m_DefaultModelFormats[asset.Id] = format;
                 m_IsLoadingMemo = null;
                 if (m_ModelsByKey.TryGetValue(key, out var existing)) return existing;
                 string directory = GetCacheDirectoryForAsset(asset.Id, format);

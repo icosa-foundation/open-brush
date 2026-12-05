@@ -715,12 +715,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
                 }
                 else
                 {
-                    var command = EnqueueCommand(commandString);
-                    // Data-returning endpoints execute on the main thread. Return their
-                    // handle so clients can retrieve the result through query.command.
-                    if (command != null && endpoints.TryGetValue(command.Command, out var endpoint) &&
-                        endpoint.methodInfo.ReturnType != typeof(void))
-                        responses.Add(command.Handle.ToString());
+                    // C# return values do not change the HTTP command contract.
+                    EnqueueCommand(commandString);
                 }
             }
 
@@ -738,6 +734,11 @@ Success. If you are not automatically redirected, please visit <a href='{success
             {
                 case "quality.get":
                     return ApiMainThreadObserver.QualityStatus;
+                case "query.model.playback":
+                case "query.model.viewpoints":
+                    if (commandPair.Length < 2 || !int.TryParse(Uri.UnescapeDataString(commandPair[1]), out int index))
+                        return "error: Expected a model index";
+                    return ApiMainThreadObserver.GetModelQuery(index, commandPair[0] == "query.model.viewpoints");
                 case "query.queue":
                     return m_OutgoingCommandQueue.Count.ToString();
                 case "query.quill.stats":
@@ -867,6 +868,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
                 return false;
             }
             string result = InvokeEndpointForStatus(() => Instance.InvokeEndpoint(command));
+            if (result != null && result.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+                Debug.LogError($"{command.Command}: {result}");
             m_CommandStatuses[command.Handle.ToString()] = result;
             return true;
         }

@@ -153,6 +153,7 @@ namespace TiltBrush
                 if (format != null)
                 {
                     m_Asset.SelectedFormat = selectedType;
+                    App.IcosaAssetCatalog.OnDownloadFormatSelected(m_Asset);
                     string internalRootFilePath = GetElementPath(format["root"]);
                     if (string.IsNullOrEmpty(internalRootFilePath))
                     {

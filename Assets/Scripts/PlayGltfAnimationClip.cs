@@ -31,6 +31,9 @@ namespace TiltBrush
         [SerializeField] private bool m_Loop;
         private AnimationClipPlayable m_Playable;
         private bool m_Paused;
+        [System.NonSerialized] private bool m_HasTransportSnapshot;
+        [System.NonSerialized] private double m_LastTime;
+        [System.NonSerialized] private bool m_LastPlaying;
 
         public bool Initialized => m_SelectedClip != null;
         internal bool HasPlaybackState => graphInitialized ? graph.IsValid() && m_Playable.IsValid() :
@@ -40,8 +43,7 @@ namespace TiltBrush
         public double Length => m_SelectedClip != null ? m_SelectedClip.length : 0;
         public bool Playing
         {
-            get => Initialized && !m_Paused && (graphInitialized ? graph.IsPlaying() &&
-                (m_Loop || Length <= 0 || m_Playable.GetTime() < Length) : animationComponent != null && animationComponent.IsPlaying(ClipName));
+            get => m_HasTransportSnapshot && !isActiveAndEnabled ? m_LastPlaying : ReadPlaying();
             set
             {
                 if (!Initialized) throw new System.InvalidOperationException("Model has no animation");
@@ -64,19 +66,16 @@ namespace TiltBrush
                     if (value && !animationComponent.IsPlaying(ClipName)) animationComponent.Play(ClipName);
                     animationComponent[ClipName].speed = value ? 1 : 0;
                 }
+                m_LastPlaying = value;
+                if (isActiveAndEnabled) m_LastTime = ReadTime();
+                m_HasTransportSnapshot = true;
             }
         }
         public double Time
         {
             get
             {
-                if (!Initialized) return 0;
-                // An inactive clone retains its selected clip, but OnEnable has
-                // not created a playable graph or legacy animation state yet.
-                var legacyState = !graphInitialized && animationComponent != null ? animationComponent[ClipName] : null;
-                if (!graphInitialized && legacyState == null) return 0;
-                double time = graphInitialized ? m_Playable.GetTime() : legacyState.time;
-                return m_Loop && Length > 0 ? time % Length : System.Math.Min(time, Length);
+                return m_HasTransportSnapshot && !isActiveAndEnabled ? m_LastTime : ReadTime();
             }
             set
             {
@@ -90,6 +89,9 @@ namespace TiltBrush
                     graph.Evaluate(0);
                 }
                 else { animationComponent[ClipName].time = (float)value; animationComponent.Sample(); }
+                m_LastTime = m_Loop && Length > 0 ? value % Length : value;
+                if (isActiveAndEnabled) m_LastPlaying = ReadPlaying();
+                m_HasTransportSnapshot = true;
             }
         }
         public bool Loop
@@ -110,11 +112,32 @@ namespace TiltBrush
             m_SelectedClip = clip;
             if (clip.legacy) PlayLegacyAnimation(clip, m_Loop); else PlayMecanimAnimation(clip, m_Loop);
             m_Paused = false;
+            CaptureTransport();
+        }
+        private bool ReadPlaying() => Initialized && !m_Paused && (graphInitialized ? graph.IsPlaying() &&
+            (m_Loop || Length <= 0 || m_Playable.GetTime() < Length) : animationComponent != null && animationComponent.IsPlaying(ClipName));
+        private double ReadTime()
+        {
+            if (!Initialized) return 0;
+            // A newly cloned hidden template may not have any native state yet.
+            var legacyState = !graphInitialized && animationComponent != null ? animationComponent[ClipName] : null;
+            if (!graphInitialized && legacyState == null) return 0;
+            double time = graphInitialized ? m_Playable.GetTime() : legacyState.time;
+            return m_Loop && Length > 0 ? time % Length : System.Math.Min(time, Length);
+        }
+        private void CaptureTransport()
+        {
+            if (!Initialized || !HasPlaybackState) return;
+            m_LastTime = ReadTime(); m_LastPlaying = ReadPlaying(); m_HasTransportSnapshot = true;
         }
         private void OnEnable()
         {
             // Serialized clip references survive template cloning; playable graphs do not.
-            if (m_SelectedClip != null) SelectClip(m_SelectedClip.name);
+            if (m_SelectedClip == null) return;
+            bool restore = m_HasTransportSnapshot;
+            double time = m_LastTime; bool playing = m_LastPlaying;
+            SelectClip(m_SelectedClip.name);
+            if (restore) { Time = System.Math.Min(time, Length); Playing = playing; }
         }
         private void OnDisable()
         {
@@ -141,6 +164,7 @@ namespace TiltBrush
             {
                 PlayMecanimAnimation(selectedClip, clips.Length == 1);
             }
+            CaptureTransport();
         }
 
         private AnimationClip SelectAnimationClip(AnimationClip[] clips)
@@ -204,9 +228,14 @@ namespace TiltBrush
                 animationComponent.RemoveClip(state.clip);
             }
 
-            // Add and configure the clip
+            // Keep every legacy clip visible to hierarchy exporters such as modern UnityGLTF.
+            // Selecting a clip changes playback and the default clip, not the available clips.
+            foreach (var candidate in m_Clips.Where(candidate => candidate.legacy))
+            {
+                animationComponent.AddClip(candidate, candidate.name);
+            }
+            animationComponent.clip = clip;
             string clipName = clip.name;
-            animationComponent.AddClip(clip, clipName);
 
             if (shouldLoop)
             {
@@ -264,6 +293,9 @@ namespace TiltBrush
 
         private void LateUpdate()
         {
+            // Native Animation may reset before OnDisable callbacks. Retain its
+            // last evaluated transport for hidden instances and undo/redo.
+            CaptureTransport();
             if (!graphInitialized || !m_Loop || m_Paused || Length <= 0) return;
             double time = m_Playable.GetTime();
             if (time < Length) return;

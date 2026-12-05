@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -387,8 +387,10 @@ namespace TiltBrush
                     extensions.AddRange(new [] { ".usda", ".usdc", ".usd" });
 #endif
 #if FBX_SUPPORTED
-                    extensions.Add( ".fbx" );
+                    extensions.Add(".fbx");
 #endif
+                    foreach (string extension in AssimpData.CandidateExtensions)
+                        if (!extensions.Contains(extension) && AssimpImportScene.SupportsExtension(extension)) extensions.Add(extension);
 
                     for (int i = 0; i < aFiles.Length; ++i)
                     {

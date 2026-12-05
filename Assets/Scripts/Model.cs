@@ -1028,17 +1028,24 @@ namespace TiltBrush
             }
         }
 
-        ///  Load model using FBX SDK.
-        GameObject LoadFbx(List<string> warningsOut)
+        /// Load enabled Assimp formats, retaining the SDK fallback for existing FBX/OBJ paths.
+        GameObject LoadAssimpOrFbx(List<string> warningsOut)
         {
-#if !FBX_SUPPORTED
-            m_LoadError = new LoadError("fbx not supported");
-            return null;
-#else
             try
             {
-                var reader = new FbxReader(m_Location.AbsolutePath);
-                var (gameObject, warnings, collector) = reader.Import();
+                (GameObject gameObject, List<string> warnings, ImportMaterialCollector collector) result;
+                string extension = Path.GetExtension(m_Location.AbsolutePath).ToLowerInvariant();
+                if (AssimpImportScene.SupportsExtension(extension))
+                    result = new AssimpModelReader(m_Location.AbsolutePath).Import();
+#if FBX_SUPPORTED
+                else if (extension == ".fbx" || extension == ".obj") result = new FbxReader(m_Location.AbsolutePath).Import();
+#endif
+                else
+                {
+                    m_LoadError = new LoadError($"{extension} import is unavailable on this platform");
+                    return null;
+                }
+                var (gameObject, warnings, collector) = result;
                 warningsOut.AddRange(warnings);
                 m_ImportMaterialCollector = collector;
                 m_AllowExport = (m_ImportMaterialCollector != null);
@@ -1051,7 +1058,6 @@ namespace TiltBrush
                 Debug.LogException(ex);
                 return null;
             }
-#endif
         }
 
         async Task LoadGltf(List<string> warnings)
@@ -1288,9 +1294,9 @@ namespace TiltBrush
                     CalcBoundsNonGltf(go);
                     EndCreatePrefab(go, warnings);
                 }
-                else if (ext == ".fbx" || ext == ".obj")
+                else if (ext == ".fbx" || ext == ".obj" || ext == ".3ds" || ext == ".stl")
                 {
-                    go = LoadFbx(warnings);
+                    go = LoadAssimpOrFbx(warnings);
                     CalcBoundsNonGltf(go);
                     EndCreatePrefab(go, warnings);
                 }
@@ -1478,7 +1484,7 @@ namespace TiltBrush
         // CRITICAL: This logic must match EnsureUniquePathsImportContext exactly.
         // Both functions ensure unique node names using the same naming pattern and safety checks.
         // If you modify this function, you MUST update EnsureUniquePathsImportContext accordingly.
-        private static void GenerateUniqueNames(Transform rootNode)
+        internal static void GenerateUniqueNames(Transform rootNode)
         {
             void SetUniqueNameForNode(Transform node)
             {
@@ -1513,10 +1519,15 @@ namespace TiltBrush
             {
                 // Procedurally created meshes need to be explicitly destroyed - you can't just destroy
                 // the MeshFilter that references them.
-                foreach (var mesh in m_ModelParent.GetComponentsInChildren<MeshFilter>()
-                    .Select(x => x.sharedMesh))
+                // Assimp instances share an explicit cache, including inactive
+                // skinned meshes and clips. Its final borrower releases assets.
+                if (m_ModelParent.GetComponent<AssimpModelResources>() == null)
                 {
-                    if (mesh != GeneratedMesh) { UObject.Destroy(mesh); }
+                    foreach (var mesh in m_ModelParent.GetComponentsInChildren<MeshFilter>()
+                        .Select(x => x.sharedMesh))
+                    {
+                        if (mesh != GeneratedMesh) { UObject.Destroy(mesh); }
+                    }
                 }
                 UObject.Destroy(m_ModelParent.gameObject);
                 m_ModelParent = null;
