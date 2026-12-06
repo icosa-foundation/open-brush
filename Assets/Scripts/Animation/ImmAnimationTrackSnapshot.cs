@@ -338,10 +338,9 @@ namespace TiltBrush.FrameAnimation
             }
             if (append) biggest = Mathf.Max(biggest, previous.BiggestStroke);
 
-            var projected = new ImmLiveDrawingEdits.Stroke[after.Length];
-            Array.Copy(previous.Strokes, projected, prefixLength);
-            if (append) projected[^1] = tail;
-            result = new ImmLivePaintTrack.Drawing(previous.Id, revision, projected, biggest);
+            result = append
+                ? ImmLivePaintTrack.Drawing.WithAppendedStroke(previous, revision, tail, biggest)
+                : ImmLivePaintTrack.Drawing.WithoutLastStroke(previous, revision, biggest);
             return true;
         }
 

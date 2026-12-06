@@ -481,10 +481,12 @@ namespace TiltBrush.Tests
                         ReadDrawingColor(target, pixels, 3, new Vector2Int(18, 34)), "Neighboring strokes disappeared or changed color.");
                     CheckNeighborPixels();
                     CheckSecondStroke(0);
+                    var committingTail = driver.GetType().GetField("_committingTailEdit", PrivateInstance);
+                    if (append) Assert.IsNotNull(committingTail);
                     if (consecutive)
                     {
                         yield return CheckConsecutiveAppends(manager, canvas, camera, probe, target, document,
-                            layer, handle, strokes, CheckNeighborPixels);
+                            layer, handle, strokes, CheckNeighborPixels, () => (bool)committingTail.GetValue(driver));
                         yield break;
                     }
 
@@ -575,10 +577,12 @@ namespace TiltBrush.Tests
                             int renders = 0;
                             ulong finalRevision = 0;
                             bool sawColorCommit = false;
+                            bool sawNativeTailCommit = false;
                             probe.AfterRender = stamp =>
                             {
                                 if (nativeMs.HasValue) return;
                                 if (batch) sawColorCommit |= (bool)committingColors.GetValue(driver);
+                                if (append) sawNativeTailCommit |= (bool)committingTail.GetValue(driver);
                                 ++renders;
                                 double elapsed = (stamp - start) * 1000;
                                 Assert.AreEqual(0, ImmLiveDrawingEdits.GetRevisions(document.DocumentId, out var revisions));
@@ -624,6 +628,8 @@ namespace TiltBrush.Tests
                             double? tailProjectionMs = ReadProjectionMilliseconds(tailProjection);
                             if (append)
                             {
+                                Assert.IsTrue(sawNativeTailCommit, $"IMM must publish the incremental native {operation}.");
+                                Assert.AreEqual(prior + 1, finalRevision, "Tail edit must present in one revision.");
                                 Assert.IsNull(fullProjectionMs, $"Full drawing projection during {operation}.");
                                 Assert.IsNotNull(tailProjectionMs, $"Expected a revision-checked tail edit during {operation}.");
                             }
@@ -807,13 +813,13 @@ namespace TiltBrush.Tests
 
         private static IEnumerator CheckConsecutiveAppends(AnimationUI_Manager manager, CanvasScript canvas,
             Camera camera, CameraProbe probe, RenderTexture target, ImmDocument document, int layer,
-            ulong handle, int strokes, Action checkNeighborPixels)
+            ulong handle, int strokes, Action checkNeighborPixels, Func<bool> isCommittingTail)
         {
             var left = CreateStroke(canvas.transform, camera, 0, strokes, new Vector2(-.075f, -.03f));
             var right = CreateStroke(canvas.transform, camera, 0, strokes + 1, new Vector2(.075f, -.03f));
             left.m_Color = Color.blue;
             right.m_Color = Color.green;
-            right.m_BrushSize *= 2;
+            // Keep the drawing width scale fixed to exercise the incremental native path.
 
             var pixels = new Texture2D(24, 24, TextureFormat.RGBA32, false);
             try
@@ -842,9 +848,15 @@ namespace TiltBrush.Tests
                     manager.TimelineSlideDown(true);
 
                     bool checkedRender = false;
+                    bool sawNativeTailCommit = false;
                     probe.AfterRender = _ =>
                     {
-                        if (checkedRender || canvas.gameObject.activeSelf || Presented(document) <= prior) return;
+                        if (checkedRender) return;
+                        sawNativeTailCommit |= isCommittingTail();
+                        ulong presented = Presented(document);
+                        if (canvas.gameObject.activeSelf || presented <= prior) return;
+                        Assert.IsTrue(sawNativeTailCommit, $"Edit {i + 1} must use the incremental native path.");
+                        Assert.AreEqual(prior + 1, presented, $"Edit {i + 1} must present in one revision.");
                         Assert.AreEqual(leftColor, ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 116)),
                             $"Left stroke after edit {i + 1}.");
                         Assert.AreEqual(rightColor, ReadDrawingColor(target, pixels, 3, new Vector2Int(136, 116)),
