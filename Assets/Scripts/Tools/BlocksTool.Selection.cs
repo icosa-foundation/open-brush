@@ -89,8 +89,9 @@ namespace TiltBrush
             }
             m_Selection.RemoveAll(hit => !Current(hit));
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit);
-            if (!held && !m_Sweeping && found &&
-                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.AltActivate))
+            bool removeElement = desktop ? Keyboard.current?.semicolonKey.wasPressedThisFrame == true :
+                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.AltActivate);
+            if (!held && !m_Sweeping && found && removeElement)
                 m_Selection.RemoveAll(item => SameElement(item, hit));
             if (down && !found)
             {
