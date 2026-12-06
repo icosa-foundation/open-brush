@@ -391,8 +391,11 @@ namespace TiltBrush.Tests
         public IEnumerator ConsecutiveAppendsAndUndoOnHeldImmDrawing() =>
             MeasureDenseEdits(1024, append: true, consecutive: true);
 
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator EraseAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 512, erase: true);
+
         private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false,
-            bool append = false, bool consecutive = false)
+            bool append = false, bool consecutive = false, bool erase = false)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -444,7 +447,7 @@ namespace TiltBrush.Tests
                         Assert.AreEqual(batch ? editedColor : 0,
                             ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
                             batch ? "Stroke 0 must update in the same render as stroke 128."
-                                : "Stroke 0 must stay red while stroke 128 changes.");
+                                : $"Stroke 0 must stay red while stroke {ordinal} changes.");
                 }
                 foreach (var renderer in canvas.GetComponentsInChildren<MeshRenderer>(true))
                 {
@@ -471,7 +474,7 @@ namespace TiltBrush.Tests
                     yield return probe.Until(() => true);
                     Assert.AreEqual(append ? -1 : 0, ReadDrawingColor(target, pixels, 3),
                         "The center must show the original drawing before the edit.");
-                    if (append)
+                    if (append || erase)
                     {
                         Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, 1, out var held));
                         Assert.AreEqual(handle, held, "Both frames initially hold the same drawing.");
@@ -491,7 +494,7 @@ namespace TiltBrush.Tests
                     }
 
                     var committingColors = driver.GetType().GetField("_committingColors", PrivateInstance);
-                    using var projection = append
+                    using var projection = append || erase
                         ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker,
                             capacity: 32)
                         : default;
@@ -499,13 +502,15 @@ namespace TiltBrush.Tests
                         ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.TailProjectionMarker,
                             capacity: 32)
                         : default;
-                    if (append) Assert.IsTrue(projection.Valid && tailProjection.Valid, "Projection markers must be registered.");
+                    if (append || erase) Assert.IsTrue(projection.Valid, "Full projection marker must be registered.");
+                    if (append) Assert.IsTrue(tailProjection.Valid, "Tail projection marker must be registered.");
                     for (int sample = 0; sample <= (batch ? 0 : 5); ++sample)
                     {
                         foreach (bool undo in new[] { false, true })
                         {
-                            string operation = undo ? "undo" : append ? "append" : "recolor";
-                            int expectedColor = undo ? (append ? -1 : 0) : 2; // Empty, red, or blue.
+                            string operation = undo ? "undo" : erase ? (sample == 0 ? "erase" : "redo") :
+                                append ? "append" : "recolor";
+                            int expectedColor = undo ? (append ? -1 : 0) : (erase ? -1 : 2); // Empty, red, or blue.
                             ulong prior = Presented(document);
                             manager.TimelineSlideDown(false);
                             var selection = SelectionManager.m_Instance;
@@ -523,6 +528,9 @@ namespace TiltBrush.Tests
                             {
                                 projection.Reset();
                                 projection.Start();
+                            }
+                            if (tailProjection.Valid)
+                            {
                                 tailProjection.Reset();
                                 tailProjection.Start();
                             }
@@ -550,6 +558,17 @@ namespace TiltBrush.Tests
                                             renderer.gameObject.layer = captureLayer;
                                     }
                                 }
+                            }
+                            else if (erase)
+                            {
+                                var memory = SketchMemoryScript.m_Instance;
+                                if (sample == 0)
+                                {
+                                    // The eraser queues its command for SketchMemoryScript to record during Update.
+                                    memory.MemorizeDeleteSelection(stroke);
+                                    yield return probe.Until(() => !stroke.IsGeometryEnabled);
+                                }
+                                else memory.StepForward();
                             }
                             else if (batch)
                             {
@@ -611,7 +630,7 @@ namespace TiltBrush.Tests
                                 var paint = document.GetEditableLayerStates().Single(state => state.id == layer);
                                 Assert.AreEqual(0, ImmLiveDrawingEdits.GetDrawing(document.DocumentId, layer, paint.drawing, out var actual));
                                 Assert.AreEqual(handle, actual, $"Drawing identity after {operation}.");
-                                if (append)
+                                if (append || erase)
                                 {
                                     Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, 1, out var held));
                                     Assert.AreEqual(handle, held, $"Held frame mapping after {operation}.");
@@ -619,8 +638,8 @@ namespace TiltBrush.Tests
                                 Assert.AreNotEqual(0, paint.visible);
                                 Assert.That(paint.opacity, Is.EqualTo(1f).Within(.001f));
                                 Assert.AreEqual(expectedColor, ReadDrawingColor(target, pixels, 3), $"First IMM {operation} render.");
-                                if (sample == 0) CheckSecondStroke(expectedColor);
-                                if (sample == 0) CheckNeighborPixels();
+                                if (sample == 0 || erase) CheckSecondStroke(expectedColor);
+                                if (sample == 0 || erase) CheckNeighborPixels();
                             };
                             yield return probe.Until(() => nativeMs.HasValue);
                             probe.AfterRender = null;
@@ -658,7 +677,7 @@ namespace TiltBrush.Tests
                                 prior,
                                 finalRevision
                             };
-                            string marker = append ? "OB_IMM_APPEND_BASELINE" : "OB_IMM_DENSE_EDIT";
+                            string marker = append ? "OB_IMM_APPEND_BASELINE" : erase ? "OB_IMM_ERASE" : "OB_IMM_DENSE_EDIT";
                             Debug.Log($"[{marker}] {JsonConvert.SerializeObject(result)}");
                         }
                     }
