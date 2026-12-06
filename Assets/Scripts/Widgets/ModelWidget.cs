@@ -1367,6 +1367,33 @@ namespace TiltBrush
             Model model = ModelCatalog.m_Instance.GetModel(relativePath);
             if (model == null) { return false; }
 
+            // Older sketches can refer to OBJ group names that don't exist in the native hierarchy.
+            bool IsLegacyObjPath(string path) => !string.IsNullOrEmpty(path) &&
+                !path.TrimStart('/').StartsWith(BlocksModelImporter.ObjCoordinateRoot, StringComparison.Ordinal);
+            bool usesObjSubtrees = subtrees?.Any(IsLegacyObjPath) == true ||
+                splitMeshPaths?.Any(IsLegacyObjPath) == true || noSplitMeshPaths?.Any(IsLegacyObjPath) == true;
+            if (usesObjSubtrees && Model.IsBlocksLibraryObj(model.GetLocation().AbsolutePath))
+            {
+                var reference = new Model(model.GetLocation());
+                try
+                {
+                    await reference.LoadLegacyBlocksObjAsync();
+                    return await CreateModelsFromSource(reference, subtrees, xfs, rawXfs, pinStates,
+                        groupIds, layerIds, splitMeshPaths, noSplitMeshPaths, widgetLinks);
+                }
+                finally
+                {
+                    reference.ReleaseFromCatalog();
+                }
+            }
+            return await CreateModelsFromSource(model, subtrees, xfs, rawXfs, pinStates, groupIds,
+                layerIds, splitMeshPaths, noSplitMeshPaths, widgetLinks);
+        }
+
+        private static async Task<bool> CreateModelsFromSource(Model model, string[] subtrees, TrTransform[] xfs,
+            TrTransform[] rawXfs, bool[] pinStates, uint[] groupIds, int[] layerIds,
+            List<string> splitMeshPaths, List<string> noSplitMeshPaths, WidgetLink[] widgetLinks)
+        {
             if (!model.m_Valid)
             {
                 // Reload the model if it's not valid or if we're loading a subtree.

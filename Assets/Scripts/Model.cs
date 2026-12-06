@@ -338,13 +338,52 @@ namespace TiltBrush
 
         internal void LoadBlocks(com.google.apps.peltzer.client.model.export.PeltzerFile source, List<string> warnings)
         {
-            var root = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(RelativePath));
+            // Embedded edits retain the original catalog path, so they use the same coordinates
+            // even when reopened with neither of the original files available.
+            bool matchObj = string.Equals(Path.GetFileName(RelativePath), "model.obj", StringComparison.OrdinalIgnoreCase);
+            var root = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(RelativePath), matchObj);
             CalcBoundsNonGltf(root);
             m_ImportMaterialCollector = new ImportMaterialCollector(
                 Path.GetDirectoryName(RelativePath), RelativePath);
             m_AllowExport = EndCreatePrefab(root, warnings);
             if (!m_AllowExport) throw new InvalidDataException($"Cannot load Blocks model '{RelativePath}'.");
             BlocksSource = source;
+        }
+
+        internal static bool IsBlocksLibraryObj(string path)
+        {
+            if (path == null || !string.Equals(Path.GetFileName(path), "model.obj", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var root = Path.GetFullPath(App.BlocksModelLibraryPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return Path.GetFullPath(path).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool TryLoadBlocksCompanion(List<string> warnings)
+        {
+            var objPath = m_Location.AbsolutePath;
+            if (!IsBlocksLibraryObj(objPath)) return false;
+
+            try
+            {
+                var directory = Path.GetDirectoryName(objPath);
+                var native = Path.Combine(directory, "model.blocks");
+                if (!File.Exists(native))
+                    native = Directory.EnumerateFiles(directory)
+                        .FirstOrDefault(file => string.Equals(Path.GetFileName(file), "model.blocks", StringComparison.OrdinalIgnoreCase));
+                if (native != null)
+                {
+                    LoadBlocks(File.ReadAllBytes(native), warnings);
+                    return true;
+                }
+                warnings.Add("Blocks mesh editing requires the original model.blocks file. Loaded the OBJ reference.");
+            }
+            catch (Exception ex)
+            {
+                m_LoadError = null;
+                Debug.LogWarning($"[BlocksLoad] Unable to load the native companion for {objPath}: {ex.Message}");
+                warnings.Add("The native Blocks companion could not be read. Loaded the OBJ reference.");
+            }
+            return false;
         }
 
         internal RuntimeVoxDocument CreateEditableVoxDocument()
@@ -1141,6 +1180,8 @@ namespace TiltBrush
             await t;
         }
 
+        internal Task LoadLegacyBlocksObjAsync() => StartCreatePrefab(null, preferBlocksCompanion: false);
+
         public void LoadModel()
         {
             _ = StartCreatePrefab(null);
@@ -1175,7 +1216,7 @@ namespace TiltBrush
         /// - Its transform is identity
         /// - Every visible mesh also has a BoxCollider
         /// - Every BoxCollider also has a visible mesh
-        private async Task StartCreatePrefab(GameObject go)
+        private async Task StartCreatePrefab(GameObject go, bool preferBlocksCompanion = true)
         {
             if (m_Valid && !m_Location.IsGenerated())
             {
@@ -1191,6 +1232,7 @@ namespace TiltBrush
             if (go == null)
             {
                 m_AllowExport = false;
+                BlocksSource = null;
                 // TODO: if it's not already null, why did we get here? Probably want to check for error
                 // and bail at a higher level, and require as a precondition that error == null
                 m_LoadError = null;
@@ -1198,6 +1240,7 @@ namespace TiltBrush
                 bool isLocal = m_Location.GetLocationType() == Location.Type.LocalFile;
 
                 string ext = m_Location.Extension;
+                if (isLocal && preferBlocksCompanion && ext == ".obj" && TryLoadBlocksCompanion(warnings)) return;
                 if (isLocal && ext == ".usd")
                 {
                     // Experimental usd loading.

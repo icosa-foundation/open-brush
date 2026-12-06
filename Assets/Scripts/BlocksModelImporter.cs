@@ -16,6 +16,7 @@ namespace TiltBrush
 {
     internal static class BlocksModelImporter
     {
+        internal const string ObjCoordinateRoot = "Blocks OBJ coordinates";
         // Native material IDs and RGB values from Open Blocks MaterialRegistry.rawColors.
         private static readonly int[] Palette = {
             0xba68c8, 0x9c27b0, 0x673ab7, 0x80deea, 0x00bcd4, 0x039be5,
@@ -71,7 +72,7 @@ namespace TiltBrush
             return writer.ToByteArray();
         }
 
-        internal static GameObject Import(PeltzerFile document, string name)
+        internal static GameObject Import(PeltzerFile document, string name, bool matchObjCoordinates = false)
         {
             var colors = document.materials.ToDictionary(m => m.materialId, m => m.color);
             if (document.meshes.Count == 0) throw new InvalidDataException("The Blocks model is empty.");
@@ -85,12 +86,22 @@ namespace TiltBrush
             var root = new GameObject(name);
             try
             {
+                var parts = root.transform;
+                if (matchObjCoordinates)
+                {
+                    // Blocks reflects X when writing the legacy OBJ. Keep that placement
+                    // while retaining the original vertices, normals and winding in the document.
+                    parts = new GameObject(ObjCoordinateRoot).transform;
+                    parts.SetParent(root.transform, false);
+                    parts.localScale = new Vector3(-1, 1, 1);
+                }
+                bool imported = false;
                 for (int i = 0; i < document.meshes.Count; ++i)
                 {
                     var source = document.meshes[i];
                     if (source.faceCount == 0) continue;
                     var part = new GameObject($"Mesh {source.id}");
-                    part.transform.SetParent(root.transform, false);
+                    part.transform.SetParent(parts, false);
                     part.transform.localPosition = (source.offset - origin) * App.METERS_TO_UNITS;
                     part.transform.localRotation = source.rotation;
                     var filter = part.AddComponent<MeshFilter>();
@@ -105,8 +116,9 @@ namespace TiltBrush
                     var collider = part.AddComponent<BoxCollider>();
                     collider.center = mesh.bounds.center;
                     collider.size = mesh.bounds.size;
+                    imported = true;
                 }
-                if (root.transform.childCount == 0) throw new InvalidDataException("The Blocks model has no faces.");
+                if (!imported) throw new InvalidDataException("The Blocks model has no faces.");
                 return root;
             }
             catch

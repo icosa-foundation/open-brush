@@ -221,8 +221,9 @@ namespace TiltBrush
                     local = Matrix4x4.Translate(Quaternion.Inverse(mesh.rotation)*(mesh.offset-offset)) * local;
                     // Retain the moved mesh's own axes for subsequent snaps and native saves.
                     // Offset remains fixed for the importer's origin convention.
-                    var basis = h.Widget is EditableModelWidget ? h.Widget.transform.rotation : h.Part.rotation;
-                    var localTurn = Quaternion.Inverse(basis) * worldTurn * basis;
+                    // Conjugate through the full frame so mirrored widgets and paired OBJ
+                    // coordinates rotate about the same axes as their visible geometry.
+                    var localTurn = (frame.inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
                     var result = TransformMesh(mesh,local,clone ? nextId++ : mesh.id,group,offset,mesh.rotation*localTurn);
                     if (clone) meshes.Add(result);
