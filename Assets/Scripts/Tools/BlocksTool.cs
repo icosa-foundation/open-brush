@@ -216,12 +216,14 @@ namespace TiltBrush
             else if (!FindTarget(ray, desktop, false, out hit) ||
                 (Dragging && (hit.Widget != m_Target.Widget || hit.Mesh != m_Target.Mesh || hit.Face != m_Target.Face)))
             {
+                if (!Dragging) DrawNearbyTopology(ray, desktop, default);
                 if (!held) CancelGesture();
                 if (!desktop) ShowPoint(ray.origin);
                 else if (m_Outline != null) m_Outline.enabled = false;
                 return;
             }
 
+            DrawNearbyTopology(ray, desktop, hit);
             Vector3 direction = rotation * Vector3.right;
             if (desktop)
             {

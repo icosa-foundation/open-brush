@@ -24,7 +24,7 @@ Shader "Hidden/OpenBrush/BlocksTopologyOverlay"
             StructuredBuffer<float4> _Positions;
             StructuredBuffer<int2> _Elements;
             float3 _Tip;
-            float _Radius, _Dots;
+            float _Radius, _Dots, _ContextOpacity;
 
             struct Attributes
             {
@@ -98,7 +98,7 @@ Shader "Hidden/OpenBrush/BlocksTopologyOverlay"
                 float rim = smoothstep(0.55 - aa * 0.5, 0.55 + aa * 0.5, d);
                 half3 color = lerp(half3(0.72, 0.87, 0.92), half3(0.05, 1, 1), i.highlighted);
                 return half4(lerp(color, half3(0.04, 0.08, 0.10), rim),
-                    coverage * lerp(0.85 * fade, 1, i.highlighted));
+                    coverage * lerp(_ContextOpacity * fade, 1, i.highlighted));
             }
             ENDHLSL
         }

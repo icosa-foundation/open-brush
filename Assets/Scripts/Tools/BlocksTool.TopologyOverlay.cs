@@ -18,7 +18,9 @@ namespace TiltBrush
             var nearby = hit;
             if (nearby.Face == null && (desktop ||
                 !FindTarget(ray, false, false, out nearby, RevealRadius, includeShapes: true))) return false;
-            return DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin, hit);
+            // A cut highlights its proposed path. The surrounding polygon edges provide context.
+            return DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin,
+                Mode == EditMode.SubdivideFace ? default : hit);
         }
 
         private bool DrawTopology(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex = null)
@@ -158,6 +160,7 @@ namespace TiltBrush
                 m_Properties.SetBuffer("_Positions", m_PositionsBuffer);
                 m_Properties.SetVector("_Tip", tip);
                 m_Properties.SetFloat("_Radius", RevealRadius);
+                m_Properties.SetFloat("_ContextOpacity", mode == EditMode.SubdivideFace ? 0.4f : 0.85f);
                 var render = new RenderParams(m_Material)
                 {
                     worldBounds = m_Bounds,
