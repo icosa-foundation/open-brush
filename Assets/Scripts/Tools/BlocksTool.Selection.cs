@@ -124,37 +124,34 @@ namespace TiltBrush
             if (Mode != EditMode.Move && SnapHeld(desktop))
             {
                 turn = Quaternion.identity;
-                if (Mode == EditMode.Reshape)
+                var frame = m_Target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+                    m_Target.Mesh.GetTransform().inverse;
+                var move = frame.inverse.MultiplyVector(translation);
+                float grid = Mathf.Max(0.0001f, SelectionManager.m_Instance.ConfiguredSnappingGridSize / App.METERS_TO_UNITS);
+                move = new Vector3(Mathf.Round(move.x/grid), Mathf.Round(move.y/grid), Mathf.Round(move.z/grid))*grid;
+                Vector3 snapped = frame.MultiplyVector(move);
+                if (Mode == EditMode.Reshape && m_Selection.Count == 1 && m_Target.Kind == Element.Vertex)
                 {
-                    var frame = m_Target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
-                        m_Target.Mesh.GetTransform().inverse;
-                    var move = frame.inverse.MultiplyVector(translation);
-                    float grid = Mathf.Max(0.0001f, SelectionManager.m_Instance.ConfiguredSnappingGridSize / App.METERS_TO_UNITS);
-                    move = new Vector3(Mathf.Round(move.x/grid), Mathf.Round(move.y/grid), Mathf.Round(move.z/grid))*grid;
-                    Vector3 snapped = frame.MultiplyVector(move);
-                    if (m_Selection.Count == 1 && m_Target.Kind == Element.Vertex)
+                    int id = m_Target.Face.vertexIds[m_Target.Index];
+                    Vector3 origin = m_Target.Vertex(id);
+                    float best = PickRadius * PickRadius;
+                    var doc = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                        m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
+                    foreach (var mesh in doc.meshes)
                     {
-                        int id = m_Target.Face.vertexIds[m_Target.Index];
-                        Vector3 origin = m_Target.Vertex(id);
-                        float best = PickRadius * PickRadius;
-                        var doc = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                            m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
-                        foreach (var mesh in doc.meshes)
+                        foreach (var vertex in mesh.GetVertices())
                         {
-                            foreach (var vertex in mesh.GetVertices())
-                            {
-                                if (mesh == m_Target.Mesh && vertex.id == id) continue;
-                                var candidate = frame.MultiplyPoint3x4(mesh.MeshCoordsToModelCoords(vertex.loc)) - origin;
-                                float distance = (candidate - translation).sqrMagnitude;
-                                if (distance >= best) continue;
-                                best = distance;
-                                snapped = candidate;
-                                m_SnapVertex = mesh == m_Target.Mesh ? vertex.id : (int?)null;
-                            }
+                            if (mesh == m_Target.Mesh && vertex.id == id) continue;
+                            var candidate = frame.MultiplyPoint3x4(mesh.MeshCoordsToModelCoords(vertex.loc)) - origin;
+                            float distance = (candidate - translation).sqrMagnitude;
+                            if (distance >= best) continue;
+                            best = distance;
+                            snapped = candidate;
+                            m_SnapVertex = mesh == m_Target.Mesh ? vertex.id : (int?)null;
                         }
                     }
-                    translation = snapped;
                 }
+                translation = snapped;
                 if (m_Target.Kind == Element.Face) translation = Vector3.Project(translation, m_Target.PullVector);
             }
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
@@ -171,7 +168,10 @@ namespace TiltBrush
             var motion = DragMotion(ray, rotation, desktop, delta);
             if (Mode == EditMode.Extrude)
             {
-                m_Taper = Mathf.Clamp(m_Taper * Mathf.Pow(1.2f, StickStep(desktop).y), 0.05f, 20);
+                float step = StickStep(desktop).y;
+                if (step < 0 && m_Taper <= 0.05f) m_Taper = 0;
+                else if (step > 0 && m_Taper == 0) m_Taper = 0.05f;
+                else if (step != 0) m_Taper = Mathf.Clamp(m_Taper * Mathf.Pow(1.2f, step), 0.05f, 20);
                 if (m_Taper != 1)
                 {
                     motion *= Matrix4x4.TRS(m_TaperCenter, Quaternion.identity, Vector3.one * m_Taper) *

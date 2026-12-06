@@ -12,6 +12,9 @@ namespace com.google.apps.peltzer.client.model.core
     {
         // Coplanar neighbours share a cap vertex and receive walls only on their boundary.
         public static MMesh PullFaces(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion)
+            => PullFaces(source, faceIds, motion, 0);
+
+        public static MMesh PullFaces(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion, float mergeDistance)
         {
             var remaining = new HashSet<int>(faceIds);
             var mesh = source.Clone();
@@ -20,7 +23,7 @@ namespace com.google.apps.peltzer.client.model.core
             while (remaining.Count > 0)
             {
                 var region = new Queue<int>();
-                var capVertices = new Dictionary<int,int>();
+                var regionFaces = new List<Face>();
                 var boundary = new Dictionary<(int,int), FaceProperties>();
                 int seed = remaining.First();
                 region.Enqueue(seed);
@@ -28,18 +31,11 @@ namespace com.google.apps.peltzer.client.model.core
                 while (region.Count > 0)
                 {
                     var face = source.GetFace(region.Dequeue());
+                    regionFaces.Add(face);
                     var ids = face.vertexIds;
-                    var cap = new List<int>();
                     for (int i = 0; i < ids.Count; i++)
                     {
                         int a = ids[i], b = ids[(i+1)%ids.Count];
-                        if (!capVertices.TryGetValue(a, out int moved))
-                        {
-                            moved = op.AddVertexMeshSpace(motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(a))).id;
-                            capVertices.Add(a,moved);
-                            originals.Add(a);
-                        }
-                        cap.Add(moved);
                         if (!boundary.Remove((b,a))) boundary[(a,b)] = face.properties;
                         foreach (int id in source.reverseTable[a])
                         {
@@ -52,23 +48,57 @@ namespace com.google.apps.peltzer.client.model.core
                             region.Enqueue(id);
                         }
                     }
-                    op.ModifyFace(face.id,cap,face.properties);
+                }
+                if (boundary.Count == 0) return null;
+                var positions = regionFaces.SelectMany(face => face.vertexIds).Distinct().ToDictionary(id => id,
+                    id => motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id)));
+                originals.UnionWith(positions.Keys);
+                var merged = MergeCapVertices(regionFaces, positions, mergeDistance);
+                var capIds = new Dictionary<int, int>();
+                int CapVertex(int id)
+                {
+                    if (!capIds.TryGetValue(id, out int vertex))
+                    {
+                        vertex = op.AddVertexMeshSpace(positions[id]).id;
+                        capIds.Add(id, vertex);
+                    }
+                    return vertex;
+                }
+                foreach (var face in regionFaces)
+                {
+                    var cap = new List<int>();
+                    foreach (int id in face.vertexIds)
+                    {
+                        int mapped = merged[id];
+                        if (cap.Count == 0 || cap[cap.Count - 1] != mapped) cap.Add(mapped);
+                    }
+                    if (cap.Count > 1 && cap[0] == cap[cap.Count - 1]) cap.RemoveAt(cap.Count - 1);
+                    if (cap.Count < 3) op.DeleteFace(face.id);
+                    else if (cap.Distinct().Count() != cap.Count) return null;
+                    else op.ModifyFace(face.id, cap.Select(CapVertex).ToList(), face.properties);
                 }
                 foreach (var wall in boundary)
                 {
                     var (a,b) = wall.Key;
                     var p = source.VertexPositionInMeshCoords(a);
                     var q = source.VertexPositionInMeshCoords(b);
-                    var r = motion.MultiplyPoint3x4(q);
-                    var s = motion.MultiplyPoint3x4(p);
+                    int capA = merged[a], capB = merged[b];
+                    var r = positions[capB];
+                    var s = positions[capA];
                     var n = Vector3.Cross(q-p,r-p);
-                    if (n.sqrMagnitude == 0 || Vector3.Cross(r-p,s-p).sqrMagnitude == 0) return null;
+                    if (n.sqrMagnitude == 0) return null;
+                    if (capA == capB)
+                    {
+                        op.AddFace(new List<int> { a, b, CapVertex(capA) }, wall.Value);
+                        continue;
+                    }
+                    if (Vector3.Cross(r-p,s-p).sqrMagnitude == 0) return null;
                     if (Mathf.Abs(Vector3.Dot(n.normalized,s-p)) > 0.00001f)
                     {
-                        op.AddFace(new List<int> { a,b,capVertices[b] },wall.Value);
-                        op.AddFace(new List<int> { a,capVertices[b],capVertices[a] },wall.Value);
+                        op.AddFace(new List<int> { a,b,CapVertex(capB) },wall.Value);
+                        op.AddFace(new List<int> { a,CapVertex(capB),CapVertex(capA) },wall.Value);
                     }
-                    else op.AddFace(new List<int> { a,b,capVertices[b],capVertices[a] },wall.Value);
+                    else op.AddFace(new List<int> { a,b,CapVertex(capB),CapVertex(capA) },wall.Value);
                 }
             }
             op.Commit();
@@ -78,6 +108,38 @@ namespace com.google.apps.peltzer.client.model.core
             cleanup.Commit();
             mesh.RecalcBounds();
             return mesh;
+        }
+
+        private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,
+            float distance)
+        {
+            var parent = positions.Keys.ToDictionary(id => id, id => id);
+            if (distance <= 0) return parent;
+
+            int Find(int id)
+            {
+                while (parent[id] != id)
+                {
+                    parent[id] = parent[parent[id]];
+                    id = parent[id];
+                }
+                return id;
+            }
+
+            float threshold = distance * distance;
+            foreach (var face in faces)
+            {
+                var loop = face.vertexIds;
+                for (int i = 0; i < loop.Count; ++i)
+                {
+                    int a = loop[i], b = loop[(i + 1) % loop.Count];
+                    if ((positions[a] - positions[b]).sqrMagnitude <= threshold) parent[Find(b)] = Find(a);
+                }
+            }
+            var roots = positions.Keys.ToDictionary(id => id, Find);
+            foreach (var cluster in roots.GroupBy(pair => pair.Value))
+                positions[cluster.Key] = cluster.Aggregate(Vector3.zero, (sum, pair) => sum + positions[pair.Key]) / cluster.Count();
+            return roots;
         }
 
         /// <summary>

@@ -14,6 +14,27 @@ namespace TiltBrush
     internal class TestBlocksFaceExtrusion
     {
         [Test]
+        public void SubdividedCapCanTaperToOnePointWithoutAnInteriorWall()
+        {
+            var cube = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one * 0.05f, 21);
+            var face = cube.GetFaces().First();
+            var corners = face.vertexIds.Select(cube.VertexPositionInMeshCoords).ToArray();
+            var center = (corners[0] + corners[2]) / 2;
+            Assert.IsTrue(FaceSubdivision.TryFindCut(cube, face, center, corners[2] - corners[0], out var a, out var b));
+            var split = FaceSubdivision.SplitFace(cube, face.id, a, b);
+            var caps = split.GetFaces().Where(f => Vector3.Dot(f.normal, face.normal) > 0.999f).Select(f => f.id).ToArray();
+            Assert.AreEqual(2, caps.Length);
+            var tip = center + 0.1f * face.normal;
+            var point = FaceExtrusion.PullFaces(split, caps, Matrix4x4.TRS(tip, Quaternion.identity, Vector3.zero), 0.01f);
+            Assert.AreEqual(9, point.vertexCount);
+            Assert.AreEqual(9, point.faceCount);
+            var apex = point.GetVertices().Single(v => v.loc == tip);
+            Assert.AreEqual(4, point.reverseTable[apex.id].Count);
+            Assert.IsTrue(point.reverseTable[apex.id].All(id => point.GetFace(id).vertexIds.Count == 3));
+            Assert.AreEqual(7, split.faceCount);
+        }
+
+        [Test]
         public void SubdivideSharesCutVerticesWithNeighborsAndReusesCorners()
         {
             var cube = Primitives.AxisAlignedBox(7, Vector3.zero, Vector3.one, 8);

@@ -159,7 +159,7 @@ namespace TiltBrush
                 }
                 var local = part.Frame.inverse * motion * part.Frame;
                 part.Candidate = Mode == EditMode.Extrude
-                    ? FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, local)
+                    ? FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, local, m_Taper < 1 ? 0.01f : 0)
                     : MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, local, m_PreviewWeld);
                 if (part.Candidate == null) return false;
             }
