@@ -114,6 +114,7 @@ namespace TiltBrush
 
         public static UserConfig UserConfig => m_Instance.m_UserConfig;
         public bool UseExplicitHandGrab { get; private set; }
+        private bool m_FileExplicitHandGrab;
 
         public static PlatformConfig PlatformConfig => Config.PlatformConfig;
 
@@ -1886,6 +1887,7 @@ namespace TiltBrush
         public void RefreshUserConfig()
         {
             m_UserConfig = new UserConfig();
+            bool readConfigFile = false;
 
             try
             {
@@ -1910,7 +1912,9 @@ namespace TiltBrush
                 try
                 {
                     string warning;
-                    m_UserConfig = DeserializeObjectWithWarning<UserConfig>(text, out warning);
+                    m_UserConfig = DeserializeObjectWithWarning<UserConfig>(text, out warning)
+                        ?? throw new JsonSerializationException("Expected a configuration object.");
+                    readConfigFile = true;
                     if (warning != null)
                     {
                         OutputWindowScript.Error($"Warning reading {kConfigFileName}", warning);
@@ -1924,22 +1928,25 @@ namespace TiltBrush
             }
             finally
             {
-                // Apply any overrides sent through via the command line, even if reading from Tilt Brush.cfg
-                // goes horribly wrong.
-                Config.ApplyUserConfigOverrides(m_UserConfig);
-                bool configured = m_UserConfig.Handtracking.UseExplicitGrab;
+                m_FileExplicitHandGrab = m_UserConfig.Handtracking.UseExplicitGrab;
                 int saved = PlayerPrefs.GetInt(kPlayerPrefExplicitHandGrab, -1);
-                UseExplicitHandGrab = saved < 0 ? configured : saved != 0;
                 // Once the file matches the UI choice, later file edits take effect again.
-                if (saved >= 0 && UseExplicitHandGrab == configured)
+                // A missing/invalid file or a launch override must not erase that choice.
+                if (readConfigFile && saved >= 0 && (saved != 0) == m_FileExplicitHandGrab)
                     PlayerPrefs.DeleteKey(kPlayerPrefExplicitHandGrab);
+                if (saved >= 0)
+                    m_UserConfig.Handtracking.UseExplicitGrab = saved != 0;
+
+                // Launch overrides take precedence for this run, even if reading the file failed.
+                Config.ApplyUserConfigOverrides(m_UserConfig);
+                UseExplicitHandGrab = m_UserConfig.Handtracking.UseExplicitGrab;
             }
         }
 
         public void SetExplicitHandGrab(bool enabled)
         {
             UseExplicitHandGrab = enabled;
-            if (enabled == m_UserConfig.Handtracking.UseExplicitGrab)
+            if (enabled == m_FileExplicitHandGrab)
                 PlayerPrefs.DeleteKey(kPlayerPrefExplicitHandGrab);
             else
                 PlayerPrefs.SetInt(kPlayerPrefExplicitHandGrab, enabled ? 1 : 0);
