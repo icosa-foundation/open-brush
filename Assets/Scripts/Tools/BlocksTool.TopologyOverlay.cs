@@ -13,10 +13,18 @@ namespace TiltBrush
         private const float RevealRadius = 0.045f * App.METERS_TO_UNITS;
         private TopologyOverlay m_TopologyOverlay;
 
+        private bool DrawNearbyTopology(Ray ray, bool desktop, FaceHit hit)
+        {
+            var nearby = hit;
+            if (nearby.Face == null && (desktop ||
+                !FindTarget(ray, false, false, out nearby, RevealRadius, includeShapes: true))) return false;
+            return DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin, hit);
+        }
+
         private bool DrawTopology(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex = null)
         {
             m_TopologyOverlay ??= new TopologyOverlay();
-            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex);
+            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode);
         }
 
         // One active part. Sparse native vertex IDs map to compact GPU position indices.
@@ -111,7 +119,7 @@ namespace TiltBrush
                 return -1;
             }
 
-            public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex)
+            public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex, EditMode mode)
             {
                 if (!SystemInfo.supportsInstancing || SystemInfo.maxComputeBufferInputsVertex < 2 ||
                     !m_Material || !m_Material.shader.isSupported || revision.vertexCount == 0) return false;
@@ -127,10 +135,13 @@ namespace TiltBrush
                 int hoveredDot = Highlight(hover, weldedVertex);
                 const float radiusSquared = RevealRadius * RevealRadius;
                 m_VisibleDots.Clear();
-                for (int i = 0; i < m_Positions.Count; i++)
+                if (mode == EditMode.Reshape)
                 {
-                    if (i == hoveredDot || ((Vector3)m_Positions[i] - tip).sqrMagnitude <= radiusSquared)
-                        m_VisibleDots.Add(new Vector2Int(i == hoveredDot ? ~i : i, i));
+                    for (int i = 0; i < m_Positions.Count; i++)
+                    {
+                        if (i == hoveredDot || ((Vector3)m_Positions[i] - tip).sqrMagnitude <= radiusSquared)
+                            m_VisibleDots.Add(new Vector2Int(i == hoveredDot ? ~i : i, i));
+                    }
                 }
                 m_VisibleEdges.Clear();
                 foreach (var edge in m_Edges)

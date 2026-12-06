@@ -117,13 +117,7 @@ namespace TiltBrush
                 BeginSurfacePreview();
             }
 
-            bool overlay = false;
-            if (Mode == EditMode.Reshape)
-            {
-                var nearby = hit;
-                if (found || (!desktop && FindTarget(ray, false, false, out nearby, RevealRadius, includeShapes: true)))
-                    overlay = DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin, hit);
-            }
+            bool overlay = DrawNearbyTopology(ray, desktop, hit);
             if (found && overlay)
             {
                 // The selection and invalid-drag previews share the outline material.

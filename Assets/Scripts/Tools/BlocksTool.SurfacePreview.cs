@@ -121,8 +121,14 @@ namespace TiltBrush
                 bool drewGrab = false;
                 foreach (var part in m_PreviewParts)
                 {
-                    if (Mode == EditMode.Reshape && part.Hit.Mesh == m_Target.Mesh && !part.WasHidden)
-                        drewGrab = DrawTopology(m_Target, part.Accepted ?? m_Target.Mesh, tip, m_Target, part.AcceptedWeld);
+                    if (part.Hit.Mesh == m_Target.Mesh && !part.WasHidden)
+                    {
+                        var revision = part.Accepted ?? m_Target.Mesh;
+                        var hover = m_Target;
+                        // An extrusion replaces the base loop with new cap vertices. A full taper can remove the cap.
+                        if (Mode == EditMode.Extrude) revision.TryGetFace(m_Target.Face.id, out hover.Face);
+                        drewGrab = DrawTopology(m_Target, revision, tip, hover, part.AcceptedWeld) && hover.Face != null;
+                    }
                     if (part.Accepted == null || part.WasHidden) continue;
                     for (int slot = 0; slot < part.Slots.Length; ++slot)
                         Graphics.DrawMesh(part.Surface, part.Hit.LocalToWorld, part.Materials[slot],
