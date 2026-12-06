@@ -316,16 +316,26 @@ namespace TiltBrush.FrameAnimation
 
             float biggest = 0;
             ImmLiveDrawingEdits.Stroke tail = default;
-            if (append && !TryProjectStroke(edited, out tail, out biggest)) return false;
-            int pointCount = append ? tail.Points.Length : 0;
-            for (int i = 0; i < prefixLength; ++i)
+            if (append)
             {
-                var points = previous.Strokes[i].Points;
-                pointCount += points.Length;
-                if (remove)
-                    foreach (var point in points) biggest = Mathf.Max(biggest, point.Width);
+                if (!TryProjectStroke(edited, out tail, out biggest)) return false;
+                int pointCount = tail.Points.Length;
+                for (int i = 0; i < prefixLength; ++i)
+                    pointCount += previous.Strokes[i].Points.Length;
+                if (pointCount > MaxPoints) return false;
             }
-            if (pointCount > MaxPoints) return false;
+            else
+            {
+                // Removing a stroke cannot exceed the point budget or increase the maximum width.
+                for (int i = 0; i < prefixLength && biggest < previous.BiggestStroke; ++i)
+                {
+                    foreach (var point in previous.Strokes[i].Points)
+                    {
+                        biggest = Mathf.Max(biggest, point.Width);
+                        if (biggest == previous.BiggestStroke) break;
+                    }
+                }
+            }
             if (append) biggest = Mathf.Max(biggest, previous.BiggestStroke);
 
             var projected = new ImmLiveDrawingEdits.Stroke[after.Length];

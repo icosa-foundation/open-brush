@@ -139,6 +139,43 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void RemovingWidestTailStrokeRecalculatesTheDrawingWidth()
+        {
+            var go = new GameObject("Projection test canvas");
+            go.SetActive(false);
+            try
+            {
+                var id = new AnimationDrawingId(1);
+                var drawing = new FrameDrawing(id, go.AddComponent<CanvasScript>());
+                var track = new AnimationTimelineModel.Track(1, true, false, 1,
+                    new List<AnimationTimelineModel.Span>
+                    {
+                        new AnimationTimelineModel.Span(0, 1, new AnimationTimelineModel.FrameValue(id))
+                    });
+                var retained = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+                var removed = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+                removed.m_BrushSize *= 2;
+                var visible = new List<Stroke> { retained, removed };
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var previous));
+
+                long before = drawing.ContentRevision;
+                visible.RemoveAt(1);
+                drawing.MarkContentChanged();
+                var hint = default(ImmAnimationTrackSnapshot.StrokeMembershipEdit)
+                    .Advance(removed, id, before, drawing.ContentRevision);
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var current, previous, membership: hint));
+                Assert.Less(current.Drawings[0].BiggestStroke, previous.Drawings[0].BiggestStroke);
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(retained, out _, out float expected));
+                Assert.AreEqual(expected, current.Drawings[0].BiggestStroke);
+                Assert.AreSame(previous.Drawings[0].Strokes[0].Points, current.Drawings[0].Strokes[0].Points);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+
+        [Test]
         public void RejectsUnsupportedBrushAndTiltedSections()
         {
             var stroke = MakeStroke(Quill.BRUSH_QUILL_RIBBON);
