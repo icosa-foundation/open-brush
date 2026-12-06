@@ -497,13 +497,16 @@ namespace TiltBrush
                         continue;
                     }
                     Matrix4x4 widgetXform = ExportUtils.ChangeBasis(widget.transform, payload);
+                    bool editedBlocks = widget.EditableBlocksDocument != null;
+                    var exportFromUnity = Matrix4x4.Scale(Vector3.one * payload.exportUnitsFromAppUnits) *
+                        AxisConvention.GetFromUnity(payload.axes);
                     // Acts like our AsScene[], AsCanvas[] accessors
                     var AsWidget = new TransformExtensions.RelativeAccessor(widget.transform);
 
                     // Verify that it's okay to parallel-iterate over the prefab and instance gameObjs.
                     // It should be, unless one or the other has mucked with their m_MeshChildren.
                     MeshFilter[] instanceObjs = widget.GetMeshes();
-                    var geometryObjs = widget.EditableBlocksDocument != null
+                    var geometryObjs = editedBlocks
                         ? GetEditableBlocksGameObjs(payload, widget, instanceObjs).ToList() : prefabObjs;
                     if (geometryObjs.Count != instanceObjs.Length)
                     {
@@ -518,10 +521,16 @@ namespace TiltBrush
                     {
                         PrefabGeometry[] prefabSubMeshes = geometryObjs[objIndex];
                         GameObject instanceObj = instanceObjs[objIndex].gameObject;
-                        Matrix4x4 localXform = ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
+                        // Blocks OBJ imports can reflect one axis. Preserve that matrix;
+                        // TrTransform only represents uniform scale.
+                        Matrix4x4 localXform = editedBlocks
+                            ? exportFromUnity * widget.transform.worldToLocalMatrix *
+                                instanceObj.transform.localToWorldMatrix * exportFromUnity.inverse
+                            : ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
 
                         int objId = payload.idGenerator.GetIdFromInstanceId(instanceObj);
-                        Matrix4x4 xform = ExportUtils.ChangeBasis(instanceObj.transform, payload);
+                        Matrix4x4 xform = editedBlocks ? widgetXform * localXform
+                            : ExportUtils.ChangeBasis(instanceObj.transform, payload);
                         foreach (PrefabGeometry prefabSubMesh in prefabSubMeshes)
                         {
                             payload.modelMeshes.Add(new ExportUtils.ModelMeshPayload(

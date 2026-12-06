@@ -229,11 +229,21 @@ namespace TiltBrush
                             for (int slot = 0; slot < mesh.subMeshCount; slot++)
                             {
                                 var part = exported[next++];
-                                Assert.AreEqual(ExportUtils.ChangeBasis(filter.transform, payload), part.xform);
                                 Assert.AreEqual(mesh.GetTriangles(slot).Length, part.geometry.NumTriIndices);
                                 CollectionAssert.AreEqual(mesh.colors32, part.geometry.m_Colors);
+                                Assert.AreEqual(expected.Length, part.geometry.NumVerts);
                                 for (int v = 0; v < expected.Length; v++)
+                                {
                                     Assert.Less((expected[v] - part.geometry.m_Vertices[v]).magnitude, 1e-5f);
+                                    var scenePoint = App.Scene.transform.InverseTransformPoint(
+                                        filter.transform.TransformPoint(mesh.vertices[v]));
+                                    var exportedPoint = AxisConvention.GetFromUnity(axes)
+                                        .MultiplyVector(scenePoint * App.UNITS_TO_METERS);
+                                    Assert.Less((exportedPoint - part.xform.MultiplyPoint3x4(
+                                        part.geometry.m_Vertices[v])).magnitude, 1e-4f);
+                                    Assert.Less((exportedPoint - (part.parentXform * part.localXform)
+                                        .MultiplyPoint3x4(part.geometry.m_Vertices[v])).magnitude, 1e-4f);
+                                }
                                 Assert.IsNotNull(part.exportableMaterial);
                             }
                         }
