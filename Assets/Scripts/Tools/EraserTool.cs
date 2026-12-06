@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Collections.Generic;
+using com.google.apps.peltzer.client.model.core;
 using OpenBrush.Multiplayer;
 using UnityEngine;
 
@@ -25,6 +27,37 @@ namespace TiltBrush
         private LineRenderer m_PartOutline;
         private Material m_PartMaterial;
         private readonly BlocksTargetPreview m_BlocksPreview = new();
+        private readonly BlocksResultPreview m_DissolvePreview = new();
+        private BlocksTool.FaceHit m_DissolveHover;
+        private bool m_ValidDissolve;
+
+        private void ClearDissolvePreview()
+        {
+            m_DissolvePreview.Clear();
+            m_DissolveHover = default;
+        }
+
+        private void ShowDissolvePreview(BlocksTool.FaceHit hit)
+        {
+            if (hit.Widget != m_DissolveHover.Widget || hit.Mesh != m_DissolveHover.Mesh ||
+                hit.Face != m_DissolveHover.Face || hit.Kind != m_DissolveHover.Kind || hit.Index != m_DissolveHover.Index)
+            {
+                ClearDissolvePreview();
+                m_DissolveHover = hit;
+                var result = ModelWidget.PreviewDissolve(hit);
+                m_ValidDissolve = result != null;
+                if (m_ValidDissolve)
+                {
+                    var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+                    var meshes = new List<MMesh>(doc.meshes);
+                    meshes[meshes.IndexOf(hit.Mesh)] = result;
+                    m_DissolvePreview.Build(hit.Widget, doc, meshes);
+                }
+            }
+            if (m_ValidDissolve)
+                m_DissolvePreview.Draw(hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+                    hit.Mesh.GetTransform().inverse);
+        }
 
         protected override void UpdateDetection()
         {
@@ -48,10 +81,17 @@ namespace TiltBrush
                     m_PartOutline.useWorldSpace = true;
                     m_PartOutline.widthMultiplier = 0.002f * App.METERS_TO_UNITS;
                 }
+                if (!IsHot) ShowDissolvePreview(hover);
+                else ClearDissolvePreview();
+                m_PartMaterial.color = !IsHot && !m_ValidDissolve ? Color.red : Color.cyan;
                 m_PartOutline.enabled = true;
                 BlocksTool.DrawPartOutline(m_PartOutline, hover, Matrix4x4.identity);
             }
-            else if (m_PartOutline != null) m_PartOutline.enabled = false;
+            else
+            {
+                ClearDissolvePreview();
+                if (m_PartOutline != null) m_PartOutline.enabled = false;
+            }
             if (!m_DeletePart && !IsHot && !ToolHidden() &&
                 BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), App.Scene.ActiveCanvas, out var whole))
                 m_BlocksPreview.Draw(whole, true, new Color(1, 0.15f, 0.07f, 0.55f));
@@ -62,6 +102,7 @@ namespace TiltBrush
         {
             if (m_PartMaterial != null) Destroy(m_PartMaterial);
             m_BlocksPreview.Dispose();
+            m_DissolvePreview.Dispose();
             base.OnDestroy();
         }
         public float m_MaxSpinSpeed;
@@ -74,11 +115,24 @@ namespace TiltBrush
         override public void HideTool(bool bHide)
         {
             base.HideTool(bHide);
-            if (bHide && m_PartOutline != null) m_PartOutline.enabled = false;
+            if (bHide) HidePartPreview();
             if (m_SketchSurface.IsInFreePaintMode())
             {
                 m_ToolTransform.GetComponent<Renderer>().enabled = !bHide;
             }
+        }
+
+        private void HidePartPreview()
+        {
+            ClearDissolvePreview();
+            if (m_PartOutline != null) m_PartOutline.enabled = false;
+        }
+
+        private void OnDisable() => HidePartPreview();
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) HidePartPreview();
         }
 
         override protected void UpdateAudioVisuals()

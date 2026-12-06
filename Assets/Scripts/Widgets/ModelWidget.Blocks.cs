@@ -127,8 +127,12 @@ namespace TiltBrush
                 new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds));
         }
 
-        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit) => EditBlocksMesh(hit.Mesh.id, source =>
+        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit) => EditBlocksMesh(hit.Mesh.id,
+            source => source == hit.Mesh ? PreviewDissolve(hit, true) : null);
+
+        internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, bool reportError = false)
         {
+            var source = hit.Mesh;
             var mesh = source.Clone();
             var ids = hit.Face.vertexIds;
             try
@@ -139,7 +143,7 @@ namespace TiltBrush
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {ex.Message}");
+                if (reportError) Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {ex.Message}");
                 return null;
             }
             if (mesh.faceCount == 0 || mesh.GetFaces().Any(f => f.vertexIds.Count < 3 ||
@@ -147,7 +151,7 @@ namespace TiltBrush
             if (!MeshMath.PreservesClosedVolume(source, mesh)) return null;
             mesh.RecalcBounds();
             return mesh;
-        });
+        }
 
         private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)
         {
