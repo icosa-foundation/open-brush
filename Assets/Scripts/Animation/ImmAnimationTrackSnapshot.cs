@@ -27,6 +27,8 @@ namespace TiltBrush.FrameAnimation
     {
         internal static readonly ProfilerMarker FullProjectionMarker =
             new ProfilerMarker("OB_IMM_ANIMATION.ProjectFullDrawing");
+        internal static readonly ProfilerMarker TailProjectionMarker =
+            new ProfilerMarker("OB_IMM_ANIMATION.ProjectTailEdit");
 
         private static readonly Dictionary<Guid, BrushSectionType> s_Sections =
             new Dictionary<Guid, BrushSectionType>
@@ -68,6 +70,27 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        internal readonly struct StrokeMembershipEdit
+        {
+            public readonly Stroke Stroke;
+            public readonly AnimationDrawingId DrawingId;
+            public readonly long Before, After;
+
+            private StrokeMembershipEdit(Stroke stroke, AnimationDrawingId id, long before, long after)
+            {
+                Stroke = stroke;
+                DrawingId = id;
+                Before = before;
+                After = after;
+            }
+
+            public StrokeMembershipEdit Advance(Stroke stroke, AnimationDrawingId id, long before, long after) =>
+                new StrokeMembershipEdit(stroke, id, Stroke == stroke && DrawingId == id && After == before
+                    ? Before : before, after);
+        }
+
+        private const int MaxStrokes = 65536;
+        private const int MaxPoints = 1048576;
         private readonly Dictionary<long, Stroke[]> m_StrokeOrder;
         private readonly int m_TrackId;
         private readonly Dictionary<long, ImmLivePaintTrack.Drawing> m_ById;
@@ -92,7 +115,7 @@ namespace TiltBrush.FrameAnimation
             Func<AnimationDrawingId, FrameDrawing> resolve, Func<CanvasScript, IEnumerable<Stroke>> strokes,
             Func<CanvasScript, bool> hasWidgets, out ImmAnimationTrackSnapshot snapshot,
             ImmAnimationTrackSnapshot previous = null, Action<FrameDrawing> verifyCachedGeometry = null,
-            Recolor recolor = default)
+            Recolor recolor = default, StrokeMembershipEdit membership = default)
         {
             snapshot = null;
             if (track == null || !track.Visible || track.Deleted || track.Length == 0 ||
@@ -133,7 +156,12 @@ namespace TiltBrush.FrameAnimation
                     {
                         var previousOrder = order;
                         order = strokes(drawing.Canvas).ToArray();
-                        if (!TryProjectDrawing(id, drawing.ContentRevision, order, out var current))
+                        bool canReuseProjection = verifyCachedGeometry == null && paint != null &&
+                            membership.DrawingId == drawing.Id && membership.Before == paint.Revision &&
+                            membership.After == drawing.ContentRevision;
+                        if (!(canReuseProjection && TryProjectTailEdit(drawing.ContentRevision, membership.Stroke,
+                                  previousOrder, order, paint, out var current)) &&
+                            !TryProjectDrawing(id, drawing.ContentRevision, order, out current))
                         {
                             if (cached) verifyCachedGeometry(drawing);
                             return false;
@@ -270,6 +298,43 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
+        // A revision-scoped add or Undo can reuse the projected prefix when the only
+        // membership change is the named tail stroke. Reordering and unsupported strokes
+        // still go through full projection and the regular eligibility checks.
+        private static bool TryProjectTailEdit(long revision, Stroke edited, Stroke[] before, Stroke[] after,
+            ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
+        {
+            result = null;
+            bool append = after.Length == before.Length + 1 && after.Length <= MaxStrokes && after[^1] == edited;
+            bool remove = before.Length == after.Length + 1 && before[^1] == edited;
+            if (!append && !remove) return false;
+            using var projection = TailProjectionMarker.Auto();
+
+            int prefixLength = Math.Min(before.Length, after.Length);
+            for (int i = 0; i < prefixLength; ++i)
+                if (before[i] != after[i]) return false;
+
+            float biggest = 0;
+            ImmLiveDrawingEdits.Stroke tail = default;
+            if (append && !TryProjectStroke(edited, out tail, out biggest)) return false;
+            int pointCount = append ? tail.Points.Length : 0;
+            for (int i = 0; i < prefixLength; ++i)
+            {
+                var points = previous.Strokes[i].Points;
+                pointCount += points.Length;
+                if (remove)
+                    foreach (var point in points) biggest = Mathf.Max(biggest, point.Width);
+            }
+            if (pointCount > MaxPoints) return false;
+            if (append) biggest = Mathf.Max(biggest, previous.BiggestStroke);
+
+            var projected = new ImmLiveDrawingEdits.Stroke[after.Length];
+            Array.Copy(previous.Strokes, projected, prefixLength);
+            if (append) projected[^1] = tail;
+            result = new ImmLivePaintTrack.Drawing(previous.Id, revision, projected, biggest);
+            return true;
+        }
+
         // Projection uses authored control points. Callers loading a paint drawing can supply
         // its ordered strokes before creating any Canvas, brush GameObjects or Unity meshes.
         internal static bool TryProjectDrawing(long drawingId, long revision, Stroke[] source,
@@ -277,7 +342,7 @@ namespace TiltBrush.FrameAnimation
         {
             using var projection = FullProjectionMarker.Auto();
             result = default;
-            if (source.Length > 65536) return false;
+            if (source.Length > MaxStrokes) return false;
             var strokes = new ImmLiveDrawingEdits.Stroke[source.Length];
             float biggest = 0;
             int pointCount = 0;
@@ -285,7 +350,7 @@ namespace TiltBrush.FrameAnimation
             {
                 if (!TryProjectStroke(source[i], out strokes[i], out float width)) return false;
                 pointCount += strokes[i].Points.Length;
-                if (pointCount > 1048576) return false;
+                if (pointCount > MaxPoints) return false;
                 biggest = Mathf.Max(biggest, width);
             }
             result = new ImmLivePaintTrack.Drawing(drawingId, revision, strokes, biggest);

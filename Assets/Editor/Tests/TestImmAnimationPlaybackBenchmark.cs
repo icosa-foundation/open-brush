@@ -482,6 +482,11 @@ namespace TiltBrush.Tests
                         ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker,
                             capacity: 32)
                         : default;
+                    using var tailProjection = append
+                        ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.TailProjectionMarker,
+                            capacity: 32)
+                        : default;
+                    if (append) Assert.IsTrue(projection.Valid && tailProjection.Valid, "Projection markers must be registered.");
                     for (int sample = 0; sample <= (batch ? 0 : 5); ++sample)
                     {
                         foreach (bool undo in new[] { false, true })
@@ -505,6 +510,8 @@ namespace TiltBrush.Tests
                             {
                                 projection.Reset();
                                 projection.Start();
+                                tailProjection.Reset();
+                                tailProjection.Start();
                             }
                             long startTicks = Stopwatch.GetTimestamp();
                             double start = (double)startTicks / Stopwatch.Frequency;
@@ -519,7 +526,9 @@ namespace TiltBrush.Tests
                                 {
                                     stroke = CreateStroke(canvas.transform, camera, 0, strokes, new Vector2(0, -.03f));
                                     stroke.m_Color = Color.blue;
-                                    stroke.Recreate(canvas: canvas);
+                                    // A new stroke is created on its owning canvas by the pointer.
+                                    stroke.m_IntendedCanvas = canvas;
+                                    stroke.Recreate();
                                     SketchMemoryScript.m_Instance.PerformAndRecordCommand(new BrushStrokeCommand(stroke));
                                     SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
                                     foreach (var renderer in canvas.GetComponentsInChildren<MeshRenderer>(true))
@@ -600,18 +609,19 @@ namespace TiltBrush.Tests
                             };
                             yield return probe.Until(() => nativeMs.HasValue);
                             probe.AfterRender = null;
-                            double? fullProjectionMs = null;
-                            if (projection.Valid && projection.Count > 0)
+                            double? fullProjectionMs = ReadProjectionMilliseconds(projection);
+                            double? tailProjectionMs = ReadProjectionMilliseconds(tailProjection);
+                            if (append)
                             {
-                                double nanos = 0;
-                                for (int i = 0; i < projection.Count; ++i) nanos += projection.GetSample(i).Value;
-                                fullProjectionMs = nanos / 1e6;
+                                Assert.IsNull(fullProjectionMs, $"Full drawing projection during {operation}.");
+                                Assert.IsNotNull(tailProjectionMs, $"Expected a revision-checked tail edit during {operation}.");
                             }
                             var result = new
                             {
                                 strokes,
                                 ordinal,
                                 fullProjectionMs,
+                                tailProjectionMs,
                                 operation,
                                 sample,
                                 startTicks,
@@ -774,6 +784,14 @@ namespace TiltBrush.Tests
                 UnityEngine.Object.Destroy(pixels);
                 UnityEngine.Object.Destroy(camera.gameObject);
             }
+        }
+
+        private static double? ReadProjectionMilliseconds(Unity.Profiling.ProfilerRecorder recorder)
+        {
+            if (!recorder.Valid || recorder.Count == 0) return null;
+            double nanoseconds = 0;
+            for (int i = 0; i < recorder.Count; ++i) nanoseconds += recorder.GetSample(i).Value;
+            return nanoseconds > 0 ? nanoseconds / 1e6 : (double?)null;
         }
 
         private static Camera CreateDrawingCaptureCamera(int size, int captureLayer, out RenderTexture target)

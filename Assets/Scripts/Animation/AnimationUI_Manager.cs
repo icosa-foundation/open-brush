@@ -62,6 +62,7 @@ namespace TiltBrush.FrameAnimation
         bool m_ImmDrawingDirty;
         bool m_VerifyImmGeometry;
         ImmAnimationTrackSnapshot.Recolor m_ImmRecolor;
+        ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
         bool m_ImmInitializationFailed;
         string m_ImmReportedError;
 
@@ -431,13 +432,8 @@ namespace TiltBrush.FrameAnimation
             if (InvalidateSketchCommand(command) || m_ImmSource == null || command?.NeedsSave != true) return;
 
             // History can edit a drawing at another playhead. Split restores its own
-            // timeline snapshot; a simple brush/delete command identifies its exact canvas.
-            Stroke target = command switch
-            {
-                BrushStrokeCommand brush => brush.m_Stroke,
-                DeleteStrokeCommand deletion => deletion.m_TargetStroke,
-                _ => null
-            };
+            // timeline snapshot; a simple delete command identifies its exact canvas.
+            Stroke target = (command as DeleteStrokeCommand)?.m_TargetStroke;
             if (target != null && command.ChildrenCount == 0)
             {
                 if (m_Drawings.TryGet(target.Canvas, out var drawing) &&
@@ -464,6 +460,12 @@ namespace TiltBrush.FrameAnimation
             // Split changes the exposure table and owns the new drawing. On undo the
             // selected source drawing is untouched; selection transfers notify their canvases.
             if (command is SplitFrameCommand && command.ChildrenCount == 0) return true;
+            if (m_ImmSource != null && command is BrushStrokeCommand brush && command.ChildrenCount == 0 &&
+                m_Drawings.TryGet(brush.m_Stroke.Canvas, out var strokeOwner))
+            {
+                MarkStrokeMembershipChanged(strokeOwner, brush.m_Stroke);
+                return true;
+            }
             // The repaint tool groups the strokes touched in one update under a plain command.
             var leaf = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.ChildrenCount == 1
                 ? command.Children[0] : command;
@@ -496,7 +498,9 @@ namespace TiltBrush.FrameAnimation
             m_DrawingOccupancy.Clear();
         }
 
-        public void NotifyDrawingContentChanged(CanvasScript canvas)
+        public void NotifyDrawingContentChanged(CanvasScript canvas) => NotifyDrawingContentChanged(canvas, null);
+
+        private void NotifyDrawingContentChanged(CanvasScript canvas, Stroke addedStroke)
         {
             if (canvas == null) return;
             m_DrawingOccupancy.Remove(canvas);
@@ -506,7 +510,8 @@ namespace TiltBrush.FrameAnimation
             }
             if (m_Drawings.TryGet(canvas, out FrameDrawing drawing))
             {
-                MarkDrawingContentChanged(drawing);
+                if (addedStroke == null) MarkDrawingContentChanged(drawing);
+                else MarkStrokeMembershipChanged(drawing, addedStroke);
                 if (App.Scene != null && App.Scene.ActiveCanvas == canvas)
                 {
                     BindAuthoringCanvas(canvas);
@@ -519,6 +524,14 @@ namespace TiltBrush.FrameAnimation
             drawing.MarkContentChanged();
             m_ProxyCompatibility.Remove(drawing.Id);
             if (m_ImmSourceDrawingIds.Contains(drawing.Id)) m_ImmDrawingDirty = true;
+        }
+
+        private void MarkStrokeMembershipChanged(FrameDrawing drawing, Stroke stroke)
+        {
+            long before = drawing.ContentRevision;
+            MarkDrawingContentChanged(drawing);
+            if (m_ImmSourceDrawingIds.Contains(drawing.Id))
+                m_ImmStrokeMembership = m_ImmStrokeMembership.Advance(stroke, drawing.Id, before, drawing.ContentRevision);
         }
 
         public void NotifyCanvasWillBeDestroyed(CanvasScript canvas)
@@ -535,7 +548,7 @@ namespace TiltBrush.FrameAnimation
             if (stroke?.Canvas == null) return;
             EnsureDrawingContentIndex();
             AddIndexedContent(m_CanvasStrokes, stroke.Canvas, stroke);
-            NotifyDrawingContentChanged(stroke.Canvas);
+            NotifyDrawingContentChanged(stroke.Canvas, stroke);
         }
 
         public void NotifyStrokeRemoved(Stroke stroke)
@@ -2543,8 +2556,9 @@ namespace TiltBrush.FrameAnimation
             bool eligible = ImmAnimationTrackSnapshot.TryCreate(track,
                     id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                     GetImmStrokes, HasImmWidgetContent, out m_ImmSnapshot, previous,
-                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor);
+                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor, m_ImmStrokeMembership);
             m_ImmRecolor = default;
+            m_ImmStrokeMembership = default;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
             if (eligible) m_ImmPlayer?.SetTrack(m_ImmSnapshot.Drawings, m_ImmSnapshot.Frames);
@@ -2703,6 +2717,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmSource = null;
             m_ImmSnapshot = null;
             m_ImmRecolor = default;
+            m_ImmStrokeMembership = default;
             m_ImmSourceDrawingIds.Clear();
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;

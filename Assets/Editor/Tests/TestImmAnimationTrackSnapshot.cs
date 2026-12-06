@@ -105,6 +105,40 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void AppendedUnsupportedStrokeKeepsTheTrackOnOpenBrushPlayback()
+        {
+            var go = new GameObject("Projection test canvas");
+            go.SetActive(false);
+            try
+            {
+                var canvas = go.AddComponent<CanvasScript>();
+                var id = new AnimationDrawingId(1);
+                var drawing = new FrameDrawing(id, canvas);
+                var track = new AnimationTimelineModel.Track(1, true, false, 1,
+                    new List<AnimationTimelineModel.Span>
+                    {
+                        new AnimationTimelineModel.Span(0, 1, new AnimationTimelineModel.FrameValue(id))
+                    });
+                var original = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+                var unsupported = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+                unsupported.m_BrushGuid = Guid.Empty;
+                var visible = new List<Stroke> { original };
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var previous));
+
+                long before = drawing.ContentRevision;
+                drawing.MarkContentChanged();
+                visible.Add(unsupported);
+                var hint = default(ImmAnimationTrackSnapshot.StrokeMembershipEdit)
+                    .Advance(unsupported, id, before, drawing.ContentRevision);
+                Assert.IsFalse(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out _, previous, membership: hint));
+                Assert.AreEqual(1, previous.Drawings[0].Strokes.Length);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        [Test]
         public void RejectsUnsupportedBrushAndTiltedSections()
         {
             var stroke = MakeStroke(Quill.BRUSH_QUILL_RIBBON);
