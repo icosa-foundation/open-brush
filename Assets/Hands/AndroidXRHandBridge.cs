@@ -1011,10 +1011,7 @@ namespace TiltBrush
             if (controls == null)
                 return false;
 
-            InputManager.ControllerName controllerName =
-                isBrush
-                    ? InputManager.ControllerName.Brush
-                    : InputManager.ControllerName.Wand;
+            InputManager.ControllerName controllerName = GetControllerForHand(isBrush);
 
             if (!m_UseExplicitGrab)
             {
@@ -1023,7 +1020,7 @@ namespace TiltBrush
                 HandState hand = isBrush ? m_Right : m_Left;
                 return !(isBrush ? m_RightNeedsRegrip : m_LeftNeedsRegrip) &&
                     hand.pinchAction == PinchAction.WidgetGrip && hand.pinchTarget != null &&
-                    controls.GetPotentialGrabWidget(controllerName) == hand.pinchTarget;
+                    controls.IsWidgetEligibleForGrab(hand.pinchTarget);
             }
 
             // Once Open Brush has converted the potential widget into an active
@@ -2832,12 +2829,8 @@ namespace TiltBrush
             // The controller side reads its own grip action; it never consults
             // the hand path, so this cannot recurse into Grip(). isBrush means the
             // right hand here, which holds the Wand when the user swaps hands.
-            bool rightIsWand =
-                InputManager.m_Instance != null &&
-                InputManager.m_Instance.WandOnRight;
-
             ControllerInfo controller =
-                isBrush != rightIsWand
+                GetControllerForHand(isBrush) == InputManager.ControllerName.Brush
                     ? InputManager.Brush
                     : InputManager.Wand;
 
@@ -2846,21 +2839,43 @@ namespace TiltBrush
         }
 
 
-        private static bool OwnsOneHandWidgetGrab(
-            bool isRight)
+        public static InputManager.ControllerName GetControllerForHand(bool isRight)
         {
-            SketchControlsScript controls =
-                SketchControlsScript.m_Instance;
             bool rightIsWand =
                 InputManager.m_Instance != null &&
                 InputManager.m_Instance.WandOnRight;
 
+            return isRight != rightIsWand
+                ? InputManager.ControllerName.Brush
+                : InputManager.ControllerName.Wand;
+        }
+
+        public static bool UsesContextualPinchGrab(InputManager.ControllerName controller)
+        {
+            bool isRight = GetControllerForHand(true) == controller;
+            return Instance != null && !Instance.m_UseExplicitGrab && UseHand(isRight);
+        }
+
+        // Initial widget selection follows the pinch's latched target, not proximity
+        // after changing to the palm pose. World pinches deliberately have no target.
+        public static GrabWidget GetContextualPinchGrabTarget(InputManager.ControllerName controller)
+        {
+            if (!UsesContextualPinchGrab(controller))
+                return null;
+
+            bool isRight = GetControllerForHand(true) == controller;
+            HandState hand = isRight ? Instance.m_Right : Instance.m_Left;
+            bool needsRegrip = isRight ? Instance.m_RightNeedsRegrip : Instance.m_LeftNeedsRegrip;
+            return hand.tracked && hand.pinchHeld && !needsRegrip &&
+                hand.pinchAction == PinchAction.WidgetGrip ? hand.pinchTarget : null;
+        }
+
+        private static bool OwnsOneHandWidgetGrab(bool isRight)
+        {
+            SketchControlsScript controls = SketchControlsScript.m_Instance;
             return controls != null &&
                    controls.IsUserInteractingWithAnyWidget() &&
-                   controls.OneHandGrabController ==
-                   (isRight != rightIsWand
-                       ? InputManager.ControllerName.Brush
-                       : InputManager.ControllerName.Wand);
+                   controls.OneHandGrabController == GetControllerForHand(isRight);
         }
 
 
@@ -2907,7 +2922,7 @@ namespace TiltBrush
         private PinchAction ResolvePinchAction(bool isBrush, out GrabWidget target)
         {
             var controls = SketchControlsScript.m_Instance;
-            var controller = isBrush ? InputManager.ControllerName.Brush : InputManager.ControllerName.Wand;
+            var controller = GetControllerForHand(isBrush);
             target = null;
             if (isBrush)
             {
