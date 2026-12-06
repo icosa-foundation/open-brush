@@ -2937,6 +2937,9 @@ namespace TiltBrush
             }
 
             var candidate = controls != null ? controls.GetPotentialGrabWidget(controller) : null;
+            // Highlighted guides intentionally use the same pinch-grab rule as other widgets,
+            // including on the brush hand. To paint on a guide, start the stroke outside its
+            // grab region and keep pinching as you move onto it; the Trigger action stays latched.
             if (candidate != null)
             {
                 target = candidate;
