@@ -382,8 +382,8 @@ namespace TiltBrush
             {
                 // Place the entire face on its opposite face, collapsing all four side walls.
                 var opposite = hit.Mesh.GetVertices().Where(v => !ids.Contains(v.id)).ToList();
-                var oppositeCenter = opposite.Aggregate(Vector3.zero, (sum,v) => sum + hit.Vertex(v.id)) / opposite.Count;
-                var faceCenter = ids.Aggregate(Vector3.zero, (sum,id) => sum + hit.Vertex(id)) / ids.Count;
+                var oppositeCenter = opposite.Aggregate(Vector3.zero, (sum, v) => sum + hit.Vertex(v.id)) / opposite.Count;
+                var faceCenter = ids.Aggregate(Vector3.zero, (sum, id) => sum + hit.Vertex(id)) / ids.Count;
                 var collapsed = new Ray(ray.origin + (oppositeCenter - faceCenter), ray.direction);
                 tool.UpdateGesture(collapsed, startRotation, false, true, false, Vector2.zero);
                 Assert.AreEqual(Color.red, tool.GetComponent<LineRenderer>().sharedMaterial.color);

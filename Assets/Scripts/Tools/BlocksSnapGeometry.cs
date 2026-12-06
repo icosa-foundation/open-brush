@@ -101,10 +101,10 @@ namespace TiltBrush
             var size = node.Box.size;
             int axis = size.x >= size.y ? 0 : 1;
             if (size.z > size[axis]) axis = 2;
-            Array.Sort(Faces, start, end-start, Comparer<Polygon>.Create((a,b) => a.Center[axis].CompareTo(b.Center[axis])));
-            int middle = (start+end)/2;
-            node.Left = Build(start,middle);
-            node.Right = Build(middle,end);
+            Array.Sort(Faces, start, end - start, Comparer<Polygon>.Create((a, b) => a.Center[axis].CompareTo(b.Center[axis])));
+            int middle = (start + end) / 2;
+            node.Left = Build(start, middle);
+            node.Right = Build(middle, end);
             return node;
         }
 
@@ -156,17 +156,17 @@ namespace TiltBrush
                 if (node.Box.SqrDistance(p) > reach * reach) return;
                 if (node.Left != null)
                 {
-                    FindFace(node.Left,p,normal,held);
-                    FindFace(node.Right,p,normal,held);
+                    FindFace(node.Left, p, normal, held);
+                    FindFace(node.Right, p, normal, held);
                     return;
                 }
                 for (int i = node.Start; i < node.End; i++)
                 {
                     var other = Faces[i];
-                    float facing = -Vector3.Dot(normal,other.Normal);
+                    float facing = -Vector3.Dot(normal, other.Normal);
                     if (facing <= 0.0001f) continue;
-                    float d = Vector3.Dot(p-other.Center,other.Normal);
-                    float separation = Mathf.Abs(d) * (1 + 1/facing);
+                    float d = Vector3.Dot(p - other.Center, other.Normal);
+                    float separation = Mathf.Abs(d) * (1 + 1 / facing);
                     if (separation >= reach || separation * unit >= best.Score ||
                         !other.Contains(p - d * other.Normal)) continue;
                     best = new Match { Kind = Space.Face, Score = separation * unit, SourceFace = held, TargetFace = other };

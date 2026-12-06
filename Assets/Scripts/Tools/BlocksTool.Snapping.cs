@@ -46,16 +46,16 @@ namespace TiltBrush
         private SnapTarget DetectMoveSnap(MMesh source, ModelWidget sourceWidget, Matrix4x4 from)
         {
             var box = TransformBounds(source.localBounds, from);
-            float reach = Mathf.Max(box.extents.x,box.extents.y,box.extents.z) + 0.02f*App.METERS_TO_UNITS;
+            float reach = Mathf.Max(box.extents.x, box.extents.y, box.extents.z) + 0.02f * App.METERS_TO_UNITS;
             var best = new SnapTarget();
             foreach (var widget in WidgetManager.m_Instance.ModelWidgets.Concat(WidgetManager.m_Instance.EditableModelWidgets))
             {
                 // A pinned part is still a useful reference. Only the held part will be edited.
-                if (!CanTarget(widget,App.Scene.ActiveCanvas,sample:true)) continue;
+                if (!CanTarget(widget, App.Scene.ActiveCanvas, sample: true)) continue;
                 foreach (var filter in widget.GetMeshes())
                 {
                     if (!filter.gameObject.activeInHierarchy ||
-                        filter.GetComponent<Renderer>().bounds.SqrDistance(box.center) > reach*reach) continue;
+                        filter.GetComponent<Renderer>().bounds.SqrDistance(box.center) > reach * reach) continue;
                     MMesh mesh;
                     if (widget is EditableModelWidget shape)
                     {
@@ -71,7 +71,7 @@ namespace TiltBrush
                     }
                     if (mesh.faceCount == 0 || (!m_Clone && widget == sourceWidget && mesh == source)) continue;
                     var candidate = new SnapTarget { Widget = widget, Part = filter.transform, Mesh = mesh };
-                    var match = Geometry(mesh).Detect(Geometry(source),from,candidate.Frame);
+                    var match = Geometry(mesh).Detect(Geometry(source), from, candidate.Frame);
                     if (match.Kind == Space.Universal) continue;
                     if (match.Kind < best.Match.Kind || (match.Kind == best.Match.Kind && match.Score >= best.Match.Score)) continue;
                     candidate.Match = match;
@@ -86,7 +86,7 @@ namespace TiltBrush
             if (m_SnapTarget.Match.Kind == Space.Universal) return true;
             var widget = m_SnapTarget.Widget;
             if (m_SnapTarget.Part == null || !m_SnapTarget.Part.gameObject.activeInHierarchy ||
-                !CanTarget(widget,App.Scene.ActiveCanvas,sample:true)) return false;
+                !CanTarget(widget, App.Scene.ActiveCanvas, sample: true)) return false;
             var doc = widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
                 widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
             return doc != null && doc.meshes.Contains(m_SnapTarget.Mesh);
@@ -112,7 +112,7 @@ namespace TiltBrush
                 m_SnapLocked = false;
                 m_HasSnapPreview = false;
                 m_SnapTarget = default;
-                PreparePreviewLines(0,false);
+                PreparePreviewLines(0, false);
                 return true;
             }
             bool engage = pressure >= (m_SnapLocked ? 0.70f : 0.85f) || (releasing && m_SnapLocked);
@@ -126,18 +126,18 @@ namespace TiltBrush
             var axes = universal ? canvas.transform.rotation : m_SnapTarget.Axes;
             var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Mesh.localBounds.center);
             var grid = SelectionManager.m_Instance.SnappingGridSize * canvas.Pose.scale;
-            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match,from,to,source.localBounds,origin,axes,grid);
-            DrawMoveSnapGuides(snap,to,origin,axes,from);
+            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid);
+            DrawMoveSnapGuides(snap, to, origin, axes, from);
             if (!engage)
             {
                 if (m_SnapPreviewMaterial == null)
                     m_SnapPreviewMaterial = new Material(m_Material) { color = new Color(1, 0.72f, 0.2f) };
-                DrawWire(source,snap.Correction * from,m_SnapPreviewMaterial);
+                DrawWire(source, snap.Correction * from, m_SnapPreviewMaterial);
             }
             if (engage)
             {
                 if (!m_SnapLocked && !desktop)
-                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush,0.05f);
+                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
                 correction = snap.Correction;
             }
             m_SnapLocked = engage;
@@ -150,27 +150,27 @@ namespace TiltBrush
             int index = 0;
             if (match.Kind == Space.Face)
             {
-                PreparePreviewLines(snap.HasEdge ? 4 : 3,false);
-                Outline(from,match.SourceFace);
-                Outline(to,match.TargetFace);
-                Segment(snap.From,snap.To);
-                if (snap.HasEdge) Segment(snap.EdgeStart,snap.EdgeEnd);
+                PreparePreviewLines(snap.HasEdge ? 4 : 3, false);
+                Outline(from, match.SourceFace);
+                Outline(to, match.TargetFace);
+                Segment(snap.From, snap.To);
+                if (snap.HasEdge) Segment(snap.EdgeStart, snap.EdgeEnd);
             }
             else
             {
-                PreparePreviewLines(4,false);
+                PreparePreviewLines(4, false);
                 bool mesh = match.Kind == Space.Mesh;
                 var pivot = mesh ? origin : snap.To;
-                float length = mesh ? TransformBounds(m_SnapTarget.Mesh.localBounds,to).extents.magnitude :
+                float length = mesh ? TransformBounds(m_SnapTarget.Mesh.localBounds, to).extents.magnitude :
                     0.06f * App.METERS_TO_UNITS;
                 for (int i = 0; i < 3; i++)
                 {
                     Vector3 direction = Vector3.zero;
                     direction[i] = length;
-                    var extent = axes*direction;
-                    Segment(pivot-extent,pivot+extent);
+                    var extent = axes * direction;
+                    Segment(pivot - extent, pivot + extent);
                 }
-                Segment(snap.From,mesh ? origin : snap.To);
+                Segment(snap.From, mesh ? origin : snap.To);
             }
 
             void Outline(Matrix4x4 frame, BlocksSnapGeometry.Polygon polygon)
@@ -179,14 +179,14 @@ namespace TiltBrush
                 line.loop = true;
                 line.positionCount = polygon.Points.Length;
                 for (int i = 0; i < polygon.Points.Length; i++)
-                    line.SetPosition(i,frame.MultiplyPoint3x4(polygon.Points[i]));
+                    line.SetPosition(i, frame.MultiplyPoint3x4(polygon.Points[i]));
             }
             void Segment(Vector3 a, Vector3 b)
             {
                 var line = m_PreviewLines[index++];
                 line.positionCount = 2;
-                line.SetPosition(0,a);
-                line.SetPosition(1,b);
+                line.SetPosition(0, a);
+                line.SetPosition(1, b);
             }
         }
     }

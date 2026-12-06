@@ -27,18 +27,18 @@ namespace TiltBrush
             {
                 if (m_Wires.Count >= 32) ClearWireMeshes();
                 var vertices = source.GetVertices().ToList();
-                var indices = vertices.Select((v,i) => (v.id,i)).ToDictionary(v => v.id,v => v.i);
-                var edges = new HashSet<(int,int)>();
+                var indices = vertices.Select((v, i) => (v.id, i)).ToDictionary(v => v.id, v => v.i);
+                var edges = new HashSet<(int, int)>();
                 foreach (var f in source.GetFaces())
                     for (int i = 0; i < f.vertexIds.Count; i++)
                     {
-                        int a = indices[f.vertexIds[i]], b = indices[f.vertexIds[(i+1)%f.vertexIds.Count]];
-                        edges.Add(a < b ? (a,b) : (b,a));
+                        int a = indices[f.vertexIds[i]], b = indices[f.vertexIds[(i + 1) % f.vertexIds.Count]];
+                        edges.Add(a < b ? (a, b) : (b, a));
                     }
                 wire = new Mesh { name = "Blocks wire preview", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 wire.SetVertices(vertices.Select(v => v.loc).ToList());
-                wire.SetIndices(edges.SelectMany(e => new[] { e.Item1,e.Item2 }).ToArray(), MeshTopology.Lines, 0);
-                m_Wires.Add(source,wire);
+                wire.SetIndices(edges.SelectMany(e => new[] { e.Item1, e.Item2 }).ToArray(), MeshTopology.Lines, 0);
+                m_Wires.Add(source, wire);
             }
             if (m_Material == null) BeginOutline(0, false);
             Graphics.DrawMesh(wire, frame, material != null ? material : m_Material, gameObject.layer);
@@ -54,8 +54,11 @@ namespace TiltBrush
                 if (!filter.TryGetComponent(out BlocksMeshPart part)) continue;
                 var mesh = doc.meshes[part.DocumentIndex];
                 if (mesh == hit.Mesh || mesh.groupId != hit.Mesh.groupId || mesh.faceCount == 0) continue;
-                yield return new FaceHit { Mesh = mesh, Face = mesh.GetFaces().First(), Widget = hit.Widget,
-                    Part = filter.transform, LocalToWorld = filter.transform.localToWorldMatrix };
+                yield return new FaceHit
+                {
+                    Mesh = mesh, Face = mesh.GetFaces().First(), Widget = hit.Widget,
+                    Part = filter.transform, LocalToWorld = filter.transform.localToWorldMatrix
+                };
             }
         }
 
@@ -114,13 +117,13 @@ namespace TiltBrush
                 var axes = targets[0].Widget.transform.rotation;
                 var direction = Quaternion.Inverse(axes) * ray.direction;
                 float x = Mathf.Abs(direction.x), y = Mathf.Abs(direction.y), z = Mathf.Abs(direction.z);
-                var sign = z >= x && z >= y ? new Vector3(-1,1,1) :
-                    x >= y ? new Vector3(1,1,-1) : new Vector3(1,-1,1);
+                var sign = z >= x && z >= y ? new Vector3(-1, 1, 1) :
+                    x >= y ? new Vector3(1, 1, -1) : new Vector3(1, -1, 1);
                 m_Mirror = Matrix4x4.Rotate(axes) * Matrix4x4.Scale(sign) *
                     Matrix4x4.Rotate(Quaternion.Inverse(axes)) * m_Mirror;
             }
             var motion = Dragging ? DragMotion(ray, rotation, desktop, delta) : Matrix4x4.identity;
-            motion *= Matrix4x4.Translate(points.center) * Matrix4x4.Scale(Vector3.one*m_MeshScale) *
+            motion *= Matrix4x4.Translate(points.center) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
                 m_Mirror * Matrix4x4.Translate(-points.center);
             var worldTurn = Dragging && !desktop ? rotation * Quaternion.Inverse(m_StartRotation) : Quaternion.identity;
             if (Dragging && targets.Count == 1)
@@ -203,9 +206,9 @@ namespace TiltBrush
             targets[0].Widget.EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
-                var origin = meshes.Aggregate(Vector3.zero,(sum,m) => sum+m.offset)/meshes.Count;
-                int nextId = meshes.Max(m => m.id)+1, nextGroup = meshes.Max(m => m.groupId)+1;
-                var groups = new Dictionary<int,int>();
+                var origin = meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / meshes.Count;
+                int nextId = meshes.Max(m => m.id) + 1, nextGroup = meshes.Max(m => m.groupId) + 1;
+                var groups = new Dictionary<int, int>();
                 foreach (var h in targets)
                 {
                     var frame = h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
@@ -218,14 +221,14 @@ namespace TiltBrush
                         if (!groups.TryGetValue(group, out int copy)) groups[group] = copy = nextGroup++;
                         group = copy;
                     }
-                    local = Matrix4x4.Translate(Quaternion.Inverse(mesh.rotation)*(mesh.offset-offset)) * local;
+                    local = Matrix4x4.Translate(Quaternion.Inverse(mesh.rotation) * (mesh.offset - offset)) * local;
                     // Retain the moved mesh's own axes for subsequent snaps and native saves.
                     // Offset remains fixed for the importer's origin convention.
                     // Conjugate through the full frame so mirrored widgets and paired OBJ
                     // coordinates rotate about the same axes as their visible geometry.
                     var localTurn = (frame.inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
-                    var result = TransformMesh(mesh,local,clone ? nextId++ : mesh.id,group,offset,mesh.rotation*localTurn);
+                    var result = TransformMesh(mesh, local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
                     if (clone) meshes.Add(result);
                     else meshes[meshes.IndexOf(mesh)] = result;
                 }

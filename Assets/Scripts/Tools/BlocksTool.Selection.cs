@@ -178,7 +178,7 @@ namespace TiltBrush
                     m_Target.Mesh.GetTransform().inverse;
                 var move = frame.inverse.MultiplyVector(translation);
                 float grid = Mathf.Max(0.0001f, SelectionManager.m_Instance.ConfiguredSnappingGridSize / App.METERS_TO_UNITS);
-                move = new Vector3(Mathf.Round(move.x/grid), Mathf.Round(move.y/grid), Mathf.Round(move.z/grid))*grid;
+                move = new Vector3(Mathf.Round(move.x / grid), Mathf.Round(move.y / grid), Mathf.Round(move.z / grid)) * grid;
                 Vector3 snapped = frame.MultiplyVector(move);
                 if (Mode == EditMode.Reshape && m_Selection.Count == 1 && m_Target.Kind == Element.Vertex)
                 {
@@ -245,24 +245,24 @@ namespace TiltBrush
                             motion.MultiplyPoint3x4(h.Vertex(id)) : h.Vertex(id)), true);
                 }
                 else foreach (var item in group)
-                {
-                    var ids = ElementIds(item);
-                    if (item.Kind == Element.Vertex)
                     {
-                        var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
-                        var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
-                        Draw(new[] { point-right, point+right }, false);
+                        var ids = ElementIds(item);
+                        if (item.Kind == Element.Vertex)
+                        {
+                            var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
+                            var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
+                            Draw(new[] { point - right, point + right }, false);
+                        }
+                        else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
+                        if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
+                            foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
                     }
-                    else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
-                    if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
-                        foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
-                }
             }
             for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
 
             void Draw(IEnumerable<Vector3> points, bool loop)
             {
-                if (index >= m_PreviewLines.Count) GrowPreviewLines(index+1);
+                if (index >= m_PreviewLines.Count) GrowPreviewLines(index + 1);
                 var line = m_PreviewLines[index++];
                 var positions = points.ToArray();
                 line.enabled = true;

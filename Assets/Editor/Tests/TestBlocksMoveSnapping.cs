@@ -15,40 +15,40 @@ namespace TiltBrush
         [Test]
         public void OpposingFacesSlideInTheTargetPlaneAndCatchItsCorner()
         {
-            var held = new BlocksSnapGeometry(Primitives.AxisAlignedBox(1,Vector3.zero,Vector3.one*0.05f,0));
-            var target = new BlocksSnapGeometry(Primitives.AxisAlignedBox(2,Vector3.zero,Vector3.one*0.1f,0));
-            var rotation = Quaternion.Euler(17,42,8);
-            var to = Frame(new Vector3(4,3,-2),rotation);
-            var from = Frame(to.MultiplyPoint3x4(new Vector3(0.055f,0.16f,0.056f)),rotation);
-            var match = target.Detect(held,from,to);
-            Assert.AreEqual(BlocksSnapGeometry.Space.Face,match.Kind);
-            var snap = BlocksSnapPose.Solve(match,from,to,held.Mesh.localBounds,to.MultiplyPoint3x4(Vector3.zero),rotation,0);
+            var held = new BlocksSnapGeometry(Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one * 0.05f, 0));
+            var target = new BlocksSnapGeometry(Primitives.AxisAlignedBox(2, Vector3.zero, Vector3.one * 0.1f, 0));
+            var rotation = Quaternion.Euler(17, 42, 8);
+            var to = Frame(new Vector3(4, 3, -2), rotation);
+            var from = Frame(to.MultiplyPoint3x4(new Vector3(0.055f, 0.16f, 0.056f)), rotation);
+            var match = target.Detect(held, from, to);
+            Assert.AreEqual(BlocksSnapGeometry.Space.Face, match.Kind);
+            var snap = BlocksSnapPose.Solve(match, from, to, held.Mesh.localBounds, to.MultiplyPoint3x4(Vector3.zero), rotation, 0);
             Assert.IsTrue(snap.HasEdge);
             var snappedCenter = to.inverse.MultiplyPoint3x4(snap.Correction.MultiplyPoint3x4(from.MultiplyPoint3x4(Vector3.zero)));
-            Assert.Less(Vector3.Distance(snappedCenter,new Vector3(0.05f,0.15f,0.05f)),0.00001f);
+            Assert.Less(Vector3.Distance(snappedCenter, new Vector3(0.05f, 0.15f, 0.05f)), 0.00001f);
 
-            from = Frame(to.MultiplyPoint3x4(new Vector3(0.01f,0.17f,0.005f)), rotation);
-            snap = BlocksSnapPose.Solve(match,from,to,held.Mesh.localBounds,Vector3.zero,rotation,0);
+            from = Frame(to.MultiplyPoint3x4(new Vector3(0.01f, 0.17f, 0.005f)), rotation);
+            snap = BlocksSnapPose.Solve(match, from, to, held.Mesh.localBounds, Vector3.zero, rotation, 0);
             Assert.IsFalse(snap.HasEdge);
-            Assert.Less(Vector3.Distance(snap.To,to.MultiplyPoint3x4(new Vector3(0,0.1f,0))),0.00001f);
+            Assert.Less(Vector3.Distance(snap.To, to.MultiplyPoint3x4(new Vector3(0, 0.1f, 0))), 0.00001f);
         }
 
         [Test]
         public void MeshSnapUsesTheTargetAxesAndUniversalSnapKeepsFreeTranslation()
         {
-            var geo = new BlocksSnapGeometry(Primitives.AxisAlignedBox(1,Vector3.zero,Vector3.one*0.05f,0));
-            var axes = Quaternion.Euler(10,30,5);
-            var origin = new Vector3(3,5,1);
-            var to = Frame(origin,axes);
-            var match = geo.Detect(geo,to,to);
-            Assert.AreEqual(BlocksSnapGeometry.Space.Mesh,match.Kind);
-            var center = origin + axes*new Vector3(2,0.1f,0.12f);
-            var from = Frame(center,axes*Quaternion.Euler(0,14,0));
-            var snap = BlocksSnapPose.Solve(match,from,to,geo.Mesh.localBounds,origin,axes,0);
-            Assert.Less(Vector3.Distance(snap.To,origin + axes*Vector3.right*2),0.00001f);
-            Assert.Less(Quaternion.Angle(snap.Correction.rotation * from.rotation,axes),0.05f);
-            snap = BlocksSnapPose.Solve(default,from,to,geo.Mesh.localBounds,origin,axes,0);
-            Assert.Less(Vector3.Distance(center,snap.To),0.00001f);
+            var geo = new BlocksSnapGeometry(Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one * 0.05f, 0));
+            var axes = Quaternion.Euler(10, 30, 5);
+            var origin = new Vector3(3, 5, 1);
+            var to = Frame(origin, axes);
+            var match = geo.Detect(geo, to, to);
+            Assert.AreEqual(BlocksSnapGeometry.Space.Mesh, match.Kind);
+            var center = origin + axes * new Vector3(2, 0.1f, 0.12f);
+            var from = Frame(center, axes * Quaternion.Euler(0, 14, 0));
+            var snap = BlocksSnapPose.Solve(match, from, to, geo.Mesh.localBounds, origin, axes, 0);
+            Assert.Less(Vector3.Distance(snap.To, origin + axes * Vector3.right * 2), 0.00001f);
+            Assert.Less(Quaternion.Angle(snap.Correction.rotation * from.rotation, axes), 0.05f);
+            snap = BlocksSnapPose.Solve(default, from, to, geo.Mesh.localBounds, origin, axes, 0);
+            Assert.Less(Vector3.Distance(center, snap.To), 0.00001f);
         }
     }
 }

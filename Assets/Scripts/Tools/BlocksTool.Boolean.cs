@@ -42,8 +42,8 @@ namespace TiltBrush
             var y = frame.MultiplyVector(Vector3.up * bounds.extents.y);
             var z = frame.MultiplyVector(Vector3.forward * bounds.extents.z);
             return new Bounds(frame.MultiplyPoint3x4(bounds.center), 2 * new Vector3(
-                Mathf.Abs(x.x)+Mathf.Abs(y.x)+Mathf.Abs(z.x), Mathf.Abs(x.y)+Mathf.Abs(y.y)+Mathf.Abs(z.y),
-                Mathf.Abs(x.z)+Mathf.Abs(y.z)+Mathf.Abs(z.z)));
+                Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)));
         }
 
         private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool desktop)
@@ -164,13 +164,13 @@ namespace TiltBrush
             var doc = widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
                 widget.EditableBlocksDocument ?? widget.Model.BlocksSource;
             var material = BlocksModelImporter.PaintMaterial(doc, App.BrushColor.CurrentColor);
-            var cutter = TransformMesh(m_Cutter,toModel,0,MMesh.GROUP_NONE,Vector3.zero,Quaternion.identity,material.materialId);
+            var cutter = TransformMesh(m_Cutter, toModel, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity, material.materialId);
             var operation = BooleanModes[m_BooleanMode];
             widget.EditBlocksMeshes(source =>
             {
                 var meshes = new List<MMesh>(source.meshes);
-                var origin = meshes.Aggregate(Vector3.zero,(sum,m) => sum+m.offset)/meshes.Count;
-                int nextId = meshes.Max(m => m.id)+1;
+                var origin = meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / meshes.Count;
+                int nextId = meshes.Max(m => m.id) + 1;
                 var targets = meshes.Where(m => m.faceCount != 0 && (m == confirmedPart || HasBooleanOverlap(m, cutter))).ToList();
                 if (targets.Count == 0) return null;
                 // The accumulator is placed only once even if the cutter touches several meshes.
@@ -183,24 +183,24 @@ namespace TiltBrush
                         if (pieces.Count != 1) return null;
                         union = pieces[0];
                         pieces.Clear();
-                        if (target == targets[targets.Count-1]) pieces.Add(union);
+                        if (target == targets[targets.Count - 1]) pieces.Add(union);
                     }
                     int index = meshes.IndexOf(target);
                     if (pieces.Count == 0)
-                        meshes[index] = new MMesh(target.id,target.offset,target.rotation,new Dictionary<int,Vertex>(),
-                            new Dictionary<int,Face>(),target.groupId,target.remixIds);
+                        meshes[index] = new MMesh(target.id, target.offset, target.rotation, new Dictionary<int, Vertex>(),
+                            new Dictionary<int, Face>(), target.groupId, target.remixIds);
                     for (int i = 0; i < pieces.Count; i++)
                     {
                         var piece = pieces[i];
                         var offset = i == 0 ? target.offset : origin;
-                        var frame = Matrix4x4.TRS(offset,target.rotation,Vector3.one).inverse * piece.GetTransform();
-                        var result = TransformMesh(piece,frame,i == 0 ? target.id : nextId++,target.groupId,offset,target.rotation);
+                        var frame = Matrix4x4.TRS(offset, target.rotation, Vector3.one).inverse * piece.GetTransform();
+                        var result = TransformMesh(piece, frame, i == 0 ? target.id : nextId++, target.groupId, offset, target.rotation);
                         if (i == 0) meshes[index] = result;
                         else meshes.Add(result);
                     }
                 }
                 return meshes;
-            },material);
+            }, material);
         }
     }
 }
