@@ -132,6 +132,12 @@ namespace TiltBrush
             Vector2 value;
             if (desktop)
             {
+                var keyboard = Keyboard.current;
+                if (Mode == EditMode.Move && keyboard != null)
+                {
+                    if (keyboard.leftBracketKey.wasPressedThisFrame) return Vector2.left;
+                    if (keyboard.rightBracketKey.wasPressedThisFrame) return Vector2.right;
+                }
                 float scroll = Mouse.current?.scroll.ReadValue().y ?? 0;
                 return scroll == 0 ? Vector2.zero : Vector2.up * Mathf.Sign(scroll);
             }

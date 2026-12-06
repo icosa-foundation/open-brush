@@ -151,7 +151,9 @@ namespace TiltBrush
             var input = InputManager.m_Instance;
             bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
             bool held = input.GetCommand(InputManager.SketchCommands.Activate);
-            if (!InputBlocked() && !held && input.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
+            bool switchMode = desktop ? Keyboard.current?.backslashKey.wasPressedThisFrame == true :
+                input.GetCommandDown(InputManager.SketchCommands.ToggleReshape);
+            if (!InputBlocked() && !held && switchMode)
             {
                 if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
                 else if (Mode == EditMode.Move) m_Clone = !m_Clone;
