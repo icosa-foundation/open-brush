@@ -384,7 +384,11 @@ namespace TiltBrush.Tests
         [UnityTest]
         public IEnumerator RecolorAndUndoTwoStrokesInOneImmRevision() => MeasureDenseEdits(1024, 128, batch: true);
 
-        private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false)
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator AppendAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, append: true);
+
+        private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false,
+            bool append = false)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -407,7 +411,9 @@ namespace TiltBrush.Tests
                 foreach (var duplicate in duplicates) duplicate.enabled = false;
                 Stroke stroke = null;
                 Stroke secondStroke = null;
-                if (ordinal == 0)
+                if (append)
+                    AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f));
+                else if (ordinal == 0)
                     stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
                 else
                     secondStroke = AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f),
@@ -427,7 +433,7 @@ namespace TiltBrush.Tests
                     var brush = ordinal != 0 && (i % 2 == 1) ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER;
                     AddStroke(canvas, camera, 0, i, new Vector2(x + Mathf.Sign(x) * .15f, y), brush);
                 }
-                Assert.IsNotNull(stroke);
+                if (!append) Assert.IsNotNull(stroke);
                 void CheckSecondStroke(int editedColor)
                 {
                     if (ordinal != 0)
@@ -459,7 +465,13 @@ namespace TiltBrush.Tests
                     int layer = document.GetLayersManaged().Single(info => info.Type == ImmDocument.LayerType.Paint).Id;
                     Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, 0, out var handle));
                     yield return probe.Until(() => true);
-                    Assert.AreEqual(0, ReadDrawingColor(target, pixels, 3), "Expected the original red stroke.");
+                    Assert.AreEqual(append ? -1 : 0, ReadDrawingColor(target, pixels, 3),
+                        "The center must show the original drawing before the edit.");
+                    if (append)
+                    {
+                        Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, 1, out var held));
+                        Assert.AreEqual(handle, held, "Both frames initially hold the same drawing.");
+                    }
                     // At both densities the lower left contains only unchanged, red strokes.
                     void CheckNeighborPixels() => Assert.AreEqual(0,
                         ReadDrawingColor(target, pixels, 3, new Vector2Int(18, 34)), "Neighboring strokes disappeared or changed color.");
@@ -470,8 +482,8 @@ namespace TiltBrush.Tests
                     {
                         foreach (bool undo in new[] { false, true })
                         {
-                            string operation = undo ? "undo" : "recolor";
-                            int expectedColor = undo ? 0 : 2; // Red and blue on a three-hue circle.
+                            string operation = undo ? "undo" : append ? "append" : "recolor";
+                            int expectedColor = undo ? (append ? -1 : 0) : 2; // Empty, red, or blue.
                             ulong prior = Presented(document);
                             manager.TimelineSlideDown(false);
                             var selection = SelectionManager.m_Instance;
@@ -488,6 +500,26 @@ namespace TiltBrush.Tests
                             long startTicks = Stopwatch.GetTimestamp();
                             double start = (double)startTicks / Stopwatch.Frequency;
                             if (undo) SketchMemoryScript.m_Instance.StepBack();
+                            else if (append)
+                            {
+                                if (stroke != null)
+                                {
+                                    SketchMemoryScript.m_Instance.StepForward();
+                                }
+                                else
+                                {
+                                    stroke = CreateStroke(canvas.transform, camera, 0, strokes, new Vector2(0, -.03f));
+                                    stroke.m_Color = Color.blue;
+                                    stroke.Recreate(canvas: canvas);
+                                    SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
+                                    SketchMemoryScript.m_Instance.PerformAndRecordCommand(new BrushStrokeCommand(stroke));
+                                    foreach (var renderer in canvas.GetComponentsInChildren<MeshRenderer>(true))
+                                    {
+                                        if (layers.TryAdd(renderer, renderer.gameObject.layer))
+                                            renderer.gameObject.layer = captureLayer;
+                                    }
+                                }
+                            }
                             else if (batch)
                             {
                                 var pointer = PointerManager.m_Instance;
@@ -546,6 +578,11 @@ namespace TiltBrush.Tests
                                 var paint = document.GetEditableLayerStates().Single(state => state.id == layer);
                                 Assert.AreEqual(0, ImmLiveDrawingEdits.GetDrawing(document.DocumentId, layer, paint.drawing, out var actual));
                                 Assert.AreEqual(handle, actual, $"Drawing identity after {operation}.");
+                                if (append)
+                                {
+                                    Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, 1, out var held));
+                                    Assert.AreEqual(handle, held, $"Held frame mapping after {operation}.");
+                                }
                                 Assert.AreNotEqual(0, paint.visible);
                                 Assert.That(paint.opacity, Is.EqualTo(1f).Within(.001f));
                                 Assert.AreEqual(expectedColor, ReadDrawingColor(target, pixels, 3), $"First IMM {operation} render.");
@@ -577,7 +614,8 @@ namespace TiltBrush.Tests
                                 prior,
                                 finalRevision
                             };
-                            Debug.Log($"[OB_IMM_DENSE_EDIT] {JsonConvert.SerializeObject(result)}");
+                            string marker = append ? "OB_IMM_APPEND_BASELINE" : "OB_IMM_DENSE_EDIT";
+                            Debug.Log($"[{marker}] {JsonConvert.SerializeObject(result)}");
                         }
                     }
                 }
