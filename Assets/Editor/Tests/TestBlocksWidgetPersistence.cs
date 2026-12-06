@@ -90,6 +90,8 @@ namespace TiltBrush
                 Assert.AreEqual(2, loaded.Length);
                 Assert.AreEqual(10, loaded[0].EditableBlocksDocument.meshes.Single().faceCount);
                 Assert.AreEqual(14, loaded[1].EditableBlocksDocument.meshes.Single().faceCount);
+                AssertAdoptedBlocksBounds(loaded[0]);
+                AssertAdoptedBlocksBounds(loaded[1]);
                 Assert.AreEqual(duplicate.GetSaveTransform(), loaded[1].GetSaveTransform());
                 loaded[0].ExtrudeBlocksFace(5, face, 0.1f);
                 memory.StepBack();
@@ -102,6 +104,18 @@ namespace TiltBrush
             }
             CheckBlocksGestures();
             yield return CheckProceduralBoxHandoff();
+        }
+
+        private static void AssertAdoptedBlocksBounds(ModelWidget widget)
+        {
+            Assert.IsNotNull(widget.EditableBlocksDocument);
+            Assert.AreEqual(widget.Model.m_MeshBounds, widget.MeshBounds);
+            Assert.Greater(widget.MeshBounds.size.sqrMagnitude, 0);
+            var collider = (BoxCollider)typeof(GrabWidget).GetField("m_BoxCollider",
+                BindingFlags.NonPublic | BindingFlags.Instance).GetValue(widget);
+            Assert.AreEqual(widget.MeshBounds.center, collider.transform.localPosition);
+            for (int axis = 0; axis < 3; axis++)
+                Assert.GreaterOrEqual(collider.size[axis], widget.MeshBounds.size[axis]);
         }
 
         private static void CheckEditedBlocksExport(ModelWidget widget, ModelWidget duplicate)
@@ -198,6 +212,7 @@ namespace TiltBrush
             tool.UpdateGesture(tip, Quaternion.identity, true, true, false, Vector2.zero);
             tool.UpdateGesture(pulled, Quaternion.identity, false, false, false, Vector2.zero);
             Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var converted));
+            AssertAdoptedBlocksBounds(converted.Widget);
             Assert.IsFalse(shape.gameObject.activeSelf);
             Assert.AreEqual(10, converted.Mesh.faceCount);
             Assert.AreEqual(shape.Canvas, converted.Widget.Canvas);
@@ -242,6 +257,7 @@ namespace TiltBrush
             Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Mouse ray picks the new cube");
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.IsNotNull(hit.Widget.EditableBlocksDocument);
+            AssertAdoptedBlocksBounds(hit.Widget);
             tool.SelectMode(BlocksTool.EditMode.Extrude);
             Assert.IsFalse(BlocksTool.FindTarget(ray, false, false, out _), "VR requires proximity");
             ray = new Ray(hit.Point + hit.PullVector.normalized * 0.01f, hit.PullVector.normalized);

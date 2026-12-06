@@ -1446,7 +1446,7 @@ namespace TiltBrush
             modelWidget.transform.localRotation = xf.rotation;
             modelWidget.m_Subtree = subtree;
             modelWidget.Model = model;
-            if (embeddedBlocks) modelWidget.EditableBlocksDocument = model.BlocksSource;
+            if (embeddedBlocks) modelWidget.AdoptBlocksDocument(model.BlocksSource);
             if (editableDocument != null)
             {
                 modelWidget.AdoptEditableVoxDocument(editableDocument);

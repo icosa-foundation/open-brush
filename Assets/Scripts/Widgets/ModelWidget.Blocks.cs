@@ -18,6 +18,14 @@ namespace TiltBrush
         internal PeltzerFile EditableBlocksDocument { get; private set; }
         private readonly Dictionary<int, Mesh> m_BlocksMeshes = new Dictionary<int, Mesh>();
 
+        private void AdoptBlocksDocument(PeltzerFile document)
+        {
+            // The loaded model already has display-space bounds. Initialize the instance
+            // before MeshBounds switches to it and size restoration updates the collider.
+            m_MeshBounds = Model.m_MeshBounds;
+            EditableBlocksDocument = document;
+        }
+
         internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize)
         {
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
@@ -47,7 +55,7 @@ namespace TiltBrush
                 var widget = (ModelWidget)command.Widget;
                 widget.LoadingFromSketch = true;
                 widget.Model = model;
-                widget.EditableBlocksDocument = document;
+                widget.AdoptBlocksDocument(document);
                 widget.Show(true, false);
                 widget.SetCanvas(canvas);
                 widget.transform.SetPositionAndRotation(pose.translation, pose.rotation);
