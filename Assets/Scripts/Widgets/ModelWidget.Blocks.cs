@@ -136,6 +136,7 @@ namespace TiltBrush
             }
             if (mesh.faceCount == 0 || mesh.GetFaces().Any(f => f.vertexIds.Count < 3 ||
                 f.normal.sqrMagnitude < 0.5f || f.GetTriangulation(mesh).Count != f.vertexIds.Count - 2)) return null;
+            if (!MeshMath.PreservesClosedVolume(source, mesh)) return null;
             mesh.RecalcBounds();
             return mesh;
         });

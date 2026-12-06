@@ -86,7 +86,7 @@ namespace com.google.apps.peltzer.client.model.core
             }
             repair.Commit();
             result.RecalcBounds();
-            return result;
+            return MeshMath.PreservesClosedVolume(source, result) ? result : null;
         }
     }
 }

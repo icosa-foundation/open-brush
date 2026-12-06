@@ -21,6 +21,39 @@ namespace com.google.apps.peltzer.client.model.core
 {
     public static class MeshMath
     {
+        public static bool PreservesClosedVolume(MMesh source, MMesh candidate)
+        {
+            // Open surfaces are supported. Require a closed, consistently wound input before
+            // treating a zero or reversed signed volume as evidence of a broken solid.
+            if (!TryGetClosedVolume(source, out double before) || before == 0) return true;
+            return TryGetClosedVolume(candidate, out double after) && after / before > 1e-6;
+        }
+
+        private static bool TryGetClosedVolume(MMesh mesh, out double volume)
+        {
+            volume = 0;
+            var unmatched = new HashSet<(int, int)>();
+            var edges = new HashSet<(int, int)>();
+            var center = mesh.localBounds.center;
+            foreach (var face in mesh.GetFaces())
+            {
+                var loop = face.vertexIds;
+                if (loop.Count < 3) return false;
+                var a = mesh.VertexPositionInMeshCoords(loop[0]) - center;
+                for (int i = 0; i < loop.Count; ++i)
+                {
+                    int left = loop[i], right = loop[(i + 1) % loop.Count];
+                    if (left == right || !edges.Add((left, right))) return false;
+                    if (!unmatched.Remove((right, left))) unmatched.Add((left, right));
+                    if (i == 0 || i == loop.Count - 1) continue;
+                    var b = mesh.VertexPositionInMeshCoords(left) - center;
+                    var c = mesh.VertexPositionInMeshCoords(right) - center;
+                    volume += Vector3.Dot(a, Vector3.Cross(b, c));
+                }
+            }
+            return unmatched.Count == 0;
+        }
+
         public static Vector3 CalculateNormal(List<Vertex> vertices)
         {
             if (vertices.Count == 0) return Vector3.zero;

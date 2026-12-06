@@ -107,7 +107,7 @@ namespace com.google.apps.peltzer.client.model.core
                 if (mesh.reverseTable[id].Count == 0) cleanup.DeleteVertex(id);
             cleanup.Commit();
             mesh.RecalcBounds();
-            return mesh;
+            return MeshMath.PreservesClosedVolume(source, mesh) ? mesh : null;
         }
 
         private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,
