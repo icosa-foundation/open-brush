@@ -245,18 +245,18 @@ namespace TiltBrush
                             motion.MultiplyPoint3x4(h.Vertex(id)) : h.Vertex(id)), true);
                 }
                 else foreach (var item in group)
+                {
+                    var ids = ElementIds(item);
+                    if (item.Kind == Element.Vertex)
                     {
-                        var ids = ElementIds(item);
-                        if (item.Kind == Element.Vertex)
-                        {
-                            var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
-                            var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
-                            Draw(new[] { point - right, point + right }, false);
-                        }
-                        else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
-                        if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
-                            foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
+                        var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
+                        var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
+                        Draw(new[] { point - right, point + right }, false);
                     }
+                    else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
+                    if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
+                        foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
+                }
             }
             for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
 
