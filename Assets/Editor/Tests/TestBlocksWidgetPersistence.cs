@@ -6,6 +6,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.export;
 using NUnit.Framework;
@@ -93,6 +94,7 @@ namespace TiltBrush
                 loaded[0].ExtrudeBlocksFace(5, face, 0.1f);
                 memory.StepBack();
                 Assert.AreEqual(10, loaded[0].EditableBlocksDocument.meshes.Single().faceCount);
+                CheckEditedBlocksExport(widget, duplicate);
             }
             finally
             {
@@ -100,6 +102,71 @@ namespace TiltBrush
             }
             CheckBlocksGestures();
             yield return CheckProceduralBoxHandoff();
+        }
+
+        private static void CheckEditedBlocksExport(ModelWidget widget, ModelWidget duplicate)
+        {
+            var template = widget.Model.GetMeshes().Single().sharedMesh;
+            var vertices = template.vertices;
+            var colors = template.colors32;
+            var untouched = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab);
+            untouched.Model = widget.Model;
+            untouched.Show(true, false);
+            untouched.SetCanvas(widget.Canvas);
+            untouched.SetSignedWidgetSize(0.5f);
+            int face = widget.EditableBlocksDocument.meshes.Single().GetFaces().First().id;
+            Assert.IsTrue(widget.PaintBlocksFace(5, face, Color.magenta));
+            AssertExportMatchesInstances(widget, duplicate, untouched);
+            Assert.IsTrue(widget.EditBlocksMeshes(document => new List<MMesh>(document.meshes)
+            {
+                Primitives.AxisAlignedBox(6, Vector3.right * 3, Vector3.one, 21)
+            }));
+            Assert.AreEqual(2, widget.GetMeshes().Length);
+            AssertExportMatchesInstances(widget, duplicate, untouched);
+            Assert.IsTrue(widget.EraseBlocksMesh(5));
+            Assert.AreEqual(1, widget.GetMeshes().Length);
+            AssertExportMatchesInstances(widget, duplicate, untouched);
+            CollectionAssert.AreEqual(vertices, template.vertices, "Shared template geometry is unchanged");
+            CollectionAssert.AreEqual(colors, template.colors32, "Shared template colors are unchanged");
+        }
+
+        private static void AssertExportMatchesInstances(params ModelWidget[] widgets)
+        {
+            foreach (var axes in new[] { AxisConvention.kUnity, AxisConvention.kGltf2 })
+            {
+                var payload = new ExportUtils.SceneStatePayload(axes, null);
+                try
+                {
+                    var collect = typeof(ExportCollector).GetMethod("BuildModelsAsModelMeshes",
+                        BindingFlags.NonPublic | BindingFlags.Static);
+                    Assert.IsNotNull(collect);
+                    collect.Invoke(null, new object[] { payload, widgets });
+                    for (int i = 0; i < widgets.Length; i++)
+                    {
+                        var exported = payload.modelMeshes.Where(mesh => mesh.modelId == i).ToArray();
+                        var filters = widgets[i].GetMeshes();
+                        Assert.AreEqual(filters.Sum(filter => filter.sharedMesh.subMeshCount), exported.Length);
+                        int next = 0;
+                        foreach (var filter in filters)
+                        {
+                            var mesh = filter.sharedMesh;
+                            var expected = mesh.vertices.Select(vertex => AxisConvention.GetFromUnity(axes)
+                                .MultiplyVector(vertex * App.UNITS_TO_METERS)).ToArray();
+                            for (int slot = 0; slot < mesh.subMeshCount; slot++)
+                            {
+                                var part = exported[next++];
+                                Assert.AreEqual(ExportUtils.ChangeBasis(filter.transform, payload), part.xform);
+                                Assert.AreEqual(mesh.GetTriangles(slot).Length, part.geometry.NumTriIndices);
+                                CollectionAssert.AreEqual(mesh.colors32, part.geometry.m_Colors);
+                                for (int v = 0; v < expected.Length; v++)
+                                    Assert.Less((expected[v] - part.geometry.m_Vertices[v]).magnitude, 1e-5f);
+                                Assert.IsNotNull(part.exportableMaterial);
+                            }
+                        }
+                    }
+                }
+                finally { payload.Destroy(); }
+            }
         }
 
         private static IEnumerator CheckProceduralBoxHandoff()

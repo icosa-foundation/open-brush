@@ -485,7 +485,8 @@ namespace TiltBrush
             {
                 Model prefab = group.Key;
                 // Each element represents a GameObject in the "prefab"
-                List<PrefabGeometry[]> prefabObjs = group.Any(widget => widget.EditableVoxDocument == null)
+                List<PrefabGeometry[]> prefabObjs = group.Any(widget => widget.EditableVoxDocument == null &&
+                    widget.EditableBlocksDocument == null)
                     ? GetPrefabGameObjs(payload, prefab).ToList() : null;
 
                 foreach ((ModelWidget widget, int widgetIndex) in group.WithIndex())
@@ -502,18 +503,20 @@ namespace TiltBrush
                     // Verify that it's okay to parallel-iterate over the prefab and instance gameObjs.
                     // It should be, unless one or the other has mucked with their m_MeshChildren.
                     MeshFilter[] instanceObjs = widget.GetMeshes();
-                    if (prefabObjs.Count != instanceObjs.Length)
+                    var geometryObjs = widget.EditableBlocksDocument != null
+                        ? GetEditableBlocksGameObjs(payload, widget, instanceObjs).ToList() : prefabObjs;
+                    if (geometryObjs.Count != instanceObjs.Length)
                     {
-                        Debug.LogError($"Bad Model instance: {prefabObjs.Count} {instanceObjs.Length}");
+                        Debug.LogError($"Bad Model instance: {geometryObjs.Count} {instanceObjs.Length}");
                         // TODO: check order as well, somehow
                         continue;
                     }
 
                     // Parallel iterate, taking shared things (GeometryPool, material, name) from the
                     // "prefab" and xforms, unique ids, etc from the "instance".
-                    for (int objIndex = 0; objIndex < prefabObjs.Count; ++objIndex)
+                    for (int objIndex = 0; objIndex < geometryObjs.Count; ++objIndex)
                     {
-                        PrefabGeometry[] prefabSubMeshes = prefabObjs[objIndex];
+                        PrefabGeometry[] prefabSubMeshes = geometryObjs[objIndex];
                         GameObject instanceObj = instanceObjs[objIndex].gameObject;
                         Matrix4x4 localXform = ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
 
@@ -540,6 +543,24 @@ namespace TiltBrush
                         }
                     }
                 }
+            }
+        }
+
+        private static IEnumerable<PrefabGeometry[]> GetEditableBlocksGameObjs(
+            SceneStatePayload payload, ModelWidget widget, MeshFilter[] meshes)
+        {
+            var collector = new ImportMaterialCollector(string.Empty,
+                $"editable-blocks-{payload.idGenerator.GetIdFromInstanceId(widget.gameObject)}");
+            foreach (var (filter, index) in meshes.WithIndex())
+            {
+                // Slot assignments and vertex colors belong to this revision. Resolve the
+                // display materials without selection clones or snap-ghost overrides.
+                var materials = filter.GetComponent<BlocksMeshPart>().MaterialSlots
+                    .Select(BlocksModelImporter.SlotMaterial).ToArray();
+                foreach (var material in materials.Distinct())
+                    if (collector.GetExportableMaterial(material) == null) collector.Add(material);
+                yield return GetPrefabGameObjMeshes(filter.sharedMesh, materials,
+                    payload, widget.Model, index, collector).ToArray();
             }
         }
 
