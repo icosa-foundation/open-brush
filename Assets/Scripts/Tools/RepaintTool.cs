@@ -30,6 +30,13 @@ namespace TiltBrush
         private readonly HashSet<ModelWidget> m_RecoloredVoxWidgets = new();
         private Color32 m_VoxColor;
         private bool m_PaintWhole;
+        private readonly BlocksTargetPreview m_BlocksPreview = new();
+
+        protected override void OnDestroy()
+        {
+            m_BlocksPreview.Dispose();
+            base.OnDestroy();
+        }
 
         public override void EnableTool(bool enable)
         {
@@ -123,6 +130,9 @@ namespace TiltBrush
                 ShowTargetMode(m_PaintWhole ? "Paint Whole" : "Paint Part");
             }
             Color32 color = App.BrushColor.CurrentColor;
+            if (!IsHot && !ToolHidden() && PointerManager.m_Instance.RecolorOn &&
+                BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), App.Scene.ActiveCanvas, out var hover))
+                m_BlocksPreview.Draw(hover, m_PaintWhole, new Color32(color.r, color.g, color.b, 210));
             if (!IsHot || !color.Equals(m_VoxColor)) m_RecoloredVoxWidgets.Clear();
             m_VoxColor = color;
             // If we just went cold, reset our detection lists.

@@ -24,6 +24,7 @@ namespace TiltBrush
         private bool m_DissolvedThisPress;
         private LineRenderer m_PartOutline;
         private Material m_PartMaterial;
+        private readonly BlocksTargetPreview m_BlocksPreview = new();
 
         protected override void UpdateDetection()
         {
@@ -51,12 +52,16 @@ namespace TiltBrush
                 BlocksTool.DrawPartOutline(m_PartOutline, hover, Matrix4x4.identity);
             }
             else if (m_PartOutline != null) m_PartOutline.enabled = false;
+            if (!m_DeletePart && !IsHot && !ToolHidden() &&
+                BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), App.Scene.ActiveCanvas, out var whole))
+                m_BlocksPreview.Draw(whole, true, new Color(1, 0.15f, 0.07f, 0.55f));
             base.UpdateDetection();
         }
 
         protected override void OnDestroy()
         {
             if (m_PartMaterial != null) Destroy(m_PartMaterial);
+            m_BlocksPreview.Dispose();
             base.OnDestroy();
         }
         public float m_MaxSpinSpeed;
