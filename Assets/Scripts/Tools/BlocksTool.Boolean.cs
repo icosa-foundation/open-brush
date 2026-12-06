@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.csg;
+using com.google.apps.peltzer.client.model.export;
 using TiltBrush.MeshEditing;
 using UnityEngine;
 using Operation = com.google.apps.peltzer.client.model.csg.CsgOperations.CsgOperation;
@@ -23,13 +24,19 @@ namespace TiltBrush
         private MMesh m_CheckedBooleanPart;
         private Matrix4x4 m_CheckedCutterFrame;
         private float m_NextOverlapCheck;
-        private bool m_ConfirmedOverlap;
+        private PeltzerFile m_CheckedDocument;
+        private Operation m_CheckedOperation;
+        private Color32 m_CheckedColor;
+        private PeltzerMaterial m_CutterMaterial;
+        private List<MMesh> m_BooleanResult;
+        private readonly BlocksResultPreview m_BooleanPreview = new();
         private Material m_BooleanTargetMaterial;
 
         private static readonly string[] BooleanNames = { "Subtract", "Intersect", "Union", "Split", "Paint overlap" };
 
         internal void SetBooleanShape(int preset)
         {
+            ClearBooleanPreview();
             var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset));
             m_Cutter = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
             m_CutterScale = 1;
@@ -60,6 +67,7 @@ namespace TiltBrush
             BeginOutline(0, false);
             if (!UpdatePlacementSnap(m_Cutter, null, frame, MoveSnapPressure(desktop), false, desktop, out var correction))
             {
+                ClearBooleanPreview();
                 ClearMoveSnap();
                 PreparePreviewLines(0, false);
                 return;
@@ -103,34 +111,57 @@ namespace TiltBrush
             }
             if (target == null)
             {
-                m_CheckedBooleanWidget = null;
+                ClearBooleanPreview();
                 if (down) OutputWindowScript.Error("No Blocks model overlaps the cutter.");
                 return;
             }
             try
             {
                 var toModel = modelFrame.inverse * frame;
-                // The broad phase runs each frame. Limit solid intersection checks while moving,
-                // and always recheck the highlighted widget before committing.
-                bool newTarget = target != m_CheckedBooleanWidget || targetPart != m_CheckedBooleanPart;
-                if (down || newTarget || (!toModel.Equals(m_CheckedCutterFrame) && Time.unscaledTime >= m_NextOverlapCheck))
+                var doc = target is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                    target.EditableBlocksDocument ?? target.Model.BlocksSource;
+                var operation = BooleanModes[m_BooleanMode];
+                Color32 color = App.BrushColor.CurrentColor;
+                bool changed = target != m_CheckedBooleanWidget || targetPart != m_CheckedBooleanPart ||
+                    doc != m_CheckedDocument || operation != m_CheckedOperation || !color.Equals(m_CheckedColor);
+                if (changed || (!toModel.Equals(m_CheckedCutterFrame) && (down || Time.unscaledTime >= m_NextOverlapCheck)))
                 {
-                    var probe = TransformMesh(m_Cutter, toModel, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity);
-                    m_ConfirmedOverlap = HasBooleanOverlap(targetPart, probe);
+                    ClearBooleanPreview();
                     m_CheckedBooleanWidget = target;
                     m_CheckedBooleanPart = targetPart;
+                    m_CheckedDocument = doc;
+                    m_CheckedOperation = operation;
+                    m_CheckedColor = color;
                     m_CheckedCutterFrame = toModel;
                     m_NextOverlapCheck = Time.unscaledTime + 0.1f;
+                    m_CutterMaterial = BlocksModelImporter.PaintMaterial(doc, color);
+                    var cutter = TransformMesh(m_Cutter, toModel, 0, MMesh.GROUP_NONE, Vector3.zero,
+                        Quaternion.identity, m_CutterMaterial.materialId);
+                    if (HasBooleanOverlap(targetPart, cutter))
+                        m_BooleanResult = EvaluateBoolean(doc, targetPart, cutter, operation);
+                    if (!down && m_BooleanResult != null)
+                        m_BooleanPreview.Build(target, doc, m_BooleanResult, m_CutterMaterial, operation == Operation.SPLIT);
                 }
-                if (m_BooleanTargetMaterial == null) m_BooleanTargetMaterial = new Material(m_Material);
-                m_BooleanTargetMaterial.color = m_ConfirmedOverlap ? Color.green : new Color(1, 0.65f, 0.2f);
-                DrawWire(targetPart, targetFrame, m_BooleanTargetMaterial);
-                if (!down) return;
-                if (m_ConfirmedOverlap) ApplyBoolean(target, targetPart, toModel);
-                else OutputWindowScript.Error("The cutter does not overlap the highlighted mesh.");
+                if (down)
+                {
+                    var result = m_BooleanResult;
+                    var material = m_CutterMaterial;
+                    ClearBooleanPreview();
+                    if (result != null) target.EditBlocksMeshes(source => source == doc ? result : null, material);
+                    else OutputWindowScript.Error("No valid Boolean result at this cutter position.");
+                }
+                else if (m_BooleanResult != null) m_BooleanPreview.Draw(modelFrame);
+                else
+                {
+                    if (m_BooleanTargetMaterial == null)
+                        m_BooleanTargetMaterial = new Material(m_Material) { color = new Color(1, 0.65f, 0.2f) };
+                    DrawWire(targetPart, targetFrame, m_BooleanTargetMaterial);
+                }
             }
             catch (Exception ex)
             {
+                m_BooleanPreview.Clear();
+                m_BooleanResult = null;
                 Debug.LogWarning($"[BlocksBoolean] Rejected operation: {ex.Message}");
                 if (down) OutputWindowScript.Error("Could not apply the Boolean operation to this geometry.");
             }
@@ -159,48 +190,49 @@ namespace TiltBrush
             return false;
         }
 
-        private void ApplyBoolean(ModelWidget widget, MMesh confirmedPart, Matrix4x4 toModel)
+        private void ClearBooleanPreview()
         {
-            var doc = widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                widget.EditableBlocksDocument ?? widget.Model.BlocksSource;
-            var material = BlocksModelImporter.PaintMaterial(doc, App.BrushColor.CurrentColor);
-            var cutter = TransformMesh(m_Cutter, toModel, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity, material.materialId);
-            var operation = BooleanModes[m_BooleanMode];
-            widget.EditBlocksMeshes(source =>
+            m_BooleanPreview.Clear();
+            m_BooleanResult = null;
+            m_CheckedDocument = null;
+            m_CheckedBooleanWidget = null;
+            m_CheckedBooleanPart = null;
+        }
+
+        private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter, Operation operation)
+        {
+            var meshes = new List<MMesh>(source.meshes);
+            var origin = meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / meshes.Count;
+            int nextId = meshes.Max(m => m.id) + 1;
+            var targets = meshes.Where(m => m.faceCount != 0 && (m == confirmedPart || HasBooleanOverlap(m, cutter))).ToList();
+            if (targets.Count == 0) return null;
+            // The accumulator is placed only once even if the cutter touches several meshes.
+            var union = cutter;
+            foreach (var target in targets)
             {
-                var meshes = new List<MMesh>(source.meshes);
-                var origin = meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / meshes.Count;
-                int nextId = meshes.Max(m => m.id) + 1;
-                var targets = meshes.Where(m => m.faceCount != 0 && (m == confirmedPart || HasBooleanOverlap(m, cutter))).ToList();
-                if (targets.Count == 0) return null;
-                // The accumulator is placed only once even if the cutter touches several meshes.
-                var union = cutter;
-                foreach (var target in targets)
+                var pieces = CsgOperations.DoCsgOperation(target, operation == Operation.UNION ? union : cutter, operation);
+                if (operation == Operation.UNION)
                 {
-                    var pieces = CsgOperations.DoCsgOperation(target, operation == Operation.UNION ? union : cutter, operation);
-                    if (operation == Operation.UNION)
-                    {
-                        if (pieces.Count != 1) return null;
-                        union = pieces[0];
-                        pieces.Clear();
-                        if (target == targets[targets.Count - 1]) pieces.Add(union);
-                    }
-                    int index = meshes.IndexOf(target);
-                    if (pieces.Count == 0)
-                        meshes[index] = new MMesh(target.id, target.offset, target.rotation, new Dictionary<int, Vertex>(),
-                            new Dictionary<int, Face>(), target.groupId, target.remixIds);
-                    for (int i = 0; i < pieces.Count; i++)
-                    {
-                        var piece = pieces[i];
-                        var offset = i == 0 ? target.offset : origin;
-                        var frame = Matrix4x4.TRS(offset, target.rotation, Vector3.one).inverse * piece.GetTransform();
-                        var result = TransformMesh(piece, frame, i == 0 ? target.id : nextId++, target.groupId, offset, target.rotation);
-                        if (i == 0) meshes[index] = result;
-                        else meshes.Add(result);
-                    }
+                    if (pieces.Count != 1) return null;
+                    union = pieces[0];
+                    pieces.Clear();
+                    if (target == targets[targets.Count - 1]) pieces.Add(union);
                 }
-                return meshes;
-            }, material);
+                int index = meshes.IndexOf(target);
+                if (pieces.Count == 0)
+                    meshes[index] = new MMesh(target.id, target.offset, target.rotation, new Dictionary<int, Vertex>(),
+                        new Dictionary<int, Face>(), target.groupId, target.remixIds);
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    var piece = pieces[i];
+                    var offset = i == 0 ? target.offset : origin;
+                    var frame = Matrix4x4.TRS(offset, target.rotation, Vector3.one).inverse * piece.GetTransform();
+                    var result = TransformMesh(piece, frame, i == 0 ? target.id : nextId++, target.groupId, offset, target.rotation);
+                    if (i == 0) meshes[index] = result;
+                    else meshes.Add(result);
+                }
+            }
+            return meshes;
         }
     }
 }

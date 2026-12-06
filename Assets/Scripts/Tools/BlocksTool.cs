@@ -94,6 +94,7 @@ namespace TiltBrush
 
         protected override void OnDestroy()
         {
+            m_BooleanPreview.Dispose();
             m_TopologyOverlay?.Dispose();
             ClearSurfacePreview();
             ClearWireMeshes();
@@ -105,6 +106,7 @@ namespace TiltBrush
 
         private void CancelGesture()
         {
+            ClearBooleanPreview();
             ClearSurfacePreview();
             ClearMovePreview();
             ClearMoveSnap();

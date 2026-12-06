@@ -1,0 +1,98 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Generic;
+using System.Linq;
+using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace TiltBrush
+{
+    // Replaces only the rendered surfaces. Picking continues to use the original document.
+    internal sealed class BlocksResultPreview
+    {
+        private readonly List<(Renderer renderer, bool wasHidden)> m_Sources = new();
+        private readonly List<(Mesh mesh, Matrix4x4 pose, Material[] materials, bool split)> m_Pieces = new();
+        private Material m_SplitTint;
+        private int m_Layer;
+
+        internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
+            PeltzerMaterial paint = null, bool distinguishSplit = false)
+        {
+            Clear();
+            var colors = source.materials.ToDictionary(m => m.materialId, m => m.color);
+            if (paint != null) colors[paint.materialId] = paint.color;
+            foreach (var filter in widget.GetMeshes())
+            {
+                int index = 0;
+                if (widget is not EditableModelWidget)
+                {
+                    if (!filter.TryGetComponent(out BlocksMeshPart native)) continue;
+                    index = native.DocumentIndex;
+                }
+                if (source.meshes[index] == result[index]) continue;
+                var renderer = filter.GetComponent<Renderer>();
+                m_Sources.Add((renderer, renderer.forceRenderingOff));
+                m_Layer = renderer.gameObject.layer;
+            }
+            for (int i = 0; i < result.Count; ++i)
+            {
+                var part = result[i];
+                if (part.faceCount == 0 || (i < source.meshes.Count && part == source.meshes[i])) continue;
+                var mesh = new Mesh { name = "Blocks edit preview" };
+                try
+                {
+                    var slots = BlocksModelImporter.FillMesh(mesh, part, colors);
+                    var pose = part.GetTransform() * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS);
+                    m_Pieces.Add((mesh, pose, slots.Select(BlocksModelImporter.SlotMaterial).ToArray(),
+                        distinguishSplit && i >= source.meshes.Count));
+                }
+                catch
+                {
+                    Object.Destroy(mesh);
+                    Clear();
+                    throw;
+                }
+            }
+        }
+
+        internal void Draw(Matrix4x4 modelToWorld)
+        {
+            foreach (var source in m_Sources)
+                if (source.renderer != null) source.renderer.forceRenderingOff = true;
+            foreach (var piece in m_Pieces)
+            {
+                var frame = modelToWorld * piece.pose;
+                for (int slot = 0; slot < piece.materials.Length; ++slot)
+                {
+                    Graphics.DrawMesh(piece.mesh, frame, piece.materials[slot], m_Layer, null, slot);
+                    if (!piece.split) continue;
+                    if (m_SplitTint == null)
+                    {
+                        m_SplitTint = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
+                        m_SplitTint.SetColor("_Tint", new Color(0, 1, 1, 0.45f));
+                    }
+                    Graphics.DrawMesh(piece.mesh, frame, m_SplitTint, m_Layer, null, slot, null,
+                        ShadowCastingMode.Off, false);
+                }
+            }
+        }
+
+        internal void Clear()
+        {
+            foreach (var source in m_Sources)
+                if (source.renderer != null) source.renderer.forceRenderingOff = source.wasHidden;
+            m_Sources.Clear();
+            foreach (var piece in m_Pieces) Object.Destroy(piece.mesh);
+            m_Pieces.Clear();
+        }
+
+        internal void Dispose()
+        {
+            Clear();
+            if (m_SplitTint != null) Object.Destroy(m_SplitTint);
+        }
+    }
+}

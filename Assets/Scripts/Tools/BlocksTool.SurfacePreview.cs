@@ -81,12 +81,12 @@ namespace TiltBrush
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused && m_PreviewParts.Count > 0) CancelGesture();
+            if (!focused && (m_PreviewParts.Count > 0 || m_CheckedBooleanWidget != null)) CancelGesture();
         }
 
         private void OnDisable()
         {
-            if (m_PreviewParts.Count > 0) CancelGesture();
+            if (m_PreviewParts.Count > 0 || m_CheckedBooleanWidget != null) CancelGesture();
         }
 
         private void ClearSurfacePreview()
