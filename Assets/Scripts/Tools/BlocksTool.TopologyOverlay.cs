@@ -26,7 +26,9 @@ namespace TiltBrush
         private bool DrawTopology(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex = null)
         {
             m_TopologyOverlay ??= new TopologyOverlay();
-            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode);
+            var region = m_SelectCoplanar && hover.Face != null && hover.Kind == Element.Face
+                ? ConnectedRegion(part) : null;
+            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region);
         }
 
         // One active part. Sparse native vertex IDs map to compact GPU position indices.
@@ -133,10 +135,24 @@ namespace TiltBrush
                     if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
             }
 
-            private int Highlight(FaceHit hover, int? weldedVertex)
+            private int Highlight(FaceHit hover, int? weldedVertex, HashSet<int> region)
             {
                 m_HoverEdges.Clear();
                 if (hover.Face == null) return -1;
+                if (region != null && region.Count > 1)
+                {
+                    foreach (int id in region)
+                    {
+                        if (!m_Revision.TryGetFace(id, out var face)) continue;
+                        var ids = face.vertexIds;
+                        for (int i = 0; i < ids.Count; ++i)
+                        {
+                            var edge = Edge(m_Indices[ids[i]], m_Indices[ids[(i + 1) % ids.Count]]);
+                            if (!m_HoverEdges.Add(edge)) m_HoverEdges.Remove(edge);
+                        }
+                    }
+                    return -1;
+                }
                 var loop = hover.Face.vertexIds;
                 if (hover.Kind == Element.Vertex)
                     return m_Indices.TryGetValue(weldedVertex ?? loop[hover.Index], out int vertex) ? vertex : -1;
@@ -150,7 +166,8 @@ namespace TiltBrush
                 return -1;
             }
 
-            public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex, EditMode mode)
+            public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex, EditMode mode,
+                HashSet<int> region)
             {
                 if (!SystemInfo.supportsInstancing || SystemInfo.maxComputeBufferInputsVertex < 2 ||
                     !m_Material || !m_Material.shader.isSupported || revision.vertexCount == 0) return false;
@@ -164,7 +181,7 @@ namespace TiltBrush
                 }
                 UpdateGeometry(revision, part.LocalToWorld);
                 FindNearby(tip);
-                int hoveredDot = Highlight(hover, weldedVertex);
+                int hoveredDot = Highlight(hover, weldedVertex, region);
                 const float radiusSquared = RevealRadius * RevealRadius;
                 m_VisibleDots.Clear();
                 if (mode == EditMode.Reshape)
