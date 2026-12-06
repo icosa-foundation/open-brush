@@ -387,8 +387,12 @@ namespace TiltBrush.Tests
         [UnityTest, Category("AnimationPerformance")]
         public IEnumerator AppendAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, append: true);
 
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator ConsecutiveAppendsAndUndoOnHeldImmDrawing() =>
+            MeasureDenseEdits(1024, append: true, consecutive: true);
+
         private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false,
-            bool append = false)
+            bool append = false, bool consecutive = false)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -477,6 +481,13 @@ namespace TiltBrush.Tests
                         ReadDrawingColor(target, pixels, 3, new Vector2Int(18, 34)), "Neighboring strokes disappeared or changed color.");
                     CheckNeighborPixels();
                     CheckSecondStroke(0);
+                    if (consecutive)
+                    {
+                        yield return CheckConsecutiveAppends(manager, canvas, camera, probe, target, document,
+                            layer, handle, strokes, CheckNeighborPixels);
+                        yield break;
+                    }
+
                     var committingColors = driver.GetType().GetField("_committingColors", PrivateInstance);
                     using var projection = append
                         ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker,
@@ -793,6 +804,71 @@ namespace TiltBrush.Tests
             for (int i = 0; i < recorder.Count; ++i) nanoseconds += recorder.GetSample(i).Value;
             return nanoseconds > 0 ? nanoseconds / 1e6 : (double?)null;
         }
+
+        private static IEnumerator CheckConsecutiveAppends(AnimationUI_Manager manager, CanvasScript canvas,
+            Camera camera, CameraProbe probe, RenderTexture target, ImmDocument document, int layer,
+            ulong handle, int strokes, Action checkNeighborPixels)
+        {
+            var left = CreateStroke(canvas.transform, camera, 0, strokes, new Vector2(-.075f, -.03f));
+            var right = CreateStroke(canvas.transform, camera, 0, strokes + 1, new Vector2(.075f, -.03f));
+            left.m_Color = Color.blue;
+            right.m_Color = Color.green;
+            right.m_BrushSize *= 2;
+
+            var pixels = new Texture2D(24, 24, TextureFormat.RGBA32, false);
+            try
+            {
+                var memory = SketchMemoryScript.m_Instance;
+                var steps = new[] { (stroke: left, leftColor: 2, rightColor: -1),
+                    (stroke: right, leftColor: 2, rightColor: 1),
+                    (stroke: (Stroke)null, leftColor: 2, rightColor: -1),
+                    (stroke: (Stroke)null, leftColor: -1, rightColor: -1) };
+                for (int i = 0; i < steps.Length; ++i)
+                {
+                    var (stroke, leftColor, rightColor) = steps[i];
+                    ulong prior = Presented(document);
+                    manager.TimelineSlideDown(false);
+                    if (stroke == null)
+                    {
+                        memory.StepBack();
+                    }
+                    else
+                    {
+                        stroke.m_IntendedCanvas = canvas;
+                        stroke.Recreate();
+                        memory.PerformAndRecordCommand(new BrushStrokeCommand(stroke));
+                        memory.MemoryListAdd(stroke);
+                    }
+                    manager.TimelineSlideDown(true);
+
+                    bool checkedRender = false;
+                    probe.AfterRender = _ =>
+                    {
+                        if (checkedRender || canvas.gameObject.activeSelf || Presented(document) <= prior) return;
+                        Assert.AreEqual(leftColor, ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 116)),
+                            $"Left stroke after edit {i + 1}.");
+                        Assert.AreEqual(rightColor, ReadDrawingColor(target, pixels, 3, new Vector2Int(136, 116)),
+                            $"Right stroke after edit {i + 1}.");
+                        checkNeighborPixels();
+                        checkedRender = true;
+                    };
+                    yield return probe.Until(() => checkedRender);
+                    probe.AfterRender = null;
+
+                    for (int frame = 0; frame < 2; ++frame)
+                    {
+                        Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
+                        Assert.AreEqual(handle, held, $"Frame {frame + 1} changed its held drawing after edit {i + 1}.");
+                    }
+                }
+            }
+            finally
+            {
+                probe.AfterRender = null;
+                UnityEngine.Object.DestroyImmediate(pixels);
+            }
+        }
+
 
         private static Camera CreateDrawingCaptureCamera(int size, int captureLayer, out RenderTexture target)
         {
