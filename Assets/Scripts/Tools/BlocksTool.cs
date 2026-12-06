@@ -70,6 +70,8 @@ namespace TiltBrush
         private float m_Taper = 1;
         private bool m_StickLatched;
         private bool m_Placing;
+        private Mesh m_CubePreviewMesh;
+        private Material m_CubePreviewMaterial;
         private Vector2 m_CutMouseDrag;
         private bool Dragging => m_Target.Face != null;
 
@@ -100,6 +102,7 @@ namespace TiltBrush
             ClearWireMeshes();
             if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
             if (m_BooleanTargetMaterial != null) Destroy(m_BooleanTargetMaterial);
+            if (m_CubePreviewMaterial != null) Destroy(m_CubePreviewMaterial);
             if (m_Material != null) Destroy(m_Material);
             base.OnDestroy();
         }
@@ -445,6 +448,14 @@ namespace TiltBrush
         {
             BeginOutline(CubeOutline.Length, false);
             var rotation = App.Scene.ActiveCanvas.transform.rotation;
+            if (m_CubePreviewMesh == null) m_CubePreviewMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            if (m_CubePreviewMaterial == null)
+                m_CubePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
+            Color tint = App.BrushColor.CurrentColor;
+            tint.a = 0.6f;
+            m_CubePreviewMaterial.SetColor("_Tint", tint);
+            Graphics.DrawMesh(m_CubePreviewMesh, Matrix4x4.TRS(center, rotation, Vector3.one * (2 * CubeHalfSize)),
+                m_CubePreviewMaterial, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
             for (int i = 0; i < CubeOutline.Length; i++)
             {
                 int corner = CubeOutline[i];
