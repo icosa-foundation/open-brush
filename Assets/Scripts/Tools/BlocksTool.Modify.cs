@@ -124,6 +124,9 @@ namespace TiltBrush
 
         private void ClearMovePreview()
         {
+            RestoreMoveSurfaces();
+            m_StepTargets = null;
+            m_GroupStep = false;
             m_MouseDrag = Vector3.zero;
             foreach (var line in m_PreviewLines) line.enabled = false;
         }

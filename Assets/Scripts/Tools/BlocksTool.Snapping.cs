@@ -129,11 +129,7 @@ namespace TiltBrush
             var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid);
             DrawMoveSnapGuides(snap, to, origin, axes, from);
             if (!engage)
-            {
-                if (m_SnapPreviewMaterial == null)
-                    m_SnapPreviewMaterial = new Material(m_Material) { color = new Color(1, 0.72f, 0.2f) };
-                DrawWire(source, snap.Correction * from, m_SnapPreviewMaterial);
-            }
+                DrawSnapWire(source, snap.Correction * from);
             if (engage)
             {
                 if (!m_SnapLocked && !desktop)
@@ -142,6 +138,13 @@ namespace TiltBrush
             }
             m_SnapLocked = engage;
             return true;
+        }
+
+        private void DrawSnapWire(MMesh mesh, Matrix4x4 frame)
+        {
+            if (m_SnapPreviewMaterial == null)
+                m_SnapPreviewMaterial = new Material(m_Material) { color = new Color(1, 0.72f, 0.2f) };
+            DrawWire(mesh, frame, m_SnapPreviewMaterial);
         }
 
         private void DrawMoveSnapGuides(BlocksSnapPose snap, Matrix4x4 to, Vector3 origin, Quaternion axes, Matrix4x4 from)

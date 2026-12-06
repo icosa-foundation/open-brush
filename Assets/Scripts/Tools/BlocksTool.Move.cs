@@ -14,6 +14,40 @@ namespace TiltBrush
         private float m_MeshScale = 1;
         private Matrix4x4 m_Mirror = Matrix4x4.identity;
         private readonly Dictionary<MMesh, Mesh> m_Wires = new();
+        private readonly List<(MeshFilter filter, Renderer renderer, Material[] materials, bool wasHidden)> m_MoveSurfaces = new();
+        private List<FaceHit> m_StepTargets;
+        private bool m_GroupStep;
+        private float m_StepReleaseTime;
+
+        private void DrawMoveSurfaces(List<FaceHit> targets, Matrix4x4 motion, bool clone)
+        {
+            if (clone && motion.isIdentity) return;
+            if (m_MoveSurfaces.Count == 0)
+            {
+                foreach (var target in targets)
+                {
+                    var filter = target.Part.GetComponent<MeshFilter>();
+                    var renderer = target.Part.GetComponent<Renderer>();
+                    m_MoveSurfaces.Add((filter, renderer, renderer.sharedMaterials, renderer.forceRenderingOff));
+                }
+            }
+            foreach (var part in m_MoveSurfaces)
+            {
+                if (part.wasHidden || part.filter == null || part.renderer == null) continue;
+                part.renderer.forceRenderingOff = !clone;
+                var mesh = part.filter.sharedMesh;
+                for (int i = 0; i < mesh.subMeshCount && i < part.materials.Length; ++i)
+                    Graphics.DrawMesh(mesh, motion * part.filter.transform.localToWorldMatrix,
+                        part.materials[i], part.renderer.gameObject.layer, null, i);
+            }
+        }
+
+        private void RestoreMoveSurfaces()
+        {
+            foreach (var part in m_MoveSurfaces)
+                if (part.renderer != null) part.renderer.forceRenderingOff = part.wasHidden;
+            m_MoveSurfaces.Clear();
+        }
 
         private void ClearWireMeshes()
         {
@@ -71,10 +105,10 @@ namespace TiltBrush
         private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
             float snapPressure)
         {
-            if (m_Selection.Any(h => !Current(h))) { CancelGesture(); return; }
+            if ((m_StepTargets ?? m_Selection).Any(h => !Current(h))) { CancelGesture(); return; }
             FaceHit hover = default;
-            bool found = !Dragging && FindTarget(ray, desktop, false, out hover);
-            if (!Dragging && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
+            bool found = !Dragging && m_StepTargets == null && FindTarget(ray, desktop, false, out hover);
+            if (!Dragging && m_StepTargets == null && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
             if (m_Sweeping)
             {
                 if (held && found && (m_Selection.Count == 0 || m_Selection[0].Widget == hover.Widget)) AddMeshGroup(hover);
@@ -93,18 +127,20 @@ namespace TiltBrush
                 m_MeshScale = 1;
                 m_Mirror = Matrix4x4.identity;
             }
-            var targets = m_Selection.Count > 0 ? m_Selection : found ? MeshGroup(hover).ToList() : null;
+            var targets = m_StepTargets ?? (m_Selection.Count > 0 ? m_Selection : found ? MeshGroup(hover).ToList() : null);
             if (!desktop) ShowPoint(ray.origin);
             else if (found) ShowElement(hover, Matrix4x4.identity);
             else if (m_Outline != null) m_Outline.enabled = false;
             if (targets == null || targets.Count == 0) { PreparePreviewLines(0, true); return; }
 
             var step = StickStep(desktop);
-            if (step.x < 0 && !Dragging && targets.Count > 1)
+            if (m_Sweeping || (m_StepTargets != null && ((step.x < 0) != m_GroupStep))) step = Vector2.zero;
+            if (!Dragging && !m_Sweeping && (step.x > 0 || step.y != 0 || (step.x < 0 && targets.Count > 1)))
             {
-                SetMeshGroup(targets);
-                CancelGesture();
-                return;
+                m_StepTargets ??= new List<FaceHit>(targets);
+                m_GroupStep = step.x < 0;
+                // Scroll has no release event. Keep successive wheel steps in the same preview.
+                m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);
             }
             var points = TransformBounds(targets[0].Mesh.localBounds,
                 targets[0].LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
@@ -141,7 +177,7 @@ namespace TiltBrush
             else if (Dragging)
             {
                 m_SnapLocked = snapPressure >= (m_SnapLocked ? 0.70f : 0.85f) || (!held && m_SnapLocked);
-                if (m_SnapLocked)
+                if (m_SnapLocked || snapPressure >= 0.5f)
                 {
                     var canvas = App.Scene.ActiveCanvas.transform;
                     var center = motion.MultiplyPoint3x4(points.center);
@@ -151,29 +187,76 @@ namespace TiltBrush
                     {
                         var snapped = new Vector3(Mathf.Round(local.x / grid), Mathf.Round(local.y / grid),
                             Mathf.Round(local.z / grid)) * grid;
-                        motion = Matrix4x4.Translate(canvas.TransformPoint(snapped) - center) * motion;
+                        var snappedMotion = Matrix4x4.Translate(canvas.TransformPoint(snapped) - center) * motion;
+                        if (m_SnapLocked) motion = snappedMotion;
+                        else
+                        {
+                            foreach (var h in targets)
+                                DrawSnapWire(h.Mesh, snappedMotion * h.LocalToWorld *
+                                    Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
+                        }
                     }
                 }
             }
-            if ((Dragging && !held) || (!Dragging && (step.y != 0 || step.x > 0)))
+            bool stepReleased = m_StepTargets != null && step == Vector2.zero && (desktop
+                ? Time.unscaledTime >= m_StepReleaseTime && !MoveStepKeyHeld()
+                : !m_StickLatched);
+            if ((Dragging && !held) || stepReleased)
             {
-                if ((Dragging && m_Clone) || !motion.isIdentity)
+                RestoreMoveSurfaces();
+                if (m_GroupStep) SetMeshGroup(targets);
+                else if ((Dragging && m_Clone) || !motion.isIdentity)
                     ApplyMeshMotion(targets, motion, worldTurn, Dragging && m_Clone);
                 m_MeshScale = 1;
                 m_Mirror = Matrix4x4.identity;
                 CancelGesture();
                 return;
             }
+            if (m_GroupStep)
+            {
+                bool ungroup = WillUngroup(targets);
+                if (ungroup)
+                    for (int i = 0; i < targets.Count; i++)
+                    {
+                        var h = targets[i];
+                        DrawGroupBounds(TransformBounds(h.Mesh.localBounds, h.LocalToWorld *
+                            Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS)), i, targets.Count);
+                    }
+                else DrawGroupBounds(points, 0, 1);
+            }
+            else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && m_Clone);
             foreach (var h in targets)
                 DrawWire(h.Mesh, motion * h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
         }
+
+        private static bool MoveStepKeyHeld()
+        {
+            var keys = UnityEngine.InputSystem.Keyboard.current;
+            return keys != null && (keys.leftBracketKey.isPressed || keys.rightBracketKey.isPressed);
+        }
+
+        private void DrawGroupBounds(Bounds bounds, int index, int count)
+        {
+            if (m_Material == null) BeginOutline(0, false);
+            if (index == 0) PreparePreviewLines(count, false);
+            var line = m_PreviewLines[index];
+            line.positionCount = CubeOutline.Length;
+            for (int i = 0; i < CubeOutline.Length; ++i)
+            {
+                int corner = CubeOutline[i];
+                line.SetPosition(i, new Vector3((corner & 1) == 0 ? bounds.min.x : bounds.max.x,
+                    (corner & 2) == 0 ? bounds.min.y : bounds.max.y, (corner & 4) == 0 ? bounds.min.z : bounds.max.z));
+            }
+        }
+
+        private static bool WillUngroup(List<FaceHit> targets) => targets[0].Mesh.groupId != MMesh.GROUP_NONE &&
+            targets.All(h => h.Mesh.groupId == targets[0].Mesh.groupId);
 
         private static void SetMeshGroup(List<FaceHit> targets)
         {
             targets[0].Widget.EditBlocksMeshes(doc =>
             {
-                int first = targets[0].Mesh.groupId;
-                bool ungroup = first != MMesh.GROUP_NONE && targets.All(h => h.Mesh.groupId == first);
+                bool ungroup = WillUngroup(targets);
                 int id = ungroup ? MMesh.GROUP_NONE : doc.meshes.Max(m => m.groupId) + 1;
                 var result = new List<MMesh>(doc.meshes);
                 foreach (var h in targets) result[result.IndexOf(h.Mesh)] = h.Mesh.CloneWithNewIdAndGroup(h.Mesh.id, id);

@@ -79,7 +79,7 @@ namespace TiltBrush
         public override bool CanAdjustSize() => false;
         public override bool AllowsWidgetManipulation() => !InputBlocked();
         public override bool AllowWorldTransformation() => !InputBlocked();
-        public override bool InputBlocked() => Dragging || m_Placing || m_Sweeping;
+        public override bool InputBlocked() => Dragging || m_Placing || m_Sweeping || m_StepTargets != null;
 
         public override void EnableTool(bool enable)
         {
@@ -96,6 +96,7 @@ namespace TiltBrush
 
         protected override void OnDestroy()
         {
+            RestoreMoveSurfaces();
             m_BooleanPreview.Dispose();
             m_TopologyOverlay?.Dispose();
             ClearSurfacePreview();
