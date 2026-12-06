@@ -26,6 +26,7 @@ namespace TiltBrush
                 EditMode.Boolean => BooleanNames[m_BooleanMode],
                 EditMode.Move => m_Clone ? "Clone" : "Move",
                 EditMode.SubdivideFace => $"{m_CutMode} Cut",
+                EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar ? "Connected faces" : "Individual elements",
                 _ => null
             };
             if (label != null) OutputWindowScript.m_Instance?.CreateInfoCardAtController(
@@ -154,6 +155,7 @@ namespace TiltBrush
                 if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
                 else if (Mode == EditMode.Move) m_Clone = !m_Clone;
                 else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
+                else if (Mode == EditMode.Extrude || Mode == EditMode.Reshape) ToggleCoplanarSelection();
                 ShowCurrentMode();
             }
             UpdateGesture(ray, rotation, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);

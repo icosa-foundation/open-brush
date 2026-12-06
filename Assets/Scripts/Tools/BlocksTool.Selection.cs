@@ -14,6 +14,46 @@ namespace TiltBrush
         private readonly List<FaceHit> m_Selection = new();
         private bool m_Sweeping;
         private int? m_SnapVertex;
+        private bool m_SelectCoplanar;
+
+        private void ToggleCoplanarSelection()
+        {
+            m_SelectCoplanar = !m_SelectCoplanar;
+            if (!m_SelectCoplanar) return;
+            foreach (var hit in m_Selection.Where(hit => hit.Kind == Element.Face).ToArray())
+                AddElement(hit);
+        }
+
+        private void AddElement(FaceHit hit)
+        {
+            if (!m_Selection.Any(item => SameElement(item, hit))) m_Selection.Add(hit);
+            if (!m_SelectCoplanar || hit.Kind != Element.Face) return;
+
+            var included = new HashSet<int> { hit.Face.id };
+            var pending = new Queue<Face>();
+            pending.Enqueue(hit.Face);
+            while (pending.Count > 0)
+            {
+                var loop = pending.Dequeue().vertexIds;
+                for (int i = 0; i < loop.Count; ++i)
+                {
+                    int start = loop[i], end = loop[(i + 1) % loop.Count];
+                    foreach (int id in hit.Mesh.reverseTable[end])
+                    {
+                        if (included.Contains(id)) continue;
+                        var face = hit.Mesh.GetFace(id);
+                        if (Vector3.Dot(face.normal, hit.Face.normal) < 0.99999f) continue;
+                        int corner = face.vertexIds.IndexOf(end);
+                        if (face.vertexIds[(corner + 1) % face.vertexIds.Count] != start) continue;
+                        included.Add(id);
+                        pending.Enqueue(face);
+                        var neighbor = hit;
+                        neighbor.Face = face;
+                        if (!m_Selection.Any(item => SameElement(item, neighbor))) m_Selection.Add(neighbor);
+                    }
+                }
+            }
+        }
 
         private static IEnumerable<int> ElementIds(FaceHit hit)
         {
@@ -49,6 +89,9 @@ namespace TiltBrush
             }
             m_Selection.RemoveAll(hit => !Current(hit));
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit);
+            if (!held && !m_Sweeping && found &&
+                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.AltActivate))
+                m_Selection.RemoveAll(item => SameElement(item, hit));
             if (down && !found)
             {
                 m_Selection.Clear();
@@ -57,7 +100,7 @@ namespace TiltBrush
             if (m_Sweeping)
             {
                 if (held && found && (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget) &&
-                    !m_Selection.Any(item => SameElement(item, hit))) m_Selection.Add(hit);
+                    !m_Selection.Any(item => SameElement(item, hit))) AddElement(hit);
                 if (!held) m_Sweeping = false;
             }
             else if (down && found)
@@ -65,7 +108,7 @@ namespace TiltBrush
                 if (!m_Selection.Any(item => SameElement(item, hit)))
                 {
                     m_Selection.Clear();
-                    m_Selection.Add(hit);
+                    AddElement(hit);
                 }
                 m_Target = hit;
                 m_StartPosition = ray.origin;
