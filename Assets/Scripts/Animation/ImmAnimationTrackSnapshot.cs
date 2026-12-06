@@ -82,6 +82,8 @@ namespace TiltBrush.FrameAnimation
             byId.Values.CopyTo(Drawings, 0);
         }
 
+        // IMM previews a whole compatible track. If any authored drawing cannot be projected
+        // (for example because of a brush, widget, or path), Open Brush renders the track.
         public static bool TryCreate(AnimationTimelineModel.Track track,
             Func<AnimationDrawingId, FrameDrawing> resolve, Func<CanvasScript, IEnumerable<Stroke>> strokes,
             Func<CanvasScript, bool> hasWidgets, out ImmAnimationTrackSnapshot snapshot,

@@ -2627,6 +2627,8 @@ namespace TiltBrush.FrameAnimation
             var canvas = GetChanging() ? GetImmPreviewCanvas(frame) : null;
             if (canvas != null)
             {
+                // Open Brush owns the editable drawing and its Undo history. Hide its canvas
+                // only once IMM can present the current drawing revision.
                 if (m_ImmPlayer.TryPresent(frame, canvas.transform.localToWorldMatrix))
                 {
                     if (m_ImmSuppressedCanvas != canvas) RestoreImmCanvas();
