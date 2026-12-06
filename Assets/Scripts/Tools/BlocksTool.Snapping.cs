@@ -43,9 +43,9 @@ namespace TiltBrush
             m_SnapGeometry.Clear();
         }
 
-        private SnapTarget DetectMoveSnap(FaceHit source, Matrix4x4 from)
+        private SnapTarget DetectMoveSnap(MMesh source, ModelWidget sourceWidget, Matrix4x4 from)
         {
-            var box = TransformBounds(source.Mesh.localBounds, from);
+            var box = TransformBounds(source.localBounds, from);
             float reach = Mathf.Max(box.extents.x,box.extents.y,box.extents.z) + 0.02f*App.METERS_TO_UNITS;
             var best = new SnapTarget();
             foreach (var widget in WidgetManager.m_Instance.ModelWidgets.Concat(WidgetManager.m_Instance.EditableModelWidgets))
@@ -69,9 +69,9 @@ namespace TiltBrush
                         if (doc == null || !filter.TryGetComponent(out BlocksMeshPart part)) continue;
                         mesh = doc.meshes[part.DocumentIndex];
                     }
-                    if (mesh.faceCount == 0 || (!m_Clone && widget == source.Widget && mesh == source.Mesh)) continue;
+                    if (mesh.faceCount == 0 || (!m_Clone && widget == sourceWidget && mesh == source)) continue;
                     var candidate = new SnapTarget { Widget = widget, Part = filter.transform, Mesh = mesh };
-                    var match = Geometry(mesh).Detect(Geometry(source.Mesh),from,candidate.Frame);
+                    var match = Geometry(mesh).Detect(Geometry(source),from,candidate.Frame);
                     if (match.Kind == Space.Universal) continue;
                     if (match.Kind < best.Match.Kind || (match.Kind == best.Match.Kind && match.Score >= best.Match.Score)) continue;
                     candidate.Match = match;
@@ -103,9 +103,10 @@ namespace TiltBrush
         }
 
         // Return false when a locked reference disappears so a stale preview can't commit a free move.
-        private bool UpdateMoveSnap(FaceHit source, float pressure, bool releasing, bool desktop,
-            ref Matrix4x4 motion, ref Quaternion worldTurn)
+        private bool UpdatePlacementSnap(MMesh source, ModelWidget sourceWidget, Matrix4x4 from, float pressure,
+            bool releasing, bool desktop, out Matrix4x4 correction)
         {
+            correction = Matrix4x4.identity;
             if (pressure < 0.5f && !(releasing && m_SnapLocked))
             {
                 m_SnapLocked = false;
@@ -114,9 +115,8 @@ namespace TiltBrush
                 PreparePreviewLines(0,false);
                 return true;
             }
-            var from = motion * source.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
             bool engage = pressure >= (m_SnapLocked ? 0.70f : 0.85f) || (releasing && m_SnapLocked);
-            if (!engage || !m_HasSnapPreview) m_SnapTarget = DetectMoveSnap(source, from);
+            if (!engage || !m_HasSnapPreview) m_SnapTarget = DetectMoveSnap(source, sourceWidget, from);
             else if (!SnapReferenceExists()) return false;
             m_HasSnapPreview = true;
 
@@ -126,20 +126,19 @@ namespace TiltBrush
             var axes = universal ? canvas.transform.rotation : m_SnapTarget.Axes;
             var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Mesh.localBounds.center);
             var grid = SelectionManager.m_Instance.SnappingGridSize * canvas.Pose.scale;
-            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match,from,to,source.Mesh.localBounds,origin,axes,grid);
+            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match,from,to,source.localBounds,origin,axes,grid);
             DrawMoveSnapGuides(snap,to,origin,axes,from);
             if (!engage)
             {
                 if (m_SnapPreviewMaterial == null)
                     m_SnapPreviewMaterial = new Material(m_Material) { color = new Color(1, 0.72f, 0.2f) };
-                DrawWire(source.Mesh,snap.Correction * from,m_SnapPreviewMaterial);
+                DrawWire(source,snap.Correction * from,m_SnapPreviewMaterial);
             }
             if (engage)
             {
                 if (!m_SnapLocked && !desktop)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush,0.05f);
-                motion = snap.Correction * motion;
-                worldTurn = snap.Correction.rotation * worldTurn;
+                correction = snap.Correction;
             }
             m_SnapLocked = engage;
             return true;

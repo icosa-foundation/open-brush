@@ -35,6 +35,37 @@ namespace TiltBrush
         }
 
         [Test]
+        public void FaceCutSnapsBothEndsToEdgeMidpoints()
+        {
+            var cube = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);
+            var face = cube.GetFaces().First();
+            var p = face.vertexIds.Select(cube.VertexPositionInMeshCoords).ToArray();
+            var start = (p[0] + p[3]) / 2;
+            var end = (p[1] + p[2]) / 2;
+            Assert.IsTrue(FaceSubdivision.TryFindCut(cube, face, (start + end) / 2 + (p[3] - p[0]) * 0.1f,
+                end - start, out var a, out var b));
+            Assert.IsTrue(FaceSubdivision.TrySnapCut(cube, face, ref a, ref b));
+            CollectionAssert.AreEquivalent(new[] { start, end }, new[] { a.Position, b.Position });
+            Assert.AreEqual(7, FaceSubdivision.SplitFace(cube, face.id, a, b).faceCount);
+        }
+
+        [Test]
+        public void PlaneCutKeepsBothIntervalsAcrossAConcaveFace()
+        {
+            var points = new List<Vector3>
+            {
+                new(0,0,0), new(3,0,0), new(3,3,0), new(2,3,0),
+                new(2,1,0), new(1,1,0), new(1,3,0), new(0,3,0)
+            };
+            var mesh = new MMesh(1, Vector3.zero, Quaternion.identity, points,
+                new List<List<int>> { Enumerable.Range(0, points.Count).ToList() },
+                new List<FaceProperties> { new(21) });
+            var cuts = MeshSubdivision.Plane(mesh, new Vector3(0, 2, 0), Vector3.up);
+            Assert.AreEqual(2, cuts.Count);
+            Assert.AreEqual(3, MeshSubdivision.Apply(mesh, cuts).faceCount);
+        }
+
+        [Test]
         public void SubdivideSharesCutVerticesWithNeighborsAndReusesCorners()
         {
             var cube = Primitives.AxisAlignedBox(7, Vector3.zero, Vector3.one, 8);

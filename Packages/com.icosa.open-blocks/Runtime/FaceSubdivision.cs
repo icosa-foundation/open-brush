@@ -14,6 +14,47 @@ namespace com.google.apps.peltzer.client.model.core
             internal int Start, End; // Equal IDs indicate an existing corner.
         }
 
+        public static bool TrySnapCut(MMesh mesh, Face face, ref Endpoint first, ref Endpoint second)
+        {
+            var snappedFirst = NearestFeature(first);
+            var snappedSecond = NearestFeature(second);
+            var direction = snappedSecond - snappedFirst;
+            if (direction.sqrMagnitude < 1e-12f) return false;
+            if (!TryFindCut(mesh, face, (snappedFirst + snappedSecond) / 2, direction, out var a, out var b))
+                return false;
+            // A straight chord can cross outside a concave face. Use the snapped pair only
+            // if the whole segment lies within the polygon.
+            bool Matches(Vector3 x, Vector3 y) => (x - y).sqrMagnitude <= 1e-10f;
+            if (!(Matches(a.Position, snappedFirst) && Matches(b.Position, snappedSecond)) &&
+                !(Matches(a.Position, snappedSecond) && Matches(b.Position, snappedFirst))) return false;
+            first = a;
+            second = b;
+            return true;
+
+            Vector3 NearestFeature(Endpoint endpoint)
+            {
+                Vector3 nearest = endpoint.Position;
+                float best = float.PositiveInfinity;
+                var ids = face.vertexIds;
+                for (int i = 0; i < ids.Count; ++i)
+                {
+                    var start = mesh.VertexPositionInMeshCoords(ids[i]);
+                    var end = mesh.VertexPositionInMeshCoords(ids[(i + 1) % ids.Count]);
+                    Consider(start);
+                    Consider((start + end) / 2);
+                }
+                return nearest;
+
+                void Consider(Vector3 point)
+                {
+                    float distance = (point - endpoint.Position).sqrMagnitude;
+                    if (distance >= best) return;
+                    best = distance;
+                    nearest = point;
+                }
+            }
+        }
+
         // The point must be in the picked polygon. On a concave face use the interval
         // containing that point, so the cut cannot bridge a gap outside the polygon.
         public static bool TryFindCut(MMesh mesh, Face face, Vector3 point, Vector3 direction,

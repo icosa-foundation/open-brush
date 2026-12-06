@@ -123,11 +123,34 @@ namespace TiltBrush
             motion *= Matrix4x4.Translate(points.center) * Matrix4x4.Scale(Vector3.one*m_MeshScale) *
                 m_Mirror * Matrix4x4.Translate(-points.center);
             var worldTurn = Dragging && !desktop ? rotation * Quaternion.Inverse(m_StartRotation) : Quaternion.identity;
-            if (Dragging && targets.Count == 1 &&
-                !UpdateMoveSnap(targets[0], snapPressure, !held, desktop, ref motion, ref worldTurn))
+            if (Dragging && targets.Count == 1)
             {
-                CancelGesture();
-                return;
+                var target = targets[0];
+                var from = motion * target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                if (!UpdatePlacementSnap(target.Mesh, target.Widget, from, snapPressure, !held, desktop, out var correction))
+                {
+                    CancelGesture();
+                    return;
+                }
+                motion = correction * motion;
+                worldTurn = correction.rotation * worldTurn;
+            }
+            else if (Dragging)
+            {
+                m_SnapLocked = snapPressure >= (m_SnapLocked ? 0.70f : 0.85f) || (!held && m_SnapLocked);
+                if (m_SnapLocked)
+                {
+                    var canvas = App.Scene.ActiveCanvas.transform;
+                    var center = motion.MultiplyPoint3x4(points.center);
+                    var local = canvas.InverseTransformPoint(center);
+                    float grid = SelectionManager.m_Instance.ConfiguredSnappingGridSize;
+                    if (grid > 0)
+                    {
+                        var snapped = new Vector3(Mathf.Round(local.x / grid), Mathf.Round(local.y / grid),
+                            Mathf.Round(local.z / grid)) * grid;
+                        motion = Matrix4x4.Translate(canvas.TransformPoint(snapped) - center) * motion;
+                    }
+                }
             }
             if ((Dragging && !held) || (!Dragging && (step.y != 0 || step.x > 0)))
             {
