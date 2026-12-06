@@ -104,6 +104,66 @@ namespace TiltBrush
             }
             CheckBlocksGestures();
             yield return CheckProceduralBoxHandoff();
+            yield return CheckPairedObjBounds();
+        }
+
+        private static IEnumerator CheckPairedObjBounds()
+        {
+            string sourceName = $"ReviewBounds-{Guid.NewGuid():N}/model.obj";
+            string path = Path.Combine(Application.temporaryCachePath, $"{Guid.NewGuid():N}.tilt");
+            var cube = Primitives.AxisAlignedBox(0, Vector3.right * 3, Vector3.one, 21);
+            var document = new PeltzerFile(new Metadata("test", "", ""), 1,
+                new List<PeltzerMaterial> { new PeltzerMaterial(21) }, new List<MMesh> { cube });
+            var model = new Model(sourceName);
+            model.LoadBlocks(document, new List<string>());
+            var widget = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab);
+            widget.Model = model;
+            widget.Show(true, false);
+            widget.SetCanvas(App.Scene.ActiveCanvas);
+            widget.transform.SetPositionAndRotation(new Vector3(20, 12, 14), Quaternion.Euler(10, 30, 20));
+            widget.SetSignedWidgetSize(0.7f);
+            model.ReleaseFromCatalog();
+            try
+            {
+                Assert.IsTrue(widget.MoveBlocksVertices(0, cube.GetVertices().Select(v => v.id).ToArray(),
+                    Matrix4x4.Translate(Vector3.right * 0.5f)));
+                Assert.Less(widget.MeshBounds.center.x, -0.4f * App.METERS_TO_UNITS);
+                AssertBoundsMatchDisplay(widget);
+                AssertExportMatchesInstances(widget);
+                SketchMemoryScript.m_Instance.StepBack();
+                AssertBoundsMatchDisplay(widget);
+                SketchMemoryScript.m_Instance.StepForward();
+                AssertBoundsMatchDisplay(widget);
+                var snapshot = new SketchSnapshot(SaveLoadScript.m_Instance.JsonSerializer, null,
+                    out var slices, selectedOnly: false);
+                while (slices.MoveNext()) { }
+                Assert.IsNull(snapshot.WriteSnapshotToFile(path));
+                var file = new DiskSceneFileInfo(path);
+                var entry = file.ReadMetadata().ModelIndex.Single(m => m.FilePath == sourceName);
+                var existing = new HashSet<ModelWidget>(WidgetManager.m_Instance.ModelWidgets);
+                var load = ModelWidget.CreateModelFromSaveData(entry, file);
+                while (!load.IsCompleted) yield return null;
+                load.GetAwaiter().GetResult();
+                var reopened = WidgetManager.m_Instance.ModelWidgets.Single(w => !existing.Contains(w));
+                AssertBoundsMatchDisplay(reopened);
+                AssertExportMatchesInstances(reopened);
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
+        }
+
+        private static void AssertBoundsMatchDisplay(ModelWidget widget)
+        {
+            var vertices = widget.GetMeshes().SelectMany(filter => filter.sharedMesh.vertices.Select(vertex =>
+                widget.transform.InverseTransformPoint(filter.transform.TransformPoint(vertex)))).ToArray();
+            var bounds = new Bounds(vertices[0], Vector3.zero);
+            foreach (var vertex in vertices) bounds.Encapsulate(vertex);
+            Assert.Less((bounds.center - widget.MeshBounds.center).magnitude, 1e-4f);
+            Assert.Less((bounds.size - widget.MeshBounds.size).magnitude, 1e-4f);
+            var collider = (BoxCollider)typeof(GrabWidget).GetField("m_BoxCollider",
+                BindingFlags.NonPublic | BindingFlags.Instance).GetValue(widget);
+            Assert.Less((bounds.center - collider.transform.localPosition).magnitude, 1e-4f);
+            for (int axis = 0; axis < 3; axis++)
+                Assert.GreaterOrEqual(collider.size[axis] + 1e-4f, bounds.size[axis]);
         }
 
         private static void AssertAdoptedBlocksBounds(ModelWidget widget)

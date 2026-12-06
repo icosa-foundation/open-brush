@@ -319,6 +319,18 @@ namespace TiltBrush
                     if (mesh.faceCount != 0) bounds.Encapsulate(mesh.bounds);
                 m_MeshBounds = new Bounds((bounds.center - origin) * App.METERS_TO_UNITS,
                     bounds.size * App.METERS_TO_UNITS);
+                // Parts share the import coordinate root, which reflects X for paired
+                // model.obj files. Express native document bounds in widget display space.
+                var displayFrame = transform.worldToLocalMatrix * GetMeshes()[0].transform.parent.localToWorldMatrix;
+                var nativeBounds = m_MeshBounds;
+                m_MeshBounds = new Bounds(displayFrame.MultiplyPoint3x4(nativeBounds.center), Vector3.zero);
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var sign = new Vector3((corner & 1) == 0 ? -1 : 1,
+                        (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1);
+                    m_MeshBounds.Encapsulate(displayFrame.MultiplyPoint3x4(
+                        nativeBounds.center + Vector3.Scale(nativeBounds.extents, sign)));
+                }
             }
             m_BoxCollider.transform.localPosition = MeshBounds.center;
             m_BoxCollider.size = MeshBounds.size + m_ContainerBloat;
