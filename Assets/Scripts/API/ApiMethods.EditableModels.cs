@@ -98,6 +98,50 @@ namespace TiltBrush
             _GetActiveModel(index).ExtrudeBlocksFace(meshId, faceId, distance);
         }
 
+        [ApiEndpoint("model.blocks.export", "Exports an active Blocks model by index to the Exports folder. The filename is optional. Returns the exported path.", "0,My model")]
+        public static string ExportBlocksModel(int index, string filename = null)
+        {
+            var models = WidgetManager.m_Instance.ActiveModelWidgets;
+            if (index < 0) index += models.Count;
+            if (index < 0 || index >= models.Count) return "error: Invalid active model index.";
+
+            var widget = models[index].WidgetScript;
+            var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
+            if (document == null || !string.IsNullOrEmpty(widget.Subtree))
+                return "error: Choose a whole native Blocks model.";
+
+            string temporaryPath = null;
+            try
+            {
+                filename ??= FileUtils.SanitizeFilename(widget.Model.HumanName);
+                ValidateSafeFilename(filename, "Blocks export filename");
+                if (filename.EndsWith(".blocks", StringComparison.OrdinalIgnoreCase))
+                    filename = Path.GetFileNameWithoutExtension(filename);
+                ValidateSafeFilename(filename, "Blocks export name");
+
+                var directory = Path.GetFullPath(App.UserExportPath());
+                Directory.CreateDirectory(directory);
+                var path = FileUtils.GenerateNonexistentFilename(directory, filename, ".blocks");
+                temporaryPath = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
+                File.WriteAllBytes(temporaryPath, BlocksModelImporter.Write(document));
+                File.Move(temporaryPath, path);
+                return path;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return $"error: {ex.Message}";
+            }
+            finally
+            {
+                if (temporaryPath != null && File.Exists(temporaryPath))
+                {
+                    try { File.Delete(temporaryPath); }
+                    catch (IOException ex) { Debug.LogWarning($"[BlocksExport] {ex.Message}"); }
+                    catch (UnauthorizedAccessException ex) { Debug.LogWarning($"[BlocksExport] {ex.Message}"); }
+                }
+            }
+        }
+
         private static async Task SetupWidgetAfterLoadAsync(Model model, ModelWidget widget, string subtree, CreateWidgetCommand cmd)
         {
             bool assignedToWidget = false;
