@@ -117,7 +117,20 @@ namespace TiltBrush
                 BeginSurfacePreview();
             }
 
-            if (found) ShowElement(hit, Matrix4x4.identity);
+            bool overlay = false;
+            if (Mode == EditMode.Reshape)
+            {
+                var nearby = hit;
+                if (found || (!desktop && FindTarget(ray, false, false, out nearby, RevealRadius, includeShapes: true)))
+                    overlay = DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin, hit);
+            }
+            if (found && overlay)
+            {
+                // The selection and invalid-drag previews share the outline material.
+                if (m_Outline == null) BeginOutline(0, false);
+                m_Outline.enabled = false;
+            }
+            else if (found) ShowElement(hit, Matrix4x4.identity);
             else if (!desktop) ShowPoint(ray.origin);
             else if (m_Outline != null) m_Outline.enabled = false;
             DrawSelected(Matrix4x4.identity, false);
@@ -228,7 +241,7 @@ namespace TiltBrush
                         Matrix4x4.Translate(-m_TaperCenter);
                 }
             }
-            UpdateSurfacePreview(motion, held);
+            UpdateSurfacePreview(motion, held, desktop ? motion.MultiplyPoint3x4(m_Target.Point) : ray.origin);
         }
 
         private void DrawSelected(Matrix4x4 motion, bool dragging)
@@ -245,18 +258,18 @@ namespace TiltBrush
                             motion.MultiplyPoint3x4(h.Vertex(id)) : h.Vertex(id)), true);
                 }
                 else foreach (var item in group)
+                {
+                    var ids = ElementIds(item);
+                    if (item.Kind == Element.Vertex)
                     {
-                        var ids = ElementIds(item);
-                        if (item.Kind == Element.Vertex)
-                        {
-                            var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
-                            var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
-                            Draw(new[] { point - right, point + right }, false);
-                        }
-                        else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
-                        if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
-                            foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
+                        var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
+                        var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
+                        Draw(new[] { point - right, point + right }, false);
                     }
+                    else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
+                    if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
+                        foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
+                }
             }
             for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
 

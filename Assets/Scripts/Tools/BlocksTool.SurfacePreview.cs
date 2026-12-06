@@ -23,6 +23,7 @@ namespace TiltBrush
             public int[] Slots;
             public MMesh Candidate;
             public MMesh Accepted;
+            public int? AcceptedWeld;
         }
 
         private readonly List<PreviewPart> m_PreviewParts = new();
@@ -106,7 +107,7 @@ namespace TiltBrush
             if (m_Material != null) m_Material.color = Color.cyan;
         }
 
-        private void UpdateSurfacePreview(Matrix4x4 motion, bool held)
+        private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)
         {
             if (!motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld)
             {
@@ -117,8 +118,11 @@ namespace TiltBrush
             if (held)
             {
                 m_HasHeldSurface = true;
+                bool drewGrab = false;
                 foreach (var part in m_PreviewParts)
                 {
+                    if (Mode == EditMode.Reshape && part.Hit.Mesh == m_Target.Mesh && !part.WasHidden)
+                        drewGrab = DrawTopology(m_Target, part.Accepted ?? m_Target.Mesh, tip, m_Target, part.AcceptedWeld);
                     if (part.Accepted == null || part.WasHidden) continue;
                     for (int slot = 0; slot < part.Slots.Length; ++slot)
                         Graphics.DrawMesh(part.Surface, part.Hit.LocalToWorld, part.Materials[slot],
@@ -126,7 +130,9 @@ namespace TiltBrush
                 }
                 m_Outline.enabled = false;
                 m_Material.color = m_PreviewValid ? Color.cyan : Color.red;
-                DrawSelected(motion, true);
+                if (drewGrab && m_PreviewValid && m_Selection.Count == 1)
+                    PreparePreviewLines(0, false);
+                else DrawSelected(motion, true);
                 return;
             }
 
@@ -167,6 +173,7 @@ namespace TiltBrush
             foreach (var part in m_PreviewParts)
             {
                 part.Accepted = part.Candidate;
+                part.AcceptedWeld = moved ? m_SnapVertex : null;
                 if (!preview) continue;
                 if (moved)
                 {

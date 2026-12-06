@@ -94,6 +94,7 @@ namespace TiltBrush
 
         protected override void OnDestroy()
         {
+            m_TopologyOverlay?.Dispose();
             ClearSurfacePreview();
             ClearWireMeshes();
             if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
@@ -288,7 +289,8 @@ namespace TiltBrush
         }
 
         internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
-            float toolRadius = -1, CanvasScript canvas = null, ModelWidget onlyWidget = null, bool sample = false)
+            float toolRadius = -1, CanvasScript canvas = null, ModelWidget onlyWidget = null, bool sample = false,
+            bool includeShapes = false)
         {
             hit = default;
             float closest = float.PositiveInfinity;
@@ -296,7 +298,7 @@ namespace TiltBrush
             var candidates = manager.ModelWidgets;
             // Only the modeling tools adopt a procedural shape. Ordinary color and eraser
             // tools keep the shape widget's existing whole-shape behavior.
-            if (toolRadius < 0) candidates = candidates.Concat(manager.EditableModelWidgets);
+            if (toolRadius < 0 || includeShapes) candidates = candidates.Concat(manager.EditableModelWidgets);
             foreach (var widget in candidates)
             {
                 if (onlyWidget != null && widget != onlyWidget) continue;
