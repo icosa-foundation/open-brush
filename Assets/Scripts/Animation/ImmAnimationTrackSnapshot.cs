@@ -27,6 +27,8 @@ namespace TiltBrush.FrameAnimation
     {
         internal static readonly ProfilerMarker FullProjectionMarker =
             new ProfilerMarker("OB_IMM_ANIMATION.ProjectFullDrawing");
+        internal static readonly ProfilerMarker MembershipProjectionMarker =
+            new ProfilerMarker("Open Brush IMM Stroke Membership Projection");
         internal static readonly ProfilerMarker TailProjectionMarker =
             new ProfilerMarker("OB_IMM_ANIMATION.ProjectTailEdit");
 
@@ -159,7 +161,7 @@ namespace TiltBrush.FrameAnimation
                         bool canReuseProjection = verifyCachedGeometry == null && paint != null &&
                             membership.DrawingId == drawing.Id && membership.Before == paint.Revision &&
                             membership.After == drawing.ContentRevision;
-                        if (!(canReuseProjection && TryProjectTailEdit(drawing.ContentRevision, membership.Stroke,
+                        if (!(canReuseProjection && TryProjectMembershipEdit(drawing.ContentRevision, membership.Stroke,
                                   previousOrder, order, paint, out var current)) &&
                             !TryProjectDrawing(id, drawing.ContentRevision, order, out current))
                         {
@@ -298,51 +300,69 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        // A revision-scoped add or Undo can reuse the projected prefix when the only
-        // membership change is the named tail stroke. Reordering and unsupported strokes
-        // still go through full projection and the regular eligibility checks.
-        private static bool TryProjectTailEdit(long revision, Stroke edited, Stroke[] before, Stroke[] after,
+        // Reuse the existing projections only when the named stroke is the sole membership
+        // change and every retained stroke is still in its original order.
+        private static bool TryProjectMembershipEdit(long revision, Stroke edited, Stroke[] before, Stroke[] after,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;
-            bool append = after.Length == before.Length + 1 && after.Length <= MaxStrokes && after[^1] == edited;
-            bool remove = before.Length == after.Length + 1 && before[^1] == edited;
-            if (!append && !remove) return false;
-            using var projection = TailProjectionMarker.Auto();
+            bool insert = after.Length == before.Length + 1 && after.Length <= MaxStrokes;
+            bool remove = before.Length == after.Length + 1;
+            if (!insert && !remove) return false;
 
-            int prefixLength = Math.Min(before.Length, after.Length);
-            for (int i = 0; i < prefixLength; ++i)
-                if (before[i] != after[i]) return false;
+            var retained = insert ? before : after;
+            var withEditedStroke = insert ? after : before;
+            int editedIndex = Array.IndexOf(withEditedStroke, edited);
+            if (editedIndex < 0) return false;
+            bool tail = editedIndex == retained.Length;
+            using var projection = (tail ? TailProjectionMarker : MembershipProjectionMarker).Auto();
+            for (int i = 0; i < retained.Length; ++i)
+                if (retained[i] != withEditedStroke[i < editedIndex ? i : i + 1]) return false;
 
             float biggest = 0;
-            ImmLiveDrawingEdits.Stroke tail = default;
-            if (append)
+            ImmLiveDrawingEdits.Stroke inserted = default;
+            if (insert)
             {
-                if (!TryProjectStroke(edited, out tail, out biggest)) return false;
-                int pointCount = tail.Points.Length;
-                for (int i = 0; i < prefixLength; ++i)
-                    pointCount += previous.Strokes[i].Points.Length;
+                if (!TryProjectStroke(edited, out inserted, out biggest)) return false;
+                int pointCount = inserted.Points.Length;
+                foreach (var stroke in previous.Strokes) pointCount += stroke.Points.Length;
                 if (pointCount > MaxPoints) return false;
+                biggest = Mathf.Max(biggest, previous.BiggestStroke);
             }
             else
             {
                 // Removing a stroke cannot exceed the point budget or increase the maximum width.
-                for (int i = 0; i < prefixLength && biggest < previous.BiggestStroke; ++i)
+                for (int i = 0; i < retained.Length && biggest < previous.BiggestStroke; ++i)
                 {
-                    foreach (var point in previous.Strokes[i].Points)
+                    int oldIndex = i < editedIndex ? i : i + 1;
+                    foreach (var point in previous.Strokes[oldIndex].Points)
                     {
                         biggest = Mathf.Max(biggest, point.Width);
                         if (biggest == previous.BiggestStroke) break;
                     }
                 }
             }
-            if (append) biggest = Mathf.Max(biggest, previous.BiggestStroke);
 
-            result = append
-                ? ImmLivePaintTrack.Drawing.WithAppendedStroke(previous, revision, tail, biggest)
-                : ImmLivePaintTrack.Drawing.WithoutLastStroke(previous, revision, biggest);
+            if (tail)
+            {
+                result = insert
+                    ? ImmLivePaintTrack.Drawing.WithAppendedStroke(previous, revision, inserted, biggest)
+                    : ImmLivePaintTrack.Drawing.WithoutLastStroke(previous, revision, biggest);
+                return true;
+            }
+
+            // The current native API still replaces geometry for an interior edit. Keep the
+            // original stroke order and send it the existing projections for retained strokes.
+            var projected = new ImmLiveDrawingEdits.Stroke[after.Length];
+            Array.Copy(previous.Strokes, projected, editedIndex);
+            int oldSuffixStart = insert ? editedIndex : editedIndex + 1;
+            int newSuffixStart = insert ? editedIndex + 1 : editedIndex;
+            Array.Copy(previous.Strokes, oldSuffixStart, projected, newSuffixStart, retained.Length - editedIndex);
+            if (insert) projected[editedIndex] = inserted;
+            result = new ImmLivePaintTrack.Drawing(previous.Id, revision, projected, biggest);
             return true;
         }
+
 
         // Projection uses authored control points. Callers loading a paint drawing can supply
         // its ordered strokes before creating any Canvas, brush GameObjects or Unity meshes.

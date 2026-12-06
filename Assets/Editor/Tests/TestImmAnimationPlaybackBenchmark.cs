@@ -498,12 +498,12 @@ namespace TiltBrush.Tests
                         ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker,
                             capacity: 32)
                         : default;
-                    using var tailProjection = append
-                        ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.TailProjectionMarker,
-                            capacity: 32)
+                    using var incrementalProjection = append || erase
+                        ? Unity.Profiling.ProfilerRecorder.StartNew(append ? ImmAnimationTrackSnapshot.TailProjectionMarker :
+                            ImmAnimationTrackSnapshot.MembershipProjectionMarker, capacity: 32)
                         : default;
-                    if (append || erase) Assert.IsTrue(projection.Valid, "Full projection marker must be registered.");
-                    if (append) Assert.IsTrue(tailProjection.Valid, "Tail projection marker must be registered.");
+                    if (append || erase)
+                        Assert.IsTrue(projection.Valid && incrementalProjection.Valid, "Projection markers must be registered.");
                     for (int sample = 0; sample <= (batch ? 0 : 5); ++sample)
                     {
                         foreach (bool undo in new[] { false, true })
@@ -529,10 +529,10 @@ namespace TiltBrush.Tests
                                 projection.Reset();
                                 projection.Start();
                             }
-                            if (tailProjection.Valid)
+                            if (incrementalProjection.Valid)
                             {
-                                tailProjection.Reset();
-                                tailProjection.Start();
+                                incrementalProjection.Reset();
+                                incrementalProjection.Start();
                             }
                             long startTicks = Stopwatch.GetTimestamp();
                             double start = (double)startTicks / Stopwatch.Frequency;
@@ -644,20 +644,22 @@ namespace TiltBrush.Tests
                             yield return probe.Until(() => nativeMs.HasValue);
                             probe.AfterRender = null;
                             double? fullProjectionMs = ReadProjectionMilliseconds(projection);
-                            double? tailProjectionMs = ReadProjectionMilliseconds(tailProjection);
-                            if (append)
+                            double? incrementalProjectionMs = ReadProjectionMilliseconds(incrementalProjection);
+                            if (append || erase)
                             {
-                                Assert.IsTrue(sawNativeTailCommit, $"IMM must publish the incremental native {operation}.");
-                                Assert.AreEqual(prior + 1, finalRevision, "Tail edit must present in one revision.");
+                                Assert.AreEqual(prior + 1, finalRevision, $"{operation} must present in one revision.");
                                 Assert.IsNull(fullProjectionMs, $"Full drawing projection during {operation}.");
-                                Assert.IsNotNull(tailProjectionMs, $"Expected a revision-checked tail edit during {operation}.");
+                                Assert.IsNotNull(incrementalProjectionMs, $"Expected projection reuse during {operation}.");
                             }
+                            if (append)
+                                Assert.IsTrue(sawNativeTailCommit, $"IMM must publish the incremental native {operation}.");
                             var result = new
                             {
                                 strokes,
                                 ordinal,
                                 fullProjectionMs,
-                                tailProjectionMs,
+                                tailProjectionMs = append ? incrementalProjectionMs : null,
+                                membershipProjectionMs = erase ? incrementalProjectionMs : null,
                                 operation,
                                 sample,
                                 startTicks,

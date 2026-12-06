@@ -431,16 +431,6 @@ namespace TiltBrush.FrameAnimation
         {
             if (InvalidateSketchCommand(command) || m_ImmSource == null || command?.NeedsSave != true) return;
 
-            // History can edit a drawing at another playhead. Split restores its own
-            // timeline snapshot; a simple delete command identifies its exact canvas.
-            Stroke target = (command as DeleteStrokeCommand)?.m_TargetStroke;
-            if (target != null && command.ChildrenCount == 0)
-            {
-                if (m_Drawings.TryGet(target.Canvas, out var drawing) &&
-                    drawing.Id != m_AuthoringDrawingId && m_ImmSourceDrawingIds.Contains(drawing.Id))
-                    MarkDrawingContentChanged(drawing);
-                return;
-            }
             // For compound edits and commands without public targets, compare geometry
             // once. Only drawings whose source changed acquire a new native revision.
             m_VerifyImmGeometry = true;
@@ -466,9 +456,15 @@ namespace TiltBrush.FrameAnimation
                 MarkStrokeMembershipChanged(strokeOwner, brush.m_Stroke);
                 return true;
             }
-            // The repaint tool groups the strokes touched in one update under a plain command.
+            // The erase and repaint tools group strokes touched in one update under a plain command.
             var leaf = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.ChildrenCount == 1
                 ? command.Children[0] : command;
+            if (m_ImmSource != null && leaf is DeleteStrokeCommand delete && leaf.ChildrenCount == 0 &&
+                delete.m_TargetStroke?.Canvas != null && m_Drawings.TryGet(delete.m_TargetStroke.Canvas, out var erasedOwner))
+            {
+                MarkStrokeMembershipChanged(erasedOwner, delete.m_TargetStroke);
+                return true;
+            }
             if (m_ImmSource != null && leaf is RepaintStrokeCommand repaint && leaf.ChildrenCount == 0 &&
                 repaint.GetColorOnlyTargets() is { Count: > 0 } targets)
             {
