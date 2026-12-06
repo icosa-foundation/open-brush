@@ -56,9 +56,12 @@ namespace TiltBrush
             m_EndSizes = newSizes.ToList();
         }
 
-        internal Stroke SingleRecoloredStroke => m_TargetStrokes.Count == 1 &&
-            m_StartGuids[0] == m_EndGuids[0] && m_StartSizes[0] == m_EndSizes[0]
-                ? m_TargetStrokes[0] : null;
+        internal IReadOnlyList<Stroke> GetColorOnlyTargets()
+        {
+            for (int i = 0; i < m_TargetStrokes.Count; ++i)
+                if (m_StartGuids[i] != m_EndGuids[i] || m_StartSizes[i] != m_EndSizes[i]) return null;
+            return m_TargetStrokes;
+        }
 
         public override bool NeedsSave { get { return true; } }
 

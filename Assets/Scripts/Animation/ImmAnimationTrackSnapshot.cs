@@ -35,20 +35,33 @@ namespace TiltBrush.FrameAnimation
 
         internal readonly struct Recolor
         {
-            public readonly Stroke Stroke;
+            public readonly IReadOnlyList<Stroke> Strokes;
             public readonly AnimationDrawingId DrawingId;
             public readonly long Before, After;
+            public readonly bool FromSelection;
 
-            private Recolor(Stroke stroke, AnimationDrawingId drawingId, long before, long after)
+            private Recolor(IReadOnlyList<Stroke> strokes, AnimationDrawingId drawingId, long before, long after,
+                bool fromSelection)
             {
-                Stroke = stroke;
+                Strokes = strokes;
                 DrawingId = drawingId;
                 Before = before;
                 After = after;
+                FromSelection = fromSelection;
             }
 
-            internal Recolor Advance(Stroke stroke, AnimationDrawingId id, long before, long after) =>
-                new Recolor(stroke, id, Stroke == stroke && DrawingId == id && After == before ? Before : before, after);
+            internal Recolor Advance(IReadOnlyList<Stroke> strokes, AnimationDrawingId id, long before, long after,
+                bool fromSelection = false)
+            {
+                if (DrawingId != id || (!FromSelection && After != before))
+                    return new Recolor(strokes, id, before, after, fromSelection);
+
+                // Several commands may arrive before the next IMM update. Keep every changed
+                // stroke since the projected revision, including repeated edits to one stroke.
+                var combined = new HashSet<Stroke>(Strokes);
+                combined.UnionWith(strokes);
+                return new Recolor(new List<Stroke>(combined), id, Before, after, FromSelection || fromSelection);
+            }
         }
 
         private readonly Dictionary<long, Stroke[]> m_StrokeOrder;
@@ -103,15 +116,16 @@ namespace TiltBrush.FrameAnimation
                     bool cached = previous != null && previous.m_TrackId == track.Id &&
                         previous.m_ById.TryGetValue(id, out paint) && paint.Revision == drawing.ContentRevision;
                     var order = paint == null ? null : previous.m_StrokeOrder[id];
-                    if (!cached && verifyCachedGeometry == null && paint != null &&
+                    if (!cached && verifyCachedGeometry == null && paint != null && !recolor.FromSelection &&
                         recolor.DrawingId == drawing.Id && recolor.Before == paint.Revision &&
                         recolor.After == drawing.ContentRevision &&
-                        TryRecolor(drawing, recolor.Stroke, order, paint, out var updated))
+                        TryRecolor(drawing, recolor.Strokes, order, paint, out var updated))
                     {
                         paint = updated;
                     }
                     else if (!cached || verifyCachedGeometry != null)
                     {
+                        var previousOrder = order;
                         order = strokes(drawing.Canvas).ToArray();
                         if (!TryProjectDrawing(id, drawing.ContentRevision, order, out var current))
                         {
@@ -120,7 +134,12 @@ namespace TiltBrush.FrameAnimation
                         }
                         if (!cached)
                         {
-                            paint = current;
+                            // Selection moves change the revision before and after repainting.
+                            // Check the rebuilt drawing against the previous native membership.
+                            paint = recolor.FromSelection && recolor.DrawingId == drawing.Id && paint != null &&
+                                previousOrder.SequenceEqual(order)
+                                ? ReconcileSelectionRecolor(recolor.Strokes, order, paint, current)
+                                : current;
                         }
                         else if (!SamePaint(paint.Strokes, current.Strokes))
                         {
@@ -154,39 +173,93 @@ namespace TiltBrush.FrameAnimation
 
         // A color-only edit preserves the ordered stroke membership, widths and geometry limits.
         // Recreate the target from its effective per-point colors and share all other immutable arrays.
-        private static bool TryRecolor(FrameDrawing drawing, Stroke stroke, Stroke[] order,
+        private static bool TryRecolor(FrameDrawing drawing, IReadOnlyList<Stroke> strokes, Stroke[] order,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing updated)
         {
             updated = null;
-            int index = Array.IndexOf(order, stroke);
-            if (index < 0 || stroke.Canvas != drawing.Canvas || !IncludeSourceStroke(stroke) ||
-                !TryProjectStroke(stroke, out var replacement, out _)) return false;
-            var old = previous.Strokes[index];
-            if (old.Brush != replacement.Brush || old.Points.Length != replacement.Points.Length) return false;
-            for (int i = 0; i < old.Points.Length; i++)
-                if (old.Points[i].Width != replacement.Points[i].Width) return false;
+            if (strokes.Count == 1)
+            {
+                if (!TryProjectRecoloredStroke(drawing, strokes[0], order, previous, out int index, out var projected))
+                    return false;
 
-            updated = ImmLivePaintTrack.Drawing.WithRecoloredStroke(previous, drawing.ContentRevision, index, replacement);
+                updated = ImmLivePaintTrack.Drawing.WithRecoloredStroke(previous, drawing.ContentRevision, index, projected);
+                return true;
+            }
+
+            // One pass gives selected strokes their original native ordinals, even for dense drawings.
+            var remaining = new HashSet<Stroke>(strokes);
+            var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(remaining.Count);
+            for (int index = 0; index < order.Length && remaining.Count > 0; ++index)
+            {
+                var stroke = order[index];
+                if (!remaining.Remove(stroke)) continue;
+                if (!TryProjectRecoloredStroke(drawing, stroke, previous.Strokes[index], out var projected))
+                    return false;
+                replacements.Add(index, projected);
+            }
+            if (remaining.Count != 0) return false;
+
+            updated = ImmLivePaintTrack.Drawing.WithRecoloredStrokes(previous, drawing.ContentRevision, replacements);
             return true;
+        }
+
+        private static bool TryProjectRecoloredStroke(FrameDrawing drawing, Stroke stroke, Stroke[] order,
+            ImmLivePaintTrack.Drawing previous, out int index, out ImmLiveDrawingEdits.Stroke projected)
+        {
+            index = Array.IndexOf(order, stroke);
+            projected = default;
+            return index >= 0 && TryProjectRecoloredStroke(drawing, stroke, previous.Strokes[index], out projected);
+        }
+
+        private static bool TryProjectRecoloredStroke(FrameDrawing drawing, Stroke stroke,
+            ImmLiveDrawingEdits.Stroke old, out ImmLiveDrawingEdits.Stroke projected)
+        {
+            projected = default;
+            if (stroke.Canvas != drawing.Canvas || !IncludeSourceStroke(stroke) ||
+                !TryProjectStroke(stroke, out projected, out _)) return false;
+            if (old.Brush != projected.Brush || old.Points.Length != projected.Points.Length) return false;
+            for (int i = 0; i < old.Points.Length; i++)
+                if (old.Points[i].Width != projected.Points[i].Width) return false;
+            return true;
+        }
+
+        private static ImmLivePaintTrack.Drawing ReconcileSelectionRecolor(
+            IReadOnlyList<Stroke> targets, Stroke[] order, ImmLivePaintTrack.Drawing previous,
+            ImmLivePaintTrack.Drawing current)
+        {
+            if (previous.BiggestStroke != current.BiggestStroke) return current;
+            var remaining = new HashSet<Stroke>(targets);
+            var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(remaining.Count);
+            for (int i = 0; i < order.Length; ++i)
+            {
+                if (remaining.Remove(order[i])) replacements.Add(i, current.Strokes[i]);
+                else if (!SamePaint(previous.Strokes[i], current.Strokes[i])) return current;
+            }
+
+            return remaining.Count == 0
+                ? ImmLivePaintTrack.Drawing.WithRecoloredStrokes(previous, current.Revision, replacements)
+                : current;
         }
 
         private static bool SamePaint(ImmLiveDrawingEdits.Stroke[] before, ImmLiveDrawingEdits.Stroke[] after)
         {
             if (before.Length != after.Length) return false;
             for (int i = 0; i < before.Length; ++i)
+                if (!SamePaint(before[i], after[i])) return false;
+            return true;
+        }
+
+        private static bool SamePaint(ImmLiveDrawingEdits.Stroke a, ImmLiveDrawingEdits.Stroke b)
+        {
+            if (a.Brush != b.Brush || a.Visibility != b.Visibility || a.Points.Length != b.Points.Length)
+                return false;
+            for (int i = 0; i < a.Points.Length; ++i)
             {
-                var a = before[i];
-                var b = after[i];
-                if (a.Brush != b.Brush || a.Visibility != b.Visibility || a.Points.Length != b.Points.Length)
+                PaintPoint p = a.Points[i], q = b.Points[i];
+                if (!p.Position.Equals(q.Position) || !p.Normal.Equals(q.Normal) ||
+                    !p.Direction.Equals(q.Direction) || !p.Color.Equals(q.Color) ||
+                    p.Alpha != q.Alpha || p.Width != q.Width || p.Length != q.Length || p.Time != q.Time)
                     return false;
-                for (int j = 0; j < a.Points.Length; ++j)
-                {
-                    PaintPoint p = a.Points[j], q = b.Points[j];
-                    if (!p.Position.Equals(q.Position) || !p.Normal.Equals(q.Normal) ||
-                        !p.Direction.Equals(q.Direction) || !p.Color.Equals(q.Color) ||
-                        p.Alpha != q.Alpha || p.Width != q.Width || p.Length != q.Length || p.Time != q.Time)
-                        return false;
-                }
             }
             return true;
         }

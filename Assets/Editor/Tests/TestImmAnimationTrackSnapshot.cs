@@ -95,7 +95,7 @@ namespace TiltBrush.Tests
                 long before = drawing.ContentRevision;
                 drawing.MarkContentChanged();
                 visible.Add(added);
-                var hint = default(ImmAnimationTrackSnapshot.Recolor).Advance(added, id, before, drawing.ContentRevision);
+                var hint = default(ImmAnimationTrackSnapshot.Recolor).Advance(new[] { added }, id, before, drawing.ContentRevision);
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
                     _ => false, out var current, previous, recolor: hint));
                 Assert.AreEqual(2, current.Drawings[0].Strokes.Length);

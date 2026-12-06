@@ -381,7 +381,10 @@ namespace TiltBrush.Tests
         [UnityTest]
         public IEnumerator RecolorAndUndoStroke128() => MeasureDenseEdits(1024, 128);
 
-        private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0)
+        [UnityTest]
+        public IEnumerator RecolorAndUndoTwoStrokesInOneImmRevision() => MeasureDenseEdits(1024, 128, batch: true);
+
+        private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -403,10 +406,12 @@ namespace TiltBrush.Tests
             {
                 foreach (var duplicate in duplicates) duplicate.enabled = false;
                 Stroke stroke = null;
+                Stroke secondStroke = null;
                 if (ordinal == 0)
                     stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
                 else
-                    AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f));
+                    secondStroke = AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f),
+                        batch ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
                 // The other strokes are visible on both sides of the camera's central readback area.
                 // Both sizes contain the same isolated, 16-point stroke at the center.
                 for (int i = 1; i < strokes; ++i)
@@ -423,11 +428,13 @@ namespace TiltBrush.Tests
                     AddStroke(canvas, camera, 0, i, new Vector2(x + Mathf.Sign(x) * .15f, y), brush);
                 }
                 Assert.IsNotNull(stroke);
-                void CheckAliasedStroke()
+                void CheckSecondStroke(int editedColor)
                 {
                     if (ordinal != 0)
-                        Assert.AreEqual(0, ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
-                            "Stroke 0 must stay red while stroke 128 changes.");
+                        Assert.AreEqual(batch ? editedColor : 0,
+                            ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
+                            batch ? "Stroke 0 must update in the same render as stroke 128."
+                                : "Stroke 0 must stay red while stroke 128 changes.");
                 }
                 foreach (var renderer in canvas.GetComponentsInChildren<MeshRenderer>(true))
                 {
@@ -457,8 +464,9 @@ namespace TiltBrush.Tests
                     void CheckNeighborPixels() => Assert.AreEqual(0,
                         ReadDrawingColor(target, pixels, 3, new Vector2Int(18, 34)), "Neighboring strokes disappeared or changed color.");
                     CheckNeighborPixels();
-                    CheckAliasedStroke();
-                    for (int sample = 0; sample <= 5; ++sample)
+                    CheckSecondStroke(0);
+                    var committingColors = driver.GetType().GetField("_committingColors", PrivateInstance);
+                    for (int sample = 0; sample <= (batch ? 0 : 5); ++sample)
                     {
                         foreach (bool undo in new[] { false, true })
                         {
@@ -466,10 +474,36 @@ namespace TiltBrush.Tests
                             int expectedColor = undo ? 0 : 2; // Red and blue on a three-hue circle.
                             ulong prior = Presented(document);
                             manager.TimelineSlideDown(false);
+                            var selection = SelectionManager.m_Instance;
+                            Stroke[] selected = null;
+                            if (batch && !undo)
+                            {
+                                selected = new[] { stroke, secondStroke };
+                                selection.SelectStrokes(selected, preserveTool: true);
+                                yield return null; // Let the paused editor process the active selection before repainting.
+                                Assert.AreEqual(App.Scene.SelectionCanvas, stroke.Canvas);
+                                Assert.AreEqual(App.Scene.SelectionCanvas, secondStroke.Canvas);
+                            }
                             Debug.Log($"[OB_IMM_DENSE_BEGIN] {JsonConvert.SerializeObject(new { strokes, ordinal, operation, sample, markerTicks = Stopwatch.GetTimestamp(), frequency = Stopwatch.Frequency })}");
                             long startTicks = Stopwatch.GetTimestamp();
                             double start = (double)startTicks / Stopwatch.Frequency;
                             if (undo) SketchMemoryScript.m_Instance.StepBack();
+                            else if (batch)
+                            {
+                                var pointer = PointerManager.m_Instance;
+                                var previousColor = pointer.PointerColor;
+                                try
+                                {
+                                    pointer.PointerColor = Color.blue;
+                                    SketchMemoryScript.m_Instance.RepaintSelected(
+                                        rebrush: false, recolor: true, resize: false, jitter: false);
+                                }
+                                finally
+                                {
+                                    pointer.PointerColor = previousColor;
+                                    selection.DeselectStrokes(selected);
+                                }
+                            }
                             else SketchMemoryScript.m_Instance.PerformAndRecordCommand(new RepaintStrokeCommand(stroke,
                                 Color.blue, stroke.m_BrushGuid, stroke.m_BrushSize));
                             double commandMs = (Now - start) * 1000;
@@ -479,9 +513,11 @@ namespace TiltBrush.Tests
                             int? requestedRender = null, preparedRender = null, presentedRender = null;
                             int renders = 0;
                             ulong finalRevision = 0;
+                            bool sawColorCommit = false;
                             probe.AfterRender = stamp =>
                             {
                                 if (nativeMs.HasValue) return;
+                                if (batch) sawColorCommit |= (bool)committingColors.GetValue(driver);
                                 ++renders;
                                 double elapsed = (stamp - start) * 1000;
                                 Assert.AreEqual(0, ImmLiveDrawingEdits.GetRevisions(document.DocumentId, out var revisions));
@@ -494,6 +530,7 @@ namespace TiltBrush.Tests
                                     {
                                         Assert.AreEqual(expectedColor, ReadDrawingColor(target, pixels, 3), $"First canvas {operation} render.");
                                         CheckNeighborPixels();
+                                        CheckSecondStroke(expectedColor);
                                     }
                                     firstCanvasMs ??= elapsed;
                                     return;
@@ -501,13 +538,18 @@ namespace TiltBrush.Tests
                                 Assert.Greater(revisions.Presented, prior, $"IMM owned a stale {operation} render.");
                                 nativeMs = elapsed;
                                 finalRevision = revisions.Presented;
+                                if (batch)
+                                {
+                                    Assert.AreEqual(prior + 1, finalRevision, "Both colors must present in one revision.");
+                                    Assert.IsTrue(sawColorCommit, "Use the native color batch API.");
+                                }
                                 var paint = document.GetEditableLayerStates().Single(state => state.id == layer);
                                 Assert.AreEqual(0, ImmLiveDrawingEdits.GetDrawing(document.DocumentId, layer, paint.drawing, out var actual));
                                 Assert.AreEqual(handle, actual, $"Drawing identity after {operation}.");
                                 Assert.AreNotEqual(0, paint.visible);
                                 Assert.That(paint.opacity, Is.EqualTo(1f).Within(.001f));
                                 Assert.AreEqual(expectedColor, ReadDrawingColor(target, pixels, 3), $"First IMM {operation} render.");
-                                if (sample == 0) CheckAliasedStroke();
+                                if (sample == 0) CheckSecondStroke(expectedColor);
                                 if (sample == 0) CheckNeighborPixels();
                             };
                             yield return probe.Until(() => nativeMs.HasValue);

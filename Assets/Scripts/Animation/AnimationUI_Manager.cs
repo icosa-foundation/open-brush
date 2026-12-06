@@ -468,14 +468,20 @@ namespace TiltBrush.FrameAnimation
             var leaf = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.ChildrenCount == 1
                 ? command.Children[0] : command;
             if (m_ImmSource != null && leaf is RepaintStrokeCommand repaint && leaf.ChildrenCount == 0 &&
-                repaint.SingleRecoloredStroke is Stroke stroke &&
-                m_Drawings.TryGet(stroke.Canvas, out var owner))
+                repaint.GetColorOnlyTargets() is { Count: > 0 } targets)
             {
-                long before = owner.ContentRevision;
-                MarkDrawingContentChanged(owner);
-                if (m_ImmSourceDrawingIds.Contains(owner.Id))
-                    m_ImmRecolor = m_ImmRecolor.Advance(stroke, owner.Id, before, owner.ContentRevision);
-                return true;
+                var canvas = targets[0].Canvas;
+                bool selected = canvas == App.Scene.SelectionCanvas;
+                var ownerCanvas = selected ? targets[0].m_PreviousCanvas : canvas;
+                if (m_Drawings.TryGet(ownerCanvas, out var owner) &&
+                    targets.All(stroke => stroke.Canvas == canvas && (!selected || stroke.m_PreviousCanvas == ownerCanvas)))
+                {
+                    long before = owner.ContentRevision;
+                    MarkDrawingContentChanged(owner);
+                    if (m_ImmSourceDrawingIds.Contains(owner.Id))
+                        m_ImmRecolor = m_ImmRecolor.Advance(targets, owner.Id, before, owner.ContentRevision, selected);
+                    return true;
+                }
             }
             if (command?.NeedsSave == true &&
                 m_Drawings.TryGet(m_AuthoringDrawingId, out FrameDrawing drawing))
@@ -2544,6 +2550,16 @@ namespace TiltBrush.FrameAnimation
             if (eligible) m_ImmPlayer?.SetTrack(m_ImmSnapshot.Drawings, m_ImmSnapshot.Frames);
         }
 
+        // While paused, selected strokes draw on the selection canvas. Keep the last
+        // native drawing so a recolor can update it once those strokes return home.
+        private bool IsEditingImmSelection()
+        {
+            var selection = SelectionManager.m_Instance;
+            return selection != null && selection.SelectedStrokes.Any(stroke =>
+                stroke.m_PreviousCanvas != null && m_Drawings.TryGet(stroke.m_PreviousCanvas, out var drawing) &&
+                m_ImmSourceDrawingIds.Contains(drawing.Id));
+        }
+
         private void PrepareImmFrame()
         {
             bool preview = GetChanging();
@@ -2553,7 +2569,7 @@ namespace TiltBrush.FrameAnimation
 
             // Stage edits and the host playhead before the native tick. LateUpdate still owns
             // the canvas handoff and handles command notifications arriving after this point.
-            if (changed) RefreshImmSnapshot(m_ImmSource);
+            if (changed && (preview || !IsEditingImmSelection())) RefreshImmSnapshot(m_ImmSource);
             if (m_ImmSnapshot == null) return;
             int frame = FrameOn;
             if (preview && GetImmPreviewCanvas(frame) != null) m_ImmPlayer.PrepareFrame(frame);
@@ -2579,7 +2595,8 @@ namespace TiltBrush.FrameAnimation
             }
 
             if (m_ImmSource != null && m_ImmSource.Id != track.Id) DisposeImmTrack();
-            if (m_ImmSource != track || m_ImmDrawingDirty) RefreshImmSnapshot(track);
+            if (m_ImmSource != track || (m_ImmDrawingDirty && (GetChanging() || !IsEditingImmSelection())))
+                RefreshImmSnapshot(track);
             if (m_ImmSnapshot == null)
             {
                 if (m_ImmPlayer != null) ReleaseImmPlayer();
