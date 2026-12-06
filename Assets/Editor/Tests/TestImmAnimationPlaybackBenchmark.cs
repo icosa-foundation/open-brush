@@ -478,6 +478,10 @@ namespace TiltBrush.Tests
                     CheckNeighborPixels();
                     CheckSecondStroke(0);
                     var committingColors = driver.GetType().GetField("_committingColors", PrivateInstance);
+                    using var projection = append
+                        ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker,
+                            capacity: 32)
+                        : default;
                     for (int sample = 0; sample <= (batch ? 0 : 5); ++sample)
                     {
                         foreach (bool undo in new[] { false, true })
@@ -497,6 +501,11 @@ namespace TiltBrush.Tests
                                 Assert.AreEqual(App.Scene.SelectionCanvas, secondStroke.Canvas);
                             }
                             Debug.Log($"[OB_IMM_DENSE_BEGIN] {JsonConvert.SerializeObject(new { strokes, ordinal, operation, sample, markerTicks = Stopwatch.GetTimestamp(), frequency = Stopwatch.Frequency })}");
+                            if (projection.Valid)
+                            {
+                                projection.Reset();
+                                projection.Start();
+                            }
                             long startTicks = Stopwatch.GetTimestamp();
                             double start = (double)startTicks / Stopwatch.Frequency;
                             if (undo) SketchMemoryScript.m_Instance.StepBack();
@@ -511,8 +520,8 @@ namespace TiltBrush.Tests
                                     stroke = CreateStroke(canvas.transform, camera, 0, strokes, new Vector2(0, -.03f));
                                     stroke.m_Color = Color.blue;
                                     stroke.Recreate(canvas: canvas);
-                                    SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
                                     SketchMemoryScript.m_Instance.PerformAndRecordCommand(new BrushStrokeCommand(stroke));
+                                    SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
                                     foreach (var renderer in canvas.GetComponentsInChildren<MeshRenderer>(true))
                                     {
                                         if (layers.TryAdd(renderer, renderer.gameObject.layer))
@@ -591,10 +600,18 @@ namespace TiltBrush.Tests
                             };
                             yield return probe.Until(() => nativeMs.HasValue);
                             probe.AfterRender = null;
+                            double? fullProjectionMs = null;
+                            if (projection.Valid && projection.Count > 0)
+                            {
+                                double nanos = 0;
+                                for (int i = 0; i < projection.Count; ++i) nanos += projection.GetSample(i).Value;
+                                fullProjectionMs = nanos / 1e6;
+                            }
                             var result = new
                             {
                                 strokes,
                                 ordinal,
+                                fullProjectionMs,
                                 operation,
                                 sample,
                                 startTicks,

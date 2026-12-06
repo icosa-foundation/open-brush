@@ -17,6 +17,7 @@ using System.Collections.Generic;
 using System.Linq;
 using ImmPlayer.Authoring;
 using ImmPlayer.Exporter;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace TiltBrush.FrameAnimation
@@ -24,6 +25,9 @@ namespace TiltBrush.FrameAnimation
     /// <summary>Canvas-local Quill paint and exposure handles for one Open Brush track.</summary>
     internal sealed class ImmAnimationTrackSnapshot
     {
+        internal static readonly ProfilerMarker FullProjectionMarker =
+            new ProfilerMarker("OB_IMM_ANIMATION.ProjectFullDrawing");
+
         private static readonly Dictionary<Guid, BrushSectionType> s_Sections =
             new Dictionary<Guid, BrushSectionType>
             {
@@ -271,6 +275,7 @@ namespace TiltBrush.FrameAnimation
         internal static bool TryProjectDrawing(long drawingId, long revision, Stroke[] source,
             out ImmLivePaintTrack.Drawing result)
         {
+            using var projection = FullProjectionMarker.Auto();
             result = default;
             if (source.Length > 65536) return false;
             var strokes = new ImmLiveDrawingEdits.Stroke[source.Length];
