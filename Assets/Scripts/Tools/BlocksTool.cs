@@ -97,6 +97,7 @@ namespace TiltBrush
             ClearSurfacePreview();
             ClearWireMeshes();
             if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
+            if (m_BooleanTargetMaterial != null) Destroy(m_BooleanTargetMaterial);
             if (m_Material != null) Destroy(m_Material);
             base.OnDestroy();
         }
