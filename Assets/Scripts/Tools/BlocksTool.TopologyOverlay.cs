@@ -37,6 +37,9 @@ namespace TiltBrush
             private readonly List<Vector4> m_Positions = new();
             private readonly HashSet<Vector2Int> m_Edges = new();
             private readonly HashSet<Vector2Int> m_HoverEdges = new();
+            private readonly List<int> m_NearbyVertices = new();
+            private readonly List<Vector2Int> m_NearbyEdges = new();
+            private Vector3? m_NearbyCenter;
             // A complemented first index marks the hovered element.
             private readonly List<Vector2Int> m_VisibleEdges = new();
             private readonly List<Vector2Int> m_VisibleDots = new();
@@ -102,6 +105,32 @@ namespace TiltBrush
                 Upload(ref m_PositionsBuffer, m_Positions, 16);
                 m_Revision = mesh;
                 m_Frame = frame;
+                m_NearbyCenter = null;
+            }
+
+            private float EdgeDistanceSquared(Vector2Int edge, Vector3 tip)
+            {
+                Vector3 a = m_Positions[edge.x], b = m_Positions[edge.y];
+                var segment = b - a;
+                float lengthSquared = segment.sqrMagnitude;
+                if (lengthSquared == 0) return float.PositiveInfinity;
+                float t = Mathf.Clamp01(Vector3.Dot(tip - a, segment) / lengthSquared);
+                return (a + segment * t - tip).sqrMagnitude;
+            }
+
+            private void FindNearby(Vector3 tip)
+            {
+                // The larger sphere contains the entire reveal sphere until the tip crosses the margin.
+                const float margin = RevealRadius * 0.5f;
+                if (m_NearbyCenter.HasValue && (tip - m_NearbyCenter.Value).sqrMagnitude <= margin * margin) return;
+                m_NearbyCenter = tip;
+                const float rangeSquared = (RevealRadius + margin) * (RevealRadius + margin);
+                m_NearbyVertices.Clear();
+                for (int i = 0; i < m_Positions.Count; i++)
+                    if (((Vector3)m_Positions[i] - tip).sqrMagnitude <= rangeSquared) m_NearbyVertices.Add(i);
+                m_NearbyEdges.Clear();
+                foreach (var edge in m_Edges)
+                    if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
             }
 
             private int Highlight(FaceHit hover, int? weldedVertex)
@@ -134,29 +163,25 @@ namespace TiltBrush
                     m_Quad.UploadMeshData(true);
                 }
                 UpdateGeometry(revision, part.LocalToWorld);
+                FindNearby(tip);
                 int hoveredDot = Highlight(hover, weldedVertex);
                 const float radiusSquared = RevealRadius * RevealRadius;
                 m_VisibleDots.Clear();
                 if (mode == EditMode.Reshape)
                 {
-                    for (int i = 0; i < m_Positions.Count; i++)
-                    {
-                        if (i == hoveredDot || ((Vector3)m_Positions[i] - tip).sqrMagnitude <= radiusSquared)
-                            m_VisibleDots.Add(new Vector2Int(i == hoveredDot ? ~i : i, i));
-                    }
+                    foreach (int i in m_NearbyVertices)
+                        if (i != hoveredDot && ((Vector3)m_Positions[i] - tip).sqrMagnitude <= radiusSquared)
+                            m_VisibleDots.Add(new Vector2Int(i, i));
+                    if (hoveredDot >= 0) m_VisibleDots.Add(new Vector2Int(~hoveredDot, hoveredDot));
                 }
                 m_VisibleEdges.Clear();
-                foreach (var edge in m_Edges)
-                {
-                    Vector3 a = m_Positions[edge.x], b = m_Positions[edge.y];
-                    Vector3 segment = b - a;
-                    float lengthSquared = segment.sqrMagnitude;
-                    if (lengthSquared == 0) continue;
-                    float t = Mathf.Clamp01(Vector3.Dot(tip - a, segment) / lengthSquared);
-                    bool highlighted = m_HoverEdges.Contains(edge);
-                    if (highlighted || (a + segment * t - tip).sqrMagnitude <= radiusSquared)
-                        m_VisibleEdges.Add(new Vector2Int(highlighted ? ~edge.x : edge.x, edge.y));
-                }
+                foreach (var edge in m_NearbyEdges)
+                    if (!m_HoverEdges.Contains(edge) && EdgeDistanceSquared(edge, tip) <= radiusSquared)
+                        m_VisibleEdges.Add(edge);
+                // A grabbed face can extend well beyond the neighbourhood.
+                foreach (var edge in m_HoverEdges)
+                    if (m_Edges.Contains(edge) && !m_Positions[edge.x].Equals(m_Positions[edge.y]))
+                        m_VisibleEdges.Add(new Vector2Int(~edge.x, edge.y));
                 m_Properties.SetBuffer("_Positions", m_PositionsBuffer);
                 m_Properties.SetVector("_Tip", tip);
                 m_Properties.SetFloat("_Radius", RevealRadius);
