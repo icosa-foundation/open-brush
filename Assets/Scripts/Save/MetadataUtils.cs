@@ -154,13 +154,12 @@ namespace TiltBrush
             {
                 WidgetMetadata newEntry = new WidgetMetadata();
                 newEntry.xf = App.Scene.GetSerializableTransform(widget, widget.GetSaveTransform());
+                (newEntry.layerId, newEntry.frameId) = App.Scene.GetSerializableIndexOfCanvas(widget);
                 newEntry.modelWidget = widget;
-                newEntry.widgetLink = links?.Get(widget);
                 newEntry.subtree = widget.Subtree;
                 newEntry.pinned = widget.Pinned;
                 newEntry.groupId = groupIdMapping.GetId(widget.Group);
-                (newEntry.layerId, newEntry.frameId) =
-                    App.Scene.GetSerializableIndexOfCanvas(widget);
+                newEntry.widgetLink = links?.Get(widget);
                 modelLocationMap[widget.Model.GetLocation()].Add(newEntry);
             }
 
@@ -411,11 +410,12 @@ namespace TiltBrush
                     FrameId = frameId,
                     TwoSided = widget.TwoSided
                 };
-                if (widget.VideoController != null)
+                var playback = widget.GetPlaybackState();
+                if (playback != null)
                 {
-                    video.Paused = !widget.VideoController.Playing;
-                    video.Time = widget.VideoController.Time;
-                    video.Volume = widget.VideoController.Volume;
+                    video.Paused = playback.Paused;
+                    video.Time = playback.Time.GetValueOrDefault();
+                    video.Volume = playback.Volume;
                 }
                 return video;
             }

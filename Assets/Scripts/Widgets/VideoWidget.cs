@@ -21,7 +21,7 @@ namespace TiltBrush
     {
         // VideoState is used to restore the state of a video when loading, or when a videowidget is
         // restored from being tossed with an undo.
-        private class VideoState
+        internal class VideoState
         {
             public bool Paused;
             public float Volume;
@@ -114,12 +114,7 @@ namespace TiltBrush
             // store off the video state so that if the widget gets shown again it will reset to that.
             if (VideoController != null)
             {
-                m_InitialState = new VideoState
-                {
-                    Paused = !VideoController.Playing,
-                    Time = VideoController.Time,
-                    Volume = VideoController.Volume,
-                };
+                m_InitialState = GetPlaybackState();
                 VideoController.Dispose();
                 VideoController = null;
             }
@@ -130,6 +125,26 @@ namespace TiltBrush
             base.OnDestroy();
             VideoController?.Dispose();
             VideoController = null;
+        }
+
+        internal VideoState GetPlaybackState()
+        {
+            if (VideoController == null && m_InitialState == null) return null;
+            if (VideoController?.Initialized != true && m_InitialState != null)
+            {
+                return new VideoState
+                {
+                    Paused = m_InitialState.Paused,
+                    Time = m_InitialState.Time,
+                    Volume = m_InitialState.Volume,
+                };
+            }
+            return new VideoState
+            {
+                Paused = !VideoController.Playing,
+                Time = VideoController.Time,
+                Volume = VideoController.Volume,
+            };
         }
 
         private void Play()
@@ -220,17 +235,7 @@ namespace TiltBrush
             clone.m_LoadingFromSketch = true; // prevents intro animation
             clone.m_TransitionScale = 1.0f;
             clone.transform.parent = transform.parent;
-            clone.m_InitialState = VideoController != null ? new VideoState
-            {
-                Paused = !VideoController.Playing,
-                Time = VideoController.Time,
-                Volume = VideoController.Volume,
-            } : m_InitialState == null ? null : new VideoState
-            {
-                Paused = m_InitialState.Paused,
-                Time = m_InitialState.Time,
-                Volume = m_InitialState.Volume,
-            };
+            clone.m_InitialState = GetPlaybackState();
             clone.SetVideo(m_Video);
             clone.SetSignedWidgetSize(size);
             clone.Show(bShow: true, bPlayAudio: false);
