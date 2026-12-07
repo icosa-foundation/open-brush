@@ -3,7 +3,7 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 name: Highlight files requiring manual review
 on:  # yamllint disable-line rule:truthy
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - 'Packages/*.json'
@@ -16,6 +16,9 @@ permissions:
 jobs:
   notify:
     name: Check for changes to be highlighted
+    # PRs from forks only get a read-only token under pull_request, so the
+    # comment can't be posted; skip them rather than fail.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: dorny/paths-filter@v4
