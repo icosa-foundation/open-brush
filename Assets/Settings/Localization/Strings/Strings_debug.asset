@@ -1336,6 +1336,14 @@ MonoBehaviour:
     m_Localized: BLOCKS_TOOLS_PANEL_DESCRIPTION
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000700001
+    m_Localized: "[Grab with a fist]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000700002
+    m_Localized: "[When off, pinch a highlighted object to grab it or pinch in empty space to paint.]"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

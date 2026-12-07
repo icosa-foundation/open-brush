@@ -48,6 +48,8 @@ namespace TiltBrush
             public string RayMode;
             // Pinch detector: openxr (default) or xrhands.
             public string PinchMode;
+            // Use a closed fist for grabbing instead of interpreting a pinch by context.
+            public bool UseExplicitGrab;
             // Optional five minimum full-curl values: thumb, index, middle, ring, little.
             // Omitted uses the Aura-tested defaults: 0.05, 0.75, 0.75, 0.75, 0.70.
             public float[] FistMinimumCurl;
