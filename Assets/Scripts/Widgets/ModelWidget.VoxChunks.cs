@@ -123,9 +123,22 @@ namespace TiltBrush
 
         protected override void CloneInitialMaterials(GrabWidget other)
         {
-            if (!IsVoxModel()) { base.CloneInitialMaterials(other); return; }
-            m_WidgetRenderers = GetComponentsInChildren<Renderer>(true);
             var previous = m_InitialMaterials;
+            if (!IsVoxModel())
+            {
+                base.CloneInitialMaterials(other);
+                // Break Apart can revisit a renderer after its materials have been instanced.
+                if (previous != null)
+                {
+                    foreach (var renderer in m_WidgetRenderers)
+                    {
+                        if (previous.TryGetValue(renderer, out var original))
+                            m_InitialMaterials[renderer] = original;
+                    }
+                }
+                return;
+            }
+            m_WidgetRenderers = GetComponentsInChildren<Renderer>(true);
             m_InitialMaterials = new Dictionary<Renderer, Material[]>();
             m_NewMaterials = new Dictionary<Renderer, Material[]>();
             for (int i = 0; i < m_WidgetRenderers.Length; ++i)
