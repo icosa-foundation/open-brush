@@ -1332,6 +1332,118 @@ namespace TiltBrush.Tests
             yield return null;
         }
 
+        [UnityTest]
+        public IEnumerator MediaWidgetMetadataRestoresAuthoredFrameAndPlaybackState()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureAnimationTracks(new List<IReadOnlyList<int>> { new[] { 1, 1 }, new[] { 1, 1 } },
+                new List<bool> { true, true });
+            var authored = manager.GetOrCreateContentCanvas(1, 1);
+            var firstFrame = manager.GetOrCreateContentCanvas(1, 0);
+            manager.SelectTimelineFrame(0, 0);
+            var pose = TrTransform.TRS(new Vector3(.3f, .5f, .8f), Quaternion.Euler(15, 35, 8), .5f);
+            var serializer = new JsonSerializer { ContractResolver = new CustomJsonContractResolver() };
+
+            T ReadWrittenMetadata<T>(T metadata)
+            {
+                using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+                using var writer = new CustomJsonWriter(output);
+                serializer.Serialize(writer, metadata);
+                writer.Flush();
+                using var input = new JsonTextReader(new StringReader(output.ToString()));
+                return serializer.Deserialize<T>(input);
+            }
+
+            void AssertPose(TrTransform actual)
+            {
+                Assert.That(Vector3.Distance(pose.translation, actual.translation), Is.LessThan(.001f));
+                Assert.That(Quaternion.Angle(pose.rotation, actual.rotation), Is.LessThan(.1f));
+                Assert.That(actual.scale, Is.EqualTo(pose.scale).Within(.001f));
+            }
+
+            void AssertPlacement(GrabWidget widget, CanvasScript canvas)
+            {
+                Assert.AreSame(canvas, widget.Canvas);
+                AssertPose(TrTransform.TRS(widget.transform.localPosition, widget.transform.localRotation,
+                    widget.GetSignedWidgetSize()));
+            }
+
+            const string voxPath = "vox/widgets/frame.vox";
+            string sketchPath = Path.Combine(Application.temporaryCachePath, $"ob-widget-frames-{Guid.NewGuid():N}.tilt");
+            var widgets = WidgetManager.m_Instance;
+            var mapping = new GroupIdMapping();
+            try
+            {
+                var document = new RuntimeVoxDocument();
+                document.CreateModel("Frame placement", Vector3Int.one).AddOrUpdateVoxel(Vector3Int.zero, 1);
+                using (var writer = new TiltFile.AtomicWriter(sketchPath))
+                {
+                    using (var stream = writer.GetWriteStream(voxPath))
+                    {
+                        byte[] bytes = document.ToVoxBytes();
+                        stream.Write(bytes, 0, bytes.Length);
+                    }
+                    writer.Commit();
+                }
+
+                var modelData = ReadWrittenMetadata(new TiltModels75
+                {
+                    FilePath = "frame.vox", EditableVoxPaths = new[] { voxPath },
+                    RawTransforms = new[] { pose }, LayerIds = new[] { 1 }, FrameIds = new[] { 1 },
+                });
+                var file = new DiskSceneFileInfo(sketchPath);
+                var loadModel = ModelWidget.CreateModelFromSaveData(modelData, file);
+                yield return new WaitUntil(() => loadModel.IsCompleted);
+                loadModel.GetAwaiter().GetResult();
+                var model = widgets.ModelWidgets.Single(widget => widget.Canvas == authored);
+                AssertPlacement(model, authored);
+                var savedModel = ReadWrittenMetadata(MetadataUtils.GetTiltModels(mapping)).Single();
+                CollectionAssert.AreEqual(new[] { 1 }, savedModel.LayerIds);
+                CollectionAssert.AreEqual(new[] { 1 }, savedModel.FrameIds);
+                AssertPose(savedModel.RawTransforms.Single());
+
+                // Older model records have a layer and no frame array.
+                modelData.FrameIds = null;
+                loadModel = ModelWidget.CreateModelFromSaveData(ReadWrittenMetadata(modelData), file);
+                yield return new WaitUntil(() => loadModel.IsCompleted);
+                loadModel.GetAwaiter().GetResult();
+                AssertPlacement(widgets.ModelWidgets.Single(widget => widget.Canvas == firstFrame), firstFrame);
+
+                var expectedSound = new TiltSoundClip
+                {
+                    FilePath = "ob-widget-frame-test-missing.wav", LayerId = 1, FrameId = 1, Transform = pose,
+                    Paused = true, Time = 2.5f, Volume = .4f, Loop = false, SpatialBlend = .9f,
+                    MinDistance = 2, MaxDistance = 24,
+                };
+                SoundClipWidget.FromTiltSoundClip(ReadWrittenMetadata(expectedSound));
+                AssertPlacement(widgets.SoundClipWidgets.Single(), authored);
+                var sound = ReadWrittenMetadata(MetadataUtils.GetTiltSoundClip(mapping)).Single();
+                Assert.AreEqual((1, 1), (sound.LayerId, sound.FrameId));
+                AssertPose(sound.Transform);
+                Assert.AreEqual((true, 2.5f, .4f, false, .9f, 2f, 24f),
+                    (sound.Paused, sound.Time, sound.Volume, sound.Loop, sound.SpatialBlend, sound.MinDistance, sound.MaxDistance));
+
+                var expectedVideo = new TiltVideo
+                {
+                    FilePath = "ob-widget-frame-test-missing.mp4", LayerId = 1, FrameId = 1, Transform = pose,
+                    Paused = true, Time = 4.5f, Volume = .3f, TwoSided = true,
+                };
+                var videoWidget = VideoWidget.FromTiltVideo(ReadWrittenMetadata(expectedVideo));
+                AssertPlacement(videoWidget, authored);
+                var video = ReadWrittenMetadata(MetadataUtils.GetTiltVideos(mapping)).Single();
+                Assert.AreEqual((1, 1), (video.LayerId, video.FrameId));
+                AssertPose(video.Transform);
+                Assert.AreEqual((true, 4.5f, .3f, true), (video.Paused, video.Time, video.Volume, video.TwoSided));
+            }
+            finally
+            {
+                if (File.Exists(sketchPath)) File.Delete(sketchPath);
+                else if (Directory.Exists(sketchPath)) Directory.Delete(sketchPath, true);
+            }
+        }
+
+
         private IEnumerator SnapshotRoundTrip(bool populateDrawings, bool meshFree = false)
         {
             Debug.Log($"{kLogPrefix} test=snapshotRoundTrip state=started");
