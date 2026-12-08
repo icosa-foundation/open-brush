@@ -40,10 +40,28 @@ Choose a scenario from the library:
 | 12 | [grid-snapping](../Python/automation-scripts/grid-snapping.py) | Draw a stepped stroke along three grid axes. |
 | 13 | [symmetry-stroke-linking](../Python/automation-scripts/symmetry-stroke-linking.py) | Enable Linked mirror, change Simple to Point and its order, move the widget, then draw another stroke and recolor its linked copies. |
 | 14 | [hand-tracking](../Python/automation-scripts/hand-tracking.py) | Pinch to paint, then turn the sketch with a two-handed pinch. |
+| 15 | [crop-existing-strokes](../Python/automation-scripts/crop-existing-strokes.py) | Use the Crop tool plugin to trim three strokes to a sphere. |
+| 16 | [voxel-tool](../Python/automation-scripts/voxel-tool.py) | Build a voxel wall, carve a doorway, and paint a pillar. |
+| 17 | [exr-image-import](../Python/automation-scripts/exr-image-import.py) | Show an EXR reference image in the sketch. |
+| 18 | [multi-mirror-modes](../Python/automation-scripts/multi-mirror-modes.py) | Record the same gesture with a simple mirror, a helix, a line group, or a space group. |
+| 19 | [bloom-rendering](../Python/automation-scripts/bloom-rendering.py) | Compare the same Light strokes with bloom off and on. |
 
 Draw and Open Labs are reusable components in `Support/Python/automation-components`,
 not standalone tutorials. They are excluded from the tutorial recording set.
 Use the shared `apply_path` and `open_panel("Labs")` sections in new tutorials.
+
+The v2.33 clips use 1440 × 1080 at 30 fps. Set the standard color picker to the
+wheel with a lightness slider for the Linked Symmetry and Voxel repaint gestures.
+
+For the Multi-Mirror comparison, capture each `--param mode` in a clean sketch.
+Use `symmetry.helical=8,42,0.24` for `helical`, `symmetry.linegroup=1,1,6,0.44,0`
+for `line`, and `symmetry.spacegroup=1,2,2,2,0.77` for `space`. The `simple` take
+uses the default mirror plane.
+
+Import and position the image before running `exr-image-import`. The release clip
+uses the project's `Assets/Resources/Cubemaps/overhead_reflection.exr` as a reference
+image. For the bloom comparison, set `bloom.threshold=0.5`, record with
+`bloom.amount=0`, then set `bloom.amount=1` and record with `--existing-stroke`.
 To rehearse a component directly:
 
 ```sh
@@ -234,6 +252,10 @@ elsewhere. Helpers can also be imported by adding `Support/Python` to the Python
 module search path in your own authoring program.
 
 ## Plan format, version 1
+
+Plans start from the temporary default panel layout. Set `resetPanels` to
+`false` to work with floating panels that are already open. The Voxel recording
+uses `--param labs=open` to start with the Labs panel visible.
 
 The top-level fields are `version` (must be `1`), `name`, optional `speed` (default
 `1`, range `0.25` to `2`), optional `inputMode` (`controllers` by default or `hands`), `prepare`, `subjects`,

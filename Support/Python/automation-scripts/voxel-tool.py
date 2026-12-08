@@ -1,8 +1,4 @@
-"""Draft voxel tutorial: build a wall, carve a doorway, and paint a pillar.
-
-Recording is deferred. Material-edit steps and remaining rehearsal work are
-specified in Support/Automation/VOXEL_TOOL_VIDEO.md.
-"""
+"""Build a voxel wall, carve a doorway, and paint a pillar."""
 
 from automation_sections import apply_path, open_panel, prepare_brush, secondary_button
 
@@ -23,15 +19,19 @@ def build_plan(args):
     for column in range(7):
         ends = (-0.32, -0.17) if column % 2 == 0 else (-0.17, -0.32)
         paint += [[-0.025 + column * 0.01, y, 0.44] for y in ends]
-    opening = open_panel("Labs")
-    for step in opening:
-        if step["op"] in ("click", "present", "placePanel", "rest"):
-            step["seconds"] = 0.8
+    labs_open = args.parameters.get("labs") == "open"
+    if labs_open:
+        opening = [{"op": "assert", "panel": "Labs", "panelOpen": True}]
+    else:
+        opening = open_panel("Labs")
+        for step in opening:
+            if step["op"] in ("click", "present", "placePanel", "rest"):
+                step["seconds"] = 0.8
     contact = {"attachment": "tool", "rotation": [25, -15, 0]}
     return {
         "version": 1,
+        "resetPanels": not labs_open,
         "name": "Build, carve and paint with the voxel tool",
-        "output": {"width": 1920, "height": 1080},
         "framing": {"enabled": False, "rotation": [20, 0, 0]},
         "panelPosition": [-0.24, -0.04, 0.40],
         "prepare": [{"op": "drawing"}, prepare_brush(size=0.009),

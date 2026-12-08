@@ -27,7 +27,6 @@ def build_plan(args):
     return {
         "version": 1,
         "name": "Change a linked mirror and move its existing strokes",
-        "output": {"width": 1920, "height": 1080},
         "framing": {"enabled": False, "rotation": [20, 0, 0]},
         "panelPosition": [-0.24, -0.04, 0.40],
         "prepare": [
