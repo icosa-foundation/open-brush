@@ -666,7 +666,12 @@ namespace TiltBrush
             var shot = new AutomationShot(m_Script.Name);
             var predicted = (UnityEngine.Pose[])m_Poses.Clone();
             float ring = 0;
-            var floating = new Dictionary<BasePanel, UnityEngine.Pose>();
+            var panels = PanelManager.m_Instance;
+            var floating = panels.GetAllPanels()
+                .Where(data => panels.IsPanelAvailable(data) && !data.m_Panel.m_Fixed &&
+                    data.m_Panel.gameObject.activeInHierarchy && (data.m_Widget == null || data.m_Widget.Showing))
+                .ToDictionary(data => data.m_Panel,
+                    data => new UnityEngine.Pose(data.m_Panel.transform.position, data.m_Panel.transform.rotation));
             var sliderValues = new Dictionary<BaseSlider, float>();
             GameObject popupPrefab = null;
             BasePanel popupOwner = null;

@@ -18,6 +18,7 @@ namespace TiltBrush
         public float Speed = 1;
         // "controllers", or "hands" for synthetic hand tracking through AndroidXRHandBridge.
         public string InputMode = "controllers";
+        public bool ResetPanels = true;
         public CaptureOptions Capture;
         public OutputOptions Output = new OutputOptions();
         public float UpperArmMeters = 0.30f;
@@ -227,7 +228,7 @@ namespace TiltBrush
         {
             var strokes = new Dictionary<string, Stroke>(StringComparer.Ordinal);
             Quaternion yaw = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);
-            PanelManager.m_Instance.ResetPanelsForAutomation();
+            if (ResetPanels) { PanelManager.m_Instance.ResetPanelsForAutomation(); }
             SketchControlsScript.m_Instance.RequestPanelsVisibility(true);
             foreach (Preparation prep in Prepare)
             {
