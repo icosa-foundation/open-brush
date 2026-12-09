@@ -39,6 +39,7 @@ Choose a scenario from the library:
 | 11 | [darken](../Python/automation-scripts/darken.py) | Layer light-grey Darken strokes over bright artwork at different depths. |
 | 12 | [grid-snapping](../Python/automation-scripts/grid-snapping.py) | Draw a stepped stroke along three grid axes. |
 | 13 | [symmetry-stroke-linking](../Python/automation-scripts/symmetry-stroke-linking.py) | Enable Linked mirror, change Simple to Point and its order, move the widget, then draw another stroke and recolor its linked copies. |
+| 14 | [hand-tracking](../Python/automation-scripts/hand-tracking.py) | Pinch to paint, then turn the sketch with a two-handed pinch. |
 
 Draw and Open Labs are reusable components in `Support/Python/automation-components`,
 not standalone tutorials. They are excluded from the tutorial recording set.
@@ -94,6 +95,31 @@ and `recording.json` for a manual workflow instead.
 Preparation can add a starter stroke on every submission; Undo or restore the
 starting sketch before repeating a take. Capture uses a fixed simulation step
 and can take longer than the resulting video's duration.
+
+## Rehearse the hand-tracking demo
+
+Start with a blank sketch in Virtual Input. In **Settings**, leave
+**Grab with a fist** off, its default, then run from the project root:
+
+```sh
+python Support/Python/record-procedural-tutorial.py --scenario hand-tracking --rehearse
+```
+
+The brush hand pinches and follows a curve. It opens to finish the stroke,
+then both hands pinch and turn the sketch together. The plan checks that
+one new stroke is visible before and after the turn. Omit `--rehearse` to save
+`hand-tracking.mp4` through the usual recorder. A rehearsal draws on the canvas
+and changes the sketch view, so start from the same setup for each take.
+
+Choose `inputMode: "hands"` for the whole shot. Hands mode supports `move`,
+`gesture`, `wait`, `rest`, and `assert` steps. For a drawing path, reach its
+first point with a single-point `move` using `attachment: "pinch"`, issue a
+`pinch` gesture, follow the path with the same attachment, then issue `open`.
+The attachment places the brush point reconstructed from the index finger.
+For a scene turn, pinch the wand hand first, then the brush hand. Move both
+hands together using parallel moves with `attachment: "grab"` on both, then
+open the brush hand and the wand hand. The `grab` attachment follows the
+hand anchor that Open Brush uses to move the scene.
 
 ## Run a plan from the Editor window
 
@@ -183,7 +209,8 @@ calls, so they also work with `--write-plan`.
 | `park_panel(panel, position=...)` | Grip and move an opened floating panel to a body-relative position before using its controls. |
 | `apply_path(points, ...)` | Approach, optionally lower the wand, hold trigger along a path, release and pause. `approach_seconds` controls the initial reach; `before_release` inserts steps while the trigger remains held, such as a live-preview pause. |
 | `reveal_result(seconds=1.0)` | Withdraw the applying hand and hold a clear view of the result. |
-| `rotate_scene(pivot=..., span=0.24, yaw_degrees=90, seconds=3.0)` | Turn around `pivot` with both hands moving together and relaxed wrists. Release and regrip between short turns, then withdraw and hold the result. Include the rotated artwork in the plan's framing subjects. |
+| `hand_gesture(gesture, hand="brush", seconds=0.25)` | Blend a synthetic hand to `open`, `point`, `pinch` or `fist`. Use in a plan with `inputMode: "hands"`. |
+| `rotate_scene(pivot=..., span=0.24, yaw_degrees=90, seconds=3.0, input_mode="controllers")` | Turn around `pivot` with both hands moving together. Pass `input_mode="hands"` for a hand-tracking plan. Include the rotated artwork in the plan's framing subjects. |
 
 Compose recorded sections with Python list unpacking, for example
 `steps = [*select_tool("TintColorTool"), *apply_path(...), *reveal_result()]`.
@@ -209,7 +236,7 @@ module search path in your own authoring program.
 ## Plan format, version 1
 
 The top-level fields are `version` (must be `1`), `name`, optional `speed` (default
-`1`, range `0.25` to `2`), `prepare`, `subjects`,
+`1`, range `0.25` to `2`), optional `inputMode` (`controllers` by default or `hands`), `prepare`, `subjects`,
 `steps`, optional `capture`, optional `framing`, `panelPosition`, `pointingOffsetMeters`,
 `upperArmMeters` and `forearmMeters`. Unknown field names are rejected.
 
@@ -298,6 +325,7 @@ Each step has `op`, optional `label`, and optional `seconds` (default `1.2`).
 | `pickColor` | `colorRgb: [r,g,b]`. After presenting the brush color panel, point at its native color plane and press/release the trigger. The requested color must preserve the current slider component (for example lightness in the default color wheel). The resulting active color is verified. `seconds` controls the reach. |
 | `placePanel` | `panel`, one destination in `points`, optional destination `rotation`. Approaches, grips, moves and releases an opened floating panel. `seconds` controls each reach and drag. |
 | `move` | `points`, optional `curve` (`polyline` or `bezier`), `rotation`, `endRotation`, `rotationConstraint`, `attachment`, `anchor`, `anchorT`, `tool`, `paddingMeters`. One point is a joint-interpolated reach. Multiple points follow the supplied contact path over `seconds`, with minimum-jerk timing. Bezier needs exactly four control points. |
+| `gesture` | In hands mode, blend `hand` to `gesture` (`open`, `point`, `pinch` or `fist`) over `seconds`. The gesture stays held through following moves and waits until changed. |
 | `input` | Optional `trigger` boolean, `thumbstick: [x,y]` (axes in `[-1,1]`) and `buttons` array of native `VrInput` enum names. `buttons` replaces the held non-trigger buttons for this hand; `[]` releases them. For example `Button04` is the context/full-pad press used by straight-edge angle snapping. State persists until changed. Each input step consumes a frame so native consumers receive the edges. |
 | `wait` | Holds current poses and inputs for `seconds`. |
 | `rest` | Returns the chosen hand to its comfortable rest over `seconds`. |

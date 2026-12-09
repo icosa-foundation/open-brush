@@ -170,7 +170,13 @@ def reveal_result(seconds=1.0):
     return [{"op": "rest"}, {"op": "wait", "seconds": seconds}]
 
 
-def rotate_scene(*, pivot=(0.10, -0.23, 0.44), span=0.24, yaw_degrees=90, seconds=3.0):
+def hand_gesture(gesture, *, hand="brush", seconds=0.25):
+    """Blend to a synthetic hand gesture and hold it until the next gesture."""
+    return {"op": "gesture", "hand": hand, "gesture": gesture, "seconds": seconds}
+
+
+def rotate_scene(*, pivot=(0.10, -0.23, 0.44), span=0.24, yaw_degrees=90, seconds=3.0,
+                 input_mode="controllers"):
     """Turn with relaxed wrists, releasing and regripping before the hands cross the body."""
     turns = max(1, math.ceil(abs(yaw_degrees) / 26))
     angle = math.radians(yaw_degrees / turns)
@@ -182,7 +188,8 @@ def rotate_scene(*, pivot=(0.10, -0.23, 0.44), span=0.24, yaw_degrees=90, second
                       pivot[1] + y,
                       pivot[2] - x * math.sin(angle * i / 64) + z * math.cos(angle * i / 64)]
                      for i in range(65)])
-    contact = {"attachment": "grip", "paddingMeters": 0}
+    attachment = "grab" if input_mode == "hands" else "grip"
+    contact = {"attachment": attachment, "paddingMeters": 0}
 
     def move_pair(points, duration, label):
         return {"op": "move", "label": label, "hand": "wand", "points": points[0],
@@ -190,17 +197,25 @@ def rotate_scene(*, pivot=(0.10, -0.23, 0.44), span=0.24, yaw_degrees=90, second
                 "parallel": {"op": "move", "hand": "brush", "points": points[1],
                              "seconds": duration, **contact}}
 
+    if input_mode == "hands":
+        # The brush pinch is routed to drawing unless the wand is already grabbing.
+        grab = [hand_gesture("pinch", hand="wand"), hand_gesture("pinch")]
+        release = [hand_gesture("open"), hand_gesture("open", hand="wand")]
+    else:
+        grab = [{"op": "input", "hand": "wand", "buttons": ["Grip"]},
+                {"op": "input", "buttons": ["Grip"]}]
+        release = [{"op": "input", "buttons": []},
+                   {"op": "input", "hand": "wand", "buttons": []}]
+
     steps = [move_pair([[start] for start in starts], 1.2, "Reach to grab the scene")]
     for turn in range(turns):
         if turn:
             steps.append(move_pair([[start] for start in starts], 0.45, "Regrip for the next turn"))
         steps += [
-            {"op": "input", "hand": "wand", "buttons": ["Grip"]},
-            {"op": "input", "buttons": ["Grip"]},
+            *copy.deepcopy(grab),
             {"op": "wait", "seconds": 0.15},
             move_pair(arcs, seconds / turns, "Turn the scene to inspect the result"),
-            {"op": "input", "buttons": []},
-            {"op": "input", "hand": "wand", "buttons": []},
+            *copy.deepcopy(release),
         ]
     return [*steps,
         {"op": "rest", "hand": "wand"},

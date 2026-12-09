@@ -16,6 +16,8 @@ namespace TiltBrush
         public int Version;
         public string Name = "script";
         public float Speed = 1;
+        // "controllers", or "hands" for synthetic hand tracking through AndroidXRHandBridge.
+        public string InputMode = "controllers";
         public CaptureOptions Capture;
         public OutputOptions Output = new OutputOptions();
         public float UpperArmMeters = 0.30f;
@@ -143,6 +145,7 @@ namespace TiltBrush
             public float PaddingMeters = 0.02f;
             public Selector Target;
             public bool LongPress;
+            public string Gesture;
             public float[] ColorRgb;
             public bool? Trigger;
             public float[] Thumbstick;

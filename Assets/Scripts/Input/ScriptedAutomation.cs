@@ -37,7 +37,13 @@ namespace TiltBrush
             public Instruction Parallel;
             public bool AimPlanned;
             public Vector3 PointingOffset;
+            public SyntheticHandShape GestureStart;
+            public SyntheticHandShape GestureTarget;
+            public bool GestureClearsThumb;
         }
+
+        private static readonly string[] kHandOperations = { "move", "gesture", "wait", "rest", "assert" };
+        private static readonly string[] kHandAttachments = { "pinch", "grab", "palm" };
 
         private readonly List<Instruction> m_Instructions = new List<Instruction>();
         private readonly Dictionary<string, Stroke> m_Strokes;
@@ -62,6 +68,10 @@ namespace TiltBrush
         private readonly int m_InitialStrokeCount;
         private readonly int m_InitialVisibleStrokeCount;
         private readonly AutomationScript m_Script;
+        private readonly bool m_HandsMode;
+        private SyntheticHands m_Hands;
+        private bool m_HandsReady;
+        private float m_HandsWait;
         private Vector3 m_PanelLayoutOffset;
         private UnityEngine.Pose? m_RestView;
         private Vector3 m_ArmHead;
@@ -93,6 +103,11 @@ namespace TiltBrush
             AutomationScript.Positive(script.Speed, "speed", 0.25f, 2);
             AutomationScript.Positive(script.UpperArmMeters, "upperArmMeters", 0.15f, 0.5f);
             AutomationScript.Positive(script.ForearmMeters, "forearmMeters", 0.15f, 0.5f);
+            if (script.InputMode != "controllers" && script.InputMode != "hands")
+                throw new ArgumentException("inputMode must be controllers or hands.");
+            m_HandsMode = script.InputMode == "hands";
+            if (m_HandsMode && InputManager.m_Instance.WandOnRight)
+                throw new ArgumentException("inputMode hands expects the wand on the left hand.");
             m_Workspace = App.VrSdk.VirtualSimulation.BodyPose;
             m_OriginalGaze = App.VrSdk.VirtualSimulation.InteractionGaze;
             m_OriginalViewAspect = App.VrSdk.VirtualSimulation.ViewAspect;
@@ -107,9 +122,19 @@ namespace TiltBrush
             // Validate syntax and selectors before creating any fixture strokes.
             foreach (var step in script.Steps.SelectMany(ExpandMoves))
             {
-                if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "placePanel", "move", "input", "wait", "rest", "assert" }.Contains(step.Op))
+                if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "placePanel", "move", "gesture", "input", "wait", "rest", "assert" }.Contains(step.Op))
                     throw new ArgumentException($"Unknown script operation: {step.Op}");
                 AutomationScript.Positive(step.Seconds, "step seconds", 0.01f, 120);
+                if (m_HandsMode && !kHandOperations.Contains(step.Op))
+                    throw new ArgumentException($"{step.Op} is not supported with inputMode hands; use {string.Join(", ", kHandOperations)}.");
+                if (step.Op == "gesture")
+                {
+                    if (!m_HandsMode) { throw new ArgumentException("gesture requires inputMode hands."); }
+                    SyntheticHandModel.Gesture(step.Gesture);
+                }
+                if (step.Op == "move" && kHandAttachments.Contains(step.Attachment) != m_HandsMode)
+                    throw new ArgumentException(m_HandsMode ? "With inputMode hands, move attachments must be pinch, grab or palm." :
+                        "pinch, grab and palm attachments require inputMode hands.");
                 if (step.Op == "pickColor")
                 {
                     AutomationScript.Rgb(step.ColorRgb);
@@ -155,6 +180,19 @@ namespace TiltBrush
                     m_Controllers[i].m_Position = m_Poses[i].position;
                 }
                 App.Instance.ShowControllers = true;
+                if (m_HandsMode)
+                {
+                    // The bridge keeps the models hidden once it routes each side to a hand;
+                    // hiding them now keeps controllers out of the first captured frames.
+                    m_Hands = new SyntheticHands();
+                    for (int i = 0; i < 2; ++i)
+                    {
+                        m_Controllers[i].RouteToHand(i == 1);
+                        m_Controllers[i].ShowController(false);
+                        // Otherwise InputManager re-shows a newly tracked controller on the first frame.
+                        m_Controllers[i].m_WasTracked = true;
+                    }
+                }
                 App.VrSdk.VirtualSimulation.SetViewAspect((float)script.Output.Width / script.Output.Height);
                 ApplyPoses();
                 if (framing.HasValue) { App.VrSdk.VirtualSimulation.SetFramingPose(framing.Value); }
@@ -270,6 +308,11 @@ namespace TiltBrush
 
         private UnityEngine.Pose ContactLocal(int hand, AutomationScript.Step step)
         {
+            // With hands, the planned controller pose is the palm centre. The bridge places
+            // the brush at the index tip (pinch) and moves the world from the grab anchors.
+            if (step.Attachment == "pinch") { return new UnityEngine.Pose(SyntheticHands.PinchContact(hand), Quaternion.identity); }
+            if (step.Attachment == "grab") { return new UnityEngine.Pose(SyntheticHands.GrabContact(hand), Quaternion.identity); }
+            if (step.Attachment == "palm") { return new UnityEngine.Pose(Vector3.zero, Quaternion.identity); }
             if (step.Attachment == "grip")
             {
                 // Match the anchor used by SketchControlsScript's native world grab.
@@ -665,6 +708,7 @@ namespace TiltBrush
                     }).ToArray();
                 }
                 item.Start = predicted[item.Hand];
+                if (step.Op == "gesture") { item.GestureTarget = SyntheticHandModel.Gesture(step.Gesture); }
                 var subject = shot.AddSubject(step.Label ?? step.Op);
                 if (step.Op == "present" || step.Op == "focus" || step.Op == "click")
                 {
@@ -1031,6 +1075,13 @@ namespace TiltBrush
             item.Start = m_Poses[item.Hand];
             if (item.Slider != null) { item.SliderStartValue = item.Slider.GetCurrentValue(); }
             if (item.Parallel != null) { item.Parallel.Start = m_Poses[item.Parallel.Hand]; }
+            if (item.Source.Op == "gesture")
+            {
+                item.GestureStart = m_Hands.Shape(item.Hand);
+                // Releasing a pinch or forming one moves the thumb directly; other changes keep it clear.
+                item.GestureClearsThumb = item.Source.Gesture != "pinch" && item.GestureStart.MaxDifference(item.GestureTarget) > 1 &&
+                    SyntheticHandModel.PinchValue(item.GestureStart) < 0.5f;
+            }
             Vector3 gazeTarget = item.Panel != null ? item.Panel.transform.position :
                 item.Path != null ? item.Path.Last().position : m_Workspace.position + m_Workspace.rotation * Vector3.forward;
             Vector3 gazeDirection = gazeTarget - m_ArmHead;
@@ -1058,7 +1109,7 @@ namespace TiltBrush
             {
                 if (UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                     App.CurrentState != App.AppState.Standard || !InputManager.m_Instance.AllowVrControllers) { Stop(); }
-                if (!m_Stopping)
+                if (!m_Stopping && HandsReady(deltaTime))
                 {
                     m_Elapsed += deltaTime; m_TotalElapsed += deltaTime; ++m_Frames;
                     var item = m_Instructions[m_Index];
@@ -1123,6 +1174,11 @@ namespace TiltBrush
                             if (item.Parallel != null) { m_Poses[item.Parallel.Hand] = Evaluate(item.Parallel, t); }
                             if (t >= 1) { Advance(); }
                             break;
+                        case "gesture":
+                            m_Hands.SetShape(item.Hand, SyntheticHandModel.Blend(item.GestureStart, item.GestureTarget,
+                                ProceduralArm.MinimumJerk(t), item.GestureClearsThumb));
+                            if (t >= 1) { Advance(); }
+                            break;
                         case "wait":
                             if (m_Elapsed >= item.DurationSeconds) { Advance(); }
                             break;
@@ -1157,6 +1213,19 @@ namespace TiltBrush
             }
             ApplyPoses();
             return true;
+        }
+
+        // The first step waits until the bridge has routed both sides to the synthetic
+        // hands, so that a script never acts on controller input.
+        private bool HandsReady(float deltaTime)
+        {
+            if (m_Hands == null || m_HandsReady) { return true; }
+            m_HandsReady = m_Hands.Ready;
+            m_HandsWait += deltaTime;
+            if (!m_HandsReady && m_HandsWait > 3)
+                throw new InvalidOperationException("The hand bridge did not route both sides to the synthetic hands.");
+            if (m_HandsReady) { Debug.Log($"[SyntheticHands] Bridge routed both hands after {m_HandsWait:F2}s."); }
+            return m_HandsReady;
         }
 
         private void PickColor(Instruction item)
@@ -1429,7 +1498,13 @@ namespace TiltBrush
         {
             if (m_Disposed) { return; }
             App.VrSdk.VirtualSimulation.UpdateView();
-            for (int i = 0; i < 2; ++i) { m_Controllers[i].Transform.SetPositionAndRotation(m_Poses[i].position, m_Poses[i].rotation); }
+            for (int i = 0; i < 2; ++i)
+            {
+                // Once a side is routed to a hand, the bridge places its controller from the joints.
+                m_Hands?.Apply(i, m_Poses[i]);
+                if (m_Hands == null || !AndroidXRHandBridge.UseHand(i == 1))
+                    m_Controllers[i].Transform.SetPositionAndRotation(m_Poses[i].position, m_Poses[i].rotation);
+            }
         }
 
         public void Dispose()
@@ -1438,6 +1513,8 @@ namespace TiltBrush
             m_Disposed = true;
             if (m_Index < m_Instructions.Count && m_Instructions[m_Index].Button != null)
                 m_Instructions[m_Index].Button.Pressed -= ButtonPressed;
+            try { m_Hands?.Dispose(); }
+            catch (Exception error) { Debug.LogException(error); }
             try
             {
                 App.Instance.ShowControllers = m_ShowControllers;
