@@ -464,7 +464,6 @@ namespace TiltBrush
             SketchSurfacePanel.m_Instance.m_LastCommand = command;
             bool discardCommand = discardIfNotMerged;
             BaseCommand delta = command;
-            ClearRedo();
             while (m_OperationStack.Any())  // Are there any commands on the undo stack?
             {
                 BaseCommand top = m_OperationStack.Pop();
@@ -483,6 +482,7 @@ namespace TiltBrush
             }
             // Either something merged, or the caller wants this recorded regardless
             delta.Redo();
+            ClearRedo();
             m_OperationStack.Push(command);
             OperationStackChanged?.Invoke();
 
