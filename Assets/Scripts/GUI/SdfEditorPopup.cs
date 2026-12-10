@@ -747,6 +747,7 @@ namespace TiltBrush
             int dimensionIndex = m_DimensionIndex;
             int transformValueIndex = m_TransformValueIndex;
             SdfStencil stencil = m_Stencil;
+            Guid componentIdentity = stencil.GetComponentIdentity(stencil.GetComponents()[componentIndex]);
             string value;
             string title;
             if (kind == NumericValueKind.Dimension)
@@ -777,19 +778,19 @@ namespace TiltBrush
             }
 
             numericPopup.Initialize(value, input => ApplyNumericInput(
-                stencil, componentIndex, dimensionIndex, transformValueIndex, kind, input));
+                stencil, componentIdentity, dimensionIndex, transformValueIndex, kind, input));
             numericPopup.m_OnClose += () =>
             {
                 if (stencil != null)
                 {
                     stencil.StartCoroutine(ReopenEditorNextFrame(
-                        stencil, componentIndex, dimensionIndex, transformValueIndex));
+                        stencil, componentIdentity, dimensionIndex, transformValueIndex));
                 }
             };
         }
 
         private static void ApplyNumericInput(
-            SdfStencil stencil, int componentIndex, int dimensionIndex,
+            SdfStencil stencil, Guid componentIdentity, int dimensionIndex,
             int transformValueIndex, NumericValueKind kind, string input)
         {
             float minimum = kind == NumericValueKind.Dimension ||
@@ -813,7 +814,8 @@ namespace TiltBrush
                 return;
             }
 
-            if (componentIndex < 0 || componentIndex >= stencil.ComponentCount)
+            int componentIndex = FindComponentIndex(stencil, componentIdentity);
+            if (componentIndex < 0)
             {
                 return;
             }
@@ -860,15 +862,28 @@ namespace TiltBrush
             }
         }
 
+        private static int FindComponentIndex(SdfStencil stencil, Guid identity)
+        {
+            var components = stencil.GetComponents();
+            for (int i = 0; i < components.Count; ++i)
+            {
+                if (stencil.GetComponentIdentity(components[i]) == identity)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         private static IEnumerator ReopenEditorNextFrame(
-            SdfStencil stencil, int componentIndex, int dimensionIndex,
+            SdfStencil stencil, Guid componentIdentity, int dimensionIndex,
             int transformValueIndex)
         {
             yield return null;
             if (stencil != null && SelectionManager.m_Instance.SelectedSdfGuide == stencil)
             {
                 SelectionTray.Instance?.OpenSdfEditor(
-                    componentIndex, dimensionIndex, page: 2,
+                    FindComponentIndex(stencil, componentIdentity), dimensionIndex, page: 2,
                     transformValueIndex: transformValueIndex);
             }
         }
