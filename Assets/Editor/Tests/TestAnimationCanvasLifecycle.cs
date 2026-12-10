@@ -238,12 +238,13 @@ namespace TiltBrush.Tests
             Assert.AreSame(duplicate, copiedStroke.Canvas);
         }
 
-        private static Stroke AuthorBatchedStroke(Stroke sample, CanvasScript canvas)
+        private static Stroke AuthorBatchedStroke(Stroke sample, CanvasScript canvas,
+            SketchMemoryScript.StrokeFlags flags = 0)
         {
             var subset = TestBrush.CreateSubsetFromStroke(canvas, sample);
             SketchMemoryScript.m_Instance.MemorizeBatchedBrushStroke(subset, sample.m_Color,
                 sample.m_BrushGuid, sample.m_BrushSize, sample.m_BrushScale, sample.m_ControlPoints.ToList(),
-                0, null, 0, sample.m_Seed, true);
+                flags, null, 0, sample.m_Seed, true);
             return subset.m_Stroke;
         }
 
@@ -309,6 +310,115 @@ namespace TiltBrush.Tests
         }
 
         private static readonly string[] AttachmentWorkloads = { "hold", "short", "padding" };
+        private static readonly bool[] EmptySharingModes = { true, false };
+
+        [UnityTest]
+        public IEnumerator GroupedFirstEditRetainsDrawingThroughSaveLease(
+            [ValueSource(nameof(EmptySharingModes))] bool shareEmpties)
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.ConfigureEmptyCanvasSharingForTests(shareEmpties);
+            manager.ConfigureLegacyAnimationTracks(new[] { (IReadOnlyList<int>)new[] { 1, 3, 1 } }, new[] { true });
+            manager.SelectTimelineFrame(0, 2);
+            var canvas = App.Scene.ActiveCanvas;
+            var sample = LoadFirstPerformanceStroke("Simple.tilt");
+            var first = AuthorBatchedStroke(sample, canvas);
+            var peer = AuthorBatchedStroke(sample, canvas, SketchMemoryScript.StrokeFlags.IsGroupContinue);
+            var later = AuthorBatchedStroke(sample, canvas);
+            memory.StepBack();
+            Assert.IsFalse(later.IsGeometryEnabled);
+            Assert.AreSame(canvas, manager.GetTimelineCanvas(0, 1));
+            Assert.IsTrue(first.IsGeometryEnabled && peer.IsGeometryEnabled);
+            using (manager.RetainTimelineDrawingsForSave())
+            {
+                memory.StepBack();
+                Assert.IsFalse(first.IsGeometryEnabled || peer.IsGeometryEnabled);
+                Assert.AreNotSame(canvas, manager.GetTimelineCanvas(0, 2));
+                manager.SelectTimelineFrame(0, 4);
+                memory.StepForward();
+                Assert.IsTrue(first.IsGeometryEnabled && peer.IsGeometryEnabled);
+                Assert.AreSame(canvas, manager.GetTimelineCanvas(0, 1));
+                Assert.AreSame(canvas, manager.GetTimelineCanvas(0, 3));
+                Assert.AreNotSame(canvas, App.Scene.ActiveCanvas);
+                Assert.IsFalse(canvas.gameObject.activeSelf);
+                memory.StepBack();
+                AuthorBatchedStroke(sample, App.Scene.ActiveCanvas);
+                Assert.IsFalse(memory.CanRedo());
+                Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out _),
+                    "Discarding redo must preserve the drawing retained by the in-progress save");
+                Assert.IsFalse(manager.GetFrameFilled(0, 2));
+            }
+            Assert.IsFalse(manager.TryGetFrameDrawingForTests(canvas, out _));
+            // Destroy releases native scene objects at the end of a player frame.
+            float deadline = Time.realtimeSinceStartup + 3;
+            while (canvas != null && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(canvas == null, "Discarded artwork must be reclaimed after the save lease ends");
+            Assert.IsTrue(manager.GetFrameFilled(0, 4));
+        }
+
+        [UnityTest]
+        public IEnumerator UnbatchedStrokeRecordsAnAlreadyAppliedAttachment()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            Assert.IsTrue(memory.PerformAndRecordCommand(new AddFrameCommand()));
+            var canvas = App.Scene.ActiveCanvas;
+            var sample = LoadFirstPerformanceStroke("Simple.tilt");
+            var first = sample.m_ControlPoints[0];
+            var brush = BaseBrushScript.Create(canvas.transform,
+                TrTransform.TRS(first.m_Pos, first.m_Orient, sample.m_BrushScale),
+                BrushCatalog.m_Instance.GetBrush(sample.m_BrushGuid), sample.m_Color, sample.m_BrushSize);
+            foreach (var cp in sample.m_ControlPoints)
+                brush.UpdatePosition_LS(TrTransform.TRS(cp.m_Pos, cp.m_Orient, sample.m_BrushScale), cp.m_Pressure);
+            memory.MemorizeBrushStroke(brush, sample.m_Color, sample.m_BrushGuid, sample.m_BrushSize,
+                sample.m_BrushScale, sample.m_ControlPoints.ToList(), 0, null, 0);
+            brush.FinalizeSolitaryBrush();
+            Assert.AreSame(canvas, manager.GetTimelineCanvas(0, manager.FrameOn));
+            memory.StepBack();
+            Assert.AreNotSame(canvas, App.Scene.ActiveCanvas);
+            memory.StepForward();
+            Assert.AreSame(canvas, App.Scene.ActiveCanvas);
+            Assert.AreSame(canvas, brush.Stroke.Canvas);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator FirstWidgetAndMoveIntoEmptyExposureReplayIndependently()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(new[] { (IReadOnlyList<int>)new[] { 1, 1, 1 } }, new[] { true });
+            manager.SelectTimelineFrame(0, 0);
+            var source = App.Scene.ActiveCanvas;
+            var create = new CreateWidgetCommand(WidgetManager.m_Instance.GetStencilPrefab(StencilType.Cube),
+                TrTransform.identity, forceTransform: true);
+            Assert.IsTrue(memory.PerformAndRecordCommand(create));
+            var widget = create.Widget;
+            Assert.AreSame(source, widget.Canvas);
+            memory.StepBack();
+            Assert.AreNotSame(source, manager.GetTimelineCanvas(0, 0));
+            memory.StepForward();
+            Assert.AreSame(source, manager.GetTimelineCanvas(0, 0));
+            memory.PerformAndRecordCommand(new SelectCommand(null, new[] { widget }, TrTransform.identity, initial: true));
+            manager.SelectTimelineFrame(0, 1);
+            var destination = App.Scene.ActiveCanvas;
+            memory.PerformAndRecordCommand(new SelectCommand(null, new[] { widget },
+                SelectionManager.m_Instance.SelectionTransform, deselect: true, targetCanvas: destination));
+            Assert.AreSame(destination, widget.Canvas);
+            manager.SelectTimelineFrame(0, 2);
+            memory.StepBack();
+            Assert.AreNotSame(destination, manager.GetTimelineCanvas(0, 1));
+            memory.StepForward();
+            Assert.AreSame(destination, widget.Canvas);
+            Assert.AreSame(destination, manager.GetTimelineCanvas(0, 1));
+            Assert.AreSame(manager.GetTimelineCanvas(0, 2), App.Scene.ActiveCanvas);
+            Assert.AreSame(source, manager.GetTimelineCanvas(0, 0));
+            yield return null;
+        }
 
         [UnityTest]
         public IEnumerator AddFrameAndFirstStrokeReplayTheSameDrawing()
@@ -388,7 +498,10 @@ namespace TiltBrush.Tests
             var widgetObject = new GameObject("Animation lifecycle test widget");
             widgetObject.transform.SetParent(authoringCanvas.transform, false);
             GrabWidget widget = widgetObject.AddComponent<GrabWidget>();
-            manager.NotifyDrawingContentChanged(authoringCanvas);
+            manager.NotifyWidgetAdded(widget);
+            Assert.IsFalse(manager.TryGetFrameDrawingForTests(authoringCanvas, out _),
+                "Membership notifications must not attach an empty exposure");
+            manager.CommitUnrecordedDrawingEdit(authoringCanvas);
 
             Assert.IsTrue(manager.GetFrameFilled(0, 1));
             Assert.AreSame(authoringCanvas, manager.GetTimelineCanvas(0, 1));
@@ -1387,6 +1500,16 @@ namespace TiltBrush.Tests
         public IEnumerator SnapshotSavesUnmaterializedDrawingAtStartOfHold() => SnapshotRoundTrip(false, true);
 
         [UnityTest]
+        public IEnumerator SnapshotPreservesReplayedFirstStroke() => SnapshotRoundTrip(false, replayed: true);
+
+        [UnityTest]
+        public IEnumerator SnapshotExcludesUndoneFirstStroke() => SnapshotRoundTrip(false, replayed: false);
+
+        [UnityTest]
+        public IEnumerator TimeslicedSaveKeepsDrawingAfterUndoAndDiscard() =>
+            SnapshotRoundTrip(false, replayed: true, undoDuringSave: true);
+
+        [UnityTest]
         public IEnumerator DrawingVisibilityPreservesSoundTransport()
         {
             var manager = App.Scene.animationUI_manager;
@@ -1541,7 +1664,8 @@ namespace TiltBrush.Tests
         }
 
 
-        private IEnumerator SnapshotRoundTrip(bool populateDrawings, bool meshFree = false)
+        private IEnumerator SnapshotRoundTrip(bool populateDrawings, bool meshFree = false,
+            bool? replayed = null, bool undoDuringSave = false)
         {
             Debug.Log($"{kLogPrefix} test=snapshotRoundTrip state=started");
             AnimationUI_Manager manager = App.Scene.animationUI_manager;
@@ -1591,6 +1715,22 @@ namespace TiltBrush.Tests
                 residentStroke.m_Color = Color.blue;
                 SketchMemoryScript.m_Instance.MemoryListAdd(residentStroke);
             }
+            int addedFrame = -1;
+            if (replayed.HasValue)
+            {
+                var memory = SketchMemoryScript.m_Instance;
+                manager.SelectTimelineFrame(0, manager.GetTimelineLength() - 1);
+                Assert.IsTrue(memory.PerformAndRecordCommand(new AddFrameCommand()));
+                addedFrame = manager.FrameOn;
+                AuthorBatchedStroke(LoadFirstPerformanceStroke("Simple.tilt"), App.Scene.ActiveCanvas);
+                if (undoDuringSave)
+                    AuthorBatchedStroke(LoadFirstPerformanceStroke("Simple.tilt"), App.Scene.ActiveCanvas,
+                        SketchMemoryScript.StrokeFlags.IsGroupContinue);
+                memory.StepBack();
+                memory.StepBack();
+                memory.StepForward();
+                if (replayed.Value) memory.StepForward();
+            }
             AnimationMetadata before = App.Scene.AnimationTracksSerialized();
             manager.GetSparseTimelineCounts(
                 out int beforeSpanCount, out int beforeEmptySpanCount);
@@ -1608,6 +1748,15 @@ namespace TiltBrush.Tests
             var snapshot = new SketchSnapshot(
                 serializer, saveIconCapture: null,
                 out IEnumerator<Timeslice> snapshotConstructor, selectedOnly: false);
+            if (undoDuringSave)
+            {
+                snapshotConstructor.Dispose();
+                snapshotConstructor = snapshot.TimeslicedConstructor(0);
+                Assert.IsTrue(snapshotConstructor.MoveNext(), "Pause capture between the two strokes");
+                SketchMemoryScript.m_Instance.StepBack();
+                SketchMemoryScript.m_Instance.ClearRedo();
+                Assert.IsFalse(manager.GetFrameFilled(0, addedFrame));
+            }
             while (true)
             {
                 bool hasNext;
@@ -1687,6 +1836,24 @@ namespace TiltBrush.Tests
                     $"Snapshot load emitted an unexpected failing log: {distinctLoadFailures}");
                 Assert.IsTrue(loaded, "The just-written animation snapshot failed to load");
                 Assert.IsNotNull(loadedStrokes);
+                if (replayed.HasValue)
+                {
+                    int expectedStrokes = undoDuringSave ? 2 : (replayed.Value ? 1 : 0);
+                    Assert.AreEqual(expectedStrokes, loadedStrokes.Count);
+                    if (replayed.Value)
+                    {
+                        Assert.AreSame(manager.GetTimelineCanvas(0, addedFrame), loadedStrokes[0].Canvas,
+                            $"Loaded stroke belongs at frame {addedFrame}");
+                        var memory = SketchMemoryScript.m_Instance;
+                        memory.BeginDrawingFromMemory(loadedStrokes, bDrawFromStart: true, playAudio: false);
+                        memory.QuickLoadDrawingMemory();
+                        memory.ContinueDrawingFromMemory();
+                        Assert.IsTrue(loadedStrokes[0].IsGeometryEnabled);
+                        Assert.AreSame(manager.GetTimelineCanvas(0, addedFrame), loadedStrokes[0].Canvas,
+                            "Playback must create geometry on the loaded stroke's drawing");
+                    }
+                    Assert.AreEqual(replayed.Value, manager.GetFrameFilled(0, addedFrame));
+                }
                 if (meshFree)
                 {
                     Assert.AreEqual(2, loadedStrokes.Count, "Erased strokes must stay out of the sketch.");
