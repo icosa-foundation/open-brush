@@ -17,6 +17,7 @@ namespace TiltBrush
     {
         internal PeltzerFile EditableBlocksDocument { get; private set; }
         private readonly Dictionary<int, Mesh> m_BlocksMeshes = new Dictionary<int, Mesh>();
+        private readonly Dictionary<Material, Material> m_BlocksKeywordMaterials = new Dictionary<Material, Material>();
 
         private void AdoptBlocksDocument(PeltzerFile document)
         {
@@ -243,6 +244,14 @@ namespace TiltBrush
                 foreach (var sibling in parts.GroupBy(p => p.transform.parent).Select(g => g.First()).ToArray())
                 {
                     var added = Instantiate(sibling, sibling.transform.parent);
+                    var siblingRenderer = sibling.GetComponent<MeshRenderer>();
+                    if (m_InitialMaterials != null && m_InitialMaterials.TryGetValue(siblingRenderer, out var initial))
+                    {
+                        var addedRenderer = added.GetComponent<MeshRenderer>();
+                        m_InitialMaterials[addedRenderer] = initial;
+                        m_NewMaterials[addedRenderer] = m_NewMaterials[siblingRenderer];
+                        m_WidgetRenderers = m_WidgetRenderers.Append(addedRenderer).ToArray();
+                    }
                     added.name = $"Mesh {source.id}";
                     added.DocumentIndex = i;
                     added.OriginalMesh = null;
@@ -276,16 +285,7 @@ namespace TiltBrush
                         .Append(0).Distinct().OrderBy(slot => slot).ToArray();
                 if (!part.MaterialSlots.SequenceEqual(slots))
                 {
-                    var renderer = part.GetComponent<MeshRenderer>();
-                    var oldMaterials = renderer.sharedMaterials;
-                    renderer.sharedMaterials = slots.Select(slot =>
-                    {
-                        int old = System.Array.IndexOf(part.MaterialSlots, slot);
-                        return old >= 0 ? oldMaterials[old] :
-                            (part.GetComponentInParent<ObjModelScript>() == m_ObjModelScript
-                                ? BlocksModelImporter.SlotMaterial(slot) : oldMaterials[0]);
-                    }).ToArray();
-                    part.MaterialSlots = slots;
+                    UpdateBlocksMaterialSlots(part, slots);
                 }
                 if (part.TryGetComponent(out BoxCollider collider))
                 {
@@ -399,8 +399,58 @@ namespace TiltBrush
             }
         }
 
+        private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots)
+        {
+            var renderer = part.GetComponent<MeshRenderer>();
+            Material[] previous = renderer.sharedMaterials;
+            Material[] previousInstances = null;
+            if (m_InitialMaterials != null && m_InitialMaterials.TryGetValue(renderer, out var initial))
+            {
+                previous = initial;
+                previousInstances = m_NewMaterials[renderer];
+            }
+
+            var materials = new Material[slots.Length];
+            var instances = previousInstances == null ? null : new Material[slots.Length];
+            bool isGhost = part.GetComponentInParent<ObjModelScript>() != m_ObjModelScript;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                int old = Array.IndexOf(part.MaterialSlots, slots[i]);
+                // Every ghost submesh uses the ghost override in slot zero.
+                if (old < 0 && isGhost) old = 0;
+                if (old >= 0)
+                {
+                    materials[i] = previous[old];
+                    if (instances != null) instances[i] = previousInstances[old];
+                    continue;
+                }
+
+                var material = BlocksModelImporter.SlotMaterial(slots[i]);
+                materials[i] = material;
+                if (instances == null) continue;
+                if (!m_BlocksKeywordMaterials.TryGetValue(material, out var instance))
+                {
+                    instance = new Material(material);
+                    m_BlocksKeywordMaterials.Add(material, instance);
+                }
+                instance.shaderKeywords = material.shaderKeywords;
+                foreach (var keyword in m_Keywords) instance.EnableKeyword(keyword);
+                instances[i] = instance;
+            }
+
+            if (instances != null)
+            {
+                m_InitialMaterials[renderer] = materials;
+                m_NewMaterials[renderer] = instances;
+            }
+            renderer.sharedMaterials = instances != null && m_Keywords.Count > 0 ? instances : materials;
+            part.MaterialSlots = slots;
+        }
+
         private void ReleaseBlocksMeshes()
         {
+            foreach (var material in m_BlocksKeywordMaterials.Values) Destroy(material);
+            m_BlocksKeywordMaterials.Clear();
             foreach (var mesh in m_BlocksMeshes.Values) Destroy(mesh);
             m_BlocksMeshes.Clear();
         }
