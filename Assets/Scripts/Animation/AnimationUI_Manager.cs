@@ -1191,7 +1191,7 @@ namespace TiltBrush.FrameAnimation
                 if (currentCanvas != previousCanvas)
                 {
                     if (activeTrack) App.Scene.ActiveCanvas = currentCanvas;
-                    m_Manager.FocusFrame(playhead);
+                    m_Manager.FocusFrame(playhead, updateTimelineLayout: false);
                 }
                 else if (activeTrack && currentCanvas == m_Canvas)
                 {
@@ -2879,7 +2879,7 @@ namespace TiltBrush.FrameAnimation
 
         private void FocusFrame(
             int frameIndex, bool timelineInput = false, bool forceFullVisibilityRefresh = true,
-            bool playbackUpdate = false)
+            bool playbackUpdate = false, bool updateTimelineLayout = true)
         {
             m_PerformanceStats?.RecordFocusFrame();
             Profiler.BeginSample("OB_ANIM_SCALE.FocusFrame");
@@ -2938,7 +2938,7 @@ namespace TiltBrush.FrameAnimation
 
             m_PreviousShowingFrame = frameIndex;
             if (!playbackUpdate) BindAuthoringCanvas(App.Scene.ActiveCanvas);
-            UpdateUI(timelineInput, updateTimelineLayout: !playbackUpdate);
+            UpdateUI(timelineInput, updateTimelineLayout: updateTimelineLayout && !playbackUpdate);
             if (!playbackUpdate) App.Scene.TriggerLayersUpdate();
             Profiler.EndSample();
         }
