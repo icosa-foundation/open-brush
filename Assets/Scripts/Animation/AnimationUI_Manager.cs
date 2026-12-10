@@ -3715,8 +3715,13 @@ namespace TiltBrush.FrameAnimation
 
         public void TimelineSlideDown(bool down)
         {
+            if (m_Scrolling == down) return;
             m_Scrolling = down;
-            if (!down && !m_Playing) HideImmTrack();
+            if (!down && !m_Playing)
+            {
+                HideImmTrack();
+                GetComponent<TiltBrush.Layers.AnimationLayerUI_Manager>().ResetUI();
+            }
         }
 
         public void TimelineSlide(float Value)
