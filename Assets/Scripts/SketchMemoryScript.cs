@@ -1117,8 +1117,9 @@ namespace TiltBrush
 
         public void StepBack(bool invoke = true)
         {
-            var comm = m_OperationStack.Pop();
+            var comm = m_OperationStack.Peek();
             comm.Undo();
+            m_OperationStack.Pop();
             m_RedoStack.Push(comm);
             OperationStackChanged?.Invoke();
 
@@ -1130,8 +1131,9 @@ namespace TiltBrush
 
         public void StepForward(bool invoke = true)
         {
-            var comm = m_RedoStack.Pop();
+            var comm = m_RedoStack.Peek();
             comm.Redo();
+            m_RedoStack.Pop();
             m_OperationStack.Push(comm);
             OperationStackChanged?.Invoke();
 

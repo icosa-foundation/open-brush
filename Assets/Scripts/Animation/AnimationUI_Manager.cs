@@ -1152,10 +1152,9 @@ namespace TiltBrush.FrameAnimation
                 manager.m_DrawingReferences.Retain(drawingId);
             }
 
-            internal void SetAttached(bool attached)
+            internal int ValidateBinding(bool attaching)
             {
-                if (attached == m_Attached) return;
-                var expected = attached ? m_Empty.Value : m_Filled;
+                var expected = attaching ? m_Empty.Value : m_Filled;
                 if (!m_Manager.m_SparseTimeline.TryGetTrackIndex(m_TrackId, out int track) ||
                     !m_Manager.m_SparseTimeline.TryResolve(track, m_Empty.StartFrame, out var actual) ||
                     actual.StartFrame != m_Empty.StartFrame || actual.Duration != m_Empty.Duration ||
@@ -1164,8 +1163,16 @@ namespace TiltBrush.FrameAnimation
                     throw new InvalidOperationException(
                         $"[OB_DRAWING_ATTACHMENT] Track {m_TrackId}, exposure {m_Empty.Value.SpanIdentity} at {m_Empty.StartFrame}, drawing {m_Filled.DrawingId}: unexpected binding during replay");
                 }
+                return track;
+            }
+
+            internal void SetAttached(bool attached)
+            {
+                if (attached == m_Attached) return;
+                int track = ValidateBinding(attached);
                 int playhead = m_Manager.FrameOn;
-                bool activeTrack = m_Manager.GetTimelineCanvas(track, playhead) == App.Scene.ActiveCanvas;
+                bool activeTrack = m_Manager.IsTimelineLocationValid(track, playhead) &&
+                    m_Manager.Timeline[track].Frames[playhead].Canvas == App.Scene.ActiveCanvas;
                 m_Manager.ApplySparseTimelineEdit(tracks => tracks[track].Frames.ReplaceRange(
                     m_Empty.StartFrame, m_Empty.Duration, attached ? m_Filled : m_Empty.Value));
                 m_Attached = attached;
@@ -1197,7 +1204,12 @@ namespace TiltBrush.FrameAnimation
             EnsureSparseTimeline();
             var (trackIndex, selectedFrame) = GetCanvasLocation(populatedCanvas);
             if (!m_SparseTimeline.TryResolve(trackIndex, selectedFrame, out var selectedSpan) ||
-                !selectedSpan.Value.DrawingId.IsEmpty) return null;
+                !selectedSpan.Value.DrawingId.IsEmpty || (m_ShareEmptyCanvases && selectedFrame != FrameOn))
+                throw new InvalidOperationException(
+                    $"[OB_DRAWING_ATTACHMENT] Cannot identify the intended empty exposure on track {trackIndex} at frame {selectedFrame} for {populatedCanvas.name}");
+            int trackId = Timeline[trackIndex].Id;
+            m_EmptyCanvasByTrackId.TryGetValue(trackId, out var previousPlaceholder);
+            var previousActiveCanvas = App.Scene.ActiveCanvas;
             CanvasScript replacement = null;
             if (m_ShareEmptyCanvases)
             {
@@ -1220,10 +1232,26 @@ namespace TiltBrush.FrameAnimation
             }
 
             AnimationDrawingId drawingId = GetOrCreateDrawingId(populatedCanvas);
-            var attachment = new DrawingAttachment(this, Timeline[trackIndex].Id, selectedSpan,
+            var attachment = new DrawingAttachment(this, trackId, selectedSpan,
                 populatedCanvas, drawingId);
-            attachment.SetAttached(true);
-            return attachment;
+            try
+            {
+                attachment.SetAttached(true);
+                return attachment;
+            }
+            catch
+            {
+                m_DrawingReferences.Release(drawingId);
+                if (m_AuthoringDrawingId == drawingId) CommitAuthoringDrawing();
+                m_Drawings.Remove(drawingId);
+                m_EmptyCanvases.Add(populatedCanvas);
+                m_EmptyCanvasTrackIds[populatedCanvas] = trackId;
+                m_EmptyCanvasByTrackId[trackId] = previousPlaceholder ?? populatedCanvas;
+                ApplySparseTimelineEdit(tracks => tracks[trackIndex].Frames.ReplaceRange(
+                    selectedSpan.StartFrame, selectedSpan.Duration, selectedSpan.Value));
+                App.Scene.ActiveCanvas = previousActiveCanvas;
+                throw;
+            }
         }
 
         // Install newly read, live strokes in the sketch's normal time-ordered memory list.

@@ -150,6 +150,8 @@ namespace TiltBrush
             {
                 comm.Undo();
             }
+            if (m_DrawingAttachments != null)
+                foreach (var attachment in m_DrawingAttachments) attachment.ValidateBinding(attaching: false);
             OnUndo();
             if (m_DrawingAttachments != null)
                 for (int i = m_DrawingAttachments.Count - 1; i >= 0; --i)
