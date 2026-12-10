@@ -568,11 +568,13 @@ namespace TiltBrush.Tests
         {
             var manager = App.Scene.animationUI_manager;
             var memory = SketchMemoryScript.m_Instance;
+            // Reading the fixture assigns imported strokes to their authored exposure.
+            var sample = LoadFirstPerformanceStroke("Simple.tilt");
             manager.StartTimeline();
             manager.ConfigureLegacyAnimationTracks(new[] { (IReadOnlyList<int>)new[] { 1, 1, 1 } }, new[] { true });
             manager.SelectTimelineFrame(0, 0);
             var source = App.Scene.ActiveCanvas;
-            var stroke = AuthorBatchedStroke(LoadFirstPerformanceStroke("Simple.tilt"), source);
+            var stroke = AuthorBatchedStroke(sample, source);
             memory.PerformAndRecordCommand(new SelectCommand(new[] { stroke }, null, TrTransform.identity, initial: true));
             manager.SelectTimelineFrame(0, 1);
             var destination = App.Scene.ActiveCanvas;
