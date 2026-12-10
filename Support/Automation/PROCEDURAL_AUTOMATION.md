@@ -45,6 +45,7 @@ Choose a scenario from the library:
 | 17 | [exr-image-import](../Python/automation-scripts/exr-image-import.py) | Show an EXR reference image in the sketch. |
 | 18 | [multi-mirror-modes](../Python/automation-scripts/multi-mirror-modes.py) | Record the same gesture with a simple mirror, a helix, a line group, or a space group. |
 | 19 | [bloom-rendering](../Python/automation-scripts/bloom-rendering.py) | Compare the same Light strokes with bloom off and on. |
+| 20 | [gaussian-splat-import](../Python/automation-scripts/gaussian-splat-import.py) | Import and orient a scene splat, then place a separate robot splat inside it. |
 
 Draw and Open Labs are reusable components in `Support/Python/automation-components`,
 not standalone tutorials. They are excluded from the tutorial recording set.
@@ -62,6 +63,33 @@ Import and position the image before running `exr-image-import`. The release cli
 uses the project's `Assets/Resources/Cubemaps/overhead_reflection.exr` as a reference
 image. For the bloom comparison, set `bloom.threshold=0.5`, record with
 `bloom.amount=0`, then set `bloom.amount=1` and record with `--existing-stroke`.
+
+The `gaussian-splat-import` demo uses `gs_angel.ply` for the scene and
+`robot.sog` for the separate object. Put both in `Media Library/Models` and
+use a fresh Virtual Input session in Advanced Mode. Keep them on the first
+Models page. The default slots are 2 and 6 in reading order. Override them
+with `--param scene_slot=N` or `--param robot_slot=N` if needed.
+
+From a blank sketch, open the Media Library at the recording position
+(`panel.open=Reference,0,15.3,5.2`). Record the first three parts from the
+standard virtual head position. Add and activate a separate layer before
+importing the robot so the robot can be grabbed independently of Angel.
+
+```sh
+python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=import --head 0 1.65 0 0 0 0 --speed 1.25 --name angel-import
+python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=scale --head 0 1.65 0 0 0 0 --speed 1.25 --name angel-scale
+curl --data-urlencode 'layer.add=' http://127.0.0.1:40074/api/v1
+python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=robot --head 0 1.65 0 0 0 0 --speed 1.25 --name angel-robot-import
+```
+
+Close the Media Library (`panel.close=Reference`) before the last take. The
+head position below views Angel from the front, at the height used for the
+placement. Keep the robot's layer active.
+
+```sh
+python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=place --head -0.247038 1.525 0.474740 0 120 0 --speed 1.18 --name angel-robot-placement
+```
+
 To rehearse a component directly:
 
 ```sh
