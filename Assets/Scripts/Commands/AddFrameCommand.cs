@@ -26,7 +26,7 @@ namespace TiltBrush.FrameAnimation
             m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
         }
 
-        public override bool NeedsSave => true;
+        public override bool NeedsSave => m_Operation.Insertion?.ChangesTimeline ?? true;
         public override bool IsAvailable =>
             m_Manager.CanAddKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
 

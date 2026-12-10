@@ -1515,26 +1515,7 @@ namespace TiltBrush.FrameAnimation
                 frame >= 0 && frame < Timeline[track].Frames.Count;
         }
 
-        public bool CanAddKeyFrame(int track, int frame)
-        {
-            if (!IsTimelineLocationValid(track, frame)) return false;
-
-            (int, int) nextIndex = GetFollowingFrameIndex(track, frame);
-            return nextIndex.Item2 >= Timeline[nextIndex.Item1].Frames.Count ||
-                GetFrameFilled(nextIndex.Item1, nextIndex.Item2);
-        }
-
-        public void SelectFollowingEmptyFrame(int track, int frame)
-        {
-            if (!IsTimelineLocationValid(track, frame)) return;
-
-            (int, int) nextIndex = GetFollowingFrameIndex(track, frame);
-            if (nextIndex.Item2 < Timeline[nextIndex.Item1].Frames.Count &&
-                !GetFrameFilled(nextIndex.Item1, nextIndex.Item2))
-            {
-                SelectTimelineFrame(nextIndex.Item1, nextIndex.Item2);
-            }
-        }
+        public bool CanAddKeyFrame(int track, int frame) => IsTimelineLocationValid(track, frame);
 
         public bool CanDeleteKeyFrame(int track, int frame)
         {
@@ -3045,7 +3026,8 @@ namespace TiltBrush.FrameAnimation
         public void ReplayAddFrameOperation(AddFrameOperation operation, (int, int) selection, bool forward)
         {
             if (!operation.Succeeded) return;
-            ApplySparseTimelineEdit(tracks => operation.Insertion.Replay(tracks, forward));
+            if (operation.Insertion.ChangesTimeline)
+                ApplySparseTimelineEdit(tracks => operation.Insertion.Replay(tracks, forward));
             SelectTimelineFrame(selection.Item1, selection.Item2);
             ResetTimeline();
         }

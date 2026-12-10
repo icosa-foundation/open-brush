@@ -159,6 +159,7 @@ namespace TiltBrush.FrameAnimation
         public sealed class EmptyKeyInsertion
         {
             private readonly List<(int trackId, int start, int duration, AnimationTimelineModel.FrameValue value)> m_Ranges = new();
+            public bool ChangesTimeline => m_Ranges.Count != 0;
 
             internal void Insert(AnimationTimelineModel.EditableTrack track, int start, int duration,
                 AnimationTimelineModel.FrameValue value)
