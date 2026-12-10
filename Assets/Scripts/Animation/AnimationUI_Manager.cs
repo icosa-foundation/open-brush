@@ -3057,7 +3057,7 @@ namespace TiltBrush.FrameAnimation
             return CompleteFrameLengthOperation(index, previousTimeline);
         }
 
-        public DeleteFrameOperation SquashAnimationTrack(CanvasScript source, CanvasScript destination,
+        public KeyFrameOperation SquashAnimationTrack(CanvasScript source, CanvasScript destination,
             Action beforeCopy = null)
         {
             EnsureSparseTimeline();
@@ -3107,7 +3107,7 @@ namespace TiltBrush.FrameAnimation
             });
             SelectTimelineFrame(destinationTrack, FrameOn);
             ResetTimeline();
-            return CompleteDeleteFrameOperation((destinationTrack, FrameOn), null, previousTimeline);
+            return CompleteKeyFrameOperation((destinationTrack, FrameOn), null, null, previousTimeline);
         }
 
         private CanvasScript ReplicateDrawingToNewCanvas(
