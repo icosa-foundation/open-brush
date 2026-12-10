@@ -463,7 +463,7 @@ namespace TiltBrush
             var lightIndex = new List<TiltLights>();
             foreach (var lightWidget in imports)
             {
-                var light = lightWidget.GetComponentInChildren<Light>();
+                var light = lightWidget.GetComponentInChildren<Light>(includeInactive: true);
                 var newEntry = new TiltLights();
                 newEntry.Transform = App.Scene.GetSerializableTransform(lightWidget, lightWidget.GetSaveTransform());
                 newEntry.Pinned = lightWidget.Pinned;
