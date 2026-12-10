@@ -502,10 +502,6 @@ namespace TiltBrush.FrameAnimation
         {
             if (canvas == null) return;
             m_DrawingOccupancy.Remove(canvas);
-            if (m_EmptyCanvases.Contains(canvas) && GetFrameFilledWithoutStats(canvas))
-            {
-                PromoteEmptyCanvas(canvas);
-            }
             if (m_Drawings.TryGet(canvas, out FrameDrawing drawing))
             {
                 if (addedStroke == null) MarkDrawingContentChanged(drawing);
@@ -1135,21 +1131,65 @@ namespace TiltBrush.FrameAnimation
             return canvas;
         }
 
-        private void PromoteEmptyCanvas(CanvasScript populatedCanvas)
+        internal sealed class DrawingAttachment : IDisposable
         {
-            EnsureSparseTimeline();
-            if (!m_EmptyCanvasTrackIds.TryGetValue(populatedCanvas, out int trackId) ||
-                !m_SparseTimeline.TryGetTrackIndex(trackId, out int trackIndex))
+            private readonly AnimationUI_Manager m_Manager;
+            private readonly int m_TrackId;
+            private readonly AnimationTimelineModel.Span m_Empty;
+            private readonly AnimationTimelineModel.FrameValue m_Filled;
+            private readonly CanvasScript m_Canvas;
+
+            internal DrawingAttachment(AnimationUI_Manager manager, int trackId,
+                AnimationTimelineModel.Span empty, CanvasScript canvas, AnimationDrawingId drawingId)
             {
-                return;
+                m_Manager = manager;
+                m_TrackId = trackId;
+                m_Empty = empty;
+                m_Canvas = canvas;
+                m_Filled = new AnimationTimelineModel.FrameValue(drawingId, empty.Value.Deleted,
+                    empty.Value.FrameExists, empty.Value.PathToken);
+                manager.m_DrawingReferences.Retain(drawingId);
             }
 
-            int selectedFrame = Math.Clamp(FrameOn, 0, Timeline[trackIndex].Frames.Count - 1);
-            if (!m_SparseTimeline.TryResolve(
-                trackIndex, selectedFrame, out AnimationTimelineModel.Span selectedSpan))
+            internal void SetAttached(bool attached)
             {
-                return;
+                var expected = attached ? m_Empty.Value : m_Filled;
+                if (!m_Manager.m_SparseTimeline.TryGetTrackIndex(m_TrackId, out int track) ||
+                    !m_Manager.m_SparseTimeline.TryResolve(track, m_Empty.StartFrame, out var actual) ||
+                    actual.StartFrame != m_Empty.StartFrame || actual.Duration != m_Empty.Duration ||
+                    !actual.Value.Equals(expected))
+                {
+                    throw new InvalidOperationException(
+                        $"[OB_DRAWING_ATTACHMENT] Track {m_TrackId}, exposure {m_Empty.Value.SpanIdentity} at {m_Empty.StartFrame}, drawing {m_Filled.DrawingId}: unexpected binding during replay");
+                }
+                int playhead = m_Manager.FrameOn;
+                bool activeTrack = m_Manager.GetTimelineCanvas(track, playhead) == App.Scene.ActiveCanvas;
+                m_Manager.ApplySparseTimelineEdit(tracks => tracks[track].Frames.ReplaceRange(
+                    m_Empty.StartFrame, m_Empty.Duration, attached ? m_Filled : m_Empty.Value));
+                if (activeTrack) App.Scene.ActiveCanvas = m_Manager.GetTimelineCanvas(track, playhead);
+                if (!attached) m_Canvas.gameObject.SetActive(false);
+                m_Manager.FocusFrame(playhead);
             }
+
+            public void Dispose()
+            {
+                if (m_Manager == null || m_Canvas == null ||
+                    !m_Manager.m_Drawings.TryGetCanvas(m_Filled.DrawingId, out var registered) ||
+                    registered != m_Canvas) return;
+                m_Manager.ReleaseDrawingForEditing(m_Canvas);
+                if (m_Manager.m_Drawings.TryGetCanvas(m_Filled.DrawingId, out registered) &&
+                    !m_Manager.m_SparseTimeline.TryGetDrawingLocation(m_Filled.DrawingId, out _))
+                    m_Manager.DestroyTimelineCanvas(m_Canvas);
+            }
+        }
+
+        internal DrawingAttachment AttachEmptyExposure(CanvasScript populatedCanvas)
+        {
+            if (populatedCanvas == null || !m_EmptyCanvases.Contains(populatedCanvas)) return null;
+            EnsureSparseTimeline();
+            var (trackIndex, selectedFrame) = GetCanvasLocation(populatedCanvas);
+            if (!m_SparseTimeline.TryResolve(trackIndex, selectedFrame, out var selectedSpan) ||
+                !selectedSpan.Value.DrawingId.IsEmpty) return null;
             CanvasScript replacement = null;
             if (m_ShareEmptyCanvases)
             {
@@ -1172,13 +1212,10 @@ namespace TiltBrush.FrameAnimation
             }
 
             AnimationDrawingId drawingId = GetOrCreateDrawingId(populatedCanvas);
-            ApplySparseTimelineEdit(tracks =>
-            {
-                TransformSparseRange(
-                    tracks[trackIndex].Frames, selectedSpan.StartFrame, selectedSpan.Duration,
-                    value => new AnimationTimelineModel.FrameValue(
-                        drawingId, value.Deleted, value.FrameExists, value.PathToken));
-            });
+            var attachment = new DrawingAttachment(this, Timeline[trackIndex].Id, selectedSpan,
+                populatedCanvas, drawingId);
+            attachment.SetAttached(true);
+            return attachment;
         }
 
         // Install newly read, live strokes in the sketch's normal time-ordered memory list.

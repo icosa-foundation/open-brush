@@ -501,6 +501,7 @@ namespace TiltBrush
             BaseCommand delta = command;
             delta.Redo();
             if (!discard) m_NetworkStack.Push(command);
+            else command.ForgetDrawingHistory();
             NetworkOperationStackChanged?.Invoke();
         }
 
@@ -677,8 +678,9 @@ namespace TiltBrush
             rNewStroke.m_ColorOverrideMode = colorMode;
             brushScript.Stroke = rNewStroke;
 
-            SketchMemoryScript.m_Instance.RecordCommand(
-                new BrushStrokeCommand(rNewStroke, stencil, lineLength, ApiManager.Instance.ActiveUndo));
+            var command = new BrushStrokeCommand(rNewStroke, stencil, lineLength, ApiManager.Instance.ActiveUndo);
+            command.AttachDrawingForEdit(rNewStroke.Canvas);
+            RecordCommand(command);
 
             MemoryListAdd(rNewStroke);
 
@@ -980,6 +982,8 @@ namespace TiltBrush
             }
             SelectionManager.m_Instance.ForgetStrokesInSelectionCanvas();
             ClearRedo();
+            foreach (var command in m_OperationStack) command.ForgetDrawingHistory();
+            foreach (var command in m_NetworkStack) command.ForgetDrawingHistory();
             foreach (var item in m_MemoryList)
             {
                 //skip batched strokes here because they'll all get dumped in ResetPools()

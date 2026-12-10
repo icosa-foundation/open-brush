@@ -64,6 +64,7 @@ namespace TiltBrush
 
         protected override void OnRedo()
         {
+            AttachDrawingForEdit(m_Stroke.Canvas);
             AudioManager.m_Instance.PlayRedoSound(CommandAudioPosition);
             switch (m_Stroke.m_Type)
             {

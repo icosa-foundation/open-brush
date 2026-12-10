@@ -30,6 +30,13 @@ namespace TiltBrush
         private Guid m_Guid;
         private BaseCommand m_Parent;
         protected List<BaseCommand> m_Children;
+        private List<FrameAnimation.AnimationUI_Manager.DrawingAttachment> m_DrawingAttachments;
+
+        internal void AttachDrawingForEdit(CanvasScript canvas)
+        {
+            var attachment = App.Scene?.animationUI_manager?.AttachEmptyExposure(canvas);
+            if (attachment != null) (m_DrawingAttachments ??= new()).Add(attachment);
+        }
         public bool HasChildren => m_Children.Count > 0;
         private int m_Timestamp;
         private int? m_NetworkTimestamp;
@@ -144,6 +151,9 @@ namespace TiltBrush
                 comm.Undo();
             }
             OnUndo();
+            if (m_DrawingAttachments != null)
+                for (int i = m_DrawingAttachments.Count - 1; i >= 0; --i)
+                    m_DrawingAttachments[i].SetAttached(false);
         }
 
         virtual protected void OnUndo() { }
@@ -153,6 +163,8 @@ namespace TiltBrush
         /// Children are redone in order.
         public void Redo()
         {
+            if (m_DrawingAttachments != null)
+                foreach (var attachment in m_DrawingAttachments) attachment.SetAttached(true);
             OnRedo();
             foreach (BaseCommand comm in m_Children)
             {
@@ -190,6 +202,20 @@ namespace TiltBrush
                 comm.Dispose();
             }
             OnDispose();
+            ReleaseDrawingAttachments();
+        }
+
+        internal void ForgetDrawingHistory()
+        {
+            foreach (var child in m_Children) child.ForgetDrawingHistory();
+            ReleaseDrawingAttachments();
+        }
+
+        private void ReleaseDrawingAttachments()
+        {
+            if (m_DrawingAttachments == null) return;
+            foreach (var attachment in m_DrawingAttachments) attachment.Dispose();
+            m_DrawingAttachments = null;
         }
 
         virtual protected void OnDispose() { }
