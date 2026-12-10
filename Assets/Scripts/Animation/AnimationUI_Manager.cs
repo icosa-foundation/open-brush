@@ -94,6 +94,7 @@ namespace TiltBrush.FrameAnimation
         readonly HashSet<AnimationDrawingId> m_PendingDrawingDemotion = new();
         readonly HashSet<CanvasScript> m_CanvasesBeingDestroyed = new();
         readonly HashSet<CanvasScript> m_PendingEmptyCanvasDestruction = new();
+        readonly HashSet<CameraPathWidget> m_PathsHiddenByTrackDeletion = new();
         readonly Dictionary<int, CanvasScript> m_EmptyCanvasByTrackId = new();
         readonly Dictionary<CanvasScript, int> m_EmptyCanvasTrackIds = new();
         readonly HashSet<CanvasScript> m_EmptyCanvases = new();
@@ -1313,6 +1314,7 @@ namespace TiltBrush.FrameAnimation
             m_PendingDrawingDemotion.Clear();
             m_CanvasesBeingDestroyed.Clear();
             m_PendingEmptyCanvasDestruction.Clear();
+            m_PathsHiddenByTrackDeletion.Clear();
             m_CanvasStrokes.Clear();
             m_CanvasWidgets.Clear();
             m_ContentIndexInitialized = false;
@@ -1982,7 +1984,7 @@ namespace TiltBrush.FrameAnimation
             if (canvasIndex.Item2 != -1)
             {
                 bool deletingActiveTrack = GetCanvasLocation(App.Scene.ActiveCanvas).Item1 == canvasIndex.Item1;
-                ApplySparseTimelineEdit(tracks => tracks[canvasIndex.Item1].Deleted = true);
+                SetTrackDeleted(canvasIndex.Item1, true);
                 if (deletingActiveTrack) App.Scene.ActiveCanvas = GetTimelineCanvas(0, FrameOn);
                 m_PreviousShowingFrame = -1;
                 FocusFrame(FrameOn);
@@ -1995,11 +1997,45 @@ namespace TiltBrush.FrameAnimation
             (int, int) canvasIndex = GetCanvasLocation(canvas);
             if (canvasIndex.Item2 != -1)
             {
-                ApplySparseTimelineEdit(tracks => tracks[canvasIndex.Item1].Deleted = false);
+                SetTrackDeleted(canvasIndex.Item1, false);
                 m_PreviousShowingFrame = -1;
                 FocusFrame(FrameOn);
             }
             ResetTimeline();
+        }
+
+        private void SetTrackDeleted(int trackIndex, bool deleted)
+        {
+            ApplySparseTimelineEdit(tracks => tracks[trackIndex].Deleted = deleted);
+            var paths = m_SparseTimeline.Tracks[trackIndex].Spans
+                .Where(span => !span.Value.Deleted)
+                .Select(span => span.Value.PathToken).OfType<CameraPathWidget>().Distinct();
+            foreach (var path in paths)
+            {
+                if (deleted)
+                {
+                    if (path.gameObject.activeSelf && GetAnimationPathLocation(path.Path).Item1 < 0)
+                    {
+                        m_PathsHiddenByTrackDeletion.Add(path);
+                        SetAnimationPathActive(path, false);
+                    }
+                }
+                else if (m_PathsHiddenByTrackDeletion.Remove(path))
+                {
+                    SetAnimationPathActive(path, true);
+                }
+            }
+        }
+
+        private static void SetAnimationPathActive(CameraPathWidget path, bool active)
+        {
+            if (active) path.gameObject.SetActive(true);
+            TiltMeterScript.m_Instance.AdjustMeterWithWidget(path.GetTiltMeterCost(), up: active);
+            path.Path.SetKnotsActive(active && WidgetManager.m_Instance.CameraPathsVisible);
+            if (!active) path.gameObject.SetActive(false);
+            WidgetManager.m_Instance.ValidateCurrentCameraPath();
+            if (active) App.Switchboard.TriggerCameraPathCreated();
+            else App.Switchboard.TriggerCameraPathDeleted();
         }
 
         public int GetTimelineLength()
@@ -3462,11 +3498,7 @@ namespace TiltBrush.FrameAnimation
             bool pathWasActive = removedPath != null && removedPath.gameObject.activeSelf;
             if (pathWasActive)
             {
-                TiltMeterScript.m_Instance.AdjustMeterWithWidget(removedPath.GetTiltMeterCost(), up: false);
-                removedPath.Path.SetKnotsActive(false);
-                removedPath.gameObject.SetActive(false);
-                WidgetManager.m_Instance.ValidateCurrentCameraPath();
-                App.Switchboard.TriggerCameraPathDeleted();
+                SetAnimationPathActive(removedPath, false);
             }
             return new DeleteFrameOperation
             {
@@ -3489,11 +3521,7 @@ namespace TiltBrush.FrameAnimation
             RestoreTimelineSnapshot(operation.PreviousTimeline);
             if (operation.PathWasActive && operation.RemovedPath != null)
             {
-                operation.RemovedPath.gameObject.SetActive(true);
-                TiltMeterScript.m_Instance.AdjustMeterWithWidget(operation.RemovedPath.GetTiltMeterCost(), up: true);
-                operation.RemovedPath.Path.SetKnotsActive(WidgetManager.m_Instance.CameraPathsVisible);
-                WidgetManager.m_Instance.ValidateCurrentCameraPath();
-                App.Switchboard.TriggerCameraPathCreated();
+                SetAnimationPathActive(operation.RemovedPath, true);
             }
             ReleaseTimelineSnapshot(operation.PreviousTimeline);
             SelectTimelineFrame(operation.Location.Item1, operation.Location.Item2);
