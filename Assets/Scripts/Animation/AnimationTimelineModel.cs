@@ -405,6 +405,9 @@ namespace TiltBrush.FrameAnimation
                 SpanIdentity = spanIdentity;
             }
 
+            internal FrameValue WithDrawing(AnimationDrawingId drawingId) =>
+                new FrameValue(drawingId, Deleted, FrameExists, PathToken, SpanIdentity);
+
             public bool Equals(FrameValue other)
             {
                 return DrawingId == other.DrawingId && Deleted == other.Deleted &&

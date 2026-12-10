@@ -1157,8 +1157,7 @@ namespace TiltBrush.FrameAnimation
                 m_TrackId = trackId;
                 m_Empty = empty;
                 m_Canvas = canvas;
-                m_Filled = new AnimationTimelineModel.FrameValue(drawingId, empty.Value.Deleted,
-                    empty.Value.FrameExists, empty.Value.PathToken, empty.Value.SpanIdentity);
+                m_Filled = empty.Value.WithDrawing(drawingId);
                 manager.m_DrawingReferences.Retain(drawingId);
             }
 
@@ -1252,7 +1251,7 @@ namespace TiltBrush.FrameAnimation
             if (m_SparseTimeline.TryGetTrackIndex(target.TrackId, out int track) &&
                 m_SparseTimeline.TryResolve(track, target.Span.StartFrame, out var current) &&
                 current.StartFrame == target.Span.StartFrame && current.Duration == target.Span.Duration &&
-                current.Value.SpanIdentity == target.Span.Value.SpanIdentity)
+                current.Value.Equals(target.Span.Value.WithDrawing(current.Value.DrawingId)))
                 return Timeline[track].Frames[current.StartFrame].Canvas;
             throw new DrawingBindingException(
                 $"[OB_DRAWING_ATTACHMENT] Track {target.TrackId}, exposure {target.Span.Value.SpanIdentity} at {target.Span.StartFrame} changed before the edit");
