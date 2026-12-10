@@ -29,7 +29,7 @@ namespace TiltBrush
         public LayerApiWrapper layer
         {
             get => _StencilWidget != null ? new LayerApiWrapper(_StencilWidget.Canvas) : null;
-            set => _StencilWidget.SetCanvas(value._CanvasScript);
+            set => ApiMethods.MoveWidgetWithoutHistory(_StencilWidget, value._CanvasScript);
         }
 
         [LuaDocsDescription("The group this guide is part of")]

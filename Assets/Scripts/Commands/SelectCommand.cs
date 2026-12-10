@@ -325,6 +325,8 @@ namespace TiltBrush
                 {
                     SelectionManager.m_Instance.DeselectWidgets(m_Widgets, m_TargetCanvas);
                 }
+                if (m_Strokes.Count > 0 || m_Widgets.Any(w => w is not CameraPathWidget))
+                    AttachDrawingForEdit(m_TargetCanvas);
             }
             else
             {

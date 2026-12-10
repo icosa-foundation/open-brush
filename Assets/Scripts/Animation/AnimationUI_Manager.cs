@@ -1138,6 +1138,7 @@ namespace TiltBrush.FrameAnimation
             private readonly AnimationTimelineModel.Span m_Empty;
             private readonly AnimationTimelineModel.FrameValue m_Filled;
             private readonly CanvasScript m_Canvas;
+            private bool m_Attached;
 
             internal DrawingAttachment(AnimationUI_Manager manager, int trackId,
                 AnimationTimelineModel.Span empty, CanvasScript canvas, AnimationDrawingId drawingId)
@@ -1153,6 +1154,7 @@ namespace TiltBrush.FrameAnimation
 
             internal void SetAttached(bool attached)
             {
+                if (attached == m_Attached) return;
                 var expected = attached ? m_Empty.Value : m_Filled;
                 if (!m_Manager.m_SparseTimeline.TryGetTrackIndex(m_TrackId, out int track) ||
                     !m_Manager.m_SparseTimeline.TryResolve(track, m_Empty.StartFrame, out var actual) ||
@@ -1166,6 +1168,7 @@ namespace TiltBrush.FrameAnimation
                 bool activeTrack = m_Manager.GetTimelineCanvas(track, playhead) == App.Scene.ActiveCanvas;
                 m_Manager.ApplySparseTimelineEdit(tracks => tracks[track].Frames.ReplaceRange(
                     m_Empty.StartFrame, m_Empty.Duration, attached ? m_Filled : m_Empty.Value));
+                m_Attached = attached;
                 if (activeTrack) App.Scene.ActiveCanvas = m_Manager.GetTimelineCanvas(track, playhead);
                 if (!attached) m_Canvas.gameObject.SetActive(false);
                 m_Manager.FocusFrame(playhead);
@@ -1181,6 +1184,11 @@ namespace TiltBrush.FrameAnimation
                     !m_Manager.m_SparseTimeline.TryGetDrawingLocation(m_Filled.DrawingId, out _))
                     m_Manager.DestroyTimelineCanvas(m_Canvas);
             }
+        }
+
+        internal void CommitUnrecordedDrawingEdit(CanvasScript canvas)
+        {
+            AttachEmptyExposure(canvas)?.Dispose();
         }
 
         internal DrawingAttachment AttachEmptyExposure(CanvasScript populatedCanvas)

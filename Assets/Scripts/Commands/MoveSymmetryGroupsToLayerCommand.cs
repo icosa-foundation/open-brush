@@ -142,7 +142,11 @@ namespace TiltBrush
             {
                 foreach (var member in move.Members)
                 {
-                    if (member.moves) { member.widget.SetCanvas(m_Target); }
+                    if (member.moves)
+                    {
+                        member.widget.SetCanvas(m_Target);
+                        AttachDrawingForEdit(m_Target);
+                    }
                     member.widget.SetSymmetryGroup(move.After, member.index);
                 }
             }
@@ -150,7 +154,11 @@ namespace TiltBrush
             {
                 foreach (var member in move.Members)
                 {
-                    if (member.Moves) { MoveKeepingVisibility(member.Stroke, m_Target); }
+                    if (member.Moves)
+                    {
+                        MoveKeepingVisibility(member.Stroke, m_Target);
+                        AttachDrawingForEdit(m_Target);
+                    }
                     member.Stroke.SetSymmetryGroup(move.NewGroup, member.Index);
                 }
             }

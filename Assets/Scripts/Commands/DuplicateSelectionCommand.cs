@@ -347,6 +347,8 @@ namespace TiltBrush
                 SelectionManager.m_Instance.SelectionTransform = m_DuplicateTransform;
                 SelectionManager.m_Instance.UpdateSelectionWidget();
             }
+            if (m_DuplicatedStrokes.Count > 0 || m_DuplicatedWidgets.Any(w => w is not CameraPathWidget))
+                AttachDrawingForEdit(m_CurrentCanvas);
         }
 
         protected override void OnUndo()

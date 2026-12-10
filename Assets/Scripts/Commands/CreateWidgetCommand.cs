@@ -162,6 +162,8 @@ namespace TiltBrush
                 var location = m_AnimationPathLocation.Value;
                 App.Scene.animationUI_manager.AttachAnimationPath(path, location.Item1, location.Item2);
             }
+            if (m_Widget is not CameraPathWidget && m_Widget.transform.parent != null)
+                AttachDrawingForEdit(m_Widget.Canvas);
             App.Scene?.animationUI_manager?.NotifyWidgetAdded(m_Widget);
             WidgetManager.m_Instance.RefreshPinAndUnpinLists();
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_TiltMeterCost, up: true);

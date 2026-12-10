@@ -17,11 +17,19 @@ namespace TiltBrush
         public static void MoveWidgetToLayer(GrabWidget widget, CanvasScript target)
         {
             var group = widget.SymmetryPeerGroup;
-            if (group == null) { widget.SetCanvas(target); return; }
+            if (group == null) { MoveWidgetWithoutHistory(widget, target); return; }
             SymmetryMirrors.EndSelectionOwnedBy(group.Mirror);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(
                 new MoveSymmetryGroupsToLayerCommand(new SymmetryStrokeGroup[0], target,
                     widgetGroups: new[] { group }));
+        }
+
+        internal static void MoveWidgetWithoutHistory(GrabWidget widget, CanvasScript target)
+        {
+            if (widget.Canvas == target) return;
+            widget.SetCanvas(target);
+            if (widget is not CameraPathWidget)
+                App.Scene.animationUI_manager?.CommitUnrecordedDrawingEdit(target);
         }
     }
 }

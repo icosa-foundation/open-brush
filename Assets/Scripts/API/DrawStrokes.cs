@@ -130,6 +130,11 @@ namespace TiltBrush
                     // No active undo. So actually perform the command
                     SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
                 }
+                else
+                {
+                    // Geometry is already on the canvas while the API group is still open.
+                    cmd.AttachDrawingForEdit(canvas);
+                }
                 strokes.Add(stroke);
                 pathIndex++;
             }

@@ -78,7 +78,7 @@ namespace TiltBrush
 
         private void _Add(GrabWidget widget)
         {
-            if (widget.Canvas != _Layer) widget.SetCanvas(_Layer);
+            ApiMethods.MoveWidgetWithoutHistory(widget, _Layer);
             widget.Group = _Group;
         }
 
