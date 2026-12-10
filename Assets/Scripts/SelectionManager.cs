@@ -876,7 +876,11 @@ namespace TiltBrush
             IReadOnlyDictionary<GrabWidget, CanvasScript> canvases)
         {
             foreach (var item in joins) { m_WidgetJoinTransforms[item.Key] = item.Value; }
-            foreach (var item in canvases) { item.Key.m_PreviousCanvas = item.Value; }
+            foreach (var item in canvases)
+            {
+                if (IsWidgetSelected(item.Key)) TransferSelectionDrawingLease(item.Key.m_PreviousCanvas, item.Value);
+                item.Key.m_PreviousCanvas = item.Value;
+            }
         }
 
         internal bool IsSymmetryGroupSelectedByOther(GrabWidget widget) =>
@@ -905,9 +909,18 @@ namespace TiltBrush
                 if (IsStrokeSelected(pair.Key) && pair.Value != null &&
                     !App.Scene.IsLayerDeleted(pair.Value))
                 {
+                    TransferSelectionDrawingLease(pair.Key.m_PreviousCanvas, pair.Value);
                     pair.Key.m_PreviousCanvas = pair.Value;
                 }
             }
+        }
+
+        private static void TransferSelectionDrawingLease(CanvasScript previous, CanvasScript restored)
+        {
+            if (previous == restored) return;
+            var manager = App.Scene.animationUI_manager;
+            manager?.RetainDrawingForEditing(restored);
+            manager?.ReleaseDrawingForEditing(previous);
         }
 
         public void ForgetStrokesInSelectionCanvas()
