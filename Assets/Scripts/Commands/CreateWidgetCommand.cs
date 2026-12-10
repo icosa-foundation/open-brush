@@ -57,6 +57,7 @@ namespace TiltBrush
                 controller.rotation,
                 m_SpawnXf.scale);
             m_Prefab = widgetPrefab;
+            if (widgetPrefab is not CameraPathWidget) CaptureDrawingDestination(m_Canvas);
             m_DesiredEndForward = desiredEndForward;
             m_ForceTransform = forceTransform;
             m_SnapGridSize = snapGrid;
@@ -118,6 +119,7 @@ namespace TiltBrush
             }
             else
             {
+                m_Canvas = ResolveDrawingDestination(m_Canvas);
                 m_Widget = Object.Instantiate(m_Prefab);
                 m_Widget.transform.position = m_SpawnXf.translation;
 
@@ -139,6 +141,7 @@ namespace TiltBrush
                         m_Widget.Show(true);
                         break;
                     case ModelWidget:
+                        m_Widget.transform.SetParent(m_Canvas.transform, false);
                         // ModelWidget.Show(true) is not called here because the model must be assigned
                         // before it can be turned on.
                         break;
@@ -174,7 +177,7 @@ namespace TiltBrush
         // access the widgets via other commands still on the stack.
         protected override void OnDispose()
         {
-            if (m_Widget.gameObject)
+            if (m_Widget != null)
             {
                 WidgetManager.m_Instance.UnregisterGrabWidget(m_Widget.gameObject);
                 Object.Destroy(m_Widget.gameObject);

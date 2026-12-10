@@ -27,6 +27,11 @@ using UnityEngine.Profiling;
 
 namespace TiltBrush.FrameAnimation
 {
+    internal sealed class DrawingBindingException : InvalidOperationException
+    {
+        internal DrawingBindingException(string message) : base(message) { }
+    }
+
     public class AnimationUI_Manager : MonoBehaviour
     {
         int m_Fps = 8;
@@ -228,9 +233,14 @@ namespace TiltBrush.FrameAnimation
             public bool Deleted;
             public bool FrameExists;
             public CanvasScript Canvas;
-            internal AnimationDrawingId UnmaterializedDrawingId;
+            internal AnimationDrawingId DrawingId;
             public CameraPathWidget AnimatedPath;
-            public long EmptySpanId;
+            internal long SpanIdentity;
+            public long EmptySpanId
+            {
+                get => DrawingId.IsEmpty ? SpanIdentity : 0;
+                set => SpanIdentity = value;
+            }
         }
 
         /// Frame-coordinate adapter backed by one projected record per sparse span. Indexing is
@@ -713,9 +723,9 @@ namespace TiltBrush.FrameAnimation
                     trackDeletion.Add(track.Deleted);
                     modelFrames.Add(track.Frames.Select(frame =>
                         new AnimationTimelineModel.FrameValue(
-                            frame.Canvas == null ? frame.UnmaterializedDrawingId : GetOrCreateDrawingId(frame.Canvas),
+                            frame.Canvas == null ? frame.DrawingId : GetOrCreateDrawingId(frame.Canvas),
                             frame.Deleted, frame.FrameExists,
-                            frame.AnimatedPath, frame.EmptySpanId)).ToList());
+                            frame.AnimatedPath, frame.SpanIdentity)).ToList());
                 }
             }
 
@@ -830,9 +840,9 @@ namespace TiltBrush.FrameAnimation
                         Deleted = span.Value.Deleted,
                         FrameExists = span.Value.FrameExists,
                         Canvas = canvas,
-                        UnmaterializedDrawingId = canvas == null ? span.Value.DrawingId : default,
+                        DrawingId = span.Value.DrawingId,
                         AnimatedPath = span.Value.PathToken as CameraPathWidget,
-                        EmptySpanId = span.Value.SpanIdentity,
+                        SpanIdentity = span.Value.SpanIdentity,
                     });
                 }
             }
@@ -895,8 +905,8 @@ namespace TiltBrush.FrameAnimation
                         }
                         drawingId = AnimationDrawingId.Empty;
                     }
-                    else if (!denseFrame.UnmaterializedDrawingId.IsEmpty && denseFrame.Canvas == null &&
-                        m_Drawings.TryGet(denseFrame.UnmaterializedDrawingId, out var detached) &&
+                    else if (!denseFrame.DrawingId.IsEmpty && denseFrame.Canvas == null &&
+                        m_Drawings.TryGet(denseFrame.DrawingId, out var detached) &&
                         detached.UnmaterializedStrokes != null)
                     {
                         drawingId = detached.Id;
@@ -916,7 +926,7 @@ namespace TiltBrush.FrameAnimation
                     }
                     var expected = new AnimationTimelineModel.FrameValue(
                         drawingId, denseFrame.Deleted,
-                        denseFrame.FrameExists, denseFrame.AnimatedPath, denseFrame.EmptySpanId);
+                        denseFrame.FrameExists, denseFrame.AnimatedPath, denseFrame.SpanIdentity);
                     if (!sparseTrack.TryResolve(
                             frameIndex, out AnimationTimelineModel.Span sparseSpan) ||
                         !sparseSpan.Value.Equals(expected))
@@ -1148,7 +1158,7 @@ namespace TiltBrush.FrameAnimation
                 m_Empty = empty;
                 m_Canvas = canvas;
                 m_Filled = new AnimationTimelineModel.FrameValue(drawingId, empty.Value.Deleted,
-                    empty.Value.FrameExists, empty.Value.PathToken);
+                    empty.Value.FrameExists, empty.Value.PathToken, empty.Value.SpanIdentity);
                 manager.m_DrawingReferences.Retain(drawingId);
             }
 
@@ -1160,7 +1170,7 @@ namespace TiltBrush.FrameAnimation
                     actual.StartFrame != m_Empty.StartFrame || actual.Duration != m_Empty.Duration ||
                     !actual.Value.Equals(expected))
                 {
-                    throw new InvalidOperationException(
+                    throw new DrawingBindingException(
                         $"[OB_DRAWING_ATTACHMENT] Track {m_TrackId}, exposure {m_Empty.Value.SpanIdentity} at {m_Empty.StartFrame}, drawing {m_Filled.DrawingId}: unexpected binding during replay");
                 }
                 return track;
@@ -1191,6 +1201,11 @@ namespace TiltBrush.FrameAnimation
                 }
             }
 
+            internal void ValidateChange(bool attached)
+            {
+                if (attached != m_Attached) ValidateBinding(attached);
+            }
+
             public void Dispose()
             {
                 if (m_Manager == null || m_Canvas == null ||
@@ -1208,16 +1223,52 @@ namespace TiltBrush.FrameAnimation
             AttachEmptyExposure(canvas)?.Dispose();
         }
 
-        internal DrawingAttachment AttachEmptyExposure(CanvasScript populatedCanvas)
+        internal sealed class EmptyExposure
+        {
+            internal readonly int TrackId;
+            internal readonly AnimationTimelineModel.Span Span;
+
+            internal EmptyExposure(int trackId, AnimationTimelineModel.Span span)
+            {
+                TrackId = trackId;
+                Span = span;
+            }
+        }
+
+        internal EmptyExposure CaptureEmptyExposure(CanvasScript populatedCanvas)
         {
             if (populatedCanvas == null || !m_EmptyCanvases.Contains(populatedCanvas)) return null;
             EnsureSparseTimeline();
             var (trackIndex, selectedFrame) = GetCanvasLocation(populatedCanvas);
             if (!m_SparseTimeline.TryResolve(trackIndex, selectedFrame, out var selectedSpan) ||
                 !selectedSpan.Value.DrawingId.IsEmpty || (m_ShareEmptyCanvases && selectedFrame != FrameOn))
-                throw new InvalidOperationException(
+                throw new DrawingBindingException(
                     $"[OB_DRAWING_ATTACHMENT] Cannot identify the intended empty exposure on track {trackIndex} at frame {selectedFrame} for {populatedCanvas.name}");
-            int trackId = Timeline[trackIndex].Id;
+            return new EmptyExposure(Timeline[trackIndex].Id, selectedSpan);
+        }
+
+        internal CanvasScript ResolveEditCanvas(EmptyExposure target)
+        {
+            if (m_SparseTimeline.TryGetTrackIndex(target.TrackId, out int track) &&
+                m_SparseTimeline.TryResolve(track, target.Span.StartFrame, out var current) &&
+                current.StartFrame == target.Span.StartFrame && current.Duration == target.Span.Duration &&
+                current.Value.SpanIdentity == target.Span.Value.SpanIdentity)
+                return Timeline[track].Frames[current.StartFrame].Canvas;
+            throw new DrawingBindingException(
+                $"[OB_DRAWING_ATTACHMENT] Track {target.TrackId}, exposure {target.Span.Value.SpanIdentity} at {target.Span.StartFrame} changed before the edit");
+        }
+
+        internal DrawingAttachment AttachEmptyExposure(CanvasScript populatedCanvas, EmptyExposure target = null)
+        {
+            target ??= CaptureEmptyExposure(populatedCanvas);
+            if (target == null) return null;
+            if (ResolveEditCanvas(target) != populatedCanvas)
+                throw new DrawingBindingException(
+                    $"[OB_DRAWING_ATTACHMENT] Canvas {populatedCanvas.name} no longer owns exposure {target.Span.Value.SpanIdentity} on track {target.TrackId}");
+            if (!m_EmptyCanvases.Contains(populatedCanvas)) return null;
+            int trackId = target.TrackId;
+            var selectedSpan = target.Span;
+            m_SparseTimeline.TryGetTrackIndex(trackId, out int trackIndex);
             m_EmptyCanvasByTrackId.TryGetValue(trackId, out var previousPlaceholder);
             var previousActiveCanvas = App.Scene.ActiveCanvas;
             CanvasScript replacement = null;
@@ -1494,7 +1545,7 @@ namespace TiltBrush.FrameAnimation
 
             Frame timelineFrame = Timeline[track].Frames[frame];
             return timelineFrame.AnimatedPath != null || GetFrameFilledWithoutStats(timelineFrame.Canvas) ||
-                (m_Drawings.TryGet(timelineFrame.UnmaterializedDrawingId, out var drawing) &&
+                (timelineFrame.Canvas == null && m_Drawings.TryGet(timelineFrame.DrawingId, out var drawing) &&
                  drawing.HasUnmaterializedContent);
         }
 

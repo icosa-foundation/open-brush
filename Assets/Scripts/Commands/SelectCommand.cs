@@ -185,6 +185,7 @@ namespace TiltBrush
             m_IsGrabbingGroup = isGrabbingGroup;
             m_IsEndGrabbingGroup = isEndGrabbingGroup;
             m_TargetCanvas = targetCanvas;
+            if (deselect && targetCanvas != null) CaptureDrawingDestination(targetCanvas);
 
             GatherSymmetryPeers();
             GatherWidgetPeers();
@@ -309,6 +310,7 @@ namespace TiltBrush
 
         protected override void OnRedo()
         {
+            if (m_TargetCanvas != null) m_TargetCanvas = ResolveDrawingDestination(m_TargetCanvas);
             // Copies the preview already moved into place stay there; the rest go back first.
             if (m_Deselect)
             {
