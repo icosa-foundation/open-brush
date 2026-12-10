@@ -1277,6 +1277,11 @@ namespace TiltBrush
             {
                 SilenceAudio();
             }
+            else
+            {
+                // Loading indexes the stroke before playback gives it visible geometry.
+                App.Scene?.animationUI_manager?.NotifyStrokeAdded(rMemoryObjectForPlayback);
+            }
 
             m_CurrentLine = null;
             // Restore brush size if our parametric creator had to modify it.
