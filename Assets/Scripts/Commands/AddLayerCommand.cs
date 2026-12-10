@@ -19,6 +19,7 @@ namespace TiltBrush
         private readonly CanvasScript m_prevActiveLayer;
         private readonly int? m_PrevTrackId;
         private CanvasScript m_Layer;
+        private int? m_TrackId;
         private bool m_MakeActive;
 
         public AddLayerCommand(bool makeActive, BaseCommand parent = null) : base(parent)
@@ -35,6 +36,7 @@ namespace TiltBrush
             if (m_Layer == null)
             {
                 m_Layer = App.Scene.AddLayerNow();
+                m_TrackId = App.Scene.animationUI_manager?.GetLayerTrackId(m_Layer);
             }
             else
             {
@@ -44,7 +46,7 @@ namespace TiltBrush
 
             if (m_MakeActive)
             {
-                App.Scene.ActiveCanvas = m_Layer;
+                ActivateLayerCommand.Activate(m_Layer, m_TrackId);
             }
         }
 
