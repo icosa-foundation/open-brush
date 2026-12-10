@@ -93,16 +93,16 @@ namespace TiltBrush
 
         override protected bool HandleIntersectionWithWidget(GrabWidget widget)
         {
-            if (!PointerManager.m_Instance.RecolorOn) { return false; }
-            if (widget is EditableModelWidget shape)
+            if (!PointerManager.m_Instance.RecolorOn || widget is not ModelWidget modelWidget || modelWidget.Pinned)
+                return false;
+            if (modelWidget is EditableModelWidget shape)
             {
                 bool repainted = SketchMemoryScript.m_Instance.MemorizeShapeRepaint(shape, PointerManager.m_Instance.PointerColor);
                 if (repainted) { PlayModifyStrokeSound(); }
                 return repainted;
             }
             // Rebrush, resize and jitter have no voxel equivalent.
-            if (widget is not ModelWidget modelWidget ||
-                modelWidget.Pinned || m_RecoloredVoxWidgets.Contains(modelWidget)) return false;
+            if (m_RecoloredVoxWidgets.Contains(modelWidget)) return false;
             if (modelWidget.Model?.BlocksSource != null)
                 return BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), m_CurrentCanvas,
                     out var face, modelWidget) && PaintFace(face);
