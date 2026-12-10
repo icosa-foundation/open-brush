@@ -238,6 +238,78 @@ namespace TiltBrush.Tests
             Assert.AreSame(duplicate, copiedStroke.Canvas);
         }
 
+        private static Stroke AuthorBatchedStroke(Stroke sample, CanvasScript canvas)
+        {
+            var subset = TestBrush.CreateSubsetFromStroke(canvas, sample);
+            SketchMemoryScript.m_Instance.MemorizeBatchedBrushStroke(subset, sample.m_Color,
+                sample.m_BrushGuid, sample.m_BrushSize, sample.m_BrushScale, sample.m_ControlPoints.ToList(),
+                0, null, 0, sample.m_Seed, true);
+            return subset.m_Stroke;
+        }
+
+        [UnityTest]
+        public IEnumerator DrawingAttachmentHistoryCost([ValueSource(nameof(AttachmentWorkloads))] string workload)
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            int tracks = workload == "padding" ? 16 : 1;
+            int exposures = workload == "short" ? 32 : 1;
+            int duration = workload == "hold" ? 240 : 1;
+            var layout = Enumerable.Range(0, tracks).Select(_ =>
+                (IReadOnlyList<int>)Enumerable.Repeat(duration, exposures).ToArray()).ToList();
+            manager.ConfigureLegacyAnimationTracks(layout, Enumerable.Repeat(true, tracks).ToList());
+            var sample = LoadFirstPerformanceStroke("Simple.tilt");
+            for (int i = 0; i < exposures; ++i)
+            {
+                var canvas = manager.GetOrCreateContentCanvas(0, i * duration);
+                var stroke = AddPerformanceStroke(manager, canvas, "Simple.tilt");
+                memory.MemoryListAdd(stroke);
+            }
+            manager.SelectTimelineFrame(0, exposures * duration - 1);
+            yield return null;
+
+            void Measure(string action, Action run)
+            {
+                var timer = new Stopwatch();
+                long bytes = GC.GetAllocatedBytesForCurrentThread();
+                timer.Start();
+                run();
+                timer.Stop();
+                bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                Debug.Log($"[OB_ATTACHMENT_COST] {workload} {action} ms={timer.Elapsed.TotalMilliseconds:F3} allocated={bytes}");
+            }
+            void Report(string state)
+            {
+                var canvases = manager.ResidentDrawingCanvases.Where(c => c != null).Distinct().ToList();
+                var meshes = canvases.SelectMany(c => c.GetComponentsInChildren<MeshFilter>(true))
+                    .Select(f => f.sharedMesh).Where(m => m != null).Distinct().ToList();
+                int drawings = canvases.Count(c => manager.TryGetFrameDrawingForTests(c, out _));
+                long meshBytes = meshes.Sum(m => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(m));
+                long allocated = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+                Debug.Log($"[OB_ATTACHMENT_COST] {workload} {state} drawings={drawings} canvases={canvases.Count} meshes={meshes.Count} meshBytes={meshBytes} unityBytes={allocated}");
+            }
+            Measure("add", () => Assert.IsTrue(memory.PerformAndRecordCommand(new AddFrameCommand())));
+            Measure("first", () => AuthorBatchedStroke(sample, App.Scene.ActiveCanvas));
+            Measure("later", () => AuthorBatchedStroke(sample, App.Scene.ActiveCanvas));
+            Report("applied");
+            Measure("undoLater", () => memory.StepBack());
+            Measure("undoFirst", () => memory.StepBack());
+            Measure("undoAdd", () => memory.StepBack());
+            Report("undone");
+            Measure("redoAdd", () => memory.StepForward());
+            Measure("redoFirst", () => memory.StepForward());
+            Measure("redoLater", () => memory.StepForward());
+            memory.StepBack();
+            memory.StepBack();
+            memory.StepBack();
+            memory.ClearRedo();
+            yield return null;
+            Report("discarded");
+        }
+
+        private static readonly string[] AttachmentWorkloads = { "hold", "short", "padding" };
+
         [UnityTest]
         public IEnumerator AddFrameAndFirstStrokeReplayTheSameDrawing()
         {
@@ -249,11 +321,7 @@ namespace TiltBrush.Tests
             int frame = manager.FrameOn;
             var canvas = App.Scene.ActiveCanvas;
             var sample = LoadFirstPerformanceStroke("Simple.tilt");
-            var subset = TestBrush.CreateSubsetFromStroke(canvas, sample);
-            memory.MemorizeBatchedBrushStroke(subset, sample.m_Color, sample.m_BrushGuid,
-                sample.m_BrushSize, sample.m_BrushScale, sample.m_ControlPoints.ToList(),
-                0, null, 0, sample.m_Seed, true);
-            var stroke = subset.m_Stroke;
+            var stroke = AuthorBatchedStroke(sample, canvas);
             Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out var drawing));
             memory.StepBack();
             memory.StepBack();
