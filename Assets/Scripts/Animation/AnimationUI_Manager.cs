@@ -353,6 +353,8 @@ namespace TiltBrush.FrameAnimation
             public (int, int) Location;
             public CanvasScript CreatedCanvas;
             public List<Stroke> CreatedStrokes;
+            internal List<SymmetryMirror> CreatedMirrors;
+            internal bool Applied = true;
             internal AnimationTimelineModel.Snapshot InactiveTimeline;
             internal List<CanvasScript> CreatedCanvases;
             internal List<CanvasScript> DisplacedCanvases;
@@ -3074,6 +3076,7 @@ namespace TiltBrush.FrameAnimation
             }
             beforeCopy?.Invoke();
             var previousTimeline = CreateTimelineSnapshot();
+            var createdMirrors = new List<SymmetryMirror>();
             var boundaries = m_SparseTimeline.Tracks[sourceTrack].Spans.Select(span => span.StartFrame)
                 .Concat(m_SparseTimeline.Tracks[destinationTrack].Spans.Select(span => span.StartFrame))
                 .Append(GetTimelineLength()).Distinct().OrderBy(frame => frame).ToList();
@@ -3086,13 +3089,11 @@ namespace TiltBrush.FrameAnimation
                 var destinationStrokes = SketchMemoryScript.m_Instance.GetMemoryList
                     .Where(stroke => stroke.Canvas == destinationCanvas).ToList();
                 CanvasScript combined = ReplicateDrawingToNewCanvas(
-                    destinationCanvas, destinationStrokes, out _);
+                    destinationCanvas, destinationStrokes, createdMirrors, out _);
                 var sourceStrokes = SketchMemoryScript.m_Instance.GetMemoryList
                     .Where(stroke => stroke.Canvas == sourceCanvas).ToList();
                 CanvasScript sourceCopy = ReplicateDrawingToNewCanvas(
-                    sourceCanvas, sourceStrokes, out var copiedStrokes);
-                foreach (var stroke in copiedStrokes.Where(stroke => stroke.Canvas == sourceCopy))
-                    stroke.SetParentKeepWorldPosition(combined);
+                    sourceCanvas, sourceStrokes, createdMirrors, out _, combined);
                 foreach (var widget in sourceCopy.GetComponentsInChildren<GrabWidget>(true))
                     widget.SetCanvas(combined);
                 DestroyTimelineCanvas(sourceCopy);
@@ -3107,11 +3108,12 @@ namespace TiltBrush.FrameAnimation
             });
             SelectTimelineFrame(destinationTrack, FrameOn);
             ResetTimeline();
-            return CompleteKeyFrameOperation((destinationTrack, FrameOn), null, null, previousTimeline);
+            return CompleteKeyFrameOperation((destinationTrack, FrameOn), null, null, previousTimeline, createdMirrors);
         }
 
         private CanvasScript ReplicateDrawingToNewCanvas(
-            CanvasScript oldCanvas, List<Stroke> oldStrokes, out List<Stroke> newStrokes)
+            CanvasScript oldCanvas, List<Stroke> oldStrokes, List<SymmetryMirror> createdMirrors,
+            out List<Stroke> newStrokes, CanvasScript squashDestination = null)
         {
             CanvasScript newCanvas = App.Scene.AddCanvas();
             newCanvas.gameObject.name = oldCanvas.gameObject.name;
@@ -3201,6 +3203,36 @@ namespace TiltBrush.FrameAnimation
                 clone.SetPinned(widget.Pinned, fromSave: true);
             }
 
+            var mirrors = new Dictionary<SymmetryMirror, SymmetryMirror>();
+            var groups = new Dictionary<SymmetryStrokeGroup, SymmetryStrokeGroup>();
+            for (int i = 0; i < oldStrokes.Count; ++i)
+            {
+                Stroke copy = newStrokes[i];
+                if (squashDestination != null && copy.Canvas == newCanvas)
+                    copy.SetParentKeepWorldPosition(squashDestination);
+                var sourceGroup = oldStrokes[i].SymmetryPeerGroup;
+                if (sourceGroup?.Mirror == null) continue;
+                if (!groups.TryGetValue(sourceGroup, out var group))
+                {
+                    var sourceMirror = sourceGroup.Mirror;
+                    if (!mirrors.TryGetValue(sourceMirror, out var mirror))
+                    {
+                        // The copy starts in the source drawing's local coordinates.
+                        mirror = new SymmetryMirror(Guid.NewGuid(), sourceMirror.Settings) { Canvas = newCanvas };
+                        if (squashDestination != null)
+                        {
+                            mirror.Settings = MoveSymmetryGroupsToLayerCommand.ReExpress(mirror, squashDestination);
+                            mirror.Canvas = squashDestination;
+                        }
+                        mirrors.Add(sourceMirror, mirror);
+                        createdMirrors.Add(mirror);
+                    }
+                    group = new SymmetryStrokeGroup(mirror);
+                    groups.Add(sourceGroup, group);
+                }
+                copy.JoinSymmetryGroup(group, oldStrokes[i].SymmetryPointerIndex);
+            }
+            foreach (var group in groups.Values) group.CaptureInstances();
             return newCanvas;
         }
 
@@ -3551,7 +3583,7 @@ namespace TiltBrush.FrameAnimation
 
         private KeyFrameOperation CompleteKeyFrameOperation(
             (int, int) location, CanvasScript createdCanvas, List<Stroke> createdStrokes,
-            AnimationTimelineModel.Snapshot previousTimeline)
+            AnimationTimelineModel.Snapshot previousTimeline, List<SymmetryMirror> createdMirrors)
         {
             HashSet<CanvasScript> previousCanvases = GetTimelineCanvases(previousTimeline);
             HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
@@ -3560,11 +3592,13 @@ namespace TiltBrush.FrameAnimation
             List<CanvasScript> displacedCanvases = previousCanvases
                 .Where(canvas => !currentCanvases.Contains(canvas)).ToList();
 
+            foreach (var mirror in createdMirrors) SymmetryMirrors.Register(mirror);
             return new KeyFrameOperation
             {
                 Location = location,
                 CreatedCanvas = createdCanvas,
                 CreatedStrokes = createdStrokes,
+                CreatedMirrors = createdMirrors,
                 InactiveTimeline = previousTimeline,
                 CreatedCanvases = createdCanvases,
                 DisplacedCanvases = displacedCanvases,
@@ -3579,6 +3613,12 @@ namespace TiltBrush.FrameAnimation
             var restoring = operation.InactiveTimeline;
             operation.InactiveTimeline = CreateTimelineSnapshot();
             RestoreTimelineSnapshot(restoring);
+            operation.Applied = !operation.Applied;
+            foreach (var mirror in operation.CreatedMirrors)
+            {
+                if (operation.Applied) SymmetryMirrors.Register(mirror);
+                else SymmetryMirrors.Unregister(mirror);
+            }
             ReleaseTimelineSnapshot(restoring);
             SelectTimelineFrame(selection.Item1, selection.Item2);
             ApplyFullFrameVisibility(FrameOn);
@@ -3624,8 +3664,9 @@ namespace TiltBrush.FrameAnimation
             }
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
+            var createdMirrors = new List<SymmetryMirror>();
             CanvasScript newCanvas = ReplicateDrawingToNewCanvas(
-                oldCanvas, oldStrokes, out List<Stroke> newStrokes);
+                oldCanvas, oldStrokes, createdMirrors, out List<Stroke> newStrokes);
             AnimationTimelineModel.FrameValue newDrawing = NewDrawingFrameValue(newCanvas);
 
             ApplySparseTimelineEdit(tracks =>
@@ -3638,7 +3679,7 @@ namespace TiltBrush.FrameAnimation
             SelectTimelineFrame(index.Item1, splittingIndex);
             ResetTimeline();
             return CompleteKeyFrameOperation(
-                (index.Item1, splittingIndex), newCanvas, newStrokes, previousTimeline);
+                (index.Item1, splittingIndex), newCanvas, newStrokes, previousTimeline, createdMirrors);
         }
 
         public KeyFrameOperation DuplicateKeyFrame(int trackNum = -1, int frameNum = -1)
@@ -3654,8 +3695,9 @@ namespace TiltBrush.FrameAnimation
                 .Where(x => x.Canvas == oldCanvas).ToList();
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
+            var createdMirrors = new List<SymmetryMirror>();
             CanvasScript newCanvas = ReplicateDrawingToNewCanvas(
-                oldCanvas, oldStrokes, out List<Stroke> newStrokes);
+                oldCanvas, oldStrokes, createdMirrors, out List<Stroke> newStrokes);
             AnimationTimelineModel.FrameValue newDrawing = NewDrawingFrameValue(newCanvas);
 
             int frameLength = GetFrameLength(index.Item1, index.Item2);
@@ -3670,7 +3712,7 @@ namespace TiltBrush.FrameAnimation
 
             SelectTimelineFrame(nextIndex.Item1, nextIndex.Item2);
             ResetTimeline();
-            return CompleteKeyFrameOperation(nextIndex, newCanvas, newStrokes, previousTimeline);
+            return CompleteKeyFrameOperation(nextIndex, newCanvas, newStrokes, previousTimeline, createdMirrors);
         }
 
         public void TimelineSlideDown(bool down)

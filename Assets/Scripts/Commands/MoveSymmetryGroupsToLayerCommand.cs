@@ -124,7 +124,7 @@ namespace TiltBrush
 
         /// The mirror's settings with each pointer transform carried from its canvas into
         /// 'target': C = target⁻¹ · from, P' = C · P · C⁻¹.
-        private static SymmetrySettingsSnapshot ReExpress(SymmetryMirror mirror, CanvasScript target)
+        internal static SymmetrySettingsSnapshot ReExpress(SymmetryMirror mirror, CanvasScript target)
         {
             TrTransform change = target.Pose.inverse * mirror.Canvas.Pose;
             var transforms = mirror.Settings.PointerTransforms
