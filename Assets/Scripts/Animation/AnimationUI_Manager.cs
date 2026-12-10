@@ -1171,14 +1171,24 @@ namespace TiltBrush.FrameAnimation
                 if (attached == m_Attached) return;
                 int track = ValidateBinding(attached);
                 int playhead = m_Manager.FrameOn;
-                bool activeTrack = m_Manager.IsTimelineLocationValid(track, playhead) &&
-                    m_Manager.Timeline[track].Frames[playhead].Canvas == App.Scene.ActiveCanvas;
+                bool onTrack = m_Manager.IsTimelineLocationValid(track, playhead);
+                var previousCanvas = onTrack ? m_Manager.Timeline[track].Frames[playhead].Canvas : null;
+                bool activeTrack = previousCanvas != null && previousCanvas == App.Scene.ActiveCanvas;
                 m_Manager.ApplySparseTimelineEdit(tracks => tracks[track].Frames.ReplaceRange(
                     m_Empty.StartFrame, m_Empty.Duration, attached ? m_Filled : m_Empty.Value));
                 m_Attached = attached;
-                if (activeTrack) App.Scene.ActiveCanvas = m_Manager.GetTimelineCanvas(track, playhead);
+                var currentCanvas = onTrack ? m_Manager.Timeline[track].Frames[playhead].Canvas : null;
                 if (!attached) m_Canvas.gameObject.SetActive(false);
-                m_Manager.FocusFrame(playhead);
+                if (currentCanvas != previousCanvas)
+                {
+                    if (activeTrack) App.Scene.ActiveCanvas = currentCanvas;
+                    m_Manager.FocusFrame(playhead);
+                }
+                else if (activeTrack && currentCanvas == m_Canvas)
+                {
+                    // The first stroke adopts the already displayed authoring canvas.
+                    m_Manager.BindAuthoringCanvas(currentCanvas);
+                }
             }
 
             public void Dispose()
