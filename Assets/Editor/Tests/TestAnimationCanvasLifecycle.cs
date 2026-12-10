@@ -273,12 +273,20 @@ namespace TiltBrush.Tests
             void Measure(string action, Action run)
             {
                 var timer = new Stopwatch();
-                long bytes = GC.GetAllocatedBytesForCurrentThread();
+                using var allocations = new Unity.Profiling.ProfilerRecorder(Unity.Profiling.ProfilerCategory.Memory,
+                    "GC.Alloc", 1, Unity.Profiling.ProfilerRecorderOptions.SumAllSamplesInFrame |
+                    Unity.Profiling.ProfilerRecorderOptions.CollectOnlyOnCurrentThread |
+                    Unity.Profiling.ProfilerRecorderOptions.WrapAroundWhenCapacityReached);
+                Assert.IsTrue(allocations.Valid);
+                long monoBefore = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                allocations.Start();
                 timer.Start();
                 run();
                 timer.Stop();
-                bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
-                Debug.Log($"[OB_ATTACHMENT_COST] {workload} {action} ms={timer.Elapsed.TotalMilliseconds:F3} allocated={bytes}");
+                allocations.Stop();
+                long monoDelta = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() - monoBefore;
+                long count = allocations.Count == 0 ? 0 : allocations.GetSample(0).Count;
+                Debug.Log($"[OB_ATTACHMENT_COST] {workload} {action} ms={timer.Elapsed.TotalMilliseconds:F3} allocations={count} monoDeltaBytes={monoDelta}");
             }
             void Report(string state)
             {
