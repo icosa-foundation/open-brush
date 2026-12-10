@@ -1570,19 +1570,17 @@ namespace TiltBrush.FrameAnimation
             return previousPath;
         }
 
-        public void AddAnimationPath(CameraPathWidget pathwidget)
+        public CameraPathWidget CreateAnimationPath()
         {
-            (int, int) Loc = GetCanvasLocation(App.Scene.ActiveCanvas);
+            var (track, frame) = GetCanvasLocation(App.Scene.ActiveCanvas);
+            if (!GetFrameFilled(track, frame)) return null;
 
-            if (!GetFrameFilled(Loc.Item1, Loc.Item2))
-            {
-                TiltBrush.WidgetManager.m_Instance.UnregisterGrabWidget(pathwidget.gameObject);
-                Destroy(pathwidget.gameObject);
-                return;
-            }
-
-            AddAnimationPath(pathwidget, Loc.Item1, Loc.Item2);
+            var widget = WidgetManager.m_Instance.CreatePathWidget();
+            widget.SetPathAnimation(true);
+            WidgetManager.m_Instance.SetCurrentCameraPath(widget);
+            AddAnimationPath(widget, track, frame);
             ResetTimeline();
+            return widget;
         }
 
         public void AddAnimationPath(CameraPathWidget pathwidget, int trackNum, int frameNum)

@@ -230,11 +230,9 @@ namespace TiltBrush
                         if (!WidgetManager.m_Instance.AnyCameraPathWidgetsActive ||
                             (m_LastValidPath == null && m_ExtendPath == null))
                         {
-                            m_ExtendPath = WidgetManager.m_Instance.CreatePathWidget();
-                            m_ExtendPath.SetPathAnimation(true);
+                            m_ExtendPath = App.Scene.animationUI_manager.CreateAnimationPath();
+                            if (m_ExtendPath == null) break;
                             m_ExtendPathType = ExtendPathType.ExtendAtHead;
-                            WidgetManager.m_Instance.SetCurrentCameraPath(m_ExtendPath);
-                            App.Scene.animationUI_manager.AddAnimationPath(m_ExtendPath);
                         }
 
                         if (m_LastValidPath != null)
