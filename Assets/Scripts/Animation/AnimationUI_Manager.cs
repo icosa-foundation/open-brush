@@ -333,10 +333,9 @@ namespace TiltBrush.FrameAnimation
         public struct AddFrameOperation
         {
             public (int, int) Location;
-            internal AnimationTimelineModel.Snapshot PreviousTimeline;
-            internal List<CanvasScript> CreatedCanvases;
+            internal AnimationTimelineOperations.EmptyKeyInsertion Insertion;
 
-            public bool Succeeded => PreviousTimeline != null;
+            public bool Succeeded => Insertion != null;
         }
 
         public struct FrameLengthOperation
@@ -2977,59 +2976,33 @@ namespace TiltBrush.FrameAnimation
             using AnimationPerformanceStats.OperationTimer operationTimer =
                 AnimationPerformanceStats.MeasureOperation("add");
             (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
-            AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
-            (int, int) insertingAt;
             (int, int) nextIndex = GetFollowingFrameIndex(index.Item1, index.Item2);
 
             bool append = nextIndex.Item2 >= Timeline[nextIndex.Item1].Frames.Count;
             bool insert = !append && GetFrameFilled(nextIndex.Item1, nextIndex.Item2);
-            insertingAt = append
+            var insertingAt = append
                 ? (nextIndex.Item1, Timeline[nextIndex.Item1].Frames.Count)
                 : nextIndex;
-            ApplySparseTimelineEdit(tracks =>
-            {
-                AnimationTimelineOperations.InsertEmptyKey(
-                    tracks, nextIndex.Item1, nextIndex.Item2, insert,
-                    NewEmptyFrameValue, alignTracks: true);
-            });
+            AnimationTimelineOperations.EmptyKeyInsertion insertion = null;
+            ApplySparseTimelineEdit(tracks => insertion = AnimationTimelineOperations.InsertEmptyKey(
+                tracks, insertingAt.Item1, insertingAt.Item2, insert, NewEmptyFrameValue, alignTracks: true));
 
             ResetTimeline();
             SelectTimelineFrame(insertingAt.Item1, insertingAt.Item2);
 
-            HashSet<CanvasScript> previousCanvases = GetTimelineCanvases(previousTimeline);
-            List<CanvasScript> createdCanvases = GetDrawingCanvases(Timeline)
-                .Where(canvas => !previousCanvases.Contains(canvas)).ToList();
             return new AddFrameOperation
             {
                 Location = insertingAt,
-                PreviousTimeline = previousTimeline,
-                CreatedCanvases = createdCanvases,
+                Insertion = insertion,
             };
         }
 
-        public void UndoAddFrameOperation(AddFrameOperation operation, (int, int) selection)
+        public void ReplayAddFrameOperation(AddFrameOperation operation, (int, int) selection, bool forward)
         {
             if (!operation.Succeeded) return;
-            InvalidateTimelineProjection();
-
-            RestoreTimelineSnapshot(operation.PreviousTimeline);
-            ReleaseTimelineSnapshot(operation.PreviousTimeline);
+            ApplySparseTimelineEdit(tracks => operation.Insertion.Replay(tracks, forward));
             SelectTimelineFrame(selection.Item1, selection.Item2);
-
-            foreach (CanvasScript canvas in operation.CreatedCanvases)
-            {
-                if (canvas != null)
-                {
-                    DestroyTimelineCanvas(canvas);
-                }
-            }
             ResetTimeline();
-        }
-
-        public void DiscardAddFrameOperationUndoState(AddFrameOperation operation)
-        {
-            if (!operation.Succeeded) return;
-            ReleaseTimelineSnapshot(operation.PreviousTimeline);
         }
 
         // TODO this is hidden by overload

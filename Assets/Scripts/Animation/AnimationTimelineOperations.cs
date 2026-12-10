@@ -156,7 +156,32 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        public static void InsertEmptyKey(
+        public sealed class EmptyKeyInsertion
+        {
+            private readonly List<(int trackId, int start, int duration, AnimationTimelineModel.FrameValue value)> m_Ranges = new();
+
+            internal void Insert(AnimationTimelineModel.EditableTrack track, int start, int duration,
+                AnimationTimelineModel.FrameValue value)
+            {
+                track.Frames.InsertRepeat(start, duration, value);
+                m_Ranges.Add((track.Id, start, duration, value));
+            }
+
+            public void Replay(IReadOnlyList<AnimationTimelineModel.EditableTrack> tracks, bool forward)
+            {
+                if (m_Ranges.Count == 0) return;
+                var byId = tracks.ToDictionary(track => track.Id);
+                for (int i = 0; i < m_Ranges.Count; ++i)
+                {
+                    var range = m_Ranges[forward ? i : m_Ranges.Count - 1 - i];
+                    var frames = byId[range.trackId].Frames;
+                    if (forward) frames.InsertRepeat(range.start, range.duration, range.value);
+                    else frames.RemoveRange(range.start, range.duration);
+                }
+            }
+        }
+
+        public static EmptyKeyInsertion InsertEmptyKey(
             IReadOnlyList<AnimationTimelineModel.EditableTrack> tracks,
             int trackIndex, int frameIndex, bool insert,
             Func<AnimationTimelineModel.FrameValue> createEmpty,
@@ -168,13 +193,20 @@ namespace TiltBrush.FrameAnimation
             {
                 throw new ArgumentOutOfRangeException(nameof(frameIndex));
             }
-            if (frameIndex == frames.Count) frames.Add(createEmpty());
-            else if (insert) frames.Insert(frameIndex, createEmpty());
+            var insertion = new EmptyKeyInsertion();
+            if (frameIndex == frames.Count || insert)
+                insertion.Insert(tracks[trackIndex], frameIndex, 1, createEmpty());
 
             if (alignTracks)
             {
-                PadTracks(tracks, tracks.Max(track => track.Frames.Count), createEmpty);
+                int length = tracks.Max(track => track.Frames.Count);
+                foreach (var track in tracks)
+                {
+                    int end = track.Frames.Count;
+                    if (end < length) insertion.Insert(track, end, length - end, createEmpty());
+                }
             }
+            return insertion;
         }
 
         public static void ExtendSpan(

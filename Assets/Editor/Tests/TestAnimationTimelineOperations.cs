@@ -48,6 +48,28 @@ namespace TiltBrush.Tests
             return model;
         }
 
+        [TestCase(1, true)]  // Insert into a hold.
+        [TestCase(3, false)] // Append and pad the other track.
+        [TestCase(2, false)] // Reuse a following empty exposure.
+        public void AddFrameReplaysOriginalSparseRanges(int index, bool insert)
+        {
+            var model = CreateModel(new[] { Drawing(1), Drawing(1), Empty(10) }, new[] { Drawing(2) });
+            var before = model.Tracks.SelectMany(t => t.Spans).ToArray();
+            long nextId = 11;
+            AnimationTimelineOperations.EmptyKeyInsertion edit = null;
+            model.ApplyEdit(tracks => edit = AnimationTimelineOperations.InsertEmptyKey(
+                tracks, 0, index, insert, () => Empty(nextId++), alignTracks: true));
+            var after = model.Tracks.SelectMany(t => t.Spans).ToArray();
+            Assert.AreEqual(model.Tracks[0].Length, model.Tracks[1].Length);
+            for (int replay = 0; replay < 2; ++replay)
+            {
+                model.ApplyEdit(tracks => edit.Replay(tracks, forward: false));
+                CollectionAssert.AreEqual(before, model.Tracks.SelectMany(t => t.Spans));
+                model.ApplyEdit(tracks => edit.Replay(tracks, forward: true));
+                CollectionAssert.AreEqual(after, model.Tracks.SelectMany(t => t.Spans));
+            }
+        }
+
         private static AnimationDrawingId ResolveDrawing(
             AnimationTimelineModel model, int track, int frame)
         {

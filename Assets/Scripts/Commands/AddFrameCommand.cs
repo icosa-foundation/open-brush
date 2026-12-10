@@ -16,15 +16,9 @@ namespace TiltBrush.FrameAnimation
 {
     public class AddFrameCommand : BaseCommand
     {
-        private (int, int) m_TimelineLocation;
+        private readonly (int, int) m_TimelineLocation;
         private AnimationUI_Manager.AddFrameOperation m_Operation;
-        AnimationUI_Manager m_Manager;
-        bool m_IsApplied;
-
-        bool m_ExpandTimeline;
-        bool m_JustMoved = true;
-
-        int m_FrameOnStart;
+        private readonly AnimationUI_Manager m_Manager;
 
         public AddFrameCommand()
         {
@@ -38,22 +32,15 @@ namespace TiltBrush.FrameAnimation
 
         protected override void OnRedo()
         {
-            m_Operation = m_Manager.AddKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
-            m_IsApplied = m_Operation.Succeeded;
-        }
-
-        protected override void OnDispose()
-        {
-            if (m_IsApplied)
-            {
-                m_Manager.DiscardAddFrameOperationUndoState(m_Operation);
-            }
+            if (m_Operation.Succeeded)
+                m_Manager.ReplayAddFrameOperation(m_Operation, m_Operation.Location, forward: true);
+            else
+                m_Operation = m_Manager.AddKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
         }
 
         protected override void OnUndo()
         {
-            m_Manager.UndoAddFrameOperation(m_Operation, m_TimelineLocation);
-            m_IsApplied = false;
+            m_Manager.ReplayAddFrameOperation(m_Operation, m_TimelineLocation, forward: false);
         }
     }
 } // namespace TiltBrush.FrameAnimation
