@@ -496,10 +496,14 @@ namespace TiltBrush
                         BuildEditableVoxModelMeshes(payload, widget, widgetIndex);
                         continue;
                     }
-                    Matrix4x4 widgetXform = ExportUtils.ChangeBasis(widget.transform, payload);
                     bool editedBlocks = widget.EditableBlocksDocument != null;
+                    bool proceduralShape = widget is EditableModelWidget;
                     var exportFromUnity = Matrix4x4.Scale(Vector3.one * payload.exportUnitsFromAppUnits) *
                         AxisConvention.GetFromUnity(payload.axes);
+                    Matrix4x4 widgetXform = proceduralShape
+                        ? exportFromUnity * App.Scene.transform.worldToLocalMatrix *
+                            widget.transform.localToWorldMatrix * exportFromUnity.inverse
+                        : ExportUtils.ChangeBasis(widget.transform, payload);
                     // Acts like our AsScene[], AsCanvas[] accessors
                     var AsWidget = new TransformExtensions.RelativeAccessor(widget.transform);
 
@@ -521,15 +525,14 @@ namespace TiltBrush
                     {
                         PrefabGeometry[] prefabSubMeshes = geometryObjs[objIndex];
                         GameObject instanceObj = instanceObjs[objIndex].gameObject;
-                        // Blocks OBJ imports can reflect one axis. Preserve that matrix;
-                        // TrTransform only represents uniform scale.
-                        Matrix4x4 localXform = editedBlocks
+                        // Preserve Blocks reflections and procedural shapes' independent axis scales.
+                        Matrix4x4 localXform = editedBlocks || proceduralShape
                             ? exportFromUnity * widget.transform.worldToLocalMatrix *
                                 instanceObj.transform.localToWorldMatrix * exportFromUnity.inverse
                             : ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
 
                         int objId = payload.idGenerator.GetIdFromInstanceId(instanceObj);
-                        Matrix4x4 xform = editedBlocks ? widgetXform * localXform
+                        Matrix4x4 xform = editedBlocks || proceduralShape ? widgetXform * localXform
                             : ExportUtils.ChangeBasis(instanceObj.transform, payload);
                         foreach (PrefabGeometry prefabSubMesh in prefabSubMeshes)
                         {
@@ -546,6 +549,7 @@ namespace TiltBrush
                                 nodeName = $"{prefabSubMesh.name}_{widgetIndex}",
                                 parentXform = widgetXform,
                                 localXform = localXform,
+                                hasIndependentAxisScale = proceduralShape,
                                 modelId = widgetIndex,
                                 xform = xform,
                             });

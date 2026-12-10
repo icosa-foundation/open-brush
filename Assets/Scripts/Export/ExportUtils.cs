@@ -465,6 +465,7 @@ namespace TiltBrush
             // Payloads with the same model and modelId come from the same parent,
             // therefore they have the same parentXform.
             public Matrix4x4 parentXform;
+            public bool hasIndependentAxisScale;
 
             // This is slightly redundant because it's the same as instanceXform.inverse * base.xform.
             // It's stored explicitly for slight added precision.
