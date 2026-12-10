@@ -3730,8 +3730,7 @@ namespace TiltBrush.FrameAnimation
             m_FrameOn = ((float)(Value + m_TimelineOffset) / m_SliderFrameSize);
 
             int timelineLength = GetTimelineLength();
-            m_FrameOn = m_FrameOn >= timelineLength ? timelineLength : m_FrameOn;
-            m_FrameOn = m_FrameOn < 0 ? 0 : m_FrameOn;
+            m_FrameOn = Mathf.Clamp(m_FrameOn, 0, Mathf.Max(0, timelineLength - 1));
 
             FocusFrame(FrameOn, true);
             UpdateLayerTransforms();
