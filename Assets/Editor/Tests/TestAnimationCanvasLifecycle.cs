@@ -239,6 +239,35 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator AddFrameAndFirstStrokeReplayTheSameDrawing()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.SelectTimelineFrame(0, 0);
+            Assert.IsTrue(memory.PerformAndRecordCommand(new AddFrameCommand()));
+            int frame = manager.FrameOn;
+            var canvas = App.Scene.ActiveCanvas;
+            var sample = LoadFirstPerformanceStroke("Simple.tilt");
+            var subset = TestBrush.CreateSubsetFromStroke(canvas, sample);
+            memory.MemorizeBatchedBrushStroke(subset, sample.m_Color, sample.m_BrushGuid,
+                sample.m_BrushSize, sample.m_BrushScale, sample.m_ControlPoints.ToList(),
+                0, null, 0, sample.m_Seed, true);
+            var stroke = subset.m_Stroke;
+            Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out var drawing));
+            memory.StepBack();
+            memory.StepBack();
+            memory.StepForward();
+            memory.StepForward();
+            Assert.AreSame(canvas, manager.GetTimelineCanvas(0, frame));
+            Assert.AreSame(canvas, stroke.Canvas);
+            Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out var restored));
+            Assert.AreEqual(drawing.Id, restored.Id);
+            Assert.IsTrue(stroke.IsGeometryEnabled);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator DuplicateRedoPreservesEditedStrokeUntilHistoryIsDiscarded()
         {
             var manager = App.Scene.animationUI_manager;
