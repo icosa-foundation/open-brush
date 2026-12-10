@@ -414,6 +414,10 @@ namespace TiltBrush
         // of inactive items on grouping.
         public static IEnumerable<AdjustedMemoryBrushStroke> EnumerateAdjustedSnapshots(
             IEnumerable<Stroke> strokes)
+            => EnumerateAdjustedSnapshots(App.Scene.animationUI_manager.GetStrokeSaveLocations(strokes));
+
+        internal static IEnumerable<AdjustedMemoryBrushStroke> EnumerateAdjustedSnapshots(
+            IEnumerable<(Stroke Stroke, (int Track, int Frame)? Location)> strokeLocations)
         {
             // Example grouping adjustment cases (n = ID, "C"=ContinueGroup, "x" = erased object):
             //     |0  |1C |2C |  =>  |0  |1C |2C |
@@ -422,7 +426,7 @@ namespace TiltBrush
             //     |0  |1Cx|2Cx|  =>  |0  |
             //     |0 x|1Cx|2C |  =>  |2  |
             bool resetGroupContinue = false;
-            foreach (var (stroke, location) in App.Scene.animationUI_manager.GetStrokeSaveLocations(strokes))
+            foreach (var (stroke, location) in strokeLocations)
             {
                 AdjustedMemoryBrushStroke snapshot = new AdjustedMemoryBrushStroke();
                 snapshot.adjustedStrokeFlags = stroke.m_Flags;
