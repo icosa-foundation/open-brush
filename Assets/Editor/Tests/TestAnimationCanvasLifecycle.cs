@@ -618,13 +618,15 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
-        public IEnumerator DuplicateDrawingPreservesWidgetPeersAndSharedStrokeMirror()
+        public IEnumerator DuplicateAndSquashPreserveWidgetPeersAndSharedStrokeMirror()
         {
             var manager = App.Scene.animationUI_manager;
             var memory = SketchMemoryScript.m_Instance;
             manager.StartTimeline();
-            var source = manager.GetOrCreateContentCanvas(0, 0);
-            manager.SelectTimelineFrame(0, 0);
+            manager.ConfigureAnimationTracks(new List<IReadOnlyList<int>> { new[] { 1 }, new[] { 1 } },
+                new[] { true, true });
+            var source = manager.GetOrCreateContentCanvas(1, 0);
+            manager.SelectTimelineFrame(1, 0);
             var mirror = new SymmetryMirror(Guid.NewGuid(), SymmetrySettingsSnapshot.FromCurrentSettings(source))
             { Canvas = source };
             var widgets = new SymmetryWidgetGroup(mirror);
@@ -640,7 +642,7 @@ namespace TiltBrush.Tests
             stroke.JoinSymmetryGroup(new SymmetryStrokeGroup(mirror), 0);
 
             Assert.IsTrue(memory.PerformAndRecordCommand(new DuplicateFrameCommand()));
-            var copy = manager.GetTimelineCanvas(0, 1);
+            var copy = manager.GetTimelineCanvas(1, 1);
             var peers = copy.GetComponentsInChildren<GrabWidget>(true);
             Assert.AreEqual(2, peers.Length);
             var group = peers[0].SymmetryPeerGroup;
@@ -651,6 +653,22 @@ namespace TiltBrush.Tests
             Assert.AreNotSame(mirror, group.Mirror);
             Assert.AreSame(copy, group.Mirror.Canvas);
             Assert.AreSame(group.Mirror, memory.GetMemoryList.Single(s => s.Canvas == copy).SymmetryPeerGroup.Mirror);
+            Assert.IsTrue(memory.PerformAndRecordCommand(new SquashLayerCommand(copy, manager.GetTimelineCanvas(0, 1))));
+            var combined = manager.GetTimelineCanvas(0, 1);
+            var combinedPeers = combined.GetComponentsInChildren<GrabWidget>(true);
+            var combinedGroup = combinedPeers.First().SymmetryPeerGroup;
+            Assert.AreNotSame(group, combinedGroup);
+            Assert.AreSame(combined, combinedGroup.Mirror.Canvas);
+            Assert.IsTrue(combinedPeers.All(w => w.SymmetryPeerGroup == combinedGroup));
+            CollectionAssert.AreEquivalent(new[] { 0, 2 }, combinedPeers.Select(w => w.SymmetryPointerIndex));
+            Assert.AreSame(combinedGroup.Mirror, memory.GetMemoryList.Single(s => s.Canvas == combined).SymmetryPeerGroup.Mirror);
+            Assert.AreSame(group, peers[0].SymmetryPeerGroup);
+            memory.StepBack();
+            Assert.AreSame(copy, manager.GetTimelineCanvas(1, 1));
+            Assert.AreSame(group, peers[0].SymmetryPeerGroup);
+            memory.StepForward();
+            Assert.AreSame(combined, manager.GetTimelineCanvas(0, 1));
+            Assert.AreSame(combinedGroup, combinedPeers[0].SymmetryPeerGroup);
             yield return null;
         }
 
