@@ -53,6 +53,7 @@ def build_plan(args):
         steps += demonstrate_preset(preset, enable=i == 0, final=i == len(presets) - 1)
     return {
         "version": 1,
+        "speed": 1.45,
         "name": "New symmetry brush plugins",
         "prepare": [{"op": "drawing"}, prepare_brush(size=0.035),
                     prepare_script(presets[0]), {"op": "color", "colorRgb": [0.12, 0.7, 0.95]}],
