@@ -12,7 +12,7 @@ def build_plan(args):
         "speed": 1.45,
         "name": "Snap an unfinished straight edge to horizontal",
         "prepare": [{"op": "drawing"}, prepare_brush("Icing", size=0.012),
-                    {"op": "color", "colorRgb": [0.12, 0.7, 0.95]}],
+                    {"op": "color", "colorRgb": [1.0, 0.70, 0.24]}],
         "steps": [
             *select_control({"command": "StraightEdge"}),
             {"op": "assert", "straightEdge": True},

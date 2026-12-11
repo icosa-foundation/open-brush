@@ -69,13 +69,13 @@ def park_panel(panel, position=(0.06, 0.10, 0.50), rotation=None):
     return [step]
 
 
-def open_panel(panel, *, via_more=True, park=False):
+def open_panel(panel, *, via_more=True, park=False, button_path=None):
     """Open a closed panel through More Options, or its button on a wand pane."""
     selection = [
         {"op": "present", "target": {"command": "MorePanels"}},
         *select_control({"command": "MorePanels"}, present=False),
         *select_control({"opensPanel": panel}, present=False),
-    ] if via_more else select_control({"opensPanel": panel})
+    ] if via_more else select_control({"path": button_path} if button_path else {"opensPanel": panel})
     return [
         {"op": "assert", "panel": panel, "panelOpen": False},
         *selection,
