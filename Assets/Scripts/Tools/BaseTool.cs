@@ -53,6 +53,7 @@ namespace TiltBrush
             TextTool = 5400,
             ManualColocationTool = 1022,
             ScriptedTool = 6001,
+            VoxelTool = 6002,
             SnipTool = 11000,
             JoinTool = 11001,
         }
