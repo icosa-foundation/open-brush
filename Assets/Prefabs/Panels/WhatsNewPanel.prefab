@@ -834,22 +834,23 @@ Transform:
   - {fileID: 388441519976437815}
   - {fileID: 826330384836035169}
   - {fileID: 6997645390256645298}
-  - {fileID: 5273941062085200003}
-  - {fileID: 5273941062085200005}
-  - {fileID: 5273941062085200007}
+  - {fileID: 5273941062085200017}
+  - {fileID: 5273941062085200027}
   - {fileID: 5273941062085200009}
+  - {fileID: 5273941062085200003}
+  - {fileID: 5273941062085200007}
+  - {fileID: 5273941062085200005}
+  - {fileID: 5273941062085200033}
   - {fileID: 5273941062085200011}
   - {fileID: 5273941062085200013}
+  - {fileID: 5273941062085200035}
   - {fileID: 5273941062085200015}
-  - {fileID: 5273941062085200017}
-  - {fileID: 5273941062085200019}
   - {fileID: 5273941062085200021}
+  - {fileID: 5273941062085200019}
+  - {fileID: 5273941062085200029}
   - {fileID: 5273941062085200023}
   - {fileID: 5273941062085200025}
-  - {fileID: 5273941062085200027}
-  - {fileID: 5273941062085200029}
   - {fileID: 5273941062085200031}
-  - {fileID: 5273941062085200033}
   m_Father: {fileID: 4232412870837608}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &6696914330989131579
@@ -4287,7 +4288,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "018 Voxel Editing"
+      value: "021 Voxel Editing"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4365,7 +4366,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "019 Linked Symmetry"
+      value: "023 Linked Symmetry"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4443,7 +4444,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "020 Multi-Mirror gets promoted"
+      value: "022 Multi-Mirror gets promoted"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4521,7 +4522,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "021 Hand Tracking"
+      value: "020 Hand Tracking"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4599,7 +4600,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "022 Membrane Brush"
+      value: "025 Membrane Brush"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4677,7 +4678,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "023 Darken Brush"
+      value: "026 Darken Brush"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4755,7 +4756,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "024 Crop Existing Strokes"
+      value: "028 Crop Existing Strokes"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4833,7 +4834,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "025 Reshape Tool"
+      value: "018 Reshape Tool"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4911,7 +4912,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "026 Live Brush Previews for Tool Plugins"
+      value: "030 Live Brush Previews for Tool Plugins"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4989,7 +4990,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "027 Straight Edge Endpoint Snapping"
+      value: "029 Straight Edge Endpoint Snapping"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5067,7 +5068,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "028 Better Video Rendering"
+      value: "032 Better Video Rendering"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5145,7 +5146,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "029 Expanded Gaussian Capture"
+      value: "033 Expanded Gaussian Capture"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5223,7 +5224,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "030 Gaussian Splat Import"
+      value: "019 Gaussian Splat Import"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5379,7 +5380,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "032 Unity 6 and Rendering Improvements"
+      value: "034 Unity 6 and Rendering Improvements"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5457,7 +5458,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: "033 New Symmetry Plugins"
+      value: "024 New Symmetry Plugins"
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5480,4 +5481,82 @@ PrefabInstance:
 Transform:
   m_CorrespondingSourceObject: {fileID: 6153627384957812714, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
   m_PrefabInstance: {fileID: 5273941062085200032}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &5273941062085200034
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3799276222278143365}
+    m_Modifications:
+    - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: "https://f005.backblazeb2.com/file/open-brush-videos/tint.mp4"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_ButtonLabel
+      value: "Find out more"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: "https://docs.openbrush.app/release-history/v2.33#tint-tool"
+      objectReference: {fileID: 0}
+    - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_text
+      value: "The new Tint tool in the Labs panel lets you paint color onto part of an existing stroke. Pick a color, hold the trigger, and brush over the area you want to tint. Use the <b>Tint Amount</b> slider and trigger pressure to control how strongly the new color blends in.\n\nTo restore the original color, switch to Clear mode and brush over the tinted area."
+      objectReference: {fileID: 0}
+    - target: {fileID: 6153627384957812714, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.196
+      objectReference: {fileID: 0}
+    - target: {fileID: 7873910711260761607, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_text
+      value: "Tint Tool"
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_enableAutoSizing
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_fontSizeMin
+      value: 12
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_fontSizeMax
+      value: 36
+      objectReference: {fileID: 0}
+    - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Name
+      value: "027 Tint Tool"
+      objectReference: {fileID: 0}
+    - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9184043583337590915, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 1.82
+      objectReference: {fileID: 0}
+    - target: {fileID: 9184043583337590915, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 2.41
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+--- !u!4 &5273941062085200035 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6153627384957812714, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+  m_PrefabInstance: {fileID: 5273941062085200034}
   m_PrefabAsset: {fileID: 0}
