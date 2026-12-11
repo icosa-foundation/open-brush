@@ -16,6 +16,7 @@ namespace TiltBrush
         {
             public string Mode;
             public string Phase;
+            public string TutorialProfile;
             public bool Recording;
             public int Frames;
             public string Output;
@@ -29,6 +30,7 @@ namespace TiltBrush
             var capture = App.Instance.GetComponent<ProceduralCapture>();
             return JsonUtility.ToJson(new AutomationSnapshot
             {
+                TutorialProfile = App.TutorialProfilePath,
                 Mode = App.Config.m_SdkMode.ToString(),
                 Phase = input.ProceduralAutomationStatus,
                 Recording = capture != null && capture.IsRecording,

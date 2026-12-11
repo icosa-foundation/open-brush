@@ -12,6 +12,48 @@ namespace TiltBrush
 {
     public sealed class ProceduralAutomationWindow : EditorWindow
     {
+        // Called by the release recorder before entering Play in the dedicated checkout.
+        public static void StartTutorialSession(string profile)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Stop the current Play session before starting a tutorial profile.");
+            if (!Path.IsPathRooted(profile) || !File.Exists(Path.Combine(profile, ".open-brush-tutorial")))
+                throw new ArgumentException("Expected a profile created by the release recorder.");
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if (scene.path != "Assets/Scenes/Main.unity")
+            {
+                if (HasDirtyScenes())
+                    throw new InvalidOperationException("Save the open scenes before starting the tutorial recorder.");
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/Main.unity");
+            }
+            SessionState.SetBool("OpenBrush.TutorialPreviousVirtualInput", SessionState.GetBool(Config.VirtualInputSessionKey, false));
+            SessionState.SetString("OpenBrush.TutorialProfile", profile);
+            SessionState.SetBool(Config.VirtualInputSessionKey, true);
+            EditorApplication.isPlaying = true;
+        }
+
+        private static bool HasDirtyScenes()
+        {
+            for (int i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
+                if (UnityEngine.SceneManagement.SceneManager.GetSceneAt(i).isDirty) return true;
+            return false;
+        }
+
+        [InitializeOnLoadMethod]
+        private static void ClearTutorialProfileOnExit()
+        {
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state == PlayModeStateChange.EnteredEditMode &&
+                    !string.IsNullOrEmpty(SessionState.GetString("OpenBrush.TutorialProfile", "")))
+                {
+                    SessionState.SetBool(Config.VirtualInputSessionKey, SessionState.GetBool("OpenBrush.TutorialPreviousVirtualInput", false));
+                    SessionState.EraseBool("OpenBrush.TutorialPreviousVirtualInput");
+                    SessionState.EraseString("OpenBrush.TutorialProfile");
+                }
+            };
+        }
+
         [SerializeField] private string m_PlanPath;
         [SerializeField] private string m_PlanJson;
         [SerializeField] private string m_RecordingName = "tutorial";

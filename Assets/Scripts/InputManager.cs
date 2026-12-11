@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -516,7 +516,8 @@ namespace TiltBrush
             // If we're initializing UnityXR, defer this call until our controller type is determined.  XRXR
             if (!App.VrSdk.IsInitializingUnityXR)
             {
-                WandOnRight = (PlayerPrefs.GetInt(PLAYER_PREF_WAND_ON_RIGHT, 0) != 0);
+                WandOnRight = string.IsNullOrEmpty(App.TutorialProfilePath) &&
+                              PlayerPrefs.GetInt(PLAYER_PREF_WAND_ON_RIGHT, 0) != 0;
             }
         }
 
