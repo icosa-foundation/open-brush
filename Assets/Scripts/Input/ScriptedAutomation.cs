@@ -127,6 +127,11 @@ namespace TiltBrush
                 if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "placePanel", "move", "gesture", "input", "wait", "view", "rest", "assert" }.Contains(step.Op))
                     throw new ArgumentException($"Unknown script operation: {step.Op}");
                 AutomationScript.Positive(step.Seconds, "step seconds", 0.01f, 120);
+                if (step.ButtonPauseSeconds.HasValue)
+                {
+                    if (step.Op != "click") { throw new ArgumentException("buttonPauseSeconds requires a click."); }
+                    AutomationScript.Positive(step.ButtonPauseSeconds.Value, "buttonPauseSeconds", 0, 4);
+                }
                 if (m_HandsMode && !kHandOperations.Contains(step.Op))
                     throw new ArgumentException($"{step.Op} is not supported with inputMode hands; use {string.Join(", ", kHandOperations)}.");
                 if (step.Op == "gesture")
@@ -1372,11 +1377,11 @@ namespace TiltBrush
             // This state was published by the preceding Tick, so a press cannot
             // disappear when one frame is longer than the requested hold time.
             bool pressWasPublished = m_Triggers[1];
-            float hoverSeconds = item.Source.IsRepeatedScriptClick ? 0.05f : 0.45f;
+            float hoverSeconds = item.Source.ButtonPauseSeconds ?? (item.Source.IsRepeatedScriptClick ? 0.05f : 0.45f);
             float pressSeconds = item.Source.IsRepeatedScriptClick ? 0.08f : 0.16f;
             if (item.Source.LongPress && item.Button is LongPressButton longPress)
                 pressSeconds = longPress.LongPressDuration + 0.15f;
-            float releaseSeconds = item.Source.IsRepeatedScriptClick ? 0.12f : 0.45f;
+            float releaseSeconds = item.Source.ButtonPauseSeconds ?? (item.Source.IsRepeatedScriptClick ? 0.12f : 0.45f);
             if (item.Hand != 1) { throw new InvalidOperationException("UI clicks use the brush hand."); }
             if (m_TotalElapsed > item.DurationSeconds + 8) { throw new InvalidOperationException("Button did not receive hover/click."); }
             if (m_Stage == 2 && m_Clicked)

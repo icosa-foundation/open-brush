@@ -146,6 +146,7 @@ namespace TiltBrush
             public float PaddingMeters = 0.02f;
             public Selector Target;
             public bool LongPress;
+            public float? ButtonPauseSeconds;
             public string Gesture;
             public float[] ColorRgb;
             public bool? Trigger;
