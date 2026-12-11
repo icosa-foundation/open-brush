@@ -47,7 +47,6 @@ def wing_plan(brush):
                 label=f"Draw {brush}",
                 seconds=2.55,
                 attachment="tip",
-                rotation=(25, -40, -8),
                 lower_wand=False,
                 approach_seconds=0.4,
                 contact_pause=0.12,
