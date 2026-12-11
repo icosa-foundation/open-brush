@@ -3847,58 +3847,6 @@ MonoBehaviour:
     m_Key: CAPTURE_TRAY_EXPORT_BUTTON_DESCRIPTION_EXTRA
     m_Metadata:
       m_Items: []
-  - m_Id: 554342843705548800
-    m_Key: HANDTRACKING_ROTATE_PANELS_LEFT_DESCRIPTION
-    m_Metadata:
-      m_Items: []
-  - m_Id: 554342843789434880
-    m_Key: HANDTRACKING_ROTATE_PANELS_RIGHT_DESCRIPTION
-    m_Metadata:
-      m_Items: []
-  - m_Id: 554342843789434881
-    m_Key: ICOSAPANEL_PANEL_FILTER_COMPLEXITY
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936423649280
-    m_Key: LABS_PANEL_VOXEL_TRAY_NEW_MODEL
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936520118272
-    m_Key: LABS_PANEL_VOXEL_TRAY_NEW_MODEL_EXTRA
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936520118273
-    m_Key: LABS_PANEL_VOXEL_TRAY_ALIGN_TO_GRID
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936524312576
-    m_Key: LABS_PANEL_VOXEL_TRAY_ALIGN_TO_GRID_EXTRA
-    m_Metadata:
-      m_Items: []
-  - m_Id: 560634138304536576
-    m_Key: LABS_PANEL_VOXEL_TRAY_SELECT_REGION
-    m_Metadata:
-      m_Items: []
-  - m_Id: 560634138455531520
-    m_Key: LABS_PANEL_VOXEL_TRAY_SELECT_REGION_EXTRA
-    m_Metadata:
-      m_Items: []
-  - m_Id: 561984249517400064
-    m_Key: VOX_PALETTE_APPLY_DESCRIPTION
-    m_Metadata:
-      m_Items: []
-  - m_Id: 561984250834411520
-    m_Key: VOX_PALETTE_CLEAR_UNUSED_DESCRIPTION
-    m_Metadata:
-      m_Items: []
-  - m_Id: 561984250838605824
-    m_Key: VOX_PALETTE_SORT_DESCRIPTION
-    m_Metadata:
-      m_Items: []
-  - m_Id: 563423505335017472
-    m_Key: VOX_PALETTE_USE_BRUSH_COLOR
-    m_Metadata:
-      m_Items: []
   - m_Id: 551461337584721920
     m_Key: MULTIMIRROR_PANEL_HELICAL_SYMMETRY
     m_Metadata:
@@ -3993,6 +3941,18 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 553297782469386240
     m_Key: UI_LONG_PRESS_MORE_OPTIONS_HINT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 554342843705548800
+    m_Key: HANDTRACKING_ROTATE_PANELS_LEFT_DESCRIPTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 554342843789434880
+    m_Key: HANDTRACKING_ROTATE_PANELS_RIGHT_DESCRIPTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 554342843789434881
+    m_Key: ICOSAPANEL_PANEL_FILTER_COMPLEXITY
     m_Metadata:
       m_Items: []
   - m_Id: 563821227493908486
@@ -4203,6 +4163,58 @@ MonoBehaviour:
     m_Key: MULTIMIRROR_PANEL_SIMPLE_HELP_BODY
     m_Metadata:
       m_Items: []
+  - m_Id: 559927936423649280
+    m_Key: LABS_PANEL_VOXEL_TRAY_NEW_MODEL
+    m_Metadata:
+      m_Items: []
+  - m_Id: 559927936520118272
+    m_Key: LABS_PANEL_VOXEL_TRAY_NEW_MODEL_EXTRA
+    m_Metadata:
+      m_Items: []
+  - m_Id: 559927936520118273
+    m_Key: LABS_PANEL_VOXEL_TRAY_ALIGN_TO_GRID
+    m_Metadata:
+      m_Items: []
+  - m_Id: 559927936524312576
+    m_Key: LABS_PANEL_VOXEL_TRAY_ALIGN_TO_GRID_EXTRA
+    m_Metadata:
+      m_Items: []
+  - m_Id: 560634138304536576
+    m_Key: LABS_PANEL_VOXEL_TRAY_SELECT_REGION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 560634138455531520
+    m_Key: LABS_PANEL_VOXEL_TRAY_SELECT_REGION_EXTRA
+    m_Metadata:
+      m_Items: []
+  - m_Id: 561984249517400064
+    m_Key: VOX_PALETTE_APPLY_DESCRIPTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 561984250834411520
+    m_Key: VOX_PALETTE_CLEAR_UNUSED_DESCRIPTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 561984250838605824
+    m_Key: VOX_PALETTE_SORT_DESCRIPTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 563423505335017472
+    m_Key: VOX_PALETTE_USE_BRUSH_COLOR
+    m_Metadata:
+      m_Items: []
+  - m_Id: 564570892417982464
+    m_Key: MULTIMIRROR_PANEL_HIDE_EXTRA_PREVIEWS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000700001
+    m_Key: SETTINGS_PANEL_GRAB_WITH_FIST
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000700002
+    m_Key: SETTINGS_PANEL_GRAB_WITH_FIST_EXTRA
+    m_Metadata:
+      m_Items: []
   - m_Id: 82311120000000001
     m_Key: NATIVE_IMM_PREVIOUS_CHAPTER
     m_Metadata:
@@ -4349,10 +4361,6 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 82311120000000037
     m_Key: NATIVE_IMM_SOUND_FAILED
-    m_Metadata:
-      m_Items: []
-  - m_Id: 564570892417982464
-    m_Key: MULTIMIRROR_PANEL_HIDE_EXTRA_PREVIEWS
     m_Metadata:
       m_Items: []
   - m_Id: 565420582969630720

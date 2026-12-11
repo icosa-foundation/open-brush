@@ -4023,58 +4023,6 @@ MonoBehaviour:
     m_Localized: Captures all widgets and also the current camera path if visible
     m_Metadata:
       m_Items: []
-  - m_Id: 554342843705548800
-    m_Localized: Rotate panels left
-    m_Metadata:
-      m_Items: []
-  - m_Id: 554342843789434880
-    m_Localized: Rotate panels right
-    m_Metadata:
-      m_Items: []
-  - m_Id: 554342843789434881
-    m_Localized: Complexity
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936423649280
-    m_Localized: New voxel
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936520118272
-    m_Localized: Start a new empty voxel model
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936520118273
-    m_Localized: Align Voxel Model to Grid
-    m_Metadata:
-      m_Items: []
-  - m_Id: 559927936524312576
-    m_Localized: Align the current model with your grid settings
-    m_Metadata:
-      m_Items: []
-  - m_Id: 560634138304536576
-    m_Localized: Select voxel region
-    m_Metadata:
-      m_Items: []
-  - m_Id: 560634138455531520
-    m_Localized: Drag the trigger to select a cuboid. Press the duplicate button during a grab to stamp a copy. Double press the trigger in empty space to finalise and clear.
-    m_Metadata:
-      m_Items: []
-  - m_Id: 561984249517400064
-    m_Localized: Apply changes
-    m_Metadata:
-      m_Items: []
-  - m_Id: 561984250834411520
-    m_Localized: Clear unused colors
-    m_Metadata:
-      m_Items: []
-  - m_Id: 561984250838605824
-    m_Localized: Sort colors
-    m_Metadata:
-      m_Items: []
-  - m_Id: 563423505335017472
-    m_Localized: Use brush colour
-    m_Metadata:
-      m_Items: []
   - m_Id: 551461337584721920
     m_Localized: Helical symmetry
     m_Metadata:
@@ -4169,6 +4117,18 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 553297782469386240
     m_Localized: Hold button down for more option
+    m_Metadata:
+      m_Items: []
+  - m_Id: 554342843705548800
+    m_Localized: Rotate panels left
+    m_Metadata:
+      m_Items: []
+  - m_Id: 554342843789434880
+    m_Localized: Rotate panels right
+    m_Metadata:
+      m_Items: []
+  - m_Id: 554342843789434881
+    m_Localized: Complexity
     m_Metadata:
       m_Items: []
   - m_Id: 563821227493908486
@@ -4385,6 +4345,58 @@ MonoBehaviour:
       Colors lets you vary the copies.'
     m_Metadata:
       m_Items: []
+  - m_Id: 559927936423649280
+    m_Localized: New voxel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 559927936520118272
+    m_Localized: Start a new empty voxel model
+    m_Metadata:
+      m_Items: []
+  - m_Id: 559927936520118273
+    m_Localized: Align Voxel Model to Grid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 559927936524312576
+    m_Localized: Align the current model with your grid settings
+    m_Metadata:
+      m_Items: []
+  - m_Id: 560634138304536576
+    m_Localized: Select voxel region
+    m_Metadata:
+      m_Items: []
+  - m_Id: 560634138455531520
+    m_Localized: Drag the trigger to select a cuboid. Press the duplicate button during a grab to stamp a copy. Double press the trigger in empty space to finalise and clear.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 561984249517400064
+    m_Localized: Apply changes
+    m_Metadata:
+      m_Items: []
+  - m_Id: 561984250834411520
+    m_Localized: Clear unused colors
+    m_Metadata:
+      m_Items: []
+  - m_Id: 561984250838605824
+    m_Localized: Sort colors
+    m_Metadata:
+      m_Items: []
+  - m_Id: 563423505335017472
+    m_Localized: Use brush colour
+    m_Metadata:
+      m_Items: []
+  - m_Id: 564570892417982464
+    m_Localized: Hide extra preview guides
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000700001
+    m_Localized: "Grab with a fist"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000700002
+    m_Localized: "When off, pinch a highlighted object to grab it or pinch in empty space to paint."
+    m_Metadata:
+      m_Items: []
   - m_Id: 82311120000000001
     m_Localized: "Previous Chapter"
     m_Metadata:
@@ -4531,10 +4543,6 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 82311120000000037
     m_Localized: "Sound playback failed"
-    m_Metadata:
-      m_Items: []
-  - m_Id: 564570892417982464
-    m_Localized: Hide extra preview guides
     m_Metadata:
       m_Items: []
   - m_Id: 565420582969630720
