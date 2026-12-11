@@ -3297,6 +3297,22 @@ namespace TiltBrush.FrameAnimation
                 GroupManager.MoveStrokesToNewGroups(sg.Value, oldGroupToNewGroup);
             }
 
+            var mirrors = new Dictionary<SymmetryMirror, SymmetryMirror>();
+            SymmetryMirror CopyMirror(SymmetryMirror sourceMirror)
+            {
+                if (mirrors.TryGetValue(sourceMirror, out var mirror)) return mirror;
+                mirror = new SymmetryMirror(Guid.NewGuid(), sourceMirror.Settings) { Canvas = newCanvas };
+                if (squashDestination != null)
+                {
+                    mirror.Settings = MoveSymmetryGroupsToLayerCommand.ReExpress(mirror, squashDestination);
+                    mirror.Canvas = squashDestination;
+                }
+                mirrors.Add(sourceMirror, mirror);
+                createdMirrors.Add(mirror);
+                return mirror;
+            }
+
+            var widgetGroups = new Dictionary<SymmetryWidgetGroup, SymmetryWidgetGroup>();
             foreach (GrabWidget widget in oldCanvas.GetComponentsInChildren<GrabWidget>(true))
             {
                 if (widget is CameraPathWidget || !widget.gameObject.activeSelf ||
@@ -3323,9 +3339,16 @@ namespace TiltBrush.FrameAnimation
                     clone.Group = SketchGroupTag.None;
                 }
                 clone.SetPinned(widget.Pinned, fromSave: true);
+                var sourceGroup = widget.SymmetryPeerGroup;
+                if (sourceGroup?.Mirror == null) continue;
+                if (!widgetGroups.TryGetValue(sourceGroup, out var group))
+                {
+                    group = new SymmetryWidgetGroup(CopyMirror(sourceGroup.Mirror));
+                    widgetGroups.Add(sourceGroup, group);
+                }
+                clone.SetSymmetryGroup(group, widget.SymmetryPointerIndex);
             }
 
-            var mirrors = new Dictionary<SymmetryMirror, SymmetryMirror>();
             var groups = new Dictionary<SymmetryStrokeGroup, SymmetryStrokeGroup>();
             for (int i = 0; i < oldStrokes.Count; ++i)
             {
@@ -3336,20 +3359,7 @@ namespace TiltBrush.FrameAnimation
                 if (sourceGroup?.Mirror == null) continue;
                 if (!groups.TryGetValue(sourceGroup, out var group))
                 {
-                    var sourceMirror = sourceGroup.Mirror;
-                    if (!mirrors.TryGetValue(sourceMirror, out var mirror))
-                    {
-                        // The copy starts in the source drawing's local coordinates.
-                        mirror = new SymmetryMirror(Guid.NewGuid(), sourceMirror.Settings) { Canvas = newCanvas };
-                        if (squashDestination != null)
-                        {
-                            mirror.Settings = MoveSymmetryGroupsToLayerCommand.ReExpress(mirror, squashDestination);
-                            mirror.Canvas = squashDestination;
-                        }
-                        mirrors.Add(sourceMirror, mirror);
-                        createdMirrors.Add(mirror);
-                    }
-                    group = new SymmetryStrokeGroup(mirror);
+                    group = new SymmetryStrokeGroup(CopyMirror(sourceGroup.Mirror));
                     groups.Add(sourceGroup, group);
                 }
                 copy.JoinSymmetryGroup(group, oldStrokes[i].SymmetryPointerIndex);

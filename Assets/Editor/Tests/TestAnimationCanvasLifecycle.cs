@@ -618,6 +618,43 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator DuplicateDrawingPreservesWidgetPeersAndSharedStrokeMirror()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            var source = manager.GetOrCreateContentCanvas(0, 0);
+            manager.SelectTimelineFrame(0, 0);
+            var mirror = new SymmetryMirror(Guid.NewGuid(), SymmetrySettingsSnapshot.FromCurrentSettings(source))
+            { Canvas = source };
+            var widgets = new SymmetryWidgetGroup(mirror);
+            var prefab = WidgetManager.m_Instance.GetStencilPrefab(StencilType.Cube);
+            foreach (int index in new[] { 0, 2 })
+            {
+                var create = new CreateWidgetCommand(prefab, TrTransform.identity, forceTransform: true);
+                Assert.IsTrue(memory.PerformAndRecordCommand(create));
+                create.Widget.SetSymmetryGroup(widgets, index);
+            }
+            var stroke = AddPerformanceStroke(manager, source, "Simple.tilt");
+            memory.MemoryListAdd(stroke);
+            stroke.JoinSymmetryGroup(new SymmetryStrokeGroup(mirror), 0);
+
+            Assert.IsTrue(memory.PerformAndRecordCommand(new DuplicateFrameCommand()));
+            var copy = manager.GetTimelineCanvas(0, 1);
+            var peers = copy.GetComponentsInChildren<GrabWidget>(true);
+            Assert.AreEqual(2, peers.Length);
+            var group = peers[0].SymmetryPeerGroup;
+            Assert.IsNotNull(group);
+            Assert.AreNotSame(widgets, group);
+            Assert.AreSame(group, peers[1].SymmetryPeerGroup);
+            CollectionAssert.AreEquivalent(new[] { 0, 2 }, peers.Select(w => w.SymmetryPointerIndex));
+            Assert.AreNotSame(mirror, group.Mirror);
+            Assert.AreSame(copy, group.Mirror.Canvas);
+            Assert.AreSame(group.Mirror, memory.GetMemoryList.Single(s => s.Canvas == copy).SymmetryPeerGroup.Mirror);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator DuplicateRedoPreservesEditedStrokeUntilHistoryIsDiscarded()
         {
             var manager = App.Scene.animationUI_manager;
