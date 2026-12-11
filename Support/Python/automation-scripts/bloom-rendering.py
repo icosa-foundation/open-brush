@@ -2,7 +2,7 @@
 
 from math import cos, pi, sin
 
-from automation_sections import prepare_stroke
+from automation_sections import prepare_brush, prepare_stroke
 
 
 def ring(center, width, height, tilt):
@@ -30,7 +30,8 @@ def build_plan(args):
         "version": 1,
         "name": "Compare bloom on light strokes in URP",
         "framing": {"enabled": False, "rotation": [20, 0, 0]},
-        "prepare": [] if args.existing_stroke else rings,
+        "prepare": [{"op": "drawing"}, prepare_brush(size=0.009),
+                    *([] if args.existing_stroke else rings)],
         "steps": [{"op": "bloom", "value": 0}, {"op": "rest", "seconds": 0.5},
                   {"op": "rest", "hand": "wand", "seconds": 0.5},
                   {"op": "view", "points": [[0.045, -0.085, 0.15]], "rotation": [24, 5, 0],
