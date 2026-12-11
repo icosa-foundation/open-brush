@@ -125,6 +125,11 @@ namespace TiltBrush
                         break;
                     }
                 case Stroke.Type.NotCreated:
+                    if (SketchMemoryScript.m_Instance.TryHideUndrawnScrubStroke(m_Stroke))
+                    {
+                        if (m_Widget != null) { m_Widget.AdjustLift(-m_LineLength_CS); }
+                        return;
+                    }
                     Debug.LogError("Unexpected: undo NotCreated stroke");
                     break;
             }
@@ -144,7 +149,7 @@ namespace TiltBrush
             if (stroke != null && m_Widget == stroke.m_Widget &&
                 stroke.m_Stroke.m_Flags.HasFlag(SketchMemoryScript.StrokeFlags.IsGroupContinue))
             {
-                m_Children.Add(stroke);
+                stroke.SetParent(this);
                 if (m_Widget)
                 {
                     m_LineLength_CS += stroke.m_LineLength_CS;
