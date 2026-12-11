@@ -14,7 +14,7 @@ and tool input.
 1. Open the Main scene and **Open Brush > Procedural Automation**. Enable
    **Virtual Input next Play**, then enter Play mode. Alternatively launch a
    player with `--virtualInput`.
-2. Keep the Game/player view visible. The default output is 4:3 at 1440 × 1080
+2. Keep the Game/player view visible. The default output is 4:3 at 1440 Ã— 1080
    and 30 fps; the preview is letterboxed to the selected aspect ratio.
 3. Run from the project root with Python 3 (`python3` on macOS):
 
@@ -31,19 +31,19 @@ Choose a scenario from the library:
 | 3 | [reshape-flatten](../Python/automation-scripts/reshape-flatten.py) | Flatten a rippled stroke, then turn the scene to inspect its plane. |
 | 4 | [reshape-smooth](../Python/automation-scripts/reshape-smooth.py) | Smooth a jittery arch. |
 | 5 | [tint](../Python/automation-scripts/tint.py) | Apply a soft tint, increase its strength, then clear it. |
-| 6 | [membrane](../Python/automation-scripts/membrane.py) | Draw matte and outlined membrane surfaces. |
+| 6 | [membrane](../Python/automation-scripts/membrane.py) | Draw four Membrane finishes as four coloured wings on one canvas. |
 | 7 | [endpoint-snapping](../Python/automation-scripts/endpoint-snapping.py) | Join straight edges with endpoint snapping. |
 | 8 | [angle-snapping](../Python/automation-scripts/angle-snapping.py) | Snap an unfinished sloping line to horizontal before releasing the trigger. |
 | 9 | [new-symmetry-brush-plugins](../Python/automation-scripts/new-symmetry-brush-plugins.py) | Demonstrate Snowflake, Plait, HolidayTree and CandyCane. |
-| 10 | [tool-script-preview](../Python/automation-scripts/tool-script-preview.py) | Resize a live circle preview and release to commit it. |
-| 11 | [darken](../Python/automation-scripts/darken.py) | Layer light-grey Darken strokes over bright artwork at different depths. |
+| 10 | [tool-script-preview](../Python/automation-scripts/tool-script-preview.py) | Resize live Circle, Spiral Sphere and Torus Knot previews, then release to commit each stroke. |
+| 11 | [darken](../Python/automation-scripts/darken.py) | Cross six Darken strokes over coloured ribbons to compare single and overlapping shadows. |
 | 12 | [grid-snapping](../Python/automation-scripts/grid-snapping.py) | Draw a stepped stroke along three grid axes. |
 | 13 | [symmetry-stroke-linking](../Python/automation-scripts/symmetry-stroke-linking.py) | Enable Linked mirror, change Simple to Point and its order, move the widget, then draw another stroke and recolor its linked copies. |
 | 14 | [hand-tracking](../Python/automation-scripts/hand-tracking.py) | Pinch to paint, then turn the sketch with a two-handed pinch. |
 | 15 | [crop-existing-strokes](../Python/automation-scripts/crop-existing-strokes.py) | Use the Crop tool plugin to trim three strokes to a sphere. |
-| 16 | [voxel-tool](../Python/automation-scripts/voxel-tool.py) | Build a voxel wall, carve a doorway, and paint a pillar. |
+| 16 | [voxel-tool](../Python/automation-scripts/voxel-tool.py) | Extend and trim the bill of an imported mallard, paint its wing and turn to a side view. |
 | 17 | [exr-image-import](../Python/automation-scripts/exr-image-import.py) | Show an EXR reference image in the sketch. |
-| 18 | [multi-mirror-modes](../Python/automation-scripts/multi-mirror-modes.py) | Record the same gesture with a simple mirror, a helix, a line group, or a space group. |
+| 18 | [multi-mirror-modes](../Python/automation-scripts/multi-mirror-modes.py) | Switch tabs on the native Multi Mirror popup and draw the selected pattern. |
 | 19 | [bloom-rendering](../Python/automation-scripts/bloom-rendering.py) | Compare the same Light strokes with bloom off and on. |
 | 20 | [gaussian-splat-import](../Python/automation-scripts/gaussian-splat-import.py) | Import and orient a scene splat, then place a separate robot splat inside it. |
 
@@ -51,13 +51,39 @@ Draw and Open Labs are reusable components in `Support/Python/automation-compone
 not standalone tutorials. They are excluded from the tutorial recording set.
 Use the shared `apply_path` and `open_panel("Labs")` sections in new tutorials.
 
-The v2.33 clips use 1440 × 1080 at 30 fps. Set the standard color picker to the
-wheel with a lightness slider for the Linked Symmetry and Voxel repaint gestures.
+The v2.33 clips use 1440 × 1080 at 30 fps. The Linked Symmetry example
+uses the standard colour wheel with its lightness slider.
 
-For the Multi-Mirror comparison, capture each `--param mode` in a clean sketch.
-Use `symmetry.helical=8,42,0.24` for `helical`, `symmetry.linegroup=1,1,6,0.44,0`
-for `line`, and `symmetry.spacegroup=1,2,2,2,0.77` for `space`. The `simple` take
-uses the default mirror plane.
+For the combined [Reshape film](../Python/automation-scripts/reshape-modes.py),
+record a fresh sketch for each `--param mode` in this order: `grab`, `repel`,
+`attract`, `smooth`, `planarize`, `plane`. Repel and Attract share the
+**Attract / Repel** button. The last two takes share **Planarize**.
+
+For Membrane, record `--param brush=MatteMembrane`, then `ShinyMembrane`,
+`DiamondMembrane` and `OutlinedMembrane`, keeping the same sketch throughout.
+For Tool Script Preview, start a new sketch for each `--param preset` of
+`Circle`, `SpiralSphere` and `TorusKnot`.
+
+Record Multi Mirror takes in clean sketches. Use the five tabs for the docs
+film and the last three rows for the release film. The screw example uses
+the Line tab. Apply the API settings before each recording.
+
+| Tab | `--param mode` | API settings |
+| --- | --- | --- |
+| Simple | `simple` | Default mirror plane |
+| Point | `point` | `symmetry.pointfamily=C6v` |
+| Wallpaper | `wallpaper` | `symmetry.wallpapergroup=p4g`, `symmetry.wallpaperrepeats=2,2`, `symmetry.wallpaperscale=0.85,0.85` |
+| Line | `screw` | `symmetry.linegroup=1,1,16,0.22,50` |
+| Line | `line` | `symmetry.linegroup=5,3,5,0.46,32` |
+| Space | `space` | `symmetry.spacegroup=19,2,2,2,0.78` |
+
+For Voxel Tool, copy [Tutorial Mallard.vox](Fixtures/Tutorial%20Mallard.vox)
+into `Media Library/Models`. Start with a blank sketch, the Voxel Tool in Add
+mode and the virtual head at `0,1.65,0,0,0,0`. Prepare the example with
+`model.import=Tutorial Mallard.vox`. Once it loads, apply `model.scale=0,0.25`,
+`model.rotation=0,0,-24,0` and `model.position=0,0.95,14.3,3.9`.
+Use `model.select=0` then `select.none` to target the model for editing.
+Record `--param part=bill`, `wing` and `reveal` in that order in the same sketch.
 
 Import and position the image before running `exr-image-import`. The release clip
 uses the project's `Assets/Resources/Cubemaps/overhead_reflection.exr` as a reference
@@ -286,8 +312,7 @@ module search path in your own authoring program.
 ## Plan format, version 1
 
 Plans start from the temporary default panel layout. Set `resetPanels` to
-`false` to work with floating panels that are already open. The Voxel recording
-uses `--param labs=open` to start with the Labs panel visible.
+`false` to work with floating panels that are already open. The Voxel wing take reuses the Labs panel opened while editing the bill.
 
 The top-level fields are `version` (must be `1`), `name`, optional `speed` (default
 `1`, range `0.25` to `2`), optional `inputMode` (`controllers` by default or `hands`), `prepare`, `subjects`,
