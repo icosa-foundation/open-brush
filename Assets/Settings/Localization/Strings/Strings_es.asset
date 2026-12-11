@@ -4776,6 +4776,18 @@ MonoBehaviour:
     m_Localized: "Si est\u00e1 desactivado, junta el pulgar y el \u00edndice sobre un objeto resaltado para agarrarlo o en el aire para pintar."
     m_Metadata:
       m_Items: []
+  - m_Id: 40000000000000001
+    m_Localized: "Tus colecciones"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 40000000000000002
+    m_Localized: "Colecciones públicas"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 40000000000000003
+    m_Localized: "No se encontraron colecciones"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
