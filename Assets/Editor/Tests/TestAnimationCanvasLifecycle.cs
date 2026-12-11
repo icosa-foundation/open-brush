@@ -655,6 +655,50 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator SquashCopiesInactiveSpotLightWithItsGizmo()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureAnimationTracks(new List<IReadOnlyList<int>> { new[] { 2 }, new[] { 1, 1 } },
+                new[] { true, true });
+            var source = manager.GetOrCreateContentCanvas(1, 1);
+            manager.SelectTimelineFrame(1, 1);
+            var widget = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.LightWidgetPrefab, source.transform);
+            var light = new GameObject("Spot").AddComponent<Light>();
+            light.transform.SetParent(widget.transform, false);
+            light.type = LightType.Spot;
+            light.color = Color.cyan;
+            light.intensity = 2.5f;
+            light.range = 17;
+            light.spotAngle = 48;
+            light.innerSpotAngle = 24;
+            var gizmo = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.SceneLightGizmoPrefab, light.transform);
+            gizmo.SetupLightGizmos(light);
+            var serialized = new SerializedObject(widget);
+            serialized.FindProperty("m_BoxCollider").objectReferenceValue = gizmo.ActiveMeshTransform.GetComponent<BoxCollider>();
+            serialized.FindProperty("m_Mesh").objectReferenceValue = gizmo.ActiveMeshTransform;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            widget.Show(true, false);
+            manager.SelectTimelineFrame(0, 0);
+            Assert.IsFalse(light.gameObject.activeInHierarchy);
+
+            var squash = new SquashLayerCommand(manager.GetTimelineCanvas(1, 0), manager.GetTimelineCanvas(0, 0));
+            Assert.IsTrue(SketchMemoryScript.m_Instance.PerformAndRecordCommand(squash));
+            var copy = manager.GetTimelineCanvas(0, 1).GetComponentsInChildren<LightWidget>(true).Single();
+            var copiedLight = copy.GetComponentsInChildren<Light>(true).Single();
+            Assert.AreNotSame(light, copiedLight);
+            Assert.AreEqual(light.type, copiedLight.type);
+            Assert.AreEqual(light.color, copiedLight.color);
+            Assert.AreEqual(light.intensity, copiedLight.intensity);
+            Assert.AreEqual(light.range, copiedLight.range);
+            Assert.AreEqual(light.spotAngle, copiedLight.spotAngle);
+            Assert.AreEqual(light.innerSpotAngle, copiedLight.innerSpotAngle);
+            Assert.AreNotSame(gizmo, copy.GetComponentsInChildren<SceneLightGizmo>(true).Single());
+            Assert.AreSame(gizmo, widget.GetComponentsInChildren<SceneLightGizmo>(true).Single());
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator DuplicateRedoPreservesEditedStrokeUntilHistoryIsDiscarded()
         {
             var manager = App.Scene.animationUI_manager;
