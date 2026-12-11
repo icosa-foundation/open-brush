@@ -209,7 +209,6 @@ namespace TiltBrush
             LoadQuillConfirmUnsaved = 13000,
             LoadQuillFile = 13001,
             OpenQuillPanelSearchPopup = 13002,
-            ConvertSelectionToSdf = 15000,
             EditSelectedSdf = 15001,
             SdfPreviousComponent = 15002,
             SdfNextComponent = 15003,
@@ -235,6 +234,7 @@ namespace TiltBrush
             SdfDoneEditing = 15023,
             SdfOperandListPage = 15024,
             SdfEditorPreviousPage = 15025,
+            ConvertSelectionToSdf = 15026,
             OpenNavigationPopup = 14000,
             ToggleExplicitHandGrab = 15000,
         }
