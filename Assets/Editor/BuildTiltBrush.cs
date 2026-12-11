@@ -68,6 +68,7 @@ static class BuildTiltBrush
         public string Stamp;
         public BuildOptions UnityOptions;
         public string Description;
+        public string ApplicationIdentifierSuffix;
         public bool disableAccountLogins;
         public bool AndroidBuildAppBundle;
         // Android app bundles are the Google Play builds.
@@ -711,6 +712,8 @@ static class BuildTiltBrush
     //   -btb-stamp STR      Pushed into App.m_BuildStamp.
     //   -btb-display DISP   See SdkMode for values. Default: UnityXR.
     //   -btb-target TARGET  See UnityEditor.BuildTarget for values. Default: StandaloneWindows.
+    //   -btb-app-id-suffix SUFFIX  Appends .SUFFIX to the application identifier and labels the
+    //                       product name. Use for builds that coexist with store installations.
     //   -btb-bopt   OPT     See UnityEditor.BuildOptions for values. Can pass multiple times.
     //   -btb-out    DIR     Set output location: the name of the desired executable. Required.
     //   -btb-experimental   Set the build to be an experimental build.
@@ -765,6 +768,10 @@ static class BuildTiltBrush
                 else if (args[i] == "-btb-description")
                 {
                     tiltOptions.Description = args[++i];
+                }
+                else if (args[i] == "-btb-app-id-suffix")
+                {
+                    tiltOptions.ApplicationIdentifierSuffix = args[++i];
                 }
                 else if (args[i] == "-btb-il2cpp")
                 {
@@ -1171,12 +1178,16 @@ static class BuildTiltBrush
         private string m_identifier;
         private string m_name;
         private string m_company;
-        private bool m_IsAndroidOrIos;
+        private bool m_SetIdentifier;
         private BuildTarget m_Target;
-        public TempSetAppNames(BuildTarget target, string Description)
+        public TempSetAppNames(
+            BuildTarget target,
+            string Description,
+            string applicationIdentifierSuffix)
         {
             m_Target = target;
-            m_IsAndroidOrIos = m_Target == BuildTarget.Android || m_Target == BuildTarget.iOS;
+            m_SetIdentifier = m_Target == BuildTarget.Android || m_Target == BuildTarget.iOS ||
+                (m_Target == BuildTarget.StandaloneOSX && !String.IsNullOrEmpty(applicationIdentifierSuffix));
             m_identifier = PlayerSettings.GetApplicationIdentifier(TargetToGroup(target));
             m_name = PlayerSettings.productName;
             m_company = PlayerSettings.companyName;
@@ -1215,7 +1226,22 @@ static class BuildTiltBrush
                 new_name += $"-({Description.Replace("#", "")})";
                 new_identifier += $"-{Description.Replace("_", "").Replace("#", "").Replace("-", "")}";
             }
-            if (m_IsAndroidOrIos)
+            if (!String.IsNullOrEmpty(applicationIdentifierSuffix))
+            {
+                bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+                if (!IsAsciiLetter(applicationIdentifierSuffix[0]) ||
+                    applicationIdentifierSuffix.Any(c => !IsAsciiLetter(c) && !(c >= '0' && c <= '9')))
+                {
+                    throw new ArgumentException(
+                        "Application identifier suffix must start with an ASCII letter and contain " +
+                        "only ASCII letters or digits.",
+                        nameof(applicationIdentifierSuffix));
+                }
+                new_name += $" ({Char.ToUpperInvariant(applicationIdentifierSuffix[0])}" +
+                    applicationIdentifierSuffix.Substring(1) + ")";
+                new_identifier += "." + applicationIdentifierSuffix.ToLowerInvariant();
+            }
+            if (m_SetIdentifier)
             {
                 PlayerSettings.SetApplicationIdentifier(TargetToGroup(target), new_identifier);
             }
@@ -1225,7 +1251,7 @@ static class BuildTiltBrush
 
         public void Dispose()
         {
-            if (m_IsAndroidOrIos)
+            if (m_SetIdentifier)
             {
                 PlayerSettings.SetApplicationIdentifier(TargetToGroup(m_Target), m_identifier);
             }
@@ -2008,7 +2034,10 @@ static class BuildTiltBrush
         using (var unused5 = new TempSetScriptingBackend(target, tiltOptions.Il2Cpp))
         using (var unused14 = new TempSetGraphicsApis(tiltOptions))
         using (var unused6 = new TempSetBundleVersion(target, App.Config.m_VersionNumber, stamp))
-        using (var unused10 = new TempSetAppNames(target, tiltOptions.Description))
+        using (var unused10 = new TempSetAppNames(
+            target,
+            tiltOptions.Description,
+            tiltOptions.ApplicationIdentifierSuffix))
         using (var unused7 = new TempSetXrPlugin(tiltOptions))
         using (var unused15 = new TempSetPlayerSettings(tiltOptions))
         using (var unused13 = new TempSetOpenXrFeatureGroup(tiltOptions))
