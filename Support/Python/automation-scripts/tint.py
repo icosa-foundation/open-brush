@@ -18,6 +18,7 @@ def build_plan(args):
     slider = "SketchControls/LabsPanel(Clone)_Advanced/Mesh/Slider_TintAmount"
     return {
         "version": 1,
+        "speed": 1.45,
         "name": "Adjust Tint strength and restore the original colour",
         "prepare": [
             prepare_stroke(brush=args.brush or "DuctTape", color=blue, use_latest=args.existing_stroke),

@@ -9,6 +9,7 @@ def build_plan(args):
     contact = {"attachment": "tip", "rotation": [25, -35, 0]}
     return {
         "version": 1,
+        "speed": 1.45,
         "name": "Snap an unfinished straight edge to horizontal",
         "prepare": [{"op": "drawing"}, prepare_brush("Icing", size=0.012),
                     {"op": "color", "colorRgb": [0.12, 0.7, 0.95]}],
