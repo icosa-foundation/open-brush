@@ -99,6 +99,7 @@ def read_editor(code):
                 for text in (
                     "main thread operation timed out",
                     "no pipeline instance",
+                    "compiling or reloading scripts",
                     "connection refused",
                     "connection reset",
                     "connection was forcibly closed",
