@@ -1606,6 +1606,16 @@ namespace TiltBrush
             }
         }
 
+        // Non-spatial eligibility also applies to a hand's latched pinch target.
+        public bool CanGrabWidget(GrabWidget widget)
+        {
+            return widget != null && widget.isActiveAndEnabled &&
+                !(m_StencilsDisabled && widget is StencilWidget) &&
+                (!SelectionManager.m_Instance.ShouldRemoveFromSelection() ||
+                    widget.CanGrabDuringDeselection()) &&
+                !SelectionManager.m_Instance.IsWidgetSelected(widget);
+        }
+
         // Helper for RefreshNearestWidgetLists
         void UpdateNearestGrabsFor(
             InputManager.ControllerName name, Ray currentGazeRay, int currentGazeObject)
@@ -1647,20 +1657,7 @@ namespace TiltBrush
 
             foreach (var data in ActiveGrabWidgets)
             {
-                if (!data.m_WidgetScript.enabled)
-                {
-                    continue;
-                }
-                if (m_StencilsDisabled && data.m_WidgetScript is StencilWidget)
-                {
-                    continue;
-                }
-                if (SelectionManager.m_Instance.ShouldRemoveFromSelection() &&
-                    !data.m_WidgetScript.CanGrabDuringDeselection())
-                {
-                    continue;
-                }
-                if (SelectionManager.m_Instance.IsWidgetSelected(data.m_WidgetScript))
+                if (!CanGrabWidget(data.m_WidgetScript))
                 {
                     continue;
                 }
