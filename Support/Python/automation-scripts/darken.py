@@ -47,8 +47,6 @@ def build_plan(args):
             path.append(
                 [left + (right - left) * t, -0.24 + offset + slope * (2 * t - 1), 0.445 - i * 0.005]
             )
-        if i % 2:
-            path.reverse()
         steps += apply_path(
             path,
             label=f"Darken pass {i + 1}",
@@ -69,7 +67,7 @@ def build_plan(args):
         "prepare": [
             {"op": "drawing"},
             *bands,
-            prepare_brush("DuctTape", size=0.095, palette_brush="Dark"),
+            prepare_brush("Dark", size=0.10, palette_brush="Dark"),
             {"op": "color", "colorRgb": [0.59, 0.59, 0.59]},
         ],
         "steps": [*steps, *reveal_result(1.8)],
