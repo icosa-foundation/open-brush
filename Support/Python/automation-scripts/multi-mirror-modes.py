@@ -18,6 +18,20 @@ MODES = {
 }
 
 
+def line_gesture(center, yaw_degrees):
+    # A hooked mark across the radius. Its 4 mm axial span leaves air
+    # between successive copies at the 22 mm screw pitch.
+    yaw = math.radians(yaw_degrees)
+    axis_x, axis_z = math.cos(yaw), math.sin(yaw)
+    controls = []
+    for axial, height, tangent in ((0.004, 0.033, 0.012), (0.004, 0.058, 0.012),
+                                   (0.006, 0.081, 0.013), (0.008, 0.064, 0.029)):
+        controls.append([center[0] + axis_x * axial - axis_z * tangent,
+                         center[1] + height,
+                         center[2] + axis_z * axial + axis_x * tangent])
+    return sample_cubic(controls)
+
+
 def example(mode):
     label, button, color = MODES[mode]
     center = [0.085, -0.23, 0.51]
@@ -29,15 +43,7 @@ def example(mode):
         # Local Y is the helix axis. Lay it across the image, tipped away in depth.
         center = [-0.05, -0.245, 0.49]
         rotation = [0, 0, -90]
-        angle = math.radians(50)
-        gesture = [
-            [
-                center[0] + 0.022 * t,
-                center[1] + 0.052 * math.cos(angle * t),
-                center[2] + 0.052 * math.sin(angle * t),
-            ]
-            for t in (i / 64 for i in range(65))
-        ]
+        gesture = line_gesture(center, 0)
     elif mode == "line":
         # The Open Brush widget maps the package Z axis to local Y.
         center = [0.09, -0.25, 0.49]
@@ -106,9 +112,6 @@ def build_plan(args):
     # Tip the common axis towards the viewer. The circle reads as a circle
     # in Point, and axial advance remains visible from the side in Line.
     rotation = [0, -39, -90]
-    yaw = math.radians(-rotation[1])
-    axis = [math.cos(yaw), 0, math.sin(yaw)]
-    radial = [-axis[2], 0, axis[0]]
     plan = example(modes[0])
     plan["prepare"][-1].update(points=[center], rotation=rotation)
     steps = plan["steps"][:2]
@@ -127,13 +130,7 @@ def build_plan(args):
             steps.append({"op": "click", "target": {"path": POPUP + button},
                           "seconds": 0.48, "buttonPauseSeconds": 0.23, "label": f"Select {label}"})
         if mode in ("screw", "line"):
-            gesture=[]
-            for i in range(65):
-                t = i / 64
-                theta = math.radians(50) * t
-                gesture.append([center[j] + axis[j] * 0.022 * t +
-                                radial[j] * 0.055 * math.sin(theta) +
-                                (0.055 * math.cos(theta) if j == 1 else 0) for j in range(3)])
+            gesture = line_gesture(center, -rotation[1])
         else:
             width = 0.052 if mode == "space" else 0.093
             gesture = sample_cubic([(center[0] + a * width, center[1] + b * width, center[2] + c * width)
