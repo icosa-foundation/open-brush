@@ -456,6 +456,8 @@ namespace TiltBrush
         [SerializeField]
         private bool useExactRestoredPose = true;
 
+        public bool UsesExactRestoredPose => useExactRestoredPose;
+
         [Tooltip(
             "Use Open Brush's known OculusTouch controller hierarchy only as an INTERNAL " +
             "geometry/anchor scaffold. Input still comes from the selected physical controller " +
