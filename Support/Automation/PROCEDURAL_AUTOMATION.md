@@ -9,12 +9,30 @@ It is separate from monoscopic mode. Invisible procedural arms constrain
 controller reaches and grip orientation. Interactions use normal application UI
 and tool input.
 
+## Record the v2.33 release tutorials
+
+1. Check out the controller automation branch with Git LFS and the project's submodules. Open the project with the Unity version in `ProjectSettings/ProjectVersion.txt` and leave the Editor in Edit mode.
+2. Install Python 3.11 or later, the Unity CLI with Editor Pipeline support, and ffprobe on your PATH. Windows and macOS use the FFmpeg binary in the checkout. Linux also needs FFmpeg with libx264 on PATH. Run the following in the project root.
+
+   ```sh
+   python Support/Python/record-release-tutorials.py --without-splats
+   ```
+
+3. To include Gaussian splat import, place the reference `gs_angel.ply` and `robot.sog` together and use `--splats-dir PATH` instead. The recorder verifies both files against the SHA-256 hashes in the script. The mallard VOX model, EXR image, brushes and tool scripts come from the checkout.
+4. Find the MP4s in `Library/TutorialVideos`, or pass `--output-dir PATH`. Use `--list` for the film names. For example, this records just the release mirror modes and the full docs version:
+
+   ```sh
+   python Support/Python/record-release-tutorials.py multi-mirror-modes-new multi-mirror-modes
+   ```
+
+Each film gets its own temporary Open Brush profile and Play session. Its Python scenario controls controller timing, camera movement, brush colors and UI selections. Reshape, Membrane and Tool Script Preview each run as one continuous take. Both camera export films generate the media shown in their sketch. The recorder encodes every captured frame at 1440 Ãƒâ€” 1080 and 30 fps and verifies the encoded frame count. Rendering and encoder versions can affect the final MP4 hash.
+
 ## Run the examples
 
 1. Open the Main scene and **Open Brush > Procedural Automation**. Enable
    **Virtual Input next Play**, then enter Play mode. Alternatively launch a
    player with `--virtualInput`.
-2. Keep the Game/player view visible. The default output is 4:3 at 1440 × 1080
+2. Keep the Game/player view visible. The default output is 4:3 at 1440 Ãƒâ€” 1080
    and 30 fps; the preview is letterboxed to the selected aspect ratio.
 3. Run from the project root with Python 3 (`python3` on macOS):
 
@@ -46,79 +64,14 @@ Choose a scenario from the library:
 | 18 | [multi-mirror-modes](../Python/automation-scripts/multi-mirror-modes.py) | Switch tabs on the native Multi Mirror popup and draw the selected pattern. |
 | 19 | [bloom-rendering](../Python/automation-scripts/bloom-rendering.py) | Compare the same Light strokes with bloom off and on. |
 | 20 | [gaussian-splat-import](../Python/automation-scripts/gaussian-splat-import.py) | Import and orient a scene splat, then place a separate robot splat inside it. |
+| 21 | [reshape-modes](../Python/automation-scripts/reshape-modes.py) | Use the Reshape controls and their secondary modes in one sketch. |
+| 22 | [camera-path-export](../Python/automation-scripts/camera-path-export.py) | Follow a camera path and inspect its H.265 video or matching RGB and depth views. Use the release recorder to generate the media first. |
 
 Draw and Open Labs are reusable components in `Support/Python/automation-components`,
 not standalone tutorials. They are excluded from the tutorial recording set.
 Use the shared `apply_path` and `open_panel("Labs")` sections in new tutorials.
 
-The v2.33 clips use 1440 × 1080 at 30 fps. For Linked Symmetry, start in a
-blank sketch with the standard colour wheel and its lightness slider. Set
-`symmetry.pointfamily=C6` before recording. The Point tab starts with six
-copies, and two increment clicks add the seventh and eighth. Record at the
-default speed of 1. The scenario sets the timing for each interaction and
-keeps one camera pose throughout the take.
-
-For the combined [Reshape film](../Python/automation-scripts/reshape-modes.py),
-record a fresh sketch for each `--param mode` in this order: `grab`, `repel`,
-`attract`, `smooth`, `planarize`, `plane`. Repel and Attract share the
-**Attract / Repel** button. The last two takes share **Planarize**.
-
-For Membrane, record `--param brush=MatteMembrane`, then `ShinyMembrane`,
-`DiamondMembrane` and `OutlinedMembrane`, keeping the same sketch throughout.
-For Tool Script Preview, start a new sketch for each `--param preset` of
-`Circle`, `SpiralSphere` and `TorusKnot`.
-
-Record Multi Mirror takes in clean sketches. Use the five tabs for the docs
-film and the last three rows for the release film. The screw example uses
-the Line tab. Apply the API settings before each recording.
-
-| Tab | `--param mode` | API settings |
-| --- | --- | --- |
-| Simple | `simple` | Default mirror plane |
-| Point | `point` | `symmetry.pointfamily=C6v` |
-| Wallpaper | `wallpaper` | `symmetry.wallpapergroup=p4g`, `symmetry.wallpaperrepeats=2,2`, `symmetry.wallpaperscale=0.85,0.85` |
-| Line | `screw` | `symmetry.linegroup=1,1,16,0.22,50` |
-| Line | `line` | `symmetry.linegroup=5,3,5,0.46,32` |
-| Space | `space` | `symmetry.spacegroup=19,2,2,2,0.78` |
-
-For Voxel Tool, copy [Tutorial Mallard.vox](Fixtures/Tutorial%20Mallard.vox)
-into `Media Library/Models`. Start with a blank sketch, the Voxel Tool in Add
-mode and the virtual head at `0,1.65,0,0,0,0`. Prepare the example with
-`model.import=Tutorial Mallard.vox`. Once it loads, apply `model.scale=0,0.25`,
-`model.rotation=0,0,-24,0` and `model.position=0,0.95,14.3,3.9`.
-Use `model.select=0` then `select.none` to target the model for editing.
-Record `--param part=bill`, `wing` and `reveal` in that order in the same sketch.
-
-Import and position the image before running `exr-image-import`. The release clip
-uses the project's `Assets/Resources/Cubemaps/overhead_reflection.exr` as a reference
-image. For the bloom comparison, set `bloom.threshold=0.5`, record with
-`bloom.amount=0`, then set `bloom.amount=1` and record with `--existing-stroke`.
-
-The `gaussian-splat-import` demo uses `gs_angel.ply` for the scene and
-`robot.sog` for the separate object. Put both in `Media Library/Models` and
-use a fresh Virtual Input session in Advanced Mode. Keep them on the first
-Models page. The default slots are 2 and 6 in reading order. Override them
-with `--param scene_slot=N` or `--param robot_slot=N` if needed.
-
-For the continuous take, start with a blank sketch. Open Layers and dock it
-where the Brushes panel normally sits on the wand. Leave the Extra panel
-accessible on the wand so its Media Library toggle can dismiss the library.
-Set the virtual head before opening the Media Library. This puts the library
-slightly left of the viewer and keeps the native model spawn positions
-consistent with the recorded grips.
-
-```sh
-curl --data-urlencode 'automation.head=0,1.65,0,0,0,0' http://127.0.0.1:40074/api/v1
-curl --data-urlencode 'panel.open=Reference,-1.35,15.3,5.15' http://127.0.0.1:40074/api/v1
-python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --speed 1.22 --name gaussian-splat-import
-```
-
-If both models are already loaded in the session, pass `--param loaded=true`
-so that one tile press imports each model. The shot turns Angel in two grabs,
-resizes it, taps the wand's Layers add button, imports the robot, closes the
-library, moves into the placement view, and turns the robot to face the viewer.
-For the release clip, trim the opening controller setup and begin as the
-Media Library lights up. Keep the recording continuous through the final hold.
+A single `wait` step may set `"startCapture": true` to begin filming after controllers and camera reach their opening poses. The rest of the plan records continuously. Gaussian splat import uses this to open on the Media Library.
 
 The `view` operation
 interpolates the filming camera only. Its single position is in metres
