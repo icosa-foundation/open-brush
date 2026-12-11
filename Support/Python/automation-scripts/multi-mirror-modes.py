@@ -2,7 +2,7 @@
 
 import math
 
-from automation_sections import apply_path, prepare_brush, reveal_result, sample_cubic
+from automation_sections import apply_path, prepare_brush, reveal_result, sample_cubic, undo_gesture
 
 POPUP = (
     "SketchControls/AdvancedToolsPanel(Clone)_Advanced/Mesh/PopupWindow_MultimirrorOptions(Clone)/"
@@ -18,8 +18,7 @@ MODES = {
 }
 
 
-def build_plan(args):
-    mode = args.parameters.get("mode", "line")
+def example(mode):
     label, button, color = MODES[mode]
     center = [0.085, -0.23, 0.51]
     rotation = [75, 0, 0]
@@ -53,7 +52,7 @@ def build_plan(args):
         )
     return {
         "version": 1,
-        "name": f"Multi Mirror – {label}",
+        "name": f"Multi Mirror â€“ {label}",
         "framing": {"enabled": False, "rotation": [24, 0, 0]},
         "panelPosition": [-0.21, -0.065, 0.40],
         "prepare": [
@@ -96,3 +95,52 @@ def build_plan(args):
             *reveal_result(1.55),
         ],
     }
+
+
+def build_plan(args):
+    if "mode" in args.parameters:
+        return example(args.parameters["mode"])
+    release = args.parameters.get("edition") == "release"
+    modes = ["screw", "line", "space"] if release else list(MODES)
+    center = [0.04, -0.245, 0.46]
+    # Tip the common axis towards the viewer. The circle reads as a circle
+    # in Point, and axial advance remains visible from the side in Line.
+    rotation = [0, -39, -90]
+    yaw = math.radians(-rotation[1])
+    axis = [math.cos(yaw), 0, math.sin(yaw)]
+    radial = [-axis[2], 0, axis[0]]
+    plan = example(modes[0])
+    plan["prepare"][-1].update(points=[center], rotation=rotation)
+    steps = plan["steps"][:2]
+    for index, mode in enumerate(modes):
+        label, button, color = MODES[mode]
+        if index:
+            steps.extend(undo_gesture())
+            steps.append({"op": "assert", "visibleStrokeCountDelta": 0})
+        steps.append({"op": "color", "colorRgb": color})
+        if mode == "line":
+            # The four real Next clicks take Screw to Screw + half-turns.
+            for _ in range(4):
+                steps.append({"op": "click", "target": {"path": POPUP + "Line Group Controls/Line Family Selector/Next"},
+                              "seconds": 0.16, "buttonPauseSeconds": 0.12})
+        else:
+            steps.append({"op": "click", "target": {"path": POPUP + button},
+                          "seconds": 0.48, "buttonPauseSeconds": 0.23, "label": f"Select {label}"})
+        if mode in ("screw", "line"):
+            gesture=[]
+            for i in range(65):
+                t = i / 64
+                theta = math.radians(50) * t
+                gesture.append([center[j] + axis[j] * 0.022 * t +
+                                radial[j] * 0.055 * math.sin(theta) +
+                                (0.055 * math.cos(theta) if j == 1 else 0) for j in range(3)])
+        else:
+            width = 0.052 if mode == "space" else 0.093
+            gesture = sample_cubic([(center[0] + a * width, center[1] + b * width, center[2] + c * width)
+                                    for a,b,c in ((0.18,0.12,0),(1.10,1.42,0.3),(1.45,-0.7,-0.3),(0.27,0.08,0))])
+        steps.extend(apply_path(gesture, label=f"Draw with {label}", attachment="tip",
+                                rotation=(25,-15,0), seconds=2.35, lower_wand=False,
+                                approach_seconds=0.52, contact_pause=0.18, inspect_pause=0.42))
+        steps.extend(reveal_result(1.15))
+    plan.update(name="New Multi Mirror modes" if release else "All Multi Mirror modes", steps=steps)
+    return plan
