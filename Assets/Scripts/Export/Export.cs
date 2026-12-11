@@ -25,6 +25,31 @@ namespace TiltBrush
 
     public static class Export
     {
+        public enum GlbExportMode
+        {
+            OpenBrush,
+            Static,
+        }
+
+        public static GlbExportMode CurrentGlbExportMode { get; private set; } =
+            GlbExportMode.OpenBrush;
+
+        private sealed class GlbExportModeScope : IDisposable
+        {
+            private readonly GlbExportMode m_PreviousMode;
+
+            public GlbExportModeScope(GlbExportMode mode)
+            {
+                m_PreviousMode = CurrentGlbExportMode;
+                CurrentGlbExportMode = mode;
+            }
+
+            public void Dispose()
+            {
+                CurrentGlbExportMode = m_PreviousMode;
+            }
+        }
+
         const string kExportDocumentationUrl = "https://docs.google.com/document/d/11ZsHozYn9FnWG7y3s3WAyKIACfbfwb4PbaS8cZ_xjvo#heading=h.im5f33smiavy";
 #if UNITY_ANDROID || UNITY_IOS
   const string kExportReadmeName = "README.txt";
@@ -99,6 +124,7 @@ URL=" + kExportDocumentationUrl;
                     { "fbx", true },
                     { "glb", true },
                     { "newglb", true },
+                    { "static-glb", true },
                     { "json", false },
                     { "latk", false },
                     { "obj", true },
@@ -108,7 +134,11 @@ URL=" + kExportDocumentationUrl;
                     { "wrl", false },
                 };
             }
-            return formats.GetValueOrDefault(format);
+            if (formats.TryGetValue(format, out bool enabled))
+            {
+                return enabled;
+            }
+            return format == "static-glb";
         }
 
         public static void ExportScene()
@@ -173,6 +203,7 @@ URL=" + kExportDocumentationUrl;
             {
                 if (IsExportEnabled("glb")) { progress.SetWork("glb"); }
                 if (IsExportEnabled("newglb")) { progress.SetWork("newglb"); }
+                if (IsExportEnabled("static-glb")) { progress.SetWork("static-glb"); }
             }
 
             // Isolate the entire format operation, including path creation and cleanup.
@@ -314,6 +345,15 @@ URL=" + kExportDocumentationUrl;
                 }
             });
 
+            RunExport("static-glb", () =>
+            {
+                if (!App.PlatformConfig.EnableExportGlb || !IsExportEnabled("static-glb")) return;
+                OverlayManager.m_Instance.UpdateProgress(0.8f);
+                ExportStaticGlb(
+                    Path.Combine(parent, "static-glb"), basename,
+                    App.UserConfig.Export.ExportEnvironment);
+            });
+
             OutputWindowScript.m_Instance.CreateInfoCardAtController(
                 InputManager.ControllerName.Brush, basename +
                 $" {LocalizationSettings.StringDatabase.GetLocalizedString(kExportSuccess)}");
@@ -374,37 +414,67 @@ URL=" + kExportDocumentationUrl;
 
         public static int ExportNewGlb(string destinationPath, string fileBaseName, bool exportEnvironment)
         {
-            // 'New' GLTF style export. Exports to GLB format using UnityGLTF
-            var settings = App.Config.m_UnityGLTFSettings;
-            var context = new ExportContext(settings);
+            return ExportUnityGlb(
+                destinationPath, fileBaseName, exportEnvironment, GlbExportMode.OpenBrush);
+        }
 
-            // Beware the two meanings of "layer" in the following code - Unity layers and Open Brush layers
-            var layerCanvases = App.Scene.LayerCanvases.Select(x => x.transform).ToList();
-            var layerMask = LayerMask.GetMask("MainCanvas");
-            if (exportEnvironment)
-            {
-                layerCanvases.Add(App.Instance.m_EnvironmentTransform);
-                layerMask |= LayerMask.GetMask("Environment");
-            }
-            context.ExportLayers = layerMask;
+        public static int ExportStaticGlb(
+            string destinationPath, string fileBaseName, bool exportEnvironment)
+        {
+            return ExportUnityGlb(
+                destinationPath, fileBaseName, exportEnvironment, GlbExportMode.Static);
+        }
 
-            var voxelGeometry = new List<IDisposable>();
-            try
+        private static int ExportUnityGlb(
+            string destinationPath, string fileBaseName, bool exportEnvironment,
+            GlbExportMode exportMode)
+        {
+            using (new GlbExportModeScope(exportMode))
             {
-                foreach (var widget in layerCanvases.SelectMany(root => root.GetComponentsInChildren<ModelWidget>()).ToArray())
+                // UnityGLTF export. The Open Brush plugin reads the scoped mode to select its
+                // Open Brush-aware or static processing contract.
+                var settings = App.Config.m_UnityGLTFSettings;
+                var context = new ExportContext(settings);
+
+                // Beware the two meanings of "layer" in the following code - Unity layers and Open Brush layers
+                var layerCanvases = App.Scene.LayerCanvases.Select(x => x.transform).ToList();
+                var layerMask = LayerMask.GetMask("MainCanvas");
+                if (exportEnvironment)
                 {
-                    var geometry = widget.CreateVoxExportGeometry();
-                    if (geometry != null) voxelGeometry.Add(geometry);
+                    layerCanvases.Add(App.Instance.m_EnvironmentTransform);
+                    layerMask |= LayerMask.GetMask("Environment");
                 }
-                // Count the same finalized geometry that UnityGLTF will export.
-                int triangleCount = CountTrianglesInLayers(layerCanvases, layerMask);
-                var unityGltfexporter = new GLTFSceneExporter(layerCanvases.ToArray(), context);
-                unityGltfexporter.SaveGLB(destinationPath, $"{fileBaseName}.glb");
-                return triangleCount;
-            }
-            finally
-            {
-                foreach (var geometry in voxelGeometry) geometry.Dispose();
+                context.ExportLayers = layerMask;
+
+                var voxelGeometry = new List<IDisposable>();
+                try
+                {
+                    foreach (var widget in layerCanvases.SelectMany(root => root.GetComponentsInChildren<ModelWidget>()).ToArray())
+                    {
+                        var geometry = widget.CreateVoxExportGeometry();
+                        if (geometry != null) voxelGeometry.Add(geometry);
+                    }
+                    // Count the same finalized geometry that UnityGLTF will export.
+                    int triangleCount = CountTrianglesInLayers(layerCanvases, layerMask);
+                    var unityGltfexporter = new GLTFSceneExporter(layerCanvases.ToArray(), context);
+                    try
+                    {
+                        unityGltfexporter.SaveGLB(destinationPath, $"{fileBaseName}.glb");
+                    }
+                    finally
+                    {
+                        foreach (var plugin in unityGltfexporter.Plugins.OfType<OpenBrushExportPluginConfig>())
+                        {
+                            plugin.RestoreSceneAfterExport();
+                        }
+                    }
+
+                    return triangleCount;
+                }
+                finally
+                {
+                    foreach (var geometry in voxelGeometry) geometry.Dispose();
+                }
             }
         }
 
@@ -414,26 +484,24 @@ URL=" + kExportDocumentationUrl;
 
             foreach (var root in layerRoots)
             {
-                // Count triangles from MeshFilter components
                 var meshFilters = root.GetComponentsInChildren<MeshFilter>(includeInactive: false);
                 foreach (var meshFilter in meshFilters)
                 {
                     if (meshFilter.gameObject == null || meshFilter.sharedMesh == null) continue;
 
-                    // Check if this object is on one of the export layers
                     if ((layerMask & (1 << meshFilter.gameObject.layer)) != 0)
                     {
                         totalTriangles += meshFilter.sharedMesh.triangles.Length / 3;
                     }
                 }
 
-                // Count triangles from SkinnedMeshRenderer components (common on rigged/animated models)
-                var skinnedMeshRenderers = root.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: false);
+                var skinnedMeshRenderers =
+                    root.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: false);
                 foreach (var skinnedMeshRenderer in skinnedMeshRenderers)
                 {
-                    if (skinnedMeshRenderer.gameObject == null || skinnedMeshRenderer.sharedMesh == null) continue;
+                    if (skinnedMeshRenderer.gameObject == null ||
+                        skinnedMeshRenderer.sharedMesh == null) continue;
 
-                    // Check if this object is on one of the export layers
                     if ((layerMask & (1 << skinnedMeshRenderer.gameObject.layer)) != 0)
                     {
                         totalTriangles += skinnedMeshRenderer.sharedMesh.triangles.Length / 3;
