@@ -960,6 +960,7 @@ namespace TiltBrush
 
         private void LateUpdate()
         {
+            OnLateUpdate();
 #if UNITY_ANDROID || UNITY_IOS
     if (m_Highlighted != m_OldHighlighted) {
       if (m_Highlighted) {
@@ -2037,6 +2038,7 @@ namespace TiltBrush
         }
 
         virtual protected void OnUpdate() { }
+        virtual protected void OnLateUpdate() { }
 
         virtual protected void OnUserBeginInteracting()
         {

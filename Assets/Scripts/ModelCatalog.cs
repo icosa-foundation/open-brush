@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -105,15 +105,20 @@ namespace TiltBrush
 
         private IEnumerable<string> GetModelDirectories()
         {
-            return new List<string> { App.ModelLibraryPath(), App.BlocksModelLibraryPath() }
+            return new List<string> { App.ModelLibraryPath(), App.BlocksModelLibraryPath(), App.QuillMediaLibraryPath() }
                 .Where(p => !string.IsNullOrEmpty(p))
                 .Distinct();
         }
 
         private string GetModelRoot(string path)
         {
-            return GetModelDirectories()
-                .FirstOrDefault(directory => path.StartsWith(directory, StringComparison.OrdinalIgnoreCase));
+            path = Path.GetFullPath(path);
+            return GetModelDirectories().FirstOrDefault(directory =>
+            {
+                var root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                return path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            });
         }
 
         private void OnDestroy()
@@ -168,13 +173,12 @@ namespace TiltBrush
 
         public bool IsSubDirectoryOfHome()
         {
-            // Check if current directory is under the main Models directory OR is the Blocks root
-            var blocksRoot = App.BlocksModelLibraryPath();
-            bool isUnderMainRoot = m_CurrentModelsDirectory.StartsWith(HomeDirectory, StringComparison.OrdinalIgnoreCase);
-            bool isBlocksRoot = !string.IsNullOrEmpty(blocksRoot) &&
-                               m_CurrentModelsDirectory.Equals(blocksRoot, StringComparison.OrdinalIgnoreCase);
+            return IsLibraryDirectory(m_CurrentModelsDirectory);
+        }
 
-            return isUnderMainRoot || isBlocksRoot;
+        public bool IsLibraryDirectory(string path)
+        {
+            return GetModelRoot(path) != null;
         }
 
         public string GetCurrentDirectory()
@@ -308,8 +312,8 @@ namespace TiltBrush
                     return true;
                 }
 
-                var dirPath = Path.GetDirectoryName(Path.Join(modelRoot, m));
-                return dirPath == path;
+                var dirPath = Path.GetDirectoryName(Path.GetFullPath(m_ModelsByRelativePath[m].GetLocation().AbsolutePath));
+                return dirPath.Equals(Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
             }).ToList();
             modelsInDirectory.Sort();
 
@@ -377,14 +381,16 @@ namespace TiltBrush
                 if (!isBlocksRoot)
                 {
                     // Models we download from Poly are called ".gltf2", but ".gltf" is more standard
-                    List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox" };
+                    List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".imm", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox" };
 
 #if USD_SUPPORTED
                     extensions.AddRange(new [] { ".usda", ".usdc", ".usd" });
 #endif
 #if FBX_SUPPORTED
-                    extensions.Add( ".fbx" );
+                    extensions.Add(".fbx");
 #endif
+                    foreach (string extension in AssimpData.CandidateExtensions)
+                        if (!extensions.Contains(extension) && AssimpImportScene.SupportsExtension(extension)) extensions.Add(extension);
 
                     for (int i = 0; i < aFiles.Length; ++i)
                     {

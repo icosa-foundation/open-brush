@@ -32,6 +32,13 @@ namespace TiltBrush
         // TODO: Non-metallic materials should generally use 0.02-0.05
         const float kRefimageMetallicFactor = 0;
 
+        private static bool IsModelContentExportable(ModelWidget widget, bool includeLocalMediaContent)
+        {
+            if (!widget.Model.AllowExport) return false;
+            return widget.Model.GetLocation().GetLocationType() != Model.Location.Type.LocalFile ||
+                (includeLocalMediaContent && App.Config.m_EnableReferenceModelExport);
+        }
+
         // -------------------------------------------------------------------------------------------- //
         // Public API
         // -------------------------------------------------------------------------------------------- //
@@ -54,23 +61,11 @@ namespace TiltBrush
             UnityEngine.Profiling.Profiler.EndSample();
 
             {
-                bool IsModelExportable(ModelWidget w)
-                {
-                    if (!w.Model.AllowExport) { return false; }
-                    if (w.Model.GetLocation().GetLocationType() == Model.Location.Type.LocalFile)
-                    {
-                        return includeLocalMediaContent && App.Config.m_EnableReferenceModelExport;
-                    }
-                    else
-                    {
-                        return true;
-                    }
-                }
                 UnityEngine.Profiling.Profiler.BeginSample("BuildModelMeshes");
                 // TODO: inactive ModelWidgets should be fixed in WidgetManager.
                 var (exportable, notExportable) = WidgetManager.m_Instance.ModelWidgets
                     .Where(w => w.Model != null && w.isActiveAndEnabled)
-                    .Partition(IsModelExportable);
+                    .Partition(w => IsModelContentExportable(w, includeLocalMediaContent));
                 BuildModelsAsModelMeshes(payload, exportable);
                 BuildEmptyXforms(payload, notExportable);
                 UnityEngine.Profiling.Profiler.EndSample();
