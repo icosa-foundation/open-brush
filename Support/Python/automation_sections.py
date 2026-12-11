@@ -160,6 +160,8 @@ def apply_path(points, *, label="Apply", seconds=2.4, tool=None,
     steps = [{"op": "move", "points": [list(points[0])], "seconds": approach_seconds, **contact}]
     if lower_wand:
         steps.append({"op": "rest", "hand": "wand"})
+    if len(points) == 1 and end_rotation is None:
+        path = {"op": "wait", "label": label, "seconds": seconds}
     return [*steps, {"op": "wait", "seconds": contact_pause},
             {"op": "input", "trigger": True}, path, *copy.deepcopy(before_release),
             {"op": "input", "trigger": False}, {"op": "wait", "seconds": inspect_pause}]

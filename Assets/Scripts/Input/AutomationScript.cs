@@ -167,6 +167,8 @@ namespace TiltBrush
             public string Subtool;
             public string Stroke;
             public float MinimumMovementMeters;
+            public float? MovementPointT;
+            public float[] MovementDirection;
             public bool FixedEndpoints;
             public int? StrokeCountDelta;
             public int? VisibleStrokeCountDelta;

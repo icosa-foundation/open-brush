@@ -1526,7 +1526,23 @@ namespace TiltBrush
             float movement = Enumerable.Range(0, result.Length).Max(i => Vector3.Distance(original[i], result[i].m_Pos)) * stroke.Canvas.Pose.scale * App.UNITS_TO_METERS;
             if (step.UnchangedGeometry && movement > 0.00001f)
                 throw new InvalidOperationException("The tool unexpectedly moved the stroke's geometry.");
-            if (movement < step.MinimumMovementMeters) { throw new InvalidOperationException("The stroke did not move far enough."); }
+            float inspectedMovement = movement;
+            if (step.MovementPointT.HasValue)
+            {
+                AutomationScript.Positive(step.MovementPointT.Value, "movementPointT", 0, 1);
+                int point = Mathf.RoundToInt(step.MovementPointT.Value * (result.Length - 1));
+                Vector3 delta = (stroke.Canvas.Pose * result[point].m_Pos - stroke.Canvas.Pose * original[point]) * App.UNITS_TO_METERS;
+                inspectedMovement = delta.magnitude;
+                if (step.MovementDirection != null)
+                {
+                    Vector3 direction = AutomationScript.Vector(step.MovementDirection, "movementDirection");
+                    if (direction.sqrMagnitude < 0.000001f) { throw new ArgumentException("movementDirection must be nonzero."); }
+                    inspectedMovement = Vector3.Dot(delta, m_Yaw * direction.normalized);
+                }
+            }
+            else if (step.MovementDirection != null) { throw new ArgumentException("movementDirection requires movementPointT."); }
+            if (inspectedMovement < step.MinimumMovementMeters)
+                throw new InvalidOperationException($"Measured stroke movement {inspectedMovement:F3}m, expected at least {step.MinimumMovementMeters:F3}m.");
             if (step.FixedEndpoints && (Vector3.Distance(original[0], result[0].m_Pos) > 0.0001f || Vector3.Distance(original.Last(), result.Last().m_Pos) > 0.0001f))
                 throw new InvalidOperationException("The stroke endpoints moved.");
             AutomationScript.Positive(step.ColorTolerance, "colorTolerance", 0, 1);

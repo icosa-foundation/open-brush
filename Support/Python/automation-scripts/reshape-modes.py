@@ -3,7 +3,7 @@
 from pathlib import Path
 import runpy
 
-from automation_sections import apply_path, open_panel, prepare_stroke, secondary_button, select_tool, undo_gesture
+from automation_sections import apply_path, open_panel, prepare_stroke, secondary_button, select_tool
 
 
 MODES = {
@@ -57,7 +57,7 @@ def build_plan(args):
               for a,u in zip(x,t)]
     bottom = [[a,-0.365+0.016*sin(4*pi*u),0.40+0.04*sin(6*pi*u)] for a,u in zip(x,t)]
     steps = [*open_panel("Labs"), *select_tool("ReshapeTool", subtool="Grab")]
-    def apply(name, subject, path, seconds, minimum, *, toggle=False):
+    def apply(name, subject, path, seconds, minimum, *, toggle=False, sample=None, direction=None):
         if toggle:
             steps.extend(secondary_button([0.12,-0.19,0.42], attachment="tool",tool="ReshapeTool",
                                           before_seconds=0.16,after_seconds=0.30))
@@ -66,23 +66,28 @@ def build_plan(args):
                                 rotation_constraint="forward" if subject == "lower" else "full",
                                 seconds=seconds,lower_wand=False,
                                 approach_seconds=0.55,contact_pause=0.16,inspect_pause=0.5))
-        steps.append({"op":"assert","stroke":subject,"minimumMovementMeters":minimum,"strokeCountDelta":0})
+        check = {"op": "assert", "stroke": subject, "minimumMovementMeters": minimum, "strokeCountDelta": 0}
+        if sample is not None:
+            check["movementPointT"] = sample
+        if direction is not None:
+            check["movementDirection"] = direction
+        steps.append(check)
     def change(mode):
         steps.append({"op":"click","target":{"subtool":mode},"subtool":mode,"seconds":0.48})
-    apply("Grab","upper",[[0.082,-0.122,0.42],[0.082,-0.053,0.42]],2.15,0.035)
-    steps.extend(undo_gesture())
+    # Work left to right and preserve each bend for comparison.
+    apply("Grab", "upper", [[x[12], -0.122, 0.42], [x[12], -0.061, 0.42]], 1.8, 0.030, sample=12/96)
     change("Push")
-    push = [[0.082,-0.154,0.42],[0.082,-0.075,0.42]]
-    apply("Repel","upper",push,2.25,0.012)
-    steps.extend(undo_gesture())
-    apply("Attract","upper",push,2.25,0.009,toggle=True)
+    for name, index, sign in (("Repel", 48, 1), ("Attract", 84, -1)):
+        apply(name, "upper", [[x[index], -0.149, 0.42]], 0.45, 0.009,
+              toggle=name == "Attract", sample=index/96, direction=[0, sign, 0])
     change("Smooth")
     apply("Smooth","middle",[[a,-0.26+0.04*sin(pi*u),0.43] for a,u in zip(x,t)],3.3,0.003)
     change("Flatten")
-    plane = [[x[0],-0.365,0.40],[x[-1],-0.365,0.40]]
-    apply("Planarize","lower",plane,3.2,0.008)
-    steps.extend(undo_gesture())
-    apply("Planarize with plane influence","lower",plane,3.2,0.008,toggle=True)
+    def plane_segment(first, last):
+        return [[x[first], -0.365, 0.40], [x[last], -0.365, 0.40]]
+    apply("Planarize", "lower", plane_segment(0, 34), 1.8, 0.008, sample=24/96)
+    apply("Planarize with plane influence", "lower", plane_segment(62, 96), 1.8, 0.008,
+          toggle=True, sample=72/96)
     steps.extend([{"op":"rest","seconds":0.65},
                   {"op":"view","points":[[0.12,-0.08,0.06]],"rotation":[24,-6,0],"seconds":1.6},
                   {"op":"wait","seconds":1.5}])

@@ -27,6 +27,8 @@ and tool input.
 
 Each film gets its own temporary Open Brush profile and Play session. Its Python scenario controls controller timing, camera movement, brush colors and UI selections. Reshape, Membrane and Tool Script Preview each run as one continuous take. Both camera export films generate the media shown in their sketch. The recorder encodes every captured frame at 1440 Ãƒâ€” 1080 and 30 fps and verifies the encoded frame count. Rendering and encoder versions can affect the final MP4 hash.
 
+Keep earlier results visible when a tutorial compares gestures. Use a fresh area of the same stroke or canvas for the next example. Reserve Undo for demonstrations of Undo itself or comparisons that need a clean starting state.
+
 ## Run the examples
 
 1. Open the Main scene and **Open Brush > Procedural Automation**. Enable
@@ -365,7 +367,7 @@ Each step has `op`, optional `label`, and optional `seconds` (default `1.2`).
 | `input` | Optional `trigger` boolean, `thumbstick: [x,y]` (axes in `[-1,1]`) and `buttons` array of native `VrInput` enum names. `buttons` replaces the held non-trigger buttons for this hand; `[]` releases them. For example `Button04` is the context/full-pad press used by straight-edge angle snapping. State persists until changed. Each input step consumes a frame so native consumers receive the edges. |
 | `wait` | Holds current poses and inputs for `seconds`. |
 | `rest` | Returns the chosen hand to its comfortable rest over `seconds`. |
-| `assert` | Optional `tool`, `subtool`, `brush`, `strokeCountDelta`, `visibleStrokeCountDelta`, `straightEdge`, `endpointSnap`, `symmetry` (native mode name), or `category` with `scriptName`. Use visible counts after Undo: stored stroke counts include geometry retained for Redo. `panel` with `panelOpen` verifies visibility. `lastStrokeEndpoints: [[x,y,z],[x,y,z]]` checks the latest stroke against body-relative metre positions using `endpointToleranceMeters` (default 0.003). For a named prepared `stroke`, can require `minimumMovementMeters`, `fixedEndpoints`, `unchangedGeometry`, `minimumChangedColorPoints`, `maximumChangedColorPoints` and `expectedColorRgb`. Failure stops the run. |
+| `assert` | Optional `tool`, `subtool`, `brush`, `strokeCountDelta`, `visibleStrokeCountDelta`, `straightEdge`, `endpointSnap`, `symmetry` (native mode name), or `category` with `scriptName`. Use visible counts after Undo: stored stroke counts include geometry retained for Redo. `panel` with `panelOpen` verifies visibility. `lastStrokeEndpoints: [[x,y,z],[x,y,z]]` checks the latest stroke against body-relative metre positions using `endpointToleranceMeters` (default 0.003). For a named prepared `stroke`, can require `minimumMovementMeters`, `fixedEndpoints`, `unchangedGeometry`, `minimumChangedColorPoints`, `maximumChangedColorPoints` and `expectedColorRgb`. Set `movementPointT` (0 to 1) to check movement at one control point. An optional body-relative `movementDirection` measures displacement along that direction at the chosen point. Failure stops the run. |
 
 Button selectors contain exactly one of:
 
