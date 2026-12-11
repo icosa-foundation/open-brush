@@ -70,25 +70,29 @@ use a fresh Virtual Input session in Advanced Mode. Keep them on the first
 Models page. The default slots are 2 and 6 in reading order. Override them
 with `--param scene_slot=N` or `--param robot_slot=N` if needed.
 
-From a blank sketch, open the Media Library at the recording position
-(`panel.open=Reference,0,15.3,5.2`). Record the first three parts from the
-standard virtual head position. Add and activate a separate layer before
-importing the robot so the robot can be grabbed independently of Angel.
+For the continuous take, start with a blank sketch. Open Layers and dock it
+where the Brushes panel normally sits on the wand. Leave the Extra panel
+accessible on the wand so its Media Library toggle can dismiss the library.
+Set the virtual head before opening the Media Library. This puts the library
+slightly left of the viewer and keeps the native model spawn positions
+consistent with the recorded grips.
 
 ```sh
-python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=import --head 0 1.65 0 0 0 0 --speed 1.25 --name angel-import
-python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=scale --head 0 1.65 0 0 0 0 --speed 1.25 --name angel-scale
-curl --data-urlencode 'layer.add=' http://127.0.0.1:40074/api/v1
-python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=robot --head 0 1.65 0 0 0 0 --speed 1.25 --name angel-robot-import
+curl --data-urlencode 'automation.head=0,1.65,0,0,0,0' http://127.0.0.1:40074/api/v1
+curl --data-urlencode 'panel.open=Reference,-1.35,15.3,5.15' http://127.0.0.1:40074/api/v1
+python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --speed 1.22 --name gaussian-splat-import
 ```
 
-Close the Media Library (`panel.close=Reference`) before the last take. The
-head position below views Angel from the front, at the height used for the
-placement. Keep the robot's layer active.
+If both models are already loaded in the session, pass `--param loaded=true`
+so that one tile press imports each model. The shot turns Angel in two grabs,
+resizes it, taps the wand's Layers add button, imports the robot, closes the
+library, moves into the placement view, and turns the robot to face the viewer.
+For the release clip, trim the opening controller setup and begin as the
+Media Library lights up. Keep the recording continuous through the final hold.
 
-```sh
-python Support/Python/record-procedural-tutorial.py --scenario gaussian-splat-import --param shot=place --head -0.247038 1.525 0.474740 0 120 0 --speed 1.18 --name angel-robot-placement
-```
+The `view` operation
+interpolates the filming camera only. Its single position is in metres
+relative to the virtual body and its rotation is relative to body yaw.
 
 To rehearse a component directly:
 
