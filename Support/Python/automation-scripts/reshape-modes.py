@@ -3,7 +3,7 @@
 from pathlib import Path
 import runpy
 
-from automation_sections import secondary_button
+from automation_sections import apply_path, open_panel, prepare_stroke, secondary_button, select_tool, undo_gesture
 
 
 MODES = {
@@ -12,12 +12,11 @@ MODES = {
     "attract": ("push", "Attract", [0.21, 0.84, 0.66]),
     "smooth": ("smooth", "Smooth", [0.87, 0.43, 0.86]),
     "planarize": ("flatten", "Planarize", [0.98, 0.76, 0.21]),
-    "plane": ("flatten", "Planarize – plane influence", [0.98, 0.76, 0.21]),
+    "plane": ("flatten", "Planarize Ã¢â‚¬â€œ plane influence", [0.98, 0.76, 0.21]),
 }
 
 
-def build_plan(args):
-    mode = args.parameters.get("mode", "grab")
+def individual(args, mode):
     source, label, color = MODES[mode]
     # Reuse the same control points and geometry checks as the individual examples.
     scenario = runpy.run_path(str(Path(__file__).with_name(f"reshape-{source}.py")))
@@ -44,3 +43,55 @@ def build_plan(args):
             step["seconds"] = 0.45
     plan.update(name=label, steps=steps)
     return plan
+
+def build_plan(args):
+    if "mode" in args.parameters:
+        return individual(args, args.parameters["mode"])
+    from math import sin, pi
+    # Three colour-coded subjects are present from the first frame. Each
+    # operation keeps a native stroke handle for its geometry assertion.
+    t = [i / 96 for i in range(97)]
+    x = [-0.075 + 0.32 * u for u in t]
+    top = [[a, -0.122, 0.42] for a in x]
+    middle = [[a,-0.26 + 0.04*sin(pi*u) + 0.012*sin(28*pi*u),0.43 + 0.011*sin(22*pi*u)]
+              for a,u in zip(x,t)]
+    bottom = [[a,-0.365+0.016*sin(4*pi*u),0.40+0.04*sin(6*pi*u)] for a,u in zip(x,t)]
+    steps = [*open_panel("Labs"), *select_tool("ReshapeTool", subtool="Grab")]
+    def apply(name, subject, path, seconds, minimum, *, toggle=False):
+        if toggle:
+            steps.extend(secondary_button([0.12,-0.19,0.42], attachment="tool",tool="ReshapeTool",
+                                          before_seconds=0.16,after_seconds=0.30))
+        steps.extend(apply_path(path,label=name,tool="ReshapeTool",attachment="tool",
+                                rotation=(25,-12,0) if subject == "lower" else None,
+                                rotation_constraint="forward" if subject == "lower" else "full",
+                                seconds=seconds,lower_wand=False,
+                                approach_seconds=0.55,contact_pause=0.16,inspect_pause=0.5))
+        steps.append({"op":"assert","stroke":subject,"minimumMovementMeters":minimum,"strokeCountDelta":0})
+    def change(mode):
+        steps.append({"op":"click","target":{"subtool":mode},"subtool":mode,"seconds":0.48})
+    apply("Grab","upper",[[0.082,-0.122,0.42],[0.082,-0.053,0.42]],2.15,0.035)
+    steps.extend(undo_gesture())
+    change("Push")
+    push = [[0.082,-0.154,0.42],[0.082,-0.075,0.42]]
+    apply("Repel","upper",push,2.25,0.012)
+    steps.extend(undo_gesture())
+    apply("Attract","upper",push,2.25,0.009,toggle=True)
+    change("Smooth")
+    apply("Smooth","middle",[[a,-0.26+0.04*sin(pi*u),0.43] for a,u in zip(x,t)],3.3,0.003)
+    change("Flatten")
+    plane = [[x[0],-0.365,0.40],[x[-1],-0.365,0.40]]
+    apply("Planarize","lower",plane,3.2,0.008)
+    steps.extend(undo_gesture())
+    apply("Planarize with plane influence","lower",plane,3.2,0.008,toggle=True)
+    steps.extend([{"op":"rest","seconds":0.65},
+                  {"op":"view","points":[[0.12,-0.08,0.06]],"rotation":[24,-6,0],"seconds":1.6},
+                  {"op":"wait","seconds":1.5}])
+    for step in steps:
+        if step["op"] == "click":step.update(seconds=0.45,buttonPauseSeconds=0.23)
+        if step["op"] == "present":step["seconds"]=0.48
+    return {"version":1,"name":"Reshape existing strokes","framing":{"enabled":False,"rotation":[25,0,0]},
+            "panelPosition":[-0.20,-0.065,0.40],
+            "prepare":[{"op":"drawing"},prepare_stroke("upper",points=top,brush="Icing",size=0.009,color=MODES["grab"][2]),
+                       prepare_stroke("middle",points=middle,brush="Icing",size=0.009,color=MODES["smooth"][2]),
+                       prepare_stroke("lower",points=bottom,brush="Icing",size=0.009,color=MODES["plane"][2]),
+                       {"op":"tool","tool":"ReshapeTool","radiusMeters":0.061,"subtool":"Push"}],"steps":steps}
