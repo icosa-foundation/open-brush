@@ -213,6 +213,7 @@ namespace TiltBrush
             Destroy(marker.GetComponent<Collider>());
             m_AccessMarker = marker.GetComponent<Renderer>();
             m_AccessMarker.sharedMaterial = m_TintableMeshes[0].sharedMaterial;
+            HierarchyUtils.RecursivelySetMaterialBatchID(marker.transform, m_BatchId);
             m_TintableMeshes = m_TintableMeshes.Concat(new[] { m_AccessMarker }).ToArray();
             m_HighlightMeshFilters = m_HighlightMeshFilters.Concat(
                 new[] { marker.GetComponent<MeshFilter>() }).ToArray();
