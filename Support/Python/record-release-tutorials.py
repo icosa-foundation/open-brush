@@ -220,9 +220,9 @@ def setup(name, client, profile):
             ("symmetry.pointfamily", "C6v"),
             ("symmetry.wallpapergroup", "p4g"),
             ("symmetry.wallpaperrepeats", "2,2"),
-            ("symmetry.wallpaperscale", "0.85,0.85"),
-            ("symmetry.linegroup", "1,1,14,0.22,50"),
-            ("symmetry.spacegroup", "19,2,2,2,0.78"),
+            ("symmetry.wallpaperscale", "0.63,0.63"),
+            ("symmetry.linegroup", "1,1,14,0.39,50"),
+            ("symmetry.spacegroup", "19,2,2,2,1.45"),
         ):
             client.command(key, value)
     elif name == "bloom-rendering":

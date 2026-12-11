@@ -19,13 +19,13 @@ MODES = {
 
 
 def line_gesture(center, yaw_degrees):
-    # A hooked mark across the radius. Its 4 mm axial span leaves air
-    # between successive copies at the 22 mm screw pitch.
+    # Draw out along the radius and curl back. Keep the mark narrow along
+    # the axis so neighboring hooks stay separate as the copies turn.
     yaw = math.radians(yaw_degrees)
     axis_x, axis_z = math.cos(yaw), math.sin(yaw)
     controls = []
-    for axial, height, tangent in ((0.004, 0.033, 0.012), (0.004, 0.058, 0.012),
-                                   (0.006, 0.081, 0.013), (0.008, 0.064, 0.029)):
+    for axial, height, tangent in ((0.006, 0.045, 0.018), (0.006, 0.119, 0.018),
+                                   (0.010, 0.195, 0.019), (0.014, 0.130, 0.068)):
         controls.append([center[0] + axis_x * axial - axis_z * tangent,
                          center[1] + height,
                          center[2] + axis_z * axial + axis_x * tangent])
@@ -63,7 +63,7 @@ def example(mode):
         "panelPosition": [-0.21, -0.065, 0.40],
         "prepare": [
             {"op": "drawing"},
-            prepare_brush("Icing", size=0.007),
+            prepare_brush("Icing", size=0.013),
             {"op": "color", "colorRgb": color},
             {
                 "op": "symmetry",
@@ -108,7 +108,7 @@ def build_plan(args):
         return example(args.parameters["mode"])
     release = args.parameters.get("edition") == "release"
     modes = ["screw", "line", "space"] if release else list(MODES)
-    center = [0.04, -0.245, 0.46]
+    center = [0.105, -0.22, 0.47]
     # Tip the common axis towards the viewer. The circle reads as a circle
     # in Point, and axial advance remains visible from the side in Line.
     rotation = [0, -39, -90]
@@ -121,6 +121,9 @@ def build_plan(args):
             steps.extend(undo_gesture())
             steps.append({"op": "assert", "visibleStrokeCountDelta": 0})
         steps.append({"op": "color", "colorRgb": color})
+        if mode == "screw" and index:
+            steps.append({"op": "view", "points": [[0, 0, 0]],
+                          "rotation": [24, 0, 0], "seconds": 0.8})
         if mode == "line":
             # The four real Next clicks take Screw to Screw + half-turns.
             for _ in range(4):
@@ -129,14 +132,18 @@ def build_plan(args):
         else:
             steps.append({"op": "click", "target": {"path": POPUP + button},
                           "seconds": 0.48, "buttonPauseSeconds": 0.23, "label": f"Select {label}"})
+        if mode == "wallpaper":
+            # After selecting the tab, lean back to include the full lattice.
+            steps.append({"op": "view", "points": [[0.015, -0.018, -0.11]],
+                          "rotation": [24, 0, 0], "seconds": 0.8})
         if mode in ("screw", "line"):
             gesture = line_gesture(center, -rotation[1])
         else:
-            width = 0.052 if mode == "space" else 0.093
+            width = {"simple": 0.205, "point": 0.165, "wallpaper": 0.140, "space": 0.105}[mode]
             gesture = sample_cubic([(center[0] + a * width, center[1] + b * width, center[2] + c * width)
-                                    for a,b,c in ((0.18,0.12,0),(1.10,1.42,0.3),(1.45,-0.7,-0.3),(0.27,0.08,0))])
+                                    for a,b,c in ((0.12, 0.08, 0), (0.90, 1.70, 0.30), (1.45, -0.95, -0.30), (0.24, 0.04, 0))])
         steps.extend(apply_path(gesture, label=f"Draw with {label}", attachment="tip",
-                                rotation=(25,-15,0), seconds=2.35, lower_wand=False,
+                                seconds=2.35, lower_wand=False,
                                 approach_seconds=0.52, contact_pause=0.18, inspect_pause=0.42))
         steps.extend(reveal_result(1.15))
     plan.update(name="New Multi Mirror modes" if release else "All Multi Mirror modes", steps=steps)
