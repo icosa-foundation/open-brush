@@ -38,12 +38,20 @@ namespace TiltBrush
             {
                 Invalid,
                 LocalFile,
-                IcosaAssetId
+                IcosaAssetId,
+                Generated
             }
 
             private Type type;
             private string path;
-            private string id; // Only valid when the type is IcosaAssetId.
+            private string id; // Valid for IcosaAssetId and Generated locations.
+
+            public bool IsGenerated() => type == Type.Generated;
+
+            public static Location Generated(string id)
+            {
+                return new Location { type = Type.Generated, id = id };
+            }
 
             public static Location File(string relativePath)
             {
@@ -66,6 +74,9 @@ namespace TiltBrush
                     path = path,
                 };
             }
+
+            /// A filesystem path, without the legacy URI-fragment interpretation of File().
+            public static Location FilePath(string path) => new Location { type = Type.LocalFile, path = path };
 
             public static Location IcosaAsset(string assetId, string path)
             {
@@ -119,7 +130,7 @@ namespace TiltBrush
             {
                 get
                 {
-                    if (type == Type.IcosaAssetId) { return id; }
+                    if (type == Type.IcosaAssetId || type == Type.Generated) { return id; }
                     throw new Exception("Invalid Icosa asset id request");
                 }
             }
@@ -134,7 +145,7 @@ namespace TiltBrush
             public override string ToString()
             {
                 string str;
-                if (type == Type.IcosaAssetId)
+                if (type == Type.IcosaAssetId || type == Type.Generated)
                 {
                     str = $"{type}:{id}";
                 }
@@ -156,7 +167,8 @@ namespace TiltBrush
 
             public static bool operator ==(Location a, Location b)
             {
-                return a.type == b.type && a.path == b.path;
+                return a.type == b.type && a.path == b.path &&
+                    (a.type != Type.Generated || a.id == b.id);
             }
 
             public static bool operator !=(Location a, Location b)
@@ -188,6 +200,9 @@ namespace TiltBrush
         // It is the object that contains ObjModelScript.
         public Transform m_ModelParent;
         public Bounds m_MeshBounds;
+        // The legacy importers convert metres to canvas units; UnityGLTF retains metre units.
+        // This describes the loaded hierarchy, without changing existing model loading behavior.
+        public float UnitsPerMetre { get; internal set; } = App.METERS_TO_UNITS;
 
         // Data & properties associated with current the state:
         // - Unloaded
@@ -237,6 +252,34 @@ namespace TiltBrush
 
         public bool IsGsplatModel { get; private set; }
         private GsplatAsset m_OwnedGsplatAsset;
+        private readonly List<Material> m_OwnedGeneratedMaterials = new List<Material>();
+        private GeneratedMeshHandle m_GeneratedMesh;
+
+        // Each procedural model owns one reference, even when linked widgets share its mesh.
+        internal sealed class GeneratedMeshHandle
+        {
+            internal readonly Mesh Mesh;
+            private int m_References;
+
+            internal GeneratedMeshHandle(Mesh mesh) { Mesh = mesh; }
+            internal void Retain() { ++m_References; }
+            internal void Release()
+            {
+                if (--m_References == 0) { UObject.Destroy(Mesh); }
+            }
+        }
+
+        internal Mesh GeneratedMesh => m_GeneratedMesh?.Mesh;
+
+        internal void SetGeneratedMesh(GeneratedMeshHandle mesh)
+        {
+            if (ReferenceEquals(m_GeneratedMesh, mesh)) { return; }
+            mesh?.Retain();
+            m_GeneratedMesh?.Release();
+            m_GeneratedMesh = mesh;
+        }
+
+        internal void TakeGeneratedMaterialOwnership(Material material) => m_OwnedGeneratedMaterials.Add(material);
         // Models are catalog-cached and shared by widgets, so retain immutable source bytes here.
         // Each widget creates its own mutable RuntimeVoxDocument from this template.
         private byte[] m_EditableVoxSource;
@@ -257,6 +300,7 @@ namespace TiltBrush
         {
             get
             {
+                if (m_Location.IsGenerated()) { return "[Generated]"; }
                 if (m_Location.GetLocationType() == Location.Type.IcosaAssetId)
                 {
                     return AssetId;
@@ -265,8 +309,9 @@ namespace TiltBrush
                 string relativePath = m_Location.RelativePath;
                 string filename = Path.GetFileName(relativePath);
 
-                // For Blocks models (always named "model.obj"), use the parent directory name
-                if (filename != null && filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase))
+                // Blocks saves each creation in its own named directory.
+                if (string.Equals(filename, "model.obj", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(filename, "model.blocks", StringComparison.OrdinalIgnoreCase))
                 {
                     string parentDir = Path.GetDirectoryName(relativePath);
                     if (!string.IsNullOrEmpty(parentDir))
@@ -283,6 +328,62 @@ namespace TiltBrush
         public bool AllowExport
         {
             get { return m_AllowExport; }
+        }
+
+        // Once published, this native document is immutable. Instances replace only the mesh they edit.
+        internal com.google.apps.peltzer.client.model.export.PeltzerFile BlocksSource { get; private set; }
+
+        internal void LoadBlocks(byte[] bytes, List<string> warnings)
+            => LoadBlocks(BlocksModelImporter.Read(bytes), warnings);
+
+        internal void LoadBlocks(com.google.apps.peltzer.client.model.export.PeltzerFile source, List<string> warnings)
+        {
+            // Embedded edits retain the original catalog path, so they use the same coordinates
+            // even when reopened with neither of the original files available.
+            bool matchObj = string.Equals(Path.GetFileName(RelativePath), "model.obj", StringComparison.OrdinalIgnoreCase);
+            var root = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(RelativePath), matchObj);
+            CalcBoundsNonGltf(root);
+            m_ImportMaterialCollector = new ImportMaterialCollector(
+                Path.GetDirectoryName(RelativePath), RelativePath);
+            m_AllowExport = EndCreatePrefab(root, warnings);
+            if (!m_AllowExport) throw new InvalidDataException($"Cannot load Blocks model '{RelativePath}'.");
+            BlocksSource = source;
+        }
+
+        internal static bool IsBlocksLibraryObj(string path)
+        {
+            if (path == null || !string.Equals(Path.GetFileName(path), "model.obj", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var root = Path.GetFullPath(App.BlocksModelLibraryPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return Path.GetFullPath(path).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool TryLoadBlocksCompanion(List<string> warnings)
+        {
+            var objPath = m_Location.AbsolutePath;
+            if (!IsBlocksLibraryObj(objPath)) return false;
+
+            try
+            {
+                var directory = Path.GetDirectoryName(objPath);
+                var native = Path.Combine(directory, "model.blocks");
+                if (!File.Exists(native))
+                    native = Directory.EnumerateFiles(directory)
+                        .FirstOrDefault(file => string.Equals(Path.GetFileName(file), "model.blocks", StringComparison.OrdinalIgnoreCase));
+                if (native != null)
+                {
+                    LoadBlocks(File.ReadAllBytes(native), warnings);
+                    return true;
+                }
+                warnings.Add("Blocks mesh editing requires the original model.blocks file. Loaded the OBJ reference.");
+            }
+            catch (Exception ex)
+            {
+                m_LoadError = null;
+                Debug.LogWarning($"[BlocksLoad] Unable to load the native companion for {objPath}: {ex.Message}");
+                warnings.Add("The native Blocks companion could not be read. Loaded the OBJ reference.");
+            }
+            return false;
         }
 
         internal RuntimeVoxDocument CreateEditableVoxDocument()
@@ -339,6 +440,13 @@ namespace TiltBrush
         public Model(string relativePath)
         {
             m_Location = Location.File(relativePath);
+            Init();
+        }
+
+        // Generated model support ported from the 3D Shapes branch.
+        public Model(Location location)
+        {
+            m_Location = location;
             Init();
         }
 
@@ -1072,9 +1180,31 @@ namespace TiltBrush
             await t;
         }
 
+        internal Task LoadLegacyBlocksObjAsync() => StartCreatePrefab(null, preferBlocksCompanion: false);
+
         public void LoadModel()
         {
             _ = StartCreatePrefab(null);
+        }
+
+        public void LoadEditableModel(GameObject go)
+        {
+            if (go == null) { throw new ArgumentNullException(nameof(go)); }
+            InitializeGeneratedModel();
+            AdoptModelHierarchy(go, new List<string>());
+        }
+
+        private void InitializeGeneratedModel()
+        {
+            if (!m_Location.IsGenerated()) { return; }
+            m_AllowExport = true;
+            m_ImportMaterialCollector = new ImportMaterialCollector("generated", m_Location.ToString());
+        }
+
+        private void AdoptModelHierarchy(GameObject go, List<string> warnings)
+        {
+            CalcBoundsNonGltf(go);
+            EndCreatePrefab(go, warnings);
         }
 
         /// Either synchronously load a GameObject hierarchy and convert it to a "prefab"
@@ -1086,9 +1216,9 @@ namespace TiltBrush
         /// - Its transform is identity
         /// - Every visible mesh also has a BoxCollider
         /// - Every BoxCollider also has a visible mesh
-        private async Task StartCreatePrefab(GameObject go)
+        private async Task StartCreatePrefab(GameObject go, bool preferBlocksCompanion = true)
         {
-            if (m_Valid)
+            if (m_Valid && !m_Location.IsGenerated())
             {
                 // This case is handled properly but it seems wasteful.
                 Debug.LogWarning($"Replacing already-loaded {m_Location}: did you mean to?");
@@ -1096,10 +1226,13 @@ namespace TiltBrush
 
             List<string> warnings = new List<string>();
 
+            InitializeGeneratedModel();
+
             // If we weren't provided a GameObject, construct one now.
             if (go == null)
             {
                 m_AllowExport = false;
+                BlocksSource = null;
                 // TODO: if it's not already null, why did we get here? Probably want to check for error
                 // and bail at a higher level, and require as a precondition that error == null
                 m_LoadError = null;
@@ -1107,6 +1240,7 @@ namespace TiltBrush
                 bool isLocal = m_Location.GetLocationType() == Location.Type.LocalFile;
 
                 string ext = m_Location.Extension;
+                if (isLocal && preferBlocksCompanion && ext == ".obj" && TryLoadBlocksCompanion(warnings)) return;
                 if (isLocal && ext == ".usd")
                 {
                     // Experimental usd loading.
@@ -1158,6 +1292,19 @@ namespace TiltBrush
                     go = LoadGsplat(warnings);
                     FinishGsplatLoad(go, warnings);
                 }
+                else if (ext == ".blocks")
+                {
+                    try
+                    {
+                        LoadBlocks(File.ReadAllBytes(m_Location.AbsolutePath), warnings);
+                    }
+                    catch (Exception ex)
+                    {
+                        m_LoadError = new LoadError("Invalid Blocks model", ex.Message);
+                        m_AllowExport = false;
+                        Debug.LogException(ex);
+                    }
+                }
                 else if (ext == ".vox")
                 {
                     go = LoadVox(warnings);
@@ -1176,6 +1323,11 @@ namespace TiltBrush
                     m_LoadError = new LoadError("Unknown format", ext);
                 }
             }
+            else
+            {
+                AdoptModelHierarchy(go, warnings);
+            }
+
         }
 
         public void CalcBoundsGltf(GameObject go)
@@ -1356,14 +1508,18 @@ namespace TiltBrush
                 foreach (var mesh in m_ModelParent.GetComponentsInChildren<MeshFilter>()
                     .Select(x => x.sharedMesh))
                 {
-                    UObject.Destroy(mesh);
+                    if (mesh != GeneratedMesh) { UObject.Destroy(mesh); }
                 }
                 UObject.Destroy(m_ModelParent.gameObject);
                 m_ModelParent = null;
             }
+            SetGeneratedMesh(null);
             DestroyRuntimeGsplatAsset(m_OwnedGsplatAsset);
             m_OwnedGsplatAsset = null;
+            foreach (var material in m_OwnedGeneratedMaterials) { UObject.Destroy(material); }
+            m_OwnedGeneratedMaterials.Clear();
             SetEditableVoxSource(null);
+            BlocksSource = null;
             m_AppliedMeshSplits?.Clear();
         }
 
@@ -1459,6 +1615,8 @@ namespace TiltBrush
                     return Path.GetFileNameWithoutExtension(RelativePath);
                 case Model.Location.Type.IcosaAssetId:
                     return AssetId;
+                case Model.Location.Type.Generated:
+                    return HumanName;
             }
             return "Unknown";
         }

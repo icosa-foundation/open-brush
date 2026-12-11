@@ -19,6 +19,14 @@ namespace TiltBrush
 
     public class DropperTool : BaseStrokeIntersectionTool
     {
+        private readonly BlocksTargetPreview m_BlocksPreview = new();
+
+        protected override void OnDestroy()
+        {
+            m_BlocksPreview.Dispose();
+            base.OnDestroy();
+        }
+
         [SerializeField] private Transform m_DropperTransform;
         [SerializeField] private Renderer m_DropperConeRenderer;
         [SerializeField] private Renderer m_DropperRenderer;
@@ -169,29 +177,18 @@ namespace TiltBrush
                     out pixelColor);
                 if (success)
                 {
-                    m_SelectionColor = pixelColor;
-                    m_DropperRenderer.material.color = m_SelectionColor;
-                    m_DropperColorDescriptionSwatchRenderer.material.color = m_SelectionColor;
-                    SetState(State.Enter);
-                    m_DropperColorDescription.gameObject.SetActive(true);
-                    m_DropperBrushDescription.gameObject.SetActive(false);
-                    ResetDetection();
-
-                    // Set the brush on activate.
-                    if (!m_EatInput && !m_ToolHidden &&
-                        InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.Activate))
-                    {
-                        PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(m_SelectionColor);
-
-                        AudioManager.m_Instance.PlayDropperPickSound(m_DropperRenderer.transform.position);
-
-                        //select and get out
-                        m_RequestExit = true;
-                    }
-
-                    // Exit out early because we don't need to do actual stroke detection.
+                    ShowSampledColor(pixelColor);
                     return;
                 }
+            }
+
+            if (BlocksTool.FindToolFace(m_DropperTransform.position, GetSize(), App.ActiveCanvas,
+                out var hit, sample: true))
+            {
+                if (!ToolHidden()) m_BlocksPreview.Draw(hit, false, new Color(1, 1, 1, 0.28f));
+                var document = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+                ShowSampledColor(BlocksModelImporter.FaceColor(document, hit.Face));
+                return;
             }
 
             if (m_VoxTarget.TryFindCell(App.ActiveCanvas, m_DropperTransform.position, GetSize(), out var voxel))
@@ -272,6 +269,29 @@ namespace TiltBrush
                     SetState(State.Exit);
                 }
                 ResetDetection();
+            }
+        }
+
+        private void ShowSampledColor(Color color)
+        {
+            m_SelectionValid = false;
+            m_SelectionStroke = null;
+            m_SelectionColor = color;
+            m_DropperRenderer.material.color = m_SelectionColor;
+            m_DropperColorDescriptionSwatchRenderer.material.color = m_SelectionColor;
+            SetState(State.Enter);
+            m_DropperColorDescription.gameObject.SetActive(true);
+            m_DropperBrushDescription.gameObject.SetActive(false);
+            ResetDetection();
+
+            if (!m_EatInput && !m_ToolHidden &&
+                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.Activate))
+            {
+                PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(m_SelectionColor);
+
+                AudioManager.m_Instance.PlayDropperPickSound(m_DropperRenderer.transform.position);
+
+                m_RequestExit = true;
             }
         }
 

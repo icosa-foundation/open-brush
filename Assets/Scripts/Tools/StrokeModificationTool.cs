@@ -250,6 +250,14 @@ namespace TiltBrush
             //DebugDrawBounds();
         }
 
+        protected bool PartModeSwitchPressed() =>
+            !IsEatingInput && !ToolHidden() && !IsHot &&
+            InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.ToggleReshape);
+
+        protected void ShowTargetMode(string name) =>
+            OutputWindowScript.m_Instance?.CreateInfoCardAtController(
+                InputManager.ControllerName.Brush, name, alsoConsole: false);
+
         override public void UpdateSize(float fAdjustAmount)
         {
             float fPrevRatio = GetSize01();

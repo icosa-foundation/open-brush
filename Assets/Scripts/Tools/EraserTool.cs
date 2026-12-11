@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Collections.Generic;
+using com.google.apps.peltzer.client.model.core;
+using OpenBrush.Multiplayer;
 using UnityEngine;
 
 namespace TiltBrush
@@ -19,6 +22,89 @@ namespace TiltBrush
 
     public class EraserTool : StrokeModificationTool
     {
+        private bool m_DeletePart;
+        private bool m_DissolvedThisPress;
+        private LineRenderer m_PartOutline;
+        private Material m_PartMaterial;
+        private readonly BlocksTargetPreview m_BlocksPreview = new();
+        private readonly BlocksResultPreview m_DissolvePreview = new();
+        private BlocksTool.FaceHit m_DissolveHover;
+        private bool m_ValidDissolve;
+
+        private void ClearDissolvePreview()
+        {
+            m_DissolvePreview.Clear();
+            m_DissolveHover = default;
+        }
+
+        private void ShowDissolvePreview(BlocksTool.FaceHit hit)
+        {
+            if (hit.Widget != m_DissolveHover.Widget || hit.Mesh != m_DissolveHover.Mesh ||
+                hit.Face != m_DissolveHover.Face || hit.Kind != m_DissolveHover.Kind || hit.Index != m_DissolveHover.Index)
+            {
+                ClearDissolvePreview();
+                m_DissolveHover = hit;
+                var result = ModelWidget.PreviewDissolve(hit);
+                m_ValidDissolve = result != null;
+                if (m_ValidDissolve)
+                {
+                    var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+                    var meshes = new List<MMesh>(doc.meshes);
+                    meshes[meshes.IndexOf(hit.Mesh)] = result;
+                    m_DissolvePreview.Build(hit.Widget, doc, meshes);
+                }
+            }
+            if (m_ValidDissolve)
+                m_DissolvePreview.Draw(hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+                    hit.Mesh.GetTransform().inverse);
+        }
+
+        protected override void UpdateDetection()
+        {
+            if (!IsHot) m_DissolvedThisPress = false;
+            if (PartModeSwitchPressed())
+            {
+                m_DeletePart = !m_DeletePart;
+                ShowTargetMode(m_DeletePart ? "Delete Part" : "Erase Whole");
+            }
+            if (m_DeletePart && !m_DissolvedThisPress && !ToolHidden() &&
+                BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), App.Scene.ActiveCanvas,
+                    out var hover, pickParts: true))
+            {
+                if (m_PartOutline == null)
+                {
+                    var child = new GameObject("Delete Part preview");
+                    child.transform.SetParent(transform, false);
+                    m_PartOutline = child.AddComponent<LineRenderer>();
+                    m_PartMaterial = new Material(Shader.Find("Unlit/Color")) { color = Color.cyan };
+                    m_PartOutline.sharedMaterial = m_PartMaterial;
+                    m_PartOutline.useWorldSpace = true;
+                    m_PartOutline.widthMultiplier = 0.002f * App.METERS_TO_UNITS;
+                }
+                if (!IsHot) ShowDissolvePreview(hover);
+                else ClearDissolvePreview();
+                m_PartMaterial.color = !IsHot && !m_ValidDissolve ? Color.red : Color.cyan;
+                m_PartOutline.enabled = true;
+                BlocksTool.DrawPartOutline(m_PartOutline, hover, Matrix4x4.identity);
+            }
+            else
+            {
+                ClearDissolvePreview();
+                if (m_PartOutline != null) m_PartOutline.enabled = false;
+            }
+            if (!m_DeletePart && !IsHot && !ToolHidden() &&
+                BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), App.Scene.ActiveCanvas, out var whole))
+                m_BlocksPreview.Draw(whole, true, new Color(1, 0.15f, 0.07f, 0.55f));
+            base.UpdateDetection();
+        }
+
+        protected override void OnDestroy()
+        {
+            if (m_PartMaterial != null) Destroy(m_PartMaterial);
+            m_BlocksPreview.Dispose();
+            m_DissolvePreview.Dispose();
+            base.OnDestroy();
+        }
         public float m_MaxSpinSpeed;
         public float m_SpinSpeedAcceleration;
         public float m_SpinSpeedDecay;
@@ -29,10 +115,24 @@ namespace TiltBrush
         override public void HideTool(bool bHide)
         {
             base.HideTool(bHide);
+            if (bHide) HidePartPreview();
             if (m_SketchSurface.IsInFreePaintMode())
             {
                 m_ToolTransform.GetComponent<Renderer>().enabled = !bHide;
             }
+        }
+
+        private void HidePartPreview()
+        {
+            ClearDissolvePreview();
+            if (m_PartOutline != null) m_PartOutline.enabled = false;
+        }
+
+        private void OnDisable() => HidePartPreview();
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) HidePartPreview();
         }
 
         override protected void UpdateAudioVisuals()
@@ -84,11 +184,16 @@ namespace TiltBrush
 
         override protected bool HandleNonGpuWidgetIntersections(Vector3 center_GS, float radius_GS)
         {
+            if (BlocksTool.FindToolFace(center_GS, radius_GS, m_CurrentCanvas, out var face, pickParts: m_DeletePart))
+                return EraseMesh(face);
             return IntersectNonGpuModelWidgets(center_GS, radius_GS);
         }
 
         override protected bool HandleIntersectionWithWidget(GrabWidget widget)
         {
+            if (widget is ModelWidget model && model.Model?.BlocksSource != null && string.IsNullOrEmpty(model.Subtree))
+                return BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), m_CurrentCanvas,
+                    out var face, model, pickParts: m_DeletePart) && EraseMesh(face);
             if (widget is MediaWidget && !widget.Pinned)
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(widget));
@@ -97,6 +202,19 @@ namespace TiltBrush
                 return true;
             }
             return false;
+        }
+
+        private bool EraseMesh(BlocksTool.FaceHit hit)
+        {
+            if (m_DeletePart)
+            {
+                if (m_DissolvedThisPress || !hit.Widget.DissolveBlocksPart(hit)) return false;
+                m_DissolvedThisPress = true;
+            }
+            else if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id)) return false;
+            AudioManager.m_Instance.ShowHideWidget(false, transform.position);
+            PlayModifyStrokeSound();
+            return true;
         }
 
         override protected bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)
@@ -123,6 +241,7 @@ namespace TiltBrush
             else
                 m_BatchFilter = null;
 
+            if (m_DeletePart) return EraseStrokeSpan(rGroup.m_Stroke);
             SketchMemoryScript.m_Instance.MemorizeDeleteSelection(rGroup.m_Stroke);
             PlayModifyStrokeSound();
             return true;
@@ -130,7 +249,19 @@ namespace TiltBrush
 
         override protected bool HandleIntersectionWithSolitaryObject(GameObject rGameObject)
         {
+            if (m_DeletePart) return EraseStrokeSpan(rGameObject.GetComponent<BaseBrushScript>()?.Stroke);
             SketchMemoryScript.m_Instance.MemorizeDeleteSelection(rGameObject);
+            PlayModifyStrokeSound();
+            return true;
+        }
+
+        private bool EraseStrokeSpan(Stroke stroke)
+        {
+            if (stroke == null || SelectionManager.m_Instance.HasSelection ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
+            var pieces = StrokeCropping.CropStrokesToSphere(m_ToolTransform.position, GetSize(),
+                new[] { stroke }, keepInside: false);
+            if (pieces.Contains(stroke)) return false;
             PlayModifyStrokeSound();
             return true;
         }

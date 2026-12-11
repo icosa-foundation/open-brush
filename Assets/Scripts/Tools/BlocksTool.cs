@@ -1,0 +1,469 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using com.google.apps.peltzer.client.model.core;
+using System;
+using System.Linq;
+using OpenBrush.Multiplayer;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TiltBrush
+{
+    public partial class BlocksTool : BaseTool
+    {
+        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean }
+        internal enum Element { Face, Edge, Vertex }
+        private enum CutMode { Face, Loop, Plane }
+        private CutMode m_CutMode;
+        public EditMode Mode { get; private set; } = EditMode.Cube;
+        internal event Action ModeChanged;
+
+        internal void ShowCurrentMode()
+        {
+            string label = Mode switch
+            {
+                EditMode.Boolean => BooleanNames[m_BooleanMode],
+                EditMode.Move => m_Clone ? "Clone" : "Move",
+                EditMode.SubdivideFace => $"{m_CutMode} Cut",
+                EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar ? "Connected faces" : "Individual elements",
+                _ => null
+            };
+            if (label != null) OutputWindowScript.m_Instance?.CreateInfoCardAtController(
+                InputManager.ControllerName.Brush, label, alsoConsole: false);
+        }
+
+        internal void SelectMode(EditMode mode)
+        {
+            if (Mode == mode) return;
+            CancelGesture();
+            Mode = mode;
+            ModeChanged?.Invoke();
+        }
+
+        private const float CubeHalfSize = 0.05f * App.METERS_TO_UNITS;
+        private const float FaceDepth = 0.015f * App.METERS_TO_UNITS;
+        private static readonly int[] CubeOutline = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
+
+        internal struct FaceHit
+        {
+            internal ModelWidget Widget;
+            internal MMesh Mesh;
+            internal Face Face;
+            internal Transform Part;
+            internal Vector3 Point;
+            internal Element Kind;
+            internal int Index;
+
+            internal Matrix4x4 LocalToWorld;
+            internal Vector3 Vertex(int id) =>
+                LocalToWorld.MultiplyPoint3x4(Mesh.VertexPositionInMeshCoords(id) * App.METERS_TO_UNITS);
+            internal Vector3 PullVector => LocalToWorld.MultiplyVector(Face.normal * App.METERS_TO_UNITS);
+        }
+
+        private LineRenderer m_Outline;
+        private Material m_Material;
+        private FaceHit m_Target;
+        private Vector3 m_StartPosition;
+        private Quaternion m_StartRotation;
+        private float m_Pull;
+        private float m_Taper = 1;
+        private bool m_StickLatched;
+        private bool m_Placing;
+        private Mesh m_CubePreviewMesh;
+        private Material m_CubePreviewMaterial;
+        private Vector2 m_CutMouseDrag;
+        private bool Dragging => m_Target.Face != null;
+
+        public override bool LockPointerToSketchSurface() => false;
+        public override bool CanAdjustSize() => false;
+        public override bool AllowsWidgetManipulation() => !InputBlocked();
+        public override bool AllowWorldTransformation() => !InputBlocked();
+        public override bool InputBlocked() => Dragging || m_Placing || m_Sweeping || m_StepTargets != null;
+
+        public override void EnableTool(bool enable)
+        {
+            base.EnableTool(enable);
+            CancelGesture();
+            if (enable) EatInput();
+        }
+
+        public override void HideTool(bool hide)
+        {
+            base.HideTool(hide);
+            if (hide) CancelGesture();
+        }
+
+        protected override void OnDestroy()
+        {
+            RestoreMoveSurfaces();
+            m_BooleanPreview.Dispose();
+            m_TopologyOverlay?.Dispose();
+            ClearSurfacePreview();
+            ClearWireMeshes();
+            if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
+            if (m_BooleanTargetMaterial != null) Destroy(m_BooleanTargetMaterial);
+            if (m_CubePreviewMaterial != null) Destroy(m_CubePreviewMaterial);
+            if (m_Material != null) Destroy(m_Material);
+            base.OnDestroy();
+        }
+
+        private void CancelGesture()
+        {
+            ClearBooleanPreview();
+            ClearSurfacePreview();
+            ClearMovePreview();
+            ClearMoveSnap();
+            m_Target = default;
+            m_Placing = false;
+            m_CutMouseDrag = Vector2.zero;
+            m_Pull = 0;
+            m_Taper = 1;
+            m_Sweeping = false;
+            m_Selection.Clear();
+            m_MeshScale = 1;
+            m_Mirror = Matrix4x4.identity;
+            if (m_Outline != null) m_Outline.enabled = false;
+        }
+
+        public override void UpdateTool()
+        {
+            base.UpdateTool();
+            if (!m_AllowDrawing || ToolHidden() || IsEatingInput || ExitRequested() ||
+                SketchControlsScript.m_Instance.IsViewOnly ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
+            {
+                CancelGesture();
+                return;
+            }
+            bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
+            Ray ray;
+            var rotation = Quaternion.identity;
+            if (desktop)
+            {
+                if (Mouse.current == null) { CancelGesture(); return; }
+                var camera = App.VrSdk.GetVrCamera();
+                ray = Cursor.lockState == CursorLockMode.Locked
+                    ? camera.ViewportPointToRay(new Vector3(0.5f, 0.5f))
+                    : camera.ScreenPointToRay(Mouse.current.position.ReadValue());
+            }
+            else
+            {
+                if (!InputManager.Brush.IsTrackedObjectValid) { CancelGesture(); return; }
+                var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
+                ray = new Ray(brush.position, brush.forward);
+                rotation = brush.rotation;
+            }
+
+            var input = InputManager.m_Instance;
+            bool down = input.GetCommandDown(InputManager.SketchCommands.Activate);
+            bool held = input.GetCommand(InputManager.SketchCommands.Activate);
+            bool switchMode = desktop ? Keyboard.current?.backslashKey.wasPressedThisFrame == true :
+                input.GetCommandDown(InputManager.SketchCommands.ToggleReshape);
+            if (!InputBlocked() && !held && switchMode)
+            {
+                if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
+                else if (Mode == EditMode.Move) m_Clone = !m_Clone;
+                else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
+                else if (Mode == EditMode.Extrude || Mode == EditMode.Reshape) ToggleCoplanarSelection();
+                ShowCurrentMode();
+            }
+            UpdateGesture(ray, rotation, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
+        }
+
+        internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
+        {
+            if (Mode == EditMode.Boolean)
+            {
+                UpdateBoolean(ray, rotation, down, desktop);
+                return;
+            }
+            if (Mode == EditMode.Move)
+            {
+                UpdateMeshMove(ray, rotation, down, held, desktop, mouseDelta, MoveSnapPressure(desktop));
+                return;
+            }
+            if (Mode == EditMode.SubdivideFace)
+            {
+                UpdateSubdivision(ray, rotation, down, held, desktop, mouseDelta);
+                return;
+            }
+            if (Mode != EditMode.Cube)
+            {
+                UpdateElements(ray, rotation, down, held, desktop, mouseDelta);
+                return;
+            }
+
+            var center = ray.GetPoint((desktop ? 0.6f : 0.16f) * App.METERS_TO_UNITS);
+            ShowCube(center);
+            if (down) m_Placing = true;
+            if (m_Placing && !held)
+            {
+                ModelWidget.PlaceBlocksCube(center, CubeHalfSize);
+                m_Placing = false;
+            }
+        }
+
+        private static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>
+            widget != null && widget.Showing && widget.gameObject.activeInHierarchy && (sample || !widget.Pinned) &&
+            string.IsNullOrEmpty(widget.Subtree) && widget.Canvas == canvas;
+
+        private void UpdateSubdivision(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
+        {
+            foreach (var line in m_PreviewLines) line.enabled = false;
+            if (Dragging && !IsCurrentTarget()) { CancelGesture(); return; }
+            FaceHit hit;
+            if (Dragging && (desktop || m_CutMode == CutMode.Plane))
+            {
+                // The press fixes the point on the face; mouse movement sets the cut angle.
+                hit = m_Target;
+                m_CutMouseDrag += mouseDelta;
+            }
+            else if (!FindTarget(ray, desktop, false, out hit) ||
+                (Dragging && (hit.Widget != m_Target.Widget || hit.Mesh != m_Target.Mesh || hit.Face != m_Target.Face)))
+            {
+                if (!Dragging) DrawNearbyTopology(ray, desktop, default);
+                if (!held) CancelGesture();
+                if (!desktop) ShowPoint(ray.origin);
+                else if (m_Outline != null) m_Outline.enabled = false;
+                return;
+            }
+
+            DrawNearbyTopology(ray, desktop, hit);
+            Vector3 direction = rotation * Vector3.right;
+            if (desktop)
+            {
+                var camera = App.VrSdk.GetVrCamera().transform;
+                direction = m_CutMouseDrag.sqrMagnitude < 4 ? camera.right :
+                    camera.right * m_CutMouseDrag.x + camera.up * m_CutMouseDrag.y;
+            }
+            var inverse = hit.LocalToWorld.inverse;
+            System.Collections.Generic.List<MeshSubdivision.Cut> cuts;
+            if (m_CutMode == CutMode.Plane)
+            {
+                Vector3 point = desktop ? hit.Point : ray.origin;
+                Vector3 normal = desktop ? Vector3.Cross(direction, ray.direction) : rotation * Vector3.up;
+                cuts = MeshSubdivision.Plane(hit.Mesh, inverse.MultiplyPoint3x4(point) / App.METERS_TO_UNITS,
+                    hit.LocalToWorld.transpose.MultiplyVector(normal).normalized);
+            }
+            else
+            {
+                if (!FaceSubdivision.TryFindCut(hit.Mesh, hit.Face,
+                    inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS, inverse.MultiplyVector(direction),
+                    out var first, out var second))
+                {
+                    if (!held) CancelGesture();
+                    if (m_Outline != null) m_Outline.enabled = false;
+                    return;
+                }
+                bool snap = SnapHeld(desktop);
+                if (snap && m_CutMode == CutMode.Face)
+                    FaceSubdivision.TrySnapCut(hit.Mesh, hit.Face, ref first, ref second);
+                cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
+                    new System.Collections.Generic.List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
+            }
+            BeginOutline(0, false);
+            PreparePreviewLines(cuts.Count, false);
+            for (int i = 0; i < cuts.Count; i++)
+            {
+                var line = m_PreviewLines[i];
+                line.positionCount = 2;
+                line.SetPosition(0, hit.LocalToWorld.MultiplyPoint3x4(cuts[i].A.Position * App.METERS_TO_UNITS));
+                line.SetPosition(1, hit.LocalToWorld.MultiplyPoint3x4(cuts[i].B.Position * App.METERS_TO_UNITS));
+            }
+            if (down) m_Target = hit;
+            if (Dragging && !held)
+            {
+                hit.Widget.SubdivideBlocksMesh(hit.Mesh.id, cuts);
+                CancelGesture();
+            }
+        }
+
+        private bool IsCurrentTarget()
+        {
+            if (!CanTarget(m_Target.Widget, App.Scene.ActiveCanvas) || m_Target.Part == null) return false;
+            var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model?.BlocksSource;
+            return document != null && document.meshes.Contains(m_Target.Mesh);
+        }
+
+        internal static bool FindToolFace(Vector3 center, float radius, CanvasScript canvas, out FaceHit hit,
+            ModelWidget widget = null, bool sample = false, bool pickParts = false)
+        {
+            hit = default;
+            if (!sample && (SketchControlsScript.m_Instance.IsViewOnly ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)) return false;
+            return FindTarget(new Ray(center, Vector3.forward), false, pickParts, out hit, radius, canvas, widget, sample);
+        }
+
+        internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
+            float toolRadius = -1, CanvasScript canvas = null, ModelWidget onlyWidget = null, bool sample = false,
+            bool includeShapes = false)
+        {
+            hit = default;
+            float closest = float.PositiveInfinity;
+            var manager = WidgetManager.m_Instance;
+            var candidates = manager.ModelWidgets;
+            // Only the modeling tools adopt a procedural shape. Ordinary color and eraser
+            // tools keep the shape widget's existing whole-shape behavior.
+            if (toolRadius < 0 || includeShapes) candidates = candidates.Concat(manager.EditableModelWidgets);
+            foreach (var widget in candidates)
+            {
+                if (onlyWidget != null && widget != onlyWidget) continue;
+                if (!CanTarget(widget, canvas ?? App.Scene.ActiveCanvas, sample)) continue;
+                var shape = widget as EditableModelWidget;
+                var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
+                if (document == null && shape == null) continue;
+                foreach (var filter in widget.GetMeshes())
+                {
+                    if (!filter.gameObject.activeInHierarchy) continue;
+                    var transform = filter.transform;
+                    var frame = shape != null ? shape.BlocksLocalToWorld : transform.localToWorldMatrix;
+                    var inverse = frame.inverse;
+                    var localRay = new Ray(inverse.MultiplyPoint3x4(ray.origin), inverse.MultiplyVector(ray.direction));
+                    // Blocks uses controller-tip proximity. A mouse can only point at a visible surface.
+                    float scale = frame.MultiplyVector(Vector3.right).magnitude;
+                    if (scale < Mathf.Epsilon) continue;
+                    var bounds = filter.GetComponent<Renderer>().bounds;
+                    float reach = toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth;
+                    if (desktop ? !bounds.IntersectRay(ray) : bounds.SqrDistance(ray.origin) > reach * reach) continue;
+                    localRay.origin /= App.METERS_TO_UNITS;
+                    MMesh mesh;
+                    if (shape != null)
+                    {
+                        var topology = shape.GetBlocksTopology();
+                        if (topology == null) continue;
+                        mesh = topology.meshes[0];
+                    }
+                    else if (filter.TryGetComponent(out BlocksMeshPart part)) mesh = document.meshes[part.DocumentIndex];
+                    else continue;
+                    foreach (var face in mesh.GetFaces())
+                    {
+                        if (face.vertexIds.Count < 3) continue;
+                        var candidate = new FaceHit
+                        {
+                            Widget = widget, Mesh = mesh, Face = face, Part = transform, LocalToWorld = frame
+                        };
+                        var normal = face.normal;
+                        var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
+                        if (!desktop)
+                        {
+                            if (reshape) PickBoundary(candidate, ray.origin, ref hit, ref closest);
+                            if (hit.Kind != Element.Face) continue;
+                            float depth = Vector3.Dot(localRay.origin - first, normal);
+                            float worldDepth = depth * App.METERS_TO_UNITS * scale;
+                            float frontReach = toolRadius >= 0 ? toolRadius : reshape ? TipRadius : TipRadius + FaceDepth;
+                            float backReach = toolRadius >= 0 ? toolRadius : FaceDepth;
+                            if (worldDepth < -backReach || worldDepth > frontReach ||
+                                Mathf.Abs(worldDepth) >= closest) continue;
+                            var projection = localRay.origin - depth * normal;
+                            if (!ContainsPoint(mesh, face, projection))
+                            {
+                                if (toolRadius < 0) continue;
+                                projection = ClosestBoundaryPoint(mesh, face, projection);
+                            }
+                            candidate.Point = frame.MultiplyPoint3x4(projection * App.METERS_TO_UNITS);
+                            float distanceToFace = Vector3.Distance(candidate.Point, ray.origin);
+                            if (distanceToFace >= closest || (toolRadius >= 0 && distanceToFace > toolRadius)) continue;
+                            hit = candidate;
+                            closest = distanceToFace;
+                            continue;
+                        }
+                        float facing = Vector3.Dot(normal, localRay.direction);
+                        if (facing >= -0.000001f) continue;
+                        float along = Vector3.Dot(normal, first - localRay.origin) / facing;
+                        if (along < 0) continue;
+                        var point = localRay.GetPoint(along);
+                        var worldPoint = frame.MultiplyPoint3x4(point * App.METERS_TO_UNITS);
+                        float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
+                        if (distance >= closest || !ContainsPoint(mesh, face, point)) continue;
+                        closest = distance;
+                        candidate.Point = worldPoint;
+                        hit = candidate;
+                    }
+                }
+            }
+            if (desktop && reshape && hit.Face != null)
+            {
+                closest = float.PositiveInfinity;
+                PickBoundary(hit, hit.Point, ref hit, ref closest);
+            }
+            return hit.Face != null;
+        }
+
+        private static Vector3 ClosestBoundaryPoint(MMesh mesh, Face face, Vector3 point)
+        {
+            var ids = face.vertexIds;
+            var start = mesh.VertexPositionInMeshCoords(ids[ids.Count - 1]);
+            var closest = start;
+            float best = float.PositiveInfinity;
+            foreach (int id in ids)
+            {
+                var end = mesh.VertexPositionInMeshCoords(id);
+                var edge = end - start;
+                var next = edge.sqrMagnitude == 0 ? start :
+                    start + edge * Mathf.Clamp01(Vector3.Dot(point - start, edge) / edge.sqrMagnitude);
+                float distance = (point - next).sqrMagnitude;
+                if (distance < best) { closest = next; best = distance; }
+                start = end;
+            }
+            return closest;
+        }
+
+        // Cast a 2D crossing ray in the face plane. This also handles concave polygons.
+        private static bool ContainsPoint(MMesh mesh, Face face, Vector3 point)
+        {
+            var normal = face.normal;
+            int drop = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
+            if (Mathf.Abs(normal.z) > Mathf.Abs(normal[drop])) drop = 2;
+            int x = (drop + 1) % 3, y = (drop + 2) % 3;
+            bool inside = false;
+            var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[face.vertexIds.Count - 1]);
+            foreach (int id in face.vertexIds)
+            {
+                var next = mesh.VertexPositionInMeshCoords(id);
+                if ((next[y] > point[y]) != (previous[y] > point[y]) &&
+                    point[x] < (previous[x] - next[x]) * (point[y] - next[y]) / (previous[y] - next[y]) + next[x])
+                    inside = !inside;
+                previous = next;
+            }
+            return inside;
+        }
+
+        private void BeginOutline(int count, bool closed)
+        {
+            if (m_Outline == null)
+            {
+                m_Outline = gameObject.AddComponent<LineRenderer>();
+                m_Material = new Material(Shader.Find("Unlit/Color")) { color = Color.cyan };
+                m_Outline.sharedMaterial = m_Material;
+                m_Outline.useWorldSpace = true;
+                m_Outline.widthMultiplier = 0.002f * App.METERS_TO_UNITS;
+            }
+            m_Outline.enabled = true;
+            m_Outline.loop = closed;
+            m_Outline.positionCount = count;
+        }
+
+        private void ShowCube(Vector3 center)
+        {
+            BeginOutline(CubeOutline.Length, false);
+            var rotation = App.Scene.ActiveCanvas.transform.rotation;
+            if (m_CubePreviewMesh == null) m_CubePreviewMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            if (m_CubePreviewMaterial == null)
+                m_CubePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
+            Color tint = App.BrushColor.CurrentColor;
+            tint.a = 0.6f;
+            m_CubePreviewMaterial.SetColor("_Tint", tint);
+            Graphics.DrawMesh(m_CubePreviewMesh, Matrix4x4.TRS(center, rotation, Vector3.one * (2 * CubeHalfSize)),
+                m_CubePreviewMaterial, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+            for (int i = 0; i < CubeOutline.Length; i++)
+            {
+                int corner = CubeOutline[i];
+                var sign = new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1,
+                    (corner & 4) == 0 ? -1 : 1);
+                m_Outline.SetPosition(i, center + rotation * (sign * CubeHalfSize));
+            }
+        }
+    }
+}

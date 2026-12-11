@@ -211,6 +211,7 @@ namespace TiltBrush
             OpenQuillPanelSearchPopup = 13002,
             OpenNavigationPopup = 14000,
             ToggleExplicitHandGrab = 15000,
+            CombineBlocksSelection = 15001,
         }
 
         public enum ControlsType
@@ -2306,6 +2307,7 @@ namespace TiltBrush
             if (axis != GrabWidget.Axis.Invalid)
             {
                 // Scale along a single axis
+                Vector2 axisSizeRange = m_CurrentGrabWidget.GetAxisSizeRange();
                 float deltaScale;
                 if (App.Config.m_AxisManipulationIsResize)
                 {
@@ -2315,8 +2317,8 @@ namespace TiltBrush
                         xfWand, xfBrush,
                         GetWorkingTransform(m_CurrentGrabWidget),
                         out deltaScale,
-                        deltaScaleMin: vSizeRange.x / axisExtent,
-                        deltaScaleMax: vSizeRange.y / axisExtent);
+                        deltaScaleMin: axisSizeRange.x / axisExtent,
+                        deltaScaleMax: axisSizeRange.y / axisExtent);
                 }
                 else
                 {
@@ -2327,8 +2329,8 @@ namespace TiltBrush
                         GetWorkingTransform(m_CurrentGrabWidget),
                         out deltaScale,
                         finalScaleMin: vSizeRange.x,
-                        deltaScaleMin: vSizeRange.x / axisExtent,
-                        deltaScaleMax: vSizeRange.y / axisExtent);
+                        deltaScaleMin: axisSizeRange.x / axisExtent,
+                        deltaScaleMax: axisSizeRange.y / axisExtent);
                 }
 
                 // The above functions return undefined values in newWidgetXf.scale; but that's
@@ -5214,6 +5216,10 @@ namespace TiltBrush
                     SelectionManager.m_Instance.ToggleGroupSelectedStrokesAndWidgets();
                     EatToolScaleInput();
                     break;
+                case GlobalCommands.CombineBlocksSelection:
+                    ModelWidget.CombineBlocksSelection();
+                    EatToolScaleInput();
+                    break;
                 case GlobalCommands.SaveModel:
                     SaveModel();
                     break;
@@ -5779,10 +5785,12 @@ namespace TiltBrush
                 case GlobalCommands.ExportRaw:
                     return SketchMemoryScript.m_Instance.HasVisibleObjects() ||
                         m_WidgetManager.ModelWidgets.Any(w => w.gameObject.activeSelf) ||
+                        m_WidgetManager.EditableModelWidgets.Any(w => w.gameObject.activeSelf) ||
                         m_WidgetManager.ImageWidgets.Any(w => w.gameObject.activeSelf);
                 case GlobalCommands.ResetAllPanels: return m_PanelManager.PanelsHaveBeenCustomized();
                 case GlobalCommands.Duplicate: return ClipboardManager.Instance.CanCopy;
                 case GlobalCommands.ToggleGroupStrokesAndWidgets: return SelectionManager.m_Instance.SelectionCanBeGrouped;
+                case GlobalCommands.CombineBlocksSelection: return ModelWidget.CanCombineBlocksSelection();
                 case GlobalCommands.SaveModel:
                 case GlobalCommands.SaveSelected:
                     return SelectionManager.m_Instance.HasSelection;
@@ -5861,13 +5869,7 @@ namespace TiltBrush
             return SketchMemoryScript.m_Instance.HasVisibleObjects() ||
                 SceneSettings.m_Instance.EnvironmentChanged ||
                 LightsControlScript.m_Instance.LightsChanged ||
-                m_WidgetManager.ModelWidgets.Any(w => w.gameObject.activeSelf) ||
-                m_WidgetManager.LightWidgets.Any(w => w.gameObject.activeSelf) ||
-                m_WidgetManager.ActivePortalWidgets.Any() ||
-                m_WidgetManager.StencilWidgets.Any(w => w.gameObject.activeSelf) ||
-                m_WidgetManager.ImageWidgets.Any(w => w.gameObject.activeSelf) ||
-                m_WidgetManager.VideoWidgets.Any(w => w.gameObject.activeSelf) ||
-                m_WidgetManager.AnyCameraPathWidgetsActive;
+                m_WidgetManager.HasSaveableWidgets;
         }
 
         public void OpenPanelOfType(BasePanel.PanelType type, TrTransform trSpawnXf, bool forced = false)

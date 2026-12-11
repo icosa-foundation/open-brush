@@ -69,6 +69,7 @@ namespace TiltBrush
                 UnityEngine.Profiling.Profiler.BeginSample("BuildModelMeshes");
                 // TODO: inactive ModelWidgets should be fixed in WidgetManager.
                 var (exportable, notExportable) = WidgetManager.m_Instance.ModelWidgets
+                    .Concat(WidgetManager.m_Instance.EditableModelWidgets)
                     .Where(w => w.Model != null && w.isActiveAndEnabled)
                     .Partition(IsModelExportable);
                 BuildModelsAsModelMeshes(payload, exportable);
@@ -87,9 +88,10 @@ namespace TiltBrush
                 var (images, notImages) = media2dWidgets.Partition(w => w is ImageWidget);
                 var (exportable, notExportable) = images.Cast<ImageWidget>().Partition(IsImageExportable);
 
-                foreach (var group in exportable.GroupBy(widget => widget.ReferenceImage))
+                int imageMaterialId = 0;
+                foreach (var group in exportable.GroupBy(widget => (widget.ReferenceImage, widget.ImageColor, widget.BlendMode)))
                 {
-                    ReferenceImage ri = group.Key;
+                    ReferenceImage ri = group.Key.ReferenceImage;
                     if (ri == null)
                     {
                         Debug.Assert(false, "Empty ImageWidgets");
@@ -111,11 +113,11 @@ namespace TiltBrush
                         string texturePath = $"{temporaryDirectory}/{Path.GetFileName(ri.FileName)}.png";
                         File.WriteAllBytes(texturePath, bytes);
                         var newRi = new ReferenceImage(texturePath);
-                        material = CreateImageQuadMaterial(newRi);
+                        material = CreateImageQuadMaterial(newRi, group.First(), imageMaterialId++);
                     }
                     else
                     {
-                        material = CreateImageQuadMaterial(ri);
+                        material = CreateImageQuadMaterial(ri, group.First(), imageMaterialId++);
                     }
                     foreach ((ImageWidget image, int idx) in group.WithIndex())
                     {
@@ -365,19 +367,28 @@ namespace TiltBrush
             return GuidUtils.Uuid5(descriptor, string.Format("{0}_{1}", ri.FileFullPath, id));
         }
 
-        static DynamicExportableMaterial CreateImageQuadMaterial(ReferenceImage ri)
+        static DynamicExportableMaterial CreateImageQuadMaterial(ReferenceImage ri, ImageWidget widget, int variant)
         {
             BrushDescriptor desc = BrushCatalog.m_Instance.GetBrush(kPbrTransparentGuid);
-            return new DynamicExportableMaterial(
+            var material = new DynamicExportableMaterial(
                 parent: desc,
                 // GetExportName() not totally guaranteed to be unique; maybe we should detect collisions?
                 durableName: $"image_{ri.GetExportName()}",
-                uniqueName: MakeDeterministicUniqueName(desc.m_Guid, ri, 0),
+                uniqueName: MakeDeterministicUniqueName(desc.m_Guid, ri, variant),
                 uriBase: Path.GetDirectoryName(ri.FileFullPath))
             {
                 BaseColorTex = Path.GetFileName(ri.FileFullPath),
+                BaseColorFactor = widget.ImageColor,
                 MetallicFactor = kRefimageMetallicFactor
             };
+            material.BlendMode = widget.BlendMode switch
+            {
+                ImageBlendMode.Additive => ExportableMaterialBlendMode.AdditiveBlend,
+                ImageBlendMode.AlphaBlend => ExportableMaterialBlendMode.AlphaBlend,
+                ImageBlendMode.Opaque => ExportableMaterialBlendMode.None,
+                _ => ExportableMaterialBlendMode.AlphaMask
+            };
+            return material;
         }
 
         // widget.ReferenceImage must be != null
@@ -474,7 +485,8 @@ namespace TiltBrush
             {
                 Model prefab = group.Key;
                 // Each element represents a GameObject in the "prefab"
-                List<PrefabGeometry[]> prefabObjs = group.Any(widget => widget.EditableVoxDocument == null)
+                List<PrefabGeometry[]> prefabObjs = group.Any(widget => widget.EditableVoxDocument == null &&
+                    widget.EditableBlocksDocument == null)
                     ? GetPrefabGameObjs(payload, prefab).ToList() : null;
 
                 foreach ((ModelWidget widget, int widgetIndex) in group.WithIndex())
@@ -484,30 +496,44 @@ namespace TiltBrush
                         BuildEditableVoxModelMeshes(payload, widget, widgetIndex);
                         continue;
                     }
-                    Matrix4x4 widgetXform = ExportUtils.ChangeBasis(widget.transform, payload);
+                    bool editedBlocks = widget.EditableBlocksDocument != null;
+                    bool proceduralShape = widget is EditableModelWidget;
+                    var exportFromUnity = Matrix4x4.Scale(Vector3.one * payload.exportUnitsFromAppUnits) *
+                        AxisConvention.GetFromUnity(payload.axes);
+                    Matrix4x4 widgetXform = proceduralShape
+                        ? exportFromUnity * App.Scene.transform.worldToLocalMatrix *
+                            widget.transform.localToWorldMatrix * exportFromUnity.inverse
+                        : ExportUtils.ChangeBasis(widget.transform, payload);
                     // Acts like our AsScene[], AsCanvas[] accessors
                     var AsWidget = new TransformExtensions.RelativeAccessor(widget.transform);
 
                     // Verify that it's okay to parallel-iterate over the prefab and instance gameObjs.
                     // It should be, unless one or the other has mucked with their m_MeshChildren.
                     MeshFilter[] instanceObjs = widget.GetMeshes();
-                    if (prefabObjs.Count != instanceObjs.Length)
+                    var geometryObjs = editedBlocks
+                        ? GetEditableBlocksGameObjs(payload, widget, instanceObjs).ToList() : prefabObjs;
+                    if (geometryObjs.Count != instanceObjs.Length)
                     {
-                        Debug.LogError($"Bad Model instance: {prefabObjs.Count} {instanceObjs.Length}");
+                        Debug.LogError($"Bad Model instance: {geometryObjs.Count} {instanceObjs.Length}");
                         // TODO: check order as well, somehow
                         continue;
                     }
 
                     // Parallel iterate, taking shared things (GeometryPool, material, name) from the
                     // "prefab" and xforms, unique ids, etc from the "instance".
-                    for (int objIndex = 0; objIndex < prefabObjs.Count; ++objIndex)
+                    for (int objIndex = 0; objIndex < geometryObjs.Count; ++objIndex)
                     {
-                        PrefabGeometry[] prefabSubMeshes = prefabObjs[objIndex];
+                        PrefabGeometry[] prefabSubMeshes = geometryObjs[objIndex];
                         GameObject instanceObj = instanceObjs[objIndex].gameObject;
-                        Matrix4x4 localXform = ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
+                        // Preserve Blocks reflections and procedural shapes' independent axis scales.
+                        Matrix4x4 localXform = editedBlocks || proceduralShape
+                            ? exportFromUnity * widget.transform.worldToLocalMatrix *
+                                instanceObj.transform.localToWorldMatrix * exportFromUnity.inverse
+                            : ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
 
                         int objId = payload.idGenerator.GetIdFromInstanceId(instanceObj);
-                        Matrix4x4 xform = ExportUtils.ChangeBasis(instanceObj.transform, payload);
+                        Matrix4x4 xform = editedBlocks || proceduralShape ? widgetXform * localXform
+                            : ExportUtils.ChangeBasis(instanceObj.transform, payload);
                         foreach (PrefabGeometry prefabSubMesh in prefabSubMeshes)
                         {
                             payload.modelMeshes.Add(new ExportUtils.ModelMeshPayload(
@@ -523,12 +549,31 @@ namespace TiltBrush
                                 nodeName = $"{prefabSubMesh.name}_{widgetIndex}",
                                 parentXform = widgetXform,
                                 localXform = localXform,
+                                hasIndependentAxisScale = proceduralShape,
                                 modelId = widgetIndex,
                                 xform = xform,
                             });
                         }
                     }
                 }
+            }
+        }
+
+        private static IEnumerable<PrefabGeometry[]> GetEditableBlocksGameObjs(
+            SceneStatePayload payload, ModelWidget widget, MeshFilter[] meshes)
+        {
+            var collector = new ImportMaterialCollector(string.Empty,
+                $"editable-blocks-{payload.idGenerator.GetIdFromInstanceId(widget.gameObject)}");
+            foreach (var (filter, index) in meshes.WithIndex())
+            {
+                // Slot assignments and vertex colors belong to this revision. Resolve the
+                // display materials without selection clones or snap-ghost overrides.
+                var materials = filter.GetComponent<BlocksMeshPart>().MaterialSlots
+                    .Select(BlocksModelImporter.SlotMaterial).ToArray();
+                foreach (var material in materials.Distinct())
+                    if (collector.GetExportableMaterial(material) == null) collector.Add(material);
+                yield return GetPrefabGameObjMeshes(filter.sharedMesh, materials,
+                    payload, widget.Model, index, collector).ToArray();
             }
         }
 
@@ -582,6 +627,11 @@ namespace TiltBrush
         static IEnumerable<PrefabGeometry[]> GetPrefabGameObjs(
             SceneStatePayload payload, Model prefab)
         {
+            // Each procedural widget owns its model and keeps its template materials in sync with edits.
+            // Snapshot those materials for this export, including when instances share a shape definition.
+            var collector = prefab.GetLocation().IsGenerated()
+                ? new ImportMaterialCollector(string.Empty, $"procedural-{payload.idGenerator.GetIdFromInstanceId(prefab.m_ModelParent.gameObject)}")
+                : null;
             foreach ((MeshFilter meshFilter, int index) in prefab.GetMeshes().WithIndex())
             {
                 // Previous code let these nulls pass silently. I'm not sure why; it was definitely
@@ -599,9 +649,17 @@ namespace TiltBrush
                     Debug.LogError("Internal error: null mesh renderer");
                     yield return null;
                 }
+                var materials = renderer.sharedMaterials;
+                if (collector != null)
+                {
+                    foreach (var material in materials)
+                    {
+                        if (collector.GetExportableMaterial(material) == null) { collector.Add(material); }
+                    }
+                }
                 yield return GetPrefabGameObjMeshes(
-                    meshFilter.sharedMesh, renderer.sharedMaterials,
-                    payload, prefab, index).ToArray();
+                    meshFilter.sharedMesh, materials,
+                    payload, prefab, index, collector).ToArray();
             }
         }
 

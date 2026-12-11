@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Concurrent;
 using System.Linq;
 using System.Collections.Generic;
 using System.IO;
@@ -43,11 +44,11 @@ namespace TiltBrush
         private readonly List<TiltModels75> m_MissingModelRecords = new List<TiltModels75>();
 
         private Dictionary<string, List<string>> m_OrderedModelNames;
-        private bool m_FolderChanged;
+        private volatile bool m_FolderChanged;
         private List<FileWatcher> m_FileWatchers;
         private string m_CurrentModelsDirectory;
         public string CurrentModelsDirectory => m_CurrentModelsDirectory;
-        private string m_ChangedFile;
+        private readonly ConcurrentDictionary<string, byte> m_ChangedFiles = new(StringComparer.OrdinalIgnoreCase);
         private bool m_RecurseDirectories = false;
         private Dictionary<string, string> m_ModelRootsByRelativePath;
 
@@ -184,16 +185,18 @@ namespace TiltBrush
 
         private void OnChanged(object source, FileSystemEventArgs e)
         {
+            var path = WidgetManager.GetModelSubpath(e.FullPath);
+            if (path != null)
+            {
+                m_ChangedFiles.TryAdd(path, 0);
+                if (string.Equals(Path.GetFileName(e.FullPath), "model.blocks", StringComparison.OrdinalIgnoreCase))
+                {
+                    var obj = Path.ChangeExtension(e.FullPath, ".obj");
+                    if (Model.IsBlocksLibraryObj(obj))
+                        m_ChangedFiles.TryAdd(Path.ChangeExtension(path, ".obj"), 0);
+                }
+            }
             m_FolderChanged = true;
-
-            if (e.ChangeType == WatcherChangeTypes.Changed)
-            {
-                m_ChangedFile = WidgetManager.GetModelSubpath(e.FullPath);
-            }
-            else
-            {
-                m_ChangedFile = null;
-            }
         }
 
         public void ClearMissingModels()
@@ -241,18 +244,20 @@ namespace TiltBrush
 
         public void LoadModels()
         {
+            m_FolderChanged = false;
             var oldModels = new Dictionary<string, Model>(m_ModelsByRelativePath);
             m_ModelRootsByRelativePath.Clear();
 
             // If we changed a file, pretend like we don't have it.
-            if (m_ChangedFile != null)
+            foreach (var path in oldModels.Keys.ToArray())
             {
-                if (oldModels.ContainsKey(m_ChangedFile))
-                {
-                    oldModels.Remove(m_ChangedFile);
-                }
-                m_ChangedFile = null;
+                if (!m_ChangedFiles.TryRemove(path, out _)) continue;
+                oldModels[path].ReleaseFromCatalog();
+                oldModels.Remove(path);
             }
+            // Discard events for shadowed native companions and files that weren't catalogued.
+            foreach (var path in m_ChangedFiles.Keys)
+                if (!m_ModelsByRelativePath.ContainsKey(path)) m_ChangedFiles.TryRemove(path, out _);
 
             m_ModelsByRelativePath.Clear();
             foreach (var directory in GetModelDirectories())
@@ -276,7 +281,6 @@ namespace TiltBrush
             // to ensure proper filtering based on the current directory
             // Note: CatalogChanged event is fired by LoadModelsForNewDirectory, not here
 
-            m_FolderChanged = false;
         }
 
         public void LoadModelsForNewDirectory(string path)
@@ -377,7 +381,7 @@ namespace TiltBrush
                 if (!isBlocksRoot)
                 {
                     // Models we download from Poly are called ".gltf2", but ".gltf" is more standard
-                    List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox" };
+                    List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox", ".blocks" };
 
 #if USD_SUPPORTED
                     extensions.AddRange(new [] { ".usda", ".usdc", ".usd" });
@@ -386,13 +390,16 @@ namespace TiltBrush
                     extensions.Add( ".fbx" );
 #endif
 
+                    bool hasBlocksObj = isBlocksTree && aFiles.Any(path =>
+                        Path.GetFileName(path).Equals("model.obj", StringComparison.OrdinalIgnoreCase));
                     for (int i = 0; i < aFiles.Length; ++i)
                     {
                         string filename = Path.GetFileName(aFiles[i]);
                         string sExtension = Path.GetExtension(aFiles[i]).ToLower();
 
-                        // For Blocks tree: only process files named "model.obj"
-                        if (isBlocksTree && !filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase))
+                        // Keep the existing OBJ tile and saved path when both forms are present.
+                        if (isBlocksTree && !filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase) &&
+                            (hasBlocksObj || !filename.Equals("model.blocks", StringComparison.OrdinalIgnoreCase)))
                         {
                             continue;
                         }

@@ -1,0 +1,458 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
+using com.google.apps.peltzer.client.serialization;
+using OpenBrush.Multiplayer;
+using UnityEngine;
+
+namespace TiltBrush
+{
+    public partial class ModelWidget
+    {
+        internal PeltzerFile EditableBlocksDocument { get; private set; }
+        private readonly Dictionary<int, Mesh> m_BlocksMeshes = new Dictionary<int, Mesh>();
+        private readonly Dictionary<Material, Material> m_BlocksKeywordMaterials = new Dictionary<Material, Material>();
+
+        private void AdoptBlocksDocument(PeltzerFile document)
+        {
+            // The loaded model already has display-space bounds. Initialize the instance
+            // before MeshBounds switches to it and size restoration updates the collider.
+            m_MeshBounds = Model.m_MeshBounds;
+            EditableBlocksDocument = document;
+        }
+
+        internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize)
+        {
+            var document = new PeltzerFile(new Metadata("", "", ""), 1,
+                new List<PeltzerMaterial>(), new List<MMesh>());
+            var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor);
+            document.materials.Add(material);
+            document.meshes.Add(Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, material.materialId));
+            var canvas = App.Scene.ActiveCanvas;
+            return PlaceBlocksDocument(document, "Blocks Cube", canvas,
+                TrTransform.TRS(worldCenter, canvas.transform.rotation, 1),
+                worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
+        }
+
+        private static ModelWidget PlaceBlocksDocument(PeltzerFile document, string name, CanvasScript canvas,
+            TrTransform pose, float size, ModelWidget convertedShape = null, List<GrabWidget> combinedSelection = null)
+        {
+            var model = new Model($"{name} {Guid.NewGuid():N}.blocks");
+            try
+            {
+                model.LoadBlocks(document, new List<string>());
+                var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, pose,
+                    forceTransform: true, skipIntroAnimation: convertedShape != null || combinedSelection != null);
+                if (convertedShape != null) new HideWidgetCommand(convertedShape, command, propagate: false);
+                if (combinedSelection != null)
+                    new DeleteSelectionCommand(Array.Empty<Stroke>(), combinedSelection, command);
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+                var widget = (ModelWidget)command.Widget;
+                widget.LoadingFromSketch = true;
+                widget.Model = model;
+                widget.AdoptBlocksDocument(document);
+                widget.Show(true, false);
+                widget.SetCanvas(canvas);
+                widget.transform.SetPositionAndRotation(pose.translation, pose.rotation);
+                if (convertedShape != null)
+                {
+                    widget.RestoreSignedWidgetSize(size);
+                    widget.Group = convertedShape.Group;
+                }
+                else if (combinedSelection != null)
+                {
+                    widget.RestoreSignedWidgetSize(size);
+                    var group = combinedSelection[0].Group;
+                    if (combinedSelection.All(source => source.Group == group)) widget.Group = group;
+                    SelectionManager.m_Instance.RemoveFromSelection(false);
+                }
+                else widget.SetSignedWidgetSize(size);
+                // Ordinary widgets hidden by DeleteSelection remain counted. Record the net cost of replacement.
+                int replacedCost = combinedSelection?.Sum(source => source.GetTiltMeterCost()) ?? 0;
+                command.SetWidgetCost(widget.GetTiltMeterCost() - replacedCost);
+                return widget;
+            }
+            finally
+            {
+                model.ReleaseFromCatalog();
+            }
+        }
+
+        internal void ExtrudeBlocksFace(int meshId, int faceId, float distance)
+            => EditBlocksMesh(meshId, mesh => FaceExtrusion.PullFace(mesh, faceId, distance));
+
+        internal bool SubdivideBlocksFace(int meshId, int faceId, FaceSubdivision.Endpoint first, FaceSubdivision.Endpoint second)
+            => EditBlocksMesh(meshId, mesh => FaceSubdivision.SplitFace(mesh, faceId, first, second));
+
+        internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Matrix4x4 motion)
+            => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion));
+
+        internal bool SubdivideBlocksMesh(int meshId, IReadOnlyList<MeshSubdivision.Cut> cuts)
+            => EditBlocksMesh(meshId, mesh => MeshSubdivision.Apply(mesh, cuts));
+
+        internal bool PaintBlocksFace(int meshId, int faceId, Color32 color, bool wholeMesh = false)
+        {
+            var source = EditableBlocksDocument ?? Model.BlocksSource;
+            var material = BlocksModelImporter.PaintMaterial(source, color);
+            return EditBlocksMesh(meshId, mesh =>
+            {
+                IEnumerable<Face> targets = wholeMesh ? mesh.GetFaces() : new[] { mesh.GetFace(faceId) };
+                var changed = targets.Where(face => face.properties.materialId != material.materialId).ToList();
+                if (changed.Count == 0) return null;
+                var painted = mesh.Clone();
+                var op = painted.StartOperation();
+                foreach (var face in changed)
+                    op.ModifyFace(face.id, face.vertexIds, new FaceProperties(material.materialId));
+                op.Commit();
+                return painted;
+            }, material);
+        }
+
+        internal bool EraseBlocksMesh(int meshId)
+        {
+            var document = EditableBlocksDocument ?? Model.BlocksSource;
+            if (document.meshes.Count(m => m.faceCount > 0) == 1)
+            {
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(this));
+                return true;
+            }
+            // The import origin is the mean of all native mesh offsets. Retain the empty
+            // mesh's ID and offset so surviving parts keep their placement after reopening.
+            return EditBlocksMesh(meshId, mesh => new MMesh(mesh.id, mesh.offset, mesh.rotation,
+                new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds));
+        }
+
+        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit) => EditBlocksMesh(hit.Mesh.id,
+            source => source == hit.Mesh ? PreviewDissolve(hit, true) : null);
+
+        internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, bool reportError = false)
+        {
+            var source = hit.Mesh;
+            var mesh = source.Clone();
+            var ids = hit.Face.vertexIds;
+            try
+            {
+                if (hit.Kind == BlocksTool.Element.Face) MeshDissolve.DeleteFaceAndMergeAdjacentFaces(mesh, hit.Face.id);
+                else if (hit.Kind == BlocksTool.Element.Vertex) MeshDissolve.DeleteVertexAndMergeAdjacentFaces(mesh, ids[hit.Index]);
+                else if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count])) return null;
+            }
+            catch (Exception ex)
+            {
+                if (reportError) Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {ex.Message}");
+                return null;
+            }
+            if (mesh.faceCount == 0 || mesh.GetFaces().Any(f => f.vertexIds.Count < 3 ||
+                f.normal.sqrMagnitude < 0.5f || f.GetTriangulation(mesh).Count != f.vertexIds.Count - 2)) return null;
+            if (!MeshMath.PreservesClosedVolume(source, mesh)) return null;
+            mesh.RecalcBounds();
+            return mesh;
+        }
+
+        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)
+        {
+            return EditBlocksMeshes(source =>
+            {
+                int index = source.meshes.FindIndex(mesh => mesh.id == meshId);
+                if (index < 0) throw new ArgumentException($"Unknown Blocks mesh ID {meshId}.");
+                var edited = edit(source.meshes[index]);
+                return edited == null ? null : new List<MMesh>(source.meshes) { [index] = edited };
+            }, material);
+        }
+
+        internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null)
+        {
+            if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
+            var shape = this as EditableModelWidget;
+            var source = shape != null ? shape.GetBlocksTopology() : EditableBlocksDocument ?? Model?.BlocksSource;
+            if (source == null) return false;
+            var meshes = edit(source);
+            if (meshes == null) return false;
+            if (meshes.All(mesh => mesh.faceCount == 0))
+            {
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(this));
+                return true;
+            }
+            // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
+            var materials = source.materials;
+            if (material != null && !materials.Exists(m => m.materialId == material.materialId))
+            {
+                materials = new List<PeltzerMaterial>(materials);
+                if (materials.Count >= SerializationConsts.MAX_MATERIALS_PER_FILE)
+                {
+                    var used = new HashSet<int>(meshes.SelectMany(m => m.GetFaces()).Select(f => f.properties.materialId));
+                    materials.RemoveAll(m => !used.Contains(m.materialId));
+                    if (materials.Count >= SerializationConsts.MAX_MATERIALS_PER_FILE)
+                    {
+                        OutputWindowScript.Error("This Blocks model has reached its material limit.");
+                        return false;
+                    }
+                }
+                materials.Add(material);
+            }
+            var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
+            if (shape != null)
+                PlaceBlocksDocument(after, "Blocks Shape", Canvas,
+                    TrTransform.TRS(transform.position, transform.rotation, 1), GetSignedWidgetSize(), shape);
+            else
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new EditBlocksMeshCommand(this, after));
+            return true;
+        }
+
+        internal void SetBlocksDocument(PeltzerFile document)
+        {
+            var template = Model.BlocksSource;
+            var previous = EditableBlocksDocument ?? template;
+            var next = document ?? template;
+            var parts = m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true).ToList();
+            var replacements = new Dictionary<int, Mesh>();
+            var slotMap = new Dictionary<int, int[]>();
+            var origin = template.meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / template.meshes.Count;
+            try
+            {
+                var colors = next.materials.ToDictionary(material => material.materialId, material => material.color);
+                for (int i = 0; i < next.meshes.Count; i++)
+                {
+                    var source = next.meshes[i];
+                    if ((i < previous.meshes.Count && source == previous.meshes[i]) ||
+                        (i < template.meshes.Count && source == template.meshes[i])) continue;
+                    var mesh = new Mesh { name = $"Mesh {source.id}" };
+                    replacements.Add(i, mesh);
+                    if (source.faceCount == 0) continue;
+                    slotMap[i] = BlocksModelImporter.FillMesh(mesh, source, colors);
+                }
+            }
+            catch
+            {
+                foreach (var mesh in replacements.Values) Destroy(mesh);
+                throw;
+            }
+
+            int previousCost = GetTiltMeterCost();
+            bool hierarchyChanged = next.meshes.Count != previous.meshes.Count;
+            for (int i = 0; i < next.meshes.Count; i++)
+            {
+                var source = next.meshes[i];
+                if (source.faceCount == 0 || parts.Any(p => p.DocumentIndex == i)) continue;
+                // The model and its snap ghost each own a sibling set of parts.
+                foreach (var sibling in parts.GroupBy(p => p.transform.parent).Select(g => g.First()).ToArray())
+                {
+                    var added = Instantiate(sibling, sibling.transform.parent);
+                    var siblingRenderer = sibling.GetComponent<MeshRenderer>();
+                    if (m_InitialMaterials != null && m_InitialMaterials.TryGetValue(siblingRenderer, out var initial))
+                    {
+                        var addedRenderer = added.GetComponent<MeshRenderer>();
+                        m_InitialMaterials[addedRenderer] = initial;
+                        m_NewMaterials[addedRenderer] = m_NewMaterials[siblingRenderer];
+                        m_WidgetRenderers = m_WidgetRenderers.Append(addedRenderer).ToArray();
+                    }
+                    added.name = $"Mesh {source.id}";
+                    added.DocumentIndex = i;
+                    added.OriginalMesh = null;
+                    parts.Add(added);
+                }
+                hierarchyChanged = true;
+            }
+            foreach (var part in parts)
+            {
+                int i = part.DocumentIndex;
+                if (i >= next.meshes.Count)
+                {
+                    part.gameObject.SetActive(false);
+                    part.GetComponent<MeshFilter>().sharedMesh = null;
+                    continue;
+                }
+                var source = next.meshes[i];
+                if (i < previous.meshes.Count && source == previous.meshes[i]) continue;
+                bool visible = source.faceCount > 0;
+                hierarchyChanged |= part.gameObject.activeSelf != visible;
+                part.gameObject.SetActive(visible);
+                part.transform.localPosition = (source.offset - origin) * App.METERS_TO_UNITS;
+                part.transform.localRotation = source.rotation;
+                var mesh = replacements.TryGetValue(i, out var replacement) ? replacement : part.OriginalMesh;
+                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                if (!visible || mesh == null) continue;
+                // Preserve renderer materials and ghost overrides. New parts inherit the
+                // source material layout when cloning or splitting an existing mesh.
+                int[] slots = slotMap.TryGetValue(i, out var editedSlots) ? editedSlots :
+                    template.meshes[i].GetFaces().Select(f => BlocksModelImporter.MaterialSlot(f.properties.materialId))
+                        .Append(0).Distinct().OrderBy(slot => slot).ToArray();
+                if (!part.MaterialSlots.SequenceEqual(slots))
+                {
+                    UpdateBlocksMaterialSlots(part, slots);
+                }
+                if (part.TryGetComponent(out BoxCollider collider))
+                {
+                    collider.center = mesh.bounds.center;
+                    collider.size = mesh.bounds.size;
+                }
+            }
+            foreach (int i in m_BlocksMeshes.Keys.ToArray())
+            {
+                if (i < next.meshes.Count && i < previous.meshes.Count && next.meshes[i] == previous.meshes[i]) continue;
+                Destroy(m_BlocksMeshes[i]);
+                m_BlocksMeshes.Remove(i);
+            }
+            foreach (var pair in replacements) m_BlocksMeshes.Add(pair.Key, pair.Value);
+            EditableBlocksDocument = document;
+            if (hierarchyChanged)
+            {
+                m_ObjModelScript.UpdateAllMeshChildren();
+                HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
+            }
+            m_ObjModelScript.InvalidateMeshVertexCount();
+            var vertices = m_ObjModelScript.GetNumVertsInMeshes();
+            WidgetManager.m_Instance.AdjustModelVertCount(vertices - m_NumVertsTrackedByWidgetManager);
+            m_NumVertsTrackedByWidgetManager = vertices;
+            var cost = GetTiltMeterCost();
+            if (previousCost != cost)
+            {
+                TiltMeterScript.m_Instance.AdjustMeterWithWidget(previousCost, up: false);
+                TiltMeterScript.m_Instance.AdjustMeterWithWidget(cost, up: true);
+            }
+            {
+                // Native bounds include each mesh pose. The display origin is fixed at import.
+                var bounds = next.meshes.First(mesh => mesh.faceCount != 0).bounds;
+                foreach (var mesh in next.meshes)
+                    if (mesh.faceCount != 0) bounds.Encapsulate(mesh.bounds);
+                m_MeshBounds = new Bounds((bounds.center - origin) * App.METERS_TO_UNITS,
+                    bounds.size * App.METERS_TO_UNITS);
+                // Parts share the import coordinate root, which reflects X for paired
+                // model.obj files. Express native document bounds in widget display space.
+                var displayFrame = transform.worldToLocalMatrix * GetMeshes()[0].transform.parent.localToWorldMatrix;
+                var nativeBounds = m_MeshBounds;
+                m_MeshBounds = new Bounds(displayFrame.MultiplyPoint3x4(nativeBounds.center), Vector3.zero);
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var sign = new Vector3((corner & 1) == 0 ? -1 : 1,
+                        (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1);
+                    m_MeshBounds.Encapsulate(displayFrame.MultiplyPoint3x4(
+                        nativeBounds.center + Vector3.Scale(nativeBounds.extents, sign)));
+                }
+            }
+            m_BoxCollider.transform.localPosition = MeshBounds.center;
+            m_BoxCollider.size = MeshBounds.size + m_ContainerBloat;
+            if (SelectionManager.m_Instance.IsWidgetSelected(this)) SelectionManager.m_Instance.UpdateSelectionWidget();
+        }
+
+        private static bool CreateEmbeddedBlocksWidgets(TiltModels75 entry, SceneFileInfo file)
+        {
+            string[] paths = entry.EditableBlocksPaths;
+            var bytes = new byte[paths.Length][];
+            var models = new List<Model>(paths.Length);
+            try
+            {
+                // Read every available payload first. If any part of a group fails to load, the
+                // missing-model record can carry the original bytes through a subsequent save.
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    string path = paths[i];
+                    const string prefix = "blocks/widgets/";
+                    if (file == null || path == null || !path.StartsWith(prefix, StringComparison.Ordinal) ||
+                        !path.EndsWith(".blocks", StringComparison.OrdinalIgnoreCase)) continue;
+                    string leaf = path.Substring(prefix.Length);
+                    if (leaf.Length == ".blocks".Length || leaf.Contains("..") ||
+                        leaf.IndexOfAny(new[] { '/', '\\', ':', '\0' }) >= 0) continue;
+                    try
+                    {
+                        using var input = file.GetReadStream(path);
+                        if (input == null) continue;
+                        using var buffer = new MemoryStream();
+                        input.CopyTo(buffer);
+                        bytes[i] = buffer.ToArray();
+                    }
+                    catch (IOException ex)
+                    {
+                        Debug.LogWarning($"[BlocksLoad] Cannot read {path}: {ex.Message}");
+                    }
+                }
+                if (entry.RawTransforms?.Length != paths.Length || entry.EditableVoxPaths != null ||
+                    paths.Length == 0 || bytes.Any(data => data == null) ||
+                    entry.Subtrees?.Any(subtree => !string.IsNullOrEmpty(subtree)) == true)
+                    throw new InvalidDataException("Incomplete embedded Blocks widget index.");
+
+                foreach (byte[] data in bytes)
+                {
+                    var model = new Model(entry.FilePath ?? $"EmbeddedBlocks_{Guid.NewGuid():N}.blocks");
+                    models.Add(model);
+                    model.LoadBlocks(data, new List<string>());
+                }
+                for (int i = 0; i < models.Count; i++)
+                    CreateEmbeddedWidget(models[i], entry, i, blocks: true);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                entry.MissingBlocksBytes = bytes;
+                Debug.LogWarning($"[BlocksLoad] Cannot restore '{entry.FilePath}': {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                foreach (var model in models) model.ReleaseFromCatalog();
+            }
+        }
+
+        private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots)
+        {
+            var renderer = part.GetComponent<MeshRenderer>();
+            Material[] previous = renderer.sharedMaterials;
+            Material[] previousInstances = null;
+            if (m_InitialMaterials != null && m_InitialMaterials.TryGetValue(renderer, out var initial))
+            {
+                previous = initial;
+                previousInstances = m_NewMaterials[renderer];
+            }
+
+            var materials = new Material[slots.Length];
+            var instances = previousInstances == null ? null : new Material[slots.Length];
+            bool isGhost = part.GetComponentInParent<ObjModelScript>() != m_ObjModelScript;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                int old = Array.IndexOf(part.MaterialSlots, slots[i]);
+                // Every ghost submesh uses the ghost override in slot zero.
+                if (old < 0 && isGhost) old = 0;
+                if (old >= 0)
+                {
+                    materials[i] = previous[old];
+                    if (instances != null) instances[i] = previousInstances[old];
+                    continue;
+                }
+
+                var material = BlocksModelImporter.SlotMaterial(slots[i]);
+                materials[i] = material;
+                if (instances == null) continue;
+                if (!m_BlocksKeywordMaterials.TryGetValue(material, out var instance))
+                {
+                    instance = new Material(material);
+                    m_BlocksKeywordMaterials.Add(material, instance);
+                }
+                instance.shaderKeywords = material.shaderKeywords;
+                foreach (var keyword in m_Keywords) instance.EnableKeyword(keyword);
+                instances[i] = instance;
+            }
+
+            if (instances != null)
+            {
+                m_InitialMaterials[renderer] = materials;
+                m_NewMaterials[renderer] = instances;
+            }
+            renderer.sharedMaterials = instances != null && m_Keywords.Count > 0 ? instances : materials;
+            part.MaterialSlots = slots;
+        }
+
+        private void ReleaseBlocksMeshes()
+        {
+            foreach (var material in m_BlocksKeywordMaterials.Values) Destroy(material);
+            m_BlocksKeywordMaterials.Clear();
+            foreach (var mesh in m_BlocksMeshes.Values) Destroy(mesh);
+            m_BlocksMeshes.Clear();
+        }
+    }
+}

@@ -1,0 +1,199 @@
+// Copyright 2026 The Open Brush Authors
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Generic;
+using System.Linq;
+using com.google.apps.peltzer.client.model.core;
+using UnityEngine;
+
+namespace TiltBrush
+{
+    public partial class BlocksTool
+    {
+        private sealed class PreviewPart
+        {
+            public FaceHit Hit;
+            public int[] Vertices;
+            public int[] Faces;
+            public Matrix4x4 Frame;
+            public Renderer SourceRenderer;
+            public bool WasHidden;
+            public Mesh Surface;
+            public Material[] Materials;
+            public int[] Slots;
+            public MMesh Candidate;
+            public MMesh Accepted;
+            public int? AcceptedWeld;
+        }
+
+        private readonly List<PreviewPart> m_PreviewParts = new();
+        private Dictionary<int, int> m_PreviewColors;
+        private Matrix4x4 m_PreviewPose;
+        private int? m_PreviewWeld;
+        private bool m_PreviewValid;
+        private bool m_HasHeldSurface;
+        private Vector3 m_TaperCenter;
+
+        private void BeginSurfacePreview()
+        {
+            var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
+            m_PreviewColors = document.materials.ToDictionary(m => m.materialId, m => m.color);
+            foreach (var group in m_Selection.GroupBy(h => h.Mesh))
+            {
+                var hit = group.First();
+                var renderer = hit.Part.GetComponent<Renderer>();
+                var slots = hit.Part.TryGetComponent(out BlocksMeshPart nativePart) ?
+                    nativePart.MaterialSlots : new[] { 0 };
+                m_PreviewParts.Add(new PreviewPart
+                {
+                    Hit = hit,
+                    Vertices = group.SelectMany(ElementIds).Distinct().ToArray(),
+                    Faces = Mode == EditMode.Extrude ? group.Select(h => h.Face.id).ToArray() : null,
+                    Frame = hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS),
+                    SourceRenderer = renderer,
+                    WasHidden = renderer.forceRenderingOff,
+                    Slots = slots,
+                    Materials = nativePart != null ? renderer.sharedMaterials :
+                        new[] { BlocksModelImporter.SlotMaterial(0) }
+                });
+            }
+            if (Mode == EditMode.Extrude)
+            {
+                var sum = Vector3.zero;
+                int count = 0;
+                foreach (var part in m_PreviewParts)
+                {
+                    foreach (int id in part.Vertices) sum += part.Hit.Vertex(id);
+                    count += part.Vertices.Length;
+                }
+                m_TaperCenter = sum / count;
+            }
+            m_HasHeldSurface = false;
+            m_PreviewPose = Matrix4x4.identity;
+            m_PreviewWeld = null;
+            m_PreviewValid = true;
+            SketchMemoryScript.m_Instance.CommandUndo += CancelSurfaceDrag;
+            SketchMemoryScript.m_Instance.CommandRedo += CancelSurfaceDrag;
+        }
+
+        private void CancelSurfaceDrag(BaseCommand command) => CancelGesture();
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused && (InputBlocked() || m_CheckedBooleanWidget != null)) CancelGesture();
+        }
+
+        private void OnDisable()
+        {
+            if (InputBlocked() || m_CheckedBooleanWidget != null) CancelGesture();
+        }
+
+        private void ClearSurfacePreview()
+        {
+            if (m_PreviewParts.Count == 0) return;
+            if (SketchMemoryScript.m_Instance != null)
+            {
+                SketchMemoryScript.m_Instance.CommandUndo -= CancelSurfaceDrag;
+                SketchMemoryScript.m_Instance.CommandRedo -= CancelSurfaceDrag;
+            }
+            foreach (var part in m_PreviewParts)
+            {
+                if (part.SourceRenderer != null) part.SourceRenderer.forceRenderingOff = part.WasHidden;
+                if (part.Surface != null) Destroy(part.Surface);
+            }
+            m_PreviewParts.Clear();
+            m_PreviewColors = null;
+            if (m_Material != null) m_Material.color = Color.cyan;
+        }
+
+        private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)
+        {
+            if (!motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld)
+            {
+                m_PreviewPose = motion;
+                m_PreviewWeld = m_SnapVertex;
+                m_PreviewValid = EvaluateSurface(motion, held);
+            }
+            if (held)
+            {
+                m_HasHeldSurface = true;
+                bool drewGrab = false;
+                foreach (var part in m_PreviewParts)
+                {
+                    if (part.Hit.Mesh == m_Target.Mesh && !part.WasHidden)
+                    {
+                        var revision = part.Accepted ?? m_Target.Mesh;
+                        var hover = m_Target;
+                        // An extrusion replaces the base loop with new cap vertices. A full taper can remove the cap.
+                        if (Mode == EditMode.Extrude) revision.TryGetFace(m_Target.Face.id, out hover.Face);
+                        drewGrab = DrawTopology(m_Target, revision, tip, hover, part.AcceptedWeld) && hover.Face != null;
+                    }
+                    if (part.Accepted == null || part.WasHidden) continue;
+                    for (int slot = 0; slot < part.Slots.Length; ++slot)
+                        Graphics.DrawMesh(part.Surface, part.Hit.LocalToWorld, part.Materials[slot],
+                            part.SourceRenderer.gameObject.layer, null, slot);
+                }
+                m_Outline.enabled = false;
+                m_Material.color = m_PreviewValid ? Color.cyan : Color.red;
+                if (drewGrab && m_PreviewValid && m_Selection.Count == 1)
+                    PreparePreviewLines(0, false);
+                else DrawSelected(motion, true);
+                return;
+            }
+
+            CommitSurfacePreview();
+        }
+
+        private void CommitSurfacePreview()
+        {
+            var widget = m_Target.Widget;
+            var edits = m_PreviewParts.Where(p => p.Accepted != null).ToDictionary(p => p.Hit.Mesh, p => p.Accepted);
+            CancelGesture();
+            if (edits.Count > 0)
+                widget.EditBlocksMeshes(doc => doc.meshes.Select(mesh => edits.GetValueOrDefault(mesh, mesh)).ToList());
+        }
+
+        private bool EvaluateSurface(Matrix4x4 motion, bool preview)
+        {
+            const float tolerance = 0.001f * App.METERS_TO_UNITS;
+            bool moved = m_PreviewParts.Any(part => part.Vertices.Any(id =>
+            {
+                var point = part.Hit.Vertex(id);
+                return (motion.MultiplyPoint3x4(point) - point).sqrMagnitude > tolerance * tolerance;
+            }));
+            foreach (var part in m_PreviewParts)
+            {
+                if (!moved)
+                {
+                    part.Candidate = null;
+                    continue;
+                }
+                var local = part.Frame.inverse * motion * part.Frame;
+                part.Candidate = Mode == EditMode.Extrude
+                    ? FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, local, m_Taper < 1 ? 0.01f : 0)
+                    : MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, local, m_PreviewWeld);
+                if (part.Candidate == null) return false;
+            }
+            // Accept all selected parts together. An invalid sample leaves the previous surfaces visible.
+            foreach (var part in m_PreviewParts)
+            {
+                part.Accepted = part.Candidate;
+                part.AcceptedWeld = moved ? m_SnapVertex : null;
+                if (!preview) continue;
+                if (moved)
+                {
+                    if (part.Surface == null)
+                    {
+                        part.Surface = new Mesh { name = "Blocks surface preview" };
+                        part.Surface.MarkDynamic();
+                    }
+                    part.Surface.Clear();
+                    BlocksModelImporter.FillMesh(part.Surface, part.Accepted, m_PreviewColors, part.Slots);
+                }
+                part.SourceRenderer.forceRenderingOff = moved || part.WasHidden;
+            }
+            return true;
+        }
+    }
+}

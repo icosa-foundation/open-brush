@@ -4792,6 +4792,10 @@ MonoBehaviour:
     m_Localized: "Zus\xE4tzliche Vorschauhilfen ausblenden"
     m_Metadata:
       m_Items: []
+  - m_Id: 571835443777724416
+    m_Localized: Blocks-Werkzeuge
+    m_Metadata:
+      m_Items: []
   - m_Id: 569900000000700001
     m_Localized: "Mit der Faust greifen"
     m_Metadata:
