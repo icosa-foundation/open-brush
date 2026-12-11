@@ -131,6 +131,7 @@ namespace TiltBrush
         {
             public string Op;
             internal bool IsRepeatedScriptClick;
+            public bool StartCapture;
             public string Label;
             public float Seconds = 1.2f;
             public string Hand = "brush";

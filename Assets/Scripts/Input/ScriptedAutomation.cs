@@ -122,8 +122,13 @@ namespace TiltBrush
             SetArmHead(m_Workspace.position);
             m_ControllerBounds = m_Original.Select(ControllerBounds).ToArray();
             // Validate syntax and selectors before creating any fixture strokes.
+            bool delayedCapture = script.Steps.Any(step => step.StartCapture);
+            if (delayedCapture && script.Steps.Count(step => step.StartCapture) > 1)
+                throw new ArgumentException("Only one step can start the capture.");
             foreach (var step in script.Steps.SelectMany(ExpandMoves))
             {
+                if (step.StartCapture && step.Op != "wait")
+                    throw new ArgumentException("startCapture requires a wait step.");
                 if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "color", "bloom", "placePanel", "move", "gesture", "input", "wait", "view", "rest", "assert" }.Contains(step.Op))
                     throw new ArgumentException($"Unknown script operation: {step.Op}");
                 AutomationScript.Positive(step.Seconds, "step seconds", 0.01f, 120);
@@ -209,11 +214,7 @@ namespace TiltBrush
                 App.VrSdk.VirtualSimulation.SetViewAspect((float)script.Output.Width / script.Output.Height);
                 ApplyPoses();
                 if (framing.HasValue) { App.VrSdk.VirtualSimulation.SetFramingPose(framing.Value); }
-                if (script.Capture != null)
-                {
-                    var capture = App.Instance.GetComponent<ProceduralCapture>() ?? App.Instance.gameObject.AddComponent<ProceduralCapture>();
-                    capture.Begin(script.Capture.Name, script.Capture.Fps, script.Output.Width, script.Output.Height);
-                }
+                if (!delayedCapture) BeginCapture();
                 BeginStep();
             }
             catch { Dispose(); throw; }
@@ -1094,10 +1095,18 @@ namespace TiltBrush
             return AutomationShot.CaptureLocalBounds(controller.Transform, renderers.Where(r => r != null).Distinct(), true);
         }
 
+        private void BeginCapture()
+        {
+            if (m_Script.Capture == null) return;
+            var capture = App.Instance.GetComponent<ProceduralCapture>() ?? App.Instance.gameObject.AddComponent<ProceduralCapture>();
+            capture.Begin(m_Script.Capture.Name, m_Script.Capture.Fps, m_Script.Output.Width, m_Script.Output.Height);
+        }
+
         private void BeginStep()
         {
             m_Elapsed = 0; m_TotalElapsed = 0; m_Frames = 0; m_Stage = 0; m_Clicked = false;
             var item = m_Instructions[m_Index];
+            if (item.Source.StartCapture) BeginCapture();
             item.Start = m_Poses[item.Hand];
             if (item.Source.Op == "view")
             {

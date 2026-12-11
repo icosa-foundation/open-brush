@@ -52,9 +52,9 @@ def select_model(slot, subject, warm):
     tile = {"path": f"{REFERENCE_MESH}/Tabs/ReferencePanelTabModel/ReferencePanelIconModel{slot}"}
     return [
         *([] if warm else [
-            {"op": "click", "target": tile, "label": f"Load {subject}"}, wait(1.5),
+            {"op": "click", "target": tile, "seconds": 0.60, "buttonPauseSeconds": 0.23, "label": f"Load {subject}"}, wait(1.5),
         ]),
-        {"op": "click", "target": tile, "label": f"Import {subject}"}, wait(1.2),
+        {"op": "click", "target": tile, "seconds": 0.60, "buttonPauseSeconds": 0.23, "label": f"Import {subject}"}, wait(1.2),
     ]
 
 
@@ -138,7 +138,7 @@ def continuous_demo(scene_slot, robot_slot, warm):
         motion("brush", [[0.25, -0.32, 0.24]], 0.55),
         {"op": "view", "points": [[-0.21, 0.085, 0.135]], "rotation": [28, 23, 0],
          "seconds": 0.8, "label": "Look at the Media Library"},
-        wait(0.55),
+        {"op": "wait", "seconds": 0.55, "startCapture": True},
         {"op": "click", "target": models, "seconds": 0.7}, wait(0.7),
         *select_model(scene_slot, "Angel", warm),
         {"op": "view", "points": [[0, 0, 0]], "rotation": [13, 0, 0],
@@ -189,6 +189,7 @@ def build_plan(args):
     return {
         "version": 1,
         "name": f"Gaussian splat import demo - {shot}",
+        "speed": 1.12 if shot == "continuous" else 1,
         "resetPanels": False,
         "panelPosition": [-0.085, -0.13, 0.36] if shot == "continuous" else [-0.06, -0.04, 0.34],
         "framing": {"enabled": False, "rotation": [{"place": 1, "continuous": 13}.get(shot, 14), 0, 0]},
