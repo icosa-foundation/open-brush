@@ -4768,6 +4768,14 @@ MonoBehaviour:
     m_Localized: "Ocultar gu\xEDas de vista previa adicionales"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000700001
+    m_Localized: "Agarrar con el pu\u00f1o"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000700002
+    m_Localized: "Si est\u00e1 desactivado, junta el pulgar y el \u00edndice sobre un objeto resaltado para agarrarlo o en el aire para pintar."
+    m_Metadata:
+      m_Items: []
   - m_Id: 600000000000000001
     m_Localized: "Ocultar todos los avatares"
     m_Metadata:
