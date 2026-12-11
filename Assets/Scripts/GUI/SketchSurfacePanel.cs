@@ -60,6 +60,16 @@ namespace TiltBrush
 
         BaseTool.ToolType DefaultToolType()
         {
+            if (SketchControlsScript.m_Instance != null && SketchControlsScript.m_Instance.IsViewOnly)
+            {
+                // Flat mouse/gamepad/touch navigation lives in FlyTool. The neutral
+                // default is for VR, where the navigation popup selects the tool.
+                if (App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized())
+                {
+                    return BaseTool.ToolType.FlyTool;
+                }
+                return BaseTool.ToolType.EmptyTool;
+            }
             if (m_FreePaintMode)
             {
                 return BaseTool.ToolType.FreePaintTool;
@@ -285,7 +295,8 @@ namespace TiltBrush
             if (ActiveTool.m_Type != BaseTool.ToolType.RepaintTool &&
                 ActiveTool.m_Type != BaseTool.ToolType.RecolorTool &&
                 ActiveTool.m_Type != BaseTool.ToolType.TintColorTool &&
-                ActiveTool.m_Type != BaseTool.ToolType.ScriptedTool)
+                ActiveTool.m_Type != BaseTool.ToolType.ScriptedTool &&
+                ActiveTool.m_Type != BaseTool.ToolType.VoxelTool)
             {
                 EnableDefaultTool();
             }
@@ -304,6 +315,7 @@ namespace TiltBrush
                 activeToolType == BaseTool.ToolType.RecolorTool ||
                 activeToolType == BaseTool.ToolType.RebrushTool ||
                 activeToolType == BaseTool.ToolType.PinTool ||
+                activeToolType == BaseTool.ToolType.VoxelTool ||
                 activeToolType == BaseTool.ToolType.SelectionTool)
             {
                 EnableDefaultTool();

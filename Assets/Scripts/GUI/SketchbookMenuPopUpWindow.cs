@@ -30,12 +30,7 @@ namespace TiltBrush
             m_SketchSetType = (SketchSetType)iCommandParam2;
             bool isLinkableSketch = m_SketchSetType is SketchSetType.Curated or SketchSetType.Liked;
 
-            // SetColor is needed to trigger dimming when unavailable for buttons on popups
-            // Proper fix:
-            // In BaseButton: cache the last color passed to SetColor
-            // and re-apply it at the end of SetButtonwhAvailable.
             m_DropPortalButton?.SetButtonAvailable(isLinkableSketch);
-            m_DropPortalButton?.SetColor(Color.white);
 
             OptionButton[] optionButtons = GetComponentsInChildren<OptionButton>();
             foreach (OptionButton button in optionButtons)
@@ -54,7 +49,8 @@ namespace TiltBrush
             // The rename button should only be enabled for categories that support renaming
             var renameButton = GetComponentInChildren<KeyboardPopupButton>();
             SketchSetType sketchSetType = (SketchSetType)iCommandParam2;
-            renameButton.SetButtonAvailable(sketchSetType == SketchSetType.User);
+            renameButton.SetButtonAvailable(sketchSetType == SketchSetType.User &&
+                GetSceneFileInfo(iCommandParam, sketchSetType)?.ReadOnly == false);
         }
 
         public void SetInitialKeyboardText(KeyboardPopupButton btn)

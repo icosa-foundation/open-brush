@@ -34,12 +34,17 @@ namespace TiltBrush
         private TrTransform m_LastThumbnail_SS;
         private List<SketchWriter.AdjustedMemoryBrushStroke> m_Strokes;
         private SketchMetadata m_Metadata;
+        private MetadataUtils.EditableVoxSavePayload[] m_EditableVoxPayloads;
 
         private JsonSerializer m_JsonSerializer;
         private SaveIconCaptureScript m_SaveIconCapture;
         private GroupIdMapping m_GroupIdMapping;
+        // The linked mirrors and their settings, captured with the strokes on the main thread.
+        private SketchWriter.SymmetrySaveState m_SymmetryState;
+        private WidgetLinkSaveContext m_WidgetLinks;
 
         private bool m_SelectedOnly;
+        public long UnrecordedChangesRevision { get; private set; }
 
         public byte[] Thumbnail
         {
@@ -88,6 +93,7 @@ namespace TiltBrush
             m_JsonSerializer.ContractResolver = new CustomJsonContractResolver();
             m_SaveIconCapture = null;
             m_GroupIdMapping = new GroupIdMapping();
+            UnrecordedChangesRevision = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
             m_Metadata = GetSketchMetadata();
             m_LastThumbnail_SS = SaveLoadScript.m_Instance.ReasonableThumbnail_SS;
         }
@@ -99,35 +105,48 @@ namespace TiltBrush
             long maxTicks =
                 (System.Diagnostics.Stopwatch.Frequency * kNanoSecondsPerSnapshotSlice) / 1000000;
 
-            IEnumerable<Stroke> strokes;
-            if (m_SelectedOnly)
+            var selection = SelectionManager.m_Instance;
+            var selectedStrokes = selection.SelectedStrokes.ToList();
+            var selectedWidgets = selection.SelectedWidgets.ToList();
+            var deselectCommand = selection.HasSelection ? selection.CreateEndSelectionCommand() : null;
+            try
             {
-                strokes = SelectionManager.m_Instance.SelectedStrokes.ToList();
-                SelectionManager.m_Instance.DeselectStrokes(strokes, App.ActiveCanvas);
-            }
-            else
-            {
-                strokes = SketchMemoryScript.AllStrokes();
-            }
-            m_Strokes = new List<AdjustedMemoryBrushStroke>(strokes.Count());
-            foreach (var strokeSnapshot in EnumerateAdjustedSnapshots(strokes))
-            {
-                if (stopwatch.ElapsedTicks > maxTicks)
+                if (deselectCommand != null)
                 {
-                    stopwatch.Reset();
-                    yield return null;
-                    stopwatch.Start();
+                    deselectCommand.Redo();
+                    App.Scene.MainCanvas.gameObject.SetActive(true);
                 }
-                m_Strokes.Add(strokeSnapshot);
+                IEnumerable<Stroke> strokes = m_SelectedOnly
+                    ? selectedStrokes.Concat(SymmetryPeerEditing.PeersOutside(selectedStrokes)).ToList()
+                    : SketchMemoryScript.AllStrokes();
+                m_WidgetLinks = new WidgetLinkSaveContext(m_SelectedOnly
+                    ? selectedWidgets : SymmetryWidgetGroup.ActiveWidgets, m_SelectedOnly);
+                m_SymmetryState = SketchWriter.SymmetrySaveState.Capture(includeUnreferenced: !m_SelectedOnly);
+                UnrecordedChangesRevision = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
+                m_Metadata = GetSketchMetadata();
+                foreach (var mirror in m_WidgetLinks.Mirrors)
+                {
+                    m_SymmetryState.WidgetMirrors.Add(mirror);
+                    m_SymmetryState.Settings[mirror] = mirror.Settings;
+                }
+                m_Strokes = new List<AdjustedMemoryBrushStroke>(strokes.Count());
+                foreach (var strokeSnapshot in EnumerateAdjustedSnapshots(strokes))
+                {
+                    if (stopwatch.ElapsedTicks > maxTicks)
+                    {
+                        stopwatch.Reset();
+                        yield return null;
+                        stopwatch.Start();
+                    }
+                    m_Strokes.Add(strokeSnapshot);
+                }
             }
-            stopwatch.Stop();
-
-            m_Metadata = GetSketchMetadata();
-            if (m_SelectedOnly)
+            finally
             {
-                // Reselect strokes
-                SelectionManager.m_Instance.SelectionTransform = TrTransform.identity;
-                SelectionManager.m_Instance.SelectStrokes(strokes, true);
+                stopwatch.Stop();
+                // Reverse the temporary bake, including peer movement and selection join baselines,
+                // without adding a command to undo history, even if capture fails or is disposed.
+                deselectCommand?.Undo();
             }
         }
 
@@ -147,24 +166,13 @@ namespace TiltBrush
                     PointerManager.m_Instance.SymmetryWidget.ExportMirrorSaveSlots();
             }
 
-            return new SketchMetadata
+            var metadata = new SketchMetadata
             {
                 //      BrushIndex = brushGuids.ToArray(), // Need to do this on actual save!
                 EnvironmentPreset = SceneSettings.m_Instance.GetDesiredPreset().m_Guid.ToString("D"),
                 AudioPreset = null,
                 ThumbnailCameraTransformInRoomSpace = xfThumbnail_RS,
                 Authors = hasAuthor ? new[] { App.UserConfig.User.Author } : null,
-                ModelIndex = MetadataUtils.GetTiltModels(m_GroupIdMapping),
-                LightIndex = MetadataUtils.GetTiltLights(m_GroupIdMapping),
-                ImageIndex = MetadataUtils.GetTiltImages(m_GroupIdMapping),
-                Videos = MetadataUtils.GetTiltVideos(m_GroupIdMapping),
-                TextWidgets = MetadataUtils.GetTiltText(m_GroupIdMapping),
-                SoundClips = MetadataUtils.GetTiltSoundClip(m_GroupIdMapping),
-                Portals = MetadataUtils.GetTiltPortals(m_GroupIdMapping),
-                GaussianCaptures = MetadataUtils.GetTiltGaussianCaptures(m_GroupIdMapping),
-                Mirror = PointerManager.m_Instance.SymmetryWidgetToMirror(),
-                MirrorSaveSlots = mirrorSaveSlots,
-                GuideIndex = MetadataUtils.GetGuideIndex(m_GroupIdMapping),
                 Palette = CustomColorPaletteStorage.m_Instance.GetPaletteForSaving(),
                 Lights = LightsControlScript.m_Instance.CustomLights,
                 Environment = SceneSettings.m_Instance.CustomEnvironment,
@@ -172,12 +180,32 @@ namespace TiltBrush
                 SourceId =
                     SaveLoadScript.m_Instance.TransferredSourceIdFrom(SaveLoadScript.m_Instance.SceneFile),
                 AssetId = SaveLoadScript.m_Instance.SceneFile.AssetId,
-                CameraPaths = MetadataUtils.GetCameraPaths(),
                 Layers = MetadataUtils.GetLayers(),
                 SchemaVersion = SketchMetadata.kSchemaVersion,
                 ApplicationName = App.kAppDisplayName,
                 ApplicationVersion = App.Config.m_VersionNumber,
             };
+
+            // Saved strokes contain no widgets, even when the selection includes widgets.
+            if (!m_SelectedOnly)
+            {
+                m_WidgetLinks ??= new WidgetLinkSaveContext(SymmetryWidgetGroup.ActiveWidgets, false);
+                metadata.ModelIndex = MetadataUtils.GetTiltModels(m_GroupIdMapping, out m_EditableVoxPayloads, m_WidgetLinks);
+                metadata.LightIndex = MetadataUtils.GetTiltLights(m_GroupIdMapping, m_WidgetLinks);
+                metadata.ImageIndex = MetadataUtils.GetTiltImages(m_GroupIdMapping, m_WidgetLinks);
+                metadata.Videos = MetadataUtils.GetTiltVideos(m_GroupIdMapping, m_WidgetLinks);
+                metadata.TextWidgets = MetadataUtils.GetTiltText(m_GroupIdMapping, m_WidgetLinks);
+                metadata.SoundClips = MetadataUtils.GetTiltSoundClip(m_GroupIdMapping, m_WidgetLinks);
+                metadata.Portals = MetadataUtils.GetTiltPortals(m_GroupIdMapping, m_WidgetLinks);
+                metadata.GaussianCaptures = MetadataUtils.GetTiltGaussianCaptures(m_GroupIdMapping, m_WidgetLinks);
+                metadata.MirrorSaveSlots = mirrorSaveSlots;
+                metadata.Mirror = PointerManager.m_Instance.SymmetryWidgetToMirror();
+                metadata.GuideIndex = MetadataUtils.GetGuideIndex(m_GroupIdMapping, m_WidgetLinks);
+                metadata.CameraPaths = MetadataUtils.GetCameraPaths(m_WidgetLinks);
+                metadata.WidgetLinks = m_WidgetLinks.Table;
+            }
+
+            return metadata;
         }
 
         public IEnumerator<Timeslice> CreateSnapshotIcons(RenderTexture saveIconTexture,
@@ -279,6 +307,16 @@ namespace TiltBrush
                         zip.CloseEntry();
                     }
 
+                    if (m_EditableVoxPayloads != null)
+                    {
+                        foreach (MetadataUtils.EditableVoxSavePayload payload in m_EditableVoxPayloads)
+                        {
+                            zip.PutNextEntry(new ZipEntry(payload.FilePath));
+                            zip.Write(payload.VoxBytes, 0, payload.VoxBytes.Length);
+                            zip.CloseEntry();
+                        }
+                    }
+
                     // Add other necessary files as needed
                 }
 
@@ -318,9 +356,21 @@ namespace TiltBrush
                     List<Guid> brushGuids;
                     using (var stream = tiltWriter.GetWriteStream(TiltFile.FN_SKETCH))
                     {
-                        SketchWriter.WriteMemory(stream, m_Strokes, m_GroupIdMapping, out brushGuids);
+                        SketchWriter.WriteMemory(stream, m_Strokes, m_GroupIdMapping, out brushGuids,
+                            m_SymmetryState);
                     }
                     m_Metadata.BrushIndex = brushGuids.Select(GetForcePrecededBy).ToArray();
+
+                    if (m_EditableVoxPayloads != null)
+                    {
+                        foreach (MetadataUtils.EditableVoxSavePayload payload in m_EditableVoxPayloads)
+                        {
+                            using (var stream = tiltWriter.GetWriteStream(payload.FilePath))
+                            {
+                                stream.Write(payload.VoxBytes, 0, payload.VoxBytes.Length);
+                            }
+                        }
+                    }
 
                     using (var jsonWriter = new CustomJsonWriter(new StreamWriter(
                         tiltWriter.GetWriteStream(TiltFile.FN_METADATA))))

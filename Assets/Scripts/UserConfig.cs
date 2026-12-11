@@ -42,6 +42,37 @@ namespace TiltBrush
     public class UserConfig
     {
         [Serializable]
+        public struct HandtrackingConfig
+        {
+            // Experimental menu ray: finger (default), aim or pinch.
+            public string RayMode;
+            // Pinch detector: openxr (default) or xrhands.
+            public string PinchMode;
+            // Use a closed fist for grabbing instead of interpreting a pinch by context.
+            public bool UseExplicitGrab;
+            // Optional five minimum full-curl values: thumb, index, middle, ring, little.
+            // Omitted uses the Aura-tested defaults: 0.05, 0.75, 0.75, 0.75, 0.70.
+            public float[] FistMinimumCurl;
+            // Enable hand bridge, gesture, subsystem, visualizer and permission diagnostics.
+            // Errors and actionable warnings remain enabled regardless of this flag.
+            public bool DebugLogging;
+        }
+
+        public HandtrackingConfig Handtracking;
+
+        [Serializable]
+        public struct PanelsConfig
+        {
+            // Shared translation of the wand-panel layout in view-only mode, in metres
+            // along the wand's local axes. Omitted values use 0 right, 0.015 up, 0.2 forward.
+            public float? ViewOnlyOffsetRight;
+            public float? ViewOnlyOffsetUp;
+            public float? ViewOnlyOffsetForward;
+        }
+
+        public PanelsConfig Panels;
+
+        [Serializable]
         public struct PostProcessingFxConfig
         {
             // Null leaves bloom at its default amount of 1 for every quality level.
@@ -441,6 +472,14 @@ namespace TiltBrush
         [Serializable]
         public struct ExportConfig
         {
+            // Write float32 linear-depth TIFFs alongside Gaussian splat pose captures.
+            bool? m_ExportGaussianSplatDepth;
+            public bool ExportGaussianSplatDepth
+            {
+                get { return m_ExportGaussianSplatDepth ?? false; }
+                set { m_ExportGaussianSplatDepth = value; }
+            }
+
             bool? m_ExportBinaryFbx;
             public bool ExportBinaryFbx
             {
@@ -927,6 +966,25 @@ namespace TiltBrush
             }
 
             public float ViewportScaling { get; set; }
+            // Automatic-quality timings are real seconds, independent of display refresh rate.
+            private float? m_QualitySettlingSeconds;
+            public float QualitySettlingSeconds
+            {
+                get { return m_QualitySettlingSeconds ?? 1f; }
+                set { m_QualitySettlingSeconds = value; }
+            }
+            private float? m_QualityRecoverySeconds;
+            public float QualityRecoverySeconds
+            {
+                get { return m_QualityRecoverySeconds ?? 10f; }
+                set { m_QualityRecoverySeconds = value; }
+            }
+            private float? m_QualityRetrySeconds;
+            public float QualityRetrySeconds
+            {
+                get { return m_QualityRetrySeconds ?? 30f; }
+                set { m_QualityRetrySeconds = value; }
+            }
             public float EyeTextureScaling { get; set; }
             public int GlobalMaximumLOD { get; set; }
             // Startup override. Runtime quality changes keep this sample count fixed.

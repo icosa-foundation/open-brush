@@ -41,6 +41,14 @@ namespace TiltBrush
 
         public static IEnumerable<DiskSceneFileInfo> IterScenes(DirectoryInfo di, bool makeReadOnly = false)
         {
+            if (AndroidDirectStorage.ContainsPath(di.FullName))
+            {
+                foreach (string path in AndroidDirectStorage.GetFiles(di.FullName)
+                    .Concat(AndroidDirectStorage.GetDirectories(di.FullName))
+                    .Where(path => path.EndsWith(TILT_SUFFIX, StringComparison.OrdinalIgnoreCase)))
+                    yield return new DiskSceneFileInfo(path, readOnly: makeReadOnly);
+                yield break;
+            }
             foreach (var sub in di.GetFiles("*" + TILT_SUFFIX))
             {
                 yield return new DiskSceneFileInfo(sub.FullName, readOnly: makeReadOnly);
@@ -346,8 +354,6 @@ namespace TiltBrush
             return null;
         }
 
-
-
         // Create a name that is guaranteed not to exist.
         public string GenerateNewUntitledFilename(string directory, string extension)
         {
@@ -581,8 +587,12 @@ namespace TiltBrush
 
             m_LastWriteSnapshotError = error;
             m_LastThumbnailBytes = snapshot.Thumbnail;
-            SketchMemoryScript.m_Instance.SetLastOperationStackCount();
-            SketchMemoryScript.m_Instance.InitialSketchTransform = App.Scene.Pose;
+            if (error == null && !selectedOnly)
+            {
+                SketchMemoryScript.m_Instance.SetLastOperationStackCount(
+                    snapshot.UnrecordedChangesRevision);
+                SketchMemoryScript.m_Instance.InitialSketchTransform = App.Scene.Pose;
+            }
             m_SaveCoroutine = null;
             if (error == null)
             {
@@ -837,12 +847,13 @@ namespace TiltBrush
 
                 var oldGroupToNewGroup = new Dictionary<int, int>();
 
+                var loadedMirrors = new Dictionary<Guid, SymmetryMirror>();
                 // Load sketch
                 using (var stream = fileInfo.GetReadStream(TiltFile.FN_SKETCH))
                 {
                     Guid[] brushGuids = jsonData.BrushIndex.Select(GetForceSupersededBy).ToArray();
                     bool legacySketch;
-                    bool success = SketchWriter.ReadMemory(stream, brushGuids, bAdditive, targetLayer, out legacySketch, out oldGroupToNewGroup, out strokes);
+                    bool success = SketchWriter.ReadMemory(stream, brushGuids, bAdditive, targetLayer, out legacySketch, out oldGroupToNewGroup, out strokes, loadedMirrors);
                     m_LastSceneIsLegacy |= legacySketch;
                     if (!success)
                     {
@@ -856,73 +867,26 @@ namespace TiltBrush
                 }
 
 
-                // It's proving to be rather complex to merge widgets/models etc.
-                // For now skip all that when loading additively with the if (!bAdditive) below
-                // This should cover the majority of use cases.
-
-                // (For when we do support merging widgets:)
-                // It's much simpler to change the group ids in the JSON
-                // before we pass it to WidgetManager
-                //GroupManager.UpdateWidgetJsonToNewGroups(jsonData, oldGroupToNewGroup);
+                jsonData.WidgetLinks?.Resolve(jsonData, loadedMirrors);
+                if (bAdditive)
+                {
+                    RemapImportedWidgets(jsonData, targetLayer, oldGroupToNewGroup);
+                    LoadWidgetMetadata(jsonData, fileInfo);
+                }
 
                 if (!bAdditive)
                 {
                     ModelCatalog.m_Instance.ClearMissingModels();
                     SketchMemoryScript.m_Instance.InitialSketchTransform = jsonData.SceneTransformInRoomSpace;
 
-                    if (jsonData.ModelIndex != null)
-                    {
-                        WidgetManager.m_Instance.SetModelDataFromTilt(jsonData.ModelIndex);
-                    }
+                    LoadWidgetMetadata(jsonData, fileInfo);
 
-                    if (jsonData.LightIndex != null)
-                    {
-                        WidgetManager.m_Instance.SetLightDataFromTilt(jsonData.LightIndex);
-                    }
-
-                    if (jsonData.GuideIndex != null)
-                    {
-                        foreach (Guides guides in jsonData.GuideIndex)
-                        {
-                            StencilWidget.FromGuideIndex(guides);
-                        }
-                    }
                     if (jsonData.Lights != null)
                     {
                         LightsControlScript.m_Instance.CustomLights = jsonData.Lights;
                     }
                     // Pass even if null; null is treated as empty
                     CustomColorPaletteStorage.m_Instance.SetColorsFromPalette(jsonData.Palette);
-                    // Images are not stored on Poly either.
-                    // TODO - will this assumption still hold with Icosa?
-                    if (!(fileInfo is IcosaSceneFileInfo))
-                    {
-                        if (ReferenceImageCatalog.m_Instance != null && jsonData.ImageIndex != null)
-                        {
-                            WidgetManager.m_Instance.SetImageDataFromTilt(jsonData.ImageIndex);
-                        }
-                        if (VideoCatalog.Instance != null && jsonData.Videos != null)
-                        {
-                            WidgetManager.m_Instance.SetVideoDataFromTilt(jsonData.Videos);
-                        }
-                        if (jsonData.TextWidgets != null)
-                        {
-                            WidgetManager.m_Instance.SetTextDataFromTilt(jsonData.TextWidgets);
-                        }
-                        if (SoundClipCatalog.Instance != null && jsonData.SoundClips != null)
-                        {
-                            WidgetManager.m_Instance.SetSoundDataFromTilt(jsonData.SoundClips);
-                        }
-                    }
-                    if (jsonData.Portals != null)
-                    {
-                        WidgetManager.m_Instance.SetPortalDataFromTilt(jsonData.Portals);
-                    }
-                    if (jsonData.GaussianCaptures != null)
-                    {
-                        WidgetManager.m_Instance.SetGaussianCaptureDataFromTilt(jsonData.GaussianCaptures);
-                    }
-                    // Expanded for multipl Save Slots
                     if (jsonData.Mirror != null)
                     {
                         PointerManager.m_Instance.SymmetryWidgetFromMirror(jsonData.Mirror);
@@ -935,6 +899,8 @@ namespace TiltBrush
                         Debug.LogError(
                             "[SaveLoadScript.Load] LOAD: ImportMirrorSaveSlots called");
                     }
+                    // The saved active mirror owns the settings for its linked groups.
+                    SymmetryMirrors.Active?.Settings?.ApplyToCurrentSettings(recordCommand: false);
                     if (jsonData.CameraPaths != null)
                     {
                         WidgetManager.m_Instance.SetCameraPathDataFromTilt(jsonData.CameraPaths);
@@ -943,20 +909,82 @@ namespace TiltBrush
                     {
                         gdInfo.SourceId = jsonData.SourceId;
                     }
-                    if (WidgetManager.m_Instance.CreatingMediaWidgets)
-                    {
-                        StartCoroutine(
-                            OverlayManager.m_Instance.RunInCompositor(
-                                OverlayType.LoadMedia,
-                                WidgetManager.m_Instance.CreateMediaWidgetsFromLoadDataCoroutine(),
-                                0.5f));
-                    }
                     m_LastSceneFile = fileInfo;
                 }
             }
 
             Debug.LogError("[SaveLoadScript.Load] LOAD: success");
             return true;
+        }
+
+        private void LoadWidgetMetadata(SketchMetadata data, SceneFileInfo fileInfo)
+        {
+            var widgets = WidgetManager.m_Instance;
+            if (data.ModelIndex != null) { widgets.SetModelDataFromTilt(data.ModelIndex, fileInfo); }
+            if (data.LightIndex != null) { widgets.SetLightDataFromTilt(data.LightIndex); }
+            foreach (var guide in data.GuideIndex ?? Array.Empty<Guides>())
+            {
+                StencilWidget.FromGuideIndex(guide);
+            }
+            if (!(fileInfo is IcosaSceneFileInfo))
+            {
+                if (ReferenceImageCatalog.m_Instance != null && data.ImageIndex != null) { widgets.SetImageDataFromTilt(data.ImageIndex); }
+                if (VideoCatalog.Instance != null && data.Videos != null) { widgets.SetVideoDataFromTilt(data.Videos); }
+                if (data.TextWidgets != null) { widgets.SetTextDataFromTilt(data.TextWidgets); }
+                if (SoundClipCatalog.Instance != null && data.SoundClips != null) { widgets.SetSoundDataFromTilt(data.SoundClips); }
+            }
+            if (data.Portals != null) { widgets.SetPortalDataFromTilt(data.Portals); }
+            if (data.GaussianCaptures != null) { widgets.SetGaussianCaptureDataFromTilt(data.GaussianCaptures); }
+            if (widgets.CreatingMediaWidgets)
+            {
+                StartCoroutine(OverlayManager.m_Instance.RunInCompositor(OverlayType.LoadMedia,
+                    widgets.CreateMediaWidgetsFromLoadDataCoroutine(), 0.5f));
+            }
+        }
+
+        private static void RemapImportedWidgets(SketchMetadata data, int targetLayer, Dictionary<int, int> groups)
+        {
+            uint Remap(uint id)
+            {
+                if (id == 0) { return 0; }
+                if (!groups.TryGetValue((int)id, out var next))
+                {
+                    next = App.GroupManager.NewUnusedGroup().GetHashCode();
+                    groups.Add((int)id, next);
+                }
+                return (uint)next;
+            }
+            foreach (var model in data.ModelIndex ?? Array.Empty<TiltModels75>())
+            {
+                int count = (model.RawTransforms ?? model.Transforms)?.Length ?? 0;
+                model.LayerIds = Enumerable.Repeat(targetLayer, count).ToArray();
+                model.GroupIds = model.GroupIds?.Select(Remap).ToArray();
+            }
+            foreach (var image in data.ImageIndex ?? Array.Empty<TiltImages75>())
+            {
+                image.LayerIds = Enumerable.Repeat(targetLayer, image.Transforms.Length).ToArray();
+                image.GroupIds = image.GroupIds?.Select(Remap).ToArray();
+            }
+            foreach (var guide in data.GuideIndex ?? Array.Empty<Guides>())
+            {
+                foreach (var state in guide.States ?? Array.Empty<Guides.State>())
+                {
+                    state.LayerId = targetLayer;
+                    state.GroupId = Remap(state.GroupId);
+                }
+            }
+            foreach (var widget in data.LightIndex ?? Array.Empty<TiltLights>())
+            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
+            foreach (var widget in data.TextWidgets ?? Array.Empty<TiltText>())
+            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
+            foreach (var widget in data.Videos ?? Array.Empty<TiltVideo>())
+            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
+            foreach (var widget in data.SoundClips ?? Array.Empty<TiltSoundClip>())
+            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
+            foreach (var widget in data.Portals ?? Array.Empty<TiltPortal>())
+            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
+            foreach (var widget in data.GaussianCaptures ?? Array.Empty<TiltGaussianCapture>())
+            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
         }
 
         public SketchMetadata DeserializeMetadata(JsonTextReader jsonReader)
@@ -1192,7 +1220,6 @@ namespace TiltBrush
                 try
                 {
                     byte[] fileBytes = File.ReadAllBytes(autosaveFile);
-                    Debug.Log($"Autosave complete. Loaded {fileBytes.Length} bytes from {autosaveFile}");
                     onComplete?.Invoke(fileBytes);
                 }
                 catch (IOException ex)
@@ -1224,11 +1251,7 @@ namespace TiltBrush
 
                 // Load the temporary file into the scene
                 var fileInfo = new DiskSceneFileInfo(tempFilePath);
-                if (Load(fileInfo, bAdditive: false, targetLayer: -1, out List<Stroke> _))
-                {
-                    Debug.Log("LoadFromBytes: Scene successfully loaded from bytes.");
-                }
-                else
+                if (!Load(fileInfo, bAdditive: false, targetLayer: -1, out List<Stroke> _))
                 {
                     Debug.LogError("LoadFromBytes: Failed to load scene.");
                 }

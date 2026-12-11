@@ -221,6 +221,7 @@ namespace TiltBrush
         private Queue m_ToDelete;
         private bool m_ReadOnly;
         private string m_SketchesPath;
+        private readonly DiskSceneFileInfo[] m_EmbeddedSketches;
         /// An int rather than a bool so the consumer can take the request atomically.
         /// volatile would make the write visible but leaves read-then-clear racy: a
         /// watcher callback landing between the two would be overwritten and its refresh
@@ -239,7 +240,7 @@ namespace TiltBrush
 
         public bool IsActivelyRefreshingSketches
         {
-            get { return false; }
+            get { return AndroidDirectStorage.ContainsPath(m_SketchesPath) && AndroidDirectStorage.IsRefreshing; }
         }
 
         public bool RequestedIconsAreLoaded
@@ -252,7 +253,9 @@ namespace TiltBrush
             get { return m_Sketches.Count; }
         }
 
-        public FileSketchSet(SketchSetType sketchSetType)
+        public FileSketchSet(SketchSetType sketchSetType) : this(sketchSetType, false) { }
+
+        private FileSketchSet(SketchSetType sketchSetType, bool embedded)
         {
             m_Type = sketchSetType;
             m_ReadyForAccess = false;
@@ -260,6 +263,7 @@ namespace TiltBrush
             m_Sketches = new List<FileSketch>();
             m_ToAdd = Queue.Synchronized(new Queue());
             m_ToDelete = Queue.Synchronized(new Queue());
+            if (embedded) return;
             switch (m_Type)
             {
                 case SketchSetType.Curated:
@@ -277,6 +281,17 @@ namespace TiltBrush
                 default:
                     throw new NotImplementedException();
             }
+        }
+
+        // Fixed packaged entries reuse icon/metadata loading without scanning or watching disk.
+        public FileSketchSet(SketchSetType sketchSetType, IEnumerable<DiskSceneFileInfo> embeddedSketches)
+            : this(sketchSetType, true)
+        {
+            m_EmbeddedSketches = embeddedSketches.ToArray();
+            if (m_EmbeddedSketches.Any(info => !info.Embedded || !info.ReadOnly))
+                throw new ArgumentException("Fixed sketch entries must be embedded and read-only.");
+            m_SketchesPath = null;
+            m_ReadOnly = true;
         }
 
         public bool IsSketchIndexValid(int iIndex)
@@ -342,6 +357,7 @@ namespace TiltBrush
 
         public virtual void DeleteSketch(int toDelete)
         {
+            if (m_EmbeddedSketches != null) return;
             // Not sure why we need the validity check; but if any are invalid, it
             // is a serious error and we shouldn't touch anything
             if (!IsSketchIndexValid(toDelete))
@@ -366,6 +382,7 @@ namespace TiltBrush
 
         public virtual void RenameSketch(int toRename, string newName)
         {
+            if (m_EmbeddedSketches != null) return;
             SceneFileInfo sceneFileInfo = m_Sketches[toRename].SceneFileInfo;
             RenameLocalSketch(sceneFileInfo, newName);
         }
@@ -389,6 +406,17 @@ namespace TiltBrush
 
         public virtual void Init()
         {
+            if (m_EmbeddedSketches != null)
+            {
+                PopulateSketches();
+                m_ReadyForAccess = true;
+                return;
+            }
+            if (AndroidDirectStorage.ContainsPath(m_SketchesPath))
+            {
+                AndroidDirectStorage.Refreshed -= OnStorageRefreshed;
+                AndroidDirectStorage.Refreshed += OnStorageRefreshed;
+            }
             if (!m_Sketches.Any())
             {
                 ProcessDirectory(m_SketchesPath);
@@ -477,29 +505,37 @@ namespace TiltBrush
 
         public void NotifySketchCreated(string fullpath)
         {
+            if (m_EmbeddedSketches != null) return;
             m_FileWatcher.NotifyCreated(fullpath);
         }
 
         public void NotifySketchChanged(string fullpath)
         {
+            if (m_EmbeddedSketches != null) return;
             m_FileWatcher.NotifyChanged(fullpath);
         }
 
         public void RequestRefresh()
         {
-            if (m_Type == SketchSetType.SavedStrokes) { Interlocked.Exchange(ref m_RefreshRequested, 1); }
+            if (m_Type == SketchSetType.SavedStrokes || m_EmbeddedSketches != null)
+                Interlocked.Exchange(ref m_RefreshRequested, 1);
+        }
+
+        private void OnStorageRefreshed()
+        {
+            Interlocked.Exchange(ref m_RefreshRequested, 1);
         }
 
         public void Update()
         {
             // Coalesce filesystem notifications into one refresh on the main thread.
             // Other sketch sets keep their existing incremental, root-only behavior.
-            if (Interlocked.Exchange(ref m_RefreshRequested, 0) == 1)
+            if (!AndroidDirectStorage.IsRefreshing && Interlocked.Exchange(ref m_RefreshRequested, 0) == 1)
             {
                 foreach (FileSketch sketch in m_Sketches) { sketch.UnloadIcon(); }
                 m_RequestedLoads.Clear();
                 m_Sketches.Clear();
-                ProcessDirectory(m_SketchesPath);
+                PopulateSketches();
                 OnChanged();
             }
             // process async directory changes from file system watcher
@@ -518,7 +554,9 @@ namespace TiltBrush
             {
                 string path = (string)m_ToAdd.Dequeue();
                 var fileInfo = new DiskSceneFileInfo(path, readOnly: m_ReadOnly);
-                if (fileInfo.IsHeaderValid())
+                // Temporary: superseded by the FileSketchSet replace-or-add fix; remove this condition with it.
+                if ((!AndroidDirectStorage.IsActive || !m_Sketches.Any(sketch => sketch.SceneFileInfo.FullPath == path)) &&
+                    fileInfo.IsHeaderValid())
                 {
                     AddSketchToSet(fileInfo);
                     m_Sketches.Sort();
@@ -575,7 +613,7 @@ namespace TiltBrush
                     // Do not follow directory links that can cycle or leave the library.
                     if (m_Type == SketchSetType.SavedStrokes)
                     {
-                        foreach (DirectoryInfo child in di.EnumerateDirectories())
+                        foreach (DirectoryInfo child in AndroidDirectStorage.GetDirectories(directory).Select(childPath => new DirectoryInfo(childPath)))
                         {
                             if (!child.Name.EndsWith(SaveLoadScript.TILT_SUFFIX,
                                     StringComparison.OrdinalIgnoreCase) &&
@@ -592,6 +630,16 @@ namespace TiltBrush
                 }
             }
             m_Sketches.Sort();
+        }
+
+        private void PopulateSketches()
+        {
+            if (m_EmbeddedSketches == null)
+            {
+                ProcessDirectory(m_SketchesPath);
+                return;
+            }
+            foreach (var info in m_EmbeddedSketches) AddSketchToSet(info);
         }
 
         protected void AddSketchToSet(DiskSceneFileInfo rInfo)

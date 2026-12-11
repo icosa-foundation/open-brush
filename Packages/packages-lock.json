@@ -1,14 +1,14 @@
 {
   "dependencies": {
     "com.arloopa.unitysplats": {
-      "version": "https://github.com/icosa-mirror/UnitySplats.git#f92eaa2356abf0d1228c6f5fe0144dad803fc1a9",
+      "version": "https://github.com/icosa-mirror/UnitySplats.git#9894eca7077ffd72d7bce8e1d77ba3dbf3758aa7",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.netpyoung.webp": "0.3.22",
         "com.unity.mathematics": "1.3.2"
       },
-      "hash": "f92eaa2356abf0d1228c6f5fe0144dad803fc1a9"
+      "hash": "9894eca7077ffd72d7bce8e1d77ba3dbf3758aa7"
     },
     "com.autodesk.fbx": {
       "version": "file:com.autodesk.fbx",
@@ -21,30 +21,30 @@
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "8163316eb52b519d5c12dcf246447dc48ce16f53"
+      "hash": "5bcb9f4f8e2216c05bb49f2dd94e70241ab489a2"
+    },
+    "com.icosa.unitytinyexr": {
+      "version": "https://github.com/icosa-mirror/UnityTinyEXR.git#3db7af04f838179ebcc74fcc2ac01be39090de04",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "3db7af04f838179ebcc74fcc2ac01be39090de04"
     },
     "com.immersive-foundation.imm-stroke-reader": {
-      "version": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-stroke-reader#upm",
+      "version": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-stroke-reader#ec25a5d7d6832730dcbcbd7bcd4f1e9529506a01",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       },
-      "hash": "0c747b344715e878f26744069324ef617957da02"
-    },
-    "com.icosa.unitytinyexr": {
-      "version": "https://github.com/icosa-mirror/UnityTinyEXR.git#7d86cd3109a02be80a91846d69c59802dba05665",
-      "depth": 0,
-      "source": "git",
-      "dependencies": {},
-      "hash": "7d86cd3109a02be80a91846d69c59802dba05665"
+      "hash": "ec25a5d7d6832730dcbcbd7bcd4f1e9529506a01"
     },
     "com.ixxy.unitysymmetry": {
-      "version": "https://github.com/IxxyXR/unity-symmetry.git?nocache=7#upm",
+      "version": "https://github.com/IxxyXR/unity-symmetry.git#dc38031d19732619262e3a8c7e31beeffb3243fc",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "4f87195d54ccefe076678cb83a296b3f0428fc53"
+      "hash": "dc38031d19732619262e3a8c7e31beeffb3243fc"
     },
     "com.netpyoung.webp": {
       "version": "https://github.com/netpyoung/unity.webp.git?path=unity_project/Assets/unity.webp#0.3.22",
@@ -346,6 +346,13 @@
         "com.unity.graph-authoring": "1.0.0"
       }
     },
+    "com.unity.sharp-zip-lib": {
+      "version": "1.3.9",
+      "depth": 0,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://packages.unity.com"
+    },
     "com.unity.test-framework": {
       "version": "1.8.0",
       "depth": 0,
@@ -420,6 +427,19 @@
       },
       "url": "https://packages.unity.com"
     },
+    "com.unity.xr.arcore": {
+      "version": "6.6.2",
+      "depth": 0,
+      "source": "registry",
+      "dependencies": {
+        "com.unity.xr.core-utils": "2.6.0",
+        "com.unity.xr.management": "4.4.0",
+        "com.unity.xr.arfoundation": "6.6.2",
+        "com.unity.modules.androidjni": "1.0.0",
+        "com.unity.modules.unitywebrequest": "1.0.0"
+      },
+      "url": "https://packages.unity.com"
+    },
     "com.unity.xr.arfoundation": {
       "version": "6.6.2",
       "depth": 1,
@@ -435,6 +455,18 @@
         "com.unity.modules.particlesystem": "1.0.0",
         "com.unity.modules.unityanalytics": "1.0.0",
         "com.unity.modules.unitywebrequest": "1.0.0"
+      },
+      "url": "https://packages.unity.com"
+    },
+    "com.unity.xr.arkit": {
+      "version": "6.6.2",
+      "depth": 0,
+      "source": "registry",
+      "dependencies": {
+        "com.unity.xr.core-utils": "2.2.2",
+        "com.unity.xr.management": "4.4.0",
+        "com.unity.xr.arfoundation": "6.6.2",
+        "com.unity.editorcoroutines": "1.0.0"
       },
       "url": "https://packages.unity.com"
     },
@@ -600,13 +632,6 @@
         "com.unity.nuget.newtonsoft-json": "2.0.2"
       },
       "hash": "caa704e0ec7de2a30b9b883690813f2beac0f2c3"
-    },
-    "com.unity.sharp-zip-lib": {
-      "version": "1.3.9",
-      "depth": 0,
-      "source": "registry",
-      "dependencies": {},
-      "url": "https://packages.unity.com"
     },
     "org.nuget.system.codedom": {
       "version": "file:org.nuget.system.codedom",

@@ -155,7 +155,6 @@ PlayerSettings:
   preloadedAssets:
   - {fileID: 11400000, guid: 62987a061b20ae345a45e835010db90d, type: 2}
   - {fileID: 11400000, guid: feef587f0ac641c4ab7d9e44e7eea888, type: 2}
-  - {fileID: 11400000, guid: 19081a626c84bff4385d3962a9daff0f, type: 2}
   - {fileID: -5428386068462531570, guid: 07092d12b03adbd49b1ade5f5742e72e, type: 2}
   - {fileID: 2219514573358777864, guid: bd3da03a27dd86d45b3502af9504154e, type: 2}
   metroInputSource: 0
@@ -282,7 +281,7 @@ PlayerSettings:
   useCustomBaseGradleTemplate: 0
   useCustomGradlePropertiesTemplate: 0
   useCustomGradleSettingsTemplate: 0
-  useCustomProguardFile: 0
+  useCustomProguardFile: 1
   AndroidTargetArchitectures: 2
   AndroidSplashScreenScale: 0
   androidSplashScreen: {fileID: 0}
@@ -322,95 +321,47 @@ PlayerSettings:
   m_BuildTargetPlatformIcons:
   - m_BuildTarget: Android
     m_Icons:
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 5b6805e84e6a9ae9e515deba4dae78b8, type: 3}
+      - {fileID: 2800000, guid: 9fc8dc14fcad2bad8c8793bede0d1900, type: 3}
       m_Width: 432
       m_Height: 432
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 5b6805e84e6a9ae9e515deba4dae78b8, type: 3}
+      - {fileID: 2800000, guid: 9fc8dc14fcad2bad8c8793bede0d1900, type: 3}
       m_Width: 324
       m_Height: 324
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 5b6805e84e6a9ae9e515deba4dae78b8, type: 3}
+      - {fileID: 2800000, guid: 9fc8dc14fcad2bad8c8793bede0d1900, type: 3}
       m_Width: 216
       m_Height: 216
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 5b6805e84e6a9ae9e515deba4dae78b8, type: 3}
+      - {fileID: 2800000, guid: 9fc8dc14fcad2bad8c8793bede0d1900, type: 3}
       m_Width: 162
       m_Height: 162
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 5b6805e84e6a9ae9e515deba4dae78b8, type: 3}
+      - {fileID: 2800000, guid: 9fc8dc14fcad2bad8c8793bede0d1900, type: 3}
       m_Width: 108
       m_Height: 108
       m_Kind: 2
       m_SubKind: 
-    - m_Textures: []
+    - m_Textures:
+      - {fileID: 2800000, guid: 5b6805e84e6a9ae9e515deba4dae78b8, type: 3}
+      - {fileID: 2800000, guid: 9fc8dc14fcad2bad8c8793bede0d1900, type: 3}
       m_Width: 81
       m_Height: 81
       m_Kind: 2
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 192
-      m_Height: 192
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 144
-      m_Height: 144
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 96
-      m_Height: 96
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 72
-      m_Height: 72
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 48
-      m_Height: 48
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 36
-      m_Height: 36
-      m_Kind: 0
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 192
-      m_Height: 192
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 144
-      m_Height: 144
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 96
-      m_Height: 96
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 72
-      m_Height: 72
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 48
-      m_Height: 48
-      m_Kind: 1
-      m_SubKind: 
-    - m_Textures: []
-      m_Width: 36
-      m_Height: 36
-      m_Kind: 1
       m_SubKind: 
   - m_BuildTarget: iPhone
     m_Icons:
@@ -881,7 +832,7 @@ PlayerSettings:
     WebGL: TILT_BRUSH;CROSS_PLATFORM_INPUT;STEAMAUDIO_ENABLED
     Windows Store Apps: TILT_BRUSH;CROSS_PLATFORM_INPUT;USD_SUPPORTED;FBX_SUPPORTED;FBXSDK_RUNTIME;USE_INPUT_SYSTEM_POSE_CONTROL;USE_STICK_CONTROL_THUMBSTICKS
     XboxOne: TILT_BRUSH;CROSS_PLATFORM_INPUT
-    iPhone: TILT_BRUSH;CROSS_PLATFORM_INPUT;MOBILE_INPUT;STEAMAUDIO_ENABLED
+    iPhone: TILT_BRUSH;CROSS_PLATFORM_INPUT;MOBILE_INPUT;STEAMAUDIO_ENABLED;UNITY_XR_ARKIT_LOADER_ENABLED
     tvOS: TILT_BRUSH;CROSS_PLATFORM_INPUT
   additionalCompilerArguments: {}
   platformArchitecture:

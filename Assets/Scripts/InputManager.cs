@@ -302,6 +302,7 @@ namespace TiltBrush
         //
 
         private bool m_AllowVrControllers = true;
+        private bool m_UIActivationConsumed;
         // This is indexed by enum ControllerName
         private ControllerInfo[] m_ControllerInfos;
 
@@ -521,6 +522,12 @@ namespace TiltBrush
                 m_ControllerInfos[i].Update();
             }
 
+            // Track release even when no panel has focus, so the next click is usable.
+            if (m_UIActivationConsumed && !GetCommand(SketchCommands.Activate))
+            {
+                m_UIActivationConsumed = false;
+            }
+
             // Update touch locators.
             // Controller pad touch locator should be active if thumb is on the pad.
             // For the brush controller, tools can override this, unless we're in the intro tutorial.
@@ -630,6 +637,13 @@ namespace TiltBrush
             return value;
         }
 
+        public bool UIActivationConsumed => m_UIActivationConsumed;
+
+        public void ConsumeUIActivationUntilRelease()
+        {
+            m_UIActivationConsumed = true;
+        }
+
         public bool GetCommand(SketchCommands rCommand)
         {
             // Here you can limit the given command to a specific scope, e.g. only allowing it on the Wand
@@ -658,7 +672,9 @@ namespace TiltBrush
                 case SketchCommands.Sensitivity:
                     return Mathf.Abs(Mouse.current.scroll.x.ReadValue()) > m_InputThreshold;
                 case SketchCommands.Panic:
-                    return GetMouseButton(1) || Wand.GetCommand(rCommand);
+                    return GetMouseButton(1) || (AndroidXRHandBridge.UseHand(false)
+                        ? AndroidXRHandBridge.LeftPinchHeld
+                        : Wand.GetCommand(rCommand));
                 case SketchCommands.MultiCamSelection:
                     return Brush.GetCommand(rCommand);
                 case SketchCommands.ShowPinCushion:

@@ -519,7 +519,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
-  m_Command: 14000
+  m_Command: 16000
   m_CommandParam: -1
   m_CommandParam2: -1
   m_RequiresPopup: 0
@@ -1474,7 +1474,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
-  m_Command: 14002
+  m_Command: 16002
   m_CommandParam: -1
   m_CommandParam2: -1
   m_RequiresPopup: 0
@@ -1639,10 +1639,10 @@ MonoBehaviour:
   m_DescriptionTextExtra:
   m_LocalizedDescriptionExtra:
     m_TableReference:
-      m_TableCollectionName:
+      m_TableCollectionName: GUID:c84355079ab3f3e4f8f3812258805f86
     m_TableEntryReference:
-      m_KeyId: 0
-      m_Key:
+      m_KeyId: 553297782469386240
+      m_Key: 
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
@@ -1891,7 +1891,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
-  m_Command: 14001
+  m_Command: 16001
   m_CommandParam: -1
   m_CommandParam2: -1
   m_RequiresPopup: 0
@@ -2075,7 +2075,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
-  m_Command: 14003
+  m_Command: 16003
   m_CommandParam: -1
   m_CommandParam2: -1
   m_RequiresPopup: 0

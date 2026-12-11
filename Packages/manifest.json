@@ -1,9 +1,9 @@
 {
   "dependencies": {
-    "com.arloopa.unitysplats": "https://github.com/icosa-mirror/UnitySplats.git#f92eaa2356abf0d1228c6f5fe0144dad803fc1a9",
+    "com.arloopa.unitysplats": "https://github.com/icosa-mirror/UnitySplats.git#9894eca7077ffd72d7bce8e1d77ba3dbf3758aa7",
     "com.icosa.open-brush-unity-tools": "https://github.com/icosa-foundation/open-brush-unity-tools.git#upm",
-    "com.immersive-foundation.imm-stroke-reader": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-stroke-reader#upm",
-    "com.ixxy.unitysymmetry": "https://github.com/IxxyXR/unity-symmetry.git?nocache=7#upm",
+    "com.immersive-foundation.imm-stroke-reader": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-stroke-reader#ec25a5d7d6832730dcbcbd7bcd4f1e9529506a01",
+    "com.ixxy.unitysymmetry": "https://github.com/IxxyXR/unity-symmetry.git#dc38031d19732619262e3a8c7e31beeffb3243fc",
     "com.netpyoung.webp": "https://github.com/netpyoung/unity.webp.git?path=unity_project/Assets/unity.webp#0.3.22",
     "com.rlabrecque.steamworks.net": "https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#ba71581f1ed7349e8d0f17ddc6f135dd3bc8a6a3",
     "com.sandrofigo.voxreader": "5.0.6",
@@ -30,6 +30,8 @@
     "com.unity.ugui": "2.6.0",
     "com.unity.vectorgraphics": "https://github.com/icosa-mirror/com.unity.vectorgraphics.git#open-brush-unity6",
     "com.unity.xr.androidxr-openxr": "1.4.1",
+    "com.unity.xr.arcore": "6.6.2",
+    "com.unity.xr.arkit": "6.6.2",
     "com.unity.xr.compositionlayers": "2.5.0",
     "com.unity.xr.core-utils": "2.6.0",
     "com.unity.xr.management": "4.7.0",
@@ -79,7 +81,7 @@
     "com.unity.modules.vehicles": "1.0.0",
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
-    "com.icosa.unitytinyexr": "https://github.com/icosa-mirror/UnityTinyEXR.git#7d86cd3109a02be80a91846d69c59802dba05665"
+    "com.icosa.unitytinyexr": "https://github.com/icosa-mirror/UnityTinyEXR.git#3db7af04f838179ebcc74fcc2ac01be39090de04"
   },
   "scopedRegistries": [
     {

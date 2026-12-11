@@ -195,6 +195,7 @@ namespace TiltBrush
             OpenScriptParametersPopup = 6005,
             SaveAs = 6006,
             OpenPluginDocs = 6007,
+            ToggleLinkedMirror = 6008,
             SaveSelected = 6500,
             OpenColorOptionsPopup = 7000,
             ChangeSnapAngle = 8000,
@@ -208,10 +209,12 @@ namespace TiltBrush
             LoadQuillConfirmUnsaved = 13000,
             LoadQuillFile = 13001,
             OpenQuillPanelSearchPopup = 13002,
-            ClearSelection = 14000,
-            SelectAllStrokes = 14001,
-            InvertStrokeSelection = 14002,
-            MirrorCopySelection = 14003,
+            OpenNavigationPopup = 14000,
+            ToggleExplicitHandGrab = 15000,
+            ClearSelection = 16000,
+            SelectAllStrokes = 16001,
+            InvertStrokeSelection = 16002,
+            MirrorCopySelection = 16003,
 
         }
 
@@ -745,6 +748,33 @@ namespace TiltBrush
                 (m_PotentialGrabWidgetBrush != null && m_PotentialGrabWidgetBrushValid) ||
                 (m_PotentialGrabWidgetWand != null && m_PotentialGrabWidgetWandValid);
         }
+        // UpdateGrab clears its target references before checking for release.
+        // The grab state still identifies the owner while those references are being rebuilt.
+        public bool IsHoldingWidget(InputManager.ControllerName hand)
+        {
+            return m_GrabWidgetState == GrabWidgetState.TwoHands ||
+                (m_GrabWidgetState == GrabWidgetState.OneHand && m_GrabWidgetOneHandInfo.m_Name == hand);
+        }
+
+        public GrabWidget GetPotentialGrabWidget(InputManager.ControllerName hand)
+        {
+            switch (hand)
+            {
+                case InputManager.ControllerName.Brush:
+                    return m_PotentialGrabWidgetBrushValid ? m_PotentialGrabWidgetBrush : null;
+                case InputManager.ControllerName.Wand:
+                    return m_PotentialGrabWidgetWandValid ? m_PotentialGrabWidgetWand : null;
+                default:
+                    return null;
+            }
+        }
+
+        public bool IsWidgetEligibleForGrab(GrabWidget widget)
+        {
+            return m_WidgetManager.CanGrabWidget(widget) &&
+                !LayerScopedWidgetIsOnInactiveLayer(widget) &&
+                m_WidgetManager.ActiveGrabWidgets.Any(data => data.m_WidgetScript == widget);
+        }
         public bool IsUserInteractingWithAnyWidget() { return m_CurrentGrabWidget != null; }
         public bool IsUserGrabbingAnyPanel()
         {
@@ -834,6 +864,32 @@ namespace TiltBrush
         public void ForceShowUIReticle(bool bVisible)
         {
             m_UIReticle.SetActive(bVisible);
+        }
+
+        // External reticle positioning for standalone hand-tracked wand controls.
+        // The rotation controls own target acquisition; this only handles visuals.
+        public void SetExternalUIReticle(bool visible, Vector3 hitPosition, Vector3 pointerForward)
+        {
+            if (m_UIReticle == null)
+                return;
+
+            if (!visible)
+            {
+                m_UIReticle.SetActive(false);
+                return;
+            }
+
+            Camera vrCamera = App.VrSdk != null ? App.VrSdk.GetVrCamera() : null;
+            Vector3 facingDirection = vrCamera != null
+                ? vrCamera.transform.position - hitPosition
+                : -pointerForward;
+
+            if (facingDirection.sqrMagnitude < 0.000001f)
+                facingDirection = Vector3.forward;
+
+            facingDirection.Normalize();
+            SetUIReticleTransform(hitPosition + facingDirection * 0.025f, facingDirection);
+            m_UIReticle.SetActive(true);
         }
 
         public void SetUIReticleTransform(Vector3 vPos, Vector3 vForward)
@@ -1340,6 +1396,10 @@ namespace TiltBrush
                     Transform rAttachPoint = InputManager.m_Instance.GetBrushControllerAttachPoint();
                     m_GazeControllerRay.direction = rAttachPoint.forward;
                     m_GazeControllerRay.origin = rAttachPoint.position;
+                    if (AndroidXRHandBridge.TryGetMenuRay(out Ray handMenuRay))
+                    {
+                        m_GazeControllerRay = handMenuRay;
+                    }
                 }
                 else
                 {
@@ -1613,7 +1673,7 @@ namespace TiltBrush
                 AudioManager.m_Instance.PlayPinCushionSound(true);
             }
             // Pan.
-            else if (!hasController && mouse.rightButton.isPressed)
+            else if (!hasController && mouse.middleButton.isPressed)
             {
                 SwitchState(InputState.Pan);
             }
@@ -1834,9 +1894,29 @@ namespace TiltBrush
                 (InputManager.m_Instance.GetCommand(InputManager.SketchCommands.Activate) &&
                 App.Instance.IsInStateThatAllowsPainting());
 
+            // Hand-tracked panel contact is resolved independently of GPU widget
+            // intersection. During a fist transition the Brush jumps from the
+            // index-tip aim pose to the stable palm grab pose, so GPU proximity
+            // may briefly be stale or missing. Keep that exact panel eligible.
+            PanelWidget touchedRightHandPanel;
+            bool rightHandPanelAvailable =
+                AndroidXRHandBridge.TryGetRightHandPanelGrabTarget(
+                    out touchedRightHandPanel);
+            bool panelOnBrush = rightHandPanelAvailable &&
+                AndroidXRHandBridge.GetControllerForHand(true) == InputManager.ControllerName.Brush;
+            bool panelOnWand = rightHandPanelAvailable && !panelOnBrush;
+            bool contextualBrush = AndroidXRHandBridge.UsesContextualPinchGrab(InputManager.ControllerName.Brush);
+            bool contextualWand = AndroidXRHandBridge.UsesContextualPinchGrab(InputManager.ControllerName.Wand);
+            GrabWidget pinchBrushTarget = AndroidXRHandBridge.GetContextualPinchGrabTarget(InputManager.ControllerName.Brush);
+            GrabWidget pinchWandTarget = AndroidXRHandBridge.GetContextualPinchGrabTarget(InputManager.ControllerName.Wand);
+
             //certain tools don't allow us to mess with widgets
+            // A touched panel may take priority over its hand's stale world-grab
+            // flag. Never override the other hand's world/two-hand swim route.
             bool bWidgetManipOK = m_SketchSurfacePanel.DoesCurrentToolAllowWidgetManipulation() &&
-                !m_GrabWand.grabbingWorld && !m_GrabBrush.grabbingWorld && IsGrabWorldStateStable() &&
+                (!m_GrabWand.grabbingWorld || panelOnWand) &&
+                (!m_GrabBrush.grabbingWorld || panelOnBrush) &&
+                (IsGrabWorldStateStable() || rightHandPanelAvailable) &&
                 App.Instance.IsInStateThatAllowsAnyGrabbing();
 
             // Update EatInput flags if they're valid.
@@ -1866,14 +1946,21 @@ namespace TiltBrush
 
                 // Cached candidates can survive several frames between GPU result reads.
                 if (m_BackupBrushGrabData != null &&
-                    !m_BackupBrushGrabData.m_WidgetScript.gameObject.activeInHierarchy)
+                    (m_BackupBrushGrabData.m_WidgetScript == null ||
+                     !m_BackupBrushGrabData.m_WidgetScript.gameObject.activeInHierarchy))
                 {
                     m_BackupBrushGrabData = null;
                 }
 
-                if (m_BackupBrushGrabData != null)
+                // Preserve the widget chosen at pinch start through the switch
+                // to the palm pose, while rechecking non-spatial eligibility.
+                // Explicit-fist panel contact also takes priority over stale GPU results.
+                GrabWidget brushTarget = pinchBrushTarget != null && IsWidgetEligibleForGrab(pinchBrushTarget)
+                    ? pinchBrushTarget
+                    : panelOnBrush ? touchedRightHandPanel : m_BackupBrushGrabData?.m_WidgetScript;
+                if (brushTarget != null)
                 {
-                    m_PotentialGrabWidgetBrush = m_BackupBrushGrabData.m_WidgetScript;
+                    m_PotentialGrabWidgetBrush = brushTarget;
 
                     // Allow widget grab if we're not painting.
                     if (!bActiveInput)
@@ -1882,23 +1969,30 @@ namespace TiltBrush
                         m_PotentialGrabWidgetBrushValid = true;
                         m_PotentialGrabWidgetBrush.VisualizePinState();
 
-                        if (!m_GrabBrush.eatInput && InputManager.Brush.GetControllerGrip())
+                        if (!m_GrabBrush.eatInput && InputManager.Brush.GetControllerGrip() &&
+                            (!contextualBrush || (pinchBrushTarget == brushTarget && IsWidgetEligibleForGrab(brushTarget))))
                         {
                             m_CurrentGrabWidget = m_PotentialGrabWidgetBrush;
-                            if (m_CurrentGrabWidget.Group != SketchGroupTag.None)
+                            if (m_CurrentGrabWidget.Group != SketchGroupTag.None &&
+                                !(m_CurrentGrabWidget is ModelWidget regionModel && regionModel.HasVoxRegionSelection))
                             {
                                 m_GrabBrush.grabbingGroup = true;
                                 m_CurrentGrabWidget =
                                     SelectionManager.m_Instance.StartGrabbingGroupWithWidget(m_CurrentGrabWidget);
                             }
                             UpdateGrab_NoneToOne(InputManager.ControllerName.Brush);
+                            if (panelOnBrush && AndroidXRHandBridge.DebugLoggingEnabled)
+                            {
+                                Debug.Log($"ANDROIDXR_PANEL_GRAB_START {m_CurrentGrabWidget.name} (right grip)");
+                            }
                             bShouldClearWandInside = true;
                             m_GrabBrush.startedGrabInsideWidget = true;
                         }
                     }
                 }
                 m_GrabBrush.SetHadBestGrabAndTriggerHaptics(m_BackupBrushGrabData);
-                m_ControllerGrabVisuals.BrushInWidgetRange = m_BackupBrushGrabData != null;
+                m_ControllerGrabVisuals.BrushInWidgetRange =
+                    panelOnBrush || m_BackupBrushGrabData != null;
 
                 // If we're in the intersection request state, fire off a new intersection request.  If
                 // we're in the read wand state, update our wand grab data structure.
@@ -1913,14 +2007,18 @@ namespace TiltBrush
                 }
 
                 if (m_BackupWandGrabData != null &&
-                    !m_BackupWandGrabData.m_WidgetScript.gameObject.activeInHierarchy)
+                    (m_BackupWandGrabData.m_WidgetScript == null ||
+                     !m_BackupWandGrabData.m_WidgetScript.gameObject.activeInHierarchy))
                 {
                     m_BackupWandGrabData = null;
                 }
 
-                if (m_BackupWandGrabData != null)
+                GrabWidget wandTarget = pinchWandTarget != null && IsWidgetEligibleForGrab(pinchWandTarget)
+                    ? pinchWandTarget
+                    : panelOnWand ? touchedRightHandPanel : m_BackupWandGrabData?.m_WidgetScript;
+                if (wandTarget != null)
                 {
-                    m_PotentialGrabWidgetWand = m_BackupWandGrabData.m_WidgetScript;
+                    m_PotentialGrabWidgetWand = wandTarget;
                     // Allow wand widget grab if brush grab failed.
                     bool bGrabAllowed = (m_GrabWidgetState == GrabWidgetState.None) && !bActiveInput;
                     if (bGrabAllowed)
@@ -1929,10 +2027,12 @@ namespace TiltBrush
                         m_PotentialGrabWidgetWandValid = true;
                         m_PotentialGrabWidgetWand.VisualizePinState();
 
-                        if (!m_GrabWand.eatInput && InputManager.Wand.GetControllerGrip())
+                        if (!m_GrabWand.eatInput && InputManager.Wand.GetControllerGrip() &&
+                            (!contextualWand || (pinchWandTarget == wandTarget && IsWidgetEligibleForGrab(wandTarget))))
                         {
                             m_CurrentGrabWidget = m_PotentialGrabWidgetWand;
-                            if (m_CurrentGrabWidget.Group != SketchGroupTag.None)
+                            if (m_CurrentGrabWidget.Group != SketchGroupTag.None &&
+                                !(m_CurrentGrabWidget is ModelWidget regionModel && regionModel.HasVoxRegionSelection))
                             {
                                 m_GrabWand.grabbingGroup = true;
                                 m_CurrentGrabWidget =
@@ -1945,7 +2045,7 @@ namespace TiltBrush
                     }
                 }
                 m_GrabWand.SetHadBestGrabAndTriggerHaptics(m_BackupWandGrabData);
-                m_ControllerGrabVisuals.WandInWidgetRange = m_BackupWandGrabData != null;
+                m_ControllerGrabVisuals.WandInWidgetRange = panelOnWand || m_BackupWandGrabData != null;
 
                 // Account for asymmetry in controller processing by clearing after wand has updated
                 // GrabState.insideWidget according to bestWandGrab.
@@ -1982,8 +2082,8 @@ namespace TiltBrush
                 if (GetGrabWidgetHoldHistory(out vLinearVelocity, out vAngularVelocity))
                 {
                     rPrevGrabWidget.SetVelocities(
-                        vLinearVelocity, vAngularVelocity,
-                        controller.Transform.position);
+                                            vLinearVelocity, vAngularVelocity,
+                                            controller.Transform.position);
                 }
                 // One -> None
                 UpdateGrab_ToNone(rPrevGrabWidget);
@@ -2025,7 +2125,7 @@ namespace TiltBrush
                     }
                 }
 
-                if (m_CurrentGrabWidget is SelectionWidget)
+                if (m_CurrentGrabWidget is SelectionWidget selectionWidget && !selectionWidget.HasVoxRegionSelection)
                 {
                     if (InputManager.m_Instance.GetCommandDown(
                         InputManager.SketchCommands.DuplicateSelection))
@@ -2572,6 +2672,10 @@ namespace TiltBrush
             Transform controller = InputManager.Controllers[(int)info.m_Name].Transform;
             Transform widget = m_CurrentGrabWidget.GrabTransform_GS;
             TrTransform newWidgetXf = Coords.AsGlobal[widget];
+            if (m_CurrentGrabWidget is ModelWidget modelWidget && modelWidget.VoxRegionGrabActive)
+                newWidgetXf = modelWidget.GetGrabbedTrTransform();
+            else if (m_CurrentGrabWidget is SelectionWidget selectionWidget && selectionWidget.VoxRegionGrabActive)
+                newWidgetXf = selectionWidget.GetGrabbedTrTransform();
 
             info.m_BaseControllerXf = Coords.AsGlobal[controller];
             info.m_BaseWidgetXf_LS = info.m_BaseControllerXf.inverse * newWidgetXf;
@@ -2656,7 +2760,6 @@ namespace TiltBrush
             }
 
             return false;
-
         }
 
         void UpdateGrab_World()
@@ -2720,10 +2823,16 @@ namespace TiltBrush
                         InputManager.m_Instance.GetController(InputManager.ControllerName.Brush));
 
                     // Offset the controller positions so that they're centered on the grips.
+                    // Hand tracking already places each virtual controller root at
+                    // its physical palm-centre grab anchor. Applying the legacy
+                    // OculusTouch grip offset again shifts the world pivot away
+                    // from the hand. Keep that offset only for physical controllers.
                     Vector3 gripPos = InputManager.Controllers[(int)InputManager.ControllerName.Brush].Geometry.GripAttachPoint.localPosition;
                     gripPos.x = 0.0f;
-                    grabXfWand.translation += grabXfWand.MultiplyVector(gripPos);
-                    grabXfBrush.translation += grabXfBrush.MultiplyVector(gripPos);
+                    if (!AndroidXRHandBridge.UseHand(false))
+                        grabXfWand.translation += grabXfWand.MultiplyVector(gripPos);
+                    if (!AndroidXRHandBridge.UseHand(true))
+                        grabXfBrush.translation += grabXfBrush.MultiplyVector(gripPos);
 
                     // Are we initiating two hand transform this frame?
                     if (!bWorldGrabWandPrev || !bWorldGrabBrushPrev)
@@ -2976,7 +3085,6 @@ namespace TiltBrush
                 // If this were more important, we could solve for the t of the closest approach
                 return scene0;
             }
-
             // t0 is expected to be < 0 (room starts inside the fence)
             // t1 is expected to be in [0, 1] (room ends outside the fence)
 
@@ -3193,22 +3301,25 @@ namespace TiltBrush
                             //make sure this b-snap is in view
                             Vector3 vToPanel = aAllPanels[i].m_Panel.transform.position - m_CurrentGazeRay.origin;
                             vToPanel.Normalize();
-                            if (!bRequireVisibilityCheck || Vector3.Angle(vToPanel, m_CurrentGazeRay.direction) < m_GazeMaxAngleFromFacing)
+                            RaycastHit detachedHitInfo = default;
+                            bool hitDetachedUI = hasController && aAllPanels[i].m_Panel.RaycastAgainstDetachedUI(
+                                m_GazeControllerRay, out detachedHitInfo, m_GazeControllerPointingDistance);
+                            if (hitDetachedUI || !bRequireVisibilityCheck || Vector3.Angle(vToPanel, m_CurrentGazeRay.direction) < m_GazeMaxAngleFromFacing)
                             {
                                 if (hasController)
                                 {
                                     if (aAllPanels[i].m_Panel.HasMeshCollider())
                                     {
                                         //make sure the angle between the pointer and the panel forward is below our max angle
-                                        if (Vector3.Angle(aAllPanels[i].m_Panel.transform.forward, m_GazeControllerRay.direction) < m_GazeMaxAngleFromPointing)
+                                        if (hitDetachedUI || Vector3.Angle(aAllPanels[i].m_Panel.transform.forward, m_GazeControllerRay.direction) < m_GazeMaxAngleFromPointing)
                                         {
                                             //make sure the angle between the user-to-panel and the panel forward is reasonable
-                                            if (Vector3.Angle(aAllPanels[i].m_Panel.transform.forward, vToPanel) < m_GazeMaxAngleFacingToForward)
+                                            if (hitDetachedUI || Vector3.Angle(aAllPanels[i].m_Panel.transform.forward, vToPanel) < m_GazeMaxAngleFacingToForward)
                                             {
                                                 m_GazeResults[i].m_WithinView = true;
 
-                                                bRayHit = false;
-                                                bRayHit = aAllPanels[i].m_Panel.RaycastAgainstMeshCollider(
+                                                rHitInfo = detachedHitInfo;
+                                                bRayHit = hitDetachedUI || aAllPanels[i].m_Panel.RaycastAgainstMeshCollider(
                                                     m_GazeControllerRay, out rHitInfo, m_GazeControllerPointingDistance);
 
                                                 if (bRayHit)
@@ -3553,7 +3664,7 @@ namespace TiltBrush
 
         void UpdatePanInput()
         {
-            if (Mouse.current.rightButton.isPressed)
+            if (Mouse.current.middleButton.isPressed)
             {
                 Vector3 vPanDiff = Vector3.zero;
                 vPanDiff += (Vector3.right * m_MouseDeltaXScaled);
@@ -3974,7 +4085,6 @@ namespace TiltBrush
             Quaternion qNewRotation = qOrientToUp * m_SketchSurface.transform.rotation;
             return qNewRotation;
         }
-
         Quaternion OrientSketchSurfaceToForward()
         {
             //project the world forward vector on to the surface plane
@@ -4697,9 +4807,9 @@ namespace TiltBrush
                     }
                     break;
                 case GlobalCommands.MultiMirror:
-                    if (PointerManager.m_Instance.CurrentSymmetryMode != PointerManager.SymmetryMode.MultiMirror)
+                    if (!PointerManager.m_Instance.MirrorModeEnabled)
                     {
-                        PointerManager.m_Instance.SetSymmetryMode(PointerManager.SymmetryMode.MultiMirror);
+                        PointerManager.m_Instance.SetSymmetryMode(PointerManager.m_Instance.LastMirrorMode);
                         ControllerConsoleScript.m_Instance.AddNewLine("Symmetry Enabled");
                     }
                     else
@@ -4707,6 +4817,14 @@ namespace TiltBrush
                         PointerManager.m_Instance.SetSymmetryMode(PointerManager.SymmetryMode.None);
                     }
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.1f);
+                    break;
+                case GlobalCommands.ToggleLinkedMirror:
+                    // On: a fresh linked mirror. Off: plain symmetry; the linked mirror keeps
+                    // its strokes. Both undoable.
+                    // A linked mirror left dormant by a mode switch counts as off, so turning
+                    // the toggle on makes a mirror for the current mode.
+                    if (SymmetryMirrors.Showing != null) { SymmetryMirrors.UsePlain(); }
+                    else { SymmetryMirrors.NewLinked(); }
                     break;
                 case GlobalCommands.SymmetryTwoHanded:
                     if (PointerManager.m_Instance.CurrentSymmetryMode != PointerManager.SymmetryMode.TwoHanded)
@@ -4877,6 +4995,9 @@ namespace TiltBrush
                     break;
                 case GlobalCommands.StraightEdgeMeterDisplay:
                     PointerManager.m_Instance.StraightEdgeGuide.FlipMeter();
+                    break;
+                case GlobalCommands.ToggleExplicitHandGrab:
+                    App.Instance.SetExplicitHandGrab(!App.Instance.UseExplicitHandGrab);
                     break;
                 case GlobalCommands.Sketchbook:
                     m_PanelManager.ToggleSketchbookPanels();
@@ -5387,6 +5508,7 @@ namespace TiltBrush
                     CameraCaptureRuntime.m_Instance.StartAllCapture();
                     break;
                 case GlobalCommands.RepaintOptions:
+                case GlobalCommands.OpenNavigationPopup:
                 case GlobalCommands.MultiplayerPanelOptions:
                 case GlobalCommands.MultiplayerJoinRoom:
                 case GlobalCommands.MultiplayerLeaveRoom:
@@ -5419,7 +5541,7 @@ namespace TiltBrush
             m_ViewOnly = active;
             if (active)
             {
-                EnsureViewOnlyNavigationTool();
+                m_SketchSurfacePanel.EnableDefaultTool();
                 m_PanelManager.SetPanelAvailabilityMode(PanelManager.PanelAvailabilityMode.ViewOnly);
                 RequestPanelsVisibility(true);
             }
@@ -5430,10 +5552,6 @@ namespace TiltBrush
                 RequestPanelsVisibility(true);
             }
             PointerManager.m_Instance.RequestPointerRendering(!active);
-            // TODO - decide if this is a permanent change
-            // With this line, you can't set a tool such as fly or teleport
-            // and switch to View Only mode as the mode change disables all tools
-            //m_SketchSurface.SetActive(!m_ViewOnly);
             m_Decor.SetActive(!active);
             if (InitNoHeadsetMode.m_Instance != null)
             {
@@ -5446,19 +5564,20 @@ namespace TiltBrush
             return tool == BaseTool.ToolType.FlyTool || tool == BaseTool.ToolType.TeleportTool;
         }
 
-        public void EnsureViewOnlyNavigationTool()
-        {
-            if (!IsViewOnlyNavigationTool(m_SketchSurfacePanel.GetCurrentToolType()))
-            {
-                m_SketchSurfacePanel.EnableSpecificTool(BaseTool.ToolType.FlyTool);
-            }
-        }
-
         public void DisableViewOnlyNavigationTool()
         {
-            if (IsViewOnlyNavigationTool(m_SketchSurfacePanel.GetCurrentToolType()))
+            BaseTool.ToolType tool = m_SketchSurfacePanel.GetCurrentToolType();
+            if (tool == BaseTool.ToolType.EmptyTool || IsViewOnlyNavigationTool(tool))
             {
-                m_SketchSurfacePanel.EnableDefaultTool();
+                if (IsViewOnly)
+                {
+                    // The no-headset default is FlyTool; the sketch picker needs no navigation.
+                    m_SketchSurfacePanel.EnableSpecificTool(BaseTool.ToolType.EmptyTool);
+                }
+                else
+                {
+                    m_SketchSurfacePanel.EnableDefaultTool();
+                }
             }
         }
 
@@ -5508,8 +5627,10 @@ namespace TiltBrush
             {
                 case GlobalCommands.StraightEdge: return PointerManager.m_Instance.StraightEdgeModeEnabled;
                 case GlobalCommands.StraightEdgeMeterDisplay: return PointerManager.m_Instance.StraightEdgeGuide.IsShowingMeter();
+                case GlobalCommands.ToggleExplicitHandGrab: return App.Instance.UseExplicitHandGrab;
                 case GlobalCommands.SymmetryPlane: return PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.SinglePlane;
-                case GlobalCommands.MultiMirror: return PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.MultiMirror;
+                case GlobalCommands.MultiMirror: return PointerManager.m_Instance.MirrorModeEnabled;
+                case GlobalCommands.ToggleLinkedMirror: return SymmetryMirrors.Showing != null;
                 case GlobalCommands.SymmetryTwoHanded: return PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.TwoHanded;
                 case GlobalCommands.ScriptedSymmetryCommand: return PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.ScriptedSymmetryMode;
                 case GlobalCommands.AutoOrient: return m_AutoOrientAfterRotation;
@@ -5624,6 +5745,11 @@ namespace TiltBrush
             // TODO: hide gallery view / publish if there are no saved sketches
             switch (rEnum)
             {
+#if OPEN_BRUSH_VIEWER
+                case GlobalCommands.DeleteSketch:
+                case GlobalCommands.RenameSketch:
+                    return false;
+#endif
                 case GlobalCommands.Undo:
                     return SketchMemoryScript.m_Instance.CanUndo() && !(MultiplayerManager.m_Instance.State == ConnectionState.IN_ROOM);
                 case GlobalCommands.Redo:
@@ -5691,7 +5817,7 @@ namespace TiltBrush
                     return SelectionManager.m_Instance.HasSelection;
                 case GlobalCommands.SummonMirror:
                     return PointerManager.m_Instance.CurrentSymmetryMode !=
-                        PointerManager.SymmetryMode.None;
+                        PointerManager.SymmetryMode.None && SymmetryMirrors.Showing == null;
                 case GlobalCommands.InvertSelection:
                 case GlobalCommands.InvertStrokeSelection:
                     return SelectionManager.m_Instance.HasSelection;
@@ -6101,5 +6227,4 @@ namespace TiltBrush
             }
         }
     }
-
 } // namespace TiltBrush

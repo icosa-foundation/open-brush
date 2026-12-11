@@ -50,11 +50,14 @@ public class BuildTiltBrushPostProcess
             const bool metaStore = false;
 #endif
             AndroidStoreManifest.Configure(doc, metaStore,
-                BuildTiltBrush.CurrentBuildXrSdk == TiltBrush.XrSdkMode.AndroidXR);
+                BuildTiltBrush.CurrentBuildXrSdk == TiltBrush.XrSdkMode.AndroidXR,
+                BuildTiltBrush.CurrentBuildUsesScopedStorage,
+                BuildTiltBrush.CurrentBuildIsHandheldViewer);
 
             doc.Save(file);
             UnityEngine.Debug.Log($"[OB-STORE-MANIFEST] Applied Android manifest settings: " +
-                $"MetaStore={metaStore}, XR={BuildTiltBrush.CurrentBuildXrSdk}.");
+                $"MetaStore={metaStore}, XR={BuildTiltBrush.CurrentBuildXrSdk}, " +
+                $"HandheldViewer={BuildTiltBrush.CurrentBuildIsHandheldViewer}.");
         }
         catch (System.Exception e)
         {
@@ -93,8 +96,15 @@ public class BuildTiltBrushPostProcess
             namespaceManager) as XmlElement;
         if (launcherActivity == null)
         {
+            // Incremental builds can reuse the manifest converted by a previous build.
+            launcherActivity = doc.SelectSingleNode(
+                $"/manifest/application/activity[@android:name='{kGameActivity}'][intent-filter/action[@android:name='android.intent.action.MAIN']][intent-filter/category[@android:name='android.intent.category.LAUNCHER']]",
+                namespaceManager) as XmlElement;
+        }
+        if (launcherActivity == null)
+        {
             throw new BuildTiltBrush.BuildFailedException(
-                "The generated Android manifest has no PlayerActivity launcher to convert " +
+                "The generated Android manifest has no PlayerActivity or GameActivity launcher " +
                 "for the selected GameActivity entry point.");
         }
 
@@ -112,7 +122,7 @@ public class BuildTiltBrushPostProcess
             "android.app.lib_name", "game");
 
         UnityEngine.Debug.Log(
-            "Configured the generated Android manifest to launch GameActivity.");
+            "ANDROIDXR_BUILD_LAUNCHER configured the generated manifest to launch GameActivity.");
     }
 
     private static void SetMetadata(

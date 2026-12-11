@@ -237,6 +237,9 @@ namespace TiltBrush
 
         public bool IsGsplatModel { get; private set; }
         private GsplatAsset m_OwnedGsplatAsset;
+        // Models are catalog-cached and shared by widgets, so retain immutable source bytes here.
+        // Each widget creates its own mutable RuntimeVoxDocument from this template.
+        private byte[] m_EditableVoxSource;
 
         // Returns the path starting after Media Library/Models
         // e.g. subdirectory/example.obj
@@ -280,6 +283,42 @@ namespace TiltBrush
         public bool AllowExport
         {
             get { return m_AllowExport; }
+        }
+
+        internal RuntimeVoxDocument CreateEditableVoxDocument()
+        {
+            return m_EditableVoxSource == null
+                ? null
+                : RuntimeVoxDocument.FromBytes(m_EditableVoxSource);
+        }
+
+        // An embedded widget still needs an ordinary Model hierarchy to participate in
+        // selection, batching, cloning, and widget geometry accounting. The path is only
+        // a location label: the importer uses these bytes, not a Media Library file.
+        internal static Model CreateEditableVoxModelFromBytes(
+            byte[] voxBytes, string relativePath = null)
+        {
+            string modelPath = string.IsNullOrEmpty(relativePath)
+                ? $"GeneratedVox_{Guid.NewGuid():N}.vox"
+                : relativePath;
+            var model = new Model(modelPath);
+            var importer = new VoxImporter(voxBytes, sourceName: modelPath);
+            var (root, warnings, collector) = importer.Import();
+            model.m_ImportMaterialCollector = collector;
+            model.CalcBoundsNonGltf(root);
+            if (!model.EndCreatePrefab(root, warnings))
+            {
+                model.ReleaseFromCatalog();
+                return null;
+            }
+            model.m_AllowExport = collector != null;
+            model.SetEditableVoxSource(voxBytes);
+            return model;
+        }
+
+        private void SetEditableVoxSource(byte[] source)
+        {
+            m_EditableVoxSource = source == null ? null : (byte[])source.Clone();
         }
 
         private void Init()
@@ -651,7 +690,6 @@ namespace TiltBrush
                 Debug.LogException(ex);
                 return null;
             }
-
         }
 
         static bool IsGsplatPly(string path)
@@ -713,10 +751,6 @@ namespace TiltBrush
                     Gsplat.CompressionMode.Spark,
                     sourceCoordinates,
                     filter: App.UserConfig.Splats.CreateImportFilter());
-#if UNITY_EDITOR || DEBUG
-                Debug.Log($"[UNITYSPLATS_MIGRATION_20260728] Loaded {ext} '{path}' " +
-                    $"with {asset.SplatCount} splats, SH{asset.SHBands}, coordinates={sourceCoordinates}.");
-#endif
 
                 root = new GameObject("ImportedGsplatRoot");
                 GameObject rendererObject = new GameObject(Path.GetFileNameWithoutExtension(path));
@@ -793,6 +827,7 @@ namespace TiltBrush
 
         GameObject LoadVox(List<string> warningsOut)
         {
+            SetEditableVoxSource(null);
             try
             {
                 // Default to optimized mode with face culling
@@ -801,6 +836,7 @@ namespace TiltBrush
                 warningsOut.AddRange(warnings);
                 m_ImportMaterialCollector = collector;
                 m_AllowExport = (m_ImportMaterialCollector != null);
+                SetEditableVoxSource(reader.CopySourceBytes());
                 return gameObject;
             }
             catch (Exception ex)
@@ -1071,10 +1107,6 @@ namespace TiltBrush
                 bool isLocal = m_Location.GetLocationType() == Location.Type.LocalFile;
 
                 string ext = m_Location.Extension;
-                // [ICOSALOAD] instrumentation: wall-clock + frame span of the import. A long time
-                // over 1 frame == a main-thread freeze; a long time over many frames == time-sliced.
-                var __icosaSw = System.Diagnostics.Stopwatch.StartNew();
-                int __icosaStartFrame = Time.frameCount;
                 if (isLocal && ext == ".usd")
                 {
                     // Experimental usd loading.
@@ -1143,13 +1175,7 @@ namespace TiltBrush
                 {
                     m_LoadError = new LoadError("Unknown format", ext);
                 }
-                __icosaSw.Stop();
-                int __icosaFrames = Time.frameCount - __icosaStartFrame + 1;
-                Debug.Log($"[ICOSALOAD] import {m_Location} ext={ext} " +
-                    $"{__icosaSw.ElapsedMilliseconds}ms over {__icosaFrames} frame(s) " +
-                    $"(valid={m_Valid} error={m_LoadError.HasValue})");
             }
-
         }
 
         public void CalcBoundsGltf(GameObject go)
@@ -1189,16 +1215,28 @@ namespace TiltBrush
             Debug.Assert(Coords.AsGlobal[go.transform] == TrTransform.identity);
             Bounds b = new Bounds();
             bool first = true;
-            foreach (BoxCollider bc in go.GetComponentsInChildren<BoxCollider>())
+            foreach (BoxCollider bc in go.GetComponentsInChildren<BoxCollider>(includeInactive: true))
             {
+                // Collider.bounds is empty on inactive objects. Transform the local box
+                // explicitly so hidden VOX instances still contribute import bounds.
+                Transform colliderTransform = bc.transform;
+                Vector3 localExtents = bc.size * 0.5f;
+                Vector3 x = colliderTransform.TransformVector(new Vector3(localExtents.x, 0, 0));
+                Vector3 y = colliderTransform.TransformVector(new Vector3(0, localExtents.y, 0));
+                Vector3 z = colliderTransform.TransformVector(new Vector3(0, 0, localExtents.z));
+                Vector3 worldExtents = new Vector3(
+                    Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                    Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                    Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+                var colliderBounds = new Bounds(colliderTransform.TransformPoint(bc.center), 2f * worldExtents);
                 if (first)
                 {
-                    b = new Bounds(bc.bounds.center, bc.bounds.size);
+                    b = colliderBounds;
                     first = false;
                 }
                 else
                 {
-                    b.Encapsulate(bc.bounds);
+                    b.Encapsulate(colliderBounds);
                 }
                 UnityEngine.Object.Destroy(bc);
             }
@@ -1208,7 +1246,6 @@ namespace TiltBrush
                 // There was no geometry
                 Debug.LogErrorFormat("No usable geometry in model. LoadModel({0})", go.name);
             }
-
         }
 
         public bool EndCreatePrefab(GameObject go, List<string> warnings)
@@ -1274,7 +1311,6 @@ namespace TiltBrush
             return true;
         }
 
-
         // This method is called when the model has been loaded and the node tree is available
         // This method is necessary because (1) nodes in e.g glTF files don't need to have unique names
         // and (2) there's code in at least ModelWidget that searches for specific nodes using node names
@@ -1327,6 +1363,7 @@ namespace TiltBrush
             }
             DestroyRuntimeGsplatAsset(m_OwnedGsplatAsset);
             m_OwnedGsplatAsset = null;
+            SetEditableVoxSource(null);
             m_AppliedMeshSplits?.Clear();
         }
 
@@ -1449,7 +1486,6 @@ namespace TiltBrush
                 );
             }
         }
-
 
         public void SetMeshSplitData(IEnumerable<string> splitMeshPaths, IEnumerable<string> notSplittableMeshPaths)
         {

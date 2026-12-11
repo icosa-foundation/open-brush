@@ -66,6 +66,7 @@ namespace TiltBrush
         public const string kDriveFolderName = kAppDisplayName;
 
         public const string kPlayerPrefHasPlayedBefore = "Has played before";
+        private const string kPlayerPrefExplicitHandGrab = "Handtracking.UseExplicitGrab";
         public const string kPlayerPrefSeededDefaultModels = "SeededDefaultModels";
         public const string kPlayerPrefSeededDefaultQuillFiles = "SeededDefaultQuillFiles";
         public const string kPlayerPrefSeededDefaultBackgroundImages = "SeededDefaultBackgroundImages";
@@ -112,6 +113,8 @@ namespace TiltBrush
         public static Config Config => Config.m_SingletonState;
 
         public static UserConfig UserConfig => m_Instance.m_UserConfig;
+        public bool UseExplicitHandGrab { get; private set; }
+        private bool m_FileExplicitHandGrab;
 
         public static PlatformConfig PlatformConfig => Config.PlatformConfig;
 
@@ -1577,9 +1580,21 @@ namespace TiltBrush
             if (path.StartsWith(kBuiltInSketchPrefix))
             {
                 path = path.Substring(kBuiltInSketchPrefix.Length);
+#if OPEN_BRUSH_VIEWER
+                var sketch = SketchCatalog.FindBundledSketch(
+                    SketchCatalog.m_Instance.GetSet(SketchSetType.User), path);
+                if (sketch == null)
+                {
+                    OutputWindowScript.Error("Couldn't open built-in sketch",
+                        $"No Featured sketch named '{path}' was found.");
+                    return true;
+                }
+                SketchControlsScript.m_Instance.LoadSketch(sketch);
+#else
                 path = Path.Join(FeaturedSketchesPath(), path);
                 SketchControlsScript.m_Instance.IssueGlobalCommand(
                     SketchControlsScript.GlobalCommands.LoadNamedFile, sParam: path);
+#endif
                 return true;
             }
 
@@ -1603,9 +1618,9 @@ namespace TiltBrush
                 SketchControlsScript.m_Instance.IssueGlobalCommand(
                     SketchControlsScript.GlobalCommands.LoadNamedFile, sParam: dstPath);
             }
-            catch (FileNotFoundException)
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                OutputWindowScript.Error(String.Format("Couldn't open {0}", path));
+                OutputWindowScript.Error($"Couldn't open {path}", e.Message);
                 return false;
             }
             return true;
@@ -1872,6 +1887,7 @@ namespace TiltBrush
         public void RefreshUserConfig()
         {
             m_UserConfig = new UserConfig();
+            bool readConfigFile = false;
 
             try
             {
@@ -1896,7 +1912,9 @@ namespace TiltBrush
                 try
                 {
                     string warning;
-                    m_UserConfig = DeserializeObjectWithWarning<UserConfig>(text, out warning);
+                    m_UserConfig = DeserializeObjectWithWarning<UserConfig>(text, out warning)
+                        ?? throw new JsonSerializationException("Expected a configuration object.");
+                    readConfigFile = true;
                     if (warning != null)
                     {
                         OutputWindowScript.Error($"Warning reading {kConfigFileName}", warning);
@@ -1910,10 +1928,29 @@ namespace TiltBrush
             }
             finally
             {
-                // Apply any overrides sent through via the command line, even if reading from Tilt Brush.cfg
-                // goes horribly wrong.
+                m_FileExplicitHandGrab = m_UserConfig.Handtracking.UseExplicitGrab;
+                int saved = PlayerPrefs.GetInt(kPlayerPrefExplicitHandGrab, -1);
+                // Once the file matches the UI choice, later file edits take effect again.
+                // A missing/invalid file or a launch override must not erase that choice.
+                if (readConfigFile && saved >= 0 && (saved != 0) == m_FileExplicitHandGrab)
+                    PlayerPrefs.DeleteKey(kPlayerPrefExplicitHandGrab);
+                if (saved >= 0)
+                    m_UserConfig.Handtracking.UseExplicitGrab = saved != 0;
+
+                // Launch overrides take precedence for this run, even if reading the file failed.
                 Config.ApplyUserConfigOverrides(m_UserConfig);
+                UseExplicitHandGrab = m_UserConfig.Handtracking.UseExplicitGrab;
             }
+        }
+
+        public void SetExplicitHandGrab(bool enabled)
+        {
+            UseExplicitHandGrab = enabled;
+            if (enabled == m_FileExplicitHandGrab)
+                PlayerPrefs.DeleteKey(kPlayerPrefExplicitHandGrab);
+            else
+                PlayerPrefs.SetInt(kPlayerPrefExplicitHandGrab, enabled ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         public void CreateFailedToDetectVrDialog(string msg = null, bool allowViewing = true)
@@ -2013,10 +2050,21 @@ namespace TiltBrush
                         "Documents");
                     break;
                 case RuntimePlatform.Android:
+#if OPEN_BRUSH_VIEWER
+                    // Viewer builds keep all user data in app-owned storage without a folder grant.
+                    m_UserPath = Application.persistentDataPath;
+                    m_OldUserPath = null;
+#elif OPEN_BRUSH_SCOPED_STORAGE
+                    if (!AndroidDirectStorage.StartupReady)
+                        throw new System.InvalidOperationException("OBDS_APP storage must initialize before Main.");
+                    m_UserPath = Path.GetDirectoryName(AndroidDirectStorage.RootPath);
+                    m_OldUserPath = null; // Scoped builds use the granted workspace without legacy migration.
+#else
                     m_UserPath = SteamManager.RunningUnderLepton
                         ? "/sdcard/Documents"
                         : "/sdcard/";
                     m_OldUserPath = Application.persistentDataPath;
+#endif
                     break;
                 case RuntimePlatform.IPhonePlayer:
                 default:

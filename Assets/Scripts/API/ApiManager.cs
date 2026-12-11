@@ -1,4 +1,4 @@
-﻿// Copyright 2021 The Open Brush Authors
+// Copyright 2021 The Open Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -41,7 +41,6 @@ namespace TiltBrush
 <head><meta charset='UTF-8'></head>
 <body>{0}</body></html>";
 
-
         private FileSystemWatcher m_FileWatcher;
         private string m_UserScriptsPath;
         private Queue m_RequestedCommandQueue = Queue.Synchronized(new Queue());
@@ -71,7 +70,34 @@ namespace TiltBrush
         [NonSerialized] public Quaternion BrushRotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
         [NonSerialized] public ForcePaintingMode ForcePainting;
         [NonSerialized] public ForcePaintingMode PreviousForcePaintingMode;
-        public BaseCommand ActiveUndo { get; set; }
+        private BaseCommand m_ActiveUndo;
+        private VoxScriptEditGroup m_VoxEditGroup;
+
+        public BaseCommand ActiveUndo
+        {
+            get => m_ActiveUndo;
+            set
+            {
+                if (ReferenceEquals(m_ActiveUndo, value)) return;
+                // Some tool owners record their group directly rather than calling
+                // EndUndo. Freeze voxel edits before that group is detached too.
+                m_VoxEditGroup?.Complete();
+                m_VoxEditGroup = null;
+                m_ActiveUndo = value;
+            }
+        }
+
+        internal VoxScriptEditGroup GetVoxEditGroup()
+        {
+            if (ActiveUndo == null) return null;
+            if (m_VoxEditGroup == null || !ReferenceEquals(m_VoxEditGroup.Root, ActiveUndo))
+                m_VoxEditGroup = new VoxScriptEditGroup(ActiveUndo);
+            return m_VoxEditGroup;
+        }
+
+        internal bool HasVoxEdit(RuntimeVoxDocument document)
+            => m_VoxEditGroup != null && ReferenceEquals(m_VoxEditGroup.Root, ActiveUndo) &&
+                m_VoxEditGroup.HasChanges(document);
 
         private Dictionary<string, string> m_UserScripts;
         private Dictionary<string, string> m_ExampleScripts;
@@ -360,11 +386,9 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
             if (Directory.Exists(m_UserScriptsPath))
             {
-                var dirInfo = new DirectoryInfo(m_UserScriptsPath);
-                FileInfo[] AllFileInfo = dirInfo.GetFiles();
-                foreach (FileInfo fileinfo in AllFileInfo)
+                foreach (string path in AndroidDirectStorage.GetFiles(m_UserScriptsPath))
                 {
-                    RegisterUserScript(fileinfo);
+                    RegisterUserScript(new FileInfo(path));
                 }
             }
         }
@@ -684,7 +708,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
             foreach (string commandString in commandStrings)
             {
-                if (commandString.StartsWith("query."))
+                if (commandString.StartsWith("query.") || commandString == "quality.get" ||
+                    commandString.StartsWith("quality.get=", StringComparison.Ordinal))
                 {
                     responses.Add(HandleApiQuery(commandString));
                 }
@@ -706,6 +731,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
             if (commandPair.Length < 1) return null;
             switch (commandPair[0])
             {
+                case "quality.get":
+                    return ApiMainThreadObserver.QualityStatus;
                 case "query.queue":
                     return m_OutgoingCommandQueue.Count.ToString();
                 case "query.quill.stats":
@@ -808,7 +835,6 @@ Success. If you are not automatically redirected, please visit <a href='{success
         IEnumerator GetRequest(string uri)
         {
 #if  UNITY_EDITOR
-            Debug.Log($"GetRequest: {uri}");
 #endif
             using (UnityWebRequest webRequest = UnityWebRequest.Get(uri))
             {
@@ -846,14 +872,16 @@ Success. If you are not automatically redirected, please visit <a href='{success
             {
                 return invokeEndpoint();
             }
-            catch (UnauthorizedAccessException e)
+            catch (Exception e) when (e is UnauthorizedAccessException ||
+                e is StrokeCropping.ActiveSelectionException)
             {
                 return $"error: {e.Message}";
             }
             catch (TargetInvocationException e)
-                when (e.InnerException is UnauthorizedAccessException authorizationError)
+                when (e.InnerException is UnauthorizedAccessException ||
+                    e.InnerException is StrokeCropping.ActiveSelectionException)
             {
-                return $"error: {authorizationError.Message}";
+                return $"error: {e.InnerException.Message}";
             }
         }
 
@@ -863,7 +891,6 @@ Success. If you are not automatically redirected, please visit <a href='{success
             OutgoingApiCommand();
             UpdateCameraView();
         }
-
 
         IEnumerator ScreenCap()
         {
@@ -1031,6 +1058,9 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         public void EndUndo()
         {
+            if (m_VoxEditGroup != null && ReferenceEquals(m_VoxEditGroup.Root, ActiveUndo))
+                m_VoxEditGroup.Complete();
+            m_VoxEditGroup = null;
             if (ActiveUndo != null && ActiveUndo.HasChildren)
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(ActiveUndo);

@@ -32,6 +32,24 @@ namespace TiltBrush
             m_BoundsType = boundsType;
             GetObjectList();
             CalcTransforms();
+
+            // Linked copies of the selected strokes follow them.
+            var strokeEdits = new List<(Stroke, TrTransform)>();
+            for (int i = 0; i < m_ObjectList.Count; i++)
+            {
+                if (m_ObjectList[i].Item2 is Stroke stroke)
+                {
+                    strokeEdits.Add((stroke, m_NewTransforms[i]));
+                }
+            }
+            TransformSymmetryCopiesCommand.ForSelectionEdit(strokeEdits, this);
+            var widgetEdits = new List<(GrabWidget, TrTransform)>();
+            for (int i = 0; i < m_ObjectList.Count; ++i)
+            {
+                if (m_ObjectList[i].Item2 is GrabWidget widget)
+                { widgetEdits.Add((widget, m_NewTransforms[i] * widget.LocalTransform.inverse)); }
+            }
+            TransformWidgetPeersCommand.ForEdits(widgetEdits, this);
         }
 
         private void GetObjectList()
@@ -71,10 +89,8 @@ namespace TiltBrush
                 float min = m_ObjectList.Select(x => x.Item1).Min();
                 float max = m_ObjectList.Select(x => x.Item1).Max();
                 float inc = (max - min) / (m_ObjectList.Count - 1);
-                Debug.Log($"Min: {min} Max: {max} = {(max - min)} :: inc: {inc}");
 
                 float pos = min + (inc * i);
-                Debug.Log($"pos: {pos}");
                 if (o.GetType() == typeof(Stroke))
                 {
                     Stroke stroke = o as Stroke;

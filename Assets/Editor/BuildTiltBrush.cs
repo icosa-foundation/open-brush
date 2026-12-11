@@ -54,7 +54,8 @@ static class BuildTiltBrush
     // Android Application Identifier
     public static string GuiBuildAndroidApplicationIdentifier => $"{kVendorReverseDNS}.{kGuiBuildExecutableName}".ToLower();
     // Android Executable
-    public static string GuiBuildAndroidExecutableName => GuiBuildAndroidApplicationIdentifier + ".apk";
+    public static string GuiBuildAndroidExecutableName =>
+        $"{GuiBuildAndroidApplicationIdentifier}.{(EditorUserBuildSettings.buildAppBundle ? "aab" : "apk")}";
     public static string GuiBuildiOSApplicationIdentifier => $"{kVendorReverseDNS}.{kGuiBuildExecutableName}".ToLower();
 
     public class TiltBuildOptions
@@ -67,10 +68,15 @@ static class BuildTiltBrush
         public string Stamp;
         public BuildOptions UnityOptions;
         public string Description;
+        public string ApplicationIdentifierSuffix;
         public bool disableAccountLogins;
         public bool AndroidBuildAppBundle;
+        // Android app bundles are the Google Play builds.
+        public bool AndroidScopedStorage => Target == BuildTarget.Android && AndroidBuildAppBundle;
         public AndroidSdkVersions? AndroidTargetSdkVersion;
     }
+
+    private const string kScopedStorageDefine = "OPEN_BRUSH_SCOPED_STORAGE";
 
     [Serializable()]
     public class BuildFailedException : System.Exception
@@ -107,6 +113,7 @@ static class BuildTiltBrush
         {
             // Monoscopic
             new KeyValuePair<XrSdkMode, BuildTarget>(XrSdkMode.Monoscopic, BuildTarget.StandaloneWindows64),
+            new KeyValuePair<XrSdkMode, BuildTarget>(XrSdkMode.Monoscopic, BuildTarget.Android),
 
             // OpenXR
             new KeyValuePair<XrSdkMode, BuildTarget>(XrSdkMode.OpenXR, BuildTarget.StandaloneWindows64),
@@ -163,9 +170,22 @@ static class BuildTiltBrush
     {
         public List<CopyRequest> copyRequests;
         public XrSdkMode xrSdk;
+        public bool scopedStorage;
     }
     static PostBuildInfo m_forPostBuild;
     internal static XrSdkMode CurrentBuildXrSdk => m_forPostBuild?.xrSdk ?? GuiSelectedSdk;
+    internal static bool CurrentBuildUsesScopedStorage => m_forPostBuild?.scopedStorage ?? false;
+    internal static bool CurrentBuildIsHandheldViewer =>
+        IsHandheldViewer(BuildTarget.Android, CurrentBuildXrSdk);
+
+    internal static bool IsHandheldViewer(BuildTarget target, XrSdkMode sdk)
+    {
+#if OPEN_BRUSH_VIEWER
+        return target == BuildTarget.Android && sdk == XrSdkMode.Monoscopic;
+#else
+        return false;
+#endif
+    }
 
     /// Called on the main thread once the background build is finished
     public static event Action<int> OnBackgroundBuildFinish;
@@ -250,6 +270,8 @@ static class BuildTiltBrush
 
     public static bool BuildTargetSupported(XrSdkMode mode, BuildTarget target)
     {
+        if (target == BuildTarget.Android && mode == XrSdkMode.Monoscopic)
+            return IsHandheldViewer(target, mode);
         return kValidSdkTargets.Any(x => x.Key == mode && x.Value == target);
     }
 
@@ -301,6 +323,8 @@ static class BuildTiltBrush
             AutoProfile = GuiAutoProfile,
             Il2Cpp = GuiRuntimeIl2cpp,
             Target = GuiSelectedBuildTarget,
+            AndroidBuildAppBundle = GuiSelectedBuildTarget == BuildTarget.Android &&
+                EditorUserBuildSettings.buildAppBundle,
             XrSdk = GuiSelectedSdk,
             Location = GetAppPathForGuiBuild(),
             Stamp = "menuitem",
@@ -639,6 +663,8 @@ static class BuildTiltBrush
     {
         string m_oldKeystoreName, m_oldKeystorePass;
         string m_oldKeyaliasName, m_oldKeyaliasPass;
+        readonly bool m_RestoreKeystoreName, m_RestoreKeystorePass;
+        readonly bool m_RestoreKeyaliasName, m_RestoreKeyaliasPass;
         public TempSetCommandLineOnlyPlayerSettings(
             string keystoreName, string keystorePass,
             string keyaliasName, string keyaliasPass)
@@ -648,6 +674,10 @@ static class BuildTiltBrush
             m_oldKeyaliasName = CheckUnset(PlayerSettings.Android.keyaliasName, "keyaliasName");
             m_oldKeyaliasPass = CheckUnset(PlayerSettings.Android.keyaliasPass, "keyaliasPass");
 
+            m_RestoreKeystoreName = keystoreName != null;
+            m_RestoreKeystorePass = keystorePass != null;
+            m_RestoreKeyaliasName = keyaliasName != null;
+            m_RestoreKeyaliasPass = keyaliasPass != null;
             if (keystoreName != null) { PlayerSettings.Android.keystoreName = keystoreName; }
             if (keystorePass != null) { PlayerSettings.Android.keystorePass = keystorePass; }
             if (keyaliasName != null) { PlayerSettings.Android.keyaliasName = keyaliasName; }
@@ -656,11 +686,15 @@ static class BuildTiltBrush
 
         public void Dispose()
         {
-            PlayerSettings.Android.keystoreName = m_oldKeystoreName;
-            PlayerSettings.Android.keystorePass = m_oldKeystorePass;
-            PlayerSettings.Android.keyaliasName = m_oldKeyaliasName;
-            PlayerSettings.Android.keyaliasPass = m_oldKeyaliasPass;
-            AssetDatabase.SaveAssets();
+            if (m_RestoreKeystoreName) { PlayerSettings.Android.keystoreName = m_oldKeystoreName; }
+            if (m_RestoreKeystorePass) { PlayerSettings.Android.keystorePass = m_oldKeystorePass; }
+            if (m_RestoreKeyaliasName) { PlayerSettings.Android.keyaliasName = m_oldKeyaliasName; }
+            if (m_RestoreKeyaliasPass) { PlayerSettings.Android.keyaliasPass = m_oldKeyaliasPass; }
+            if (m_RestoreKeystoreName || m_RestoreKeystorePass ||
+                m_RestoreKeyaliasName || m_RestoreKeyaliasPass)
+            {
+                AssetDatabase.SaveAssets();
+            }
         }
 
         private static string CheckUnset(string value, string name)
@@ -678,6 +712,8 @@ static class BuildTiltBrush
     //   -btb-stamp STR      Pushed into App.m_BuildStamp.
     //   -btb-display DISP   See SdkMode for values. Default: UnityXR.
     //   -btb-target TARGET  See UnityEditor.BuildTarget for values. Default: StandaloneWindows.
+    //   -btb-app-id-suffix SUFFIX  Appends .SUFFIX to the application identifier and labels the
+    //                       product name. Use for builds that coexist with store installations.
     //   -btb-bopt   OPT     See UnityEditor.BuildOptions for values. Can pass multiple times.
     //   -btb-out    DIR     Set output location: the name of the desired executable. Required.
     //   -btb-experimental   Set the build to be an experimental build.
@@ -732,6 +768,10 @@ static class BuildTiltBrush
                 else if (args[i] == "-btb-description")
                 {
                     tiltOptions.Description = args[++i];
+                }
+                else if (args[i] == "-btb-app-id-suffix")
+                {
+                    tiltOptions.ApplicationIdentifierSuffix = args[++i];
                 }
                 else if (args[i] == "-btb-il2cpp")
                 {
@@ -912,14 +952,22 @@ static class BuildTiltBrush
         BuildTargetGroup m_group;
 
         // For convenience, the extra symbols can be "" or null
-        public TempDefineSymbols(BuildTarget target, params string[] symbols)
+        public TempDefineSymbols(TiltBuildOptions tiltOptions, params string[] symbols)
         {
-            m_group = BuildTiltBrush.TargetToGroup(target);
+            m_group = BuildTiltBrush.TargetToGroup(tiltOptions.Target);
             m_prevSymbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(m_group);
+            // Zapbox removes the ARKit loader, so its native library is not included.
+            // ARKit's batch-mode define updater starts with loaderEnabled=false and
+            // can leave inherited defines intact when the loader is already absent.
+            bool excludeArKit = tiltOptions.Target == BuildTarget.iOS &&
+                tiltOptions.XrSdk == XrSdkMode.Zapbox;
             var newSymbols = m_prevSymbols.Split(';') // might be [""]
                 .Concat(symbols.Where(elt => elt != null))
                 .Select(elt => elt.Trim())
                 .Where(elt => elt != "")
+                .Where(elt => !excludeArKit ||
+                    (elt != "UNITY_XR_ARKIT_LOADER_ENABLED" &&
+                     elt != "UNITY_XR_ARKIT_FACE_TRACKING_ENABLED"))
                 .ToArray();
             var newDefs = string.Join(";", newSymbols);
             PlayerSettings.SetScriptingDefineSymbolsForGroup(m_group, newDefs);
@@ -932,25 +980,62 @@ static class BuildTiltBrush
         }
     }
 
+    // XR package cleanup removes settings from this list. Preserve the Editor's list
+    // after all the other build scopes, including XR loader restoration, have exited.
+    class TempRestorePreloadedAssets : IDisposable
+    {
+        readonly UnityEngine.Object[] m_PreloadedAssets = PlayerSettings.GetPreloadedAssets();
+
+        public void Dispose()
+        {
+            PlayerSettings.SetPreloadedAssets(m_PreloadedAssets);
+            AssetDatabase.SaveAssets();
+        }
+    }
+
     class TempSetPlayerSettings : IDisposable
     {
         private BuildTarget m_Target;
         private UIOrientation m_OrientationSettings;
         private iOSTargetDevice m_iOSTargetDevice;
         private Texture2D[] m_Icons;
+        private bool m_RestoreIcons;
+        private AndroidArchitecture m_AndroidTargetArchitectures;
         private bool m_RestoreAndroidTargetSdkVersion;
         private AndroidSdkVersions m_AndroidTargetSdkVersion;
         private bool m_RestoreAndroidXrSettings;
         private AndroidApplicationEntry m_AndroidApplicationEntry;
         private bool m_AndroidResizeableActivity;
         private AndroidSdkVersions m_AndroidMinSdkVersion;
+        private bool m_RestoreStoragePermission;
+        private bool m_ForceStoragePermission;
 
         public TempSetPlayerSettings(TiltBuildOptions tiltOptions)
         {
             m_Target = tiltOptions.Target;
+            if (m_Target == BuildTarget.Android)
+            {
+                m_AndroidMinSdkVersion = PlayerSettings.Android.minSdkVersion;
+                m_AndroidTargetArchitectures = PlayerSettings.Android.targetArchitectures;
+                if (m_AndroidTargetArchitectures != AndroidArchitecture.ARM64)
+                {
+                    PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+                    Debug.Log("Set Android architecture to ARM64.");
+                }
+            }
+            if (tiltOptions.AndroidScopedStorage)
+            {
+                m_RestoreStoragePermission = true;
+                m_ForceStoragePermission = PlayerSettings.Android.forceSDCardPermission;
+                PlayerSettings.Android.forceSDCardPermission = false;
+                if ((int)PlayerSettings.Android.minSdkVersion <
+                    (int)AndroidSdkVersions.AndroidApiLevel30)
+                {
+                    PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel30;
+                }
+            }
             m_OrientationSettings = PlayerSettings.defaultInterfaceOrientation;
             m_iOSTargetDevice = PlayerSettings.iOS.targetDevice;
-            m_Icons = PlayerSettings.GetIcons(UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(TargetToGroup(m_Target)), IconKind.Any);
 
 #if OPEN_BRUSH_VIEWER
             if (m_Target == BuildTarget.iOS)
@@ -973,15 +1058,9 @@ static class BuildTiltBrush
                 m_RestoreAndroidXrSettings = true;
                 m_AndroidApplicationEntry = PlayerSettings.Android.applicationEntry;
                 m_AndroidResizeableActivity = PlayerSettings.Android.resizeableActivity;
-                m_AndroidMinSdkVersion = PlayerSettings.Android.minSdkVersion;
 
                 PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity;
                 PlayerSettings.Android.resizeableActivity = true;
-                if ((int)PlayerSettings.Android.minSdkVersion <
-                    (int)AndroidSdkVersions.AndroidApiLevel24)
-                {
-                    PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
-                }
 
                 Debug.Log("Configured Android XR PlayerSettings for this build.");
             }
@@ -997,6 +1076,8 @@ static class BuildTiltBrush
 
                     var buildTarget = UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(TargetToGroup(m_Target));
 
+                    m_Icons = PlayerSettings.GetIcons(buildTarget, IconKind.Any);
+                    m_RestoreIcons = true;
                     PlayerSettings.SetIcons(buildTarget, newIcons, IconKind.Any);
 #if UNITY_IOS
                     PlayerSettings.SetIcons(buildTarget, newIcons, IconKind.Notification);
@@ -1015,17 +1096,28 @@ static class BuildTiltBrush
         {
             PlayerSettings.defaultInterfaceOrientation = m_OrientationSettings;
             PlayerSettings.iOS.targetDevice = m_iOSTargetDevice;
-            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(TargetToGroup(m_Target)), m_Icons, IconKind.Any);
+            if (m_RestoreIcons)
+            {
+                PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(
+                    TargetToGroup(m_Target)), m_Icons, IconKind.Any);
+            }
+            if (m_Target == BuildTarget.Android)
+            {
+                PlayerSettings.Android.targetArchitectures = m_AndroidTargetArchitectures;
+            }
             if (m_RestoreAndroidTargetSdkVersion)
             {
                 PlayerSettings.Android.targetSdkVersion = m_AndroidTargetSdkVersion;
             }
+            if (m_RestoreStoragePermission)
+                PlayerSettings.Android.forceSDCardPermission = m_ForceStoragePermission;
             if (m_RestoreAndroidXrSettings)
             {
                 PlayerSettings.Android.applicationEntry = m_AndroidApplicationEntry;
                 PlayerSettings.Android.resizeableActivity = m_AndroidResizeableActivity;
-                PlayerSettings.Android.minSdkVersion = m_AndroidMinSdkVersion;
             }
+            if (m_RestoreStoragePermission)
+                PlayerSettings.Android.minSdkVersion = m_AndroidMinSdkVersion;
             AssetDatabase.SaveAssets();
         }
 
@@ -1086,16 +1178,26 @@ static class BuildTiltBrush
         private string m_identifier;
         private string m_name;
         private string m_company;
-        private bool m_IsAndroidOrIos;
+        private bool m_SetIdentifier;
         private BuildTarget m_Target;
-        public TempSetAppNames(BuildTarget target, string Description)
+        public TempSetAppNames(
+            BuildTarget target,
+            string Description,
+            string applicationIdentifierSuffix)
         {
             m_Target = target;
-            m_IsAndroidOrIos = m_Target == BuildTarget.Android || m_Target == BuildTarget.iOS;
+            m_SetIdentifier = m_Target == BuildTarget.Android || m_Target == BuildTarget.iOS ||
+                (m_Target == BuildTarget.StandaloneOSX && !String.IsNullOrEmpty(applicationIdentifierSuffix));
             m_identifier = PlayerSettings.GetApplicationIdentifier(TargetToGroup(target));
             m_name = PlayerSettings.productName;
             m_company = PlayerSettings.companyName;
             string new_name = App.kAppDisplayName;
+#if OPEN_BRUSH_VIEWER
+            if (m_Target == BuildTarget.Android)
+            {
+                new_name = "Open Brush Viewer";
+            }
+#endif
 
             string new_identifier = m_identifier;
             switch (m_Target)
@@ -1124,7 +1226,22 @@ static class BuildTiltBrush
                 new_name += $"-({Description.Replace("#", "")})";
                 new_identifier += $"-{Description.Replace("_", "").Replace("#", "").Replace("-", "")}";
             }
-            if (m_IsAndroidOrIos)
+            if (!String.IsNullOrEmpty(applicationIdentifierSuffix))
+            {
+                bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+                if (!IsAsciiLetter(applicationIdentifierSuffix[0]) ||
+                    applicationIdentifierSuffix.Any(c => !IsAsciiLetter(c) && !(c >= '0' && c <= '9')))
+                {
+                    throw new ArgumentException(
+                        "Application identifier suffix must start with an ASCII letter and contain " +
+                        "only ASCII letters or digits.",
+                        nameof(applicationIdentifierSuffix));
+                }
+                new_name += $" ({Char.ToUpperInvariant(applicationIdentifierSuffix[0])}" +
+                    applicationIdentifierSuffix.Substring(1) + ")";
+                new_identifier += "." + applicationIdentifierSuffix.ToLowerInvariant();
+            }
+            if (m_SetIdentifier)
             {
                 PlayerSettings.SetApplicationIdentifier(TargetToGroup(target), new_identifier);
             }
@@ -1134,7 +1251,7 @@ static class BuildTiltBrush
 
         public void Dispose()
         {
-            if (m_IsAndroidOrIos)
+            if (m_SetIdentifier)
             {
                 PlayerSettings.SetApplicationIdentifier(TargetToGroup(m_Target), m_identifier);
             }
@@ -1143,11 +1260,83 @@ static class BuildTiltBrush
         }
     }
 
+    // Preserve only generated prefilter fields; authored pipeline settings stay live.
+    class TempRestoreUrpPrefilterSettings : IDisposable
+    {
+        // BuildPlayer can unload temporary Unity objects. Keep the snapshot as managed data
+        // and reload the original asset before restoring its generated fields.
+        readonly List<(string path, string json)> m_Assets = new();
+
+        public TempRestoreUrpPrefilterSettings()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset"))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var asset = AssetDatabase.LoadAssetAtPath<ScriptableObject>(path);
+                m_Assets.Add((path, EditorJsonUtility.ToJson(asset)));
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var (path, json) in m_Assets)
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<ScriptableObject>(path);
+                var snapshot = ScriptableObject.CreateInstance(asset.GetType());
+                snapshot.hideFlags = HideFlags.HideAndDontSave;
+                try
+                {
+                    EditorJsonUtility.FromJsonOverwrite(json, snapshot);
+                    using (var original = new SerializedObject(snapshot))
+                    using (var current = new SerializedObject(asset))
+                    {
+                        var property = original.GetIterator();
+                        bool enterChildren = true;
+                        while (property.Next(enterChildren))
+                        {
+                            enterChildren = false;
+                            if (property.name.StartsWith("m_Prefilter", StringComparison.Ordinal))
+                            {
+                                current.CopyFromSerializedProperty(property);
+                            }
+                        }
+                        if (current.ApplyModifiedPropertiesWithoutUndo())
+                        {
+                            AssetDatabase.SaveAssetIfDirty(asset);
+                        }
+                    }
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(snapshot);
+                }
+            }
+        }
+    }
+
+    // URP populates its runtime-only settings list while serializing a player build.
+    // Saving once outside BuildPlayer lets its serializer clear that derived list.
+    class SaveUrpGlobalSettingsAfterBuild : IDisposable
+    {
+        public void Dispose()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<ScriptableObject>(
+                "Assets/UniversalRenderPipelineGlobalSettings.asset");
+            if (settings != null)
+            {
+                EditorUtility.SetDirty(settings);
+                AssetDatabase.SaveAssetIfDirty(settings);
+            }
+        }
+    }
+
     class TempSetOpenXrFeatureGroup : IDisposable
     {
         readonly List<UnityEngine.XR.OpenXR.Features.OpenXRFeature> enabledFeatures;
         readonly List<UnityEngine.XR.OpenXR.Features.OpenXRFeature> requiredFeatures;
         readonly BuildTargetGroup m_targetGroup;
+        UnityEngine.XR.OpenXR.OpenXRSettings m_Settings;
+        bool m_OptimizeBufferDiscards;
 
         public TempSetOpenXrFeatureGroup(TiltBuildOptions tiltOptions)
         {
@@ -1176,6 +1365,9 @@ static class BuildTiltBrush
                     $"Could not load OpenXR settings for {m_targetGroup}.");
             }
 
+            m_Settings = settings;
+            m_OptimizeBufferDiscards = settings.optimizeBufferDiscards;
+
             var featureList = new List<UnityEngine.XR.OpenXR.Features.OpenXRFeature>();
             int featuresCount = settings.GetFeatures(featureList);
             if (featuresCount > 0)
@@ -1189,14 +1381,43 @@ static class BuildTiltBrush
                 }
             }
 
+            EnableSharedAndroidOpenXrFeatures(settings);
+
             if (tiltOptions.XrSdk == XrSdkMode.AndroidXR)
             {
                 EnableAndroidXrFeatures(settings);
+            }
+            else
+            {
+                // The Android XR package disables this in the normal Editor configuration.
+                // Preserve foveation for other Android OpenXR builds independently of that default.
+                EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.FoveatedRenderingFeature>(settings);
             }
 #if USE_QUEST_PACKAGE_NAME
             // Meta store builds use OpenXR too, but must enable Meta's build hooks explicitly.
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.MetaQuestSupport.MetaQuestFeature>(settings);
 #endif
+
+        }
+
+        void EnableSharedAndroidOpenXrFeatures(
+            UnityEngine.XR.OpenXR.OpenXRSettings settings)
+        {
+            // Android OpenXR, Android Viewer OpenXR, Android Meta Quest, Android AndroidXR,
+            // and Android Viewer AndroidXR all support hands through the same XR Hands API.
+            EnableRequiredFeature<UnityEngine.XR.Hands.OpenXR.HandTracking>(settings);
+            EnableRequiredFeature<UnityEngine.XR.Hands.OpenXR.MetaHandTrackingAim>(settings);
+
+            // The hand bridge requires this profile for pinch and grasp input on every runtime.
+            // Select the concrete type: XR Hands' HandTracking and the Microsoft Hand Interaction
+            // profile currently publish the same feature ID. Runtimes without
+            // XR_EXT_hand_interaction ignore it, leaving controller input unchanged.
+            EnableRequiredFeature<
+                UnityEngine.XR.OpenXR.Features.Interactions.HandInteractionProfile>(settings);
+
+            // Alpha-blend passthrough (Steam Frame, Android XR). Runtimes that only list opaque
+            // blend modes leave it inactive.
+            EnableRequiredFeature<TiltBrush.EnvironmentBlendPassthroughFeature>(settings);
         }
 
         void EnableAndroidXrFeatures(UnityEngine.XR.OpenXR.OpenXRSettings settings)
@@ -1212,6 +1433,16 @@ static class BuildTiltBrush
             EnableRequiredFeature<OpenXR.Extensions.OpenXRAndroidSettings>(settings);
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.AndroidXRSupportFeature>(
                 settings);
+            // AndroidXRBuildProfileFeature is internal in com.unity.xr.androidxr-openxr 1.4.1,
+            // so locate it by runtime type name instead of referencing the inaccessible type.
+            EnableRequiredFeatureByTypeName(settings,
+                "UnityEngine.XR.OpenXR.Features.Android.AndroidXRBuildProfileFeature");
+
+            // Foveated rendering currently crashes Android AndroidXR and Android Viewer
+            // AndroidXR. AR Face is not used by Open Brush. Configure these features for
+            // this build, then restore the serialized Editor configuration afterward.
+            DisableFeature<UnityEngine.XR.OpenXR.Features.FoveatedRenderingFeature>(settings);
+            DisableFeature<UnityEngine.XR.OpenXR.Features.Android.ARFaceFeature>(settings);
 
             // Android XR's AR Foundation providers and display helpers are part of the tested
             // cross-device configuration. Unsupported extensions are negotiated by each runtime.
@@ -1219,7 +1450,6 @@ static class BuildTiltBrush
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.ARBoundingBoxFeature>(
                 settings);
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.ARCameraFeature>(settings);
-            EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.ARFaceFeature>(settings);
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.AROcclusionFeature>(
                 settings);
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.ARPlaneFeature>(settings);
@@ -1228,22 +1458,19 @@ static class BuildTiltBrush
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.DisplayUtilitiesFeature>(
                 settings);
 
-            // Hand mesh data is used by Android XR, while XR Hands and Meta's aim extension keep
-            // the same AndroidXR artifact usable with hand tracking on other OpenXR runtimes.
-            EnableRequiredFeature<UnityEngine.XR.Hands.OpenXR.HandTracking>(settings);
+            // Hand mesh data is specific to Android XR. Shared XR Hands features are enabled for
+            // every Android OpenXR build by EnableSharedAndroidOpenXrFeatures.
             EnableRequiredFeature<UnityEngine.XR.OpenXR.Features.Android.AndroidXRHandMeshData>(
                 settings);
-            EnableRequiredFeature<UnityEngine.XR.Hands.OpenXR.MetaHandTrackingAim>(settings);
 
-            // These vendor-neutral/vendor-extension features are also part of the configuration
-            // tested on Quest and Pico. Meta Quest Support supplies Quest's loader initialization;
-            // runtimes that do not expose the Meta extensions simply leave them unavailable.
+            // Composition layers are shared. Quest-specific build hooks must not contribute
+            // store requirements to the dedicated Google Android XR build.
             EnableRequiredFeature<
                 UnityEngine.XR.OpenXR.Features.CompositionLayers.OpenXRCompositionLayersFeature>(
                 settings);
-            EnableRequiredFeature<OpenXR.Extensions.FBPassthrough>(settings);
+            DisableFeature<OpenXR.Extensions.FBPassthrough>(settings);
             EnableRequiredFeature<OpenXR.Extensions.METABoundaryVisibility>(settings);
-            EnableRequiredFeature<
+            DisableFeature<
                 UnityEngine.XR.OpenXR.Features.MetaQuestSupport.MetaQuestFeature>(settings);
         }
 
@@ -1264,6 +1491,42 @@ static class BuildTiltBrush
                 $"this {m_targetGroup} build.");
         }
 
+        void EnableRequiredFeatureByTypeName(
+            UnityEngine.XR.OpenXR.OpenXRSettings settings, string featureTypeName)
+        {
+            var features = new List<UnityEngine.XR.OpenXR.Features.OpenXRFeature>();
+            settings.GetFeatures(features);
+            var feature = features.Find(candidate =>
+                candidate.GetType().FullName == featureTypeName);
+            if (feature == null)
+            {
+                throw new BuildFailedException(
+                    $"Could not find required OpenXR feature {featureTypeName}. " +
+                    "Is its package installed?");
+            }
+
+            requiredFeatures.Add(feature);
+            feature.enabled = true;
+            Debug.Log($"Enabled required OpenXR feature {featureTypeName} for " +
+                $"this {m_targetGroup} build.");
+        }
+
+        void DisableFeature<T>(UnityEngine.XR.OpenXR.OpenXRSettings settings)
+            where T : UnityEngine.XR.OpenXR.Features.OpenXRFeature
+        {
+            var feature = settings.GetFeature<T>();
+            if (feature == null)
+            {
+                throw new BuildFailedException(
+                    $"Could not find OpenXR feature {typeof(T).FullName} to disable. " +
+                    "Is its package installed?");
+            }
+
+            feature.enabled = false;
+            Debug.Log($"Disabled OpenXR feature {typeof(T).FullName} for " +
+                $"this {m_targetGroup} build.");
+        }
+
         public void Dispose()
         {
             foreach (var requiredFeature in requiredFeatures)
@@ -1278,101 +1541,198 @@ static class BuildTiltBrush
             {
                 enabledFeature.enabled = true;
             }
+
+            if (m_Settings != null)
+            {
+                var serializedSettings = new SerializedObject(m_Settings);
+                serializedSettings.FindProperty("m_optimizeBufferDiscards").boolValue =
+                    m_OptimizeBufferDiscards;
+                serializedSettings.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(m_Settings);
+                AssetDatabase.SaveAssetIfDirty(m_Settings);
+            }
         }
     }
 
     class TempSetXrPlugin : IDisposable
     {
-        List<XRLoader> m_plugins;
+        List<string> m_PluginPaths;
         bool m_xrEnabled;
         BuildTargetGroup m_targetGroup;
+        UnityEditor.XR.ARCore.ARCoreSettings m_ArCoreSettings;
+        UnityEditor.XR.ARCore.ARCoreSettings m_PreviousArCoreSettings;
+        string m_ArCoreJson;
+        bool m_CreatedArCoreAsset;
+        const string kArCoreSettingsPath = "Assets/XR/Settings/ARCoreSettings.asset";
 
         public TempSetXrPlugin(TiltBuildOptions tiltOptions)
         {
-            m_plugins = new();
             string[] targetXrPluginsRequired = new string[] { };
 
             m_targetGroup = TargetToGroup(tiltOptions.Target);
             var targetSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(m_targetGroup);
             if (targetSettings == null)
             {
+                if (IsHandheldViewer(tiltOptions.Target, tiltOptions.XrSdk))
+                    throw new BuildFailedException("Handheld Viewer requires Android XR Management settings.");
                 return;
             }
             m_xrEnabled = targetSettings.InitManagerOnStart;
+            var plugins = targetSettings.Manager.activeLoaders.ToList();
+            // BuildPlayer can unload loaders removed from XR settings. Keep their asset
+            // paths so cleanup can reload them instead of using destroyed Unity objects.
+            m_PluginPaths = plugins.Select(AssetDatabase.GetAssetPath).ToList();
 
-            switch (tiltOptions.XrSdk)
+            try
             {
-                case XrSdkMode.OpenXR:
-                    // Unity's OpenXR loader supports Standalone and Android, but not iOS.
-                    // An iOS Viewer build deliberately has no loader: it remains in the normal
-                    // UnityXR runtime mode and uses the existing no-HMD view-only fallback.
-                    if (tiltOptions.Target != BuildTarget.iOS)
-                    {
+                switch (tiltOptions.XrSdk)
+                {
+                    case XrSdkMode.Monoscopic:
+                        if (IsHandheldViewer(tiltOptions.Target, tiltOptions.XrSdk))
+                        {
+                            targetXrPluginsRequired = new[] { kArCoreLoader };
+                            ConfigureOptionalArCore();
+                            // VrSdk initializes headset loaders manually. HandheldArNavigation
+                            // first reserves ARCore for explicit user activation.
+                            targetSettings.InitManagerOnStart = false;
+                        }
+                        break;
+                    case XrSdkMode.OpenXR:
+                        // Unity's OpenXR loader supports Standalone and Android, but not iOS.
+                        // An iOS Viewer build has only the ARKit loader, which HandheldArNavigation
+                        // keeps out of the headset search: it remains in the normal UnityXR runtime
+                        // mode and uses the no-HMD view-only fallback, with optional AR navigation.
+                        if (tiltOptions.Target == BuildTarget.iOS)
+                        {
+                            targetXrPluginsRequired = new string[] { kArKitLoader };
+                            ConfigureOptionalArKit();
+                        }
+                        else if (tiltOptions.Target == BuildTarget.Android)
+                        {
+                            targetXrPluginsRequired = new string[] { "UnityEngine.XR.OpenXR.OpenXRLoader" };
+                        }
+                        else
+                        {
+                            targetXrPluginsRequired = new string[] { "UnityEngine.XR.OpenXR.OpenXRLoader" };
+                        }
+                        break;
+                    case XrSdkMode.AndroidXR:
                         targetXrPluginsRequired = new string[] { "UnityEngine.XR.OpenXR.OpenXRLoader" };
+                        break;
+                    case XrSdkMode.Zapbox:
+                        targetXrPluginsRequired = new string[] { "Zappar.XR.ZapboxLoader" };
+                        break;
+                    default:
+                        break;
+                }
+
+
+                // Remove unwanted loaders
+                foreach (var loader in plugins)
+                {
+                    // If loader not in required list, remove it.
+                    if (!targetXrPluginsRequired.Any(s => s == loader.GetType().FullName))
+                    {
+                        UnityEditor.XR.Management.Metadata.XRPackageMetadataStore.RemoveLoader(targetSettings.Manager, loader.GetType().FullName, m_targetGroup);
                     }
-                    break;
-                case XrSdkMode.AndroidXR:
-                    targetXrPluginsRequired = new string[] { "UnityEngine.XR.OpenXR.OpenXRLoader" };
-                    break;
-                case XrSdkMode.Zapbox:
-                    targetXrPluginsRequired = new string[] { "Zappar.XR.ZapboxLoader" };
-                    break;
-                default:
-                    break;
-            }
-
-
-            m_plugins = targetSettings.Manager.activeLoaders.ToList(); // Note, copy of loaders here to avoid iterating changing container
-            // Remove unwanted loaders
-            foreach (var loader in m_plugins)
-            {
-                // If loader not in required list, remove it.
-                if (!targetXrPluginsRequired.Any(s => s == loader.GetType().FullName))
-                {
-                    UnityEditor.XR.Management.Metadata.XRPackageMetadataStore.RemoveLoader(targetSettings.Manager, loader.GetType().FullName, m_targetGroup);
                 }
-            }
-            // Add any missing loaders.
-            foreach (var loaderName in targetXrPluginsRequired.ToList())
-            {
-                if (!targetSettings.Manager.activeLoaders.Any(s => s.GetType().FullName == loaderName))
+                // Add any missing loaders.
+                foreach (var loaderName in targetXrPluginsRequired.ToList())
                 {
-                    if (!UnityEditor.XR.Management.Metadata.XRPackageMetadataStore.AssignLoader(targetSettings.Manager, loaderName, m_targetGroup))
-                        throw new BuildFailedException($"Could not load XR plugin {loaderName}. Is it installed?");
+                    if (!targetSettings.Manager.activeLoaders.Any(s => s.GetType().FullName == loaderName))
+                    {
+                        if (!UnityEditor.XR.Management.Metadata.XRPackageMetadataStore.AssignLoader(targetSettings.Manager, loaderName, m_targetGroup))
+                            throw new BuildFailedException($"Could not load XR plugin {loaderName}. Is it installed?");
+                    }
                 }
-            }
 
-            Debug.Log("Building with XR plugins: " + String.Join(", ", targetSettings.Manager.activeLoaders));
-            EditorUtility.SetDirty(targetSettings);
+                Debug.Log($"[OB_ANDROID_BUILD_SPLIT] HandheldViewer={IsHandheldViewer(tiltOptions.Target, tiltOptions.XrSdk)}, " +
+                    $"XR plugins: {String.Join(", ", targetSettings.Manager.activeLoaders)}");
+                EditorUtility.SetDirty(targetSettings);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        const string kArCoreLoader = "UnityEngine.XR.ARCore.ARCoreLoader";
+        const string kArKitLoader = "UnityEngine.XR.ARKit.ARKitLoader";
+
+        void ConfigureOptionalArCore()
+        {
+            m_PreviousArCoreSettings = UnityEditor.XR.ARCore.ARCoreSettings.currentSettings;
+            var settings = m_PreviousArCoreSettings ??
+                AssetDatabase.LoadAssetAtPath<UnityEditor.XR.ARCore.ARCoreSettings>(kArCoreSettingsPath) ??
+                UnityEditor.XR.ARCore.ARCoreSettings.GetOrCreateSettings();
+            m_ArCoreSettings = settings;
+            m_ArCoreJson = EditorJsonUtility.ToJson(settings);
+            if (!EditorUtility.IsPersistent(settings))
+            {
+                AssetDatabase.CreateAsset(settings, kArCoreSettingsPath);
+                m_CreatedArCoreAsset = true;
+            }
+            UnityEditor.XR.ARCore.ARCoreSettings.currentSettings = settings;
+            // Unsupported phones must still be able to use touch navigation.
+            settings.requirement = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional;
+            settings.depth = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional;
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssetIfDirty(settings);
+        }
+
+        static void ConfigureOptionalArKit()
+        {
+            // Required would restrict the app to ARKit-capable devices in the App Store.
+            var settings = UnityEditor.XR.ARKit.ARKitSettings.GetOrCreateSettings();
+            if (!EditorUtility.IsPersistent(settings))
+            {
+                AssetDatabase.CreateAsset(settings, "Assets/XR/Settings/ARKitSettings.asset");
+                UnityEditor.XR.ARKit.ARKitSettings.currentSettings = settings;
+            }
+            settings.requirement = UnityEditor.XR.ARKit.ARKitSettings.Requirement.Optional;
+            settings.faceTracking = false;
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssetIfDirty(settings);
+
+            // ARKit's build processor fails without one; iOS shows it in the permission prompt.
+            if (string.IsNullOrEmpty(PlayerSettings.iOS.cameraUsageDescription))
+            {
+                PlayerSettings.iOS.cameraUsageDescription =
+                    "Open Brush uses the camera to place sketches in your surroundings.";
+            }
         }
 
         public void Dispose()
         {
+            if (m_ArCoreSettings != null)
+            {
+                EditorJsonUtility.FromJsonOverwrite(m_ArCoreJson, m_ArCoreSettings);
+                EditorUtility.SetDirty(m_ArCoreSettings);
+                AssetDatabase.SaveAssetIfDirty(m_ArCoreSettings);
+                UnityEditor.XR.ARCore.ARCoreSettings.currentSettings = m_PreviousArCoreSettings;
+                if (m_CreatedArCoreAsset)
+                    AssetDatabase.DeleteAsset(kArCoreSettingsPath);
+                m_ArCoreSettings = null;
+            }
             var targetSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(m_targetGroup);
-            if (targetSettings == null)
+            if (targetSettings == null || m_PluginPaths == null)
             {
                 return;
             }
             targetSettings.InitManagerOnStart = m_xrEnabled;
 
-            // Remove build loaders.
-            foreach (var loader in targetSettings.Manager.activeLoaders.ToList())
+            var plugins = m_PluginPaths.Select(path =>
             {
-                // Remove plugins not in the original list.
-                if (!m_plugins.Any(s => s.GetType() == loader.GetType()))
-                {
-                    UnityEditor.XR.Management.Metadata.XRPackageMetadataStore.RemoveLoader(targetSettings.Manager, loader.GetType().FullName, m_targetGroup);
-                }
-            }
-            // Restore any missing plugins
-            foreach (var loader in m_plugins)
-            {
-                if (!targetSettings.Manager.activeLoaders.Any(s => s.GetType() == loader.GetType()))
-                {
-                    UnityEditor.XR.Management.Metadata.XRPackageMetadataStore.AssignLoader(targetSettings.Manager, loader.GetType().FullName, m_targetGroup);
-                }
-            }
+                var loader = AssetDatabase.LoadAssetAtPath<XRLoader>(path);
+                if (loader == null)
+                    throw new BuildFailedException($"Could not reload original XR loader at '{path}'.");
+                return loader;
+            }).ToList();
+            if (!targetSettings.Manager.TrySetLoaders(plugins))
+                throw new BuildFailedException("Could not restore the original XR loader order.");
 
+            EditorUtility.SetDirty(targetSettings.Manager);
             EditorUtility.SetDirty(targetSettings);
         }
     }
@@ -1629,6 +1989,13 @@ static class BuildTiltBrush
     //
     public static void DoBuild(TiltBuildOptions tiltOptions)
     {
+        if (tiltOptions.Target == BuildTarget.Android && tiltOptions.XrSdk == XrSdkMode.Monoscopic &&
+            !IsHandheldViewer(tiltOptions.Target, tiltOptions.XrSdk))
+            throw new BuildFailedException("Android Monoscopic is supported only for OPEN_BRUSH_VIEWER builds.");
+#if USE_QUEST_PACKAGE_NAME
+        if (IsHandheldViewer(tiltOptions.Target, tiltOptions.XrSdk))
+            throw new BuildFailedException("Handheld Viewer cannot use the Meta store build flavor.");
+#endif
         BuildTarget target = tiltOptions.Target;
         string location = tiltOptions.Location;
         string stamp = tiltOptions.Stamp;
@@ -1652,20 +2019,25 @@ static class BuildTiltBrush
         // It's important here for Main.unity (currently scenes[1]) to be the last scene
         // "temp modified".  TempModifyScene opens the scene and if Main.unity is not the open
         // scene when TempHookUpSingletons runs, the build will fail.
+        using (var preloadedAssets = new TempRestorePreloadedAssets())
         using (var unused = new TempModifyScene(scenes[0]))
         using (var unused12 = new TempModifyScene(scenes[1]))
         using (var unused11 = new TempSetStereoRenderPath(target == BuildTarget.Android
             ? StereoRenderingPath.SinglePass : StereoRenderingPath.MultiPass))
         using (var unused3 = new TempDefineSymbols(
-            target,
+            tiltOptions,
             tiltOptions.Il2Cpp ? "DISABLE_SYSTEM_AUDIO_CAPTURE" : null,
             tiltOptions.AutoProfile ? "AUTOPROFILE_ENABLED" : null,
-            tiltOptions.XrSdk == XrSdkMode.AndroidXR ? "OPEN_BRUSH_ANDROID_XR" : null))
+            tiltOptions.XrSdk == XrSdkMode.AndroidXR ? "OPEN_BRUSH_ANDROID_XR" : null,
+            tiltOptions.AndroidScopedStorage ? kScopedStorageDefine : null))
         using (var unused4 = new TempHookUpSingletons())
         using (var unused5 = new TempSetScriptingBackend(target, tiltOptions.Il2Cpp))
         using (var unused14 = new TempSetGraphicsApis(tiltOptions))
         using (var unused6 = new TempSetBundleVersion(target, App.Config.m_VersionNumber, stamp))
-        using (var unused10 = new TempSetAppNames(target, tiltOptions.Description))
+        using (var unused10 = new TempSetAppNames(
+            target,
+            tiltOptions.Description,
+            tiltOptions.ApplicationIdentifierSuffix))
         using (var unused7 = new TempSetXrPlugin(tiltOptions))
         using (var unused15 = new TempSetPlayerSettings(tiltOptions))
         using (var unused13 = new TempSetOpenXrFeatureGroup(tiltOptions))
@@ -1681,14 +2053,6 @@ static class BuildTiltBrush
             config.DoBuildTimeConfiguration(target);
             EditorUtility.SetDirty(config);
 
-            if (GuiSelectedBuildTarget == BuildTarget.Android)
-            {
-                if (PlayerSettings.Android.targetArchitectures != AndroidArchitecture.ARM64)
-                {
-                    PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
-                    Debug.Log("Set Android architecture to ARM64.");
-                }
-            }
 
             // Some mildly-hacky shenanigans here; GetMergedManifest() doesn't expect
             // to be run at build-time (ie when nobody has called Start(), Awake()).
@@ -1808,6 +2172,7 @@ static class BuildTiltBrush
                 m_forPostBuild = new PostBuildInfo
                 {
                     xrSdk = xrSdk,
+                    scopedStorage = tiltOptions.AndroidScopedStorage,
                     copyRequests = copyRequests
                 };
 
@@ -1821,7 +2186,12 @@ static class BuildTiltBrush
                 m_buildStatus = buildDesc;
 
                 // Start building
-                var thing = BuildPipeline.BuildPlayer(scenes, location, target, options);
+                BuildReport thing;
+                using (var prefilterSettings = new TempRestoreUrpPrefilterSettings())
+                using (var cleanup = new SaveUrpGlobalSettingsAfterBuild())
+                {
+                    thing = BuildPipeline.BuildPlayer(scenes, location, target, options);
+                }
                 string error = FormatBuildReport(thing);
                 if (!string.IsNullOrEmpty(error))
                 {
@@ -1978,6 +2348,7 @@ static class BuildTiltBrush
                     break;
                 }
             case BuildTarget.StandaloneOSX:
+            case BuildTarget.StandaloneLinux64:
                 looseFilesDest = Path.GetDirectoryName(path);
                 break;
 
@@ -2187,6 +2558,11 @@ static class BuildTiltBrush
         args.Append("-executemethod BuildTiltBrush.CommandLine ");
         args.AppendFormat("-btb-display {0} ", xrSdk);
         args.AppendFormat("-btb-target {0} ", target);
+        if (target == BuildTarget.Android)
+        {
+            string exportType = tiltOptions.AndroidBuildAppBundle ? "androidAppBundle" : "androidPackage";
+            args.Append($"-androidExportType {exportType} ");
+        }
         foreach (var value in Enum.GetValues(typeof(BuildOptions)))
         {
             if (((int)options & (int)value) != 0)

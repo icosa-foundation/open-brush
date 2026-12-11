@@ -86,21 +86,6 @@ URL=" + kExportDocumentationUrl;
             }
         }
 
-        public class AutoTimer : IDisposable
-        {
-            private System.Diagnostics.Stopwatch timer = new System.Diagnostics.Stopwatch();
-            private string m_tag;
-            public AutoTimer(string tag)
-            {
-                m_tag = tag;
-                timer.Start();
-            }
-            public void Dispose()
-            {
-                timer.Stop();
-                Debug.LogFormat("{0} time: {1}s", m_tag, timer.ElapsedMilliseconds / 1000.0f);
-            }
-        }
 
         static bool IsExportEnabled(string format)
         {
@@ -119,6 +104,7 @@ URL=" + kExportDocumentationUrl;
                     { "obj", true },
                     { "stl", false },
                     { "usd", false },
+                    { "vox", false },
                     { "wrl", false },
                 };
             }
@@ -178,6 +164,11 @@ URL=" + kExportDocumentationUrl;
                 progress.SetWork("stl");
             }
 
+            if (IsExportEnabled("vox"))
+            {
+                progress.SetWork("vox");
+            }
+
             if (App.PlatformConfig.EnableExportGlb)
             {
                 if (IsExportEnabled("glb")) { progress.SetWork("glb"); }
@@ -209,14 +200,11 @@ URL=" + kExportDocumentationUrl;
                 if (App.PlatformConfig.EnableExportJson && IsExportEnabled("json") &&
                     (filename = MakeExportPath(parent, basename, "json")) != null)
                 {
-                    using (var unused = new AutoTimer("raw export"))
-                    {
-                        OverlayManager.m_Instance.UpdateProgress(0.1f);
-                        ExportRaw.Export(filename);
+                    OverlayManager.m_Instance.UpdateProgress(0.1f);
+                    ExportRaw.Export(filename);
 
-                        // Also write the metadata that would normally go in the .tilt file
-                        SketchSnapshot.ExportMetadata(filename.Replace(".json", ".metadata.json"));
-                    }
+                    // Also write the metadata that would normally go in the .tilt file
+                    SketchSnapshot.ExportMetadata(filename.Replace(".json", ".metadata.json"));
                 }
             });
 
@@ -226,14 +214,11 @@ URL=" + kExportDocumentationUrl;
                 if (App.PlatformConfig.EnableExportFbx && IsExportEnabled("fbx") &&
                     (filename = MakeExportPath(parent, basename, "fbx")) != null)
                 {
-                    using (var unused = new AutoTimer("fbx export"))
-                    {
-                        OverlayManager.m_Instance.UpdateProgress(0.3f);
-                        ExportFbx.Export(filename,
-                            App.UserConfig.Export.ExportBinaryFbx ? ExportFbx.kFbxBinary : ExportFbx.kFbxAscii,
-                            App.UserConfig.Export.ExportFbxVersion);
-                        OverlayManager.m_Instance.UpdateProgress(0.5f);
-                    }
+                    OverlayManager.m_Instance.UpdateProgress(0.3f);
+                    ExportFbx.Export(filename,
+                        App.UserConfig.Export.ExportBinaryFbx ? ExportFbx.kFbxBinary : ExportFbx.kFbxAscii,
+                        App.UserConfig.Export.ExportFbxVersion);
+                    OverlayManager.m_Instance.UpdateProgress(0.5f);
                 }
             });
 
@@ -254,10 +239,7 @@ URL=" + kExportDocumentationUrl;
                 if (App.PlatformConfig.EnableExportUsd && IsExportEnabled("usd") &&
                     (filename = MakeExportPath(parent, basename, "usd")) != null)
                 {
-                    using (var unused = new AutoTimer("usd export"))
-                    {
-                        ExportUsd.ExportPayload(filename);
-                    }
+                    ExportUsd.ExportPayload(filename);
                 }
             });
 #endif
@@ -267,10 +249,7 @@ URL=" + kExportDocumentationUrl;
                 if (IsExportEnabled("latk") &&
                     (filename = MakeExportPath(parent, basename, "latk")) != null)
                 {
-                    using (var unused = new AutoTimer("latk export"))
-                    {
-                        ExportLatk.Export(filename);
-                    }
+                    ExportLatk.Export(filename);
                 }
             });
 
@@ -292,6 +271,14 @@ URL=" + kExportDocumentationUrl;
                 }
             });
 
+            RunExport("vox", () =>
+            {
+                if (IsExportEnabled("vox"))
+                {
+                    ExportEditableVoxWidgets(Path.Combine(parent, "vox"));
+                }
+            });
+
             RunExport("glb", () =>
             {
                 if (App.PlatformConfig.EnableExportGlb && IsExportEnabled("glb"))
@@ -302,21 +289,18 @@ URL=" + kExportDocumentationUrl;
                     filename = MakeExportPath(parent, basename, extension);
                     if (filename != null)
                     {
-                        using (var unused = new AutoTimer("glb export"))
-                        {
-                            OverlayManager.m_Instance.UpdateProgress(0.6f);
+                        OverlayManager.m_Instance.UpdateProgress(0.6f);
 
-                            // TBT doesn't need (or want) brush textures in the output because it replaces all
-                            // the materials, so it's fine to keep those http:. However, Sketchfab doesn't support
-                            // http textures so if uploaded, this glb will have missing textures.
-                            var exporter = new ExportGlTF();
-                            exporter.ExportBrushStrokes(
-                                filename, AxisConvention.kGltf2, binary: true, doExtras: true,
-                                includeLocalMediaContent: true,
-                                gltfVersion: gltfVersion,
-                                selfContained: true
-                            );
-                        }
+                        // TBT doesn't need (or want) brush textures in the output because it replaces all
+                        // the materials, so it's fine to keep those http:. However, Sketchfab doesn't support
+                        // http textures so if uploaded, this glb will have missing textures.
+                        var exporter = new ExportGlTF();
+                        exporter.ExportBrushStrokes(
+                            filename, AxisConvention.kGltf2, binary: true, doExtras: true,
+                            includeLocalMediaContent: true,
+                            gltfVersion: gltfVersion,
+                            selfContained: true
+                        );
                     }
                 }
             });
@@ -325,11 +309,8 @@ URL=" + kExportDocumentationUrl;
             {
                 if (App.PlatformConfig.EnableExportGlb && IsExportEnabled("newglb"))
                 {
-                    using (var unused = new AutoTimer("glb export"))
-                    {
-                        OverlayManager.m_Instance.UpdateProgress(0.7f);
-                        ExportNewGlb(Path.Combine(parent, $"newglb"), basename, App.UserConfig.Export.ExportEnvironment);
-                    }
+                    OverlayManager.m_Instance.UpdateProgress(0.7f);
+                    ExportNewGlb(Path.Combine(parent, $"newglb"), basename, App.UserConfig.Export.ExportEnvironment);
                 }
             });
 
@@ -343,6 +324,52 @@ URL=" + kExportDocumentationUrl;
             {
                 File.WriteAllText(readmeFilename, kExportReadmeBody);
             }
+        }
+
+        private static void ExportEditableVoxWidgets(string destinationDirectory)
+        {
+            var widgets = WidgetManager.m_Instance.ActiveModelWidgets
+                .Select(widgetData => widgetData.WidgetScript)
+                .Where(widget => widget.EditableVoxDocument != null)
+                .ToList();
+            if (widgets.Count == 0)
+            {
+                return;
+            }
+
+            if (!FileUtils.InitializeDirectoryWithUserError(
+                    destinationDirectory, "Failed to create export directory for vox"))
+            {
+                return;
+            }
+
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ModelWidget widget in widgets)
+            {
+                string basename = GetVoxExportName(widget);
+                string uniqueBasename = basename;
+                int suffix = 2;
+                while (!usedNames.Add(uniqueBasename))
+                {
+                    uniqueBasename = $"{basename}_{suffix}";
+                    ++suffix;
+                }
+
+                string filename = Path.Combine(destinationDirectory, $"{uniqueBasename}.vox");
+                File.WriteAllBytes(filename, widget.EditableVoxDocument.ToVoxBytes());
+            }
+        }
+
+        private static string GetVoxExportName(ModelWidget widget)
+        {
+            string basename = FileUtils.GetValidFilename(widget.GetExportName());
+            if (string.IsNullOrEmpty(basename) || basename == "Unknown")
+            {
+                basename = FileUtils.GetValidFilename(
+                    widget.EditableVoxDocument.Models.FirstOrDefault()?.Name);
+            }
+
+            return string.IsNullOrEmpty(basename) ? "VoxelModel" : basename;
         }
 
         public static int ExportNewGlb(string destinationPath, string fileBaseName, bool exportEnvironment)
@@ -361,13 +388,24 @@ URL=" + kExportDocumentationUrl;
             }
             context.ExportLayers = layerMask;
 
-            // Count triangles before export
-            int triangleCount = CountTrianglesInLayers(layerCanvases, layerMask);
-
-            var unityGltfexporter = new GLTFSceneExporter(layerCanvases.ToArray(), context);
-            unityGltfexporter.SaveGLB(destinationPath, $"{fileBaseName}.glb");
-
-            return triangleCount;
+            var voxelGeometry = new List<IDisposable>();
+            try
+            {
+                foreach (var widget in layerCanvases.SelectMany(root => root.GetComponentsInChildren<ModelWidget>()).ToArray())
+                {
+                    var geometry = widget.CreateVoxExportGeometry();
+                    if (geometry != null) voxelGeometry.Add(geometry);
+                }
+                // Count the same finalized geometry that UnityGLTF will export.
+                int triangleCount = CountTrianglesInLayers(layerCanvases, layerMask);
+                var unityGltfexporter = new GLTFSceneExporter(layerCanvases.ToArray(), context);
+                unityGltfexporter.SaveGLB(destinationPath, $"{fileBaseName}.glb");
+                return triangleCount;
+            }
+            finally
+            {
+                foreach (var geometry in voxelGeometry) geometry.Dispose();
+            }
         }
 
         private static int CountTrianglesInLayers(List<Transform> layerRoots, LayerMask layerMask)

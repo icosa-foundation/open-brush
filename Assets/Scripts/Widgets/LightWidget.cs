@@ -29,7 +29,6 @@ namespace TiltBrush
             // Set a new batchId on this light so it can be picked up in GPU intersections.
             m_BatchId = GpuIntersector.GetNextBatchId();
             WidgetManager.m_Instance.AddWidgetToBatchMap(this, m_BatchId);
-            Debug.Log($"Widget {name} assigned batchId {m_BatchId}");
         }
 
         public static List<LightWidget> FromModelWidget(
@@ -157,6 +156,7 @@ namespace TiltBrush
             }
             lightWidget.Group = App.GroupManager.GetGroupFromId(tiltLight.GroupId);
             lightWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltLight.LayerId));
+            tiltLight.WidgetLink?.Attach(lightWidget);
             var gizmo = Instantiate(WidgetManager.m_Instance.SceneLightGizmoPrefab, lightWidget.transform);
             gizmo.SetupLightGizmos(light);
 
@@ -176,7 +176,6 @@ namespace TiltBrush
                     l.gameObject.SetActive(true);
                     activeLight = l;
                 }
-
             }
             return activeLight;
         }
@@ -188,5 +187,4 @@ namespace TiltBrush
             return xf;
         }
     }
-
 } // namespace TiltBrush
