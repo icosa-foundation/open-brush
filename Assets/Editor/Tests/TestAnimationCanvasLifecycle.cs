@@ -699,6 +699,36 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator MoveFrameUndoRestoresTrailingBlankForAddFrameReplay()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            var source = manager.GetOrCreateContentCanvas(0, 0);
+            manager.SelectTimelineFrame(0, 0);
+            memory.MemoryListAdd(AddPerformanceStroke(manager, source, "Simple.tilt"));
+            Assert.IsTrue(memory.PerformAndRecordCommand(new AddFrameCommand()));
+            Assert.AreEqual(2, manager.GetTimelineLength());
+            manager.SelectTimelineFrame(0, 0);
+            Assert.IsTrue(memory.PerformAndRecordCommand(new MoveFrameCommand(true)));
+            Assert.AreSame(source, manager.GetTimelineCanvas(0, 1));
+            memory.StepBack();
+            Assert.AreEqual(2, manager.GetTimelineLength());
+            Assert.AreEqual(0, manager.FrameOn);
+            Assert.AreSame(source, manager.GetTimelineCanvas(0, 0));
+            Assert.IsFalse(manager.GetFrameFilled(0, 1));
+            memory.StepBack();
+            Assert.AreEqual(1, manager.GetTimelineLength());
+            memory.StepForward();
+            Assert.AreEqual(2, manager.GetTimelineLength());
+            Assert.IsFalse(manager.GetFrameFilled(0, 1));
+            memory.StepForward();
+            Assert.AreEqual(1, manager.FrameOn);
+            Assert.AreSame(source, manager.GetTimelineCanvas(0, 1));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator DuplicateRedoPreservesEditedStrokeUntilHistoryIsDiscarded()
         {
             var manager = App.Scene.animationUI_manager;

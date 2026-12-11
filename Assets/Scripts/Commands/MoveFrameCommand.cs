@@ -16,18 +16,17 @@ namespace TiltBrush.FrameAnimation
 {
     public class MoveFrameCommand : BaseCommand
     {
-        private (int, int) m_TimelineLocation;
-        private (int, int) m_MovingTo;
-        AnimationUI_Manager m_Manager;
-        bool m_ExpandTimeline;
-        bool m_JustMoved = true;
-        int m_FrameOnStart;
-        bool m_MoveRight;
+        private readonly (int track, int frame) m_TimelineLocation;
+        private readonly int m_FrameOnStart;
+        private readonly AnimationUI_Manager m_Manager;
+        private readonly bool m_MoveRight;
+        private AnimationUI_Manager.KeyFrameOperation m_Operation;
 
         public MoveFrameCommand(bool movingRight)
         {
             m_Manager = App.Scene.animationUI_manager;
             m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
+            m_FrameOnStart = m_Manager.FrameOn;
             m_MoveRight = movingRight;
         }
 
@@ -37,13 +36,21 @@ namespace TiltBrush.FrameAnimation
 
         protected override void OnRedo()
         {
-            m_MovingTo = m_Manager.MoveKeyFrame(m_MoveRight, m_TimelineLocation.Item1, m_TimelineLocation.Item2);
+            if (m_Operation == null)
+                m_Operation = m_Manager.MoveKeyFrameForHistory(m_MoveRight, m_TimelineLocation.track, m_TimelineLocation.frame);
+            else
+                m_Manager.RestoreKeyFrameOperation(m_Operation, m_Operation.Location);
         }
 
         protected override void OnUndo()
         {
-            if (m_MovingTo.Item1 == -1 || m_MovingTo.Item2 == -1) return;
-            m_Manager.MoveKeyFrame(!m_MoveRight, m_MovingTo.Item1, m_MovingTo.Item2);
+            m_Manager.RestoreKeyFrameOperation(m_Operation, (m_TimelineLocation.track, m_FrameOnStart));
+        }
+
+        protected override void OnDispose()
+        {
+            if (m_Operation != null)
+                m_Manager.DiscardKeyFrameOperationUndoState(m_Operation, m_Operation.Applied);
         }
     }
 } // namespace TiltBrush.FrameAnimation

@@ -3038,6 +3038,23 @@ namespace TiltBrush.FrameAnimation
             CleanTimeline();
         }
 
+        internal KeyFrameOperation MoveKeyFrameForHistory(bool moveRight, int track, int frame)
+        {
+            var previousTimeline = CreateTimelineSnapshot();
+            try
+            {
+                var movedTo = MoveKeyFrame(moveRight, track, frame);
+                if (movedTo.Item1 < 0) return null;
+                var operation = CompleteKeyFrameOperation(movedTo, null, null, previousTimeline, new List<SymmetryMirror>());
+                previousTimeline = null; // The operation now owns the snapshot.
+                return operation;
+            }
+            finally
+            {
+                if (previousTimeline != null) ReleaseTimelineSnapshot(previousTimeline);
+            }
+        }
+
         public (int, int) MoveKeyFrame(bool moveRight, int trackNum = -1, int frameNum = -1)
         {
             (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
