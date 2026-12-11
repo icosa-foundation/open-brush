@@ -33,6 +33,9 @@ def build_plan(args):
     steps = select_control({"brush": "Dark"})
     for item in steps:
         item["seconds"] = 0.45
+    steps[-1]["buttonPauseSeconds"] = 0.20
+    steps.append({"op": "view", "points": [[0.04, -0.09, 0.14]],
+                  "rotation": [26, 0, 0], "seconds": 0.9})
     for i in range(6):
         # Three crossing pairs leave single, double and repeated shadows visible.
         left, right = -0.12, 0.225
