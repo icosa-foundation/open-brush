@@ -54,7 +54,8 @@ namespace TiltBrush
             ScriptedTool = 6001,
             VoxelTool = 6002,
             SnipTool = 11000,
-            JoinTool = 11001
+            JoinTool = 11001,
+            SculptTool = 11100,
         }
         public ToolType m_Type;
 

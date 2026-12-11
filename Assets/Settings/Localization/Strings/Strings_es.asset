@@ -4776,6 +4776,10 @@ MonoBehaviour:
     m_Localized: "Si est\u00e1 desactivado, junta el pulgar y el \u00edndice sobre un objeto resaltado para agarrarlo o en el aire para pintar."
     m_Metadata:
       m_Items: []
+  - m_Id: 150014201369985024
+    m_Localized: "Esculpir"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

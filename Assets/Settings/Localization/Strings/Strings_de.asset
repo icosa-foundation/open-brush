@@ -4800,6 +4800,10 @@ MonoBehaviour:
     m_Localized: "Wenn ausgeschaltet, ber\u00fchre Daumen und Zeigefinger, um ein hervorgehobenes Objekt zu greifen oder im freien Raum zu malen."
     m_Metadata:
       m_Items: []
+  - m_Id: 150014201369985024
+    m_Localized: "Modellieren"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
