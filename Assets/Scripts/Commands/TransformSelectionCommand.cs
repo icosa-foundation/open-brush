@@ -26,6 +26,12 @@ namespace TiltBrush
         {
             m_StartTransform = SelectionManager.m_Instance.SelectionTransform;
             m_EndTransform = m_StartTransform * TrTransform.T(pivot) * xf * TrTransform.T(-pivot);
+            // The selected items move within the selection; their linked copies follow.
+            TrTransform local = TrTransform.T(pivot) * xf * TrTransform.T(-pivot);
+            TransformSymmetryCopiesCommand.ForSelectionEdit(
+                SelectionManager.m_Instance.SelectedStrokes.Select(stroke => (stroke, local)), this);
+            TransformWidgetPeersCommand.ForEdits(
+                SelectionManager.m_Instance.GetValidSelectedWidgets().Select(widget => (widget, local)), this);
         }
 
         public override bool NeedsSave { get { return true; } }
