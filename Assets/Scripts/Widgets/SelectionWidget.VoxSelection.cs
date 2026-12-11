@@ -61,6 +61,18 @@ namespace TiltBrush
         {
             if (!VoxRegionGrabActive)
             {
+                TrTransform xf = SelectionTransform;
+                Debug.LogError(
+                    "[SelectionWidget.OnUserEndInteracting] END selection-box only" +
+                    " applied=" + m_PlaneLockLastApplied +
+                    " frames=" + m_PlaneLockFrameCount +
+                    " along=" + m_PlaneLockLastAlong.ToString("F3") +
+                    " slide=" + m_PlaneLockLastSlide.ToString("F3") +
+                    " start=" + m_PlaneLockGrabStartPos_GS +
+                    " end=" + transform.position +
+                    " rotDeg=" + Quaternion.Angle(m_PlaneLockGrabStartRot_GS, transform.rotation).ToString("F1") +
+                    " canvas.pos=" + xf.translation +
+                    " canvas.scale=" + xf.scale);
                 base.OnUserEndInteracting();
                 return;
             }
