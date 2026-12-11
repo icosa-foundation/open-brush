@@ -76,10 +76,37 @@ def editor(command, *arguments):
 
 
 def evaluate(code):
-    result = editor("eval", "--code", code)
+    try:
+        result = editor("eval", "--code", code)
+    except RuntimeError as error:
+        operation = code.strip().splitlines()[0][:100]
+        raise RuntimeError(f"{operation}: {error}") from error
     if not isinstance(result, dict) or not result.get("success"):
         raise RuntimeError(f"Unity evaluation failed: {result}")
     return result.get("result")
+
+
+def read_editor(code):
+    # During a domain reload the Pipeline can temporarily lose the main thread.
+    # Retry read-only queries; never replay actions such as importing a widget.
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            return evaluate(code)
+        except RuntimeError as error:
+            transient = any(
+                text in str(error).lower()
+                for text in (
+                    "main thread operation timed out",
+                    "no pipeline instance",
+                    "connection refused",
+                    "connection reset",
+                    "connection was forcibly closed",
+                )
+            )
+            if not transient or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.5)
 
 
 def wait_for(predicate, description, timeout=120):
@@ -140,8 +167,6 @@ def copy_fixtures(profile, name, splats):
 def start(profile, client):
     # The marker is required by the editor. Never attach to somebody else's running sketch.
     (profile / ".open-brush-tutorial").touch()
-    if evaluate("return UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;"):
-        raise RuntimeError("The checkout is in Play mode. Finish that session before recording.")
     evaluate(
         f"TiltBrush.ProceduralAutomationWindow.StartTutorialSession({json.dumps(str(profile))}); return true;"
     )
@@ -159,14 +184,14 @@ def start(profile, client):
 
     wait_for(available, "Virtual Input with the requested tutorial profile")
     wait_for(
-        lambda: evaluate("return TiltBrush.App.CurrentState.ToString();") == "Standard",
+        lambda: read_editor("return TiltBrush.App.CurrentState.ToString();") == "Standard",
         "the sketch to finish loading",
     )
 
 
 def reset(client):
     wait_for(
-        lambda: evaluate("return TiltBrush.App.CurrentState.ToString();") == "Standard",
+        lambda: read_editor("return TiltBrush.App.CurrentState.ToString();") == "Standard",
         "a blank sketch",
     )
     client.command("automation.head", "0,1.65,0,0,0,0")
@@ -356,58 +381,88 @@ def verify_result(name):
 
 def record_one(name, args, client):
     # Each film starts with the same defaults whether recorded alone or in the full suite.
-    with tempfile.TemporaryDirectory(prefix="open-brush-tutorial-") as tmp:
-        profile = Path(tmp).resolve()
+    if read_editor("return UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;"):
+        raise RuntimeError("The checkout is in Play mode. Finish that session before recording.")
+    profile = Path(tempfile.mkdtemp(dir=ROOT / "Library", prefix="open-brush-tutorial-")).resolve()
+    requested = False
+    try:
         copy_fixtures(profile, name, args.splats_dir)
+        print(f"Recording {name}", flush=True)
+        requested = True
+        start(profile, client)
+        reset(client)
+        extra_params = setup(name, client, profile) or []
+        scenario, params = DEMOS[name]
+        staging = profile / "Rendered"
+        cmd = [
+            sys.executable,
+            "-B",
+            "-u",
+            str(RECORDER),
+            "--url",
+            args.url,
+            "--name",
+            name,
+            "--scenario",
+            scenario,
+            "--output-dir",
+            str(staging),
+            "--width",
+            "1440",
+            "--height",
+            "1080",
+            "--fps",
+            "30",
+            "--ffmpeg",
+            release_encoder(),
+            "--timeout",
+            "900",
+        ]
+        for param in [*params, *extra_params]:
+            cmd += ["--param", param]
+        if subprocess.run(cmd, cwd=ROOT).returncode:
+            raise RuntimeError(f"Recording failed: {name}")
+        verify_result(name)
+        video = args.output_dir / f"{name}.mp4"
+        # Publish only a complete, validated file, including across filesystems.
+        with tempfile.TemporaryDirectory(dir=args.output_dir) as destination_tmp:
+            ready = Path(destination_tmp) / video.name
+            shutil.copyfile(staging / video.name, ready)
+            ready.replace(video)
+        print(f"{video.name}  {sha256(video)}", flush=True)
+    finally:
+        recording_error = sys.exception()
         try:
-            start(profile, client)
-            reset(client)
-            extra_params = setup(name, client, profile) or []
-            scenario, params = DEMOS[name]
-            staging = profile / "Rendered"
-            cmd = [
-                sys.executable,
-                "-B",
-                "-u",
-                str(RECORDER),
-                "--url",
-                args.url,
-                "--name",
-                name,
-                "--scenario",
-                scenario,
-                "--output-dir",
-                str(staging),
-                "--width",
-                "1440",
-                "--height",
-                "1080",
-                "--fps",
-                "30",
-                "--ffmpeg",
-                release_encoder(),
-                "--timeout",
-                "900",
-            ]
-            for param in [*params, *extra_params]:
-                cmd += ["--param", param]
-            if subprocess.run(cmd, cwd=ROOT).returncode:
-                raise RuntimeError(f"Recording failed: {name}")
-            verify_result(name)
-            video = args.output_dir / f"{name}.mp4"
-            # Publish only a complete, validated file, including across filesystems.
-            with tempfile.TemporaryDirectory(dir=args.output_dir) as destination_tmp:
-                ready = Path(destination_tmp) / video.name
-                shutil.copyfile(staging / video.name, ready)
-                ready.replace(video)
-            print(f"{video.name}  {sha256(video)}", flush=True)
-        finally:
-            if evaluate("return TiltBrush.App.TutorialProfilePath;") == str(profile):
+            release_profile(profile, client, requested)
+        except (OSError, RuntimeError, TimeoutError) as cleanup:
+            if recording_error is None:
+                raise
+            raise RuntimeError(
+                f"{recording_error}. Could not release {profile}: {cleanup}"
+            ) from cleanup
+
+
+def release_profile(profile, client, requested):
+    # Keep the profile intact if the Editor has not released it.
+    if requested:
+        try:
+            current = client.status().get("TutorialProfile")
+        except (OSError, ValueError, RuntimeError):
+            current = read_editor("return TiltBrush.App.TutorialProfilePath;")
+        if current and Path(current) == profile:
+            try:
                 editor("editor_stop")
-                wait_for(
-                    lambda: not evaluate("return UnityEditor.EditorApplication.isPlaying;"),
-                    "Edit mode",
-                )
+            except RuntimeError as error:
+                if "timed out" not in str(error).lower():
+                    raise
+            wait_for(
+                lambda: not read_editor("return UnityEditor.EditorApplication.isPlaying;"),
+                f"Edit mode before removing {profile}",
+                timeout=180,
+            )
+    if profile.resolve().parent != (ROOT / "Library").resolve():
+        raise RuntimeError(f"Unexpected profile location: {profile}")
+    shutil.rmtree(profile)
 
 
 SPLATS = {
