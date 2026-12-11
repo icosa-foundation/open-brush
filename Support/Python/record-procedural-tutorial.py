@@ -31,14 +31,14 @@ def load_plan(path, args):
     return module.build_plan(args)
 
 
-def encode_video(result, destination, fps):
+def encode_video(result, destination, fps, encoder="ffmpeg"):
     frames = Path(result["Output"])
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(f".{destination.stem}-{uuid.uuid4().hex}.mp4")
     try:
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-n",
+        subprocess.run([encoder, "-hide_banner", "-loglevel", "error", "-n",
                         "-framerate", str(fps), "-i", str(frames / "frame_%06d.png"),
-                        "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-threads", "4", "-crf", "18", "-pix_fmt", "yuv420p",
                         "-movflags", "+faststart", str(temporary)], check=True)
         count = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
                                          "-show_entries", "stream=nb_frames", "-of",
@@ -79,6 +79,7 @@ def main():
     parser.add_argument("--scenario", choices=sorted(examples), default="reshape-grab", help="External example to run when --script is omitted")
     parser.add_argument("--name", help="Stable video filename without extension (default: script filename)")
     parser.add_argument("--output-dir", type=Path, help="Video directory (default: Open Brush Videos/Tutorials)")
+    parser.add_argument("--ffmpeg", default="ffmpeg", help="FFmpeg executable used for the final encode")
     parser.add_argument("--frames-only", action="store_true", help="Keep PNG frames instead of encoding an MP4")
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--width", type=int, help="Output width in pixels (default: plan output or 1440)")
@@ -118,7 +119,7 @@ def main():
         print(f"Wrote {args.write_plan}")
         return
     if not args.rehearse and not args.frames_only:
-        for command in ("ffmpeg", "ffprobe"):
+        for command in (args.ffmpeg, "ffprobe"):
             if shutil.which(command) is None:
                 raise RuntimeError(f"{command} is required to encode videos; install it or use --frames-only.")
     client = AutomationClient(args.url)
@@ -136,7 +137,7 @@ def main():
                 print(f"Saved {result['Frames']} frames to {frames}")
             else:
                 destination = (args.output_dir or frames.parent / "Tutorials") / f"{name}.mp4"
-                encode_video(result, destination, plan["capture"]["fps"])
+                encode_video(result, destination, plan["capture"]["fps"], args.ffmpeg)
                 print(f"Saved {destination}")
     finally:
         if "capture" in plan and not args.frames_only:
