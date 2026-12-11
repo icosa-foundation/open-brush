@@ -282,6 +282,10 @@ namespace TiltBrush
 
         void OnDestroy()
         {
+            if (App.Instance != null && App.Scene != null)
+            {
+                App.Scene.ActiveCanvasChanged -= OnActiveCanvasChanged;
+            }
             if (m_SubscribedCanvas != null)
             {
                 m_SubscribedCanvas.PoseChanged -= OnActiveCanvasPoseChanged;

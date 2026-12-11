@@ -381,7 +381,7 @@ namespace TiltBrush
             return !(m_unrenderedStrokes.Count == 0 && pendingStrokes == 0);
         }
 
-        public void AddStroke(Stroke stroke)
+        public virtual void AddStroke(Stroke stroke)
         {
             // We expect call when user has completed stroke, so add to rendered list.  List
             // is sorted by end time and we expect new node to land at the head.
@@ -389,7 +389,7 @@ namespace TiltBrush
             ++m_strokeCount;
         }
 
-        public void RemoveStroke(Stroke stroke)
+        public virtual void RemoveStroke(Stroke stroke)
         {
             // Only allowed for strokes in rendered or unrendered list.  In current use from ClearRedo,
             // it will always be unrendered.
@@ -402,6 +402,148 @@ namespace TiltBrush
         {
             m_quickLoadRemaining = true;
             App.Instance.CurrentSketchTime = float.MaxValue;
+        }
+
+        internal void ReleasePlaybackPointers()
+        {
+            foreach (var playback in m_strokePlaybacks)
+            {
+                playback.ClearPlayback();
+            }
+        }
+
+        // Only scrub timelines keep disabled geometry around for the edit commands that own it.
+        internal sealed class ScrubPlayback : ScenePlaybackByTimeLayered
+        {
+            private readonly LinkedList<Stroke> m_Hidden = new LinkedList<Stroke>();
+            // The initial sorted list creates its own nodes. Only subsequently added
+            // strokes use Stroke.m_PlaybackNode. Keep this lookup local to the session.
+            private readonly Dictionary<Stroke, LinkedListNode<Stroke>> m_Nodes =
+                new Dictionary<Stroke, LinkedListNode<Stroke>>();
+
+            internal ScrubPlayback(IEnumerable<Stroke> strokes, IStrokePlaybackTimeline timeline)
+                : base(strokes, timeline)
+            {
+                for (var node = m_unrenderedStrokes.First; node != null; node = node.Next)
+                {
+                    m_Nodes.Add(node.Value, node);
+                }
+                SynchronizeVisibility();
+            }
+
+            // Called on undo-stack changes, including grouped edits and remote commands.
+            // Ordinary seeks continue to use the incremental timestamp playback queues.
+            internal void SynchronizeVisibility()
+            {
+                for (var node = m_Hidden.First; node != null;)
+                {
+                    var next = node.Next;
+                    if (node.Value.IsGeometryEnabled)
+                    {
+                        SketchMemoryScript.m_Instance.UnrenderStrokeMemoryObject(node.Value);
+                        m_Hidden.Remove(node);
+                        m_unrenderedStrokes.Insert(node);
+                        ++m_strokeCount;
+                    }
+                    node = next;
+                }
+
+                for (int i = 0; i < m_strokePlaybacks.Length; ++i)
+                {
+                    var playback = m_strokePlaybacks[i];
+                    var node = playback.StrokeNode;
+                    if (node == null || !HasDisabledGeometry(node.Value)) { continue; }
+                    playback.ClearPlayback();
+                    // Detaching a partially drawn line can replace its disabled object with
+                    // an active subset. Retain the complete stroke for a later ordinary undo.
+                    var stroke = node.Value;
+                    stroke.Uncreate();
+                    CreateHiddenGeometry(stroke, i);
+                    m_Hidden.AddLast(node);
+                    --m_strokeCount;
+                }
+                ExcludeHidden(m_renderedStrokes);
+                ExcludeHidden(m_unrenderedStrokes);
+            }
+
+            private static bool HasDisabledGeometry(Stroke stroke)
+            {
+                return (stroke.m_Object != null && !stroke.m_Object.activeSelf) ||
+                    (stroke.m_BatchSubset != null && !stroke.m_BatchSubset.m_Active);
+            }
+
+            private void ExcludeHidden(SortedLinkedList<Stroke> strokes)
+            {
+                for (var node = strokes.First; node != null;)
+                {
+                    var next = node.Next;
+                    if (HasDisabledGeometry(node.Value))
+                    {
+                        node.List.Remove(node);
+                        m_Hidden.AddLast(node);
+                        --m_strokeCount;
+                    }
+                    node = next;
+                }
+            }
+
+            // Undo can target a stroke ahead of the playhead. Give the command disabled
+            // geometry so that it still works after the user switches scrubbing off.
+            internal void HideUndrawnStroke(Stroke stroke)
+            {
+                CreateHiddenGeometry(stroke, Array.FindIndex(m_strokePlaybacks, p => p.IsDone()));
+            }
+
+            private void CreateHiddenGeometry(Stroke stroke, int pointerIndex)
+            {
+                stroke.m_IntendedCanvas = stroke.m_IntendedCanvas ?? m_targetCanvas;
+                var pointers = PointerManager.m_Instance;
+                if (pointerIndex >= 0 && pointerIndex < pointers.NumTransientPointers)
+                {
+                    pointers.GetTransientPointer(pointerIndex).RecreateLineFromMemory(stroke);
+                }
+                else
+                {
+                    pointers.RecreateStrokeWithTemporaryPointer(stroke);
+                }
+                if (stroke.m_Type == Stroke.Type.NotCreated) { return; }
+                // This geometry was never counted by the tilt meter.
+                if (stroke.m_Type == Stroke.Type.BatchedBrushStroke)
+                {
+                    stroke.m_BatchSubset.m_ParentBatch.DisableSubset(stroke.m_BatchSubset);
+                }
+                else
+                {
+                    stroke.m_Object.GetComponent<BaseBrushScript>().HideBrush(true);
+                }
+            }
+
+            public override void AddStroke(Stroke stroke)
+            {
+                base.AddStroke(stroke);
+                m_Nodes.Add(stroke, stroke.m_PlaybackNode);
+            }
+
+            public override void RemoveStroke(Stroke stroke)
+            {
+                // Additive playback can cover only part of the memory list.
+                if (!m_Nodes.TryGetValue(stroke, out var node)) { return; }
+                m_Nodes.Remove(stroke);
+                if (node.List == m_Hidden)
+                {
+                    m_Hidden.Remove(node);
+                    return;
+                }
+                if (node.List == null)
+                {
+                    Array.Find(m_strokePlaybacks, p => p.StrokeNode == node)?.ClearPlayback();
+                }
+                else
+                {
+                    node.List.Remove(node);
+                }
+                --m_strokeCount;
+            }
         }
     }
 

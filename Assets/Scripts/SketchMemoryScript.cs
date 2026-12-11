@@ -138,7 +138,42 @@ namespace TiltBrush
         /// silently does nothing. Keeping it alive lets Update() apply seeks incrementally -
         /// stepping forward renders only the strokes that started since the last frame.
         /// Off by default, so ordinary playback is unchanged.
-        [NonSerialized] public bool m_KeepPlaybackAliveForScrubbing;
+        private bool m_ScrubbingEnabled;
+        public bool m_KeepPlaybackAliveForScrubbing
+        {
+            get => m_ScrubbingEnabled;
+            set
+            {
+                if (m_ScrubbingEnabled == value) { return; }
+                m_ScrubbingEnabled = value;
+                if (value)
+                {
+                    OperationStackChanged += SynchronizeScrubVisibility;
+                    NetworkOperationStackChanged += SynchronizeScrubVisibility;
+                }
+                else
+                {
+                    OperationStackChanged -= SynchronizeScrubVisibility;
+                    NetworkOperationStackChanged -= SynchronizeScrubVisibility;
+                    // A scrub timeline may already have reached the end and then rewound.
+                    // Let ordinary playback retire it when it next finishes.
+                    if (m_ScenePlayback is ScenePlaybackByTimeLayered.ScrubPlayback) { m_IsInitialPlay = true; }
+                }
+            }
+        }
+
+        private void SynchronizeScrubVisibility()
+        {
+            (m_ScenePlayback as ScenePlaybackByTimeLayered.ScrubPlayback)?.SynchronizeVisibility();
+        }
+
+        internal bool TryHideUndrawnScrubStroke(Stroke stroke)
+        {
+            if (!m_ScrubbingEnabled ||
+                !(m_ScenePlayback is ScenePlaybackByTimeLayered.ScrubPlayback playback)) { return false; }
+            playback.HideUndrawnStroke(stroke);
+            return true;
+        }
         private PlaybackMode m_PlaybackMode;
         public PlaybackMode CurrentPlaybackMode => m_PlaybackMode;
         private float m_DistancePerSecond; // in units. for PlaybackMode.Distance
@@ -1523,10 +1558,18 @@ namespace TiltBrush
         }
 
         /// timeline edit mode: if forEdit is true, play audio countdown and keep user pointers enabled
-        private static IStrokePlaybackTimeline GetPlaybackTimeline(IStrokePlaybackTimeline timeline = null)
+        private ScenePlaybackByTimeLayered CreateTimePlayback(IEnumerable<Stroke> strokes,
+            IStrokePlaybackTimeline timeline = null)
         {
-            if (!PostProductionSettings.IsSessionActive) { return timeline; }
-            return PostProductionLayerTimeline.Wrap(timeline ?? new SketchTimeStrokePlaybackTimeline());
+            if (PostProductionSettings.IsSessionActive)
+            {
+                timeline = PostProductionLayerTimeline.Wrap(timeline ?? new SketchTimeStrokePlaybackTimeline());
+                if (m_ScrubbingEnabled)
+                {
+                    return new ScenePlaybackByTimeLayered.ScrubPlayback(strokes, timeline);
+                }
+            }
+            return new ScenePlaybackByTimeLayered(strokes, timeline);
         }
 
         public void BeginDrawingFromMemory(bool bDrawFromStart, bool forEdit = false, bool playAudio = true)
@@ -1551,7 +1594,7 @@ namespace TiltBrush
                         break;
                     case PlaybackMode.Timestamps:
                         App.Instance.CurrentSketchTime = m_MemoryList.Count == 0 ? 0 : GetEarliestTimestamp();
-                        m_ScenePlayback = new ScenePlaybackByTimeLayered(strokesToRender, GetPlaybackTimeline());
+                        m_ScenePlayback = CreateTimePlayback(strokesToRender);
                         break;
                     case PlaybackMode.RealTime:
                         if (RealTimeStrokePlaybackTimeline.TryCreate(
@@ -1561,14 +1604,13 @@ namespace TiltBrush
                                 .OrderBy(realTimeTimeline.GetHeadTimeMs)
                                 .ToArray();
                             App.Instance.CurrentSketchTime = 0;
-                            m_ScenePlayback = new ScenePlaybackByTimeLayered(
-                                strokesInWallClockOrder, GetPlaybackTimeline(realTimeTimeline));
+                            m_ScenePlayback = CreateTimePlayback(strokesInWallClockOrder, realTimeTimeline);
                         }
                         else
                         {
                             Debug.LogWarning("[RealTimePlayback] Sketch does not contain complete wall-clock metadata; using ordinary timestamp playback.");
                             App.Instance.CurrentSketchTime = m_MemoryList.Count == 0 ? 0 : GetEarliestTimestamp();
-                            m_ScenePlayback = new ScenePlaybackByTimeLayered(strokesToRender, GetPlaybackTimeline());
+                            m_ScenePlayback = CreateTimePlayback(strokesToRender);
                         }
                         break;
                 }
@@ -1642,15 +1684,13 @@ namespace TiltBrush
 
         // Rebuilds the scrub/playback timeline in place, keeping the current sketch time - used
         // when post-production per-layer time offsets change (the timeline captures them on
-        // construction). Rewinds first to release in-flight playback pointers, then clears
-        // all geometry, including strokes whose offset puts their end at or before zero.
+        // construction). Restart releases in-flight pointers, including strokes whose
+        // offset puts their end at or before zero.
         // Starts fresh in the current mode, so a real-time timeline stays real-time.
         public void RebuildPlaybackKeepingTime()
         {
             if (m_ScenePlayback == null) { return; }
             var savedSketchTime = App.Instance.CurrentSketchTime;
-            App.Instance.CurrentSketchTime = 0;
-            m_ScenePlayback.Update();
             RestartScrubPlayback();
             App.Instance.CurrentSketchTime = savedSketchTime;
             m_ScenePlayback.Update();
@@ -1666,13 +1706,19 @@ namespace TiltBrush
             {
                 distancePlayback.ClearPlayback();
             }
+            else if (m_ScenePlayback is ScenePlaybackByTimeLayered timePlayback)
+            {
+                timePlayback.ReleasePlaybackPointers();
+            }
             if (m_PlaybackMode == PlaybackMode.Distance)
             {
                 m_PlaybackMode = PlaybackMode.Timestamps;
             }
             foreach (var stroke in m_MemoryList)
             {
-                UnrenderStrokeMemoryObject(stroke);
+                // An erased or undone stroke still owns disabled geometry. A future stroke
+                // has no geometry at all. Only currently drawn strokes need tearing down.
+                if (stroke.IsGeometryEnabled) { UnrenderStrokeMemoryObject(stroke); }
             }
             BeginDrawingFromMemory(bDrawFromStart: true, forEdit: true, playAudio: false);
         }
@@ -1700,7 +1746,7 @@ namespace TiltBrush
                 App.Instance.CurrentSketchTime = 0;
                 m_ScenePlayback.Update();
                 if (doSort) { SortMemoryList(); }
-                m_ScenePlayback = new ScenePlaybackByTimeLayered(m_MemoryList, GetPlaybackTimeline());
+                m_ScenePlayback = CreateTimePlayback(m_MemoryList);
                 App.Instance.CurrentSketchTime = savedSketchTime;
                 m_ScenePlayback.Update();
             }

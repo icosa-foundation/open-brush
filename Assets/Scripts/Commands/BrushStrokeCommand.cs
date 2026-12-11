@@ -125,6 +125,11 @@ namespace TiltBrush
                         break;
                     }
                 case Stroke.Type.NotCreated:
+                    if (SketchMemoryScript.m_Instance.TryHideUndrawnScrubStroke(m_Stroke))
+                    {
+                        if (m_Widget != null) { m_Widget.AdjustLift(-m_LineLength_CS); }
+                        return;
+                    }
                     Debug.LogError("Unexpected: undo NotCreated stroke");
                     break;
             }

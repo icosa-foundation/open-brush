@@ -560,6 +560,20 @@ namespace TiltBrush
             Destroy(pointer.gameObject);
         }
 
+        // Scrub-mode undo can need geometry while every regular pointer is in use.
+        internal void RecreateStrokeWithTemporaryPointer(Stroke stroke)
+        {
+            var obj = Instantiate(m_AuxPointerPrefab, transform, true);
+            try
+            {
+                obj.GetComponent<PointerScript>().RecreateLineFromMemory(stroke);
+            }
+            finally
+            {
+                Destroy(obj);
+            }
+        }
+
         /// The brush size, using "normalized" values in the range [0,1].
         /// Guaranteed to be in [0,1].
         public float GetPointerBrushSize01(InputManager.ControllerName controller)

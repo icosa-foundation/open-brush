@@ -283,6 +283,7 @@ namespace TiltBrush
         {
             if (enable) { PostProductionSettings.BeginSession(); }
             var sketchMemory = SketchMemoryScript.m_Instance;
+            bool wasEnabled = sketchMemory.m_KeepPlaybackAliveForScrubbing;
             sketchMemory.m_KeepPlaybackAliveForScrubbing = enable;
 
             // If a sketch is already loaded its timeline has been torn down, so rebuild it -
@@ -292,6 +293,10 @@ namespace TiltBrush
                  sketchMemory.CurrentPlaybackMode == SketchMemoryScript.PlaybackMode.Distance))
             {
                 sketchMemory.RestartScrubPlayback();
+            }
+            else if (enable && !wasEnabled && sketchMemory.IsPlayingBack)
+            {
+                sketchMemory.RebuildPlaybackKeepingTime();
             }
         }
 
