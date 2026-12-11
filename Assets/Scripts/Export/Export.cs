@@ -388,6 +388,7 @@ URL=" + kExportDocumentationUrl;
             }
             context.ExportLayers = layerMask;
 
+            var skyStandinManager = GltfExportStandinManager.m_Instance;
             var voxelGeometry = new List<IDisposable>();
             try
             {
@@ -404,6 +405,7 @@ URL=" + kExportDocumentationUrl;
             }
             finally
             {
+                skyStandinManager?.DestroySkyStandin();
                 foreach (var geometry in voxelGeometry) geometry.Dispose();
             }
         }
