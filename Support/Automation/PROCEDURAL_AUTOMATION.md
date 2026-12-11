@@ -14,7 +14,7 @@ and tool input.
 1. Open the Main scene and **Open Brush > Procedural Automation**. Enable
    **Virtual Input next Play**, then enter Play mode. Alternatively launch a
    player with `--virtualInput`.
-2. Keep the Game/player view visible. The default output is 4:3 at 1440 Ã— 1080
+2. Keep the Game/player view visible. The default output is 4:3 at 1440 Ãƒâ€” 1080
    and 30 fps; the preview is letterboxed to the selected aspect ratio.
 3. Run from the project root with Python 3 (`python3` on macOS):
 
@@ -51,7 +51,7 @@ Draw and Open Labs are reusable components in `Support/Python/automation-compone
 not standalone tutorials. They are excluded from the tutorial recording set.
 Use the shared `apply_path` and `open_panel("Labs")` sections in new tutorials.
 
-The v2.33 clips use 1440 × 1080 at 30 fps. The Linked Symmetry example
+The v2.33 clips use 1440 Ã— 1080 at 30 fps. The Linked Symmetry example
 uses the standard colour wheel with its lightness slider.
 
 For the combined [Reshape film](../Python/automation-scripts/reshape-modes.py),

@@ -8,12 +8,12 @@ POPUP = ("SketchControls/AdvancedToolsPanel(Clone)_Advanced/Mesh/"
 
 
 def mirror_options():
-    return [{"op": "present", "target": {"command": "MultiMirror"}, "seconds": 1.0},
+    return [{"op": "present", "target": {"command": "MultiMirror"}, "seconds": 0.35},
             {"op": "click", "target": {"command": "MultiMirror"}, "longPress": True,
-             "label": "Open symmetry options", "seconds": 0.7}]
+             "label": "Open symmetry options", "seconds": 0.3}]
 
 
-def click_control(selector, seconds=0.65):
+def click_control(selector, seconds=0.24):
     return {"op": "click", "target": selector, "seconds": seconds}
 
 
@@ -27,12 +27,12 @@ def build_plan(args):
     return {
         "version": 1,
         "name": "Change a linked mirror and move its existing strokes",
-        "framing": {"enabled": False, "rotation": [20, 0, 0]},
-        "panelPosition": [-0.24, -0.04, 0.40],
+        "framing": {"enabled": False, "rotation": [24, 0, 0]},
+        "panelPosition": [-0.205, -0.075, 0.40],
         "prepare": [
             {"op": "drawing"},
             prepare_brush(args.brush or "Icing", size=0.009),
-            {"op": "color", "colorRgb": [0.12, 0.7, 0.95]},
+            {"op": "color", "colorRgb": [0.12, 0.95, 0.77]},
             {"op": "tool", "tool": "RepaintTool", "radiusMeters": 0.025},
             {"op": "symmetry", "symmetry": "SinglePlane", "points": [center],
              "rotation": [90, 0, 0]},
@@ -40,46 +40,43 @@ def build_plan(args):
         "steps": [
             *mirror_options(),
             click_control({"command": "ToggleLinkedMirror"}),
-            *apply_path(wing, label="Draw linked mirror copies", seconds=3.2,
-                        rotation=(25, -15, 0), approach_seconds=0.8,
-                        contact_pause=0.15, inspect_pause=0.3, lower_wand=False),
+            *apply_path(wing, label="Draw linked mirror copies", seconds=1.95,
+                        rotation=(25, -15, 0), approach_seconds=0.32,
+                        contact_pause=0.12, inspect_pause=0.3, lower_wand=False),
             {"op": "assert", "visibleStrokeCountDelta": 2},
             click_control({"path": POPUP + "Button Show Point Symmetry"}),
-            {"op": "wait", "label": "Existing strokes follow the point symmetry setting", "seconds": 0.6},
+            {"op": "wait", "label": "Existing strokes follow the point symmetry setting", "seconds": 0.42},
             {"op": "assert", "symmetry": "MultiMirror", "visibleStrokeCountDelta": 6},
             click_control({"path": POPUP + "Point Symmetry Controls/Slider PointSymmetryOrder/Cap/Increment"}),
             {"op": "assert", "visibleStrokeCountDelta": 7},
-            click_control({"path": POPUP + "Point Symmetry Controls/Slider PointSymmetryOrder/Cap/Increment"}, seconds=0.15),
-            {"op": "wait", "label": "Increase point symmetry order from six to eight", "seconds": 0.75},
-            {"op": "assert", "visibleStrokeCountDelta": 8},
-            click_control({"path": POPUP + "Button_ClosePopup"}, seconds=0.55),
-            {"op": "move", "points": [center], "seconds": 0.8, **contact},
-            {"op": "wait", "seconds": 0.4},
+            {"op": "wait", "label": "See the seventh linked copy", "seconds": 0.42},
+            click_control({"path": POPUP + "Button_ClosePopup"}, seconds=0.26),
+            {"op": "move", "points": [center], "seconds": 0.36, **contact},
+            {"op": "wait", "seconds": 0.2},
             {"op": "input", "buttons": ["Grip"]},
             {"op": "wait", "seconds": 0.15},
             {"op": "move", "label": "Move and turn the linked mirror widget",
-             "points": [center, [0.14, -0.18, 0.44]], "seconds": 2.4,
+             "points": [center, [0.14, -0.18, 0.44]], "seconds": 1.4,
              "endRotation": [25, -15, 25], **contact},
             {"op": "input", "buttons": []},
             *apply_path(second, label="Draw another stroke with the mirror left in place",
-                        seconds=2.4, rotation=(25, -15, 0), approach_seconds=0.8,
-                        contact_pause=0.15, inspect_pause=0.3, lower_wand=False),
-            {"op": "assert", "visibleStrokeCountDelta": 16},
+                        seconds=1.55, rotation=(25, -15, 0), approach_seconds=0.32,
+                        contact_pause=0.12, inspect_pause=0.3, lower_wand=False),
+            {"op": "assert", "visibleStrokeCountDelta": 14},
             {"op": "present", "target": {"path": "SketchControls/ColorPickerPanel(Clone)_Advanced/Mesh/CustomColorPalette/Palette1"},
-             "seconds": 0.8},
-            {"op": "pickColor", "colorRgb": [0.95, 0.3, 0.12], "seconds": 0.65,
+             "seconds": 0.34},
+            {"op": "pickColor", "colorRgb": [0.95, 0.3, 0.12], "seconds": 0.30,
              "label": "Choose a contrasting warm color"},
             {"op": "present", "target": {"path": "SketchControls/AdvancedToolsPanel(Clone)_Advanced/Mesh/Button_Repaint"},
-             "seconds": 0.8},
+             "seconds": 0.34},
             {"op": "click", "target": {"path": "SketchControls/AdvancedToolsPanel(Clone)_Advanced/Mesh/Button_Repaint"},
-             "seconds": 0.65, "tool": "RepaintTool"},
+             "seconds": 0.30, "tool": "RepaintTool"},
             *apply_path(second[46:51], label="Recolor one stroke and its linked copies",
                         tool="RepaintTool", attachment="tool", seconds=0.5,
-                        approach_seconds=0.8, contact_pause=0.15, inspect_pause=0.4,
+                        approach_seconds=0.32, contact_pause=0.12, inspect_pause=0.32,
                         lower_wand=False),
-            {"op": "assert", "visibleStrokeCountDelta": 16},
-            {"op": "rest", "seconds": 0.8},
-            {"op": "rest", "hand": "wand", "seconds": 0.8},
-            {"op": "wait", "seconds": 2.0},
+            {"op": "assert", "visibleStrokeCountDelta": 14},
+            {"op": "rest", "seconds": 0.34},
+            {"op": "wait", "seconds": 1.45},
         ],
     }
