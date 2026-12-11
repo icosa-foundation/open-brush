@@ -46,10 +46,15 @@ namespace TiltBrush
 
         private void Init()
         {
-            if (App.Scene.animationUI_manager != null && App.Scene.animationUI_manager.GetTimelineLength() > 0 &&
-                SelectionManager.m_Instance.HasSelection)
+            m_UsesAnimation = App.Scene.animationUI_manager != null &&
+                App.Scene.animationUI_manager.GetTimelineLength() > 0;
+            if (m_UsesAnimation)
             {
-                m_DeselectCommand = SelectionManager.m_Instance.CreateEndSelectionCommand();
+                if (SelectionManager.m_Instance.HasSelection)
+                    m_DeselectCommand = SelectionManager.m_Instance.CreateEndSelectionCommand();
+                // SquashAnimationTrack copies drawings and their links. The source groups
+                // remain on the original drawings for Undo.
+                return;
             }
             m_OriginalStrokes = SketchMemoryScript.m_Instance.GetMemoryList
                 .Where(x => x.Canvas == m_SquashedLayer).ToArray();
@@ -82,10 +87,8 @@ namespace TiltBrush
 
         protected override void OnRedo()
         {
-            if (App.Scene.animationUI_manager != null &&
-                App.Scene.animationUI_manager.GetTimelineLength() > 0)
+            if (m_UsesAnimation)
             {
-                m_UsesAnimation = true;
                 if (m_AnimationOperation == null)
                 {
                     m_AnimationOperation = App.Scene.animationUI_manager.SquashAnimationTrack(
