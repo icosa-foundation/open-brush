@@ -1,4 +1,4 @@
-"""Draw four differently finished wings around a common center."""
+"""Draw four differently finished wings in four separate quadrants."""
 
 import math
 
@@ -19,12 +19,12 @@ def wing_plan(brush):
     for i in range(121):
         angle = 2 * math.pi * i / 120
         distance = (1 - math.cos(angle)) / 2
-        width = 0.065 if vertical == 1 else 0.053
+        width = 0.050 if vertical == 1 else 0.043
         points.append(
             [
-                0.078 + side * (0.191 * distance + width * math.sin(angle)),
-                -0.23 + vertical * (0.135 * distance - width * math.sin(angle)),
-                0.45 + 0.034 * math.sin(2 * angle),
+                0.078 + side * (0.048 + 0.151 * distance + width * math.sin(angle)),
+                -0.23 + vertical * (0.040 + 0.104 * distance - width * math.sin(angle)),
+                0.45 + 0.012 * math.sin(2 * angle),
             ]
         )
     controls = select_control({"brush": brush})
@@ -33,7 +33,7 @@ def wing_plan(brush):
     return {
         "version": 1,
         "name": f"Draw the {brush} wing",
-        "panelPosition": [-0.17, -0.075, 0.38],
+        "panelPosition": [-0.22, -0.075, 0.38],
         "framing": {"enabled": False, "rotation": [24, 0, 0]},
         "prepare": [
             {"op": "drawing"},
