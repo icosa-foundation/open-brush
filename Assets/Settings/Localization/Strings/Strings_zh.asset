@@ -4714,6 +4714,22 @@ MonoBehaviour:
     m_Localized: "\u5173\u95ed\u65f6\uff0c\u634f\u5408\u624b\u6307\u53ef\u6293\u53d6\u9ad8\u4eae\u7269\u4f53\uff0c\u5728\u7a7a\u767d\u5904\u634f\u5408\u5219\u53ef\u7ed8\u753b\u3002"
     m_Metadata:
       m_Items: []
+  - m_Id: 206971550222082048
+    m_Localized: "信息"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 206971762546139136
+    m_Localized: "变换"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 206971911959830528
+    m_Localized: "外观"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 207037701752971264
+    m_Localized: "检查器"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
