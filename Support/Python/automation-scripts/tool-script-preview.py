@@ -8,6 +8,7 @@ from automation_sections import (
     reveal_result,
     select_script,
     select_tool,
+    undo_gesture,
 )
 
 
@@ -18,8 +19,7 @@ TOOLS = {
 }
 
 
-def build_plan(args):
-    tool = args.parameters.get("preset", "Circle")
+def preview(args, tool):
     color = TOOLS[tool]
     center = [0.105, -0.23, 0.45]
     gesture = [
@@ -69,3 +69,29 @@ def build_plan(args):
             *reveal_result(1.35),
         ],
     }
+
+
+def build_plan(args):
+    if "preset" in args.parameters:
+        return preview(args, args.parameters["preset"])
+    plan = preview(args, "Circle")
+    steps = list(plan["steps"])
+    for tool in ("SpiralSphere", "TorusKnot"):
+        steps.extend(undo_gesture())
+        steps.append({"op": "color", "colorRgb": TOOLS[tool]})
+        steps.extend(select_script(tool, category="ToolScript"))
+        section = preview(args, tool)["steps"]
+        first_move = next(i for i, step in enumerate(section) if step.get("attachment") == "tip")
+        # Undo hides a committed stroke but it remains in undo history. Verify
+        # the number of visible strokes during the preview and after release.
+        for step in section[first_move:]:
+            if "strokeCountDelta" in step:
+                step["visibleStrokeCountDelta"] = step.pop("strokeCountDelta")
+            steps.append(step)
+    for step in steps:
+        if step["op"] == "click":
+            step["buttonPauseSeconds"] = 0.20
+        if step["op"] in ("selectScript", "present"):
+            step["seconds"] = 0.40
+    plan.update(name="Three live tool script previews", steps=steps)
+    return plan
