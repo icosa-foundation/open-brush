@@ -401,6 +401,10 @@ namespace TiltBrush
             set { }
         }
 
+        // Axis-resize limits are world-space extents. Media widgets can store uniform size as
+        // a scale factor instead, so their axis limits need not equal GetWidgetSizeRange().
+        public virtual Vector2 GetAxisSizeRange() => GetWidgetSizeRange();
+
         /// Returns Axis.Invalid unless the widget is currently being manipulated
         /// along a specific axis.
         ///
@@ -520,6 +524,7 @@ namespace TiltBrush
         {
             if (value != m_UserTwoHandGrabbing)
             {
+                m_UserTwoHandGrabbing = value;
                 if (value)
                 {
                     Vector3 vPrimary = InputManager.Controllers[(int)primary].Transform.position;
@@ -1333,9 +1338,7 @@ namespace TiltBrush
         private bool IsQuickSnapPressed()
         {
             return !SnapButtonConflictsWithDuplicate &&
-                InputManager.Controllers[(int)m_InteractingController].GetCommand(
-                    InputManager.SketchCommands.MenuContextClick) &&
-                SketchControlsScript.m_Instance.ShouldRespondToPadInput(m_InteractingController);
+                SelectionManager.m_Instance.IsQuickSnapPressed(m_InteractingController);
         }
 
         private bool IsSnapPanelSettingsActive()
@@ -1619,7 +1622,7 @@ namespace TiltBrush
             return outXf_GS;
         }
 
-        private TrTransform ApplyAxisLocks(TrTransform xf_GS)
+        protected virtual TrTransform ApplyAxisLocks(TrTransform xf_GS)
         {
             if (this is ShapeWidget || this is MediaWidget || this is SelectionWidget)
             {

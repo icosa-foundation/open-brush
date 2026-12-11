@@ -666,7 +666,10 @@ namespace TiltBrush
             // Unsplit models initially always have the possibility of being split.
             // We only return false if we're already tried to split this mesh
             bool hasBeenSplit = false;
-            var allSplits = m_Model.m_SplitMeshPaths.Concat(m_Model.m_NotSplittableMeshPaths);
+            var splitMeshPaths = m_Model.m_SplitMeshPaths ?? Enumerable.Empty<string>();
+            var notSplittableMeshPaths =
+                m_Model.m_NotSplittableMeshPaths ?? Enumerable.Empty<string>();
+            var allSplits = splitMeshPaths.Concat(notSplittableMeshPaths);
             foreach (var path in allSplits)
             {
                 if (Subtree.StartsWith(path))
@@ -814,6 +817,16 @@ namespace TiltBrush
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(newCost, up: true);
 
             }
+        }
+
+        protected void RefreshModelGeometry()
+        {
+            m_ObjModelScript.InvalidateMeshVertexCount();
+            int vertexCount = m_ObjModelScript.GetNumVertsInMeshes();
+            WidgetManager.m_Instance.AdjustModelVertCount(vertexCount - m_NumVertsTrackedByWidgetManager);
+            m_NumVertsTrackedByWidgetManager = vertexCount;
+            RecalculateColliderBounds();
+            HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
         }
 
         public void RecalculateColliderBounds()
@@ -1382,11 +1395,13 @@ namespace TiltBrush
         }
 
         /// isNonRawTransform - true if the transform uses the pre-M13 meaning of transform.scale.
-        static void CreateModel(Model model, string subtree, TrTransform xf, bool pin,
+        public static void CreateModel(Model model, string subtree, TrTransform xf, bool pin,
                                 bool isNonRawTransform, uint groupId, int layerId,
                                 string assetId = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null)
         {
             var modelWidget = Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab) as ModelWidget;
+            modelWidget.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
+            modelWidget.m_LoadingFromSketch = true;
             modelWidget.transform.localPosition = xf.translation;
             modelWidget.transform.localRotation = xf.rotation;
             modelWidget.m_Subtree = subtree;
@@ -1395,7 +1410,6 @@ namespace TiltBrush
             {
                 modelWidget.AdoptEditableVoxDocument(editableDocument);
             }
-            modelWidget.m_LoadingFromSketch = true;
             modelWidget.Show(true, false);
             if (isNonRawTransform)
             {
@@ -1405,7 +1419,7 @@ namespace TiltBrush
             }
             else
             {
-                modelWidget.SetSignedWidgetSize(xf.scale);
+                modelWidget.RestoreSignedWidgetSize(xf.scale);
             }
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(modelWidget.GetTiltMeterCost(), up: true);
             if (pin)
@@ -1419,7 +1433,6 @@ namespace TiltBrush
                 modelWidget.m_PolyCallbackActive = true;
             }
             modelWidget.Group = App.GroupManager.GetGroupFromId(groupId);
-            modelWidget.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
             widgetLink?.Attach(modelWidget);
         }
 

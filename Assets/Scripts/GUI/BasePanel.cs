@@ -107,6 +107,7 @@ namespace TiltBrush
             CameraPath,
             BrushLab,
             Multiplayer,
+            Polyhydra = 5000,
             WebcamPanel = 5200,
             Scripts = 6000,
             SnapSettings = 8000,
@@ -117,6 +118,7 @@ namespace TiltBrush
             WhatsNewPanel = 20300,
             BlocksPromoPanel = 20301,
             AdminPanelViewOnly = 20302,
+            Shapes = 20303,
         }
 
         private enum FixedTransitionState

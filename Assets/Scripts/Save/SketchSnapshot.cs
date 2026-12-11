@@ -34,6 +34,7 @@ namespace TiltBrush
         private TrTransform m_LastThumbnail_SS;
         private List<SketchWriter.AdjustedMemoryBrushStroke> m_Strokes;
         private SketchMetadata m_Metadata;
+        private readonly Dictionary<string, byte[]> m_EditableGeometry = new Dictionary<string, byte[]>();
         private MetadataUtils.EditableVoxSavePayload[] m_EditableVoxPayloads;
 
         private JsonSerializer m_JsonSerializer;
@@ -95,6 +96,7 @@ namespace TiltBrush
             m_GroupIdMapping = new GroupIdMapping();
             UnrecordedChangesRevision = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
             m_Metadata = GetSketchMetadata();
+            CaptureEditableGeometry();
             m_LastThumbnail_SS = SaveLoadScript.m_Instance.ReasonableThumbnail_SS;
         }
 
@@ -124,6 +126,7 @@ namespace TiltBrush
                 m_SymmetryState = SketchWriter.SymmetrySaveState.Capture(includeUnreferenced: !m_SelectedOnly);
                 UnrecordedChangesRevision = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
                 m_Metadata = GetSketchMetadata();
+                CaptureEditableGeometry();
                 foreach (var mirror in m_WidgetLinks.Mirrors)
                 {
                     m_SymmetryState.WidgetMirrors.Add(mirror);
@@ -147,6 +150,38 @@ namespace TiltBrush
                 // Reverse the temporary bake, including peer movement and selection join baselines,
                 // without adding a command to undo history, even if capture fails or is disposed.
                 deselectCommand?.Undo();
+            }
+        }
+
+        private void CaptureEditableGeometry()
+        {
+            if (m_Metadata.EditableModelDefinitions == null) { return; }
+            EditableModelDefinitionData.CollectGeometryFiles(m_Metadata.EditableModelDefinitions.Values, m_EditableGeometry);
+            foreach (var entry in m_Metadata.EditableModelDefinitions.ToArray())
+            {
+                if (entry.Value.ExtraData == null || !entry.Value.ExtraData.TryGetValue("Geometry", out var source) ||
+                    source["Vertices"] == null || source["Faces"] == null) { continue; }
+                LegacyEditableModelDefinition definition;
+                try { definition = PolyRecipeSerialization.LegacyView(entry.Value); }
+                catch (NotSupportedException) { continue; }
+                if (definition.Vertices == null || definition.Faces == null) { continue; }
+                // IDs generated here are archive-local, not paths supplied by imported models.
+                int index = m_EditableGeometry.Count;
+                string filename;
+                do { filename = $"editable-model-{index++}.bin"; } while (m_EditableGeometry.ContainsKey(filename));
+                using var stream = new MemoryStream();
+                EditableModelGeometry.Write(stream, entry.Value);
+                m_EditableGeometry.Add(filename, stream.ToArray());
+                definition.GeometryFile = filename;
+                definition.Vertices = null;
+                definition.Faces = null;
+                definition.FaceRoles = null;
+                definition.VertexRoles = null;
+                definition.FaceTags = null;
+                // The widget and its undo history still use the inline geometry.
+                var snapshotDefinition = entry.Value.WithRecipe(entry.Value.Recipe);
+                PolyRecipeSerialization.StoreGeometry(snapshotDefinition, definition);
+                m_Metadata.EditableModelDefinitions[entry.Key] = snapshotDefinition;
             }
         }
 
@@ -183,6 +218,8 @@ namespace TiltBrush
             {
                 m_WidgetLinks ??= new WidgetLinkSaveContext(SymmetryWidgetGroup.ActiveWidgets, false);
                 metadata.ModelIndex = MetadataUtils.GetTiltModels(m_GroupIdMapping, out m_EditableVoxPayloads, m_WidgetLinks);
+                metadata.EditableModelDefinitions = MetadataUtils.GetEditableModelDefinitions();
+                metadata.EditableModelIndex = MetadataUtils.GetTiltEditableModels(m_GroupIdMapping, m_WidgetLinks);
                 metadata.LightIndex = MetadataUtils.GetTiltLights(m_GroupIdMapping, m_WidgetLinks);
                 metadata.ImageIndex = MetadataUtils.GetTiltImages(m_GroupIdMapping, m_WidgetLinks);
                 metadata.Videos = MetadataUtils.GetTiltVideos(m_GroupIdMapping, m_WidgetLinks);
@@ -280,6 +317,13 @@ namespace TiltBrush
                     zip.CloseEntry();
 
                     // Prepare the necessary data for WriteMemory
+                    foreach (var geometry in m_EditableGeometry)
+                    {
+                        zip.PutNextEntry(new ZipEntry(geometry.Key));
+                        zip.Write(geometry.Value, 0, geometry.Value.Length);
+                        zip.CloseEntry();
+                    }
+
                     List<Stroke> strokes = new List<Stroke>(SketchMemoryScript.m_Instance.GetMemoryList);
                     IList<AdjustedMemoryBrushStroke> strokeCopies = EnumerateAdjustedSnapshots(strokes).ToList();
                     GroupIdMapping groupIdMapping = new GroupIdMapping();
@@ -369,6 +413,11 @@ namespace TiltBrush
                         m_JsonSerializer.Serialize(jsonWriter, m_Metadata);
                     }
 
+                    foreach (var geometry in m_EditableGeometry)
+                    {
+                        using var stream = tiltWriter.GetWriteStream(geometry.Key);
+                        stream.Write(geometry.Value, 0, geometry.Value.Length);
+                    }
                     tiltWriter.Commit();
                 }
             }
