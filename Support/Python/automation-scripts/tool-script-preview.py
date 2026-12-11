@@ -1,30 +1,71 @@
-"""Resize a live Circle preview, then release the trigger to commit one stroke."""
+"""Hold, reshape and commit the real-brush previews of three tool scripts."""
 
-from automation_sections import (apply_path, open_panel, prepare_brush, prepare_script,
-                                 reveal_result, select_script, select_tool)
+from automation_sections import (
+    apply_path,
+    open_panel,
+    prepare_brush,
+    prepare_script,
+    reveal_result,
+    select_script,
+    select_tool,
+)
+
+
+TOOLS = {
+    "Circle": (1.0, 0.45, 0.25),
+    "SpiralSphere": (0.30, 0.85, 0.68),
+    "TorusKnot": (0.89, 0.41, 0.81),
+}
 
 
 def build_plan(args):
-    center = [0.10, -0.24, 0.44]
-    gesture = [center, [0.16, -0.24, 0.44], [0.22, -0.24, 0.44],
-               [0.17, -0.24, 0.44], [0.21, -0.24, 0.44]]
+    tool = args.parameters.get("preset", "Circle")
+    color = TOOLS[tool]
+    center = [0.105, -0.23, 0.45]
+    gesture = [
+        center,
+        [0.16, -0.22, 0.45],
+        [0.24, -0.20, 0.48],
+        [0.178, -0.25, 0.41],
+        [0.219, -0.21, 0.46],
+    ]
+    opened = args.parameters.get("panel") == "open"
+    ui = [] if opened else open_panel("Scripts", via_more=False, park=True)
+    ui += select_script(tool, category="ToolScript")
+    ui += select_tool("ScriptedTool")
+    for step in ui:
+        if step["op"] in ("present", "click", "placePanel"):
+            step["seconds"] = 0.48
     return {
         "version": 1,
-        "name": "Adjust a live Tool Script preview and release to commit",
-        "prepare": [{"op": "drawing"}, prepare_brush(args.brush or "Icing", size=0.007),
-                    prepare_script("Circle", category="ToolScript"),
-                    {"op": "color", "colorRgb": [0.12, 0.7, 0.95]}],
-        "subjects": [{"name": "Circle preview and committed stroke",
-                      "min": [-0.035, -0.375, 0.375], "max": [0.235, -0.105, 0.505]}],
+        "name": f"Preview {tool} before committing",
+        "resetPanels": not opened,
+        "panelPosition": [-0.20, -0.06, 0.40],
+        "framing": {"enabled": False, "rotation": [25, 0, 0]},
+        "prepare": [
+            {"op": "drawing"},
+            prepare_brush(args.brush or "Icing", size=0.006),
+            prepare_script(tool, category="ToolScript"),
+            {"op": "color", "colorRgb": color},
+        ],
         "steps": [
-            *open_panel("Scripts", via_more=False, park=True),
-            *select_script("Circle", category="ToolScript"),
-            *select_tool("ScriptedTool"),
-            *apply_path(gesture, label="Grow and shrink the live preview", attachment="tip",
-                        rotation=(15, -15, 0), seconds=5.4, lower_wand=False,
-                        before_release=[{"op": "assert", "strokeCountDelta": 0},
-                                        {"op": "wait", "seconds": 1.0}]),
+            *ui,
+            *apply_path(
+                gesture,
+                label=f"Resize the live {tool} preview",
+                attachment="tip",
+                rotation=(15, -15, 0),
+                seconds=3.75,
+                lower_wand=False,
+                approach_seconds=0.4,
+                contact_pause=0.12,
+                inspect_pause=0.22,
+                before_release=[
+                    {"op": "assert", "strokeCountDelta": 0},
+                    {"op": "wait", "seconds": 0.55},
+                ],
+            ),
             {"op": "assert", "tool": "ScriptedTool", "strokeCountDelta": 1},
-            *reveal_result(seconds=2.5),
+            *reveal_result(1.35),
         ],
     }
