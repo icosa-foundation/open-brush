@@ -13,6 +13,7 @@ def build_plan(args):
         "version": 1,
         "name": "Paint and turn a sketch with hand tracking",
         "inputMode": "hands",
+        "framing": {"enabled": False, "rotation": [23, 7, 0]},
         "prepare": [
             {"op": "drawing"},
             prepare_brush(brush),
@@ -24,6 +25,8 @@ def build_plan(args):
         ],
         "steps": [
             hand_gesture("open"),
+            {"op": "move", "hand": "wand", "attachment": "palm", "points": [[-0.29, -0.34, 0.17]],
+             "seconds": 0.55, "label": "Rest the panel hand beside the drawing"},
             {"op": "move", "label": "Reach to paint", "points": [DEFAULT_CURVE[0]],
              "seconds": 1.2, **contact},
             hand_gesture("pinch"),
