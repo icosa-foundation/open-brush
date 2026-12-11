@@ -233,7 +233,7 @@ def setup(name, client, profile):
     elif name == "voxel-tool":
         evaluate(
             "var tool=(TiltBrush.VoxelTool)TiltBrush.SketchSurfacePanel.m_Instance.GetToolOfType("
-            "TiltBrush.BaseTool.ToolType.VoxelTool); tool.Mode=TiltBrush.VoxelTool.EditMode.Add; return true;"
+            "TiltBrush.BaseTool.ToolType.VoxelTool); tool.Mode=TiltBrush.VoxelTool.EditMode.Paint; return true;"
         )
         client.command("model.import", "Tutorial Mallard.vox")
         wait_for(
@@ -246,9 +246,7 @@ def setup(name, client, profile):
         for key, value in (
             ("model.scale", "0,0.25"),
             ("model.rotation", "0,0,-24,0"),
-            ("model.position", "0,0.95,14.3,3.9"),
-            ("model.select", "0"),
-            ("select.none", ""),
+            ("model.position", "0,0.50,14.3,3.9"),
         ):
             client.command(key, value)
 
@@ -354,21 +352,44 @@ def main():
         raise RuntimeError(f"Failed recordings: {failures}")
 
 
-def verify_result(name):
+def verify_result(name, imported_voxel_id=None):
     if name == "voxel-tool":
         edited = evaluate("""
+            var widgets=TiltBrush.WidgetManager.m_Instance.ActiveModelWidgets.Select(w=>w.WidgetScript).ToArray();
             var tool=(TiltBrush.VoxelTool)TiltBrush.SketchSurfacePanel.m_Instance.GetToolOfType(
                 TiltBrush.BaseTool.ToolType.VoxelTool);
-            var cells=tool.CurrentTargetWidget.EditableVoxDocument.Models.First().Voxels;
-            // These are cells in the expanded model after the bill gesture.
-            return new { count=cells.Count,
-                wing=System.Linq.Enumerable.Range(4,3).Select(x=>{
-                    byte index; return cells.TryGetValue(new UnityEngine.Vector3Int(x,5,5),out index) ? (int)index : -1;
-                }).ToArray(),
-                rounded=!cells.ContainsKey(new UnityEngine.Vector3Int(12,4,6)) };
+            if (widgets.Length!=1 || !tool.HasCurrentTarget || tool.CurrentTargetWidget!=widgets[0])
+                throw new System.InvalidOperationException($"Expected the imported mallard as the sole target; found {widgets.Length} widgets.");
+            var widget=widgets[0];
+            var doc=widget.EditableVoxDocument;
+            var fixture=System.IO.Path.Combine(TiltBrush.App.TutorialProfilePath, "Media Library", "Models", "Tutorial Mallard.vox");
+            var source=TiltBrush.RuntimeVoxDocument.FromBytes(System.IO.File.ReadAllBytes(fixture));
+            var before=source.Models.Single().Voxels;
+            var after=doc.Models.Single().Voxels;
+            int[][] Cells(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<UnityEngine.Vector3Int,byte>> cells) =>
+                cells.Select(v=>new int[]{v.Key.x,v.Key.y,v.Key.z,v.Value}).ToArray();
+            return new { id=widget.GetEntityId().ToString(), before=Cells(before), after=Cells(after),
+                palette=doc.Palette.Select(c=>new int[]{c.r,c.g,c.b}).ToArray() };
         """)
-        if edited["count"] != 127 or edited["wing"] != [11, 11, 11] or not edited["rounded"]:
-            raise RuntimeError(f"Mallard bill or painted wing differs from the fixture: {edited}")
+        if edited["id"] != imported_voxel_id:
+            raise RuntimeError("The Voxel tool edited a different widget from the one imported.")
+        def normalized(rows):
+            origin = [min(row[i] for row in rows) for i in range(3)]
+            return {tuple(row[i] - origin[i] for i in range(3)): row[3] for row in rows}
+        # FitDrawingBounds can shift grid indices. Compare relative to the duck's
+        # occupied bounds, whose lower corner is unchanged by these gestures.
+        before, after = (normalized(edited[key]) for key in ("before", "after"))
+        wing = {(x, 4, z) for x in (3, 4, 5) for z in (3, 4)}
+        bill = {(10, y, 5) for y in (1, 2, 3)} | {(11, y, 5) for y in (1, 2)}
+        added = after.keys() - before.keys()
+        changed = {p for p in before.keys() & after.keys() if before[p] != after[p]}
+        if added != bill or before.keys() - after.keys() or changed != wing:
+            raise RuntimeError(f"Unexpected mallard edits: added {sorted(added)}, repainted {sorted(changed)}")
+        for cells, rgb in ((bill, (255,203,67)), (wing, (51,145,245))):
+            for point in cells:
+                actual = edited["palette"][after[point] - 1]
+                if any(abs(a-b) > 2 for a,b in zip(actual, rgb)):
+                    raise RuntimeError(f"Mallard cell {point} has color {actual}, expected {rgb}.")
     elif name == "gaussian-splat-import":
         composed = evaluate("""
             var models=TiltBrush.WidgetManager.m_Instance.ActiveModelWidgets.Select(x=>x.WidgetScript).ToArray();
@@ -393,6 +414,14 @@ def record_one(name, args, client):
         start(profile, client)
         reset(client)
         extra_params = setup(name, client, profile) or []
+        imported_voxel_id = None
+        if name == "voxel-tool":
+            imported_voxel_id = evaluate("""
+                var widget=TiltBrush.WidgetManager.m_Instance.ActiveModelWidgets.Single().WidgetScript;
+                if (!widget.IsExternalVox || System.IO.Path.GetFileName(widget.Model.RelativePath)!="Tutorial Mallard.vox")
+                    throw new System.InvalidOperationException("Expected the imported Tutorial Mallard.vox widget.");
+                return widget.GetEntityId().ToString();
+            """)
         scenario, params = DEMOS[name]
         staging = profile / "Rendered"
         cmd = [
@@ -423,7 +452,7 @@ def record_one(name, args, client):
             cmd += ["--param", param]
         if subprocess.run(cmd, cwd=ROOT).returncode:
             raise RuntimeError(f"Recording failed: {name}")
-        verify_result(name)
+        verify_result(name, imported_voxel_id)
         video = args.output_dir / f"{name}.mp4"
         # Publish only a complete, validated file, including across filesystems.
         with tempfile.TemporaryDirectory(dir=args.output_dir) as destination_tmp:
