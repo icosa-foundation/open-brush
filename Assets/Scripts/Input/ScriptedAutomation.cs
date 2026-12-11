@@ -34,6 +34,8 @@ namespace TiltBrush
             public Vector3 PanelDestination;
             public Quaternion PanelDestinationRotation;
             public float RingAngle;
+            public UnityEngine.Pose ViewStart;
+            public UnityEngine.Pose ViewEnd;
             public Instruction Parallel;
             public bool AimPlanned;
             public Vector3 PointingOffset;
@@ -122,7 +124,7 @@ namespace TiltBrush
             // Validate syntax and selectors before creating any fixture strokes.
             foreach (var step in script.Steps.SelectMany(ExpandMoves))
             {
-                if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "placePanel", "move", "gesture", "input", "wait", "rest", "assert" }.Contains(step.Op))
+                if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "placePanel", "move", "gesture", "input", "wait", "view", "rest", "assert" }.Contains(step.Op))
                     throw new ArgumentException($"Unknown script operation: {step.Op}");
                 AutomationScript.Positive(step.Seconds, "step seconds", 0.01f, 120);
                 if (m_HandsMode && !kHandOperations.Contains(step.Op))
@@ -1010,6 +1012,14 @@ namespace TiltBrush
                         Quaternion.Angle(item.Start.rotation, item.Path[0].rotation) > 2))
                         throw new ArgumentException("Approach the first path pose with a single-point move before following a multi-point path.");
                 }
+                else if (step.Op == "view")
+                {
+                    if (step.Points == null || step.Points.Length != 1 || step.Rotation == null)
+                        throw new ArgumentException("view needs one camera position in body-relative metres and a rotation.");
+                    item.ViewEnd = new UnityEngine.Pose(
+                        Point(AutomationScript.Vector(step.Points[0], "view position")),
+                        m_Yaw * Quaternion.Euler(AutomationScript.Vector(step.Rotation, "view rotation")));
+                }
                 else if (step.Op == "rest")
                 {
                     Vector3 restingPoint = item.Hand == 0 ? new Vector3(-0.24f, -0.60f, 0.15f) : new Vector3(0.24f, -0.48f, 0.23f);
@@ -1078,6 +1088,11 @@ namespace TiltBrush
             m_Elapsed = 0; m_TotalElapsed = 0; m_Frames = 0; m_Stage = 0; m_Clicked = false;
             var item = m_Instructions[m_Index];
             item.Start = m_Poses[item.Hand];
+            if (item.Source.Op == "view")
+            {
+                var camera = App.VrSdk.GetVrCamera().transform;
+                item.ViewStart = new UnityEngine.Pose(camera.position, camera.rotation);
+            }
             if (item.Slider != null) { item.SliderStartValue = item.Slider.GetCurrentValue(); }
             if (item.Parallel != null) { item.Parallel.Start = m_Poses[item.Parallel.Hand]; }
             if (item.Source.Op == "gesture")
@@ -1182,6 +1197,13 @@ namespace TiltBrush
                         case "gesture":
                             m_Hands.SetShape(item.Hand, SyntheticHandModel.Blend(item.GestureStart, item.GestureTarget,
                                 ProceduralArm.MinimumJerk(t), item.GestureClearsThumb));
+                            if (t >= 1) { Advance(); }
+                            break;
+                        case "view":
+                            float blend = ProceduralArm.MinimumJerk(t);
+                            App.VrSdk.VirtualSimulation.SetFramingPose(new UnityEngine.Pose(
+                                Vector3.Lerp(item.ViewStart.position, item.ViewEnd.position, blend),
+                                Quaternion.Slerp(item.ViewStart.rotation, item.ViewEnd.rotation, blend)));
                             if (t >= 1) { Advance(); }
                             break;
                         case "wait":
