@@ -20,6 +20,7 @@ namespace TiltBrush
     {
         [SerializeField] private float m_LongPressDuration = 0.3f;
         private float m_PressTimer;
+        public float LongPressDuration => m_LongPressDuration;
 
         override protected void Awake()
         {
@@ -27,16 +28,19 @@ namespace TiltBrush
             m_HoldFocus = false;
         }
 
+        public override bool TryGetPopupRequest(bool longPress, out PopupRequest request)
+        {
+            return longPress ? TryCreatePopupRequest(true, -1, out request) :
+                base.TryGetPopupRequest(false, out request);
+        }
+
         void OnLongPress()
         {
-            if (m_Manager)
+            if (TryGetPopupRequest(true, out var request))
             {
-                BasePanel panel = m_Manager.GetPanelForPopUps();
-                panel.CreatePopUp(m_Command, m_CommandParam, -1, PopupText);
-                panel.PositionPopUp(transform.position +
-                    transform.forward * panel.PopUpOffset +
-                    panel.transform.TransformVector(m_PopupOffset));
+                request.Panel.OpenPopup(request);
                 ResetState();
+                NotifyPressed();
             }
         }
 
@@ -69,6 +73,7 @@ namespace TiltBrush
                 if (IsAvailable())
                 {
                     OnButtonPressed();
+                    NotifyPressed();
 
                     if (m_ButtonHasPressedAudio)
                     {

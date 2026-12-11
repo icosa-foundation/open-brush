@@ -28,6 +28,7 @@ namespace TiltBrush
         [SerializeField] private GameObject m_NoImmData;
         [SerializeField] private GameObject m_RefreshingSpinner;
         [SerializeField] private GameObject m_ConfirmLoadPopUpPrefab;
+        internal GameObject ConfirmLoadPopUpPrefab => m_ConfirmLoadPopUpPrefab;
 
         [Header("Selection & Action Controls")]
         [SerializeField] private GameObject m_ActionControlsContainer;

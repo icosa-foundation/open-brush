@@ -456,6 +456,8 @@ namespace TiltBrush
         [SerializeField]
         private bool useExactRestoredPose = true;
 
+        public bool UsesExactRestoredPose => useExactRestoredPose;
+
         [Tooltip(
             "Use Open Brush's known OculusTouch controller hierarchy only as an INTERNAL " +
             "geometry/anchor scaffold. Input still comes from the selected physical controller " +
@@ -787,6 +789,32 @@ namespace TiltBrush
             return isBrush
                 ? Instance.m_RightSource == InputSourceKind.Hand
                 : Instance.m_LeftSource == InputSourceKind.Hand;
+        }
+
+
+        /// <summary>
+        /// Ends hand routing after hand devices were removed without a physical
+        /// controller taking over, as when scripted synthetic hands finish in
+        /// Virtual Input. Otherwise routing would keep re-enabling pose drivers.
+        /// </summary>
+        public void ResetHandRouting()
+        {
+            m_LeftSource = m_RightSource = InputSourceKind.None;
+            m_LeftCandidateSource = m_RightCandidateSource = InputSourceKind.None;
+            m_OpenBrushHandModeInitialized = false;
+            m_ControllersPrepared = false;
+            m_PanelsRequested = false;
+            m_LeftGripHeld = m_LeftGripDown = m_LeftGripUp = false;
+            m_RightGripHeld = m_RightGripDown = m_RightGripUp = false;
+            m_SwimModeHeld = m_SwimModeDown = m_SwimModeUp = false;
+            m_PrimaryTriggerHeld = m_PrimaryTriggerDown = m_PrimaryTriggerUp = false;
+            foreach (var hand in new[] { m_Left, m_Right })
+            {
+                hand.trigger = hand.triggerDown = hand.triggerUp = false;
+                hand.pinchHeld = false;
+                hand.pinchAction = PinchAction.None;
+                hand.pinchTarget = null;
+            }
         }
 
 
