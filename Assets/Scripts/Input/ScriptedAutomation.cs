@@ -124,7 +124,7 @@ namespace TiltBrush
             // Validate syntax and selectors before creating any fixture strokes.
             foreach (var step in script.Steps.SelectMany(ExpandMoves))
             {
-                if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "placePanel", "move", "gesture", "input", "wait", "view", "rest", "assert" }.Contains(step.Op))
+                if (!new[] { "present", "focus", "click", "pickColor", "selectScript", "slider", "color", "bloom", "placePanel", "move", "gesture", "input", "wait", "view", "rest", "assert" }.Contains(step.Op))
                     throw new ArgumentException($"Unknown script operation: {step.Op}");
                 AutomationScript.Positive(step.Seconds, "step seconds", 0.01f, 120);
                 if (step.ButtonPauseSeconds.HasValue)
@@ -142,6 +142,8 @@ namespace TiltBrush
                 if (step.Op == "move" && kHandAttachments.Contains(step.Attachment) != m_HandsMode)
                     throw new ArgumentException(m_HandsMode ? "With inputMode hands, move attachments must be pinch, grab or palm." :
                         "pinch, grab and palm attachments require inputMode hands.");
+                if (step.Op == "color") { AutomationScript.Rgb(step.ColorRgb); }
+                if (step.Op == "bloom") { AutomationScript.Positive(step.Value, "bloom amount", 0, 1); }
                 if (step.Op == "pickColor")
                 {
                     AutomationScript.Rgb(step.ColorRgb);
@@ -166,6 +168,10 @@ namespace TiltBrush
                     if (step.Target == null) { throw new ArgumentException("present and click require a target."); }
                 }
                 if (step.Hand != "wand" && step.Hand != "brush") { throw new ArgumentException("hand must be wand or brush."); }
+            }
+            if (!string.IsNullOrEmpty(App.TutorialProfilePath))
+            {
+                UnityEngine.Random.InitState(233);
             }
             m_Strokes = script.PrepareScene(m_Workspace);
             m_OriginalPoints = m_Strokes.ToDictionary(p => p.Key, p => p.Value.m_ControlPoints.Select(c => c.m_Pos).ToArray());
@@ -1218,6 +1224,14 @@ namespace TiltBrush
                             if (step.Trigger.HasValue) { m_Triggers[item.Hand] = step.Trigger.Value; }
                             if (step.Thumbstick != null) { m_Sticks[item.Hand] = new Vector2(step.Thumbstick[0], step.Thumbstick[1]); }
                             if (item.Buttons != null) { m_Buttons[item.Hand] = item.Buttons; }
+                            Advance();
+                            break;
+                        case "color":
+                            App.BrushColor.CurrentColor = AutomationScript.Rgb(step.ColorRgb);
+                            Advance();
+                            break;
+                        case "bloom":
+                            ApiMethods.SetBloomAmount(step.Value);
                             Advance();
                             break;
                         case "assert":
