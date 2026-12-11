@@ -33,6 +33,7 @@ namespace TiltBrush
         private static BrushDescriptor s_MeshFixtureBrush;
 
         private Dictionary<int, List<BatchSubset>> m_MeshBatchSubsets;
+        private readonly Dictionary<Material, BrushDescriptor> m_MaterialBrushes = new();
         private Dictionary<Mesh, TimestampSource> m_TimestampSources;
         private sealed class LayerExportState
         {
@@ -170,6 +171,7 @@ namespace TiltBrush
                 _atlasMaterialCache = null;
             }
             m_MeshBatchSubsets = new Dictionary<int, List<BatchSubset>>();
+            m_MaterialBrushes.Clear();
             m_TimestampSources = new Dictionary<Mesh, TimestampSource>();
             if (IsIsolatedMeshFixtureExport) return;
 
@@ -510,6 +512,24 @@ namespace TiltBrush
                 BeforeLayerExport(transform);
             }
             if (!Application.isPlaying) return;
+            // Preserve the stroke's actual brush identity before UnityGLTF exports
+            // and caches its material. Shader and material names may be shared.
+            var batchBrush = transform.GetComponent<Batch>();
+            var strokeBrush = transform.GetComponent<BaseBrushScript>();
+            var descriptor = batchBrush != null ? batchBrush.Brush
+                : strokeBrush?.Stroke != null
+                    ? BrushCatalog.m_Instance.GetBrush(strokeBrush.Stroke.m_BrushGuid)
+                    : null;
+            var renderer = transform.GetComponent<Renderer>();
+            if (descriptor != null && renderer != null)
+            {
+                var materials = renderer.sharedMaterials;
+                // Additional material slots are overlay passes, not the base brush.
+                if (materials.Length > 0 && materials[0] != null)
+                {
+                    m_MaterialBrushes[materials[0]] = descriptor;
+                }
+            }
             if (App.UserConfig.Export.KeepStrokes &&
                 App.UserConfig.Export.ExportStrokeTimestamp)
             {
@@ -1167,47 +1187,28 @@ namespace TiltBrush
 
         public override void AfterMaterialExport(GLTFSceneExporter exporter, GLTFRoot gltfRoot, Material material, GLTFMaterial materialNode)
         {
-            // Only process Open Brush or Open Blocks materials
+            // Use the brush identity captured from the source batch or stroke.
             string shaderName = material.shader.name;
             var textureBakeMode = BrushBaker.TextureBakeMode.None;
             var textureBakePass = 0;
             bool forceUnlit = false;
-
-            if (shaderName.StartsWith("Brush/"))
+            BrushDescriptor manifest = null;
+            if (IsIsolatedMeshFixtureExport)
             {
-                BrushDescriptor manifest;
-                if (IsIsolatedMeshFixtureExport)
+                manifest = s_MeshFixtureBrush;
+                if (manifest == null)
                 {
-                    manifest = s_MeshFixtureBrush;
-                    if (manifest == null)
-                    {
-                        Debug.LogError($"No brush supplied for isolated mesh fixture material {material.name}");
-                        return;
-                    }
+                    Debug.LogError($"No brush supplied for isolated mesh fixture material {material.name}");
+                    return;
                 }
-                else
-                {
-                    // TODO - This assumes that every brush material has a unique name
-                    // (or at least if two brush materials have the same name then they are interchangeable)
-                    // Currently, the former is true, but this may not always be the case
-                    var brushes = BrushCatalog.m_Instance.AllBrushes
-                        .Where(b => b.Material.name == material.name.Replace("(Instance)", "").TrimEnd())
-                        .ToList();
+            }
+            else
+            {
+                m_MaterialBrushes.TryGetValue(material, out manifest);
+            }
 
-                    switch (brushes.Count)
-                    {
-                        case 0:
-                            Debug.LogError($"No matching brush found for material {material.name}");
-                            return;
-                        case > 1:
-                            Debug.LogWarning($"Multiple brushes with the same material name: {material.name}: {string.Join(", ", brushes.Select(b => b.name))}");
-                            break;
-                    }
-
-                    var brush = brushes[0];
-                    manifest = BrushCatalog.m_Instance.GetBrush(brush.m_Guid);
-                }
-
+            if (manifest != null)
+            {
                 if (IsStaticExport && BrushBaker.m_Instance != null &&
                     BrushBaker.m_Instance.TryGetTextureBakePolicy(
                         manifest.m_Guid.ToString(), out var textureBakePolicy))
