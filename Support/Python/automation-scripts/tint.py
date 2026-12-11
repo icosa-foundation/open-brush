@@ -16,9 +16,12 @@ def build_plan(args):
     clear_path = relative[10:87]
     clear_rotation = (10, -20, 0)
     slider = "SketchControls/LabsPanel(Clone)_Advanced/Mesh/Slider_TintAmount"
+    opened = args.parameters.get("panel") == "open"
+    controls = [] if opened else open_panel("Labs", park=True)
     return {
         "version": 1,
-        "speed": 1.45,
+        "speed": 1.2 if opened else 1,
+        "resetPanels": not opened,
         "name": "Adjust Tint strength and restore the original colour",
         "prepare": [
             prepare_stroke(brush=args.brush or "DuctTape", color=blue, use_latest=args.existing_stroke),
@@ -26,7 +29,7 @@ def build_plan(args):
             {"op": "color", "colorRgb": coral},
         ],
         "steps": [
-            *open_panel("Labs", park=True),
+            *controls,
             *select_tool("TintColorTool"),
             *drag_slider(slider, 0.3),
             *apply_path(soft_path, label="Apply a 0.3-strength tint", seconds=1.2,
