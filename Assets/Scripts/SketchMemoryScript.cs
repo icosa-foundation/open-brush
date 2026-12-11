@@ -310,7 +310,7 @@ namespace TiltBrush
             if (!m_MemoryExceeded && !m_MemoryWarningAccepted)
             {
                 int vertCount = numVerts +
-                    App.Scene.AllCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
+                    App.Scene.ResidentCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
                     WidgetManager.m_Instance.WidgetsVertCount;
                 return vertCount > m_MemoryWarningVertCount;
             }
@@ -326,7 +326,7 @@ namespace TiltBrush
                 if (App.CurrentState == App.AppState.Standard)
                 {
                     m_LastCheckedVertCount =
-                        App.Scene.AllCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
+                        App.Scene.ResidentCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
                         WidgetManager.m_Instance.WidgetsVertCount;
                     if (m_LastCheckedVertCount > m_MemoryWarningVertCount)
                     {
@@ -464,7 +464,6 @@ namespace TiltBrush
             SketchSurfacePanel.m_Instance.m_LastCommand = command;
             bool discardCommand = discardIfNotMerged;
             BaseCommand delta = command;
-            ClearRedo();
             while (m_OperationStack.Any())  // Are there any commands on the undo stack?
             {
                 BaseCommand top = m_OperationStack.Pop();
@@ -483,6 +482,7 @@ namespace TiltBrush
             }
             // Either something merged, or the caller wants this recorded regardless
             delta.Redo();
+            ClearRedo();
             m_OperationStack.Push(command);
             OperationStackChanged?.Invoke();
 
@@ -501,6 +501,7 @@ namespace TiltBrush
             BaseCommand delta = command;
             delta.Redo();
             if (!discard) m_NetworkStack.Push(command);
+            else command.ForgetDrawingHistory();
             NetworkOperationStackChanged?.Invoke();
         }
 
@@ -603,6 +604,7 @@ namespace TiltBrush
             {
                 m_ScenePlayback.AddStroke(stroke);
             }
+            App.Scene?.animationUI_manager?.NotifyStrokeAdded(stroke);
         }
 
         public void MemorizeBatchedBrushStroke(
@@ -627,7 +629,7 @@ namespace TiltBrush
             rNewStroke.m_BrushScale = brushScale;
             rNewStroke.m_Flags = strokeFlags;
             rNewStroke.m_Seed = seed;
-            rNewStroke.m_OverrideColors = controlPointColors;
+            rNewStroke.m_OverrideColors = controlPointColors?.ToList();
             rNewStroke.m_ColorOverrideMode = colorMode;
             subset.m_Stroke = rNewStroke;
 
@@ -672,12 +674,13 @@ namespace TiltBrush
             rNewStroke.m_BrushSize = fBrushSize;
             rNewStroke.m_BrushScale = brushScale;
             rNewStroke.m_Flags = strokeFlags;
-            rNewStroke.m_OverrideColors = controlPointColors;
+            rNewStroke.m_OverrideColors = controlPointColors?.ToList();
             rNewStroke.m_ColorOverrideMode = colorMode;
             brushScript.Stroke = rNewStroke;
 
-            SketchMemoryScript.m_Instance.RecordCommand(
-                new BrushStrokeCommand(rNewStroke, stencil, lineLength, ApiManager.Instance.ActiveUndo));
+            var command = new BrushStrokeCommand(rNewStroke, stencil, lineLength, ApiManager.Instance.ActiveUndo);
+            command.AttachDrawingForEdit(rNewStroke.Canvas);
+            RecordCommand(command);
 
             MemoryListAdd(rNewStroke);
 
@@ -882,6 +885,7 @@ namespace TiltBrush
         /// It's the caller's responsibility to destroy if (if desired).
         public void RemoveMemoryObject(Stroke stroke)
         {
+            App.Scene?.animationUI_manager?.NotifyStrokeRemoved(stroke);
             var nodeByTime = stroke.m_NodeByTime;
             if (nodeByTime.List != null)
             { // implies stroke object
@@ -978,6 +982,8 @@ namespace TiltBrush
             }
             SelectionManager.m_Instance.ForgetStrokesInSelectionCanvas();
             ClearRedo();
+            foreach (var command in m_OperationStack) command.ForgetDrawingHistory();
+            foreach (var command in m_NetworkStack) command.ForgetDrawingHistory();
             foreach (var item in m_MemoryList)
             {
                 //skip batched strokes here because they'll all get dumped in ResetPools()
@@ -1111,8 +1117,9 @@ namespace TiltBrush
 
         public void StepBack(bool invoke = true)
         {
-            var comm = m_OperationStack.Pop();
+            var comm = m_OperationStack.Peek();
             comm.Undo();
+            m_OperationStack.Pop();
             m_RedoStack.Push(comm);
             OperationStackChanged?.Invoke();
 
@@ -1124,8 +1131,9 @@ namespace TiltBrush
 
         public void StepForward(bool invoke = true)
         {
-            var comm = m_RedoStack.Pop();
+            var comm = m_RedoStack.Peek();
             comm.Redo();
+            m_RedoStack.Pop();
             m_OperationStack.Push(comm);
             OperationStackChanged?.Invoke();
 

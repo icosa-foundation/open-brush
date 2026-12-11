@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -21,7 +21,7 @@ namespace TiltBrush
     {
         // VideoState is used to restore the state of a video when loading, or when a videowidget is
         // restored from being tossed with an undo.
-        private class VideoState
+        internal class VideoState
         {
             public bool Paused;
             public float Volume;
@@ -114,12 +114,7 @@ namespace TiltBrush
             // store off the video state so that if the widget gets shown again it will reset to that.
             if (VideoController != null)
             {
-                m_InitialState = new VideoState
-                {
-                    Paused = !VideoController.Playing,
-                    Time = VideoController.Time,
-                    Volume = VideoController.Volume,
-                };
+                m_InitialState = GetPlaybackState();
                 VideoController.Dispose();
                 VideoController = null;
             }
@@ -130,6 +125,26 @@ namespace TiltBrush
             base.OnDestroy();
             VideoController?.Dispose();
             VideoController = null;
+        }
+
+        internal VideoState GetPlaybackState()
+        {
+            if (VideoController == null && m_InitialState == null) return null;
+            if (VideoController?.Initialized != true && m_InitialState != null)
+            {
+                return new VideoState
+                {
+                    Paused = m_InitialState.Paused,
+                    Time = m_InitialState.Time,
+                    Volume = m_InitialState.Volume,
+                };
+            }
+            return new VideoState
+            {
+                Paused = !VideoController.Playing,
+                Time = VideoController.Time,
+                Volume = VideoController.Volume,
+            };
         }
 
         private void Play()
@@ -190,6 +205,8 @@ namespace TiltBrush
             {
                 videoWidget.m_InitialState.Time = tiltVideo.Time;
             }
+            // Apply saved local coordinates only after binding the authored frame.
+            videoWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltVideo.LayerId, tiltVideo.FrameId));
             videoWidget.SetSignedWidgetSize(tiltVideo.Transform.scale);
             videoWidget.Show(bShow: true, bPlayAudio: false);
             videoWidget.transform.localPosition = tiltVideo.Transform.translation;
@@ -199,7 +216,6 @@ namespace TiltBrush
                 videoWidget.PinFromSave();
             }
             videoWidget.Group = App.GroupManager.GetGroupFromId(tiltVideo.GroupId);
-            videoWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltVideo.LayerId));
             tiltVideo.WidgetLink?.Attach(videoWidget);
             videoWidget.TwoSided = tiltVideo.TwoSided;
 
@@ -219,6 +235,7 @@ namespace TiltBrush
             clone.m_LoadingFromSketch = true; // prevents intro animation
             clone.m_TransitionScale = 1.0f;
             clone.transform.parent = transform.parent;
+            clone.m_InitialState = GetPlaybackState();
             clone.SetVideo(m_Video);
             clone.SetSignedWidgetSize(size);
             clone.Show(bShow: true, bPlayAudio: false);

@@ -4714,6 +4714,58 @@ MonoBehaviour:
     m_Localized: "\u5173\u95ed\u65f6\uff0c\u634f\u5408\u624b\u6307\u53ef\u6293\u53d6\u9ad8\u4eae\u7269\u4f53\uff0c\u5728\u7a7a\u767d\u5904\u634f\u5408\u5219\u53ef\u7ed8\u753b\u3002"
     m_Metadata:
       m_Items: []
+  - m_Id: 467500000000000000
+    m_Localized: "向左移动帧"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000016
+    m_Localized: "延长帧"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000032
+    m_Localized: "将选区复制至当前图层"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000048
+    m_Localized: "复制帧"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000064
+    m_Localized: "向右移动帧"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000080
+    m_Localized: "添加帧"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000096
+    m_Localized: "清除帧内容"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000112
+    m_Localized: "拆分帧"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000128
+    m_Localized: "缩短帧"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000144
+    m_Localized: "切换播放"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000160
+    m_Localized: "删除"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000176
+    m_Localized: "合并图层"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 467500000000000192
+    m_Localized: "清除内容"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

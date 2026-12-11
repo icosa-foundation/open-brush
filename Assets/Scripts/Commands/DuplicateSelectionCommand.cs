@@ -56,6 +56,7 @@ namespace TiltBrush
         public DuplicateSelectionCommand(TrTransform xf, BaseCommand parent = null) : base(parent)
         {
             m_CurrentCanvas = App.ActiveCanvas;
+            CaptureDrawingDestination(m_CurrentCanvas);
             m_OriginTransform = SelectionManager.m_Instance.SelectionTransform;
             m_DuplicateTransform = xf;
             m_DupeInPlace = m_OriginTransform == m_DuplicateTransform;
@@ -283,6 +284,16 @@ namespace TiltBrush
 
         protected override void OnRedo()
         {
+            var destination = ResolveDrawingDestination(m_CurrentCanvas);
+            if (!m_NoSymmetrySpecialCase && destination != m_CurrentCanvas)
+            {
+                // Symmetry copies already have geometry on the original placeholder.
+                foreach (var stroke in m_DuplicatedStrokes)
+                    if (stroke.Canvas == m_CurrentCanvas) stroke.SetParentKeepWorldPosition(destination);
+                foreach (var widget in m_DuplicatedWidgets)
+                    if (widget.Canvas == m_CurrentCanvas) widget.SetCanvas(destination);
+            }
+            m_CurrentCanvas = destination;
             // Clone already accounts for the initial creation. Subsequent redo restores that cost.
             if (!m_FirstRedo)
             {
@@ -347,6 +358,8 @@ namespace TiltBrush
                 SelectionManager.m_Instance.SelectionTransform = m_DuplicateTransform;
                 SelectionManager.m_Instance.UpdateSelectionWidget();
             }
+            if (m_DuplicatedStrokes.Count > 0 || m_DuplicatedWidgets.Any(w => w is not CameraPathWidget))
+                AttachDrawingForEdit(m_CurrentCanvas);
         }
 
         protected override void OnUndo()

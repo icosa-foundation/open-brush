@@ -97,6 +97,7 @@ namespace TiltBrush
                 m_Widget.AdjustLift(m_LineLength_CS);
             }
 
+            AttachDrawingForEdit(m_Stroke.Canvas);
             TiltMeterScript.m_Instance.AdjustMeter(m_Stroke, up: true);
         }
 

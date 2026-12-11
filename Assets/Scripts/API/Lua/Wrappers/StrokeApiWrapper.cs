@@ -101,9 +101,12 @@ namespace TiltBrush
             if (SymmetryPeerEditing.IsLinked(stroke) && stroke.SymmetryPeerGroup.Mirror.Canvas != layer)
             {
                 SymmetryMirrors.EndSelectionOwnedBy(stroke.SymmetryPeerGroup.Mirror);
-                new MoveSymmetryGroupsToLayerCommand(new[] { stroke.SymmetryPeerGroup }, layer).Redo();
+                var move = new MoveSymmetryGroupsToLayerCommand(new[] { stroke.SymmetryPeerGroup }, layer);
+                move.Redo();
+                move.ForgetDrawingHistory();
             }
             stroke.SetParentKeepWorldPosition(layer);
+            App.Scene.animationUI_manager?.CommitUnrecordedDrawingEdit(layer);
         }
 
         [LuaDocsDescription("The group this stroke is part of")]

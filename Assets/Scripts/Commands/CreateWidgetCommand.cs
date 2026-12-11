@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -57,6 +57,7 @@ namespace TiltBrush
                 controller.rotation,
                 m_SpawnXf.scale);
             m_Prefab = widgetPrefab;
+            if (widgetPrefab is not CameraPathWidget) CaptureDrawingDestination(m_Canvas);
             m_DesiredEndForward = desiredEndForward;
             m_ForceTransform = forceTransform;
             m_SnapGridSize = snapGrid;
@@ -80,10 +81,17 @@ namespace TiltBrush
             tool.SetTargetWidget(widget);
         }
 
+        private (int, int)? m_AnimationPathLocation;
+
         protected override void OnUndo()
         {
             if (m_VoxelTool != null)
                 m_VoxelTool.RestoreTargetWidget(m_PreviousVoxelTarget, m_PreviousCreatingNewModel);
+            if (m_Widget is CameraPathWidget path && path.Path.belongsToAnimation)
+            {
+                m_AnimationPathLocation = App.Scene.animationUI_manager.GetAnimationPathLocation(path.Path);
+                App.Scene.animationUI_manager.DetachAnimationPath(path);
+            }
             m_Widget.Hide();
             WidgetManager.m_Instance.RefreshPinAndUnpinLists();
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_TiltMeterCost, up: false);
@@ -111,6 +119,7 @@ namespace TiltBrush
             }
             else
             {
+                m_Canvas = ResolveDrawingDestination(m_Canvas);
                 m_Widget = Object.Instantiate(m_Prefab);
                 m_Widget.transform.position = m_SpawnXf.translation;
 
@@ -132,6 +141,7 @@ namespace TiltBrush
                         m_Widget.Show(true);
                         break;
                     case ModelWidget:
+                        m_Widget.transform.SetParent(m_Canvas.transform, false);
                         // ModelWidget.Show(true) is not called here because the model must be assigned
                         // before it can be turned on.
                         break;
@@ -149,6 +159,15 @@ namespace TiltBrush
                 m_TiltMeterCost = m_Widget.GetTiltMeterCost();
             }
 
+            if (m_Widget is CameraPathWidget path && m_AnimationPathLocation.HasValue &&
+                m_AnimationPathLocation.Value.Item1 >= 0)
+            {
+                var location = m_AnimationPathLocation.Value;
+                App.Scene.animationUI_manager.AttachAnimationPath(path, location.Item1, location.Item2);
+            }
+            if (m_Widget is not CameraPathWidget && m_Widget.transform.parent != null)
+                AttachDrawingForEdit(m_Widget.Canvas);
+            App.Scene?.animationUI_manager?.NotifyWidgetAdded(m_Widget);
             WidgetManager.m_Instance.RefreshPinAndUnpinLists();
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_TiltMeterCost, up: true);
             m_TiltMeterCostUndone = false;
@@ -158,7 +177,7 @@ namespace TiltBrush
         // access the widgets via other commands still on the stack.
         protected override void OnDispose()
         {
-            if (m_Widget.gameObject)
+            if (m_Widget != null)
             {
                 WidgetManager.m_Instance.UnregisterGrabWidget(m_Widget.gameObject);
                 Object.Destroy(m_Widget.gameObject);

@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,6 +14,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using TiltBrush.FrameAnimation;
 using UnityEngine;
 namespace TiltBrush
 {
@@ -24,6 +25,10 @@ namespace TiltBrush
         private Stroke[] m_OriginalStrokes;
         private GrabWidget[] m_ActiveWidgets;
         private bool SquashedLayerWasActive;
+        private AnimationUI_Manager.KeyFrameOperation m_AnimationOperation;
+        private bool m_AnimationApplied;
+        private bool m_UsesAnimation;
+        private BaseCommand m_DeselectCommand;
 
         public SquashLayerCommand(int squashedLayerIndex, int destinationLayerIndex, BaseCommand parent = null) : base(parent)
         {
@@ -41,6 +46,16 @@ namespace TiltBrush
 
         private void Init()
         {
+            m_UsesAnimation = App.Scene.animationUI_manager != null &&
+                App.Scene.animationUI_manager.GetTimelineLength() > 0;
+            if (m_UsesAnimation)
+            {
+                if (SelectionManager.m_Instance.HasSelection)
+                    m_DeselectCommand = SelectionManager.m_Instance.CreateEndSelectionCommand();
+                // SquashAnimationTrack copies drawings and their links. The source groups
+                // remain on the original drawings for Undo.
+                return;
+            }
             m_OriginalStrokes = SketchMemoryScript.m_Instance.GetMemoryList
                 .Where(x => x.Canvas == m_SquashedLayer).ToArray();
             SquashedLayerWasActive = App.Scene.ActiveCanvas == m_SquashedLayer;
@@ -61,10 +76,33 @@ namespace TiltBrush
             }
         }
 
+        protected override void OnDispose()
+        {
+            m_DeselectCommand?.Dispose();
+            if (m_AnimationOperation != null)
+                App.Scene.animationUI_manager.DiscardKeyFrameOperationUndoState(m_AnimationOperation, m_AnimationApplied);
+        }
+
         public override bool NeedsSave { get { return true; } }
 
         protected override void OnRedo()
         {
+            if (m_UsesAnimation)
+            {
+                if (m_AnimationOperation == null)
+                {
+                    m_AnimationOperation = App.Scene.animationUI_manager.SquashAnimationTrack(
+                        m_SquashedLayer, m_DestinationLayer, () => m_DeselectCommand?.Redo());
+                }
+                else
+                {
+                    m_DeselectCommand?.Redo();
+                    App.Scene.animationUI_manager.RestoreKeyFrameOperation(m_AnimationOperation, m_AnimationOperation.Location);
+                }
+                m_AnimationApplied = m_AnimationOperation?.Succeeded == true;
+                if (m_AnimationApplied) App.Scene.MarkLayerAsDeleted(m_SquashedLayer);
+                return;
+            }
             foreach (var stroke in m_OriginalStrokes)
             {
                 stroke.SetParentKeepWorldPosition(m_DestinationLayer);
@@ -82,6 +120,15 @@ namespace TiltBrush
 
         protected override void OnUndo()
         {
+            if (m_UsesAnimation)
+            {
+                if (!m_AnimationApplied) return;
+                App.Scene.animationUI_manager.RestoreKeyFrameOperation(m_AnimationOperation, m_AnimationOperation.Location);
+                App.Scene.MarkLayerAsNotDeleted(m_SquashedLayer);
+                m_DeselectCommand?.Undo();
+                m_AnimationApplied = false;
+                return;
+            }
             m_SquashedLayer.gameObject.SetActive(true);
             App.Scene.MarkLayerAsNotDeleted(m_SquashedLayer);
             if (SquashedLayerWasActive) App.Scene.ActiveCanvas = m_SquashedLayer;

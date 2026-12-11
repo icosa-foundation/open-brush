@@ -40,8 +40,10 @@ namespace TiltBrush
             private float m_MinDistance = 1f;
             private float m_MaxDistance = 500f;
             private float m_DistanceScale = 1f;
+            private (bool playing, float time)? m_Suspended;
 
             public AudioSource m_SoundClipAudioSource;
+            internal AudioClip m_OwnedAudioClip;
 
             public bool Initialized => m_SoundClipInitialized;
 
@@ -65,9 +67,14 @@ namespace TiltBrush
 
             public bool Playing
             {
-                get => m_SoundClipInitialized ? m_SoundClipAudioSource.isPlaying : false;
+                get => m_Suspended?.playing ?? (m_SoundClipInitialized && m_SoundClipAudioSource.isPlaying);
                 set
                 {
+                    if (m_Suspended.HasValue)
+                    {
+                        m_Suspended = (value, m_Suspended.Value.time);
+                        return;
+                    }
                     if (m_SoundClipInitialized)
                     {
                         if (value == m_SoundClipAudioSource.isPlaying)
@@ -110,29 +117,33 @@ namespace TiltBrush
 
             public float Position
             {
-                get => (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null) ? (float)(m_SoundClipAudioSource.time / m_SoundClipAudioSource.clip.length) : 0f;
+                get => Length > 0 ? Time / Length : 0f;
                 set
                 {
                     if (m_SoundClipInitialized)
                     {
-                        m_SoundClipAudioSource.time = m_SoundClipAudioSource.clip.length * Mathf.Clamp01(value);
+                        Time = Length * Mathf.Clamp01(value);
                     }
                 }
             }
 
             public float Time
             {
-                get => m_SoundClipInitialized ? (float)m_SoundClipAudioSource.time : 0f;
+                get => m_Suspended?.time ?? (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null
+                    ? m_SoundClipAudioSource.time : 0f);
                 set
                 {
-                    if (m_SoundClipInitialized)
+                    if (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null)
                     {
-                        m_SoundClipAudioSource.time = Mathf.Clamp(value, 0, (float)m_SoundClipAudioSource.clip.length);
+                        float time = Mathf.Clamp(value, 0, Length);
+                        if (m_Suspended.HasValue) m_Suspended = (m_Suspended.Value.playing, time);
+                        else m_SoundClipAudioSource.time = time;
                     }
                 }
             }
 
-            public float Length => m_SoundClipInitialized ? (float)m_SoundClipAudioSource.clip.length : 0f;
+            public float Length => (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null)
+                ? (float)m_SoundClipAudioSource.clip.length : 0f;
 
             public bool Loop
             {
@@ -191,12 +202,20 @@ namespace TiltBrush
                 }
             }
 
-            public SoundClipController(SoundClipController other)
+            internal void SuspendForCanvas()
             {
-                m_SoundClip = other.m_SoundClip;
-                m_SoundClipAudioSource = other.m_SoundClipAudioSource;
-                m_SoundClipInitialized = other.m_SoundClipInitialized;
-                m_SoundClip.m_Controllers.Add(this);
+                if (!m_Suspended.HasValue)
+                    m_Suspended = (!Initialized || Playing, Time);
+            }
+
+            internal void ResumeForCanvas()
+            {
+                if (!m_Suspended.HasValue) return;
+                var state = m_Suspended.Value;
+                m_Suspended = null;
+                if (!Initialized) return;
+                Playing = state.playing;
+                Time = state.time;
             }
 
             public void Dispose()
@@ -221,7 +240,7 @@ namespace TiltBrush
             return new SoundClip();
         }
 
-        private HashSet<SoundClipController> m_Controllers = new HashSet<SoundClipController>();
+        private readonly HashSet<SoundClipController> m_Controllers = new();
 
         /// Persistent path is relative to the Tilt Brush/Media Library/SoundClips directory, if it is a
         /// filename.
@@ -286,14 +305,14 @@ namespace TiltBrush
             if (soundClipController != null && soundClipController.m_SoundClipAudioSource != null)
             {
                 AudioSource audioSource = soundClipController.m_SoundClipAudioSource;
-                AudioClip audioClip = audioSource.clip;
                 audioSource.Stop();
                 audioSource.clip = null;
-                if (audioClip != null)
-                {
-                    UnityEngine.Object.Destroy(audioClip);
-                }
                 soundClipController.m_SoundClipAudioSource = null;
+            }
+            if (soundClipController?.m_OwnedAudioClip != null)
+            {
+                UnityEngine.Object.Destroy(soundClipController.m_OwnedAudioClip);
+                soundClipController.m_OwnedAudioClip = null;
             }
         }
 
@@ -348,7 +367,8 @@ namespace TiltBrush
             {
                 yield break;
             }
-            controller.m_SoundClipAudioSource.playOnAwake = false;
+            AudioSource audioSource = controller.m_SoundClipAudioSource;
+            audioSource.playOnAwake = false;
             var audioClipTask = LoadClip(AbsolutePath);
             while (!audioClipTask.IsCompleted)
             {
@@ -375,21 +395,31 @@ namespace TiltBrush
             }
 
             AudioClip audioClip = audioClipTask.Result;
+            if (!m_Controllers.Contains(controller) || controller.m_SoundClipAudioSource == null)
+            {
+                if (audioClip != null)
+                {
+                    UnityEngine.Object.Destroy(audioClip);
+                }
+                yield break;
+            }
             if (audioClip == null)
             {
                 Error = $"Failed to load audio clip '{AbsolutePath}'.";
                 yield break;
             }
 
-            controller.m_SoundClipAudioSource.clip = audioClip;
-            controller.m_SoundClipAudioSource.loop = true;
+            controller.m_OwnedAudioClip = audioClip;
+            audioSource.clip = audioClip;
+            audioSource.loop = true;
 
             Width = 128;
             Height = 128;
             Aspect = 1;
 
-            controller.m_SoundClipAudioSource.mute = false;
-            controller.m_SoundClipAudioSource.Play();
+            audioSource.mute = false;
+            if (audioSource.isActiveAndEnabled) audioSource.Play();
+            else controller.SuspendForCanvas();
 
             InitializeController(controller);
         }

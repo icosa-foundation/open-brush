@@ -36,6 +36,7 @@ namespace TiltBrush
                 m_Widget.gameObject.SetActive(true);
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_Widget.GetTiltMeterCost(), up: true);
             }
+            AttachDrawingForEdit(m_Widget.Canvas);
             WidgetManager.m_Instance.RefreshPinAndUnpinLists();
             SaveLoadScript.m_Instance?.SketchChanged();
         }

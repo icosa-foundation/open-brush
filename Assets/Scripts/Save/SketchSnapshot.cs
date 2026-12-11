@@ -21,6 +21,7 @@ using UnityEngine;
 using Newtonsoft.Json;
 using Unity.SharpZipLib.Zip;
 using static TiltBrush.SketchWriter;
+using TiltBrush.FrameAnimation;
 
 namespace TiltBrush
 {
@@ -74,7 +75,8 @@ namespace TiltBrush
             m_SaveIconCapture = saveIconCapture;
             m_GroupIdMapping = new GroupIdMapping();
             m_SelectedOnly = selectedOnly;
-            timeslicedConstructor = TimeslicedConstructor();
+            timeslicedConstructor = TimeslicedConstructor(
+                (System.Diagnostics.Stopwatch.Frequency * kNanoSecondsPerSnapshotSlice) / 1000000);
         }
 
         public static void ExportMetadata(string path)
@@ -98,12 +100,13 @@ namespace TiltBrush
             m_LastThumbnail_SS = SaveLoadScript.m_Instance.ReasonableThumbnail_SS;
         }
 
-        private IEnumerator<Timeslice> TimeslicedConstructor()
+        internal IEnumerator<Timeslice> TimeslicedConstructor(long maxTicks)
         {
+            using AnimationPerformanceStats.OperationTimer operationTimer =
+                AnimationPerformanceStats.MeasureOperation("saveSnapshot");
+            IDisposable animationDrawingLease = null;
             System.Diagnostics.Stopwatch stopwatch = new System.Diagnostics.Stopwatch();
             stopwatch.Start();
-            long maxTicks =
-                (System.Diagnostics.Stopwatch.Frequency * kNanoSecondsPerSnapshotSlice) / 1000000;
 
             var selection = SelectionManager.m_Instance;
             var selectedStrokes = selection.SelectedStrokes.ToList();
@@ -114,11 +117,18 @@ namespace TiltBrush
                 if (deselectCommand != null)
                 {
                     deselectCommand.Redo();
-                    App.Scene.MainCanvas.gameObject.SetActive(true);
+                    App.Scene.SetMainCanvasVisibility(true);
                 }
                 IEnumerable<Stroke> strokes = m_SelectedOnly
-                    ? selectedStrokes.Concat(SymmetryPeerEditing.PeersOutside(selectedStrokes)).ToList()
+                    ? selectedStrokes.Concat(SymmetryPeerEditing.PeersOutside(selectedStrokes))
                     : SketchMemoryScript.AllStrokes();
+                // Undo can detach a drawing and hide its strokes while this save is yielding.
+                var strokeLocations = App.Scene.animationUI_manager.GetStrokeSaveLocations(strokes).ToList();
+                animationDrawingLease = App.Scene?.animationUI_manager?
+                    .RetainTimelineDrawingsForSave(strokeLocations.Select(item =>
+                        item.Stroke.Canvas == App.Scene.SelectionCanvas
+                            ? item.Stroke.m_PreviousCanvas
+                            : item.Stroke.Canvas));
                 m_WidgetLinks = new WidgetLinkSaveContext(m_SelectedOnly
                     ? selectedWidgets : SymmetryWidgetGroup.ActiveWidgets, m_SelectedOnly);
                 m_SymmetryState = SketchWriter.SymmetrySaveState.Capture(includeUnreferenced: !m_SelectedOnly);
@@ -129,8 +139,8 @@ namespace TiltBrush
                     m_SymmetryState.WidgetMirrors.Add(mirror);
                     m_SymmetryState.Settings[mirror] = mirror.Settings;
                 }
-                m_Strokes = new List<AdjustedMemoryBrushStroke>(strokes.Count());
-                foreach (var strokeSnapshot in EnumerateAdjustedSnapshots(strokes))
+                m_Strokes = new List<AdjustedMemoryBrushStroke>(strokeLocations.Count);
+                foreach (var strokeSnapshot in EnumerateAdjustedSnapshots(strokeLocations))
                 {
                     if (stopwatch.ElapsedTicks > maxTicks)
                     {
@@ -147,6 +157,8 @@ namespace TiltBrush
                 // Reverse the temporary bake, including peer movement and selection join baselines,
                 // without adding a command to undo history, even if capture fails or is disposed.
                 deselectCommand?.Undo();
+                deselectCommand?.ForgetDrawingHistory();
+                animationDrawingLease?.Dispose();
             }
         }
 
@@ -173,6 +185,8 @@ namespace TiltBrush
                     SaveLoadScript.m_Instance.TransferredSourceIdFrom(SaveLoadScript.m_Instance.SceneFile),
                 AssetId = SaveLoadScript.m_Instance.SceneFile.AssetId,
                 Layers = MetadataUtils.GetLayers(),
+                AnimationTracks = MetadataUtils.GetAnimationTracks(),
+                AnimationPaths = MetadataUtils.GetAnimationPaths(),
                 SchemaVersion = SketchMetadata.kSchemaVersion,
                 ApplicationName = App.kAppDisplayName,
                 ApplicationVersion = App.Config.m_VersionNumber,
@@ -366,6 +380,7 @@ namespace TiltBrush
                     using (var jsonWriter = new CustomJsonWriter(new StreamWriter(
                         tiltWriter.GetWriteStream(TiltFile.FN_METADATA))))
                     {
+                        Console.WriteLine("WRITE JSON ");
                         m_JsonSerializer.Serialize(jsonWriter, m_Metadata);
                     }
 
