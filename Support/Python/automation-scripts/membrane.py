@@ -13,8 +13,7 @@ WINGS = {
 }
 
 
-def build_plan(args):
-    brush = args.parameters.get("brush", "MatteMembrane")
+def wing_plan(brush):
     side, vertical, color = WINGS[brush]
     points = []
     for i in range(121):
@@ -58,3 +57,21 @@ def build_plan(args):
             *reveal_result(0.95),
         ],
     }
+
+
+def build_plan(args):
+    if "brush" in args.parameters:
+        return wing_plan(args.parameters["brush"])
+    plan = wing_plan("MatteMembrane")
+    steps = []
+    for count, brush in enumerate(WINGS, start=1):
+        wing = wing_plan(brush)
+        steps.append({"op": "color", "colorRgb": WINGS[brush][2]})
+        for step in wing["steps"]:
+            if step["op"] == "click":
+                step.update(buttonPauseSeconds=0.20, brush=brush)
+            if step["op"] == "assert":
+                step["strokeCountDelta"] = count
+            steps.append(step)
+    plan.update(name="Four Membrane brush finishes", steps=steps)
+    return plan
