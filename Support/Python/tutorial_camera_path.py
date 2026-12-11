@@ -81,15 +81,31 @@ def prepare_camera_export(name, profile, client, evaluate, wait_for):
             var cap=CameraCaptureRuntime.m_Instance; cap.width=800; cap.height=600;
             cap.cameraPathSamplesPerKnot=1f; cap.raysPerView=80; cap.saveDepthDebugImages=true;
             cap.saveDepthDebugPreviewPng=true; TiltBrush.App.UserConfig.Export.ExportGaussianSplatDepth=true;
-            cap.StartAllCapture(); return TiltBrush.App.SplatPosesPath();
+            UnityEditor.EditorApplication.delayCall += () => cap.StartAllCapture();
+            return TiltBrush.App.SplatPosesPath();
         """)
         )
+
+        def exported_views():
+            poses = next(output.rglob("images.txt"), None)
+            if poses is None:
+                return []
+            try:
+                lines = poses.read_text(encoding="utf-8-sig").splitlines()
+            except OSError:
+                return []
+            filenames = [line.split()[-1] for line in lines if line.rstrip().endswith(".png")]
+            views = [path for name in filenames for path in output.glob(f"*/images/{name}")]
+            if len(views) != len(filenames) or not all(
+                next(output.rglob(f"{view.stem}_depth.png"), None) for view in views
+            ):
+                return []
+            return views
+
         wait_for(
-            lambda: any(output.rglob("cameras.txt")) and any(output.rglob("*_depth.png")),
-            "the camera poses and native depth preview",
-            timeout=240,
+            exported_views, "written camera poses with matching RGB and depth views", timeout=240
         )
-        views = sorted(output.glob("*/images/*.png"))
+        views = exported_views()
         color = views[len(views) // 2]
         depth = next(output.rglob(f"{color.stem}_depth.png"))
         for i, source in enumerate([color, depth]):
