@@ -16,8 +16,8 @@ namespace TiltBrush
     ///
     /// INPUT:
     ///     Hand Interaction (XR_EXT_hand_interaction)
-    ///       pinchValue -> drawing
-    ///       graspValue -> Grip / swimming
+    ///       pinchValue -> UI, drawing or grabbing according to the context at press
+    ///       graspValue -> grabbing when explicit grab is configured
     ///
     /// SPATIAL POSE:
     ///     XRHandSubsystem joints reproduce the previously-working Open Brush mapping:
@@ -35,11 +35,13 @@ namespace TiltBrush
 
         private enum MenuRaySource { Finger, Aim, Pinch }
         private enum PinchDetectionSource { OpenXR, XRHands }
+        private enum PinchAction { None, Trigger, WidgetGrip, TwoHandGrip }
 
         // Thumb, index, middle, ring, little. Tuned on Aura for fist grip and pre-curled pinch.
         private static readonly float[] kDefaultFistMinimumCurl = { 0.05f, 0.75f, 0.75f, 0.75f, 0.70f };
         private readonly float[] m_FistMinimumCurl = (float[])kDefaultFistMinimumCurl.Clone();
         private UserConfig m_AppliedUserConfig;
+        private bool m_UseExplicitGrab;
         private float m_NextHandtrackingLogTime;
         private XRHandShape m_FistShape;
         private readonly XRHandJointsUpdatedEventArgs m_FistArgs = new XRHandJointsUpdatedEventArgs();
@@ -183,6 +185,7 @@ namespace TiltBrush
             return new
             {
                 configured = PinchMode,
+                explicitGrab = Instance.m_UseExplicitGrab,
                 pressThreshold = Instance.pinchPressThreshold,
                 releaseThreshold = Instance.pinchReleaseThreshold,
                 left = Instance.DescribePinch(Instance.m_Left, false),
@@ -206,6 +209,7 @@ namespace TiltBrush
                 xrhands = hand.xrHandsPinchValid ? (float?)hand.xrHandsPinchValue : null,
                 selected = hand.pinchValue,
                 pinchHeld = hand.pinchHeld,
+                pinchAction = hand.pinchAction.ToString(),
                 grasp = hand.graspValue,
                 fistDetected = hand.fistDetected,
                 curl = new
@@ -536,8 +540,7 @@ namespace TiltBrush
         private bool m_MenuTouchUp;
         private Collider m_MenuTouchCollider;
 
-        // Physical panel contact is NOT a button press. It only suppresses
-        // aiming/drawing and marks the hand as ready for a grasp-based panel move.
+        // Palm contact prepares a panel move. The chosen grab gesture starts it.
         private bool m_RightPanelContact;
         private Collider m_RightPanelContactCollider;
 
@@ -717,6 +720,8 @@ namespace TiltBrush
             public float xrHandsPinchValue;
             public bool xrHandsPinchValid;
             public bool pinchHeld;
+            public PinchAction pinchAction;
+            public GrabWidget pinchTarget;
             public float graspValue;
             public bool fistDetected;
             public readonly float?[] fingerCurl = new float?[5];
@@ -898,6 +903,12 @@ namespace TiltBrush
                 return false;
             }
 
+            if (!Instance.m_UseExplicitGrab)
+            {
+                bool wasHeld = isBrush ? Instance.m_RightGripWasExposed : Instance.m_LeftGripWasExposed;
+                return !wasHeld && Grip(isBrush);
+            }
+
             // When the second side closes, the hand enters swimming. A hand
             // already holding a widget is not pressed a second time.
             if (Instance.m_SwimModeDown)
@@ -924,6 +935,12 @@ namespace TiltBrush
                 return false;
             }
 
+            if (!Instance.m_UseExplicitGrab)
+            {
+                bool wasHeld = isBrush ? Instance.m_RightGripWasExposed : Instance.m_LeftGripWasExposed;
+                return wasHeld && !Grip(isBrush);
+            }
+
             // Releasing either side while swimming ends this hand's virtual Grip,
             // unless the hand keeps its own one-hand widget grab.
             if (Instance.m_SwimModeUp)
@@ -944,6 +961,15 @@ namespace TiltBrush
                 !UseHand(isBrush))
             {
                 return 0.0f;
+            }
+
+            if (!Instance.m_UseExplicitGrab)
+            {
+                if (!Grip(isBrush))
+                    return 0.0f;
+                if (Instance.m_SwimModeHeld && UseHand(!isBrush))
+                    return Mathf.Min(Instance.m_Left.pinchValue, Instance.m_Right.pinchValue);
+                return isBrush ? Instance.m_Right.pinchValue : Instance.m_Left.pinchValue;
             }
 
             if (Instance.m_SwimModeHeld)
@@ -985,10 +1011,17 @@ namespace TiltBrush
             if (controls == null)
                 return false;
 
-            InputManager.ControllerName controllerName =
-                isBrush
-                    ? InputManager.ControllerName.Brush
-                    : InputManager.ControllerName.Wand;
+            InputManager.ControllerName controllerName = GetControllerForHand(isBrush);
+
+            if (!m_UseExplicitGrab)
+            {
+                if (controls.IsHoldingWidget(controllerName))
+                    return true;
+                HandState hand = isBrush ? m_Right : m_Left;
+                return !(isBrush ? m_RightNeedsRegrip : m_LeftNeedsRegrip) &&
+                    hand.pinchAction == PinchAction.WidgetGrip && hand.pinchTarget != null &&
+                    controls.IsWidgetEligibleForGrab(hand.pinchTarget);
+            }
 
             // Once Open Brush has converted the potential widget into an active
             // one-hand grab, keep routing Grip only to the hand that owns it.
@@ -1358,13 +1391,6 @@ namespace TiltBrush
             UpdateGripStates();
             // Direct fingertip UI pressing is intentionally disabled.
             ResetMenuTouchState();
-
-            // Physical contact with a panel is a different interaction state:
-            // touching prepares the hand for panel/object manipulation and
-            // suppresses new laser/pinch input. An ongoing pinch keeps priority
-            // until release, just like a held controller trigger.
-            // The actual move still starts only on a grasp gesture.
-            UpdateRightPanelContactState();
 
             UpdatePrimaryTriggerState();
 
@@ -2262,6 +2288,8 @@ namespace TiltBrush
             state.xrHandsPinchValue = 0.0f;
             state.xrHandsPinchValid = false;
             state.pinchHeld = false;
+            state.pinchAction = PinchAction.None;
+            state.pinchTarget = null;
             state.graspValue = 0.0f;
             state.fistDetected = false;
             Array.Clear(state.fingerCurl, 0, state.fingerCurl.Length);
@@ -2686,6 +2714,10 @@ namespace TiltBrush
             if (previous == InputSourceKind.Hand &&
                 current != InputSourceKind.Hand)
             {
+                var hand = isBrush ? m_Right : m_Left;
+                hand.pinchHeld = false;
+                hand.pinchAction = PinchAction.None;
+                hand.pinchTarget = null;
                 RestoreControllerVisualForSide(
                     isBrush);
             }
@@ -2716,16 +2748,28 @@ namespace TiltBrush
             m_LeftGripWasExposed = Grip(false);
             m_RightGripWasExposed = Grip(true);
 
+            // A config reload takes effect between gestures, so a held grab cannot
+            // become a brush trigger halfway through moving a panel.
+            if (!m_Left.pinchHeld && !m_Right.pinchHeld && !m_LeftGripHeld && !m_RightGripHeld)
+                m_UseExplicitGrab = App.Instance != null && App.Instance.UseExplicitHandGrab;
+
+            // A pinch can start on the same frame the hand first touches a panel.
+            if (!m_UseExplicitGrab)
+                UpdateRightPanelContactState();
+
             UpdateOneHandGrip(
                 m_Left,
-                UseHand(false),
+                isBrush: false,
                 ref m_LeftGripHeld,
                 ref m_LeftGripDown,
                 ref m_LeftGripUp);
 
+            // Resolve the wand first so simultaneous pinches can start a two-hand grab.
+            m_LeftSideGripHeld = UseHand(false) ? m_LeftGripHeld : IsPhysicalControllerGripHeld(false);
+
             UpdateOneHandGrip(
                 m_Right,
-                UseHand(true),
+                isBrush: true,
                 ref m_RightGripHeld,
                 ref m_RightGripDown,
                 ref m_RightGripUp);
@@ -2738,11 +2782,6 @@ namespace TiltBrush
 
             // A controller side contributes its own grip button. Open Brush already
             // reads it directly, so only the hand side needs the combined state.
-            m_LeftSideGripHeld =
-                UseHand(false)
-                    ? m_LeftGripHeld
-                    : IsPhysicalControllerGripHeld(false);
-
             m_RightSideGripHeld =
                 UseHand(true)
                     ? m_RightGripHeld
@@ -2775,6 +2814,9 @@ namespace TiltBrush
                     m_RightGripHeld &&
                     !OwnsOneHandWidgetGrab(true);
             }
+
+            if (m_UseExplicitGrab)
+                UpdateRightPanelContactState();
         }
 
 
@@ -2787,12 +2829,8 @@ namespace TiltBrush
             // The controller side reads its own grip action; it never consults
             // the hand path, so this cannot recurse into Grip(). isBrush means the
             // right hand here, which holds the Wand when the user swaps hands.
-            bool rightIsWand =
-                InputManager.m_Instance != null &&
-                InputManager.m_Instance.WandOnRight;
-
             ControllerInfo controller =
-                isBrush != rightIsWand
+                GetControllerForHand(isBrush) == InputManager.ControllerName.Brush
                     ? InputManager.Brush
                     : InputManager.Wand;
 
@@ -2801,57 +2839,115 @@ namespace TiltBrush
         }
 
 
-        private static bool OwnsOneHandWidgetGrab(
-            bool isRight)
+        public static InputManager.ControllerName GetControllerForHand(bool isRight)
         {
-            SketchControlsScript controls =
-                SketchControlsScript.m_Instance;
             bool rightIsWand =
                 InputManager.m_Instance != null &&
                 InputManager.m_Instance.WandOnRight;
 
+            return isRight != rightIsWand
+                ? InputManager.ControllerName.Brush
+                : InputManager.ControllerName.Wand;
+        }
+
+        public static bool UsesContextualPinchGrab(InputManager.ControllerName controller)
+        {
+            bool isRight = GetControllerForHand(true) == controller;
+            return Instance != null && !Instance.m_UseExplicitGrab && UseHand(isRight);
+        }
+
+        // Initial widget selection follows the pinch's latched target, not proximity
+        // after changing to the palm pose. World pinches deliberately have no target.
+        public static GrabWidget GetContextualPinchGrabTarget(InputManager.ControllerName controller)
+        {
+            if (!UsesContextualPinchGrab(controller))
+                return null;
+
+            bool isRight = GetControllerForHand(true) == controller;
+            HandState hand = isRight ? Instance.m_Right : Instance.m_Left;
+            bool needsRegrip = isRight ? Instance.m_RightNeedsRegrip : Instance.m_LeftNeedsRegrip;
+            return hand.tracked && hand.pinchHeld && !needsRegrip &&
+                hand.pinchAction == PinchAction.WidgetGrip ? hand.pinchTarget : null;
+        }
+
+        private static bool OwnsOneHandWidgetGrab(bool isRight)
+        {
+            SketchControlsScript controls = SketchControlsScript.m_Instance;
             return controls != null &&
                    controls.IsUserInteractingWithAnyWidget() &&
-                   controls.OneHandGrabController ==
-                   (isRight != rightIsWand
-                       ? InputManager.ControllerName.Brush
-                       : InputManager.ControllerName.Wand);
+                   controls.OneHandGrabController == GetControllerForHand(isRight);
         }
 
 
         private void UpdateOneHandGrip(
             HandState hand,
-            bool useHand,
+            bool isBrush,
             ref bool held,
             ref bool down,
             ref bool up)
         {
-            // Pinch always wins over grasp, including on the non-drawing Wand hand.
-            // Resolve this before grip edges, swimming and controller poses are computed.
             float pinchThreshold = hand.pinchHeld ? pinchReleaseThreshold : pinchPressThreshold;
-            hand.pinchHeld = useHand && hand.tracked && hand.pinchValue >= pinchThreshold;
+            bool tracked = UseHand(isBrush) && hand.tracked;
+            hand.pinchHeld = tracked && hand.pinchValue >= pinchThreshold;
 
-            bool previous =
-                held;
+            if (!hand.pinchHeld || m_UseExplicitGrab)
+            {
+                hand.pinchAction = PinchAction.None;
+                hand.pinchTarget = null;
+            }
+            else if (hand.pinchAction == PinchAction.None)
+            {
+                hand.pinchAction = ResolvePinchAction(isBrush, out hand.pinchTarget);
+            }
 
-            float threshold =
-                previous
-                    ? graspReleaseThreshold
-                    : graspPressThreshold;
-
-            bool next =
-                useHand &&
-                hand.tracked &&
-                !hand.pinchHeld &&
-                // Runtime grasp strength also rises with only three fingers curled.
-                // Require the five-digit fist shape when switching into Grip, but do not
-                // let a single noisy curl sample defeat the grasp release hysteresis.
-                (previous || hand.fistDetected) &&
-                hand.graspValue >= threshold;
+            bool previous = held;
+            bool next;
+            if (m_UseExplicitGrab)
+            {
+                // Require the fist shape on press; use grasp hysteresis while held.
+                float threshold = previous ? graspReleaseThreshold : graspPressThreshold;
+                next = tracked && !hand.pinchHeld && (previous || hand.fistDetected) &&
+                    hand.graspValue >= threshold;
+            }
+            else
+            {
+                next = hand.pinchAction == PinchAction.WidgetGrip || hand.pinchAction == PinchAction.TwoHandGrip;
+            }
 
             held = next;
             down = !previous && next;
             up = previous && !next;
+        }
+
+        private PinchAction ResolvePinchAction(bool isBrush, out GrabWidget target)
+        {
+            var controls = SketchControlsScript.m_Instance;
+            var controller = GetControllerForHand(isBrush);
+            target = null;
+            if (isBrush)
+            {
+                // Palm contact grabs a panel. Pointing at it uses its normal trigger input.
+                if (TryGetRightHandPanelGrabTarget(out var panel))
+                {
+                    target = panel;
+                    return PinchAction.WidgetGrip;
+                }
+                if (controls != null && controls.GazeObjectTransform() != null)
+                    return PinchAction.Trigger;
+            }
+
+            var candidate = controls != null ? controls.GetPotentialGrabWidget(controller) : null;
+            // Highlighted guides intentionally use the same pinch-grab rule as other widgets,
+            // including on the brush hand. To paint on a guide, start the stroke outside its
+            // grab region and keep pinching as you move onto it; the Trigger action stays latched.
+            if (candidate != null)
+            {
+                target = candidate;
+                return PinchAction.WidgetGrip;
+            }
+
+            // The wand can wait for the brush. A brush already painting stays on Trigger.
+            return !isBrush || m_LeftSideGripHeld ? PinchAction.TwoHandGrip : PinchAction.Trigger;
         }
 
 
@@ -2874,13 +2970,10 @@ namespace TiltBrush
              * controller trigger, so UI confirmation and painting remain
              * mutually exclusive through Open Brush's existing input routing.
              */
-            bool nextHeld =
-                UseHand(true) &&
-                m_Right.tracked &&
-                !m_RightGripHeld &&
-                !m_RightPanelContact &&
-                !m_RightPanelGrabArmed &&
-                m_Right.trigger;
+            bool nextHeld = m_UseExplicitGrab
+                ? UseHand(true) && m_Right.tracked && !m_RightGripHeld &&
+                    !m_RightPanelContact && !m_RightPanelGrabArmed && m_Right.trigger
+                : m_Right.pinchAction == PinchAction.Trigger;
 
             m_PrimaryTriggerHeld =
                 nextHeld;
@@ -3136,21 +3229,18 @@ namespace TiltBrush
                     continue;
                 }
 
-                // A hand touching any part of a panel/widget is enough to stop
-                // aiming. BaseButton is included explicitly because some UI
-                // controls have their own collider outside the panel body's
-                // primary collider.
-                // These controls are laser-only buttons, not grabbable panels.
-                // Their proximity must not disable aiming or pinch.
+                // Wand rotation buttons are activated with the laser.
                 if (hit.GetComponentInParent<WandPanelRotateButton>() != null)
                     continue;
 
-                bool belongsToPanel =
-                    hit.GetComponentInParent<BasePanel>() != null ||
-                    hit.GetComponentInParent<PanelWidget>() != null ||
-                    hit.GetComponentInParent<GrabWidget>() != null ||
-                    hit.GetComponentInParent<PopUpWindow>() != null ||
-                    hit.GetComponentInParent<BaseButton>() != null;
+                // In contextual mode, ordinary widgets use the same highlighted target
+                // as the grab system. Only a movable panel needs the palm contact override.
+                bool belongsToPanel = hit.GetComponentInParent<PanelWidget>() != null ||
+                    (m_UseExplicitGrab &&
+                        (hit.GetComponentInParent<BasePanel>() != null ||
+                         hit.GetComponentInParent<GrabWidget>() != null ||
+                         hit.GetComponentInParent<PopUpWindow>() != null ||
+                         hit.GetComponentInParent<BaseButton>() != null));
 
                 if (!belongsToPanel)
                     continue;
