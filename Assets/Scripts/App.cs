@@ -1939,6 +1939,7 @@ namespace TiltBrush
 
                 // Launch overrides take precedence for this run, even if reading the file failed.
                 Config.ApplyUserConfigOverrides(m_UserConfig);
+                m_UserConfig.ApplyPerformanceLimits();
                 UseExplicitHandGrab = m_UserConfig.Handtracking.UseExplicitGrab;
             }
         }
