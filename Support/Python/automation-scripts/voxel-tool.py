@@ -42,8 +42,7 @@ def cycle(point):
     )
 
 
-def build_plan(args):
-    part = args.parameters.get("part", "bill")
+def section(part):
     if part == "reveal":
         return {
             "version": 1,
@@ -100,3 +99,21 @@ def build_plan(args):
         "prepare": [{"op": "color", "colorRgb": color}],
         "steps": steps,
     }
+
+
+def build_plan(args):
+    if "part" in args.parameters:
+        return section(args.parameters["part"])
+    plan = section("bill")
+    steps = plan["steps"]
+    # The same active native tool continues from Erase to Paint.
+    del steps[-3:]
+    steps.append({"op": "color", "colorRgb": [0.20, 0.57, 0.96]})
+    steps.extend(section("wing")["steps"][2:-1])
+    steps.extend(section("reveal")["steps"])
+    for step in steps:
+        if step["op"] == "click":
+            step.update(seconds=0.40, buttonPauseSeconds=0.22)
+        if step["op"] == "present":
+            step["seconds"] = 0.45
+    return plan
