@@ -1,34 +1,60 @@
-"""Select and draw a membrane, then compare the outlined variant beside it."""
+"""Draw four differently finished wings around a common center."""
 
 import math
 
 from automation_sections import apply_path, prepare_brush, reveal_result, select_control
 
 
-def membrane_loop(center_x, samples=121):
-    """A closed, gently twisted boundary, kept within a comfortable drawing reach."""
-    return [[center_x + 0.105 * math.cos(t), -0.23 + 0.13 * math.sin(t),
-             0.43 + 0.045 * math.sin(2 * t)]
-            for t in (2 * math.pi * i / (samples - 1) for i in range(samples))]
+WINGS = {
+    "MatteMembrane": (-1, 1, (0.95, 0.28, 0.32)),
+    "ShinyMembrane": (1, 1, (1.0, 0.69, 0.14)),
+    "DiamondMembrane": (-1, -1, (0.36, 0.82, 0.68)),
+    "OutlinedMembrane": (1, -1, (0.76, 0.36, 0.90)),
+}
 
 
 def build_plan(args):
+    brush = args.parameters.get("brush", "MatteMembrane")
+    side, vertical, color = WINGS[brush]
+    points = []
+    for i in range(121):
+        angle = 2 * math.pi * i / 120
+        distance = (1 - math.cos(angle)) / 2
+        width = 0.065 if vertical == 1 else 0.053
+        points.append(
+            [
+                0.078 + side * (0.191 * distance + width * math.sin(angle)),
+                -0.23 + vertical * (0.135 * distance - width * math.sin(angle)),
+                0.45 + 0.034 * math.sin(2 * angle),
+            ]
+        )
+    controls = select_control({"brush": brush})
+    for step in controls:
+        step["seconds"] = 0.42
     return {
         "version": 1,
-        "name": "Draw membrane surfaces and outlines",
-        "panelPosition": [-0.12, -0.10, 0.40],
-        "prepare": [{"op": "drawing"}, prepare_brush(palette_brush="MatteMembrane"),
-                    {"op": "color", "colorRgb": [0.1, 0.65, 0.9]}],
+        "name": f"Draw the {brush} wing",
+        "panelPosition": [-0.17, -0.075, 0.38],
+        "framing": {"enabled": False, "rotation": [24, 0, 0]},
+        "prepare": [
+            {"op": "drawing"},
+            prepare_brush(palette_brush=brush),
+            {"op": "color", "colorRgb": color},
+        ],
         "steps": [
-            *select_control({"brush": "MatteMembrane"}),
-            *apply_path(membrane_loop(-0.035), label="Draw a membrane", seconds=3.6,
-                        attachment="tip", rotation=(25, -40, -8)),
+            *controls,
+            *apply_path(
+                points,
+                label=f"Draw {brush}",
+                seconds=2.55,
+                attachment="tip",
+                rotation=(25, -40, -8),
+                lower_wand=False,
+                approach_seconds=0.4,
+                contact_pause=0.12,
+                inspect_pause=0.2,
+            ),
             {"op": "assert", "strokeCountDelta": 1},
-            {"op": "wait", "seconds": 0.5},
-            *select_control({"brush": "OutlinedMembrane"}),
-            *apply_path(membrane_loop(0.235), label="Draw an outlined membrane", seconds=3.6,
-                        attachment="tip", rotation=(25, -40, -8)),
-            {"op": "assert", "strokeCountDelta": 2},
-            *reveal_result(seconds=2.5),
+            *reveal_result(0.95),
         ],
     }
