@@ -4252,7 +4252,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#voxel-editing"
+      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#vox-models
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4328,10 +4328,6 @@ PrefabInstance:
       propertyPath: m_ButtonLabel
       value: "Find out more"
       objectReference: {fileID: 0}
-    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#linked-symmetry"
-      objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -4380,6 +4376,10 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
+    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4408,7 +4408,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#multi-mirror-gets-promoted"
+      value: https://docs.openbrush.app/user-guide/multimirror
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4484,10 +4484,6 @@ PrefabInstance:
       propertyPath: m_ButtonLabel
       value: "Find out more"
       objectReference: {fileID: 0}
-    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#hand-tracking"
-      objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -4536,6 +4532,10 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
+    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4564,7 +4564,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#membrane-brush"
+      value: https://docs.openbrush.app/user-guide/experimental-mode#turning-on-experimental-brushes
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4642,7 +4642,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#darken-brush"
+      value: https://docs.openbrush.app/user-guide/experimental-mode#turning-on-experimental-brushes
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4720,7 +4720,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#crop-existing-strokes"
+      value: https://docs.openbrush.app/user-guide/using-plugins#selecting-and-activating-a-plugin
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4796,10 +4796,6 @@ PrefabInstance:
       propertyPath: m_ButtonLabel
       value: "Find out more"
       objectReference: {fileID: 0}
-    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#reshape-tool"
-      objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -4848,6 +4844,10 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
+    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4876,7 +4876,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#live-brush-previews-for-tool-plugins"
+      value: https://docs.openbrush.app/user-guide/using-plugins/writing-plugins/writing-a-tool-plugin#previewing-the-returned-brush-stroke
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4952,10 +4952,6 @@ PrefabInstance:
       propertyPath: m_ButtonLabel
       value: "Find out more"
       objectReference: {fileID: 0}
-    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#straight-edge-endpoint-snapping"
-      objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -5004,6 +5000,10 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
+    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -5032,7 +5032,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#better-video-rendering"
+      value: https://docs.openbrush.app/user-guide/exporting-videos/offline-rendering-hq-renders
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5110,7 +5110,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#expanded-gaussian-capture"
+      value: https://docs.openbrush.app/user-guide/exporting-videos/gaussian-capture
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5186,10 +5186,6 @@ PrefabInstance:
       propertyPath: m_ButtonLabel
       value: "Find out more"
       objectReference: {fileID: 0}
-    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#gaussian-splat-import"
-      objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -5238,6 +5234,10 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
+    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -5266,7 +5266,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#exr-images-and-stereo-panoramas"
+      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#use-a-360-background-image
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5342,10 +5342,6 @@ PrefabInstance:
       propertyPath: m_ButtonLabel
       value: "Find out more"
       objectReference: {fileID: 0}
-    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#unity-6-and-rendering-improvements"
-      objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -5394,6 +5390,10 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
+    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -5422,7 +5422,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#new-symmetry-plugins"
+      value: https://docs.openbrush.app/user-guide/using-plugins#selecting-and-activating-a-plugin
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5498,10 +5498,6 @@ PrefabInstance:
       propertyPath: m_ButtonLabel
       value: "Find out more"
       objectReference: {fileID: 0}
-    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: "https://docs.openbrush.app/release-history/v2.33#tint-tool"
-      objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -5549,6 +5545,10 @@ PrefabInstance:
     - target: {fileID: 9184043583337590915, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_SizeDelta.y
       value: 2.41
+      objectReference: {fileID: 0}
+    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
