@@ -76,7 +76,9 @@ namespace TiltBrush
         protected static void InitFromTiltPortal(TriggerWidgetBase widget, TiltPortal tiltPortal)
         {
             widget.m_SkipIntroAnim = true;
-            widget.transform.parent = App.Instance.m_CanvasTransform;
+            // The saved transform is local to the owning layer. SetCanvas preserves world
+            // space, so restore the local transform only after assigning that layer.
+            widget.transform.parent = App.Scene.GetOrCreateLayer(tiltPortal.LayerId).transform;
             widget.transform.localScale = Vector3.one;
             widget.SetSignedWidgetSize(tiltPortal.Transform.scale);
             widget.Show(bShow: true, bPlayAudio: false);
@@ -87,7 +89,6 @@ namespace TiltBrush
                 widget.PinFromSave();
             }
             widget.Group = App.GroupManager.GetGroupFromId(tiltPortal.GroupId);
-            widget.SetCanvas(App.Scene.GetOrCreateLayer(tiltPortal.LayerId));
             CanvasScript target = tiltPortal.TargetLayerId is int index && index >= 0
                 ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
             widget.Configure(new TriggerSettings
@@ -189,7 +190,7 @@ namespace TiltBrush
 
         private void RefreshDestinationThumbnail()
         {
-            if (!Application.isPlaying || string.IsNullOrWhiteSpace(m_Destination))
+            if (!Application.isPlaying || !isActiveAndEnabled || string.IsNullOrWhiteSpace(m_Destination))
             {
                 return;
             }

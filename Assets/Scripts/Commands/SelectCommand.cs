@@ -52,6 +52,7 @@ namespace TiltBrush
         private readonly Dictionary<Stroke, CanvasScript> m_SourceCanvases =
             new Dictionary<Stroke, CanvasScript>(new ReferenceComparer<Stroke>());
         private bool m_MovedStrokeSinceJoin;
+        private bool m_TriggerChangedLayer;
         // Per moved linked group, the mirrored move of its other copies. The preview has usually
         // made it already; those copies are adopted where they are rather than moved again.
         private readonly List<TransformSymmetryCopiesCommand> m_CopyMoves =
@@ -65,7 +66,7 @@ namespace TiltBrush
                 // occurs when a transformed selection has been deselecting, which
                 // rebakes that object into the original canvas.
                 return m_Deselect &&
-                    (m_InitialTransform != TrTransform.identity || m_MovedStrokeSinceJoin);
+                    (m_InitialTransform != TrTransform.identity || m_MovedStrokeSinceJoin || m_TriggerChangedLayer);
             }
         }
 
@@ -192,7 +193,11 @@ namespace TiltBrush
             {
                 foreach (var widget in m_Widgets)
                 {
-                    EditTriggerCommand.ClearIfTarget(widget, m_TargetCanvas, this);
+                    if (widget is TriggerWidgetBase && widget.m_PreviousCanvas != m_TargetCanvas)
+                    {
+                        m_TriggerChangedLayer = true;
+                        EditTriggerCommand.ClearIfTarget(widget, m_TargetCanvas, this);
+                    }
                 }
                 new MoveSymmetryGroupsToLayerCommand(
                     m_Strokes.Select(s => s.SymmetryPeerGroup).Where(g => g != null), m_TargetCanvas, this,
