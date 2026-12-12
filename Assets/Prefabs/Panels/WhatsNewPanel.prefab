@@ -2796,7 +2796,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#vox-models
+      value: https://docs.openbrush.app/user-guide/using-the-open-brush-tools-quick-tools-and-menu-panels/the-admin-panel/labs-panel#edit-a-voxel-model
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -2876,6 +2876,10 @@ PrefabInstance:
       value: https://f005.backblazeb2.com/file/open-brush-videos/symmetry-stroke-linking.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/multimirror#linked-symmetry
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
       value: Find out more
       objectReference: {fileID: 0}
@@ -2930,10 +2934,6 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
-    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -2958,7 +2958,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/multimirror
+      value: https://docs.openbrush.app/user-guide/multimirror#how-do-i-use-it
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3038,6 +3038,10 @@ PrefabInstance:
       value: https://f005.backblazeb2.com/file/open-brush-videos/hand-tracking.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/painting-with-open-brush#paint-with-hand-tracking
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
       value: Find out more
       objectReference: {fileID: 0}
@@ -3089,10 +3093,6 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
-    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3121,7 +3121,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/experimental-mode#turning-on-experimental-brushes
+      value: https://docs.openbrush.app/user-guide/experimental-mode#membrane-brushes
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3210,7 +3210,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/experimental-mode#turning-on-experimental-brushes
+      value: https://docs.openbrush.app/user-guide/experimental-mode#darken-brush
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3288,7 +3288,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/using-plugins#selecting-and-activating-a-plugin
+      value: https://docs.openbrush.app/user-guide/using-plugins/example-plugins/example-tool-plugins#crop-existing-strokes
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3365,6 +3365,10 @@ PrefabInstance:
       value: https://f005.backblazeb2.com/file/open-brush-videos/reshape.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/using-the-open-brush-tools-quick-tools-and-menu-panels/the-admin-panel/labs-panel#reshape-existing-strokes
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
       value: Find out more
       objectReference: {fileID: 0}
@@ -3415,10 +3419,6 @@ PrefabInstance:
     - target: {fileID: 9184043583337590915, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_SizeDelta.y
       value: 2.41
-      objectReference: {fileID: 0}
-    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_IsActive
-      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3521,6 +3521,10 @@ PrefabInstance:
       value: https://f005.backblazeb2.com/file/open-brush-videos/endpoint-snapping.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/painting-with-open-brush#join-straightedge-endpoints
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
       value: Find out more
       objectReference: {fileID: 0}
@@ -3572,10 +3576,6 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
-    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3604,7 +3604,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/exporting-videos/offline-rendering-hq-renders
+      value: https://docs.openbrush.app/user-guide/exporting-videos/360-ods-video-workflow#render-an-8k-stereo-panorama
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3698,7 +3698,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/exporting-videos/gaussian-capture
+      value: https://docs.openbrush.app/user-guide/exporting-videos/gaussian-capture#capture-along-a-camera-path
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3790,6 +3790,10 @@ PrefabInstance:
       value: https://f005.backblazeb2.com/file/open-brush-videos/gaussian-splat-import.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#gaussian-splat-models
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
       value: Find out more
       objectReference: {fileID: 0}
@@ -3841,10 +3845,6 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
-    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3873,7 +3873,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#use-a-360-background-image
+      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#exr-images-and-cardboard-camera-panoramas
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3962,6 +3962,10 @@ PrefabInstance:
       value: https://f005.backblazeb2.com/file/open-brush-videos/bloom-rendering.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/the-open-brush-config-file#adjust-bloom
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
       value: Find out more
       objectReference: {fileID: 0}
@@ -4031,10 +4035,6 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 2.41
       objectReference: {fileID: 0}
-    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4059,7 +4059,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/using-plugins#selecting-and-activating-a-plugin
+      value: https://docs.openbrush.app/user-guide/using-plugins/example-plugins/example-symmetry-plugins#candy-cane-holiday-tree-plait-and-snowflake
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -4136,6 +4136,10 @@ PrefabInstance:
       value: https://f005.backblazeb2.com/file/open-brush-videos/tint.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/using-the-open-brush-tools-quick-tools-and-menu-panels/the-admin-panel/labs-panel#tint-part-of-a-stroke
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
       value: Find out more
       objectReference: {fileID: 0}
@@ -4189,10 +4193,6 @@ PrefabInstance:
     - target: {fileID: 9184043583337590915, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_SizeDelta.y
       value: 2.41
-      objectReference: {fileID: 0}
-    - target: {fileID: 1706118685797540075, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_IsActive
-      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
