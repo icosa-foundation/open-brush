@@ -14,6 +14,8 @@ namespace TiltBrush
         // The panel has separate beginner and advanced instances. Notify either visible copy
         // when its poster finishes downloading, even if the video has already failed.
         private static event Action<string> PlaceholderCached;
+        private const float kOpeningFrameSeconds = 1f;
+        private PanelWidget m_PanelWidget;
         private VideoPlayer m_Player;
         private RawImageView m_View;
         private Texture2D m_Placeholder;
@@ -21,6 +23,7 @@ namespace TiltBrush
 
         private void Awake()
         {
+            m_PanelWidget = GetComponentInParent<PanelWidget>();
             m_Player = GetComponent<VideoPlayer>();
             m_View = GetComponent<RawImageView>();
         }
@@ -32,17 +35,37 @@ namespace TiltBrush
             ShowPlaceholder();
 
             m_Player.errorReceived += OnVideoError;
+            m_Player.prepareCompleted += OnPrepared;
             m_Player.frameReady += OnFrameReady;
             m_Player.sendFrameReadyEvents = true;
             if (Application.internetReachability != NetworkReachability.NotReachable)
             {
-                m_Player.Play();
+                StartCoroutine(PrepareWhenVisible());
             }
+        }
+
+        private IEnumerator PrepareWhenVisible()
+        {
+            // PanelManager can activate the current card during startup or its opening animation.
+            yield return null;
+            while (m_PanelWidget && (!m_PanelWidget.Showing || m_PanelWidget.IsAnimating()))
+            {
+                yield return null;
+            }
+            m_Player.Prepare();
+        }
+
+        private void OnPrepared(VideoPlayer player)
+        {
+            // Stop() on leaving a card resets its position. Start the clock only after buffering.
+            player.Play();
         }
 
         private void OnDisable()
         {
+            StopAllCoroutines();
             PlaceholderCached -= OnPlaceholderCached;
+            m_Player.prepareCompleted -= OnPrepared;
             m_Player.errorReceived -= OnVideoError;
             m_Player.frameReady -= OnFrameReady;
             m_Player.sendFrameReadyEvents = false;
@@ -59,11 +82,20 @@ namespace TiltBrush
             m_View.texture = player.texture;
             m_View.enabled = true;
             player.sendFrameReadyEvents = false;
+            player.Pause();
+            StartCoroutine(PlayAfterOpeningFrame());
+        }
+
+        private IEnumerator PlayAfterOpeningFrame()
+        {
+            yield return new WaitForSecondsRealtime(kOpeningFrameSeconds);
+            m_Player.Play();
         }
 
         private void OnVideoError(VideoPlayer player, string message)
         {
             Debug.LogWarning($"[WhatsNewVideo] Could not play {player.url}: {message}");
+            StopAllCoroutines();
             player.Stop();
             ShowPlaceholder();
         }
