@@ -1584,6 +1584,7 @@ namespace TiltBrush
         public bool CanGrabWidget(GrabWidget widget)
         {
             return widget != null && widget.isActiveAndEnabled &&
+                (!SketchControlsScript.m_Instance.IsViewOnly || widget is PanelWidget) &&
                 !(m_StencilsDisabled && widget is StencilWidget) &&
                 (!SelectionManager.m_Instance.ShouldRemoveFromSelection() ||
                     widget.CanGrabDuringDeselection()) &&

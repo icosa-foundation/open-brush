@@ -196,6 +196,7 @@ namespace TiltBrush
                 metadata.WidgetLinks = m_WidgetLinks.Table;
             }
 
+            SketchControlsScript.m_Instance?.ApplyAuthoredViewState(metadata);
             return metadata;
         }
 

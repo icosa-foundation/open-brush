@@ -1084,7 +1084,6 @@ namespace TiltBrush
 
             if (App.UserConfig.Flags.ForceViewOnly)
             {
-                m_ViewOnly = true;
                 ViewOnly(true);
             }
         }
@@ -4626,6 +4625,7 @@ namespace TiltBrush
         public void IssueGlobalCommand(GlobalCommands rEnum, int iParam1 = -1,
                                        int iParam2 = -1, string sParam = null)
         {
+            if (BlockedDuringViewOnly(rEnum)) { return; }
             switch (rEnum)
             {
 
@@ -4882,8 +4882,7 @@ namespace TiltBrush
                     EatGazeObjectInput();
                     break;
                 case GlobalCommands.ViewOnly:
-                    m_ViewOnly = !m_ViewOnly;
-                    ViewOnly(m_ViewOnly);
+                    ViewOnly(!m_ViewOnly);
                     break;
                 case GlobalCommands.SaveGallery:
                     m_SketchSurfacePanel.EnableSpecificTool(BaseTool.ToolType.SaveIconTool);
@@ -5516,9 +5515,79 @@ namespace TiltBrush
                     break;
             }
         }
+        private Dictionary<CanvasScript, bool> m_EntryVisibility;
+        private TrTransform m_EntryPose;
+
+        // Called once per sketch, including when travelling without leaving View Only.
+        public void CaptureViewOnlyState()
+        {
+            if (!m_ViewOnly) { return; }
+            m_EntryPose = App.Scene.Pose;
+            m_EntryVisibility = App.Scene.LayerCanvases.ToDictionary(c => c, c => c.gameObject.activeSelf);
+        }
+
+        public void ResetViewOnly()
+        {
+            if (m_EntryVisibility == null) { return; }
+            App.Scene.Pose = m_EntryPose;
+            foreach (var entry in m_EntryVisibility)
+            {
+                if (entry.Key != null && entry.Key.gameObject.activeSelf != entry.Value)
+                {
+                    App.Scene.ToggleLayerVisibility(entry.Key);
+                }
+            }
+        }
+
+        public void ApplyAuthoredViewState(SketchMetadata metadata)
+        {
+            if (m_EntryVisibility == null) { return; }
+            metadata.SceneTransformInRoomSpace = m_EntryPose;
+            int i = 0;
+            foreach (var layer in App.Scene.LayerCanvases)
+            {
+                if (m_EntryVisibility.TryGetValue(layer, out bool visible))
+                {
+                    metadata.Layers[i].Visible = visible;
+                }
+                ++i;
+            }
+        }
+
+        private bool BlockedDuringViewOnly(GlobalCommands command)
+        {
+            if (!m_ViewOnly) { return false; }
+            switch (command)
+            {
+                case GlobalCommands.Undo:
+                case GlobalCommands.Redo:
+                case GlobalCommands.Save:
+                case GlobalCommands.SaveNew:
+                case GlobalCommands.SaveAs:
+                case GlobalCommands.SaveOptions:
+                case GlobalCommands.SaveGallery:
+                case GlobalCommands.SaveSelected:
+                case GlobalCommands.SaveAndUpload:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public void ViewOnly(bool active)
         {
-            m_ViewOnly = active;
+            if (active && !m_ViewOnly)
+            {
+                SelectionManager.m_Instance.ClearActiveSelection();
+                m_ViewOnly = true;
+                CaptureViewOnlyState();
+            }
+            else if (!active && m_ViewOnly)
+            {
+                ResetViewOnly();
+                m_EntryVisibility = null;
+                m_ViewOnly = false;
+            }
             if (active)
             {
                 m_SketchSurfacePanel.EnableDefaultTool();
@@ -5712,6 +5781,7 @@ namespace TiltBrush
 
             App.IcosaAssetCatalog.ClearLoadingQueue();
             App.IcosaAssetCatalog.UnloadUnusedModels();
+            CaptureViewOnlyState();
         }
 
         private bool WorldIsReset(bool toSavedXf)
@@ -5722,6 +5792,7 @@ namespace TiltBrush
 
         public bool IsCommandAvailable(GlobalCommands rEnum, int iParam = -1)
         {
+            if (BlockedDuringViewOnly(rEnum)) { return false; }
             // TODO: hide gallery view / publish if there are no saved sketches
             switch (rEnum)
             {
