@@ -3443,7 +3443,12 @@ namespace TiltBrush
                 }
 
                 //forcing users to look away from gaze panel
-                if (m_EatInputGazeObject && m_CurrentGazeObject != -1)
+                if (m_ViewOnly && !hasController && Mouse.current != null)
+            {
+                UpdateMouseTrigger();
+            }
+
+            if (m_EatInputGazeObject && m_CurrentGazeObject != -1)
                 {
                     m_CurrentGazeObject = -1;
                 }
@@ -3641,11 +3646,49 @@ namespace TiltBrush
             m_UIReticle.SetActive(reticleActive);
         }
 
+        private TriggerWidgetBase m_MouseTrigger;
+        private Vector2 m_MousePress;
+
+        // Flat Fly uses left-drag to look. Only a click on the same widget activates it.
+        private void UpdateMouseTrigger()
+        {
+            var mouse = Mouse.current;
+            if (m_CurrentGazeObject != -1 || m_EatInputGazeObject || m_WorldBeingGrabbed ||
+                (UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() ?? false))
+            {
+                m_MouseTrigger = null;
+                return;
+            }
+            Vector2 position = mouse.position.ReadValue();
+            if ((position - m_MousePress).sqrMagnitude > 25) { m_MouseTrigger = null; }
+            if (!mouse.leftButton.wasPressedThisFrame && !mouse.leftButton.wasReleasedThisFrame) { return; }
+            var camera = App.VrSdk.GetVrCamera();
+            if (camera == null) { return; }
+            var ray = camera.ScreenPointToRay(position);
+            m_WidgetManager.TryGetNearestPointableWidget(ray, out var widget, out _);
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                m_MouseTrigger = widget as TriggerWidgetBase;
+                m_MousePress = position;
+            }
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                if (m_MouseTrigger != null && m_MouseTrigger == widget) { m_MouseTrigger.ActivateFromPointing(); }
+                m_MouseTrigger = null;
+            }
+        }
+
         void UpdateActivePointableWidget()
         {
             PointerManager.m_Instance.RequestPointerRendering(false);
             SetUIReticleTransform(m_CurrentPointableHitPoint, m_CurrentPointableReticleForward);
             m_UIReticle.SetActive(true);
+            if (m_ViewOnly && !m_EatInputGazeObject && !m_SketchSurfacePanel.ActiveTool.InputBlocked() &&
+                InputManager.Brush.GetCommandDown(InputManager.SketchCommands.Activate) &&
+                m_CurrentPointableWidget is TriggerWidgetBase trigger)
+            {
+                trigger.ActivateFromPointing();
+            }
         }
 
         public void ResetActivePanel()
@@ -5599,6 +5642,10 @@ namespace TiltBrush
                 DisableViewOnlyNavigationTool();
                 m_PanelManager.RestoreEditingPanelAvailabilityMode();
                 RequestPanelsVisibility(true);
+            }
+            foreach (var item in m_WidgetManager.ActivePortalWidgets)
+            {
+                item.WidgetScript.UpdateAppearance();
             }
             PointerManager.m_Instance.RequestPointerRendering(!active);
             m_Decor.SetActive(!active);

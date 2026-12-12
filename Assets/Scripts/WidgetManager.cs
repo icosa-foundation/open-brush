@@ -1674,10 +1674,11 @@ namespace TiltBrush
             hitInfo = default;
             float nearestDistance = float.MaxValue;
 
-            foreach (var elt in ActiveGrabWidgets)
+            if (!SketchControlsScript.m_Instance.IsViewOnly) { return false; }
+            foreach (var elt in m_PortalWidgets)
             {
                 GrabWidget candidate = elt.m_WidgetScript;
-                if (!(candidate is TriggerWidgetBase))
+                if (candidate == null || !candidate.isActiveAndEnabled)
                 {
                     continue;
                 }
