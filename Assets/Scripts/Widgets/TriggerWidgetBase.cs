@@ -47,12 +47,24 @@ namespace TiltBrush
 
         public abstract StencilType PortalShapeType { get; }
 
+        public TriggerSettings Settings { get; private set; }
         public string Destination
         {
             get => m_Destination;
-            set
+            set => Configure(TriggerSettings.ForSketch(value));
+        }
+
+        public CanvasScript OwnerLayer => Canvas == App.Scene.SelectionCanvas ? m_PreviousCanvas : Canvas;
+
+        public void Configure(TriggerSettings settings)
+        {
+            Settings = settings;
+            if (m_Destination != settings.Destination)
             {
-                m_Destination = value;
+                StopThumbnailFetch();
+                StopWaitingForPreload();
+                UnsubscribeFromSketchSets();
+                m_Destination = settings.Destination;
                 RefreshDestinationThumbnail();
             }
         }
@@ -74,13 +86,21 @@ namespace TiltBrush
             widget.Show(bShow: true, bPlayAudio: false);
             widget.transform.localPosition = tiltPortal.Transform.translation;
             widget.transform.localRotation = tiltPortal.Transform.rotation;
-            widget.Destination = tiltPortal.Destination;
             if (tiltPortal.Pinned)
             {
                 widget.PinFromSave();
             }
             widget.Group = App.GroupManager.GetGroupFromId(tiltPortal.GroupId);
             widget.SetCanvas(App.Scene.GetOrCreateLayer(tiltPortal.LayerId));
+            CanvasScript target = tiltPortal.TargetLayerId is int index && index >= 0
+                ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
+            widget.Configure(new TriggerSettings
+            {
+                Action = tiltPortal.Action,
+                Appearance = tiltPortal.Appearance,
+                Destination = tiltPortal.Destination,
+                Target = target == widget.Canvas ? null : target
+            });
             tiltPortal.WidgetLink?.Attach(widget);
             widget.UpdateScale();
         }
@@ -202,7 +222,7 @@ namespace TiltBrush
 
         private void RefreshDestinationThumbnail()
         {
-            if (!Application.isPlaying)
+            if (!Application.isPlaying || string.IsNullOrWhiteSpace(m_Destination))
             {
                 return;
             }

@@ -116,6 +116,8 @@ namespace TiltBrush
                 foreach (var widget in m_SelectedWidgets)
                 {
                     var duplicate = widget.Clone();
+                    EditTriggerCommand.ClearIfTarget(widget, m_CurrentCanvas, this);
+                    EditTriggerCommand.ClearIfTarget(duplicate, m_CurrentCanvas, this);
                     m_DuplicatedWidgets.Add(duplicate);
                     if (widget.SymmetryPeerGroup != null) { DuplicateWidgetGroup(widget, duplicate); }
                 }
@@ -200,6 +202,12 @@ namespace TiltBrush
                     for (int i = 0; i < xfSymmetriesGS.Count; i++)
                     {
                         var duplicatedWidget = widget.Clone();
+                        if (duplicatedWidget is TriggerWidgetBase trigger && trigger.Settings.Target == m_CurrentCanvas)
+                        {
+                            var settings = trigger.Settings;
+                            settings.Target = null;
+                            trigger.Configure(settings);
+                        }
                         var widgetXf = Coords.AsGlobal[duplicatedWidget.GrabTransform_GS];
                         widgetXf.scale = duplicatedWidget.GetSignedWidgetSize();
 

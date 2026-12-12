@@ -44,7 +44,12 @@ namespace TiltBrush
             m_OriginalStrokes = SketchMemoryScript.m_Instance.GetMemoryList
                 .Where(x => x.Canvas == m_SquashedLayer).ToArray();
             SquashedLayerWasActive = App.Scene.ActiveCanvas == m_SquashedLayer;
-            m_ActiveWidgets = m_SquashedLayer.GetComponentsInChildren<GrabWidget>();
+            m_ActiveWidgets = m_SquashedLayer.GetComponentsInChildren<GrabWidget>(true);
+            EditTriggerCommand.ClearReferences(m_SquashedLayer, this);
+            foreach (var widget in m_ActiveWidgets)
+            {
+                EditTriggerCommand.ClearIfTarget(widget, m_DestinationLayer, this);
+            }
 
             // Linked groups drawn in the squashed layer go with their strokes, under a new
             // mirror in the destination layer.

@@ -793,6 +793,9 @@ namespace TiltBrush
     [Serializable]
     public class TiltPortal
     {
+        public TriggerAction Action { get; set; }
+        public TriggerAppearance Appearance { get; set; }
+        public int? TargetLayerId { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public WidgetLink WidgetLink { get; set; }
         public StencilType ShapeType { get; set; }

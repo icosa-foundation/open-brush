@@ -38,7 +38,7 @@ namespace TiltBrush
             clone.Show(true, false);
             clone.SetSignedWidgetSize(size);
             clone.CloneInitialMaterials(this);
-            clone.Destination = Destination;
+            clone.Configure(Settings);
             HierarchyUtils.RecursivelySetLayer(clone.transform, gameObject.layer);
             return clone;
         }

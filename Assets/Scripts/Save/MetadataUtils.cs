@@ -261,17 +261,24 @@ namespace TiltBrush
                 return null;
             }
 
+            // The saved layer list omits deleted layers, unlike the runtime canvas indices.
+            var layers = App.Scene.LayerCanvases.ToList();
             return portals
+                .Where(portal => layers.Contains(portal.OwnerLayer))
                 .OrderBy(x => ByTranslation(x.GetSaveTransform()))
                 .Select(portal => new TiltPortal
                 {
                     ShapeType = portal.PortalShapeType,
                     Transform = portal.GetSaveTransform(),
                     Destination = portal.Destination,
+                    Action = portal.Settings.Action,
+                    Appearance = portal.Settings.Appearance,
+                    TargetLayerId = portal.Settings.Target != null && layers.Contains(portal.Settings.Target)
+                        ? (int?)layers.IndexOf(portal.Settings.Target) : null,
                     Pinned = portal.Pinned,
                     GroupId = groupIdMapping.GetId(portal.Group),
                     WidgetLink = links?.Get(portal),
-                    LayerId = App.Scene.GetIndexOfCanvas(portal.Canvas),
+                    LayerId = layers.IndexOf(portal.OwnerLayer),
                 })
                 .ToArray();
         }

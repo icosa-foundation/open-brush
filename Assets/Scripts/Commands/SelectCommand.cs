@@ -190,6 +190,10 @@ namespace TiltBrush
             GatherWidgetPeers();
             if (m_Deselect && m_TargetCanvas != null)
             {
+                foreach (var widget in m_Widgets)
+                {
+                    EditTriggerCommand.ClearIfTarget(widget, m_TargetCanvas, this);
+                }
                 new MoveSymmetryGroupsToLayerCommand(
                     m_Strokes.Select(s => s.SymmetryPeerGroup).Where(g => g != null), m_TargetCanvas, this,
                     widgetGroups: m_Widgets.Select(w => w.SymmetryPeerGroup).Where(g => g != null));

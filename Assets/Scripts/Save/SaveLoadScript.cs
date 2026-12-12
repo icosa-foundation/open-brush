@@ -920,7 +920,12 @@ namespace TiltBrush
             foreach (var widget in data.SoundClips ?? Array.Empty<TiltSoundClip>())
             { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
             foreach (var widget in data.Portals ?? Array.Empty<TiltPortal>())
-            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
+            {
+                // Additive import collapses the sketch onto one layer, so no distinct target survives.
+                widget.LayerId = targetLayer;
+                widget.TargetLayerId = null;
+                widget.GroupId = Remap(widget.GroupId);
+            }
             foreach (var widget in data.GaussianCaptures ?? Array.Empty<TiltGaussianCapture>())
             { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
         }
