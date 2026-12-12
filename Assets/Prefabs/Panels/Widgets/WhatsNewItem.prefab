@@ -100,7 +100,12 @@ MonoBehaviour:
   m_RaycastTarget: 0
   m_Maskable: 1
   m_Texture: {fileID: 0}
-  m_UVRect: {x: 0, y: 0, width: 1, height: 1}
+  m_UVRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
 --- !u!114 &6872230227981350043
 MonoBehaviour:
   m_ObjectHideFlags: 0
