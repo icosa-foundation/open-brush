@@ -15,6 +15,8 @@ namespace TiltBrush
         // when its poster finishes downloading, even if the video has already failed.
         private static event Action<string> PlaceholderCached;
         private const float kOpeningFrameSeconds = 1f;
+        [SerializeField] private CanvasRenderer[] m_LoadingDots;
+        private Coroutine m_DotAnimation;
         private PanelWidget m_PanelWidget;
         private VideoPlayer m_Player;
         private RawImageView m_View;
@@ -42,7 +44,39 @@ namespace TiltBrush
             m_Player.prepareCompleted += OnPrepared;
             m_Player.frameReady += OnFrameReady;
             m_Player.sendFrameReadyEvents = true;
+            m_DotAnimation = StartCoroutine(PulseLoadingDots());
             StartCoroutine(PrepareWhenVisible());
+        }
+
+        private IEnumerator PulseLoadingDots()
+        {
+            foreach (var dot in m_LoadingDots)
+            {
+                dot.gameObject.SetActive(true);
+            }
+
+            float start = Time.unscaledTime;
+            while (true)
+            {
+                float phase = (Time.unscaledTime - start) * (2f * Mathf.PI / 1.4f);
+                for (int i = 0; i < m_LoadingDots.Length; i++)
+                {
+                    float wave = Mathf.Cos(phase - i * (2f * Mathf.PI / m_LoadingDots.Length));
+                    m_LoadingDots[i].SetAlpha(Mathf.Lerp(0.3f, 1f, (wave + 1f) * 0.5f));
+                }
+                yield return null;
+            }
+        }
+
+        private void HideLoadingDots()
+        {
+            if (m_DotAnimation == null) return;
+            StopCoroutine(m_DotAnimation);
+            m_DotAnimation = null;
+            foreach (var dot in m_LoadingDots)
+            {
+                dot.gameObject.SetActive(false);
+            }
         }
 
         private IEnumerator PrepareWhenVisible()
@@ -64,6 +98,7 @@ namespace TiltBrush
 
         private void OnDisable()
         {
+            HideLoadingDots();
             StopAllCoroutines();
             PlaceholderCached -= OnPlaceholderCached;
             m_Player.prepareCompleted -= OnPrepared;
@@ -80,6 +115,7 @@ namespace TiltBrush
         private void OnFrameReady(VideoPlayer player, long frame)
         {
             if (player.texture == null) return;
+            HideLoadingDots();
             m_View.texture = player.texture;
             m_View.enabled = true;
             player.sendFrameReadyEvents = false;
@@ -96,6 +132,7 @@ namespace TiltBrush
         private void OnVideoError(VideoPlayer player, string message)
         {
             Debug.LogWarning($"[WhatsNewVideo] Could not play {player.url}: {message}");
+            HideLoadingDots();
             StopAllCoroutines();
             player.errorReceived -= OnVideoError;
             player.Stop();
