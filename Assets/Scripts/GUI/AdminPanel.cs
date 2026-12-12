@@ -31,28 +31,18 @@ namespace TiltBrush
     public class AdminPanel : BasePanel
     {
         [SerializeField] AdminPanelAnimButton[] m_AnimButtons;
-        [SerializeField] private TextActionButton m_ViewOnlyButtonPrefab;
+        [SerializeField] private GameObject m_ExitViewOnlyButton;
         [SerializeField] private GameObject m_ConfirmTravelPrefab;
+
+        public void ResetExperience() => SketchControlsScript.m_Instance.ResetViewOnly();
+        public void ExitViewOnly() => SketchControlsScript.m_Instance.ViewOnly(false);
 
         internal bool ConfirmTravel(TriggerWidgetBase trigger)
         {
             if (m_ActivePopUp != null || m_ConfirmTravelPrefab == null) { return false; }
-            var popup = CreatePopUp(m_ConfirmTravelPrefab, Vector3.zero, false, false,
-                sDelayedText: null).GetComponent<PopUpWindow>();
-            popup.HideAutoPlaceButtons();
-            m_ViewOnlyButtonPrefab.Create(popup.transform, "Save", new Vector3(-.55f, -.23f, -.08f),
-                .51f, () => Resolve(true, true));
-            m_ViewOnlyButtonPrefab.Create(popup.transform, "Discard", new Vector3(0, -.23f, -.08f),
-                .51f, () => Resolve(true, false));
-            m_ViewOnlyButtonPrefab.Create(popup.transform, "Cancel", new Vector3(.55f, -.23f, -.08f),
-                .51f, () => Resolve(false, false));
+            var popup = CreatePopUp(m_ConfirmTravelPrefab, Vector3.zero, false, false, sDelayedText: null);
+            popup.GetComponent<TriggerTravelPrompt>().Trigger = trigger;
             return true;
-
-            void Resolve(bool travel, bool save)
-            {
-                popup.RequestClose(true);
-                if (travel && trigger != null) { trigger.ContinueTravel(save); }
-            }
         }
 
         [SerializeField] GameObject m_SaveNewButton;
@@ -120,15 +110,9 @@ namespace TiltBrush
         override public void InitPanel()
         {
             base.InitPanel();
-            if (m_ViewOnlyButtonPrefab != null)
+            if (m_ExitViewOnlyButton != null)
             {
-                m_ViewOnlyButtonPrefab.Create(transform, "Reset", new Vector3(-.31f, -.73f, -.07f), .56f,
-                    () => SketchControlsScript.m_Instance.ResetViewOnly());
-                if (!App.UserConfig.Flags.ForceViewOnly)
-                {
-                    m_ViewOnlyButtonPrefab.Create(transform, "Exit", new Vector3(.31f, -.73f, -.07f), .56f,
-                        () => SketchControlsScript.m_Instance.ViewOnly(false));
-                }
+                m_ExitViewOnlyButton.SetActive(!App.UserConfig.Flags.ForceViewOnly);
             }
             for (int i = 0; i < m_AnimButtons.Length; ++i)
             {

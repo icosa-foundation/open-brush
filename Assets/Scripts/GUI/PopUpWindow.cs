@@ -102,14 +102,6 @@ namespace TiltBrush
             m_CurrentState = State.Uninitialized;
         }
 
-        public void HideAutoPlaceButtons()
-        {
-            foreach (var button in m_AutoPlaceButtons)
-            {
-                button.m_ButtonScript.gameObject.SetActive(false);
-            }
-        }
-
         void CreateAutoPlaceButtons()
         {
             if (m_AutoPlaceButtons.Length > 0)
