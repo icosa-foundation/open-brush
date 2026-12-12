@@ -31,17 +31,18 @@ namespace TiltBrush
         private void OnEnable()
         {
             m_PlaceholderPath = GetPlaceholderPath(m_Player.url);
-            PlaceholderCached += OnPlaceholderCached;
-            ShowPlaceholder();
+            m_View.enabled = false;
+            if (Application.internetReachability == NetworkReachability.NotReachable)
+            {
+                ShowOfflinePlaceholder();
+                return;
+            }
 
             m_Player.errorReceived += OnVideoError;
             m_Player.prepareCompleted += OnPrepared;
             m_Player.frameReady += OnFrameReady;
             m_Player.sendFrameReadyEvents = true;
-            if (Application.internetReachability != NetworkReachability.NotReachable)
-            {
-                StartCoroutine(PrepareWhenVisible());
-            }
+            StartCoroutine(PrepareWhenVisible());
         }
 
         private IEnumerator PrepareWhenVisible()
@@ -96,7 +97,33 @@ namespace TiltBrush
         {
             Debug.LogWarning($"[WhatsNewVideo] Could not play {player.url}: {message}");
             StopAllCoroutines();
+            player.errorReceived -= OnVideoError;
             player.Stop();
+            m_View.enabled = false;
+            m_View.texture = null;
+            StartCoroutine(CheckConnectivityAfterError());
+        }
+
+        private IEnumerator CheckConnectivityAfterError()
+        {
+            // Desktop can report LAN reachability while offline. An HTTP response from
+            // a separate Open Brush host distinguishes a media failure from lost connectivity.
+            if (Application.internetReachability != NetworkReachability.NotReachable)
+            {
+                using var request = UnityWebRequest.Head("https://openbrush.app/");
+                request.timeout = 5;
+                yield return request.SendWebRequest();
+                if (request.responseCode > 0 || request.result != UnityWebRequest.Result.ConnectionError)
+                {
+                    yield break;
+                }
+            }
+            ShowOfflinePlaceholder();
+        }
+
+        private void ShowOfflinePlaceholder()
+        {
+            PlaceholderCached += OnPlaceholderCached;
             ShowPlaceholder();
         }
 
