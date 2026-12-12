@@ -87,7 +87,7 @@ namespace TiltBrush
 
             var brushAttach = InputManager.m_Instance.GetBrushControllerAttachPoint();
             var spawnXf = TrTransform.TR(brushAttach.position, brushAttach.rotation);
-            WidgetManager.m_Instance.CreatePortalWidget(spawnXf, sceneFileInfo.AssetId);
+            WidgetManager.m_Instance.CreatePortalWidget(spawnXf, sceneFileInfo.AssetId)?.SelectForEditing();
 
             SketchControlsScript.m_Instance.EatGazeObjectInput();
             SelectionManager.m_Instance.RemoveFromSelection(false);

@@ -32,6 +32,36 @@ namespace TiltBrush
             SetButtonSelected(false);
         }
 
+        public TextActionButton Create(Transform parent, string label, Vector3 position, float width,
+            UnityEngine.Events.UnityAction action)
+        {
+            var button = Instantiate(this, parent, false);
+            button.transform.localPosition = position;
+            button.transform.localRotation = Quaternion.identity;
+            button.transform.localScale = new Vector3(width / .91f, .78f, 1);
+            button.name = label;
+            button.m_ColorSelected = Color.cyan;
+            var text = button.GetComponentInChildren<TextMeshPro>(true);
+            text.rectTransform.sizeDelta = new Vector2(8.8f, 1.6f);
+            text.alignment = TextAlignmentOptions.Center;
+            text.richText = false;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 5;
+            text.fontSizeMax = 9;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            button.SetLabel(label);
+            button.SetDescriptionText(label);
+            button.AddListener(action);
+            return button;
+        }
+
+        public void SetLabel(string label)
+        {
+            m_ButtonLabel = label;
+            GetComponentInChildren<TextMeshPro>(true).text = label;
+        }
+
         [ContextMenu("Set Text Label")]
         private void SetTextLabel()
         {

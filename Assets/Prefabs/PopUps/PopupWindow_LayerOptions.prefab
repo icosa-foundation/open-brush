@@ -75,6 +75,7 @@ MonoBehaviour:
   m_Background: {fileID: 1000013916285508}
   m_TopBorder: {fileID: 1000013656473796}
   m_BottomBorder: {fileID: 1000013656473796}
+  m_AddTriggerPrefab: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
   m_WindowText: {fileID: 0}
   m_CharacterWidth: 0.175
   m_SubtitleCharacterWidth: 0.05625

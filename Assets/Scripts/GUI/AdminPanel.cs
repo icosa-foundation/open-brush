@@ -31,6 +31,7 @@ namespace TiltBrush
     public class AdminPanel : BasePanel
     {
         [SerializeField] AdminPanelAnimButton[] m_AnimButtons;
+        [SerializeField] private TextActionButton m_ViewOnlyButtonPrefab;
         [SerializeField] GameObject m_SaveNewButton;
         [SerializeField] GameObject m_SaveOptionsButton;
         [SerializeField] GameObject m_SettingsButton;
@@ -96,6 +97,16 @@ namespace TiltBrush
         override public void InitPanel()
         {
             base.InitPanel();
+            if (m_ViewOnlyButtonPrefab != null)
+            {
+                m_ViewOnlyButtonPrefab.Create(transform, "Reset", new Vector3(-.31f, -.73f, -.07f), .56f,
+                    () => SketchControlsScript.m_Instance.ResetViewOnly());
+                if (!App.UserConfig.Flags.ForceViewOnly)
+                {
+                    m_ViewOnlyButtonPrefab.Create(transform, "Exit", new Vector3(.31f, -.73f, -.07f), .56f,
+                        () => SketchControlsScript.m_Instance.ViewOnly(false));
+                }
+            }
             for (int i = 0; i < m_AnimButtons.Length; ++i)
             {
                 m_AnimButtons[i].renderer = m_AnimButtons[i].button.GetComponent<Renderer>();

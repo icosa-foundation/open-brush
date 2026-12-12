@@ -488,6 +488,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
+  m_TriggerButtonPrefab: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
   m_PreviousPageButton: {fileID: 8004785674545934389}
   m_NextPageButton: {fileID: 8004785674546027427}
   m_Widgets:
