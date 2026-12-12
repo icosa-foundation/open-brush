@@ -35,8 +35,7 @@ namespace TiltBrush.Layers
         private int m_StartingCanvasIndex;
         private bool m_RefreshNavButtons;
 
-        [SerializeField] private TextActionButton m_TriggerButtonPrefab;
-        private TriggerControls m_Triggers;
+        [SerializeField] private TriggerControls m_Triggers;
 
         // Reserve the last row only while a trigger is being edited.
         private int WidgetsPerPage => m_Widgets.Count - (m_Triggers?.HasWidget == true ? 1 : 0);
@@ -49,10 +48,6 @@ namespace TiltBrush.Layers
 
         private void Start()
         {
-            if (m_TriggerButtonPrefab != null)
-            {
-                m_Triggers = new TriggerControls(this, m_TriggerButtonPrefab);
-            }
             m_StartingCanvasIndex = 0;
             ResetUI();
             m_RefreshNavButtons = true;

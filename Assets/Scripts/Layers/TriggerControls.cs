@@ -1,18 +1,28 @@
 // Copyright 2026 The Open Brush Authors
 // Licensed under the Apache License, Version 2.0.
 
+using TMPro;
 using UnityEngine;
+using UnityEngine.Localization;
+using UnityEngine.Localization.Settings;
 
 namespace TiltBrush.Layers
 {
     // The last touched trigger owns the controls until the artist touches another trigger.
-    internal sealed class TriggerControls
+    public sealed class TriggerControls : MonoBehaviour
     {
-        private readonly LayerUI_Manager m_Layers;
-        private readonly TextActionButton m_Action;
-        private readonly TextActionButton m_Appearance;
-        private readonly TextActionButton m_Target;
-        private readonly TextActionButton[] m_Choices;
+        [SerializeField] private LayerUI_Manager m_Layers;
+        [SerializeField] private GameObject m_Controls;
+        [SerializeField] private ActionButton m_Show;
+        [SerializeField] private ActionButton m_Hide;
+        [SerializeField] private ActionButton m_Toggle;
+        [SerializeField] private ActionButton m_Load;
+        [SerializeField] private ActionButton m_Invisible;
+        [SerializeField] private ActionButton m_Visible;
+        [SerializeField] private ActionButton m_Thumbnail;
+        [SerializeField] private ActionButton m_Target;
+        [SerializeField] private TextMeshPro m_TargetLabel;
+
         private TriggerWidgetBase m_Widget;
         private TriggerSettings m_Displayed;
         private string m_TargetName;
@@ -23,43 +33,28 @@ namespace TiltBrush.Layers
         public CanvasScript Target => HasWidget ? m_Widget.Settings.Target : null;
         public CanvasScript Owner => HasWidget ? m_Widget.OwnerLayer : null;
 
-        public TriggerControls(LayerUI_Manager layers, TextActionButton prefab)
+        private void OnEnable()
         {
-            m_Layers = layers;
-            var parent = layers.transform;
-            prefab.Create(parent, "View Only", new Vector3(-.18f, .78f, -.05f), .72f, () =>
-            {
-                s_AssigningSketch = null;
-                PickingLayer = false;
-                SketchControlsScript.m_Instance.ViewOnly(true);
-                SketchControlsScript.m_Instance.EatGazeObjectInput();
-            });
-
-            m_Action = prefab.Create(parent, "Trigger action", new Vector3(-.43f, -.55f, -.05f),
-                .81f, () => ShowActions(true));
-            m_Appearance = prefab.Create(parent, "Trigger appearance", new Vector3(.43f, -.55f, -.05f),
-                .81f, CycleAppearance);
-            m_Target = prefab.Create(parent, "Set target", new Vector3(-.25f, -.78f, -.05f),
-                1.1f, PickTarget);
-            m_Choices = new[]
-            {
-                Choice("Show", -.645f, TriggerAction.ShowLayer),
-                Choice("Hide", -.215f, TriggerAction.HideLayer),
-                Choice("Toggle", .215f, TriggerAction.ToggleLayer),
-                Choice("Sketch", .645f, TriggerAction.LoadSketch)
-            };
-            Show(false);
-
-            TextActionButton Choice(string label, float x, TriggerAction action) =>
-                prefab.Create(parent, label, new Vector3(x, -.55f, -.05f), .39f, () => SetAction(action));
+            LocalizationSettings.SelectedLocaleChanged += LocaleChanged;
+            if (HasWidget) { Display(); }
         }
 
-        private void Show(bool visible)
+        private void OnDisable()
         {
-            foreach (var choice in m_Choices) { choice.gameObject.SetActive(false); }
-            m_Action.gameObject.SetActive(visible);
-            m_Appearance.gameObject.SetActive(visible);
-            m_Target.gameObject.SetActive(visible);
+            LocalizationSettings.SelectedLocaleChanged -= LocaleChanged;
+        }
+
+        private void LocaleChanged(Locale locale)
+        {
+            if (HasWidget) { Display(); }
+        }
+
+        public void EnterViewOnly()
+        {
+            PickingLayer = false;
+            m_Layers.RefreshTriggerRows();
+            SketchControlsScript.m_Instance.ViewOnly(true);
+            SketchControlsScript.m_Instance.EatGazeObjectInput();
         }
 
         public void Refresh()
@@ -70,7 +65,7 @@ namespace TiltBrush.Layers
             {
                 m_Widget = last;
                 PickingLayer = false;
-                Show(HasWidget);
+                m_Controls.SetActive(HasWidget);
                 m_Layers.RefreshTriggerRows();
                 if (HasWidget) { Display(); }
                 return;
@@ -91,34 +86,35 @@ namespace TiltBrush.Layers
         {
             m_Displayed = m_Widget.Settings;
             m_TargetName = Target != null ? Target.name : null;
-            string action = m_Displayed.Action switch
-            {
-                TriggerAction.ShowLayer => "Show layer",
-                TriggerAction.HideLayer => "Hide layer",
-                TriggerAction.ToggleLayer => "Toggle layer",
-                _ => "Load sketch"
-            };
-            m_Action.SetLabel(action);
-            m_Appearance.SetLabel(m_Displayed.Appearance.ToString());
             bool sketch = m_Displayed.Action == TriggerAction.LoadSketch;
-            string target = sketch ? (string.IsNullOrEmpty(m_Displayed.Destination)
-                ? "Set destination · None" : "Set destination") : $"Set target · {m_TargetName ?? "No target"}";
-            m_Target.SetLabel(PickingLayer ? "Choose layer · Cancel" : target);
-            m_Target.SetDescriptionText(sketch && !string.IsNullOrEmpty(m_Displayed.Destination)
-                ? m_Displayed.Destination : target);
+            m_Show.SetButtonSelected(m_Displayed.Action == TriggerAction.ShowLayer);
+            m_Hide.SetButtonSelected(m_Displayed.Action == TriggerAction.HideLayer);
+            m_Toggle.SetButtonSelected(m_Displayed.Action == TriggerAction.ToggleLayer);
+            m_Load.SetButtonSelected(sketch);
+            m_Invisible.SetButtonSelected(m_Displayed.Appearance == TriggerAppearance.Invisible);
+            m_Visible.SetButtonSelected(m_Displayed.Appearance == TriggerAppearance.Visible);
+            m_Thumbnail.SetButtonAvailable(sketch);
+            m_Thumbnail.SetButtonSelected(m_Displayed.Appearance == TriggerAppearance.Thumbnail);
+
+            string target = sketch ? m_Displayed.Destination : m_TargetName;
             m_Target.SetButtonSelected(PickingLayer);
+            m_TargetLabel.text = PickingLayer ? Label("CANCEL_TARGET") :
+                string.IsNullOrEmpty(target) ? Label("NONE") : target;
+            m_Target.SetDescriptionText(Label(PickingLayer ? "CANCEL_TARGET" :
+                sketch ? "DESTINATION" : "TARGET"), target);
         }
 
-        private void ShowActions(bool choosing)
-        {
-            foreach (var choice in m_Choices) { choice.gameObject.SetActive(choosing); }
-            m_Action.gameObject.SetActive(!choosing);
-            m_Appearance.gameObject.SetActive(!choosing);
-        }
+        private static string Label(string key) =>
+            new LocalizedString("Strings", $"TRIGGER_{key}").GetLocalizedString();
+
+        public void ShowLayer() => SetAction(TriggerAction.ShowLayer);
+        public void HideLayer() => SetAction(TriggerAction.HideLayer);
+        public void ToggleLayer() => SetAction(TriggerAction.ToggleLayer);
+        public void LoadSketch() => SetAction(TriggerAction.LoadSketch);
 
         private void SetAction(TriggerAction action)
         {
-            ShowActions(false);
+            if (!HasWidget) { return; }
             var settings = m_Widget.Settings;
             if (settings.Action == action) { return; }
             settings.Action = action;
@@ -135,21 +131,21 @@ namespace TiltBrush.Layers
             Edit(m_Widget, settings);
         }
 
-        private void CycleAppearance()
+        public void Invisible() => SetAppearance(TriggerAppearance.Invisible);
+        public void Visible() => SetAppearance(TriggerAppearance.Visible);
+        public void Thumbnail() => SetAppearance(TriggerAppearance.Thumbnail);
+
+        private void SetAppearance(TriggerAppearance appearance)
         {
+            if (!HasWidget || m_Widget.Settings.Appearance == appearance) { return; }
             var settings = m_Widget.Settings;
-            settings.Appearance = settings.Appearance switch
-            {
-                TriggerAppearance.Invisible => TriggerAppearance.Visible,
-                TriggerAppearance.Visible when settings.Action == TriggerAction.LoadSketch
-                    => TriggerAppearance.Thumbnail,
-                _ => TriggerAppearance.Invisible
-            };
+            settings.Appearance = appearance;
             Edit(m_Widget, settings);
         }
 
-        private void PickTarget()
+        public void PickTarget()
         {
+            if (!HasWidget) { return; }
             if (m_Widget.Settings.Action == TriggerAction.LoadSketch)
             {
                 s_AssigningSketch = m_Widget;
@@ -183,7 +179,7 @@ namespace TiltBrush.Layers
             if (widget == null) { return false; }
             if (string.IsNullOrWhiteSpace(file.AssetId))
             {
-                ControllerConsoleScript.m_Instance.AddNewLine("Choose a sketch with an Icosa asset ID.");
+                ControllerConsoleScript.m_Instance.AddNewLine(Label("ICOSA"));
                 return true;
             }
             CancelSketchAssignment();
