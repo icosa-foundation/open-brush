@@ -721,7 +721,7 @@ namespace TiltBrush
         public bool ActivateFromPointing()
         {
             if (!isActiveAndEnabled || !SketchControlsScript.m_Instance.IsViewOnly ||
-                App.Instance.IsLoading()) { return false; }
+                App.Instance.IsLoading() || !SaveLoadScript.m_Instance.IsSavingAllowed()) { return false; }
 
             CanvasScript target = Settings.Target;
             if (Settings.Action == TriggerAction.LoadSketch)

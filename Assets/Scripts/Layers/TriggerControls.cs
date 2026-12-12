@@ -65,7 +65,7 @@ namespace TiltBrush.Layers
         public void Refresh()
         {
             var last = TriggerWidgetBase.LastTouched;
-            if (last != null && !last.gameObject.activeInHierarchy) { last = null; }
+            if (last == null || !last.gameObject.activeInHierarchy) { last = null; }
             if (!ReferenceEquals(last, m_Widget))
             {
                 m_Widget = last;

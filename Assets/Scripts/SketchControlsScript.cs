@@ -3238,7 +3238,6 @@ namespace TiltBrush
             bool bGazeDeactivationOverrideWithInput = false;
             List<PanelManager.PanelData> aAllPanels = m_PanelManager.GetAllPanels();
             float fNearestWidget = 99999.0f;
-            float fNearestPointableWidget = 99999.0f;
 
             bool hasController = m_ControlsType == ControlsType.SixDofControllers;
 
@@ -3262,12 +3261,17 @@ namespace TiltBrush
                 // If we're in controller mode, find the nearest colliding widget that might get in our way.
                 if (hasController)
                 {
-                    fNearestWidget = m_WidgetManager.DistanceToNearestWidget(m_GazeControllerRay);
-                    if (m_WidgetManager.TryGetNearestPointableWidget(
+                    // A trigger volume must never obscure a panel. In XR the navigation
+                    // tools use the same trigger, so let View handle point-and-click.
+                    if (!m_ViewOnly)
+                    {
+                        fNearestWidget = m_WidgetManager.DistanceToNearestWidget(m_GazeControllerRay);
+                    }
+                    else if (!IsViewOnlyNavigationTool(m_SketchSurfacePanel.ActiveToolType) &&
+                        m_WidgetManager.TryGetNearestPointableWidget(
                         m_GazeControllerRay, out GrabWidget pointableWidget, out RaycastHit pointableHitInfo))
                     {
                         m_CurrentPointableWidget = pointableWidget;
-                        fNearestPointableWidget = pointableHitInfo.distance;
                         m_CurrentPointableHitPoint =
                             pointableHitInfo.point -
                             m_GazeControllerRay.direction * kPointableReticleSurfaceOffset;
@@ -3399,8 +3403,7 @@ namespace TiltBrush
                 }
 
                 //if we found something near our controller, take it
-                if (m_CurrentPointableWidget != null &&
-                    (iControllerIndex == -1 || fNearestPointableWidget <= fControllerDist))
+                if (m_CurrentPointableWidget != null && iControllerIndex == -1)
                 {
                     m_CurrentGazeObject = -1;
                 }
@@ -3683,7 +3686,8 @@ namespace TiltBrush
             PointerManager.m_Instance.RequestPointerRendering(false);
             SetUIReticleTransform(m_CurrentPointableHitPoint, m_CurrentPointableReticleForward);
             m_UIReticle.SetActive(true);
-            if (m_ViewOnly && !m_EatInputGazeObject && !m_SketchSurfacePanel.ActiveTool.InputBlocked() &&
+            if (m_ViewOnly && !IsUserGrabbingWorld() && !m_EatInputGazeObject &&
+                !m_SketchSurfacePanel.ActiveTool.InputBlocked() &&
                 InputManager.Brush.GetCommandDown(InputManager.SketchCommands.Activate) &&
                 m_CurrentPointableWidget is TriggerWidgetBase trigger)
             {
@@ -5621,6 +5625,7 @@ namespace TiltBrush
         {
             if (active && !m_ViewOnly)
             {
+                TriggerControls.CancelSketchAssignment();
                 SelectionManager.m_Instance.ClearActiveSelection();
                 m_ViewOnly = true;
                 CaptureViewOnlyState();
@@ -5629,6 +5634,7 @@ namespace TiltBrush
             {
                 ResetViewOnly();
                 m_EntryVisibility = null;
+                m_MouseTrigger = null;
                 m_ViewOnly = false;
             }
             if (active)

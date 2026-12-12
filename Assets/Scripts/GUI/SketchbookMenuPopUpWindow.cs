@@ -30,7 +30,7 @@ namespace TiltBrush
             m_SketchSetType = (SketchSetType)iCommandParam2;
             bool isLinkableSketch = m_SketchSetType is SketchSetType.Curated or SketchSetType.Liked;
 
-            m_DropPortalButton?.SetButtonAvailable(isLinkableSketch);
+            m_DropPortalButton?.SetButtonAvailable(isLinkableSketch && !SketchControlsScript.m_Instance.IsViewOnly);
 
             OptionButton[] optionButtons = GetComponentsInChildren<OptionButton>();
             foreach (OptionButton button in optionButtons)
@@ -72,6 +72,7 @@ namespace TiltBrush
 
         public void HandleDropPortalButton()
         {
+            if (SketchControlsScript.m_Instance.IsViewOnly) { return; }
             var sceneFileInfo = GetSceneFileInfo(m_CommandParam, m_SketchSetType);
             if (sceneFileInfo == null)
             {
