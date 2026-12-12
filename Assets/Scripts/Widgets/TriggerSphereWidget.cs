@@ -16,10 +16,10 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    public class PortalBoxWidget : PortalWidgetBase
+    public class TriggerSphereWidget : TriggerWidgetBase
     {
-        protected override IWidgetShape Shape => BoxShape.Instance;
-        public override StencilType PortalShapeType => StencilType.Cube;
+        protected override IWidgetShape Shape => SphereShape.Instance;
+        public override StencilType PortalShapeType => StencilType.Sphere;
 
         public override GrabWidget Clone()
         {
@@ -28,7 +28,7 @@ namespace TiltBrush
 
         public override GrabWidget Clone(Vector3 position, Quaternion rotation, float size)
         {
-            PortalBoxWidget clone = Instantiate(WidgetManager.m_Instance.PortalBoxWidgetPrefab);
+            TriggerSphereWidget clone = Instantiate(WidgetManager.m_Instance.PortalWidgetPrefab);
             clone.m_PreviousCanvas = m_PreviousCanvas;
             clone.transform.position = position;
             clone.transform.rotation = rotation;
@@ -45,13 +45,13 @@ namespace TiltBrush
 
         public static void FromTiltPortal(TiltPortal tiltPortal)
         {
-            if (tiltPortal.ShapeType != StencilType.Cube)
+            if (tiltPortal.ShapeType != StencilType.Sphere)
             {
                 Debug.LogError($"Unsupported portal shape '{tiltPortal.ShapeType}' while loading portal destination '{tiltPortal.Destination}'");
                 return;
             }
 
-            PortalBoxWidget widget = Instantiate(WidgetManager.m_Instance.PortalBoxWidgetPrefab);
+            TriggerSphereWidget widget = Instantiate(WidgetManager.m_Instance.PortalWidgetPrefab);
             InitFromTiltPortal(widget, tiltPortal);
         }
     }

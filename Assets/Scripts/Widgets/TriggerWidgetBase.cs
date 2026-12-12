@@ -18,7 +18,7 @@ using UnityEngine.Networking;
 
 namespace TiltBrush
 {
-    public abstract class PortalWidgetBase : ShapeWidget
+    public abstract class TriggerWidgetBase : ShapeWidget
     {
         private string m_Destination;
         private bool m_TriggerWithBrushInside;
@@ -65,7 +65,7 @@ namespace TiltBrush
         }
 
         // Shared initialization logic for static FromTiltPortal factory methods in subclasses.
-        protected static void InitFromTiltPortal(PortalWidgetBase widget, TiltPortal tiltPortal)
+        protected static void InitFromTiltPortal(TriggerWidgetBase widget, TiltPortal tiltPortal)
         {
             widget.m_SkipIntroAnim = true;
             widget.transform.parent = App.Instance.m_CanvasTransform;
