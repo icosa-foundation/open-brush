@@ -20,8 +20,6 @@ namespace TiltBrush
     {
         [SerializeField] private UnityEngine.Events.UnityEvent m_Action;
 
-        public void AddListener(UnityEngine.Events.UnityAction listener) => m_Action.AddListener(listener);
-
         protected override void OnButtonPressed()
         {
             m_Action.Invoke();
