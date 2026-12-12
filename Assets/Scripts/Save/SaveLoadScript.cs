@@ -551,7 +551,7 @@ namespace TiltBrush
             {
                 SketchMemoryScript.m_Instance.SetLastOperationStackCount(
                     snapshot.UnrecordedChangesRevision);
-                SketchMemoryScript.m_Instance.InitialSketchTransform = App.Scene.Pose;
+                SketchMemoryScript.m_Instance.InitialSketchTransform = snapshot.SavedScenePose;
             }
             m_SaveCoroutine = null;
             if (error == null)

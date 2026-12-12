@@ -116,6 +116,7 @@ MonoBehaviour:
   m_PromoBorders:
   - {fileID: 23798923668222696}
   - {fileID: 23969097597425118}
+  m_ConfirmTravelPrefab: {fileID: 1559017956401146, guid: 8ced6eb9a7ede9742b9b286df62170e0, type: 3}
   m_ViewOnlyButtonPrefab: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
   m_AnimButtons:
   - button: {fileID: 4188334422648780}

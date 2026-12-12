@@ -32,6 +32,29 @@ namespace TiltBrush
     {
         [SerializeField] AdminPanelAnimButton[] m_AnimButtons;
         [SerializeField] private TextActionButton m_ViewOnlyButtonPrefab;
+        [SerializeField] private GameObject m_ConfirmTravelPrefab;
+
+        internal bool ConfirmTravel(TriggerWidgetBase trigger)
+        {
+            if (m_ActivePopUp != null || m_ConfirmTravelPrefab == null) { return false; }
+            var popup = CreatePopUp(m_ConfirmTravelPrefab, Vector3.zero, false, false,
+                sDelayedText: null).GetComponent<PopUpWindow>();
+            popup.HideAutoPlaceButtons();
+            m_ViewOnlyButtonPrefab.Create(popup.transform, "Save", new Vector3(-.55f, -.23f, -.08f),
+                .51f, () => Resolve(true, true));
+            m_ViewOnlyButtonPrefab.Create(popup.transform, "Discard", new Vector3(0, -.23f, -.08f),
+                .51f, () => Resolve(true, false));
+            m_ViewOnlyButtonPrefab.Create(popup.transform, "Cancel", new Vector3(.55f, -.23f, -.08f),
+                .51f, () => Resolve(false, false));
+            return true;
+
+            void Resolve(bool travel, bool save)
+            {
+                popup.RequestClose(true);
+                if (travel && trigger != null) { trigger.ContinueTravel(save); }
+            }
+        }
+
         [SerializeField] GameObject m_SaveNewButton;
         [SerializeField] GameObject m_SaveOptionsButton;
         [SerializeField] GameObject m_SettingsButton;

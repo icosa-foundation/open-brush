@@ -735,7 +735,11 @@ namespace TiltBrush
                 case TriggerAction.ShowLayer: App.Scene.ShowLayer(target); break;
                 case TriggerAction.HideLayer: App.Scene.HideLayer(target); break;
                 case TriggerAction.ToggleLayer: App.Scene.ToggleLayerVisibility(target); break;
-                case TriggerAction.LoadSketch: return TryLoadDestinationSketch();
+                case TriggerAction.LoadSketch:
+                    if (!SketchMemoryScript.m_Instance.IsMemoryDirty()) { return TryLoadDestinationSketch(); }
+                    var panel = PanelManager.m_Instance.GetActivePanelByType(
+                        BasePanel.PanelType.AdminPanelViewOnly) as AdminPanel;
+                    return panel != null && panel.ConfirmTravel(this);
                 default: return false;
             }
             return true;
@@ -753,8 +757,45 @@ namespace TiltBrush
             return true;
         }
 
+        internal void ContinueTravel(bool save)
+        {
+            if (!isActiveAndEnabled || !SketchControlsScript.m_Instance.IsViewOnly) { return; }
+            if (save) { SketchControlsScript.m_Instance.StartCoroutine(SaveBeforeTravel()); }
+            else { TryLoadDestinationSketch(); }
+        }
+
+        private System.Collections.IEnumerator SaveBeforeTravel()
+        {
+            var saves = SaveLoadScript.m_Instance;
+            if (!saves.IsSavingAllowed() || !FileUtils.CheckDiskSpaceWithError(App.UserSketchPath()))
+            {
+                yield break;
+            }
+            SketchControlsScript.m_Instance.GenerateBestGuessSaveIcon();
+            if (saves.SceneFile.Valid && saves.CanOverwriteSource)
+            {
+                yield return saves.SaveOverwrite();
+            }
+            else
+            {
+                yield return saves.SaveNewName();
+            }
+            if (this != null && saves.LastWriteSnapshotError == null &&
+                !SketchMemoryScript.m_Instance.IsMemoryDirty())
+            {
+                ContinueTravel(false);
+            }
+        }
+
+        private System.Collections.IEnumerator DownloadDestination()
+        {
+            yield return VrAssetService.m_Instance.LoadTiltFile(m_Destination, UpdateLoadingProgress);
+            if (this != null) { StopLoadingVisuals(); }
+        }
+
         private bool TryLoadDestinationSketch()
         {
+            if (!SketchControlsScript.m_Instance.IsViewOnly) { return false; }
             if (string.IsNullOrWhiteSpace(m_Destination) || SketchCatalog.m_Instance == null)
             {
                 Debug.LogWarning($"Cannot load destination. Destination empty or SketchCatalog unavailable on {name}");
@@ -773,13 +814,13 @@ namespace TiltBrush
                     }
 
                     StartLoadingVisuals();
-                    StartCoroutine(VrAssetService.m_Instance.LoadTiltFile(m_Destination, UpdateLoadingProgress));
+                    StartCoroutine(DownloadDestination());
                     return true;
                 }
 
                 StartLoadingVisuals();
                 SketchControlsScript.m_Instance.IssueGlobalCommand(
-                    SketchControlsScript.GlobalCommands.LoadConfirmUnsaved,
+                    SketchControlsScript.GlobalCommands.LoadWaitOnDownload,
                     sketchIndex,
                     (int)setType);
                 return true;
@@ -787,7 +828,7 @@ namespace TiltBrush
 
             Debug.LogWarning($"Portal destination '{m_Destination}' not found in Curated/Liked/User sketch sets. Using direct Icosa fetch on {name}");
             StartLoadingVisuals();
-            StartCoroutine(VrAssetService.m_Instance.LoadTiltFile(m_Destination, UpdateLoadingProgress));
+            StartCoroutine(DownloadDestination());
             return true;
         }
     }
