@@ -3121,7 +3121,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/experimental-mode#membrane-brushes
+      value: https://docs.openbrush.app/user-guide/experimental-mode
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3210,7 +3210,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/experimental-mode#darken-brush
+      value: https://docs.openbrush.app/user-guide/experimental-mode
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
