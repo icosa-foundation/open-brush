@@ -3871,6 +3871,10 @@ PrefabInstance:
       propertyPath: m_Url
       value: https://f005.backblazeb2.com/file/open-brush-videos/exr-image-import.mp4
       objectReference: {fileID: 0}
+    - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
       value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#exr-images-and-cardboard-camera-panoramas
@@ -3881,8 +3885,12 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4694786372510852128, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: 2d5eda636dd7360428188864c46fc410, type: 3}
     - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_text
       value: "Image import now supports EXR files and improves the handling of high-dynamic-range images. This expands the range of images you can use as references and panoramic backgrounds.\n\nYou can also use VR JPEG (.vr.jpg) photos from old Google Cardboard Camera as stereo 360\xB0 backgrounds and their embedded audio will also play"
@@ -3895,9 +3903,13 @@ PrefabInstance:
       propertyPath: m_LocalPosition.y
       value: -0.196
       objectReference: {fileID: 0}
+    - target: {fileID: 6872230227981350043, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7873910711260761607, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_text
