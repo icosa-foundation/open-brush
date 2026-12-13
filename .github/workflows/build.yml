@@ -12,6 +12,14 @@ on:  # yamllint disable-line rule:truthy
       - "v*"
   schedule:
     - cron: "34 19 * * sat"  # Weekly, Saturday at 19:34 UTC
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: >-
+          Build target(s). Defaults to Android OpenXR; use "xr", "all", or a comma-separated list from .github/build-targets.json
+        required: false
+        default: Android OpenXR
+        type: string
 
 env:
   UNITY_VERSION: "6000.6.0f1"
@@ -21,6 +29,7 @@ jobs:
     if: |
       (github.event_name == 'schedule') ||
       (github.event_name == 'pull_request') ||
+      (github.event_name == 'workflow_dispatch') ||
       (
         github.event_name == 'push' &&
         (
@@ -50,7 +59,7 @@ jobs:
       googleplayxrtrack: ${{ steps.play_tracks.outputs.xr }}
       uid: ${{ steps.github.outputs.uid }}
       gid: ${{ steps.github.outputs.gid }}
-      flavors: ${{ steps.flavors.outputs.flavors }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -211,6 +220,60 @@ jobs:
             echo 'flavors=[{"development": false}]' >> $GITHUB_OUTPUT
           fi
 
+      - name: Compose build matrix
+        id: matrix
+        env:
+          FLAVORS: ${{ steps.flavors.outputs.flavors }}
+          REQUESTED_TARGETS: ${{ inputs.targets }}
+        run: |
+          set -euo pipefail
+
+          CATALOG=".github/build-targets.json"
+
+          # Expand the comma-separated selection into catalog names, keeping catalog order and de-duplicating.
+          SELECTED=""
+          IFS=',' read -ra TOKENS <<< "${REQUESTED_TARGETS:-all}"
+          for TOKEN in "${TOKENS[@]}"; do
+            TOKEN="$(echo "$TOKEN" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            [[ -z "$TOKEN" ]] && continue
+            LOWER="$(echo "$TOKEN" | tr '[:upper:]' '[:lower:]')"
+            case "$LOWER" in
+              all)
+                NAMES="$(jq -r '.[].name' "$CATALOG")"
+                ;;
+              xr)
+                # Everything with a real XR SDK, i.e. all but the Monoscopic targets.
+                NAMES="$(jq -r '.[] | select(.vrsdk != "Monoscopic") | .name' "$CATALOG")"
+                ;;
+              *)
+                NAMES="$(jq -r --arg token "$TOKEN" '.[] | select((.name | ascii_downcase) == ($token | ascii_downcase)) | .name' "$CATALOG")"
+                if [[ -z "$NAMES" ]]; then
+                  echo "::error::Unknown build target '$TOKEN'. Valid targets: $(jq -r '[.[].name] | join(", ")' "$CATALOG"), or 'all' / 'xr'." >&2
+                  exit 1
+                fi
+                ;;
+            esac
+            SELECTED="${SELECTED}${SELECTED:+$'\n'}${NAMES}"
+          done
+          SELECTED="$(printf '%s\n' "$SELECTED" | awk 'length && !seen[$0]++')"
+
+          # Cross the selected targets with the requested flavors. Keys prefixed with "_"
+          # (e.g. "_comment") are notes for maintainers and are dropped from the matrix.
+          MATRIX="$(jq -c --arg names "$SELECTED" --argjson flavors "$FLAVORS" '
+            ($names | split("\n")) as $selected
+            | [ .[] | select(.name as $name | $selected | index($name))
+                | with_entries(select(.key | startswith("_") | not)) ] as $targets
+            | [ $targets[] as $target | $flavors[] as $flavor | $target + { flavors: $flavor } ]
+          ' "$CATALOG")"
+
+          if [[ "$MATRIX" == "[]" ]]; then
+            echo "::error::No build targets selected." >&2
+            exit 1
+          fi
+
+          echo "Building: $(jq -r '[.[] | "\(.name)\(if .flavors.title then " (\(.flavors.title))" else "" end)"] | join(", ")' <<< "$MATRIX")"
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.name }} ${{ matrix.flavors.title }}
     needs: configuration
@@ -218,111 +281,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavors: ${{ fromJson(needs.configuration.outputs.flavors) }}
-        name: [Windows OpenXR, Linux, MacOS, Android OpenXR, Android AndroidXR, Android Viewer OpenXR, Android Viewer AndroidXR, Android Viewer Handheld, Android Viewer Handheld Play, Android Meta Quest, iOS Viewer, iOS Zapbox]  # These will all be overwritten, but because we have the flavors matrix as well, we can't just add configurations via include; they'll overwrite each other. This way ensures that we get each one
-        include:
-          - name: Windows OpenXR
-            targetPlatform: StandaloneWindows64
-            vrsdk: OpenXR
-            cache: Windows
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: Linux
-            targetPlatform: StandaloneLinux64
-            vrsdk: Monoscopic  # All builds include monoscopic, but this one has no additional XrSdk, so we'll keep the name monoscopic
-            cache: Linux
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: MacOS
-            targetPlatform: StandaloneOSX
-            vrsdk: Monoscopic
-            cache: MacOS
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: Android OpenXR
-            targetPlatform: Android
-            androidTargetSdkVersion: AndroidApiLevel35
-            vrsdk: OpenXR
-            cache: Android_Vulkan
-            extraoptions: -btb-il2cpp
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: Android AndroidXR
-            targetPlatform: Android
-            androidTargetSdkVersion: AndroidApiLevel35
-            vrsdk: AndroidXR
-            cache: Android_Vulkan
-            extraoptions: -btb-il2cpp
-            androidExportType: androidAppBundle
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          # Preserve both headset Viewer products alongside the separate handheld APK.
-          - name: Android Viewer OpenXR
-            targetPlatform: Android
-            androidTargetSdkVersion: AndroidApiLevel35
-            vrsdk: OpenXR
-            cache: Android_Vulkan
-            extraoptions: -btb-il2cpp
-            extra_defines: OPEN_BRUSH_VIEWER
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: Android Viewer AndroidXR
-            targetPlatform: Android
-            androidTargetSdkVersion: AndroidApiLevel35
-            vrsdk: AndroidXR
-            cache: Android_Vulkan
-            extraoptions: -btb-il2cpp
-            androidExportType: androidAppBundle
-            extra_defines: OPEN_BRUSH_VIEWER
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: Android Viewer Handheld
-            targetPlatform: Android
-            androidTargetSdkVersion: AndroidApiLevel35
-            vrsdk: Monoscopic
-            cache: Android_Vulkan
-            extraoptions: -btb-il2cpp
-            extra_defines: OPEN_BRUSH_VIEWER
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: Android Viewer Handheld Play
-            targetPlatform: Android
-            androidTargetSdkVersion: AndroidApiLevel36  # Google Play mobile updates require API 36.
-            vrsdk: Monoscopic
-            cache: Android_Vulkan
-            extraoptions: -btb-il2cpp
-            androidExportType: androidAppBundle
-            extra_defines: OPEN_BRUSH_VIEWER
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          # The Meta store requires its original application ID, irrespective of the XR loader.
-          - name: Android Meta Quest
-            targetPlatform: Android
-            androidTargetSdkVersion: AndroidApiLevel34  # Meta upload validation rejects SDK 35; keep this separate from Google Play.
-            vrsdk: OpenXR
-            cache: Android_Vulkan
-            extraoptions: -btb-il2cpp
-            extra_defines: USE_QUEST_PACKAGE_NAME
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER
-
-          - name: iOS Viewer
-            targetPlatform: iOS
-            vrsdk: OpenXR
-            cache: iOS
-            extraoptions: -btb-il2cpp
-            extra_defines: OPEN_BRUSH_VIEWER
-            packages_to_remove: com.unity.formats.usd
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER  # The Fusion plugin does not reliably set these Fusion symbols for iOS command-line builds.
-
-          - name: iOS Zapbox
-            targetPlatform: iOS
-            vrsdk: Zapbox
-            cache: iOS
-            extraoptions: -btb-il2cpp
-            extra_defines: ZAPBOX_SUPPORTED
-            packages_to_remove: com.unity.formats.usd
-            extra_photon_defines: MP_PHOTON CROSS_PLATFORM_INPUT MOBILE_INPUT PHOTON_VOICE_DEFINED FUSION_WEAVER FUSION2 FUSION_2_1_OR_NEWER  # The Fusion plugin does not reliably set these Fusion symbols for iOS command-line builds.
-
+        # Composed by the configuration job from .github/build-targets.json, filtered by the
+        # workflow_dispatch `targets` input and crossed with the requested flavors.
+        include: ${{ fromJson(needs.configuration.outputs.matrix) }}
     steps:
       - name: Set masking
         run: echo "::add-mask::DoNotStealThis1"
