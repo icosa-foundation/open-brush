@@ -161,7 +161,6 @@ MonoBehaviour:
     renderer: {fileID: 0}
     baseLocalPos: {x: 0, y: 0, z: 0}
     baseScale: {x: 0, y: 0, z: 0}
-  m_ExitViewOnlyButton: {fileID: 3561065858008735210}
   m_ConfirmTravelPrefab: {fileID: 3183393015291165087, guid: 9d3fadd19f20f0240922254beb09c4c7, type: 3}
   m_SaveNewButton: {fileID: 0}
   m_SaveOptionsButton: {fileID: 0}
@@ -2367,7 +2366,7 @@ GameObject:
   - component: {fileID: 866600212734859946}
   - component: {fileID: 5308042660576859451}
   - component: {fileID: 1059321589060104105}
-  - component: {fileID: 7844974516842419759}
+  - component: {fileID: 9097686136821874087}
   m_Layer: 16
   m_Name: Button_ExitViewOnly
   m_TagString: Untagged
@@ -2397,7 +2396,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3561065858008735210}
-  m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 4300000, guid: 3eae18cf12435234ab8717789135e90b, type: 3}
 --- !u!23 &5308042660576859451
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -2466,9 +2465,9 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.0000001, y: 1.0000001, z: 0.01}
-  m_Center: {x: 0, y: 0, z: -0.01}
---- !u!114 &7844974516842419759
+  m_Size: {x: 1, y: 1, z: 0.1}
+  m_Center: {x: -0.000000074505806, y: 0.000000022351742, z: 0}
+--- !u!114 &9097686136821874087
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -2477,9 +2476,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 3561065858008735210}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 07f172f1096366841bb9362060bb0095, type: 3}
+  m_Script: {fileID: 11500000, guid: 0de3c1f2095e9174f890da9f5a2004a8, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.ViewOnlyExitButton
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
   m_DescriptionText: TRIGGER_EXIT
@@ -2514,21 +2513,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 1
-  m_Action:
-    m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 114828844590133850}
-        m_TargetAssemblyTypeName: TiltBrush.AdminPanel, Assembly-CSharp
-        m_MethodName: ExitViewOnly
-        m_Mode: 0
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: 
-          m_IntArgument: 0
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
+  m_QuitTexture: {fileID: 2800000, guid: 4f7479e0b917f524ebbb47aef1d0dc25, type: 3}
   references:
     version: 2
     RefIds: []
@@ -2574,7 +2559,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5779444125964852313}
-  m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 4300000, guid: 3eae18cf12435234ab8717789135e90b, type: 3}
 --- !u!23 &167140280375137886
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -2643,8 +2628,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.0000001, y: 1.0000001, z: 0.01}
-  m_Center: {x: 0, y: 0, z: -0.01}
+  m_Size: {x: 1, y: 1, z: 0.1}
+  m_Center: {x: -0.000000074505806, y: 0.000000022351742, z: 0}
 --- !u!114 &4021494615957000458
 MonoBehaviour:
   m_ObjectHideFlags: 0

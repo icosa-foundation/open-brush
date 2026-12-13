@@ -4856,6 +4856,10 @@ MonoBehaviour:
     m_Localized: Cancelar
     m_Metadata:
       m_Items: []
+  - m_Id: 575422973496352768
+    m_Localized: Salir de Open Brush
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

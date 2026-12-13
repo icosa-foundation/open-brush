@@ -4268,7 +4268,7 @@ namespace TiltBrush
             QuitApp();
         }
 
-        void QuitApp()
+        public void QuitApp()
         {
             // We're done! Quit!
 #if UNITY_EDITOR

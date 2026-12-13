@@ -4880,6 +4880,10 @@ MonoBehaviour:
     m_Localized: Abbrechen
     m_Metadata:
       m_Items: []
+  - m_Id: 575422973496352768
+    m_Localized: Open Brush beenden
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

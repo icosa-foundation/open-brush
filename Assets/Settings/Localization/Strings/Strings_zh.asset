@@ -4794,6 +4794,10 @@ MonoBehaviour:
     m_Localized: "\u53D6\u6D88"
     m_Metadata:
       m_Items: []
+  - m_Id: 575422973496352768
+    m_Localized: "\u9000\u51FA Open Brush"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

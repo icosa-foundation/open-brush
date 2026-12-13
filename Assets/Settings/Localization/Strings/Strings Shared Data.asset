@@ -4295,6 +4295,10 @@ MonoBehaviour:
     m_Key: TRIGGER_CANCEL
     m_Metadata:
       m_Items: []
+  - m_Id: 575422973496352768
+    m_Key: VIEW_ONLY_QUIT
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

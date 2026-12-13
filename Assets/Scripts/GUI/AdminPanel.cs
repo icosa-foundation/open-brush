@@ -31,11 +31,9 @@ namespace TiltBrush
     public class AdminPanel : BasePanel
     {
         [SerializeField] AdminPanelAnimButton[] m_AnimButtons;
-        [SerializeField] private GameObject m_ExitViewOnlyButton;
         [SerializeField] private GameObject m_ConfirmTravelPrefab;
 
         public void ResetExperience() => SketchControlsScript.m_Instance.ResetViewOnly();
-        public void ExitViewOnly() => SketchControlsScript.m_Instance.ViewOnly(false);
 
         internal bool ConfirmTravel(TriggerWidgetBase trigger)
         {
@@ -110,10 +108,6 @@ namespace TiltBrush
         override public void InitPanel()
         {
             base.InitPanel();
-            if (m_ExitViewOnlyButton != null)
-            {
-                m_ExitViewOnlyButton.SetActive(!App.UserConfig.Flags.ForceViewOnly);
-            }
             for (int i = 0; i < m_AnimButtons.Length; ++i)
             {
                 m_AnimButtons[i].renderer = m_AnimButtons[i].button.GetComponent<Renderer>();
