@@ -426,6 +426,7 @@ namespace TiltBrush
 
         public bool RequestingAudioReactiveMode => m_RequestingAudioReactiveMode;
         public bool RamLoggingActive = false;
+        internal MemoryMonitor RamMonitor { get; private set; }
         private InitNoHeadsetMode m_NoHeadsetInitScript;
 
         public static bool OsCanReachLocalhost
@@ -669,6 +670,8 @@ namespace TiltBrush
         // TODO: should add OnDestroy to other scripts that create background tasks
         void OnDestroy()
         {
+            RamMonitor?.Dispose();
+            RamMonitor = null;
             if (!Config.IsMobileHardware)
             {
                 HttpServer.RemoveHttpHandler("/load");
@@ -702,6 +705,8 @@ namespace TiltBrush
 
         void Start()
         {
+            RamMonitor = new MemoryMonitor();
+            RamMonitor.Changed += OnMemorySample;
             // Use of ControllerConsoleScript must wait until Start()
             ControllerConsoleScript.m_Instance.AddNewLine(GetStartupString());
 
@@ -874,8 +879,19 @@ namespace TiltBrush
             m_DesiredAppState = rDesiredState;
         }
 
+        void OnMemorySample(MemorySnapshot snapshot)
+        {
+            if (RamLoggingActive)
+            {
+                Debug.Log($"[OBRamWarning] {Application.platform} {SystemInfo.deviceModel} {RamLogger.Trace(snapshot)}");
+            }
+        }
+
+        void OnApplicationPause(bool paused) => RamMonitor?.Pause(paused);
+
         void Update()
         {
+            RamMonitor?.Tick();
 #if UNITY_EDITOR
             // All changes to Scene transform must go through Coords.cs
             if (m_SceneTransform.hasChanged)

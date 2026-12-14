@@ -49,6 +49,7 @@ namespace TiltBrush
         public bool m_SanityCheckStrokes = false;
 
         private int m_LastCheckedVertCount;
+        internal int LastCheckedVertCount => m_LastCheckedVertCount;
         private int m_MemoryWarningVertCount;
 
         [Flags]
