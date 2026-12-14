@@ -105,6 +105,7 @@ namespace TiltBrush
             public bool OriginalForceRenderingOff;
             public int RegisteredFrame;
             public bool Applied;
+            public bool KeepApplied;
         }
 
         private Dictionary<Renderer, MobileHighlightState> m_MobileHighlightStates;
@@ -199,14 +200,14 @@ namespace TiltBrush
         // Public API for FEATURE_CUSTOM_MESH_RENDER
 
         /// Causes selection effect to be rendered for the passed mesh, this frame only
-        public void RegisterMesh(MeshFilter meshFilter)
+        public void RegisterMesh(MeshFilter meshFilter, bool keepMobileHighlight = false)
         {
 #if FEATURE_CUSTOM_MESH_RENDER
             if (UseMobileMaterialHighlights)
             {
                 RegisterMobileHighlight(meshFilter != null
                     ? meshFilter.GetComponent<Renderer>()
-                    : null);
+                    : null, keepMobileHighlight);
                 return;
             }
 
@@ -288,7 +289,7 @@ namespace TiltBrush
             Application.isMobilePlatform &&
             GraphicsSettings.currentRenderPipeline != null;
 
-        private void RegisterMobileHighlight(Renderer renderer)
+        private void RegisterMobileHighlight(Renderer renderer, bool keepApplied = false)
         {
             if (renderer == null || !renderer.gameObject.activeInHierarchy || DisableSelectionEffects)
             {
@@ -304,7 +305,8 @@ namespace TiltBrush
 
             m_MobileHighlightStates.Add(renderer, new MobileHighlightState
             {
-                RegisteredFrame = Time.frameCount
+                RegisteredFrame = Time.frameCount,
+                KeepApplied = keepApplied && renderer.enabled && !renderer.forceRenderingOff
             });
         }
 
@@ -342,17 +344,16 @@ namespace TiltBrush
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            if (!UseMobileMaterialHighlights)
+            if (m_MobileHighlightStates == null || m_MobileHighlightStates.Count == 0)
             {
                 return;
             }
 
-            RestoreAppliedMobileHighlights();
             Camera vrCamera = App.VrSdk != null ? App.VrSdk.GetVrCamera() : null;
-            if (DisableSelectionEffects || camera == null || camera != vrCamera ||
-                m_MobileHighlightStates == null || m_MobileHighlightStates.Count == 0 ||
-                !EnsureMobileHighlightMaterial())
+            if (!isActiveAndEnabled || !UseMobileMaterialHighlights || DisableSelectionEffects ||
+                camera == null || camera != vrCamera || !EnsureMobileHighlightMaterial())
             {
+                RestoreAppliedMobileHighlights();
                 return;
             }
 
@@ -364,12 +365,22 @@ namespace TiltBrush
 
         private void OnEndCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            RestoreAppliedMobileHighlights(keepStaticModels: true);
+        }
+
+        private void OnDisable()
+        {
             RestoreAppliedMobileHighlights();
         }
 
         private void ApplyMobileHighlight(Renderer renderer, MobileHighlightState state)
         {
-            if (renderer == null || state.Applied || !renderer.gameObject.activeInHierarchy)
+            if (renderer == null || !renderer.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+
+            if (state.Applied && renderer.sharedMaterial == m_MobileHighlightMaterial)
             {
                 return;
             }
@@ -378,6 +389,16 @@ namespace TiltBrush
             int originalMaterialCount = state.OriginalMaterials.Length;
             int highlightMaterialCount = Mathf.Max(1, originalMaterialCount);
             EnsureMobileHighlightStateCapacity(state, highlightMaterialCount);
+
+            // Static models retain their batch ID and other property blocks. Only the
+            // materials change, and an external replacement becomes the new original.
+            if (state.KeepApplied)
+            {
+                Array.Fill(state.HighlightMaterials, m_MobileHighlightMaterial);
+                renderer.sharedMaterials = state.HighlightMaterials;
+                state.Applied = true;
+                return;
+            }
 
             state.OriginalEnabled = renderer.enabled;
             state.OriginalForceRenderingOff = renderer.forceRenderingOff;
@@ -419,6 +440,11 @@ namespace TiltBrush
             }
 
             state.HighlightMaterials = new Material[materialCount];
+            if (state.KeepApplied)
+            {
+                return;
+            }
+
             state.OriginalPropertyBlocks = new MaterialPropertyBlock[materialCount];
             state.HadOriginalPropertyBlocks = new bool[materialCount];
             for (int i = 0; i < materialCount; ++i)
@@ -469,7 +495,7 @@ namespace TiltBrush
             }
         }
 
-        private void RestoreAppliedMobileHighlights()
+        private void RestoreAppliedMobileHighlights(bool keepStaticModels = false)
         {
             if (m_MobileHighlightStates == null)
             {
@@ -477,11 +503,14 @@ namespace TiltBrush
             }
             foreach (var pair in m_MobileHighlightStates)
             {
-                RestoreAppliedMobileHighlight(pair.Key, pair.Value);
+                if (!keepStaticModels || !pair.Value.KeepApplied)
+                {
+                    RestoreAppliedMobileHighlight(pair.Key, pair.Value);
+                }
             }
         }
 
-        private static void RestoreAppliedMobileHighlight(
+        private void RestoreAppliedMobileHighlight(
             Renderer renderer, MobileHighlightState state)
         {
             if (!state.Applied)
@@ -492,6 +521,16 @@ namespace TiltBrush
             state.Applied = false;
             if (renderer == null)
             {
+                state.OriginalMaterials = null;
+                return;
+            }
+
+            if (state.KeepApplied)
+            {
+                if (renderer.sharedMaterial == m_MobileHighlightMaterial)
+                {
+                    renderer.sharedMaterials = state.OriginalMaterials;
+                }
                 state.OriginalMaterials = null;
                 return;
             }

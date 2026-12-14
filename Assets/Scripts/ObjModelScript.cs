@@ -129,13 +129,13 @@ namespace TiltBrush
             }
         }
 
-        public void RegisterHighlight()
+        public void RegisterHighlight(bool keepMobileHighlight = false)
         {
             MeshFilter[] meshChildren = MeshChildren;
             SkinnedMeshRenderer[] skinnedMeshChildren = SkinnedMeshChildren;
             for (int i = 0; i < meshChildren.Length; i++)
             {
-                App.Instance.SelectionEffect.RegisterMesh(meshChildren[i]);
+                App.Instance.SelectionEffect.RegisterMesh(meshChildren[i], keepMobileHighlight);
             }
             for (int i = 0; i < skinnedMeshChildren.Length; i++)
             {
