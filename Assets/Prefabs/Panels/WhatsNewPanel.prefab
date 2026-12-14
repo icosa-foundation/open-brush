@@ -848,6 +848,7 @@ Transform:
   - {fileID: 2042064624025204606}
   - {fileID: 2042064624025204600}
   - {fileID: 2042064624025204598}
+  - {fileID: 3392207684636555996}
   - {fileID: 2042064624025204604}
   - {fileID: 2042064624025204594}
   - {fileID: 2042064624025204596}
@@ -3656,7 +3657,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: 032 Better Video Rendering
+      value: 033 Better Video Rendering
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -3753,7 +3754,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: 033 Expanded Gaussian Capture
+      value: 034 Expanded Gaussian Capture
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -3869,15 +3870,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://f005.backblazeb2.com/file/open-brush-videos/exr-image-import.mp4
+      value: https://f005.backblazeb2.com/file/open-brush-videos/ar-viewer.mp4
       objectReference: {fileID: 0}
     - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Enabled
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Url
-      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#exr-images-and-cardboard-camera-panoramas
+      value: https://docs.openbrush.app/user-guide/view-only-mode
       objectReference: {fileID: 0}
     - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_ButtonLabel
@@ -3885,7 +3886,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 4694786372510852128, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Sprite
@@ -3893,7 +3894,14 @@ PrefabInstance:
       objectReference: {fileID: 21300000, guid: 2d5eda636dd7360428188864c46fc410, type: 3}
     - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_text
-      value: "Image import now supports EXR files and improves the handling of high-dynamic-range images. This expands the range of images you can use as references and panoramic backgrounds.\n\nYou can also use VR JPEG (.vr.jpg) photos from old Google Cardboard Camera as stereo 360\xB0 backgrounds and their embedded audio will also play"
+      value: 'Dedicated View-only Open Brush is available on Android, iOS, macOS and Windows. Touchscreen navigation gains pinch-to-dolly controls for moving closer to or farther from your artwork.
+
+
+        On supported mobile devices, handheld AR navigation uses the device''s tracked movement to explore a sketch. You can also show the camera feed to view the artwork against your surroundings.'
+      objectReference: {fileID: 0}
+    - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_fontSize
+      value: 35.9
       objectReference: {fileID: 0}
     - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
@@ -3903,17 +3911,21 @@ PrefabInstance:
       propertyPath: m_LocalPosition.y
       value: -0.196
       objectReference: {fileID: 0}
-    - target: {fileID: 6872230227981350043, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+    - target: {fileID: 6872230227981350042, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6872230227981350043, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7873910711260761607, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_text
-      value: EXR Images and Stereo Panoramas
+      value: More Ways to View Sketches
       objectReference: {fileID: 0}
     - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_fontSizeMax
@@ -3933,7 +3945,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: 031 EXR Images and Stereo Panoramas
+      value: 031 Viewer
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -4033,7 +4045,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Name
-      value: 034 Unity 6 and Rendering Improvements
+      value: 035 Unity 6 and Rendering Improvements
       objectReference: {fileID: 0}
     - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
@@ -5127,6 +5139,108 @@ RectTransform:
 Transform:
   m_CorrespondingSourceObject: {fileID: 6153627384957812714, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
   m_PrefabInstance: {fileID: 8499181254397393773}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &8824127726649214262
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3799276222278143365}
+    m_Modifications:
+    - target: {fileID: 983508416998242227, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
+      objectReference: {fileID: 0}
+    - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://f005.backblazeb2.com/file/open-brush-videos/exr-image-import.mp4
+      objectReference: {fileID: 0}
+    - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Url
+      value: https://docs.openbrush.app/user-guide/importing-images-videos-3d-models#exr-images-and-cardboard-camera-panoramas
+      objectReference: {fileID: 0}
+    - target: {fileID: 1374446702692656999, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_ButtonLabel
+      value: Find out more
+      objectReference: {fileID: 0}
+    - target: {fileID: 1645254624047462788, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4694786372510852128, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: 2d5eda636dd7360428188864c46fc410, type: 3}
+    - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_text
+      value: "Image import now supports EXR files and improves the handling of high-dynamic-range images. This expands the range of images you can use as references and panoramic backgrounds.\n\nYou can also use VR JPEG (.vr.jpg) photos from old Google Cardboard Camera as stereo 360\xB0 backgrounds and their embedded audio will also play"
+      objectReference: {fileID: 0}
+    - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
+      objectReference: {fileID: 0}
+    - target: {fileID: 6153627384957812714, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.196
+      objectReference: {fileID: 0}
+    - target: {fileID: 6872230227981350043, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7873910711260761607, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_text
+      value: EXR Images and Stereo Panoramas
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_fontSizeMax
+      value: 36
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_fontSizeMin
+      value: 12
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_enableAutoSizing
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8473270265339514660, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
+      objectReference: {fileID: 0}
+    - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_Name
+      value: 032 EXR Images and Stereo Panoramas (1)
+      objectReference: {fileID: 0}
+    - target: {fileID: 8617468097628679083, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9184043583337590915, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 1.82
+      objectReference: {fileID: 0}
+    - target: {fileID: 9184043583337590915, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 2.41
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+--- !u!4 &3392207684636555996 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6153627384957812714, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+  m_PrefabInstance: {fileID: 8824127726649214262}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &8890866095515753472
 PrefabInstance:
