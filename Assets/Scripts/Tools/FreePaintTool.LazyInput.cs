@@ -24,9 +24,9 @@ namespace TiltBrush
         private bool m_showLazyInputVisuals;
         [Header("Lazy Input")]
         [SerializeField, Min(0.2f), Tooltip("How quickly the pointer closes the gap at full trigger pressure.")]
-        private float m_LazyInputMaxSpeed = 5f;
+        private float m_LazyInputMaxSpeed = 5.5f;
         [SerializeField, Min(0.01f), Tooltip("How quickly follow speed changes when you squeeze or release the trigger.")]
-        private float m_LazyInputAcceleration = 0.9f;
+        private float m_LazyInputAcceleration = 0.99f;
 
         private float m_LazyInputSpeed;
         private float m_lazyInputRate; // Interpolation fraction for this frame only.
