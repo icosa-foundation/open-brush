@@ -284,7 +284,7 @@ namespace TiltBrush
         }
 
 #if FEATURE_CUSTOM_MESH_RENDER
-        private bool UseMobileMaterialHighlights =>
+        internal bool UseMobileMaterialHighlights =>
             Application.isMobilePlatform &&
             GraphicsSettings.currentRenderPipeline != null;
 
