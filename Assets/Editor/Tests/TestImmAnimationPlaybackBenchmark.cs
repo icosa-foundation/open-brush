@@ -394,8 +394,11 @@ namespace TiltBrush.Tests
         [UnityTest, Category("AnimationPerformance")]
         public IEnumerator EraseAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 512, erase: true);
 
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator TransformAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, transform: true);
+
         private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false,
-            bool append = false, bool consecutive = false, bool erase = false)
+            bool append = false, bool consecutive = false, bool erase = false, bool transform = false)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -424,7 +427,7 @@ namespace TiltBrush.Tests
                     stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
                 else
                     secondStroke = AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f),
-                        batch ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
+                        batch || transform ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
                 // The other strokes are visible on both sides of the camera's central readback area.
                 // Both sizes contain the same isolated, 16-point stroke at the center.
                 for (int i = 1; i < strokes; ++i)
@@ -487,7 +490,14 @@ namespace TiltBrush.Tests
                     var committingTail = driver.GetType().GetField("_committingTailEdit", PrivateInstance);
                     if (append) Assert.IsNotNull(committingTail);
                     var committingSection = driver.GetType().GetField("_committingSectionEdit", PrivateInstance);
-                    if (erase) Assert.IsNotNull(committingSection);
+                    if (erase || transform) Assert.IsNotNull(committingSection);
+                    if (transform)
+                    {
+                        yield return CheckTransformedStrokes(manager, camera, probe, target, pixels, document,
+                            layer, handle, new[] { stroke, secondStroke }, CheckNeighborPixels,
+                            () => (bool)committingSection.GetValue(driver));
+                        yield break;
+                    }
                     if (consecutive)
                     {
                         yield return CheckConsecutiveAppends(manager, canvas, camera, probe, target, document,
@@ -837,6 +847,71 @@ namespace TiltBrush.Tests
             double nanoseconds = 0;
             for (int i = 0; i < recorder.Count; ++i) nanoseconds += recorder.GetSample(i).Value;
             return nanoseconds > 0 ? nanoseconds / 1e6 : (double?)null;
+        }
+
+        private static IEnumerator CheckTransformedStrokes(AnimationUI_Manager manager, Camera camera,
+            CameraProbe probe, RenderTexture target, Texture2D pixels, ImmDocument document, int layer,
+            ulong handle, Stroke[] selected, Action checkNeighbors, Func<bool> committing)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            var selection = SelectionManager.m_Instance;
+            using var full = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker, capacity: 32);
+            using var partial = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.TransformProjectionMarker, capacity: 32);
+            var view = App.Scene.Pose.inverse * TrTransform.FromTransform(camera.transform);
+            Vector3 translation = view.rotation * Vector3.up * (.24f * view.scale);
+            foreach (string operation in new[] { "transform", "undo", "redo", "deselect" })
+            {
+                manager.TimelineSlideDown(false);
+                if (operation == "transform" || operation == "deselect")
+                {
+                    selection.SelectStrokes(selected, preserveTool: true);
+                    yield return null;
+                }
+                ulong prior = Presented(document);
+                bool sawCommit = false;
+                Assert.IsTrue(full.Valid && partial.Valid);
+                full.Reset();
+                full.Start();
+                partial.Reset();
+                partial.Start();
+                if (operation == "transform")
+                {
+                    // Rotate around the isolated center stroke, shrink both strokes and move them up.
+                    var delta = TrTransform.TRS(translation,
+                        Quaternion.AngleAxis(-90, view.rotation * Vector3.forward), .75f);
+                    memory.PerformAndRecordCommand(new TransformItemsCommand(selected, null, delta,
+                        view * new Vector3(0, 0, 1.5f)));
+                    selection.DeselectStrokes(selected);
+                }
+                else if (operation == "deselect")
+                {
+                    // The selection widget moves its canvas. The transform is baked on deselection.
+                    selection.SelectionTransform = selection.SceneToSelectionTransform(TrTransform.T(-translation));
+                    memory.PerformAndRecordCommand(selection.CreateEndSelectionCommand());
+                }
+                else if (operation == "undo") memory.StepBack();
+                else memory.StepForward();
+                manager.TimelineSlideDown(true);
+                probe.AfterRender = _ => sawCommit |= committing();
+                yield return probe.Until(() => Presented(document) > prior && !selected[0].Canvas.gameObject.activeSelf);
+                probe.AfterRender = null;
+                Assert.IsTrue(sawCommit, $"Expected one native replacement batch for {operation}.");
+                Assert.AreEqual(prior + 1, Presented(document), operation);
+                Assert.IsNull(ReadProjectionMilliseconds(full), $"Full reprojection during {operation}.");
+                Assert.IsNotNull(ReadProjectionMilliseconds(partial), $"No incremental projection during {operation}.");
+                bool moved = operation == "transform" || operation == "redo";
+                Assert.AreEqual(moved ? -1 : 0, ReadDrawingColor(target, pixels, 3), $"Center after {operation}");
+                Assert.AreEqual(moved ? 0 : -1, ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 161)),
+                    $"Destination after {operation}");
+                Assert.AreEqual(operation == "undo" ? 0 : -1, ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
+                    $"Second stroke after {operation}");
+                checkNeighbors();
+                for (int frame = 0; frame < 2; ++frame)
+                {
+                    Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
+                    Assert.AreEqual(handle, held, $"Held drawing after {operation}");
+                }
+            }
         }
 
         private static IEnumerator CheckConsecutiveAppends(AnimationUI_Manager manager, CanvasScript canvas,

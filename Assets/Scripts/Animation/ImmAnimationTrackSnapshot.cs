@@ -72,6 +72,25 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        // Moving a selection round-trips through another canvas. Only reuse the projected
+        // strokes if these transfers account for every revision since the last snapshot.
+        internal sealed class StrokeTransfers
+        {
+            internal readonly FrameDrawing Drawing;
+            internal readonly long Before;
+            internal long After;
+            internal readonly HashSet<Stroke> Strokes = new(new ReferenceComparer<Stroke>());
+
+            internal StrokeTransfers(FrameDrawing drawing, long before)
+            {
+                Drawing = drawing;
+                Before = before;
+            }
+        }
+
+        internal static readonly ProfilerMarker TransformProjectionMarker =
+            new ProfilerMarker("OB_IMM_ANIMATION.ProjectTransformedStrokes");
+
         internal readonly struct StrokeMembershipEdit
         {
             public readonly Stroke Stroke;
@@ -117,7 +136,7 @@ namespace TiltBrush.FrameAnimation
             Func<AnimationDrawingId, FrameDrawing> resolve, Func<CanvasScript, IEnumerable<Stroke>> strokes,
             Func<CanvasScript, bool> hasWidgets, out ImmAnimationTrackSnapshot snapshot,
             ImmAnimationTrackSnapshot previous = null, Action<FrameDrawing> verifyCachedGeometry = null,
-            Recolor recolor = default, StrokeMembershipEdit membership = default)
+            Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeTransfers transfers = null)
         {
             snapshot = null;
             if (track == null || !track.Visible || track.Deleted || track.Length == 0 ||
@@ -163,6 +182,10 @@ namespace TiltBrush.FrameAnimation
                             membership.After == drawing.ContentRevision;
                         if (!(canReuseProjection && TryProjectMembershipEdit(drawing.ContentRevision, membership.Stroke,
                                   previousOrder, order, paint, out var current)) &&
+                            !(verifyCachedGeometry == null && !recolor.FromSelection && paint != null &&
+                              transfers?.Drawing == drawing && transfers.Before == paint.Revision &&
+                              transfers.After == drawing.ContentRevision &&
+                              TryProjectTransfers(transfers, previousOrder, order, paint, out current)) &&
                             !TryProjectDrawing(id, drawing.ContentRevision, order, out current))
                         {
                             if (cached) verifyCachedGeometry(drawing);
@@ -297,6 +320,39 @@ namespace TiltBrush.FrameAnimation
                     p.Alpha != q.Alpha || p.Width != q.Width || p.Length != q.Length || p.Time != q.Time)
                     return false;
             }
+            return true;
+        }
+
+        private static bool TryProjectTransfers(StrokeTransfers edits, Stroke[] before, Stroke[] after,
+            ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
+        {
+            result = null;
+            if (!before.SequenceEqual(after)) return false;
+            using var projection = TransformProjectionMarker.Auto();
+            var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(edits.Strokes.Count);
+            float biggest = 0;
+            for (int i = 0; i < after.Length; ++i)
+            {
+                if (!edits.Strokes.Contains(after[i])) continue;
+                // Symmetry can move peers that did not change canvas. Reproject those drawings in full.
+                if (SymmetryPeerEditing.IsLinked(after[i]) ||
+                    !TryProjectStroke(after[i], out var stroke, out float width) ||
+                    stroke.Brush != previous.Strokes[i].Brush ||
+                    stroke.Points.Length != previous.Strokes[i].Points.Length) return false;
+                replacements.Add(i, stroke);
+                biggest = Mathf.Max(biggest, width);
+            }
+            if (replacements.Count == 0 || replacements.Count != edits.Strokes.Count) return false;
+
+            // Scaling down the widest stroke can change the packing scale. Check retained
+            // widths only until we find another stroke at the old maximum.
+            for (int i = 0; i < after.Length && biggest < previous.BiggestStroke; ++i)
+            {
+                if (replacements.ContainsKey(i)) continue;
+                foreach (var point in previous.Strokes[i].Points)
+                    biggest = Mathf.Max(biggest, point.Width);
+            }
+            result = ImmLivePaintTrack.Drawing.WithTransformedStrokes(previous, edits.After, replacements, biggest);
             return true;
         }
 

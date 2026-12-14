@@ -68,6 +68,7 @@ namespace TiltBrush.FrameAnimation
         bool m_VerifyImmGeometry;
         ImmAnimationTrackSnapshot.Recolor m_ImmRecolor;
         ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
+        ImmAnimationTrackSnapshot.StrokeTransfers m_ImmTransfers;
         bool m_ImmInitializationFailed;
         string m_ImmReportedError;
 
@@ -471,6 +472,13 @@ namespace TiltBrush.FrameAnimation
             // The erase and repaint tools group strokes touched in one update under a plain command.
             var leaf = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.ChildrenCount == 1
                 ? command.Children[0] : command;
+            // These commands move strokes through a temporary or selection canvas. The
+            // canvas notifications already invalidated the drawing, including on Undo/Redo.
+            if (m_ImmTransfers != null && m_ImmTransfers.Drawing.Id == m_AuthoringDrawingId &&
+                m_ImmTransfers.After == m_ImmTransfers.Drawing.ContentRevision && leaf?.ChildrenCount == 0 &&
+                (leaf is TransformItemsCommand || leaf is TransformSelectionCommand || leaf is SelectCommand ||
+                 leaf is MoveWidgetCommand { Widget: SelectionWidget }))
+                return true;
             if (m_ImmSource != null && leaf is DeleteStrokeCommand delete && leaf.ChildrenCount == 0 &&
                 delete.m_TargetStroke?.Canvas != null && m_Drawings.TryGet(delete.m_TargetStroke.Canvas, out var erasedOwner))
             {
@@ -508,14 +516,25 @@ namespace TiltBrush.FrameAnimation
 
         public void NotifyDrawingContentChanged(CanvasScript canvas) => NotifyDrawingContentChanged(canvas, null);
 
-        private void NotifyDrawingContentChanged(CanvasScript canvas, Stroke addedStroke)
+        private void NotifyDrawingContentChanged(CanvasScript canvas, Stroke addedStroke, Stroke transferred = null)
         {
             if (canvas == null) return;
             m_DrawingOccupancy.Remove(canvas);
             if (m_Drawings.TryGet(canvas, out FrameDrawing drawing))
             {
-                if (addedStroke == null) MarkDrawingContentChanged(drawing);
-                else MarkStrokeMembershipChanged(drawing, addedStroke);
+                if (addedStroke != null) MarkStrokeMembershipChanged(drawing, addedStroke);
+                else
+                {
+                    long before = drawing.ContentRevision;
+                    MarkDrawingContentChanged(drawing);
+                    if (transferred != null && m_ImmSourceDrawingIds.Contains(drawing.Id))
+                    {
+                        if (m_ImmTransfers?.Drawing != drawing || m_ImmTransfers.After != before)
+                            m_ImmTransfers = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, before);
+                        m_ImmTransfers.Strokes.Add(transferred);
+                        m_ImmTransfers.After = drawing.ContentRevision;
+                    }
+                }
                 if (App.Scene != null && App.Scene.ActiveCanvas == canvas)
                 {
                     BindAuthoringCanvas(canvas);
@@ -573,12 +592,12 @@ namespace TiltBrush.FrameAnimation
             if (previousCanvas != null)
             {
                 RemoveIndexedContent(m_CanvasStrokes, previousCanvas, stroke);
-                NotifyDrawingContentChanged(previousCanvas);
+                NotifyDrawingContentChanged(previousCanvas, null, stroke);
             }
             if (nextCanvas != null)
             {
                 AddIndexedContent(m_CanvasStrokes, nextCanvas, stroke);
-                NotifyDrawingContentChanged(nextCanvas);
+                NotifyDrawingContentChanged(nextCanvas, null, stroke);
             }
         }
 
@@ -2701,9 +2720,10 @@ namespace TiltBrush.FrameAnimation
             bool eligible = ImmAnimationTrackSnapshot.TryCreate(track,
                     id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                     GetImmStrokes, HasImmWidgetContent, out m_ImmSnapshot, previous,
-                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor, m_ImmStrokeMembership);
+                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor, m_ImmStrokeMembership, m_ImmTransfers);
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
+            m_ImmTransfers = null;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
             if (eligible) m_ImmPlayer?.SetTrack(m_ImmSnapshot.Drawings, m_ImmSnapshot.Frames);
@@ -2863,6 +2883,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmSnapshot = null;
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
+            m_ImmTransfers = null;
             m_ImmSourceDrawingIds.Clear();
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;

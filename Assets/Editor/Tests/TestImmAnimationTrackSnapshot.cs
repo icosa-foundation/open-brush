@@ -139,6 +139,45 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void ScalingSelectionRecomputesPackingWidthAndRejectsStaleTransferHints()
+        {
+            var go = new GameObject("Transform projection test canvas");
+            go.SetActive(false);
+            try
+            {
+                var id = new AnimationDrawingId(1);
+                var drawing = new FrameDrawing(id, go.AddComponent<CanvasScript>());
+                var track = new AnimationTimelineModel.Track(1, true, false, 1,
+                    new List<AnimationTimelineModel.Span>
+                    {
+                        new AnimationTimelineModel.Span(0, 1, new AnimationTimelineModel.FrameValue(id))
+                    });
+                var retained = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+                var scaled = MakeStroke(Quill.BRUSH_QUILL_CUBE);
+                scaled.m_BrushSize *= 2;
+                var visible = new[] { retained, scaled };
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var previous));
+                var edits = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, drawing.ContentRevision);
+                scaled.m_BrushScale *= .25f;
+                edits.Strokes.Add(scaled);
+                drawing.MarkContentChanged();
+                edits.After = drawing.ContentRevision;
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var current, previous, transfers: edits));
+                Assert.AreEqual(previous.Drawings[0].BiggestStroke * .5f, current.Drawings[0].BiggestStroke);
+                Assert.AreSame(previous.Drawings[0].Strokes[0].Points, current.Drawings[0].Strokes[0].Points);
+
+                // An unrelated edit after the transfer must force a fresh compatibility check.
+                retained.m_BrushGuid = Guid.Empty;
+                drawing.MarkContentChanged();
+                Assert.IsFalse(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out _, previous, transfers: edits));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        [Test]
         public void RemovingWidestTailStrokeRecalculatesTheDrawingWidth()
         {
             var go = new GameObject("Projection test canvas");
