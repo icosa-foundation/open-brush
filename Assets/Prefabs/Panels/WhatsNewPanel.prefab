@@ -3904,6 +3904,10 @@ PrefabInstance:
       value: 35.9
       objectReference: {fileID: 0}
     - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_margin.y
+      value: -13.856797
+      objectReference: {fileID: 0}
+    - target: {fileID: 5911168340895529424, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
       value: 1801810542
       objectReference: {fileID: 0}
@@ -3918,6 +3922,14 @@ PrefabInstance:
     - target: {fileID: 6872230227981350043, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Enabled
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7187787343108354778, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 1920
+      objectReference: {fileID: 0}
+    - target: {fileID: 7187787343108354778, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 867
       objectReference: {fileID: 0}
     - target: {fileID: 7873910711260761607, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_IsActive
