@@ -486,6 +486,8 @@ namespace TiltBrush.Tests
                     CheckSecondStroke(0);
                     var committingTail = driver.GetType().GetField("_committingTailEdit", PrivateInstance);
                     if (append) Assert.IsNotNull(committingTail);
+                    var committingSection = driver.GetType().GetField("_committingSectionEdit", PrivateInstance);
+                    if (erase) Assert.IsNotNull(committingSection);
                     if (consecutive)
                     {
                         yield return CheckConsecutiveAppends(manager, canvas, camera, probe, target, document,
@@ -536,6 +538,7 @@ namespace TiltBrush.Tests
                             }
                             long startTicks = Stopwatch.GetTimestamp();
                             double start = (double)startTicks / Stopwatch.Frequency;
+                            bool sawNativeSectionCommit = false;
                             if (undo) SketchMemoryScript.m_Instance.StepBack();
                             else if (append)
                             {
@@ -565,6 +568,8 @@ namespace TiltBrush.Tests
                                 if (sample == 0)
                                 {
                                     // The eraser queues its command for SketchMemoryScript to record during Update.
+                                    // The queued erase can reach IMM while the canvas still owns the preview.
+                                    probe.AfterRender = _ => sawNativeSectionCommit |= (bool)committingSection.GetValue(driver);
                                     memory.MemorizeDeleteSelection(stroke);
                                     yield return probe.Until(() => !stroke.IsGeometryEnabled);
                                 }
@@ -602,6 +607,7 @@ namespace TiltBrush.Tests
                                 if (nativeMs.HasValue) return;
                                 if (batch) sawColorCommit |= (bool)committingColors.GetValue(driver);
                                 if (append) sawNativeTailCommit |= (bool)committingTail.GetValue(driver);
+                                if (erase) sawNativeSectionCommit |= (bool)committingSection.GetValue(driver);
                                 ++renders;
                                 double elapsed = (stamp - start) * 1000;
                                 Assert.AreEqual(0, ImmLiveDrawingEdits.GetRevisions(document.DocumentId, out var revisions));
@@ -651,8 +657,9 @@ namespace TiltBrush.Tests
                                 Assert.IsNull(fullProjectionMs, $"Full drawing projection during {operation}.");
                                 Assert.IsNotNull(incrementalProjectionMs, $"Expected projection reuse during {operation}.");
                             }
-                            if (append)
-                                Assert.IsTrue(sawNativeTailCommit, $"IMM must publish the incremental native {operation}.");
+                            if (append || erase)
+                                Assert.IsTrue(append ? sawNativeTailCommit : sawNativeSectionCommit,
+                                    $"IMM must publish the incremental native {operation}.");
                             var result = new
                             {
                                 strokes,

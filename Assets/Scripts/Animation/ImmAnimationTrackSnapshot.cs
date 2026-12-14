@@ -351,15 +351,9 @@ namespace TiltBrush.FrameAnimation
                 return true;
             }
 
-            // The current native API still replaces geometry for an interior edit. Keep the
-            // original stroke order and send it the existing projections for retained strokes.
-            var projected = new ImmLiveDrawingEdits.Stroke[after.Length];
-            Array.Copy(previous.Strokes, projected, editedIndex);
-            int oldSuffixStart = insert ? editedIndex : editedIndex + 1;
-            int newSuffixStart = insert ? editedIndex + 1 : editedIndex;
-            Array.Copy(previous.Strokes, oldSuffixStart, projected, newSuffixStart, retained.Length - editedIndex);
-            if (insert) projected[editedIndex] = inserted;
-            result = new ImmLivePaintTrack.Drawing(previous.Id, revision, projected, biggest);
+            result = insert
+                ? ImmLivePaintTrack.Drawing.WithInsertedStroke(previous, revision, editedIndex, inserted, biggest)
+                : ImmLivePaintTrack.Drawing.WithoutStroke(previous, revision, editedIndex, biggest);
             return true;
         }
 
