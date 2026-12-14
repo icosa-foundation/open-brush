@@ -5153,10 +5153,6 @@ PrefabInstance:
       value: 1801810542
       objectReference: {fileID: 0}
     - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
-      propertyPath: m_Url
-      value: https://f005.backblazeb2.com/file/open-brush-videos/exr-image-import.mp4
-      objectReference: {fileID: 0}
-    - target: {fileID: 1029535361978766330, guid: 7a5cb3e1c7c3f05409e2da6071db0cfa, type: 3}
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
