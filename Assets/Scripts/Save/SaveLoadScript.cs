@@ -488,6 +488,7 @@ namespace TiltBrush
             AbortAutosave();
 
             m_SaveCoroutine = ThreadedSave(info, selectedOnly, bNotify, snapshot);
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Save);
             return m_SaveCoroutine;
         }
 
@@ -554,6 +555,7 @@ namespace TiltBrush
                 SketchMemoryScript.m_Instance.InitialSketchTransform = App.Scene.Pose;
             }
             m_SaveCoroutine = null;
+            App.Instance?.RamMonitor?.Request(MemoryOperation.SaveEnded);
             if (error == null)
             {
                 if (newFile)
@@ -682,6 +684,7 @@ namespace TiltBrush
         /// will duplicate geometry on separate layers.
         public bool Load(SceneFileInfo fileInfo, bool bAdditive, int targetLayer, out List<Stroke> strokes)
         {
+            App.Instance?.RamMonitor?.Request(bAdditive ? MemoryOperation.Import : MemoryOperation.Load);
             m_LastThumbnailBytes = null;
             if (!fileInfo.IsHeaderValid())
             {
@@ -1003,6 +1006,7 @@ namespace TiltBrush
                 yield break;
             }
 
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Autosave);
             // Despite not actually creating a thumbnail for autosaves, we need to create a valid thumbnail
             // camera position so that if the autosave gets loaded the user can do a quicksave and the
             // created thumbnail will be in the right place.
@@ -1043,6 +1047,7 @@ namespace TiltBrush
                 ControllerConsoleScript.m_Instance.AddNewLine(error);
             }
             MarkAsAutosaveDone();
+            App.Instance?.RamMonitor?.Request(MemoryOperation.AutosaveEnded);
 
             App.Instance.AutosaveRestoreFileExists = true;
         }
@@ -1052,6 +1057,7 @@ namespace TiltBrush
             if (m_AutosaveCoroutine != null)
             {
                 StopCoroutine(m_AutosaveCoroutine);
+                App.Instance?.RamMonitor?.Request(MemoryOperation.AutosaveEnded);
                 m_AutosaveCoroutine = null;
             }
         }

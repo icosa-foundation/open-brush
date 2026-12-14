@@ -968,6 +968,7 @@ namespace TiltBrush
 
         public void ClearMemory()
         {
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Clear);
             if (m_ScenePlayback != null)
             {
                 // Ensure scene playback completes so that geometry is in state expected by rest of system.
@@ -1114,6 +1115,7 @@ namespace TiltBrush
         {
             var comm = m_OperationStack.Pop();
             comm.Undo();
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Undo);
             m_RedoStack.Push(comm);
             OperationStackChanged?.Invoke();
 
@@ -1127,6 +1129,7 @@ namespace TiltBrush
         {
             var comm = m_RedoStack.Pop();
             comm.Redo();
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Redo);
             m_OperationStack.Push(comm);
             OperationStackChanged?.Invoke();
 

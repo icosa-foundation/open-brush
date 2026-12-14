@@ -283,6 +283,7 @@ namespace TiltBrush
 
         protected override void OnRedo()
         {
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Duplicate);
             // Clone already accounts for the initial creation. Subsequent redo restores that cost.
             if (!m_FirstRedo)
             {

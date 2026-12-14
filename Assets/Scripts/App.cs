@@ -1562,6 +1562,8 @@ namespace TiltBrush
 
             var oldState = m_CurrentAppState;
             m_CurrentAppState = m_DesiredAppState;
+            if (oldState == AppState.Loading) { RamMonitor?.Request(MemoryOperation.Loaded); }
+            if (m_CurrentAppState == AppState.Loading) { RamMonitor?.Request(MemoryOperation.Load); }
             if (StateChanged != null)
             {
                 StateChanged(oldState, m_CurrentAppState);

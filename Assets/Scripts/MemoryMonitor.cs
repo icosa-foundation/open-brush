@@ -9,8 +9,8 @@ namespace TiltBrush
     internal enum MemoryOperation
     {
         Periodic = 0, Startup = 1, Resume = 2, Notification = 4, Load = 8, Loaded = 16,
-        Clear = 32, Widget = 64, Duplicate = 128, Undo = 256, Redo = 512,
-        Save = 1024, Saved = 2048, Autosave = 4096, AutosaveEnded = 8192
+        Clear = 32, MediaWidget = 64, Duplicate = 128, Undo = 256, Redo = 512,
+        Save = 1024, SaveEnded = 2048, Autosave = 4096, AutosaveEnded = 8192, Import = 16384
     }
 
     internal sealed class MemorySnapshot

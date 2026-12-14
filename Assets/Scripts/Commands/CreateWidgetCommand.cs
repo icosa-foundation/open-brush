@@ -112,6 +112,10 @@ namespace TiltBrush
             else
             {
                 m_Widget = Object.Instantiate(m_Prefab);
+                if (m_Widget is ModelWidget or ImageWidget or VideoWidget or SoundClipWidget)
+                {
+                    App.Instance?.RamMonitor?.Request(MemoryOperation.MediaWidget);
+                }
                 m_Widget.transform.position = m_SpawnXf.translation;
 
                 switch (m_Widget)
