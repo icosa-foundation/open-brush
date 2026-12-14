@@ -76,6 +76,7 @@ namespace TiltBrush
         // ReSharper disable NotAccessedField.Local
 #pragma warning disable 0414
         [Header("Mobile Selection Shader Settings")]
+        [SerializeField] private Shader m_MobileHighlightShader;
         [SerializeField] private float m_NoiseSparkleSpeed = 2f;
 #pragma warning restore 0414
         // ReSharper restore NotAccessedField.Local
@@ -110,7 +111,6 @@ namespace TiltBrush
 
         private Dictionary<Renderer, MobileHighlightState> m_MobileHighlightStates;
         private Material m_MobileHighlightMaterial;
-        private Shader m_MobileHighlightShader;
 #endif
 
         void Start()
@@ -316,10 +316,9 @@ namespace TiltBrush
             {
                 return true;
             }
-            m_MobileHighlightShader ??= Shader.Find("Universal Render Pipeline/Lit");
             if (m_MobileHighlightShader == null)
             {
-                Debug.LogError("The URP Lit shader is unavailable for mobile selection highlighting.");
+                Debug.LogError("[MobileHighlight] Missing selection shader on the XR rig.");
                 return false;
             }
 
@@ -328,17 +327,6 @@ namespace TiltBrush
                 name = "Mobile Selection Highlight",
                 hideFlags = HideFlags.HideAndDontSave
             };
-            m_MobileHighlightMaterial.SetFloat("_Metallic", 0.0f);
-            m_MobileHighlightMaterial.SetFloat("_Smoothness", 0.3f);
-            m_MobileHighlightMaterial.SetFloat("_Cull", 0.0f);
-            m_MobileHighlightMaterial.SetFloat("_Surface", 0.0f);
-            m_MobileHighlightMaterial.SetFloat("_ZWrite", 1.0f);
-            m_MobileHighlightMaterial.SetColor("_BaseColor", new Color(0.55f, 0.55f, 0.55f, 1.0f));
-            m_MobileHighlightMaterial.EnableKeyword("_EMISSION");
-            m_MobileHighlightMaterial.SetColor(
-                "_EmissionColor",
-                Shader.GetGlobalColor("_LeftEyeSelectionColor") * 0.55f);
-            m_MobileHighlightMaterial.renderQueue = (int)RenderQueue.Geometry;
             return true;
         }
 
@@ -462,10 +450,8 @@ namespace TiltBrush
                 return;
             }
 
-            float pulse = 0.45f + 0.2f * Mathf.Sin(Time.realtimeSinceStartup * 5.0f);
-            m_MobileHighlightMaterial.SetColor(
-                "_BaseColor", Color.Lerp(new Color(0.55f, 0.55f, 0.55f), color, 0.2f));
-            m_MobileHighlightMaterial.SetColor("_EmissionColor", color * pulse);
+            float pulse = 0.8f + 0.2f * Mathf.Sin(Time.realtimeSinceStartup * 5.0f);
+            m_MobileHighlightMaterial.SetColor("_MobileHighlightColor", color * pulse);
         }
 
         private void RestoreStaleMobileHighlights()
