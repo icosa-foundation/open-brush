@@ -28,6 +28,7 @@ namespace TiltBrush
             m_GroupA == null && m_GroupB == null ? (m_StrokeA, m_StrokeB) : default;
         private JoinStrokeType m_JoinType;
 
+        private readonly bool[] m_InitialDrops;
         private List<PointerManager.ControlPoint> m_InitialCP;
         private List<PointerManager.ControlPoint> m_NewCP;
         private readonly List<Color32?> m_InitialColors;
@@ -172,6 +173,7 @@ namespace TiltBrush
             m_PointerB = strokeB.SymmetryPointerIndex;
             m_JoinType = JoinStrokeType.FirstFirst;
             m_InitialCP = strokeA.m_ControlPoints.ToList();
+            m_InitialDrops = (bool[])strokeA.m_ControlPointsToDrop?.Clone();
             m_InitialColors = strokeA.m_OverrideColors?.ToList();
             m_InitialColorMode = strokeA.m_ColorOverrideMode;
 
@@ -235,20 +237,22 @@ namespace TiltBrush
 
         protected override void OnUndo()
         {
-            ModifyStroke(m_StrokeA, m_InitialCP, m_InitialColors, m_InitialColorMode);
+            ModifyStroke(m_StrokeA, m_InitialCP, m_InitialColors, m_InitialColorMode, m_InitialDrops);
             m_StrokeB.Recreate();
             if (m_GroupA != null) { m_StrokeA.SetSymmetryGroup(m_GroupA, m_PointerA); }
             if (m_GroupB != null) { m_StrokeB.SetSymmetryGroup(m_GroupB, m_PointerB); }
         }
 
         private void ModifyStroke(Stroke stroke, IEnumerable<PointerManager.ControlPoint> newControlPoints,
-            List<Color32?> colors, ColorOverrideMode colorMode)
+            List<Color32?> colors, ColorOverrideMode colorMode, bool[] drops = null)
         {
             stroke.m_ControlPoints = newControlPoints.ToArray();
             stroke.m_OverrideColors = colors?.ToList();
             stroke.m_ColorOverrideMode = colorMode;
+            stroke.InvalidateCopy();
             stroke.Uncreate();
-            stroke.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke.m_ControlPoints.Length).ToArray();
+            stroke.m_ControlPointsToDrop = drops == null
+                ? new bool[stroke.m_ControlPoints.Length] : (bool[])drops.Clone();
             stroke.Recreate(null, stroke.Canvas);
         }
 

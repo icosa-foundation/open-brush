@@ -468,6 +468,9 @@ namespace TiltBrush.Tests
                             // half as the survivor must move it back ahead of that neighbor.
                             for (int j = PointsPerStroke / 2; j < PointsPerStroke; ++j)
                                 stroke.m_ControlPoints[j].m_TimestampMs += 32;
+                            stroke.m_ControlPointsToDrop[PointsPerStroke - 3] = true;
+                            stroke.Uncreate();
+                            stroke.Recreate();
                         }
                         continue;
                     }
@@ -989,7 +992,7 @@ namespace TiltBrush.Tests
                 switch (operation)
                 {
                     case "snip":
-                        var snip = new SnipStrokeCommand(stroke, points.Length / 2);
+                        var snip = new SnipStrokeCommand(stroke, PointsPerStroke / 2);
                         second = snip.UnlinkedTargets.Other;
                         memory.PerformAndRecordCommand(snip);
                         break;
@@ -1020,7 +1023,17 @@ namespace TiltBrush.Tests
                 var restored = split
                     ? current[ordinal].Points.Concat(current[ordinal + 2].Points)
                     : current[ordinal].Points;
-                CollectionAssert.AreEqual(points.Select(p => p.Position), restored.Select(p => p.Position), operation);
+                // Join restores all control points. Undo restores the split stroke's drop mask.
+                if (operation == "join" || operation == "redo join")
+                    Assert.AreEqual(PointsPerStroke, current[ordinal].Points.Length, operation);
+                else
+                    CollectionAssert.AreEqual(points.Select(p => p.Position), restored.Select(p => p.Position), operation);
+                if (second.IsGeometryEnabled)
+                {
+                    // Request a save snapshot on both sides of every edit to exercise the cache.
+                    CollectionAssert.AreEqual(second.m_ControlPoints, second.GetCopyForSaveThread().m_ControlPoints,
+                        $"Saved points after {operation}");
+                }
                 Assert.AreEqual(0, ReadDrawingColor(target, pixels, 3), operation);
                 checkNeighbors();
                 for (int frame = 0; frame < 2; ++frame)
