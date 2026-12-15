@@ -31,16 +31,16 @@
       "hash": "3db7af04f838179ebcc74fcc2ac01be39090de04"
     },
     "com.immersive-foundation.imm-stroke-reader": {
-      "version": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-stroke-reader#4e79adf8c95c669bb4b5bd1bdb0df7b59bbf7f3a",
+      "version": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-stroke-reader#e0c88098c06afa307066c99ef348e12268ec97c9",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       },
-      "hash": "4e79adf8c95c669bb4b5bd1bdb0df7b59bbf7f3a"
+      "hash": "e0c88098c06afa307066c99ef348e12268ec97c9"
     },
     "com.immersive-foundation.imm-unity": {
-      "version": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-unity#4e79adf8c95c669bb4b5bd1bdb0df7b59bbf7f3a",
+      "version": "https://github.com/icosa-mirror/IMM.git?path=/Packages/com.immersive-foundation.imm-unity#e0c88098c06afa307066c99ef348e12268ec97c9",
       "depth": 0,
       "source": "git",
       "dependencies": {
@@ -49,7 +49,7 @@
         "com.unity.ugui": "1.0.0",
         "com.unity.render-pipelines.universal": "17.6.0"
       },
-      "hash": "4e79adf8c95c669bb4b5bd1bdb0df7b59bbf7f3a"
+      "hash": "e0c88098c06afa307066c99ef348e12268ec97c9"
     },
     "com.ixxy.unitysymmetry": {
       "version": "https://github.com/IxxyXR/unity-symmetry.git#dc38031d19732619262e3a8c7e31beeffb3243fc",

@@ -79,6 +79,7 @@ namespace TiltBrush.FrameAnimation
             internal readonly FrameDrawing Drawing;
             internal readonly long Before;
             internal long After;
+            internal bool SelectionEdit;
             internal readonly HashSet<Stroke> Strokes = new(new ReferenceComparer<Stroke>());
 
             internal StrokeTransfers(FrameDrawing drawing, long before)
@@ -323,10 +324,69 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
+        // A selection command can pass through the selection canvas several times before the
+        // next preview. Only a pure ordered insertion or removal can reuse the packed drawing.
+        private static bool TryProjectSelectionEdit(StrokeTransfers edits, Stroke[] before, Stroke[] after,
+            ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
+        {
+            result = null;
+            if (after.Length == 0 || after.Length > MaxStrokes) return false;
+            using var projection = MembershipProjectionMarker.Auto();
+            bool insert = after.Length > before.Length;
+            var longer = insert ? after : before;
+            var retained = insert ? before : after;
+            var indices = new int[longer.Length - retained.Length];
+            var added = insert ? new ImmLiveDrawingEdits.Stroke[indices.Length] : null;
+            float biggest = insert ? previous.BiggestStroke : 0;
+            int changed = 0, points = 0;
+            for (int i = 0; i < longer.Length; ++i)
+            {
+                int j = i - changed;
+                var stroke = longer[i];
+                bool touched = edits.Strokes.Contains(stroke);
+                if (touched && SymmetryPeerEditing.IsLinked(stroke)) return false;
+                if (j >= retained.Length || stroke != retained[j])
+                {
+                    if (!touched || changed >= indices.Length) return false;
+                    indices[changed] = i;
+                    if (insert)
+                    {
+                        if (!TryProjectStroke(stroke, out added[changed], out float width)) return false;
+                        biggest = Mathf.Max(biggest, width);
+                        points += added[changed].Points.Length;
+                        if (points > MaxPoints) return false;
+                    }
+                    ++changed;
+                    continue;
+                }
+
+                var cached = previous.Strokes[insert ? j : i];
+                // Duplicating may also bake a transform into the originals.
+                if (touched && (!TryProjectStroke(stroke, out var current, out _) || !SamePaint(cached, current)))
+                    return false;
+                if (insert)
+                {
+                    points += cached.Points.Length;
+                    if (points > MaxPoints) return false;
+                }
+                else if (biggest < previous.BiggestStroke)
+                {
+                    foreach (var point in cached.Points) biggest = Mathf.Max(biggest, point.Width);
+                }
+            }
+            if (changed != indices.Length) return false;
+            result = insert
+                ? ImmLivePaintTrack.Drawing.WithInsertedStrokes(previous, edits.After, indices, added, biggest)
+                : ImmLivePaintTrack.Drawing.WithoutStrokes(previous, edits.After, indices, biggest);
+            return true;
+        }
+
         private static bool TryProjectTransfers(StrokeTransfers edits, Stroke[] before, Stroke[] after,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;
+            if (edits.SelectionEdit && before.Length != after.Length)
+                return TryProjectSelectionEdit(edits, before, after, previous, out result);
             if (!before.SequenceEqual(after)) return false;
             using var projection = TransformProjectionMarker.Auto();
             var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(edits.Strokes.Count);

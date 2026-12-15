@@ -20,6 +20,7 @@ namespace TiltBrush
     public class DeleteSelectionCommand : BaseCommand
     {
         private Stroke[] m_Strokes;
+        internal IReadOnlyList<Stroke> StrokeOnlyTargets => m_Widgets == null || m_Widgets.Count == 0 ? m_Strokes : null;
         private List<GrabWidget> m_Widgets;
         private TrTransform m_InitialSelectionTransform;
         private readonly Dictionary<Stroke, TrTransform> m_StrokeJoins =

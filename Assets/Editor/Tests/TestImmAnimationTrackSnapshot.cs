@@ -139,6 +139,47 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void DuplicatingAMovedSelectionReprojectsTheOriginal()
+        {
+            var go = new GameObject("Selection membership projection test canvas");
+            go.SetActive(false);
+            try
+            {
+                var id = new AnimationDrawingId(1);
+                var drawing = new FrameDrawing(id, go.AddComponent<CanvasScript>());
+                var track = new AnimationTimelineModel.Track(1, true, false, 1,
+                    new List<AnimationTimelineModel.Span>
+                    {
+                        new AnimationTimelineModel.Span(0, 1, new AnimationTimelineModel.FrameValue(id))
+                    });
+                var retained = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+                var original = MakeStroke(Quill.BRUSH_QUILL_CUBE);
+                var copy = MakeStroke(Quill.BRUSH_QUILL_CUBE);
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => new[] { original, retained },
+                    _ => false, out var previous));
+                var edits = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, drawing.ContentRevision)
+                    { SelectionEdit = true };
+                edits.Strokes.UnionWith(new[] { original, copy });
+                drawing.MarkContentChanged();
+                edits.After = drawing.ContentRevision;
+                var visible = new[] { original, copy, retained };
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var inserted, previous, transfers: edits));
+                Assert.AreSame(previous.Drawings[0].Strokes[1].Points, inserted.Drawings[0].Strokes[2].Points);
+
+                // The same command can bake the selection transform into the original before copying.
+                for (int i = 0; i < original.m_ControlPoints.Length; ++i)
+                    original.m_ControlPoints[i].m_Pos += Vector3.right;
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var moved, previous, transfers: edits));
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(original, out var expected, out _));
+                Assert.AreEqual(expected.Points[0].Position, moved.Drawings[0].Strokes[0].Points[0].Position);
+                Assert.AreNotEqual(previous.Drawings[0].Strokes[0].Points[0].Position, expected.Points[0].Position);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        [Test]
         public void ScalingSelectionRecomputesPackingWidthAndRejectsStaleTransferHints()
         {
             var go = new GameObject("Transform projection test canvas");

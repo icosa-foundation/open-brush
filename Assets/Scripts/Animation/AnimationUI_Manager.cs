@@ -479,6 +479,24 @@ namespace TiltBrush.FrameAnimation
                 (leaf is TransformItemsCommand || leaf is TransformSelectionCommand || leaf is SelectCommand ||
                  leaf is MoveWidgetCommand { Widget: SelectionWidget }))
                 return true;
+            // Deleted strokes and hidden duplicates can stay on the selection canvas.
+            // Include their visibility changes even when there is no canvas transfer on Undo.
+            if (m_ImmSource != null && leaf?.ChildrenCount == 0 &&
+                (leaf is DeleteSelectionCommand || leaf is DuplicateSelectionCommand) &&
+                m_Drawings.TryGet(m_AuthoringDrawingId, out FrameDrawing ownerDrawing) &&
+                m_ImmSourceDrawingIds.Contains(ownerDrawing.Id))
+            {
+                var selectionTargets = leaf is DeleteSelectionCommand removal ? removal.StrokeOnlyTargets
+                    : ((DuplicateSelectionCommand)leaf).StrokeOnlyCopies(ownerDrawing.Canvas);
+                if (selectionTargets is { Count: > 0 } && selectionTargets.All(stroke => !SymmetryPeerEditing.IsLinked(stroke) &&
+                    (leaf is DuplicateSelectionCommand || stroke.m_PreviousCanvas == ownerDrawing.Canvas)))
+                {
+                    var transfers = MarkStrokeTransfer(ownerDrawing);
+                    transfers.Strokes.UnionWith(selectionTargets);
+                    transfers.SelectionEdit = true;
+                    return true;
+                }
+            }
             if (m_ImmSource != null && leaf is DeleteStrokeCommand delete && leaf.ChildrenCount == 0 &&
                 delete.m_TargetStroke?.Canvas != null && m_Drawings.TryGet(delete.m_TargetStroke.Canvas, out var erasedOwner))
             {
@@ -523,23 +541,24 @@ namespace TiltBrush.FrameAnimation
             if (m_Drawings.TryGet(canvas, out FrameDrawing drawing))
             {
                 if (addedStroke != null) MarkStrokeMembershipChanged(drawing, addedStroke);
-                else
-                {
-                    long before = drawing.ContentRevision;
-                    MarkDrawingContentChanged(drawing);
-                    if (transferred != null && m_ImmSourceDrawingIds.Contains(drawing.Id))
-                    {
-                        if (m_ImmTransfers?.Drawing != drawing || m_ImmTransfers.After != before)
-                            m_ImmTransfers = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, before);
-                        m_ImmTransfers.Strokes.Add(transferred);
-                        m_ImmTransfers.After = drawing.ContentRevision;
-                    }
-                }
+                else if (transferred != null && m_ImmSourceDrawingIds.Contains(drawing.Id))
+                    MarkStrokeTransfer(drawing).Strokes.Add(transferred);
+                else MarkDrawingContentChanged(drawing);
                 if (App.Scene != null && App.Scene.ActiveCanvas == canvas)
                 {
                     BindAuthoringCanvas(canvas);
                 }
             }
+        }
+
+        private ImmAnimationTrackSnapshot.StrokeTransfers MarkStrokeTransfer(FrameDrawing drawing)
+        {
+            long before = drawing.ContentRevision;
+            MarkDrawingContentChanged(drawing);
+            if (m_ImmTransfers?.Drawing != drawing || m_ImmTransfers.After != before)
+                m_ImmTransfers = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, before);
+            m_ImmTransfers.After = drawing.ContentRevision;
+            return m_ImmTransfers;
         }
 
         private void MarkDrawingContentChanged(FrameDrawing drawing)

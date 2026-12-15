@@ -397,8 +397,16 @@ namespace TiltBrush.Tests
         [UnityTest, Category("AnimationPerformance")]
         public IEnumerator TransformAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, transform: true);
 
+        private enum SelectionEdit { None, Delete, Duplicate }
+
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator DeleteSelectionAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, selectionEdit: SelectionEdit.Delete);
+
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator DuplicateSelectionAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, selectionEdit: SelectionEdit.Duplicate);
+
         private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false,
-            bool append = false, bool consecutive = false, bool erase = false, bool transform = false)
+            bool append = false, bool consecutive = false, bool erase = false, bool transform = false, SelectionEdit selectionEdit = SelectionEdit.None)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -427,7 +435,7 @@ namespace TiltBrush.Tests
                     stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
                 else
                     secondStroke = AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f),
-                        batch || transform ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
+                        batch || transform || selectionEdit != SelectionEdit.None ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
                 // The other strokes are visible on both sides of the camera's central readback area.
                 // Both sizes contain the same isolated, 16-point stroke at the center.
                 for (int i = 1; i < strokes; ++i)
@@ -490,7 +498,14 @@ namespace TiltBrush.Tests
                     var committingTail = driver.GetType().GetField("_committingTailEdit", PrivateInstance);
                     if (append) Assert.IsNotNull(committingTail);
                     var committingSection = driver.GetType().GetField("_committingSectionEdit", PrivateInstance);
-                    if (erase || transform) Assert.IsNotNull(committingSection);
+                    if (erase || transform || selectionEdit != SelectionEdit.None) Assert.IsNotNull(committingSection);
+                    if (selectionEdit != SelectionEdit.None)
+                    {
+                        yield return CheckSelectionMembership(manager, camera, probe, target, pixels, document,
+                            layer, handle, new[] { stroke, secondStroke }, CheckNeighborPixels,
+                            () => (bool)committingSection.GetValue(driver), selectionEdit == SelectionEdit.Duplicate);
+                        yield break;
+                    }
                     if (transform)
                     {
                         yield return CheckTransformedStrokes(manager, camera, probe, target, pixels, document,
@@ -847,6 +862,71 @@ namespace TiltBrush.Tests
             double nanoseconds = 0;
             for (int i = 0; i < recorder.Count; ++i) nanoseconds += recorder.GetSample(i).Value;
             return nanoseconds > 0 ? nanoseconds / 1e6 : (double?)null;
+        }
+
+        private static IEnumerator CheckSelectionMembership(AnimationUI_Manager manager, Camera camera,
+            CameraProbe probe, RenderTexture target, Texture2D pixels, ImmDocument document, int layer,
+            ulong handle, Stroke[] selected, Action checkNeighbors, Func<bool> committing, bool duplicate)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            var selection = SelectionManager.m_Instance;
+            using var full = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker, capacity: 32);
+            using var partial = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.MembershipProjectionMarker, capacity: 32);
+            var view = App.Scene.Pose.inverse * TrTransform.FromTransform(camera.transform);
+            var translation = view.rotation * Vector3.up * (.24f * view.scale);
+            foreach (string operation in new[] { "edit", "undo", "redo" })
+            {
+                manager.TimelineSlideDown(false);
+                ulong prior = Presented(document);
+                full.Reset();
+                full.Start();
+                partial.Reset();
+                partial.Start();
+                if (operation == "edit")
+                {
+                    memory.PerformAndRecordCommand(new SelectCommand(selected, null, TrTransform.identity, initial: true));
+                    yield return null;
+                    if (duplicate)
+                    {
+                        memory.PerformAndRecordCommand(new DuplicateSelectionCommand(
+                            selection.SceneToSelectionTransform(TrTransform.T(translation))));
+                        memory.PerformAndRecordCommand(selection.CreateEndSelectionCommand());
+                    }
+                    else selection.DeleteSelection();
+                }
+                else
+                {
+                    // Walk the selection boundary too, so the drawing owns the editable strokes again.
+                    for (int i = 0; i < (duplicate ? 3 : 2); ++i)
+                    {
+                        if (operation == "undo") memory.StepBack();
+                        else memory.StepForward();
+                    }
+                }
+                Assert.IsFalse(selection.HasSelection, operation);
+                bool sawCommit = false;
+                manager.TimelineSlideDown(true);
+                probe.AfterRender = _ => sawCommit |= committing();
+                yield return probe.Until(() => Presented(document) > prior);
+                probe.AfterRender = null;
+                Assert.IsTrue(sawCommit, $"Expected one native section edit for {operation}.");
+                Assert.AreEqual(prior + 1, Presented(document), operation);
+                Assert.IsNull(ReadProjectionMilliseconds(full), $"Full reprojection during {operation}.");
+                Assert.IsNotNull(ReadProjectionMilliseconds(partial), $"No selection projection during {operation}.");
+                int original = duplicate || operation == "undo" ? 0 : -1;
+                Assert.AreEqual(original, ReadDrawingColor(target, pixels, 3), $"Center after {operation}");
+                Assert.AreEqual(original, ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
+                    $"Second stroke after {operation}");
+                if (duplicate)
+                    Assert.AreEqual(operation == "undo" ? -1 : 0,
+                        ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 161)), $"Copy after {operation}");
+                checkNeighbors();
+                for (int frame = 0; frame < 2; ++frame)
+                {
+                    Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
+                    Assert.AreEqual(handle, held, $"Held drawing after {operation}");
+                }
+            }
         }
 
         private static IEnumerator CheckTransformedStrokes(AnimationUI_Manager manager, Camera camera,

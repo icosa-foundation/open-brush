@@ -53,6 +53,12 @@ namespace TiltBrush
         private bool m_DupeInPlace;
         private bool m_NoSymmetrySpecialCase;
 
+        // Linked copies and widgets can change other drawings as well.
+        internal IReadOnlyList<Stroke> StrokeOnlyCopies(CanvasScript canvas) =>
+            m_NoSymmetrySpecialCase && m_CurrentCanvas == canvas && m_SelectedWidgets.Count == 0 &&
+            m_DuplicatedCopies.Count == 0 && m_OriginalCopyMoves.Count == 0 &&
+            m_OriginalStrokeCanvases.Values.All(source => source == canvas) ? m_DuplicatedStrokes : null;
+
         public DuplicateSelectionCommand(TrTransform xf, BaseCommand parent = null) : base(parent)
         {
             m_CurrentCanvas = App.ActiveCanvas;
