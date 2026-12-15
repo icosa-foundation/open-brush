@@ -14,6 +14,31 @@ namespace TiltBrush
     internal class TestBlocksFaceExtrusion
     {
         [Test]
+        public void ReshapeKeepsThePlanarRemainderOfAHexagon()
+        {
+            var vertices = Enumerable.Range(0, 6).ToDictionary(i => i, i =>
+                new Vertex(i, new Vector3(Mathf.Cos(i * Mathf.PI / 3), Mathf.Sin(i * Mathf.PI / 3), 0)));
+            var face = new Face(0, vertices.Keys.ToList().AsReadOnly(), vertices, new FaceProperties(1));
+            var hex = new MMesh(1, Vector3.zero, Quaternion.identity, vertices, new Dictionary<int, Face> { { 0, face } });
+            var pulled = MeshReshape.MoveVertices(hex, new[] { 0 }, Vector3.forward * 0.2f);
+            Assert.AreEqual(2, pulled.faceCount);
+            Assert.AreEqual(5, pulled.GetFace(0).vertexIds.Count);
+            Assert.AreEqual(6, hex.GetFace(0).vertexIds.Count);
+        }
+
+        [Test]
+        public void MovingAnEdgeOntoItsOppositeWeldsBothEnds()
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 1);
+            var ids = box.GetFaces().First().vertexIds;
+            var delta = box.VertexPositionInMeshCoords(ids[3]) - box.VertexPositionInMeshCoords(ids[0]);
+            var wedge = MeshReshape.MoveVertices(box, new[] { ids[0], ids[1] }, delta);
+            Assert.AreEqual(6, wedge.vertexCount);
+            Assert.AreEqual(5, wedge.faceCount);
+            Assert.AreEqual(8, box.vertexCount);
+        }
+
+        [Test]
         public void SubdividedCapCanTaperToOnePointWithoutAnInteriorWall()
         {
             var cube = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one * 0.05f, 21);

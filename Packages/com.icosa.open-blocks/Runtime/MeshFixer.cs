@@ -1,0 +1,166 @@
+// Copyright 2020 The Blocks Authors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Adapted from Open Blocks MeshFixer and MeshUtil. Batch the cleanup into one
+// operation so a drag never publishes a partially repaired revision.
+using System.Collections.Generic;
+using com.google.apps.peltzer.client.model.util;
+using UnityEngine;
+
+namespace com.google.apps.peltzer.client.model.core
+{
+    internal static class MeshFixer
+    {
+        private const float MergeDistance = 0.008f;
+
+        internal static HashSet<int> MoveAndJoin(MMesh mesh, HashSet<int> moved, Matrix4x4 motion, int? weldTo)
+        {
+            var op = mesh.StartOperation();
+            var affected = new HashSet<int>();
+            var replacements = new Dictionary<int, int>();
+            foreach (int id in moved)
+            {
+                affected.UnionWith(mesh.reverseTable[id]);
+                if (weldTo.HasValue)
+                {
+                    replacements.Add(id, weldTo.Value);
+                    continue;
+                }
+                var original = mesh.VertexPositionInMeshCoords(id);
+                var position = motion.MultiplyPoint3x4(original);
+                op.ModifyVertexMeshSpace(id, position);
+
+                // As in JoinDuplicateVertices, keep the moved vertex. Do not weld
+                // unrelated surfaces or collapse existing fine detail on a tiny drag.
+                foreach (int faceId in mesh.reverseTable[id])
+                {
+                    foreach (int other in mesh.GetFace(faceId).vertexIds)
+                    {
+                        if (moved.Contains(other)) continue;
+                        var stationary = mesh.VertexPositionInMeshCoords(other);
+                        float distance = (position - stationary).sqrMagnitude;
+                        float before = (original - stationary).sqrMagnitude;
+                        if (distance >= MergeDistance * MergeDistance ||
+                            distance >= before || (before < MergeDistance * MergeDistance && distance >= before * 0.25f)) continue;
+                        if (replacements.TryGetValue(other, out int previous) &&
+                            (op.GetCurrentVertexPositionMeshSpace(previous) - stationary).sqrMagnitude <= distance) continue;
+                        replacements[other] = id;
+                    }
+                }
+            }
+
+            if (replacements.Count > 0)
+            {
+                foreach (int id in replacements.Keys) affected.UnionWith(mesh.reverseTable[id]);
+                foreach (int faceId in affected)
+                {
+                    var face = mesh.GetFace(faceId);
+                    var loop = new List<int>(face.vertexIds.Count);
+                    foreach (int id in face.vertexIds)
+                        loop.Add(replacements.TryGetValue(id, out int replacement) ? replacement : id);
+                    RemoveDegenerateSegments(loop);
+                    if (loop.Count < 3) op.DeleteFace(faceId);
+                    else if (new HashSet<int>(loop).Count != loop.Count) return null;
+                    else op.ModifyFace(faceId, loop, face.properties);
+                }
+                foreach (int id in replacements.Keys) op.DeleteVertex(id);
+                if (weldTo.HasValue)
+                {
+                    moved.Clear();
+                    moved.Add(weldTo.Value);
+                }
+            }
+            op.Commit();
+            if (replacements.Count > 0)
+            {
+                // A collapsed spike can leave a vertex with no incident face.
+                var cleanup = mesh.StartOperation();
+                foreach (int id in moved)
+                    if (mesh.reverseTable[id].Count == 0) cleanup.DeleteVertex(id);
+                cleanup.Commit();
+            }
+            return affected;
+        }
+
+        // Remove cyclic A-A and A-B-A runs, including any exposed by a previous removal.
+        private static void RemoveDegenerateSegments(List<int> loop)
+        {
+            for (int i = 0; i < loop.Count && loop.Count >= 3;)
+            {
+                int next = (i + 1) % loop.Count;
+                if (loop[i] == loop[next]) loop.RemoveAt(next);
+                else if (loop[i] == loop[(i + 2) % loop.Count])
+                {
+                    loop.RemoveAt(next);
+                    loop.RemoveAt(next % loop.Count);
+                }
+                else { ++i; continue; }
+                i = 0;
+            }
+        }
+
+        internal static bool SplitFaceIfNeeded(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
+        {
+            var loop = face.vertexIds;
+            while (loop.Count > 3)
+            {
+                Vector3 origin = mesh.VertexPositionInMeshCoords(loop[0]);
+                bool warped = false;
+                foreach (int id in loop)
+                {
+                    if (Mathf.Abs(Vector3.Dot(mesh.VertexPositionInMeshCoords(id) - origin, face.normal)) > 0.00001f)
+                    {
+                        warped = true;
+                        break;
+                    }
+                }
+                if (!warped) break;
+
+                // Open Blocks MeshUtil.SplitFaceAtConvexVertex keeps the original
+                // face ID on the remainder. Concave corners need full triangulation.
+                int index = -1;
+                for (int i = 0; i < loop.Count; ++i)
+                {
+                    if (!moved.Contains(loop[i])) continue;
+                    index = i;
+                    break;
+                }
+                if (index < 0) return false;
+                int previous = loop[(index + loop.Count - 1) % loop.Count];
+                int next = loop[(index + 1) % loop.Count];
+                if (!Math3d.IsConvex(mesh.VertexPositionInMeshCoords(loop[index]),
+                    mesh.VertexPositionInMeshCoords(previous), mesh.VertexPositionInMeshCoords(next), face.normal))
+                {
+                    var triangles = face.GetTriangulation(mesh);
+                    if (triangles.Count != loop.Count - 2) return false;
+                    for (int i = 0; i < triangles.Count; ++i)
+                    {
+                        var tri = triangles[i];
+                        var ids = new List<int> { tri.vertId0, tri.vertId1, tri.vertId2 };
+                        if (i == 0) op.ModifyFace(face.id, ids, face.properties);
+                        else op.AddFace(ids, face.properties);
+                    }
+                    return true;
+                }
+                op.AddFace(new List<int> { previous, loop[index], next }, face.properties);
+                var remainder = new List<int>(loop);
+                remainder.RemoveAt(index);
+                loop = remainder.AsReadOnly();
+                face = new Face(face.id, loop, MeshMath.CalculateNormal(remainder.ConvertAll(mesh.GetVertex)), face.properties);
+                op.ModifyFace(face);
+            }
+            return true;
+        }
+    }
+}
