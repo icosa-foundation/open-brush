@@ -19,9 +19,6 @@ namespace TiltBrush
 
     public class CanvasScript : MonoBehaviour
     {
-        // Tool focus is local to this layer and is independent of widget selection.
-        internal ModelWidget ActiveBlocksModel { get; set; }
-
         public delegate void PoseChangedEventHandler(TrTransform prev, TrTransform current);
 
         [SerializeField] private string[] m_BatchKeywords;

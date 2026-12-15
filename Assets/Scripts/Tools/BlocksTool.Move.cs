@@ -98,7 +98,6 @@ namespace TiltBrush
 
         private void AddMeshGroup(FaceHit hit)
         {
-            FocusModel(hit.Widget);
             foreach (var item in MeshGroup(hit))
                 if (!m_Selection.Any(s => s.Mesh == item.Mesh)) m_Selection.Add(item);
         }
@@ -138,11 +137,7 @@ namespace TiltBrush
             if (m_Sweeping || (m_StepTargets != null && ((step.x < 0) != m_GroupStep))) step = Vector2.zero;
             if (!Dragging && !m_Sweeping && (step.x > 0 || step.y != 0 || (step.x < 0 && targets.Count > 1)))
             {
-                if (m_StepTargets == null)
-                {
-                    FocusModel(targets[0].Widget);
-                    m_StepTargets = new List<FaceHit>(targets);
-                }
+                m_StepTargets ??= new List<FaceHit>(targets);
                 m_GroupStep = step.x < 0;
                 // Scroll has no release event. Keep successive wheel steps in the same preview.
                 m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);

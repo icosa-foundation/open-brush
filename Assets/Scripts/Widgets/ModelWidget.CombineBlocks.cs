@@ -114,6 +114,77 @@ namespace TiltBrush
             PlaceBlocksDocument(result, "Combined Blocks Model", canvas, pose, 1, combinedSelection: selected);
         }
 
+        private bool AbsorbBlocksDocument(PeltzerFile source, Matrix4x4 displayFrame, ModelWidget original)
+        {
+            // Imported parts are displayed relative to their mean offset. Use the
+            // post-edit part transforms, including new clones and Boolean pieces.
+            var origin = source.meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / source.meshes.Count;
+            var nativeToWorld = displayFrame * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+                Matrix4x4.Translate(-origin);
+            var command = AppendBlocksCommand(source, nativeToWorld);
+            if (command == null) return false;
+            new HideWidgetCommand(original, command, propagate: false);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+            return true;
+        }
+
+        private EditBlocksMeshCommand AppendBlocksCommand(PeltzerFile source, Matrix4x4 nativeToWorld)
+        {
+            var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
+            var after = MergeBlocksDocuments(EditableBlocksDocument, source, worldToNative * nativeToWorld);
+            if (after == null)
+            {
+                OutputWindowScript.Error("The layer would exceed the Blocks mesh or material limit.");
+                return null;
+            }
+            return new EditBlocksMeshCommand(this, after);
+        }
+
+        // sourceToDisplay maps incoming native coordinates into the destination's
+        // centred native frame. Keep existing mesh references intact for undo.
+        internal static PeltzerFile MergeBlocksDocuments(PeltzerFile destination, PeltzerFile source,
+            Matrix4x4 sourceToDisplay)
+        {
+            var meshes = new List<MMesh>(destination.meshes);
+            if (meshes.Count + source.meshes.Count(m => m.faceCount > 0) > SerializationConsts.MAX_MESHES_PER_FILE)
+                return null;
+            var materials = new List<PeltzerMaterial>(destination.materials);
+            var result = new PeltzerFile(destination.metadata, destination.zoomFactor, materials, meshes);
+            var origin = meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / meshes.Count;
+            var meshIds = new HashSet<int>(meshes.Select(m => m.id));
+            var groupIds = new HashSet<int>(meshes.Select(m => m.groupId));
+            var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = MMesh.GROUP_NONE };
+            var mapped = new Dictionary<int, int>();
+            int nextMesh = meshes.Count, nextGroup = 1;
+
+            int MapMaterial(Face face)
+            {
+                int old = face.properties.materialId;
+                if (mapped.TryGetValue(old, out int id)) return id;
+                var material = BlocksModelImporter.IsNativeMaterial(old)
+                    ? source.materials.Find(m => m.materialId == old) ?? new PeltzerMaterial(old)
+                    : BlocksModelImporter.PaintMaterial(result, BlocksModelImporter.FaceColor(source, face));
+                if (!materials.Exists(m => m.materialId == material.materialId)) materials.Add(material);
+                return mapped[old] = material.materialId;
+            }
+
+            foreach (var mesh in source.meshes)
+            {
+                if (mesh.faceCount == 0) continue;
+                while (meshIds.Contains(nextMesh)) ++nextMesh;
+                if (!groups.TryGetValue(mesh.groupId, out int group))
+                {
+                    while (groupIds.Contains(nextGroup)) ++nextGroup;
+                    groups.Add(mesh.groupId, group = nextGroup++);
+                }
+                var frame = sourceToDisplay * mesh.GetTransform();
+                var basis = Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
+                meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, basis, MapMaterial, origin));
+                if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE) return null;
+            }
+            return result;
+        }
+
         private static MMesh CopyBlocksPart(MMesh mesh, int id, int group, Matrix4x4 frame, Quaternion rotation,
             Func<Face, int> mapMaterial, Vector3? fixedOffset = null)
         {

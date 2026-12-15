@@ -27,14 +27,34 @@ namespace TiltBrush
             EditableBlocksDocument = document;
         }
 
+        // Resolve ownership at edit time so undo, layer changes and loading a sketch
+        // need no separate focus state. A catalog BlocksSource alone is just an import.
+        internal static ModelWidget LayerBlocksModel(CanvasScript canvas)
+        {
+            foreach (var widget in WidgetManager.m_Instance.ModelWidgets)
+            {
+                if (!widget.Showing || widget.EditableBlocksDocument == null) continue;
+                var owner = widget.Canvas == App.Scene.SelectionCanvas ? widget.m_PreviousCanvas : widget.Canvas;
+                if (owner == canvas) return widget;
+            }
+            return null;
+        }
+
+        private bool CanExtendBlocksModel(CanvasScript canvas)
+        {
+            if (BlocksTool.CanTarget(this, canvas)) return true;
+            OutputWindowScript.Error("Deselect or unpin the layer's Blocks model before editing it.");
+            return false;
+        }
+
         internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize)
         {
             var canvas = App.Scene.ActiveCanvas;
-            var active = canvas.ActiveBlocksModel;
-            if (active != null && BlocksTool.CanTarget(active, canvas) &&
-                (active.EditableBlocksDocument ?? active.Model?.BlocksSource) != null)
+            var layerModel = LayerBlocksModel(canvas);
+            if (layerModel != null)
             {
-                return active.AppendBlocksCube(worldCenter, worldHalfSize, canvas.transform.rotation) ? active : null;
+                return layerModel.CanExtendBlocksModel(canvas) &&
+                    layerModel.AppendBlocksCube(worldCenter, worldHalfSize, canvas.transform.rotation) ? layerModel : null;
             }
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
@@ -47,6 +67,10 @@ namespace TiltBrush
                 worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
         }
 
+        // Includes the X reflection on paired OBJ imports. Individual part
+        // transforms are relative to this frame, in Open Brush units.
+        private Matrix4x4 BlocksDisplayFrame() => GetMeshes()[0].transform.parent.localToWorldMatrix;
+
         private bool AppendBlocksCube(Vector3 center, float halfSize, Quaternion rotation)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
@@ -56,11 +80,7 @@ namespace TiltBrush
                 return false;
             }
 
-            // The parts parent includes the display reflection of paired OBJ imports.
-            var part = GetMeshes().FirstOrDefault(m => m.TryGetComponent(out BlocksMeshPart _));
-            if (part == null) return false;
-            var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) *
-                part.transform.parent.worldToLocalMatrix;
+            var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
             var frame = worldToNative * Matrix4x4.TRS(center, rotation, Vector3.one * halfSize);
             var basis = Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
             var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor);
@@ -114,7 +134,6 @@ namespace TiltBrush
                 // Ordinary widgets hidden by DeleteSelection remain counted. Record the net cost of replacement.
                 int replacedCost = combinedSelection?.Sum(source => source.GetTiltMeterCost()) ?? 0;
                 command.SetWidgetCost(widget.GetTiltMeterCost() - replacedCost);
-                canvas.ActiveBlocksModel = widget;
                 return widget;
             }
             finally
@@ -233,6 +252,15 @@ namespace TiltBrush
                 materials.Add(material);
             }
             var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
+            var destination = LayerBlocksModel(Canvas);
+            if (destination != null && destination != this)
+            {
+                if (!destination.CanExtendBlocksModel(Canvas)) return false;
+                var frame = shape != null ? shape.BlocksLocalToWorld : BlocksDisplayFrame();
+                return destination.AbsorbBlocksDocument(after, frame, this);
+            }
+            // The first native import can become the layer model in place. Undo
+            // restores its unedited catalog geometry. Shapes retain their recipe on undo.
             if (shape != null)
                 PlaceBlocksDocument(after, "Blocks Shape", Canvas,
                     TrTransform.TRS(transform.position, transform.rotation, 1), GetSignedWidgetSize(), shape);

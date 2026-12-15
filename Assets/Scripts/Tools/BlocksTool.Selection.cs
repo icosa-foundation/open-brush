@@ -29,7 +29,6 @@ namespace TiltBrush
 
         private void AddElement(FaceHit hit)
         {
-            FocusModel(hit.Widget);
             if (!m_Selection.Any(item => SameElement(item, hit))) m_Selection.Add(hit);
             if (!m_SelectCoplanar || hit.Kind != Element.Face) return;
             foreach (int id in ConnectedRegion(hit))

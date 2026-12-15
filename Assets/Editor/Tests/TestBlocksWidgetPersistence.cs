@@ -61,6 +61,7 @@ namespace TiltBrush
                 model.ReleaseFromCatalog();
                 var original = widget.GetMeshes().Single().sharedMesh;
                 var memory = SketchMemoryScript.m_Instance;
+                Assert.IsNull(ModelWidget.LayerBlocksModel(widget.Canvas), "Import alone must not claim the layer");
                 widget.ExtrudeBlocksFace(5, face, 0.5f);
                 memory.StepBack();
                 Assert.IsNull(widget.EditableBlocksDocument);
@@ -71,6 +72,22 @@ namespace TiltBrush
                 Assert.AreEqual(10, widget.EditableBlocksDocument.meshes.Single().faceCount);
                 var duplicate = (ModelWidget)widget.Clone();
                 duplicate.transform.localPosition += Vector3.right;
+                var before = widget.EditableBlocksDocument;
+                duplicate.ExtrudeBlocksFace(5, face, 0.25f);
+                Assert.IsFalse(duplicate.Showing);
+                Assert.AreSame(widget, ModelWidget.LayerBlocksModel(widget.Canvas));
+                Assert.AreSame(before.meshes[0], widget.EditableBlocksDocument.meshes[0]);
+                Assert.AreEqual(14, widget.EditableBlocksDocument.meshes[1].faceCount);
+                Assert.AreNotEqual(5, widget.EditableBlocksDocument.meshes[1].id);
+                memory.StepBack();
+                Assert.IsTrue(duplicate.Showing);
+                Assert.AreSame(before, widget.EditableBlocksDocument);
+                memory.StepForward();
+                Assert.IsFalse(duplicate.Showing);
+                memory.StepBack();
+
+                // Independent editable models require separate layers.
+                duplicate.SetCanvas(App.Scene.AddLayerNow());
                 duplicate.ExtrudeBlocksFace(5, face, 0.25f);
                 Assert.AreEqual(10, widget.EditableBlocksDocument.meshes.Single().faceCount);
                 Assert.AreEqual(14, duplicate.EditableBlocksDocument.meshes.Single().faceCount);
@@ -103,8 +120,18 @@ namespace TiltBrush
                 if (File.Exists(path)) File.Delete(path);
             }
             CheckBlocksGestures();
-            yield return CheckProceduralBoxHandoff();
-            yield return CheckPairedObjBounds();
+            var previous = App.Scene.ActiveCanvas;
+            try
+            {
+                App.Scene.ActiveCanvas = App.Scene.AddLayerNow();
+                yield return CheckProceduralBoxHandoff();
+                App.Scene.ActiveCanvas = App.Scene.AddLayerNow();
+                yield return CheckPairedObjBounds();
+            }
+            finally
+            {
+                App.Scene.ActiveCanvas = previous;
+            }
         }
 
         private static IEnumerator CheckPairedObjBounds()
