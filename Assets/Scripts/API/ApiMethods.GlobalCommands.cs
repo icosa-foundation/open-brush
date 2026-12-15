@@ -596,6 +596,15 @@ namespace TiltBrush
                 $"xrCachedMsaa={UnityEngine.Experimental.Rendering.XRSystem.GetDisplayMSAASamples()}.";
         }
 
+        [ApiEndpoint("quality.highlight.culling", "Use source model culling for mobile highlights, or false for two-sided highlights", "true")]
+        public static string SetModelHighlightCulling(bool useSource)
+        {
+            var effect = App.Instance.SelectionEffect;
+            string result = effect == null ? "SelectionEffect is not available." : effect.SetModelHighlightCulling(useSource);
+            UnityEngine.Debug.Log($"[OBHighlightCull1251] {result}");
+            return result;
+        }
+
         [ApiEndpoint("quality.auto", "Enables or pauses automatic quality on mobile hardware", "false")]
         public static string SetAutomaticQuality(bool enabled)
         {

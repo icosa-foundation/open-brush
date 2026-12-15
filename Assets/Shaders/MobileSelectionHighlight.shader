@@ -7,6 +7,7 @@ Shader "Open Brush/Mobile Selection Highlight"
         _HighlightUV ("Rotation Cos/Sin and UV Set", Vector) = (1, 0, 0, 0)
         _HighlightModel ("Use Model Appearance", Float) = 0
         _HighlightVertexColors ("Use Vertex Colors", Float) = 0
+        [Enum(UnityEngine.Rendering.CullMode)] _HighlightCull ("Culling", Float) = 0
     }
     SubShader
     {
@@ -14,7 +15,7 @@ Shader "Open Brush/Mobile Selection Highlight"
         Pass
         {
             Tags { "LightMode"="SRPDefaultUnlit" }
-            Cull Off
+            Cull [_HighlightCull]
             ZWrite On
             ZTest LEqual
 

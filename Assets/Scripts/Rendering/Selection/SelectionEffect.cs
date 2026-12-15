@@ -116,6 +116,7 @@ namespace TiltBrush
         private readonly Dictionary<(Material source, bool vertexColors), (Material material, int frame)>
             m_ModelHighlights = new();
         private int m_HighlightedModelRenderers;
+        private bool m_UseSourceCulling = true;
 #endif
 
         void Start()
@@ -461,6 +462,8 @@ namespace TiltBrush
             }
             m_ModelHighlights[key] = (highlight, Time.frameCount);
 
+            ApplyModelCulling(source, highlight);
+
             // UnityGLTF, Toolkit OBJ, URP and legacy/FBX use different base inputs.
             string texture = source.HasTexture("baseColorTexture") ? "baseColorTexture" :
                 source.HasTexture("_BaseColorTex") ? "_BaseColorTex" :
@@ -659,6 +662,52 @@ namespace TiltBrush
             return m_CmrRenderHighlight;
 #else
     throw new InvalidOperationException();  // Don't know what to return
+#endif
+        }
+
+#if FEATURE_CUSTOM_MESH_RENDER
+        private void ApplyModelCulling(Material source, Material highlight)
+        {
+            // Unknown shaders retain the two-sided highlight.
+            float cull = (float)CullMode.Off;
+            if (m_UseSourceCulling && source != null)
+            {
+                if (source.HasFloat("_Cull")) cull = source.GetFloat("_Cull");
+                else if (source.HasFloat("_CullMode")) cull = source.GetFloat("_CullMode");
+            }
+            highlight.SetFloat("_HighlightCull", cull);
+        }
+#endif
+
+        public string SetModelHighlightCulling(bool useSource)
+        {
+#if FEATURE_CUSTOM_MESH_RENDER
+            m_UseSourceCulling = useSource;
+            if (m_MobileHighlightStates == null) return $"source={useSource} renderers=0";
+            // Persistent highlights stay assigned across frames. Update them in place.
+            foreach (var pair in m_ModelHighlights)
+            {
+                ApplyModelCulling(pair.Key.source, pair.Value.material);
+            }
+
+            int back = 0, front = 0, off = 0;
+            foreach (var state in m_MobileHighlightStates.Values)
+            {
+                if (!state.IsModel || state.HighlightMaterials == null) continue;
+                foreach (var material in state.HighlightMaterials)
+                {
+                    if (material == null) continue;
+                    switch ((CullMode)material.GetFloat("_HighlightCull"))
+                    {
+                        case CullMode.Back: ++back; break;
+                        case CullMode.Front: ++front; break;
+                        case CullMode.Off: ++off; break;
+                    }
+                }
+            }
+            return $"source={useSource} renderers={m_HighlightedModelRenderers} back={back} front={front} off={off}";
+#else
+            return "Model highlight culling is unavailable.";
 #endif
         }
 
