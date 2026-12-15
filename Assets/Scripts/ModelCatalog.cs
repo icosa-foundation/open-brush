@@ -1,4 +1,5 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+﻿// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -378,6 +379,9 @@ namespace TiltBrush
                 {
                     // Models we download from Poly are called ".gltf2", but ".gltf" is more standard
                     List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox" };
+#if UNITY_STANDALONE_WIN
+                    extensions.Add(".vrm");
+#endif
 
 #if USD_SUPPORTED
                     extensions.AddRange(new [] { ".usda", ".usdc", ".usd" });

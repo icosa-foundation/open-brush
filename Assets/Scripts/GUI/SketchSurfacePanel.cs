@@ -1,3 +1,4 @@
+// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
 // Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -423,6 +424,9 @@ namespace TiltBrush
 
         public void UpdateCurrentTool()
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.Posing) return;
+#endif
             UnityEngine.Profiling.Profiler.BeginSample("SketchSurfacePanel.UpdateCurrentTool");
             m_UpdatedToolThisFrame = true;
             ActiveTool.UpdateTool();
@@ -459,6 +463,9 @@ namespace TiltBrush
 
         public void UpdateToolSize(float fAdjustAmount)
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.AdjustOrb(fAdjustAmount)) return;
+#endif
             ActiveTool.UpdateSize(fAdjustAmount);
         }
 
@@ -489,6 +496,9 @@ namespace TiltBrush
 
         public bool ShouldShowPointer()
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.Posing) return false;
+#endif
             return ActiveTool.ShouldShowPointer();
         }
 

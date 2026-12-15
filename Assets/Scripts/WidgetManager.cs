@@ -1,4 +1,5 @@
-﻿//// Copyright 2020 The Tilt Brush Authors
+﻿// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
+//// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -1671,6 +1672,9 @@ namespace TiltBrush
         {
             widget = null;
             hitInfo = default;
+#if UNITY_STANDALONE_WIN
+            if (RigLab.Posing) return false;
+#endif
             float nearestDistance = float.MaxValue;
 
             foreach (var elt in ActiveGrabWidgets)

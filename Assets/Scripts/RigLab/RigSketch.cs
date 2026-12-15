@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: Apache-2.0
+#if UNITY_STANDALONE_WIN
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using UnityEngine;
+using Newtonsoft.Json.Linq;
+
+namespace TiltBrush
+{
+    public sealed partial class RigLab
+    {
+        // This record is stored inside metadata.json. No filename, global pose preset,
+        // transform comparison or load-order heuristic is used to identify an instance.
+        sealed class SketchPose : Pose
+        {
+            public int version;
+            public int[] parents;
+            public float[] positions, bind, rotations, motion;
+            public SketchPose()
+            {
+            }
+            static void Write(float[] data, int i, Vector3 v)
+            {
+                data[i] = v.x;
+                data[i + 1] = v.y;
+                data[i + 2] = v.z;
+            }
+            static void Write(float[] data, int i, Quaternion q)
+            {
+                data[i] = q.x;
+                data[i + 1] = q.y;
+                data[i + 2] = q.z;
+                data[i + 3] = q.w;
+            }
+            static Vector3 Vec(float[] data, int i) => new Vector3(data[i], data[i + 1], data[i + 2]);
+            static Quaternion Rot(float[] data, int i) => new Quaternion(data[i], data[i + 1], data[i + 2], data[i + 3]);
+            public SketchPose(RigModel r) : base(r)
+            {
+                version = 1;
+                int n = r.joints.Count;
+                parents = new int[n];
+                positions = new float[3 * n];
+                bind = new float[4 * n];
+                rotations = new float[4 * n];
+                if (simulate && !r.Playing && r.joints.Any(j => j.primed && j.dynamic))
+                    motion = new float[7 * n];
+                for (int i = 0; i < n; i++)
+                {
+                    var j = r.joints[i];
+                    parents[i] = j.parent;
+                    // Skirt roots use their independent hip frame, not the thigh's frame.
+                    var q = r.Playing || (simulate && j.dynamic && j.primed && !j.held)
+                        ? (j.mount ? Quaternion.Inverse(j.mount.rotation) * j.bone.rotation : j.bone.localRotation)
+                        : j.Pose;
+                    var p = j.mount ? (r.Playing ? j.mount.InverseTransformPoint(j.bone.position) : j.mountPosition) : j.bone.localPosition;
+                    Write(positions, 3 * i, p);
+                    Write(bind, 4 * i, j.rest);
+                    Write(rotations, 4 * i, q);
+                    if (r.Playing)
+                    {
+                        // Pin the current animation sample as an editable pose on reopen.
+                        var e = (Quaternion.Inverse(j.rest) * q).eulerAngles;
+                        for (int k = 0; k < 3; k++)
+                            angles[3 * i + k] = Mathf.DeltaAngle(0, e[k]);
+                    }
+                    if (motion != null && j.dynamic && j.primed && !j.held)
+                    {
+                        motion[7 * i] = 1;
+                        Write(motion, 7 * i + 1, j.tip);
+                        Write(motion, 7 * i + 4, j.previous);
+                    }
+                }
+            }
+            static void CheckArray(float[] a, int length)
+            {
+                if (a == null || a.Length != length || a.Any(x => float.IsNaN(x) || Mathf.Abs(x) > 1e7f))
+                    throw new InvalidDataException(RigText.Pick("Invalid joint coordinates", "无效的关节坐标"));
+            }
+            public void RestoreOn(RigModel r)
+            {
+                Validate(r);
+                int n = r.joints.Count;
+                CheckArray(positions, 3 * n);
+                CheckArray(bind, 4 * n);
+                CheckArray(rotations, 4 * n);
+                if (motion != null)
+                    CheckArray(motion, 7 * n);
+                if (version != 1 || parents == null || !parents.SequenceEqual(r.joints.Select(j => j.parent)))
+                    throw new InvalidDataException(RigText.Pick("Incompatible hierarchy or version", "骨骼层级或版本不匹配"));
+                for (int i = 0; i < n; i++)
+                {
+                    var b = Rot(bind, 4 * i);
+                    var q = Rot(rotations, 4 * i);
+                    if (Mathf.Abs(Quaternion.Dot(b, b) - 1) > .001f || Mathf.Abs(Quaternion.Dot(q, q) - 1) > .001f)
+                        throw new InvalidDataException(RigText.Pick("Invalid joint rotation", "无效的骨骼旋转"));
+                }
+                // Apply only after validating the entire record. Keep the FK rotation
+                // separate from the simulated sample, so the wind is never baked twice.
+                Apply(r);
+                for (int i = 0; i < n; i++)
+                {
+                    var j = r.joints[i];
+                    j.rest = Rot(bind, 4 * i).normalized;
+                    var p = Vec(positions, 3 * i);
+                    var q = Rot(rotations, 4 * i).normalized;
+                    if (j.mount)
+                    {
+                        j.mountPosition = p;
+                        j.bone.SetPositionAndRotation(j.mount.TransformPoint(p), j.mount.rotation * q);
+                    }
+                    else
+                        j.bone.SetLocalPositionAndRotation(p, q);
+                    j.primed = motion != null && motion[7 * i] == 1 && j.dynamic && simulate;
+                    if (j.primed)
+                    {
+                        j.tip = Vec(motion, 7 * i + 1);
+                        j.previous = Vec(motion, 7 * i + 4);
+                    }
+                }
+            }
+        }
+
+        // Widget creation is asynchronous. Each record owns its own RawTransforms
+        // array, which the two stock model loaders pass through without copying.
+        static readonly ConditionalWeakTable<TrTransform[], JToken[]> byTransforms =
+            new ConditionalWeakTable<TrTransform[], JToken[]>();
+        readonly Dictionary<ModelWidget, JToken> pendingPoses = new Dictionary<ModelWidget, JToken>();
+        readonly List<ModelWidget> readyPoses = new List<ModelWidget>();
+        public static JToken[] CaptureSketchPoses(MetadataUtils.WidgetMetadata[] ordered)
+        {
+            if (!Instance)
+                return null;
+            JToken[] poses = null;
+            for (int i = 0; i < ordered.Length; i++)
+            {
+                var widget = ordered[i].modelWidget;
+                if (!widget)
+                    continue;
+                if (!Instance.pendingPoses.TryGetValue(widget, out var token))
+                {
+                    var r = Instance.rigs.Find(x => x.widget == widget && x.joints[0].bone);
+                    if (r == null || r.joints.Any(j => !j.bone))
+                        continue;
+                    token = JObject.FromObject(new SketchPose(r));
+                }
+                if (poses == null)
+                    poses = new JToken[ordered.Length];
+                poses[i] = token;
+            }
+            return poses;
+        }
+        public static void StageSketchPoses(TrTransform[] transforms, JToken[] poses)
+        {
+            if (transforms == null || poses == null || poses.Length != transforms.Length)
+                return;
+            byTransforms.Remove(transforms);
+            byTransforms.Add(transforms, poses);
+        }
+        public static void RestoreSketchPose(ModelWidget widget, TrTransform[] transforms, int index)
+        {
+            if (!widget || !Instance || transforms == null || !byTransforms.TryGetValue(transforms, out var poses) ||
+               index < 0 || index >= poses.Length || !(poses[index] is JObject token))
+                return;
+            Instance.pendingPoses[widget] = token;
+            Instance.TryRestorePose(widget);
+        }
+        void RestorePending()
+        {
+            if (pendingPoses.Count == 0)
+                return;
+            readyPoses.AddRange(pendingPoses.Keys);
+            foreach (var w in readyPoses)
+                TryRestorePose(w);
+            readyPoses.Clear();
+        }
+        void TryRestorePose(ModelWidget w)
+        {
+            if (!w)
+            {
+                pendingPoses.Remove(w);
+                return;
+            }
+            if (!w.gameObject.activeInHierarchy || w.Model == null || !w.Model.m_Valid ||
+               Mathf.Abs(w.transform.lossyScale.x) < 1e-7f)
+                return;
+            var token = pendingPoses[w];
+            pendingPoses.Remove(w);
+            try
+            {
+                var data = token.ToObject<SketchPose>();
+                var r = rigs.Find(a => a.widget == w && a.Live) ?? new RigModel(w);
+                if (!r.Live)
+                    throw new InvalidDataException(RigText.Pick("Missing skeleton", "模型缺少蒙皮骨骼"));
+                data.RestoreOn(r);
+                if (!rigs.Contains(r))
+                    rigs.Add(r);
+                if (rig == r)
+                    TrackPose();
+                Debug.Log("[RigLab] Restored sketch pose " + Path.GetFileName(r.file) + " joints=" + r.joints.Count);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[RigLab] Skipped incompatible sketch pose: " + e.Message);
+            }
+        }
+
+        // Only user edits should schedule an autosave. Spring motion and loading
+        // an existing sketch must never make it dirty on every frame.
+        Pose tracked;
+        bool trackedPlaying;
+        void TrackPose()
+        {
+            tracked = rig != null && rig.Live ? new Pose(rig) : null;
+            trackedPlaying = rig != null && rig.Playing;
+        }
+        void CheckPoseEdits()
+        {
+            if (tracked == null || rig == null || !rig.Live ||
+               (trackedPlaying == rig.Playing && tracked.SameSettings(rig)))
+                return;
+            tracked.UpdateSettings(rig);
+            trackedPlaying = rig.Playing;
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
+            SaveLoadScript.m_Instance.SketchChanged();
+        }
+    }
+}
+#endif

@@ -1,3 +1,4 @@
+// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
 // Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -113,7 +114,11 @@ namespace TiltBrush
                 }
             }
 
+#if UNITY_STANDALONE_WIN
+            public string Extension => RigLab.ImportExtension(Path.GetExtension(AbsolutePath)?.ToLowerInvariant() ?? "");
+#else
             public string Extension => Path.GetExtension(AbsolutePath)?.ToLowerInvariant() ?? "";
+#endif
 
             public string AssetId
             {

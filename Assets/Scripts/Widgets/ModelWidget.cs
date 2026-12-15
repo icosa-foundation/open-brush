@@ -1,3 +1,4 @@
+// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
 // Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -1201,6 +1202,9 @@ namespace TiltBrush
         public static async Task CreateModelFromSaveData(
             TiltModels75 modelDatas, SceneFileInfo fileInfo = null)
         {
+#if UNITY_STANDALONE_WIN
+            RigLab.StageSketchPoses(modelDatas.RawTransforms, modelDatas.RigLabPoses);
+#endif
             Debug.AssertFormat(modelDatas.AssetId == null || modelDatas.FilePath == null,
                 "Model Data should not have an AssetID *and* a File Path");
             Debug.AssertFormat(!modelDatas.InSet_deprecated,
@@ -1375,14 +1379,17 @@ namespace TiltBrush
                     bool pin = (pinStates != null && i < pinStates.Length) ? pinStates[i] : true;
                     uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
                     int layerId = (layerIds != null && i < layerIds.Length) ? layerIds[i] : 0;
-                    CreateModel(model, subtrees[i], rawXfs[i], pin, isNonRawTransform: false, groupId, layerId, widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
+                    var widget = CreateModel(model, subtrees[i], rawXfs[i], pin, isNonRawTransform: false, groupId, layerId, widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
+#if UNITY_STANDALONE_WIN
+                    RigLab.RestoreSketchPose(widget, rawXfs, i);
+#endif
                 }
             }
             return true;
         }
 
         /// isNonRawTransform - true if the transform uses the pre-M13 meaning of transform.scale.
-        static void CreateModel(Model model, string subtree, TrTransform xf, bool pin,
+        static ModelWidget CreateModel(Model model, string subtree, TrTransform xf, bool pin,
                                 bool isNonRawTransform, uint groupId, int layerId,
                                 string assetId = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null)
         {
@@ -1421,6 +1428,7 @@ namespace TiltBrush
             modelWidget.Group = App.GroupManager.GetGroupFromId(groupId);
             modelWidget.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
             widgetLink?.Attach(modelWidget);
+            return modelWidget;
         }
 
         // Used when loading model assetIds from a serialized format (e.g. Tilt file).
@@ -1467,8 +1475,11 @@ namespace TiltBrush
                 uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
                 int layerId = (layerIds != null && i < layerIds.Length) ? layerIds[i] : 0;
                 string subtree = (subtrees != null && i < subtrees.Length) ? subtrees[i] : null;
-                CreateModel(model, subtree, rawXfs[i], pin, isNonRawTransform: false,
+                var widget = CreateModel(model, subtree, rawXfs[i], pin, isNonRawTransform: false,
                     groupId, layerId, assetId, widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
+#if UNITY_STANDALONE_WIN
+                RigLab.RestoreSketchPose(widget, rawXfs, i);
+#endif
             }
             return true;
         }

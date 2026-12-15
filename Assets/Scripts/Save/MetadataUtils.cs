@@ -1,3 +1,4 @@
+// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
 // Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -187,6 +188,9 @@ namespace TiltBrush
                     }
                     val.EditableVoxPaths = editableVoxPaths;
                     val.EditableVoxPreserveSource = editableVoxPreserveSource;
+#if UNITY_STANDALONE_WIN
+                    val.RigLabPoses = RigLab.CaptureSketchPoses(ordered);
+#endif
                     models.Add(val);
                 }
             }

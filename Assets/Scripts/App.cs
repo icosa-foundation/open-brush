@@ -1,3 +1,4 @@
+// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
 // Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -53,7 +54,11 @@ namespace TiltBrush
         public const float UNITS_TO_METERS = .1f;
 
         // This is the name of the app, as displayed to the users running it.
+#if UNITY_STANDALONE_WIN
+        public const string kAppDisplayName = "Rig Lab";
+#else
         public const string kAppDisplayName = "Open Brush";
+#endif
         // This is the App name used when speaking to Google services
         public const string kGoogleServicesAppName = kAppDisplayName;
         // The name of the configuration file. You may want to change this if you think your users may
@@ -61,7 +66,11 @@ namespace TiltBrush
         public const string kConfigFileName = "Open Brush.cfg";
         // The name of the App folder (In the user's Documents folder) - original Tilt Brush used "Tilt Brush"
         // If you are forking Open Brush, you may want to leave this as "Open Brush" or not.
+#if UNITY_STANDALONE_WIN
+        public const string kAppFolderName = "OB Rig Lab";
+#else
         public const string kAppFolderName = "Open Brush";
+#endif
         // The data folder used on Google Drive.
         public const string kDriveFolderName = kAppDisplayName;
 
@@ -702,6 +711,9 @@ namespace TiltBrush
 
         void Start()
         {
+#if UNITY_STANDALONE_WIN
+            RigLab.Install();
+#endif
             // Use of ControllerConsoleScript must wait until Start()
             ControllerConsoleScript.m_Instance.AddNewLine(GetStartupString());
 

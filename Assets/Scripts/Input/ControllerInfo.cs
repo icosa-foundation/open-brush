@@ -1,4 +1,5 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+﻿// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -464,6 +465,9 @@ namespace TiltBrush
         /// Returns the same value as GetVrInput(VrControllerInput.Grip)
         public bool GetControllerGrip()
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.ReserveGrip(this)) return false;
+#endif
             return GetVrInput(VrInput.Grip);
         }
 

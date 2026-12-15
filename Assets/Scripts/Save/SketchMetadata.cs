@@ -1,3 +1,4 @@
+// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
 // Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -359,6 +360,10 @@ namespace TiltBrush
     [Serializable]
     public class TiltModels75
     {
+#if UNITY_STANDALONE_WIN
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Newtonsoft.Json.Linq.JToken[] RigLabPoses;
+#endif
         internal TiltModels75 CopyForSave(WidgetLink[] links)
         {
             var copy = (TiltModels75)MemberwiseClone();

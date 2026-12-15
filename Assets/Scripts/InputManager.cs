@@ -1,4 +1,5 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+﻿// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -579,6 +580,9 @@ namespace TiltBrush
 
         public bool GetKeyboardShortcut(KeyboardShortcut shortcut)
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.OwnsInput) return false;
+#endif
             if (m_DisableKeyboardShortcuts) return false;
             if (!ActiveKeyMap.TryGetValue((int)shortcut, out Key[] codes))
             {
@@ -596,6 +600,9 @@ namespace TiltBrush
 
         public bool GetKeyboardShortcutDown(KeyboardShortcut shortcut)
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.OwnsInput) return false;
+#endif
             if (m_DisableKeyboardShortcuts) return false;
             if (!ActiveKeyMap.TryGetValue((int)shortcut, out Key[] codes))
             {
@@ -823,6 +830,9 @@ namespace TiltBrush
 
         public Vector2 GetMouseMoveDelta()
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.OwnsInput) return Vector2.zero;
+#endif
             if (App.Config.IsMobileHardware)
             {
                 return Vector2.zero;
@@ -835,6 +845,9 @@ namespace TiltBrush
 
         public float GetMouseWheel()
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.OwnsInput) return 0f;
+#endif
             if (App.Config.IsMobileHardware)
             {
                 return 0.0f;
@@ -847,6 +860,9 @@ namespace TiltBrush
         /// presses when you fiddle with the joystick.
         public bool GetMouseButton(int button)
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.OwnsInput) return false;
+#endif
             if (App.Config.IsMobileHardware)
             {
                 return false;
@@ -867,6 +883,9 @@ namespace TiltBrush
         /// presses when you fiddle with the joystick.
         public bool GetMouseButtonDown(int button)
         {
+#if UNITY_STANDALONE_WIN
+            if (RigLab.OwnsInput) return false;
+#endif
             if (App.Config.IsMobileHardware)
             {
                 return false;
