@@ -39,6 +39,7 @@ namespace TiltBrush
             m_EndColorOverrideMode = newColorOverrideMode;
         }
 
+        internal Stroke TargetStroke => m_TargetStroke;
         public override bool NeedsSave => true;
 
         public void UpdateEndState(

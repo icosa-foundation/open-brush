@@ -530,8 +530,7 @@ namespace TiltBrush.FrameAnimation
                 MarkStrokeMembershipChanged(erasedOwner, delete.m_TargetStroke);
                 return true;
             }
-            if (m_ImmSource != null && leaf is RepaintStrokeCommand repaint && leaf.ChildrenCount == 0 &&
-                repaint.GetColorOnlyTargets() is { Count: > 0 } targets)
+            if (m_ImmSource != null && GetColorOnlyTargets(leaf, group) is { Count: > 0 } targets)
             {
                 var canvas = targets[0].Canvas;
                 bool selected = canvas == App.Scene.SelectionCanvas;
@@ -552,6 +551,28 @@ namespace TiltBrush.FrameAnimation
                 MarkDrawingContentChanged(drawing);
             }
             return false;
+        }
+
+        private static IReadOnlyList<Stroke> GetColorOnlyTargets(BaseCommand leaf, IReadOnlyList<BaseCommand> group)
+        {
+            if (leaf is RepaintStrokeCommand repaint && !repaint.HasChildren)
+                return repaint.GetColorOnlyTargets();
+
+            // Tint records one command per touched stroke when the drag ends. Only use the
+            // color path when that accounts for every edit, including any linked copies.
+            if ((group?[0] ?? leaf) is not ModifyStrokePointColorsCommand first) return null;
+            if (group == null)
+                return first.HasChildren || SymmetryPeerEditing.IsLinked(first.TargetStroke)
+                    ? null : new[] { first.TargetStroke };
+
+            var targets = new Stroke[group.Count];
+            for (int i = 0; i < group.Count; ++i)
+            {
+                if (group[i] is not ModifyStrokePointColorsCommand tint || tint.HasChildren ||
+                    SymmetryPeerEditing.IsLinked(tint.TargetStroke)) return null;
+                targets[i] = tint.TargetStroke;
+            }
+            return targets;
         }
 
         private void InvalidateDrawingOccupancy()

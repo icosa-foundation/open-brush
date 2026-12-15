@@ -382,7 +382,11 @@ namespace TiltBrush.Tests
         public IEnumerator RecolorAndUndoStroke128() => MeasureDenseEdits(1024, 128);
 
         [UnityTest]
-        public IEnumerator RecolorAndUndoTwoStrokesInOneImmRevision() => MeasureDenseEdits(1024, 128, batch: true);
+        public IEnumerator RecolorAndUndoTwoStrokesInOneImmRevision() =>
+            MeasureDenseEdits(1024, 128, ColorEdit.RepaintSelection);
+
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator TintAndClearOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, ColorEdit.Tint);
 
         [UnityTest, Category("AnimationPerformance")]
         public IEnumerator AppendAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, append: true);
@@ -414,6 +418,8 @@ namespace TiltBrush.Tests
         public IEnumerator CropAndUndoOnHeldImmDrawing() =>
             MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.Crop);
 
+        private enum ColorEdit { Repaint, RepaintSelection, Tint }
+
         private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle, Splice, Crop }
 
         private enum SelectionEdit { None, Delete, Duplicate }
@@ -424,13 +430,15 @@ namespace TiltBrush.Tests
         [UnityTest, Category("AnimationPerformance")]
         public IEnumerator DuplicateSelectionAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, selectionEdit: SelectionEdit.Duplicate);
 
-        private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false,
+        private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0,
+            ColorEdit colorEdit = ColorEdit.Repaint,
             bool append = false, bool consecutive = false, bool erase = false,
             GeometryEdit geometryEdit = GeometryEdit.None, SelectionEdit selectionEdit = SelectionEdit.None)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
 
+            bool batch = colorEdit == ColorEdit.RepaintSelection;
             const int captureLayer = 30;
             var manager = App.Scene.animationUI_manager;
             manager.StartTimeline();
@@ -455,7 +463,7 @@ namespace TiltBrush.Tests
                     stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
                 else
                     secondStroke = AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f),
-                        batch || geometryEdit != GeometryEdit.None || selectionEdit != SelectionEdit.None
+                        colorEdit != ColorEdit.Repaint || geometryEdit != GeometryEdit.None || selectionEdit != SelectionEdit.None
                             ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
                 // The other strokes are visible on both sides of the camera's central readback area.
                 // Both sizes contain the same isolated, 16-point stroke at the center.
@@ -526,6 +534,13 @@ namespace TiltBrush.Tests
                         ReadDrawingColor(target, pixels, 3, new Vector2Int(18, 34)), "Neighboring strokes disappeared or changed color.");
                     CheckNeighborPixels();
                     CheckSecondStroke(0);
+                    var committingColors = driver.GetType().GetField("_committingColors", PrivateInstance);
+                    if (colorEdit == ColorEdit.Tint)
+                    {
+                        yield return CheckTint(manager, probe, target, pixels, document, layer, handle,
+                            stroke, secondStroke, ordinal, CheckNeighborPixels, () => (bool)committingColors.GetValue(driver));
+                        yield break;
+                    }
                     var committingTail = driver.GetType().GetField("_committingTailEdit", PrivateInstance);
                     if (append) Assert.IsNotNull(committingTail);
                     var committingSection = driver.GetType().GetField("_committingSectionEdit", PrivateInstance);
@@ -564,7 +579,6 @@ namespace TiltBrush.Tests
                         yield break;
                     }
 
-                    var committingColors = driver.GetType().GetField("_committingColors", PrivateInstance);
                     using var projection = append || erase
                         ? Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker,
                             capacity: 32)
@@ -969,6 +983,68 @@ namespace TiltBrush.Tests
                 {
                     Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
                     Assert.AreEqual(handle, held, $"Held drawing after {operation}");
+                }
+            }
+        }
+
+        private static IEnumerator CheckTint(AnimationUI_Manager manager, CameraProbe probe,
+            RenderTexture target, Texture2D pixels, ImmDocument document, int layer, ulong handle,
+            Stroke stroke, Stroke second, int ordinal, Action checkNeighbors, Func<bool> committing)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            var canvas = stroke.Canvas;
+            var neighbor = CurrentStrokes(manager)[ordinal + 1].Points;
+            var colors = Enumerable.Repeat<Color32?>(null, PointsPerStroke).ToList();
+            var blue = Enumerable.Repeat<Color32?>((Color32)Color.blue, PointsPerStroke).ToList();
+            using var full = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker, capacity: 32);
+            foreach (var (action, top, other) in new[] { ("tint", 1, 2), ("undo", 0, 0), ("redo", 1, 2),
+                ("clear", 0, 2), ("undo", 1, 2), ("redo", 0, 2) })
+            {
+                manager.TimelineSlideDown(false);
+                ulong prior = Presented(document);
+                bool sawCommit = false;
+                full.Reset();
+                full.Start();
+                switch (action)
+                {
+                    case "tint":
+                        // As in TintColorTool, apply samples during the drag and record the group on release.
+                        var group = new BaseCommand();
+                        colors[PointsPerStroke - 1] = (Color32)Color.blue;
+                        var tint = new ModifyStrokePointColorsCommand(stroke, colors, ColorOverrideMode.Replace, group);
+                        tint.Redo();
+                        for (int i = PointsPerStroke / 2; i < PointsPerStroke; ++i) colors[i] = (Color32)Color.green;
+                        tint.UpdateEndState(colors, ColorOverrideMode.Replace);
+                        tint.Redo();
+                        new ModifyStrokePointColorsCommand(second, blue, ColorOverrideMode.Replace, group).Redo();
+                        memory.RecordCommand(group);
+                        break;
+                    case "clear":
+                        memory.PerformAndRecordCommand(new ModifyStrokePointColorsCommand(stroke, null, ColorOverrideMode.None));
+                        break;
+                    case "undo": memory.StepBack(); break;
+                    case "redo": memory.StepForward(); break;
+                }
+                manager.TimelineSlideDown(true);
+                probe.AfterRender = _ => sawCommit |= committing();
+                yield return probe.Until(() => Presented(document) > prior && !canvas.gameObject.activeSelf);
+                probe.AfterRender = null;
+                Assert.IsTrue(sawCommit, $"No native color commit for {action}");
+                Assert.AreEqual(prior + 1, Presented(document), action);
+                Assert.IsNull(ReadProjectionMilliseconds(full), $"Full projection during {action}");
+                var current = CurrentStrokes(manager);
+                Assert.AreSame(neighbor, current[ordinal + 1].Points, action);
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(stroke, out var expected, out _));
+                CollectionAssert.AreEqual(expected.Points, current[ordinal].Points, action);
+                // Read the two halves separately so a uniform repaint cannot pass as a tint.
+                Assert.AreEqual(top, ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 128)), action);
+                Assert.AreEqual(0, ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 64)), action);
+                Assert.AreEqual(other, ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)), action);
+                checkNeighbors();
+                for (int frame = 0; frame < 2; ++frame)
+                {
+                    Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
+                    Assert.AreEqual(handle, held, action);
                 }
             }
         }
