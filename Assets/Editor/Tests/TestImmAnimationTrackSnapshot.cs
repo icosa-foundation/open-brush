@@ -104,8 +104,9 @@ namespace TiltBrush.Tests
             finally { UnityEngine.Object.DestroyImmediate(go); }
         }
 
-        [Test]
-        public void AppendedUnsupportedStrokeKeepsTheTrackOnOpenBrushPlayback()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UnsupportedAppendOrSnipKeepsTheTrackOnOpenBrushPlayback(bool snip)
         {
             var go = new GameObject("Projection test canvas");
             go.SetActive(false);
@@ -121,16 +122,18 @@ namespace TiltBrush.Tests
                     });
                 var original = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
                 var unsupported = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
-                unsupported.m_BrushGuid = Guid.Empty;
+                if (!snip) unsupported.m_BrushGuid = Guid.Empty;
                 var visible = new List<Stroke> { original };
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
                     _ => false, out var previous));
 
                 long before = drawing.ContentRevision;
                 drawing.MarkContentChanged();
+                // A cut can leave the original with no valid section, even when the new half is valid.
+                if (snip) original.m_ControlPointsToDrop = new[] { false, true, true };
                 visible.Add(unsupported);
                 var hint = default(ImmAnimationTrackSnapshot.StrokeMembershipEdit)
-                    .Advance(unsupported, id, before, drawing.ContentRevision);
+                    .Advance(unsupported, id, before, drawing.ContentRevision, snip ? original : null);
                 Assert.IsFalse(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
                     _ => false, out _, previous, membership: hint));
                 Assert.AreEqual(1, previous.Drawings[0].Strokes.Length);

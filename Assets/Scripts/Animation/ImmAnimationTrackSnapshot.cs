@@ -95,21 +95,28 @@ namespace TiltBrush.FrameAnimation
 
         internal readonly struct StrokeMembershipEdit
         {
-            public readonly Stroke Stroke;
+            public readonly Stroke Stroke, Modified;
             public readonly AnimationDrawingId DrawingId;
             public readonly long Before, After;
 
-            private StrokeMembershipEdit(Stroke stroke, AnimationDrawingId id, long before, long after)
+            private StrokeMembershipEdit(Stroke stroke, AnimationDrawingId id, long before, long after, Stroke modified)
             {
                 Stroke = stroke;
+                Modified = modified;
                 DrawingId = id;
                 Before = before;
                 After = after;
             }
 
-            public StrokeMembershipEdit Advance(Stroke stroke, AnimationDrawingId id, long before, long after) =>
-                new StrokeMembershipEdit(stroke, id, Stroke == stroke && DrawingId == id && After == before
-                    ? Before : before, after);
+            public StrokeMembershipEdit Advance(Stroke stroke, AnimationDrawingId id, long before, long after,
+                Stroke modified = null)
+            {
+                // Snip creates the second stroke before the command is recorded. Fold that
+                // addition into the edit only if no unrelated revision intervened.
+                bool consecutive = Stroke == stroke && DrawingId == id && After == before &&
+                    (Modified == null || Modified == modified);
+                return new StrokeMembershipEdit(stroke, id, consecutive ? Before : before, after, modified);
+            }
         }
 
         private const int MaxStrokes = 65536;
@@ -182,7 +189,7 @@ namespace TiltBrush.FrameAnimation
                         bool canReuseProjection = verifyCachedGeometry == null && paint != null &&
                             membership.DrawingId == drawing.Id && membership.Before == paint.Revision &&
                             membership.After == drawing.ContentRevision;
-                        if (!(canReuseProjection && TryProjectMembershipEdit(drawing.ContentRevision, membership.Stroke,
+                        if (!(canReuseProjection && TryProjectMembershipEdit(membership,
                                   previousOrder, order, paint, out var current)) &&
                             !(verifyCachedGeometry == null && !recolor.FromSelection && paint != null &&
                               changes?.Drawing == drawing && changes.Before == paint.Revision &&
@@ -417,16 +424,63 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        // Reuse the existing projections only when the named stroke is the sole membership
-        // change and every retained stroke is still in its original order.
-        private static bool TryProjectMembershipEdit(long revision, Stroke edited, Stroke[] before, Stroke[] after,
+        private static bool TryProjectSplice(StrokeMembershipEdit edit, Stroke[] before, Stroke[] after,
+            ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
+        {
+            result = null;
+            using var projection = MembershipProjectionMarker.Auto();
+            bool split = after.Length > before.Length;
+            var removed = new int[split ? 1 : 2];
+            var positions = new int[split ? 2 : 1];
+            var inserted = new ImmLiveDrawingEdits.Stroke[positions.Length];
+            int src = 0, dst = 0, erase = 0, add = 0, pointCount = 0;
+            float biggest = 0;
+            // The surviving stroke can move when Join prepends earlier points. Compare
+            // the two orders with both command targets excluded, including on Undo.
+            while (src < before.Length || dst < after.Length)
+            {
+                if (src < before.Length && (before[src] == edit.Modified || before[src] == edit.Stroke))
+                {
+                    if (erase == removed.Length || (split && before[src] != edit.Modified)) return false;
+                    removed[erase++] = src++;
+                    continue;
+                }
+                if (dst < after.Length && (after[dst] == edit.Modified || after[dst] == edit.Stroke))
+                {
+                    if (add == positions.Length || (!split && after[dst] != edit.Modified) ||
+                        !TryProjectStroke(after[dst], out inserted[add], out float width)) return false;
+                    biggest = Mathf.Max(biggest, width);
+                    pointCount += inserted[add].Points.Length;
+                    positions[add++] = dst++;
+                }
+                else
+                {
+                    if (src == before.Length || dst == after.Length || before[src] != after[dst]) return false;
+                    var cached = previous.Strokes[src++];
+                    ++dst;
+                    pointCount += cached.Points.Length;
+                    if (biggest < previous.BiggestStroke)
+                        foreach (var point in cached.Points) biggest = Mathf.Max(biggest, point.Width);
+                }
+                if (pointCount > MaxPoints) return false;
+            }
+            if (erase != removed.Length || add != positions.Length) return false;
+            result = ImmLivePaintTrack.Drawing.WithSplicedStrokes(previous, edit.After, removed, positions, inserted, biggest);
+            return true;
+        }
+
+        private static bool TryProjectMembershipEdit(StrokeMembershipEdit membership, Stroke[] before, Stroke[] after,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;
             bool insert = after.Length == before.Length + 1 && after.Length <= MaxStrokes;
             bool remove = before.Length == after.Length + 1;
             if (!insert && !remove) return false;
+            if (membership.Modified != null)
+                return TryProjectSplice(membership, before, after, previous, out result);
 
+            long revision = membership.After;
+            var edited = membership.Stroke;
             var retained = insert ? before : after;
             var withEditedStroke = insert ? after : before;
             int editedIndex = Array.IndexOf(withEditedStroke, edited);

@@ -502,6 +502,22 @@ namespace TiltBrush.FrameAnimation
                     return true;
                 }
             }
+            // Snip and Join change membership and rewrite the surviving stroke together.
+            // Re-read both in timeline order on Undo/Redo. Other drawings and linked groups
+            // still use the existing verification and Canvas fallback.
+            if (m_ImmSource != null && leaf?.ChildrenCount == 0 &&
+                (leaf is SnipStrokeCommand || leaf is JoinStrokeCommand))
+            {
+                var (modified, other) = leaf is SnipStrokeCommand snip
+                    ? snip.UnlinkedTargets : ((JoinStrokeCommand)leaf).UnlinkedTargets;
+                if (modified?.Canvas != null && other?.Canvas == modified.Canvas && modified != other &&
+                    m_Drawings.TryGet(modified.Canvas, out var spliceOwner) &&
+                    m_ImmSourceDrawingIds.Contains(spliceOwner.Id))
+                {
+                    MarkStrokeMembershipChanged(spliceOwner, other, modified);
+                    return true;
+                }
+            }
             if (m_ImmSource != null && leaf is DeleteStrokeCommand delete && leaf.ChildrenCount == 0 &&
                 delete.m_TargetStroke?.Canvas != null && m_Drawings.TryGet(delete.m_TargetStroke.Canvas, out var erasedOwner))
             {
@@ -602,12 +618,13 @@ namespace TiltBrush.FrameAnimation
             if (m_ImmSourceDrawingIds.Contains(drawing.Id)) m_ImmDrawingDirty = true;
         }
 
-        private void MarkStrokeMembershipChanged(FrameDrawing drawing, Stroke stroke)
+        private void MarkStrokeMembershipChanged(FrameDrawing drawing, Stroke stroke, Stroke modified = null)
         {
             long before = drawing.ContentRevision;
             MarkDrawingContentChanged(drawing);
             if (m_ImmSourceDrawingIds.Contains(drawing.Id))
-                m_ImmStrokeMembership = m_ImmStrokeMembership.Advance(stroke, drawing.Id, before, drawing.ContentRevision);
+                m_ImmStrokeMembership = m_ImmStrokeMembership.Advance(
+                    stroke, drawing.Id, before, drawing.ContentRevision, modified);
         }
 
         public void NotifyCanvasWillBeDestroyed(CanvasScript canvas)

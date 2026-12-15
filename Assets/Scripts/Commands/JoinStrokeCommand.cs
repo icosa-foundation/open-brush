@@ -23,6 +23,9 @@ namespace TiltBrush
     {
         private Stroke m_StrokeA;
         private Stroke m_StrokeB;
+
+        internal (Stroke Modified, Stroke Other) UnlinkedTargets =>
+            m_GroupA == null && m_GroupB == null ? (m_StrokeA, m_StrokeB) : default;
         private JoinStrokeType m_JoinType;
 
         private List<PointerManager.ControlPoint> m_InitialCP;

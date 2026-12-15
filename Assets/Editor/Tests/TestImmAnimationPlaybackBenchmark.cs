@@ -406,7 +406,11 @@ namespace TiltBrush.Tests
         public IEnumerator ReshapeSingleStrokeAndUndoOnHeldImmDrawing() =>
             MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.ReshapeSingle);
 
-        private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle }
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator SnipAndJoinOnHeldImmDrawing() =>
+            MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.Splice);
+
+        private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle, Splice }
 
         private enum SelectionEdit { None, Delete, Duplicate }
 
@@ -458,6 +462,13 @@ namespace TiltBrush.Tests
                     if (i == ordinal)
                     {
                         stroke = AddStroke(canvas, camera, 0, i, new Vector2(0, -.03f));
+                        if (geometryEdit == GeometryEdit.Splice)
+                        {
+                            // Another stroke starts between the halves. Joining with the second
+                            // half as the survivor must move it back ahead of that neighbor.
+                            for (int j = PointsPerStroke / 2; j < PointsPerStroke; ++j)
+                                stroke.m_ControlPoints[j].m_TimestampMs += 32;
+                        }
                         continue;
                     }
                     if (ordinal != 0 && x < 0 && y > .09f) y -= .25f;
@@ -518,6 +529,12 @@ namespace TiltBrush.Tests
                         yield return CheckSelectionMembership(manager, camera, probe, target, pixels, document,
                             layer, handle, new[] { stroke, secondStroke }, CheckNeighborPixels,
                             () => (bool)committingSection.GetValue(driver), selectionEdit == SelectionEdit.Duplicate);
+                        yield break;
+                    }
+                    if (geometryEdit == GeometryEdit.Splice)
+                    {
+                        yield return CheckSnipAndJoin(manager, probe, target, pixels, document, layer, handle,
+                            stroke, ordinal, CheckNeighborPixels, () => (bool)committingSection.GetValue(driver));
                         yield break;
                     }
                     if (geometryEdit != GeometryEdit.None)
@@ -934,6 +951,77 @@ namespace TiltBrush.Tests
                 if (duplicate)
                     Assert.AreEqual(operation == "undo" ? -1 : 0,
                         ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 161)), $"Copy after {operation}");
+                checkNeighbors();
+                for (int frame = 0; frame < 2; ++frame)
+                {
+                    Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
+                    Assert.AreEqual(handle, held, $"Held drawing after {operation}");
+                }
+            }
+        }
+
+        private static IEnumerator CheckSnipAndJoin(AnimationUI_Manager manager, CameraProbe probe,
+            RenderTexture target, Texture2D pixels, ImmDocument document, int layer, ulong handle,
+            Stroke stroke, int ordinal, Action checkNeighbors, Func<bool> committing)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            var snapshotField = typeof(AnimationUI_Manager).GetField("m_ImmSnapshot", PrivateInstance);
+            ImmLiveDrawingEdits.Stroke[] CurrentStrokes()
+            {
+                var snapshot = (ImmAnimationTrackSnapshot)snapshotField.GetValue(manager);
+                return snapshot.Drawings.Single(d => d.Id == snapshot.Frames[0]).Strokes;
+            }
+            var original = CurrentStrokes();
+            var neighbor = original[ordinal + 1].Points;
+            var points = original[ordinal].Points;
+            Stroke second = null;
+            using var full = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker, capacity: 32);
+            using var partial = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.MembershipProjectionMarker, capacity: 32);
+            foreach (string operation in new[] { "snip", "undo snip", "redo snip", "join", "undo join", "redo join" })
+            {
+                manager.TimelineSlideDown(false);
+                ulong prior = Presented(document);
+                bool sawCommit = false;
+                full.Reset();
+                full.Start();
+                partial.Reset();
+                partial.Start();
+                switch (operation)
+                {
+                    case "snip":
+                        var snip = new SnipStrokeCommand(stroke, points.Length / 2);
+                        second = snip.UnlinkedTargets.Other;
+                        memory.PerformAndRecordCommand(snip);
+                        break;
+                    case "join":
+                        // Prepend the first half to the second. The survivor changes its start time.
+                        memory.PerformAndRecordCommand(new JoinStrokeCommand(second, stroke));
+                        break;
+                    case "undo snip":
+                    case "undo join":
+                        memory.StepBack();
+                        break;
+                    default:
+                        memory.StepForward();
+                        break;
+                }
+                manager.TimelineSlideDown(true);
+                probe.AfterRender = _ => sawCommit |= committing();
+                yield return probe.Until(() => Presented(document) > prior && !stroke.Canvas.gameObject.activeSelf);
+                probe.AfterRender = null;
+                Assert.IsTrue(sawCommit, $"No native section edit for {operation}");
+                Assert.AreEqual(prior + 1, Presented(document), operation);
+                Assert.IsNull(ReadProjectionMilliseconds(full), $"Full projection during {operation}");
+                Assert.IsNotNull(ReadProjectionMilliseconds(partial), $"Missing splice during {operation}");
+                bool split = operation == "snip" || operation == "redo snip" || operation == "undo join";
+                var current = CurrentStrokes();
+                Assert.AreEqual(original.Length + (split ? 1 : 0), current.Length, operation);
+                Assert.AreSame(neighbor, current[ordinal + 1].Points, operation);
+                var restored = split
+                    ? current[ordinal].Points.Concat(current[ordinal + 2].Points)
+                    : current[ordinal].Points;
+                CollectionAssert.AreEqual(points.Select(p => p.Position), restored.Select(p => p.Position), operation);
+                Assert.AreEqual(0, ReadDrawingColor(target, pixels, 3), operation);
                 checkNeighbors();
                 for (int frame = 0; frame < 2; ++frame)
                 {
