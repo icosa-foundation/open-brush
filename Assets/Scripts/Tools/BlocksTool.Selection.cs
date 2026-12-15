@@ -191,6 +191,7 @@ namespace TiltBrush
                 else { m_MouseDrag += step; translation = m_MouseDrag; }
                 turn = Quaternion.identity;
             }
+            m_NormalPull = null;
             m_SnapVertex = null;
             if (Mode != EditMode.Move && SnapHeld(desktop))
             {
@@ -223,7 +224,12 @@ namespace TiltBrush
                     }
                 }
                 translation = snapped;
-                if (m_Target.Kind == Element.Face) translation = Vector3.Project(translation, m_Target.PullVector);
+                if (Mode == EditMode.Extrude && m_Selection.Count > 1)
+                {
+                    m_NormalPull = snapped.magnitude * Mathf.Sign(Vector3.Dot(snapped, m_Target.PullVector));
+                    translation = m_Target.PullVector.normalized * m_NormalPull.Value;
+                }
+                else if (m_Target.Kind == Element.Face) translation = Vector3.Project(translation, m_Target.PullVector);
             }
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
             return Matrix4x4.TRS(pivot + translation, turn, Vector3.one) * Matrix4x4.Translate(-pivot);

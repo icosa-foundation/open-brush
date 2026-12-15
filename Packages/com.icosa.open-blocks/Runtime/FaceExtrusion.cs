@@ -16,7 +16,20 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static MMesh PullFaces(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion, float mergeDistance)
         {
+            return Extrude(source, faceIds, motion, mergeDistance, null);
+        }
+
+        // The snapped distance is shared, but each cap travels along its own normal.
+        // At a shared corner intersect the offset planes instead of building two
+        // internal walls on the same edge of the original solid.
+        public static MMesh PullAlongNormals(MMesh source, IEnumerable<int> faceIds, Matrix4x4 taper,
+            float mergeDistance, float distance) => Extrude(source, faceIds, taper, mergeDistance, distance);
+
+        private static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
+            float mergeDistance, float? distance)
+        {
             var remaining = new HashSet<int>(faceIds);
+            var selected = distance.HasValue ? new HashSet<int>(remaining) : null;
             var mesh = source.Clone();
             var op = mesh.StartOperation();
             var originals = new HashSet<int>();
@@ -43,15 +56,41 @@ namespace com.google.apps.peltzer.client.model.core
                             var neighbour = source.GetFace(id);
                             int at = neighbour.vertexIds.IndexOf(b);
                             if (at < 0 || neighbour.vertexIds[(at+1)%neighbour.vertexIds.Count] != a ||
-                                Vector3.Dot(face.normal,neighbour.normal) < 0.99999f) continue;
+                                (!distance.HasValue && Vector3.Dot(face.normal,neighbour.normal) < 0.99999f)) continue;
                             remaining.Remove(id);
                             region.Enqueue(id);
                         }
                     }
                 }
-                if (boundary.Count == 0) return null;
+                if (!distance.HasValue && boundary.Count == 0) return null;
                 var positions = regionFaces.SelectMany(face => face.vertexIds).Distinct().ToDictionary(id => id,
                     id => motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id)));
+                if (distance.HasValue)
+                {
+                    foreach (int id in positions.Keys.ToArray())
+                    {
+                        Vector3 offset = Vector3.zero;
+                        Vector3 axis = Vector3.zero, second = Vector3.zero;
+                        int rank = 0;
+                        foreach (int incident in source.reverseTable[id])
+                        {
+                            if (!selected.Contains(incident)) continue;
+                            var normal = source.GetFace(incident).normal;
+                            var free = normal - Vector3.Dot(normal, axis) * axis - Vector3.Dot(normal, second) * second;
+                            float residual = distance.Value - Vector3.Dot(normal, offset);
+                            if (rank == 3 || free.sqrMagnitude < 1e-6f)
+                            {
+                                if (Mathf.Abs(residual) > 0.00001f) return null;
+                                continue;
+                            }
+                            offset += free * (residual / free.sqrMagnitude);
+                            if (rank == 0) axis = free.normalized;
+                            if (rank == 1) second = free.normalized;
+                            rank++;
+                        }
+                        positions[id] += offset;
+                    }
+                }
                 originals.UnionWith(positions.Keys);
                 var merged = MergeCapVertices(regionFaces, positions, mergeDistance);
                 var capIds = new Dictionary<int, int>();

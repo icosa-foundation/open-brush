@@ -14,6 +14,22 @@ namespace TiltBrush
     internal class TestBlocksFaceExtrusion
     {
         [Test]
+        public void SnappedAdjacentCapsMoveAlongTheirOwnNormalsAndStayClosed()
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 1);
+            var first = box.GetFaces().First();
+            var other = box.GetFaces().First(f => Vector3.Dot(first.normal, f.normal) == 0);
+            var result = FaceExtrusion.PullAlongNormals(box, new[] { first.id, other.id }, Matrix4x4.identity, 0, 0.25f);
+            Assert.IsTrue(MeshMath.PreservesClosedVolume(box, result));
+            foreach (var face in new[] { first, other })
+            {
+                var start = box.VertexPositionInMeshCoords(face.vertexIds[0]);
+                foreach (int id in result.GetFace(face.id).vertexIds)
+                    Assert.AreEqual(0.25f, Vector3.Dot(result.VertexPositionInMeshCoords(id) - start, face.normal), 1e-5f);
+            }
+        }
+
+        [Test]
         public void ReshapeKeepsThePlanarRemainderOfAHexagon()
         {
             var vertices = Enumerable.Range(0, 6).ToDictionary(i => i, i =>
