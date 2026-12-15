@@ -439,14 +439,6 @@ namespace TiltBrush
             return clone;
         }
 
-        protected override void CloneInitialMaterials(GrabWidget other)
-        {
-            m_WidgetRenderers = GetComponentsInChildren<Renderer>()
-                .Where(renderer => renderer.gameObject != GetModelGameObject()).ToArray();
-            m_InitialMaterials = m_WidgetRenderers.ToDictionary(renderer => renderer, renderer => renderer.sharedMaterials);
-            m_NewMaterials = m_WidgetRenderers.ToDictionary(renderer => renderer, renderer => renderer.materials);
-        }
-
         public GameObject GetModelGameObject() => GetComponentInChildren<ObjModelScript>(includeInactive: true).gameObject;
     }
 }
