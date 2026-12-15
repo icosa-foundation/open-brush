@@ -403,6 +403,7 @@ namespace TiltBrush.FrameAnimation
             if (!before.SequenceEqual(after)) return false;
             using var projection = TransformProjectionMarker.Auto();
             var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(edits.Strokes.Count);
+            bool changedBrush = false;
             float biggest = 0;
             for (int i = 0; i < after.Length; ++i)
             {
@@ -410,8 +411,8 @@ namespace TiltBrush.FrameAnimation
                 // Symmetry can move peers that did not change canvas. Reproject those drawings in full.
                 if (SymmetryPeerEditing.IsLinked(after[i]) ||
                     !TryProjectStroke(after[i], out var stroke, out float width) ||
-                    stroke.Brush != previous.Strokes[i].Brush ||
                     stroke.Points.Length != previous.Strokes[i].Points.Length) return false;
+                changedBrush |= stroke.Brush != previous.Strokes[i].Brush;
                 replacements.Add(i, stroke);
                 biggest = Mathf.Max(biggest, width);
             }
@@ -425,7 +426,19 @@ namespace TiltBrush.FrameAnimation
                 foreach (var point in previous.Strokes[i].Points)
                     biggest = Mathf.Max(biggest, point.Width);
             }
-            result = ImmLivePaintTrack.Drawing.WithTransformedStrokes(previous, edits.After, replacements, biggest);
+            if (changedBrush)
+            {
+                // A different section shape cannot be transformed in place. Replace the
+                // affected sections at their original ordinals in one native edit.
+                var indices = replacements.Keys.OrderBy(i => i).ToArray();
+                var strokes = indices.Select(i => replacements[i]).ToArray();
+                result = ImmLivePaintTrack.Drawing.WithSplicedStrokes(previous, edits.After,
+                    indices, indices, strokes, biggest);
+            }
+            else
+            {
+                result = ImmLivePaintTrack.Drawing.WithTransformedStrokes(previous, edits.After, replacements, biggest);
+            }
             return true;
         }
 

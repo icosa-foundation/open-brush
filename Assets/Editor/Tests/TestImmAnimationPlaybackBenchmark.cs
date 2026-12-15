@@ -420,7 +420,11 @@ namespace TiltBrush.Tests
 
         private enum ColorEdit { Repaint, RepaintSelection, Tint }
 
-        private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle, Splice, Crop }
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator ResizeAndRebrushOnHeldImmDrawing() =>
+            MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.Repaint);
+
+        private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle, Splice, Crop, Repaint }
 
         private enum SelectionEdit { None, Delete, Duplicate }
 
@@ -551,6 +555,12 @@ namespace TiltBrush.Tests
                         yield return CheckSelectionMembership(manager, camera, probe, target, pixels, document,
                             layer, handle, new[] { stroke, secondStroke }, CheckNeighborPixels,
                             () => (bool)committingSection.GetValue(driver), selectionEdit == SelectionEdit.Duplicate);
+                        yield break;
+                    }
+                    if (geometryEdit == GeometryEdit.Repaint)
+                    {
+                        yield return CheckBrushEdits(manager, probe, target, pixels, document, layer, handle,
+                            stroke, secondStroke, ordinal, CheckNeighborPixels, () => (bool)committingSection.GetValue(driver));
                         yield break;
                     }
                     if (geometryEdit == GeometryEdit.Crop)
@@ -983,6 +993,81 @@ namespace TiltBrush.Tests
                 {
                     Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
                     Assert.AreEqual(handle, held, $"Held drawing after {operation}");
+                }
+            }
+        }
+
+        private static IEnumerator CheckBrushEdits(AnimationUI_Manager manager, CameraProbe probe,
+            RenderTexture target, Texture2D pixels, ImmDocument document, int layer, ulong handle,
+            Stroke stroke, Stroke second, int ordinal, Action checkNeighbors, Func<bool> committing)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            var canvas = stroke.Canvas;
+            var neighbor = CurrentStrokes(manager)[ordinal + 1].Points;
+            var targets = new List<Stroke> { stroke, second };
+            float size = stroke.m_BrushSize;
+            using var full = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker, capacity: 32);
+            foreach (string edit in new[] { "resize", "rebrush", "widen" })
+            foreach (string action in new[] { edit, "undo", "redo" })
+            {
+                manager.TimelineSlideDown(false);
+                ulong prior = Presented(document);
+                bool sawCommit = false;
+                full.Reset();
+                full.Start();
+                switch (action)
+                {
+                    case "resize":
+                        var group = new BaseCommand();
+                        foreach (var item in targets)
+                            new RepaintStrokeCommand(item, item.m_Color, item.m_BrushGuid, size * .6f, group);
+                        memory.PerformAndRecordCommand(group);
+                        break;
+                    case "rebrush":
+                        // Swap a cylinder and cube on the selection canvas in one Repaint Selected command.
+                        var selection = SelectionManager.m_Instance;
+                        selection.SelectStrokes(targets, preserveTool: true);
+                        yield return null;
+                        Assert.AreEqual(App.Scene.SelectionCanvas, stroke.Canvas);
+                        memory.PerformAndRecordCommand(new RepaintStrokeCommand(targets,
+                            new List<Color> { Color.blue, Color.green },
+                            new List<Guid> { second.m_BrushGuid, stroke.m_BrushGuid },
+                            targets.Select(item => item.m_BrushSize).ToList()));
+                        selection.DeselectStrokes(targets);
+                        break;
+                    case "widen":
+                        // Changing the packing scale requires a native upload, but still reuses projections.
+                        memory.PerformAndRecordCommand(new RepaintStrokeCommand(stroke, stroke.m_Color,
+                            stroke.m_BrushGuid, size * 2));
+                        break;
+                    case "undo": memory.StepBack(); break;
+                    case "redo": memory.StepForward(); break;
+                }
+                manager.TimelineSlideDown(true);
+                probe.AfterRender = _ => sawCommit |= committing();
+                yield return probe.Until(() => Presented(document) > prior && !canvas.gameObject.activeSelf);
+                probe.AfterRender = null;
+                string label = $"{edit} {action}";
+                Assert.AreEqual(edit != "widen", sawCommit, $"Native section edit during {label}");
+                Assert.AreEqual(prior + 1, Presented(document), label);
+                Assert.IsNull(ReadProjectionMilliseconds(full), $"Full projection during {label}");
+                var current = CurrentStrokes(manager);
+                Assert.AreSame(neighbor, current[ordinal + 1].Points, label);
+                foreach (var item in targets)
+                {
+                    Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(item, out var expected, out _));
+                    var actual = current[item == stroke ? ordinal : 0];
+                    Assert.AreEqual(expected.Brush, actual.Brush, label);
+                    CollectionAssert.AreEqual(expected.Points, actual.Points, label);
+                }
+                bool swapped = edit == "widen" || (edit == "rebrush" && action != "undo");
+                Assert.AreEqual(swapped ? 2 : 0, ReadDrawingColor(target, pixels, 3), label);
+                Assert.AreEqual(swapped ? 1 : 0, ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)), label);
+                checkNeighbors();
+                for (int frame = 0; frame < 2; ++frame)
+                {
+                    Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
+                    Assert.AreEqual(handle, held, label);
                 }
             }
         }

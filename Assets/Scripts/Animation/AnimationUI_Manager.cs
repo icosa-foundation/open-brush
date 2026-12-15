@@ -530,7 +530,7 @@ namespace TiltBrush.FrameAnimation
                 MarkStrokeMembershipChanged(erasedOwner, delete.m_TargetStroke);
                 return true;
             }
-            if (m_ImmSource != null && GetColorOnlyTargets(leaf, group) is { Count: > 0 } targets)
+            if (m_ImmSource != null && GetPaintTargets(leaf, group, out bool changesGeometry) is { Count: > 0 } targets)
             {
                 var canvas = targets[0].Canvas;
                 bool selected = canvas == App.Scene.SelectionCanvas;
@@ -538,6 +538,12 @@ namespace TiltBrush.FrameAnimation
                 if (m_Drawings.TryGet(ownerCanvas, out var owner) &&
                     targets.All(stroke => stroke.Canvas == canvas && (!selected || stroke.m_PreviousCanvas == ownerCanvas)))
                 {
+                    if (changesGeometry && m_ImmSourceDrawingIds.Contains(owner.Id))
+                    {
+                        // Include transfers to and from the selection canvas in the same revision range.
+                        MarkStrokeChange(owner).Strokes.UnionWith(targets);
+                        return true;
+                    }
                     long before = owner.ContentRevision;
                     MarkDrawingContentChanged(owner);
                     if (m_ImmSourceDrawingIds.Contains(owner.Id))
@@ -553,10 +559,29 @@ namespace TiltBrush.FrameAnimation
             return false;
         }
 
-        private static IReadOnlyList<Stroke> GetColorOnlyTargets(BaseCommand leaf, IReadOnlyList<BaseCommand> group)
+        private static IReadOnlyList<Stroke> GetPaintTargets(BaseCommand leaf, IReadOnlyList<BaseCommand> group,
+            out bool changesGeometry)
         {
+            changesGeometry = false;
             if (leaf is RepaintStrokeCommand repaint && !repaint.HasChildren)
-                return repaint.GetColorOnlyTargets();
+            {
+                changesGeometry = repaint.ChangesBrushOrSize();
+                return repaint.TargetStrokes;
+            }
+
+            // Repaint Selected uses one command. The tool batches a command per stroke.
+            // Jitter and linked copies can add other commands, so reject mixed groups.
+            if (group?[0] is RepaintStrokeCommand)
+            {
+                var strokes = new List<Stroke>(group.Count);
+                foreach (var child in group)
+                {
+                    if (child is not RepaintStrokeCommand edit || edit.HasChildren) return null;
+                    changesGeometry |= edit.ChangesBrushOrSize();
+                    strokes.AddRange(edit.TargetStrokes);
+                }
+                return strokes;
+            }
 
             // Tint records one command per touched stroke when the drag ends. Only use the
             // color path when that accounts for every edit, including any linked copies.
