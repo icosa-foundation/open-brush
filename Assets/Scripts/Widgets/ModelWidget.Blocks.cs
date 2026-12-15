@@ -29,15 +29,53 @@ namespace TiltBrush
 
         internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize)
         {
+            var canvas = App.Scene.ActiveCanvas;
+            var active = canvas.ActiveBlocksModel;
+            if (active != null && BlocksTool.CanTarget(active, canvas) &&
+                (active.EditableBlocksDocument ?? active.Model?.BlocksSource) != null)
+            {
+                return active.AppendBlocksCube(worldCenter, worldHalfSize, canvas.transform.rotation) ? active : null;
+            }
+
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
                 new List<PeltzerMaterial>(), new List<MMesh>());
             var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor);
             document.materials.Add(material);
             document.meshes.Add(Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, material.materialId));
-            var canvas = App.Scene.ActiveCanvas;
-            return PlaceBlocksDocument(document, "Blocks Cube", canvas,
+            return PlaceBlocksDocument(document, "Blocks Model", canvas,
                 TrTransform.TRS(worldCenter, canvas.transform.rotation, 1),
                 worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
+        }
+
+        private bool AppendBlocksCube(Vector3 center, float halfSize, Quaternion rotation)
+        {
+            var source = EditableBlocksDocument ?? Model.BlocksSource;
+            if (source.meshes.Count >= SerializationConsts.MAX_MESHES_PER_FILE)
+            {
+                OutputWindowScript.Error("This Blocks model has reached its mesh limit.");
+                return false;
+            }
+
+            // The parts parent includes the display reflection of paired OBJ imports.
+            var part = GetMeshes().FirstOrDefault(m => m.TryGetComponent(out BlocksMeshPart _));
+            if (part == null) return false;
+            var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) *
+                part.transform.parent.worldToLocalMatrix;
+            var frame = worldToNative * Matrix4x4.TRS(center, rotation, Vector3.one * halfSize);
+            var basis = Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
+            var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor);
+            return EditBlocksMeshes(doc =>
+            {
+                var meshes = new List<MMesh>(doc.meshes);
+                var used = new HashSet<int>(meshes.Select(mesh => mesh.id));
+                int id = meshes.Count;
+                while (used.Contains(id)) ++id;
+                var cube = Primitives.AxisAlignedBox(id, Vector3.zero, Vector3.one, material.materialId);
+                // Preserve the import origin on save/reopen, just as Move/Clone does.
+                var origin = meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / meshes.Count;
+                meshes.Add(CopyBlocksPart(cube, id, MMesh.GROUP_NONE, frame, basis, _ => material.materialId, origin));
+                return meshes;
+            }, material);
         }
 
         private static ModelWidget PlaceBlocksDocument(PeltzerFile document, string name, CanvasScript canvas,
@@ -76,6 +114,7 @@ namespace TiltBrush
                 // Ordinary widgets hidden by DeleteSelection remain counted. Record the net cost of replacement.
                 int replacedCost = combinedSelection?.Sum(source => source.GetTiltMeterCost()) ?? 0;
                 command.SetWidgetCost(widget.GetTiltMeterCost() - replacedCost);
+                canvas.ActiveBlocksModel = widget;
                 return widget;
             }
             finally

@@ -205,7 +205,7 @@ namespace TiltBrush
             }
         }
 
-        private static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>
+        internal static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>
             widget != null && widget.Showing && widget.gameObject.activeInHierarchy && (sample || !widget.Pinned) &&
             string.IsNullOrEmpty(widget.Subtree) && widget.Canvas == canvas;
 

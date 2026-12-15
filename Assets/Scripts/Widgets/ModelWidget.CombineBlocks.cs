@@ -115,11 +115,13 @@ namespace TiltBrush
         }
 
         private static MMesh CopyBlocksPart(MMesh mesh, int id, int group, Matrix4x4 frame, Quaternion rotation,
-            Func<Face, int> mapMaterial)
+            Func<Face, int> mapMaterial, Vector3? fixedOffset = null)
         {
             // Keep the part's axes for subsequent Move and Snap operations. Bake its scale into the vertices.
             var linear = Matrix4x4.Rotate(Quaternion.Inverse(rotation)) * frame;
-            var vertices = mesh.GetVertices().ToDictionary(v => v.id, v => new Vertex(v.id, linear.MultiplyVector(v.loc)));
+            var translation = fixedOffset.HasValue ? linear.MultiplyPoint3x4(Vector3.zero) : Vector3.zero;
+            var vertices = mesh.GetVertices().ToDictionary(v => v.id,
+                v => new Vertex(v.id, linear.MultiplyVector(v.loc) + translation));
             var faces = new Dictionary<int, Face>(mesh.faceCount);
             bool mirrored = linear.determinant < 0;
             foreach (var face in mesh.GetFaces())
@@ -128,7 +130,7 @@ namespace TiltBrush
                 faces.Add(face.id, new Face(face.id, winding, vertices, new FaceProperties(mapMaterial(face))));
             }
             var remixIds = mesh.remixIds == null ? null : new HashSet<string>(mesh.remixIds);
-            return new MMesh(id, frame.MultiplyPoint3x4(Vector3.zero), rotation, vertices, faces, group, remixIds);
+            return new MMesh(id, fixedOffset ?? frame.MultiplyPoint3x4(Vector3.zero), rotation, vertices, faces, group, remixIds);
         }
     }
 }
