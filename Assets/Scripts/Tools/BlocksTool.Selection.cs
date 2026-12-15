@@ -264,6 +264,17 @@ namespace TiltBrush
             foreach (var group in m_Selection.GroupBy(h => h.Mesh))
             {
                 var h = group.First();
+                // Snapped caps can travel in different directions and a full taper
+                // can remove them. Outline the actual accepted cap loops.
+                if (dragging && Mode == EditMode.Extrude && m_PreviewValid)
+                {
+                    var revision = m_PreviewParts.Find(part => part.Hit.Mesh == h.Mesh)?.Accepted ?? h.Mesh;
+                    h.Mesh = revision;
+                    foreach (var item in group)
+                        if (revision.TryGetFace(item.Face.id, out var cap))
+                            Draw(cap.vertexIds.Select(h.Vertex), true);
+                    continue;
+                }
                 var vertices = new HashSet<int>(group.SelectMany(ElementIds));
                 if (dragging && Mode == EditMode.Reshape)
                 {
