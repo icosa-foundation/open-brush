@@ -149,8 +149,9 @@ namespace TiltBrush
 
         private IEnumerator LoadModelAndRefreshButton()
         {
-            yield return m_Model.LoadFullyCoroutine("buttonpress");
-            if (m_Model.Error.HasValue)
+            var requested = m_Model;
+            yield return requested.LoadFullyCoroutine("buttonpress");
+            if (m_Model == requested && requested.Error.HasValue)
             {
                 // Not sure why we only refresh the button on error, but... that's what the code used to do
                 RefreshModelButton();

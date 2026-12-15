@@ -38,6 +38,10 @@ namespace TiltBrush
             {
                 m_Label = "Open Blocks";
             }
+            else if (MaquetteProjectLibrary.IsRoot(directory))
+            {
+                m_Label = "Maquette";
+            }
             else
             {
                 m_Label = m_DirectoryInfo.Name;

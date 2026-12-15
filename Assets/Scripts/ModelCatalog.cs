@@ -47,6 +47,7 @@ namespace TiltBrush
         private volatile bool m_FolderChanged;
         private List<FileWatcher> m_FileWatchers;
         private string m_CurrentModelsDirectory;
+        private List<string> m_MaquetteProjects = new List<string>();
         public string CurrentModelsDirectory => m_CurrentModelsDirectory;
         private readonly ConcurrentDictionary<string, byte> m_ChangedFiles = new(StringComparer.OrdinalIgnoreCase);
         private bool m_RecurseDirectories = false;
@@ -59,7 +60,7 @@ namespace TiltBrush
 
         public int ItemCount
         {
-            get { return m_OrderedModelNames[m_CurrentModelsDirectory].Count; }
+            get { return m_OrderedModelNames[m_CurrentModelsDirectory].Count + m_MaquetteProjects.Count; }
         }
 
         public IEnumerable<TiltModels75> MissingModels
@@ -175,7 +176,7 @@ namespace TiltBrush
             bool isBlocksRoot = !string.IsNullOrEmpty(blocksRoot) &&
                                m_CurrentModelsDirectory.Equals(blocksRoot, StringComparison.OrdinalIgnoreCase);
 
-            return isUnderMainRoot || isBlocksRoot;
+            return isUnderMainRoot || isBlocksRoot || MaquetteProjectLibrary.IsRoot(m_CurrentModelsDirectory);
         }
 
         public string GetCurrentDirectory()
@@ -237,6 +238,12 @@ namespace TiltBrush
             }
         }
 
+        internal string MaquetteProjectAtIndex(int index)
+        {
+            int project = index - m_OrderedModelNames[m_CurrentModelsDirectory].Count;
+            return project < 0 ? null : m_MaquetteProjects[project];
+        }
+
         public Model GetModelAtIndex(int i)
         {
             return m_ModelsByRelativePath[m_OrderedModelNames[m_CurrentModelsDirectory][i]];
@@ -285,6 +292,16 @@ namespace TiltBrush
 
         public void LoadModelsForNewDirectory(string path)
         {
+            // Project documents are imported as scenes, never loaded as Model widgets.
+            if (MaquetteProjectLibrary.IsRoot(path))
+            {
+                m_FolderChanged = false;
+                m_OrderedModelNames[path] = new List<string>();
+                m_MaquetteProjects = MaquetteProjectLibrary.ExternalProjects(path, App.UserPath());
+                CatalogChanged?.Invoke();
+                return;
+            }
+            m_MaquetteProjects.Clear();
             LoadModels();
             // Get the root directory that 'path' belongs to
             var pathRoot = GetModelRoot(path) ?? HomeDirectory;
@@ -316,6 +333,11 @@ namespace TiltBrush
                 return dirPath == path;
             }).ToList();
             modelsInDirectory.Sort();
+            if (pathRoot == HomeDirectory && Directory.Exists(path))
+            {
+                m_MaquetteProjects.AddRange(AndroidDirectStorage.GetFiles(path)
+                    .Where(MaquetteProjectLibrary.IsProjectFile).OrderBy(file => file, StringComparer.OrdinalIgnoreCase));
+            }
 
             // Update the entry for the current directory to ensure ItemCount uses the filtered list
             m_OrderedModelNames[m_CurrentModelsDirectory] = modelsInDirectory;
