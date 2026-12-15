@@ -22,6 +22,24 @@ namespace TiltBrush
             return new Vector3(Mathf.Round(v.x / grid), Mathf.Round(v.y / grid), Mathf.Round(v.z / grid)) * grid;
         }
 
+        // Open Blocks StickyRotationSnapper uses a 55 degree release angle
+        // to keep a small controller wobble from toggling between quarter turns.
+        internal static Quaternion StickyTurn(Quaternion current, Quaternion previous)
+        {
+            if (Quaternion.Angle(previous, current) < 55f) return previous;
+            return Quaternion.Euler(RoundPoint(current.eulerAngles, 90f));
+        }
+
+        internal static Vector3 GridOffset(Bounds bounds, float grid)
+        {
+            if (grid <= 0) return Vector3.zero;
+            var lower = RoundPoint(bounds.min, grid) - bounds.min;
+            var upper = RoundPoint(bounds.max, grid) - bounds.max;
+            for (int i = 0; i < 3; i++)
+                if (Mathf.Abs(lower[i]) < Mathf.Abs(upper[i])) upper[i] = lower[i];
+            return upper;
+        }
+
         private static BlocksSnapPose Align(Vector3 reference, Vector3 destination, Quaternion rotation) =>
             new BlocksSnapPose
             {
@@ -57,13 +75,11 @@ namespace TiltBrush
                 // As in Blocks, bring the closer side of the rotated bounding box onto each grid plane.
                 var basis = Matrix4x4.Rotate(Quaternion.Inverse(axes) * turn) * from;
                 var extents = heldBounds.extents;
+                var rotated = Vector3.zero;
                 for (int i = 0; i < 3; i++)
-                {
-                    float extent = Mathf.Abs(basis[i, 0]) * extents.x + Mathf.Abs(basis[i, 1]) * extents.y + Mathf.Abs(basis[i, 2]) * extents.z;
-                    float lo = position[i] - extent, hi = position[i] + extent;
-                    float lower = Mathf.Round(lo / grid) * grid - lo, upper = Mathf.Round(hi / grid) * grid - hi;
-                    result[i] = position[i] + (Mathf.Abs(lower) < Mathf.Abs(upper) ? lower : upper);
-                }
+                    rotated[i] = Mathf.Abs(basis[i, 0]) * extents.x + Mathf.Abs(basis[i, 1]) * extents.y +
+                        Mathf.Abs(basis[i, 2]) * extents.z;
+                result = position + GridOffset(new Bounds(position, 2 * rotated), grid);
             }
             return Align(center, targetCenter + axes * result, turn);
         }

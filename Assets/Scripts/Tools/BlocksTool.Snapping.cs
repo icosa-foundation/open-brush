@@ -26,6 +26,7 @@ namespace TiltBrush
         private readonly Dictionary<MMesh, BlocksSnapGeometry> m_SnapGeometry = new();
         private SnapTarget m_SnapTarget;
         private bool m_SnapLocked;
+        private Quaternion m_GroupSnapTurn = Quaternion.identity;
         private bool m_HasSnapPreview;
         private Material m_SnapPreviewMaterial;
 
@@ -38,6 +39,7 @@ namespace TiltBrush
         private void ClearMoveSnap()
         {
             m_SnapTarget = default;
+            m_GroupSnapTurn = Quaternion.identity;
             m_SnapLocked = false;
             m_HasSnapPreview = false;
             m_SnapGeometry.Clear();
@@ -112,6 +114,7 @@ namespace TiltBrush
                 m_SnapLocked = false;
                 m_HasSnapPreview = false;
                 m_SnapTarget = default;
+            m_GroupSnapTurn = Quaternion.identity;
                 PreparePreviewLines(0, false);
                 return true;
             }

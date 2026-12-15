@@ -180,23 +180,34 @@ namespace TiltBrush
                 if (m_SnapLocked || snapPressure >= 0.5f)
                 {
                     var canvas = App.Scene.ActiveCanvas.transform;
-                    var center = motion.MultiplyPoint3x4(points.center);
-                    var local = canvas.InverseTransformPoint(center);
-                    float grid = SelectionManager.m_Instance.ConfiguredSnappingGridSize;
-                    if (grid > 0)
+                    var localTurn = Quaternion.Inverse(canvas.rotation) * worldTurn * canvas.rotation;
+                    m_GroupSnapTurn = BlocksSnapPose.StickyTurn(localTurn, m_GroupSnapTurn);
+                    var turn = canvas.rotation * m_GroupSnapTurn * Quaternion.Inverse(canvas.rotation);
+                    var pivot = desktop ? m_Target.Point : ray.origin;
+                    var snappedMotion = Matrix4x4.TRS(pivot, turn * Quaternion.Inverse(worldTurn), Vector3.one) *
+                        Matrix4x4.Translate(-pivot) * motion;
+
+                    // Form the bounds in canvas space after rotation, so rotated
+                    // canvases and groups with different part sizes snap as a unit.
+                    var frame = canvas.worldToLocalMatrix * snappedMotion;
+                    var units = Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                    var bounds = TransformBounds(targets[0].Mesh.localBounds, frame * targets[0].LocalToWorld * units);
+                    for (int i = 1; i < targets.Count; i++)
+                        bounds.Encapsulate(TransformBounds(targets[i].Mesh.localBounds, frame * targets[i].LocalToWorld * units));
+                    var offset = BlocksSnapPose.GridOffset(bounds, SelectionManager.m_Instance.ConfiguredSnappingGridSize);
+                    snappedMotion = Matrix4x4.Translate(canvas.TransformVector(offset)) * snappedMotion;
+                    if (m_SnapLocked)
                     {
-                        var snapped = new Vector3(Mathf.Round(local.x / grid), Mathf.Round(local.y / grid),
-                            Mathf.Round(local.z / grid)) * grid;
-                        var snappedMotion = Matrix4x4.Translate(canvas.TransformPoint(snapped) - center) * motion;
-                        if (m_SnapLocked) motion = snappedMotion;
-                        else
-                        {
-                            foreach (var h in targets)
-                                DrawSnapWire(h.Mesh, snappedMotion * h.LocalToWorld *
-                                    Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
-                        }
+                        motion = snappedMotion;
+                        worldTurn = turn;
+                    }
+                    else
+                    {
+                        foreach (var h in targets)
+                            DrawSnapWire(h.Mesh, snappedMotion * h.LocalToWorld * units);
                     }
                 }
+                else m_GroupSnapTurn = Quaternion.identity;
             }
             bool stepReleased = m_StepTargets != null && step == Vector2.zero && (desktop
                 ? Time.unscaledTime >= m_StepReleaseTime && !MoveStepKeyHeld()
