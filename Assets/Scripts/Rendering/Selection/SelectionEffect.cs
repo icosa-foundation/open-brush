@@ -552,6 +552,22 @@ namespace TiltBrush
             }
         }
 
+        internal void RestorePersistentHighlightsForMaterialCache(Renderer[] renderers)
+        {
+            if (m_MobileHighlightStates == null || m_MobileHighlightStates.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var renderer in renderers)
+            {
+                if (m_MobileHighlightStates.TryGetValue(renderer, out var state) && state.KeepApplied)
+                {
+                    RestoreAppliedMobileHighlight(renderer, state);
+                }
+            }
+        }
+
         private void RestoreAppliedMobileHighlights(bool keepStaticModels = false)
         {
             if (m_MobileHighlightStates == null)
