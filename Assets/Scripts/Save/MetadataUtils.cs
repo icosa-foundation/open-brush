@@ -206,6 +206,11 @@ namespace TiltBrush
                             val.EditableBlocksPaths ??= new string[ordered.Length];
                             string path = $"blocks/widgets/{blocksCount++}.blocks";
                             val.EditableBlocksPaths[i] = path;
+                            if (ordered[i].modelWidget.BlocksSnapshotOnly)
+                            {
+                                val.BlocksSnapshots ??= new bool[ordered.Length];
+                                val.BlocksSnapshots[i] = true;
+                            }
                             payloads.Add(new EmbeddedModelPayload { FilePath = path, Bytes = BlocksModelImporter.Write(blocks) });
                         }
                         RuntimeVoxDocument document = ordered[i].modelWidget.EditableVoxDocument;

@@ -16,6 +16,9 @@ namespace TiltBrush
     public partial class ModelWidget
     {
         internal PeltzerFile EditableBlocksDocument { get; private set; }
+        // A duplicate needs its own embedded geometry even before its first edit.
+        // Having a payload alone does not make it the layer's editing destination.
+        internal bool BlocksSnapshotOnly { get; private set; }
         private readonly Dictionary<int, Mesh> m_BlocksMeshes = new Dictionary<int, Mesh>();
         private readonly Dictionary<Material, Material> m_BlocksKeywordMaterials = new Dictionary<Material, Material>();
 
@@ -33,7 +36,7 @@ namespace TiltBrush
         {
             foreach (var widget in WidgetManager.m_Instance.ModelWidgets)
             {
-                if (!widget.Showing || widget.EditableBlocksDocument == null) continue;
+                if (!widget.Showing || widget.BlocksSnapshotOnly || widget.EditableBlocksDocument == null) continue;
                 var owner = widget.Canvas == App.Scene.SelectionCanvas ? widget.m_PreviousCanvas : widget.Canvas;
                 if (owner == canvas) return widget;
             }
@@ -269,7 +272,7 @@ namespace TiltBrush
             return true;
         }
 
-        internal void SetBlocksDocument(PeltzerFile document)
+        internal void SetBlocksDocument(PeltzerFile document, bool snapshotOnly = false)
         {
             var template = Model.BlocksSource;
             var previous = EditableBlocksDocument ?? template;
@@ -365,6 +368,7 @@ namespace TiltBrush
             }
             foreach (var pair in replacements) m_BlocksMeshes.Add(pair.Key, pair.Value);
             EditableBlocksDocument = document;
+            BlocksSnapshotOnly = snapshotOnly;
             if (hierarchyChanged)
             {
                 m_ObjModelScript.UpdateAllMeshChildren();

@@ -12,12 +12,14 @@ namespace TiltBrush
     {
         private readonly ModelWidget m_Widget;
         private readonly PeltzerFile m_Before;
+        private readonly bool m_WasSnapshot;
         private readonly PeltzerFile m_After;
 
         internal EditBlocksMeshCommand(ModelWidget widget, PeltzerFile after)
         {
             m_Widget = widget;
             m_Before = widget.EditableBlocksDocument;
+            m_WasSnapshot = widget.BlocksSnapshotOnly;
             m_After = after;
         }
 
@@ -38,7 +40,7 @@ namespace TiltBrush
 
         private void Apply(PeltzerFile document, bool undo)
         {
-            m_Widget.SetBlocksDocument(document);
+            m_Widget.SetBlocksDocument(document, snapshotOnly: undo && m_WasSnapshot);
             if (m_ReplacedCost != 0)
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_ReplacedCost, up: undo);
             SaveLoadScript.m_Instance?.SketchChanged();

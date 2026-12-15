@@ -96,6 +96,7 @@ namespace TiltBrush
             {
                 ReleaseBlocksMeshes();
                 EditableBlocksDocument = null;
+                BlocksSnapshotOnly = false;
                 // Reduce usage count on old model.
                 if (m_Model != null)
                 {
@@ -329,7 +330,7 @@ namespace TiltBrush
                 {
                     clone.RefreshEditableVoxMeshes();
                 }
-                if (EditableBlocksDocument != null) clone.SetBlocksDocument(EditableBlocksDocument);
+                if (EditableBlocksDocument != null) clone.SetBlocksDocument(EditableBlocksDocument, snapshotOnly: true);
                 clone.AddSceneLightGizmos();
                 clone.transform.parent = transform.parent;
                 clone.SetSignedWidgetSize(size);
@@ -1287,6 +1288,8 @@ namespace TiltBrush
             CreateModel(model, subtree, modelDatas.RawTransforms[i], pin,
                 isNonRawTransform: false, groupId, layerId,
                 editableDocument: vox, embeddedBlocks: blocks,
+                blocksSnapshotOnly: modelDatas.BlocksSnapshots != null && i < modelDatas.BlocksSnapshots.Length &&
+                    modelDatas.BlocksSnapshots[i],
                 widgetLink: modelDatas.WidgetLinks != null && i < modelDatas.WidgetLinks.Length
                     ? modelDatas.WidgetLinks[i] : null);
         }
@@ -1437,7 +1440,7 @@ namespace TiltBrush
         static void CreateModel(Model model, string subtree, TrTransform xf, bool pin,
                                 bool isNonRawTransform, uint groupId, int layerId,
                                 string assetId = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null,
-                                bool embeddedBlocks = false)
+                                bool embeddedBlocks = false, bool blocksSnapshotOnly = false)
         {
             var modelWidget = Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab) as ModelWidget;
             modelWidget.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
@@ -1446,7 +1449,13 @@ namespace TiltBrush
             modelWidget.transform.localRotation = xf.rotation;
             modelWidget.m_Subtree = subtree;
             modelWidget.Model = model;
-            if (embeddedBlocks) modelWidget.AdoptBlocksDocument(model.BlocksSource);
+            if (embeddedBlocks)
+            {
+                // Older sketches can contain several independently edited widgets.
+                // Keep their poses and only absorb the additional ones on an edit.
+                modelWidget.BlocksSnapshotOnly = blocksSnapshotOnly || LayerBlocksModel(modelWidget.Canvas) != null;
+                modelWidget.AdoptBlocksDocument(model.BlocksSource);
+            }
             if (editableDocument != null)
             {
                 modelWidget.AdoptEditableVoxDocument(editableDocument);

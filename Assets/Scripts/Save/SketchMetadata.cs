@@ -412,6 +412,11 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string[] EditableBlocksPaths { get; set; }
 
+        // Parallel to EditableBlocksPaths. True for independent copies that have
+        // not been edited into their layer's model.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool[] BlocksSnapshots { get; set; }
+
         // Retain readable subfiles of a missing/corrupt record so resaving cannot discard them.
         [JsonIgnore] internal byte[][] MissingBlocksBytes;
 

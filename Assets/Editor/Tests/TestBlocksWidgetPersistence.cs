@@ -88,7 +88,12 @@ namespace TiltBrush
 
                 // Independent editable models require separate layers.
                 duplicate.SetCanvas(App.Scene.AddLayerNow());
+                Assert.IsNull(ModelWidget.LayerBlocksModel(duplicate.Canvas));
                 duplicate.ExtrudeBlocksFace(5, face, 0.25f);
+                Assert.AreSame(duplicate, ModelWidget.LayerBlocksModel(duplicate.Canvas));
+                memory.StepBack();
+                Assert.IsNull(ModelWidget.LayerBlocksModel(duplicate.Canvas));
+                memory.StepForward();
                 Assert.AreEqual(10, widget.EditableBlocksDocument.meshes.Single().faceCount);
                 Assert.AreEqual(14, duplicate.EditableBlocksDocument.meshes.Single().faceCount);
                 var snapshot = new SketchSnapshot(SaveLoadScript.m_Instance.JsonSerializer, null,
