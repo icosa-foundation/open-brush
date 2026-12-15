@@ -4,6 +4,7 @@
 using com.google.apps.peltzer.client.model.core;
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using OpenBrush.Multiplayer;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -238,13 +239,30 @@ namespace TiltBrush
                     camera.right * m_CutMouseDrag.x + camera.up * m_CutMouseDrag.y;
             }
             var inverse = hit.LocalToWorld.inverse;
-            System.Collections.Generic.List<MeshSubdivision.Cut> cuts;
+            var batches = new List<(FaceHit part, List<MeshSubdivision.Cut> cuts)>();
             if (m_CutMode == CutMode.Plane)
             {
                 Vector3 point = desktop ? hit.Point : ray.origin;
                 Vector3 normal = desktop ? Vector3.Cross(direction, ray.direction) : rotation * Vector3.up;
-                cuts = MeshSubdivision.Plane(hit.Mesh, inverse.MultiplyPoint3x4(point) / App.METERS_TO_UNITS,
-                    hit.LocalToWorld.transpose.MultiplyVector(normal).normalized);
+                if (SnapHeld(desktop))
+                {
+                    // Snap once in document space. Rotated group members share the same world plane.
+                    var model = hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+                        hit.Mesh.GetTransform().inverse;
+                    var local = model.transpose.MultiplyVector(normal);
+                    int axis = Mathf.Abs(local.x) > Mathf.Abs(local.y) ? 0 : 1;
+                    if (Mathf.Abs(local.z) > Mathf.Abs(local[axis])) axis = 2;
+                    var aligned = Vector3.zero;
+                    aligned[axis] = 1;
+                    normal = model.inverse.transpose.MultiplyVector(aligned).normalized;
+                }
+                foreach (var part in MeshGroup(hit))
+                {
+                    var cuts = MeshSubdivision.Plane(part.Mesh,
+                        part.LocalToWorld.inverse.MultiplyPoint3x4(point) / App.METERS_TO_UNITS,
+                        part.LocalToWorld.transpose.MultiplyVector(normal).normalized);
+                    if (cuts.Count > 0) batches.Add((part, cuts));
+                }
             }
             else
             {
@@ -259,22 +277,39 @@ namespace TiltBrush
                 bool snap = SnapHeld(desktop);
                 if (snap && m_CutMode == CutMode.Face)
                     FaceSubdivision.TrySnapCut(hit.Mesh, hit.Face, ref first, ref second);
-                cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
-                    new System.Collections.Generic.List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
+                var cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
+                    new List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
+                if (cuts.Count > 0) batches.Add((hit, cuts));
             }
             BeginOutline(0, false);
-            PreparePreviewLines(cuts.Count, false);
-            for (int i = 0; i < cuts.Count; i++)
+            PreparePreviewLines(batches.Sum(batch => batch.cuts.Count), false);
+            int index = 0;
+            foreach (var (part, cuts) in batches)
             {
-                var line = m_PreviewLines[i];
-                line.positionCount = 2;
-                line.SetPosition(0, hit.LocalToWorld.MultiplyPoint3x4(cuts[i].A.Position * App.METERS_TO_UNITS));
-                line.SetPosition(1, hit.LocalToWorld.MultiplyPoint3x4(cuts[i].B.Position * App.METERS_TO_UNITS));
+                foreach (var cut in cuts)
+                {
+                    var line = m_PreviewLines[index++];
+                    line.positionCount = 2;
+                    line.SetPosition(0, part.LocalToWorld.MultiplyPoint3x4(cut.A.Position * App.METERS_TO_UNITS));
+                    line.SetPosition(1, part.LocalToWorld.MultiplyPoint3x4(cut.B.Position * App.METERS_TO_UNITS));
+                }
             }
             if (down) m_Target = hit;
             if (Dragging && !held)
             {
-                hit.Widget.SubdivideBlocksMesh(hit.Mesh.id, cuts);
+                if (batches.Count > 0) hit.Widget.EditBlocksMeshes(doc =>
+                {
+                    var result = new List<MMesh>(doc.meshes);
+                    foreach (var (part, cuts) in batches)
+                    {
+                        int slot = result.IndexOf(part.Mesh);
+                        if (slot < 0) return null;
+                        var revision = MeshSubdivision.Apply(part.Mesh, cuts);
+                        if (revision == null) return null;
+                        result[slot] = revision;
+                    }
+                    return result;
+                });
                 CancelGesture();
             }
         }
