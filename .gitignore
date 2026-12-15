@@ -80,8 +80,15 @@
 /Requests
 
 # TextMesh Pro from Unity
-/Assets/StreamingAssets/
-/Assets/StreamingAssets.meta
+# Modified for Rig Lab by kudoalbus. Only version the two credited sample models.
+/Assets/StreamingAssets/*
+!/Assets/StreamingAssets/RigLab.meta
+!/Assets/StreamingAssets/RigLab/
+/Assets/StreamingAssets/RigLab/*
+!/Assets/StreamingAssets/RigLab/Fox.glb
+!/Assets/StreamingAssets/RigLab/Fox.glb.meta
+!/Assets/StreamingAssets/RigLab/HairSample.glb
+!/Assets/StreamingAssets/RigLab/HairSample.glb.meta
 
 # Photon Integration
 /Assets/Photon/**
