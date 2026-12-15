@@ -410,7 +410,11 @@ namespace TiltBrush.Tests
         public IEnumerator SnipAndJoinOnHeldImmDrawing() =>
             MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.Splice);
 
-        private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle, Splice }
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator CropAndUndoOnHeldImmDrawing() =>
+            MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.Crop);
+
+        private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle, Splice, Crop }
 
         private enum SelectionEdit { None, Delete, Duplicate }
 
@@ -532,6 +536,12 @@ namespace TiltBrush.Tests
                         yield return CheckSelectionMembership(manager, camera, probe, target, pixels, document,
                             layer, handle, new[] { stroke, secondStroke }, CheckNeighborPixels,
                             () => (bool)committingSection.GetValue(driver), selectionEdit == SelectionEdit.Duplicate);
+                        yield break;
+                    }
+                    if (geometryEdit == GeometryEdit.Crop)
+                    {
+                        yield return CheckCrop(manager, probe, target, pixels, document, layer, handle,
+                            stroke, ordinal, CheckNeighborPixels, () => (bool)committingSection.GetValue(driver));
                         yield break;
                     }
                     if (geometryEdit == GeometryEdit.Splice)
@@ -963,18 +973,94 @@ namespace TiltBrush.Tests
             }
         }
 
+        private static IEnumerator CheckCrop(AnimationUI_Manager manager, CameraProbe probe,
+            RenderTexture target, Texture2D pixels, ImmDocument document, int layer, ulong handle,
+            Stroke stroke, int ordinal, Action checkNeighbors, Func<bool> committing)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            var canvas = stroke.Canvas;
+            var points = stroke.m_ControlPoints;
+            var first = canvas.Pose * points[0].m_Pos;
+            var last = canvas.Pose * points[points.Length - 1].m_Pos;
+            var center = (first + last) * .5f;
+            float length = Vector3.Distance(first, last);
+            var live = new List<Stroke> { stroke };
+            var original = CurrentStrokes(manager);
+            var neighbor = original[ordinal + 1].Points;
+            using var full = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.FullProjectionMarker, capacity: 32);
+            using var partial = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.MembershipProjectionMarker, capacity: 32);
+            // Punch a hole, trim both ends in a single command, then remove both pieces.
+            foreach (var (action, count) in new[] { ("split", 2), ("undo", 1), ("redo", 2),
+                ("trim", 2), ("undo", 2), ("redo", 2), ("remove", 0), ("undo", 2), ("redo", 0) })
+            {
+                manager.TimelineSlideDown(false);
+                ulong prior = Presented(document);
+                bool sawCommit = false;
+                full.Reset();
+                full.Start();
+                partial.Reset();
+                partial.Start();
+                switch (action)
+                {
+                    case "split": StrokeCropping.CropStrokesToSphere(center, length * .15f, live, false); break;
+                    case "trim":
+                        // API groups apply immediately and record later. Neither the intermediate
+                        // fragments nor the second Redo at recording should cause another revision.
+                        var api = ApiManager.Instance;
+                        Assert.IsNotNull(api);
+                        Assert.IsNull(api.ActiveUndo);
+                        api.StartUndo();
+                        try
+                        {
+                            StrokeCropping.CropStrokesToSphere(center, length * .45f, live);
+                            StrokeCropping.CropStrokesToSphere(center, length * .4f, live);
+                        }
+                        finally { api.EndUndo(); }
+                        break;
+                    case "remove": StrokeCropping.CropStrokesToSphere(center, length, live, false); break;
+                    case "undo": memory.StepBack(); break;
+                    case "redo": memory.StepForward(); break;
+                }
+                Assert.AreEqual(count, live.Count, action);
+                manager.TimelineSlideDown(true);
+                probe.AfterRender = _ => sawCommit |= committing();
+                yield return probe.Until(() => Presented(document) > prior && !canvas.gameObject.activeSelf);
+                probe.AfterRender = null;
+                Assert.IsTrue(sawCommit, $"No native crop edit for {action}");
+                Assert.AreEqual(prior + 1, Presented(document), action);
+                Assert.IsNull(ReadProjectionMilliseconds(full), $"Full projection during crop {action}");
+                Assert.IsNotNull(ReadProjectionMilliseconds(partial), $"Missing crop projection during {action}");
+                var current = CurrentStrokes(manager);
+                Assert.AreEqual(original.Length - 1 + count, current.Length, action);
+                Assert.AreSame(neighbor, current[ordinal + count].Points, action);
+                for (int i = 0; i < count; ++i)
+                {
+                    Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(live[i], out var expected, out _));
+                    CollectionAssert.AreEqual(expected.Points, current[ordinal + i].Points, action);
+                }
+                Assert.AreEqual(count == 0 ? -1 : 0, ReadDrawingColor(target, pixels, 3), action);
+                checkNeighbors();
+                for (int frame = 0; frame < 2; ++frame)
+                {
+                    Assert.AreEqual(0, ImmLiveDrawingEdits.GetFrameDrawing(document.DocumentId, layer, frame, out var held));
+                    Assert.AreEqual(handle, held, $"Held drawing after crop {action}");
+                }
+            }
+        }
+
+        private static ImmLiveDrawingEdits.Stroke[] CurrentStrokes(AnimationUI_Manager manager)
+        {
+            var field = typeof(AnimationUI_Manager).GetField("m_ImmSnapshot", PrivateInstance);
+            var snapshot = (ImmAnimationTrackSnapshot)field.GetValue(manager);
+            return snapshot.Drawings.Single(d => d.Id == snapshot.Frames[0]).Strokes;
+        }
+
         private static IEnumerator CheckSnipAndJoin(AnimationUI_Manager manager, CameraProbe probe,
             RenderTexture target, Texture2D pixels, ImmDocument document, int layer, ulong handle,
             Stroke stroke, int ordinal, Action checkNeighbors, Func<bool> committing)
         {
             var memory = SketchMemoryScript.m_Instance;
-            var snapshotField = typeof(AnimationUI_Manager).GetField("m_ImmSnapshot", PrivateInstance);
-            ImmLiveDrawingEdits.Stroke[] CurrentStrokes()
-            {
-                var snapshot = (ImmAnimationTrackSnapshot)snapshotField.GetValue(manager);
-                return snapshot.Drawings.Single(d => d.Id == snapshot.Frames[0]).Strokes;
-            }
-            var original = CurrentStrokes();
+            var original = CurrentStrokes(manager);
             var neighbor = original[ordinal + 1].Points;
             var points = original[ordinal].Points;
             Stroke second = null;
@@ -1017,7 +1103,7 @@ namespace TiltBrush.Tests
                 Assert.IsNull(ReadProjectionMilliseconds(full), $"Full projection during {operation}");
                 Assert.IsNotNull(ReadProjectionMilliseconds(partial), $"Missing splice during {operation}");
                 bool split = operation == "snip" || operation == "redo snip" || operation == "undo join";
-                var current = CurrentStrokes();
+                var current = CurrentStrokes(manager);
                 Assert.AreEqual(original.Length + (split ? 1 : 0), current.Length, operation);
                 Assert.AreSame(neighbor, current[ordinal + 1].Points, operation);
                 var restored = split

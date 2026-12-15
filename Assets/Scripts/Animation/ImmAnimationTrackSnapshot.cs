@@ -145,7 +145,8 @@ namespace TiltBrush.FrameAnimation
             Func<AnimationDrawingId, FrameDrawing> resolve, Func<CanvasScript, IEnumerable<Stroke>> strokes,
             Func<CanvasScript, bool> hasWidgets, out ImmAnimationTrackSnapshot snapshot,
             ImmAnimationTrackSnapshot previous = null, Action<FrameDrawing> verifyCachedGeometry = null,
-            Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeChanges changes = null)
+            Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeChanges changes = null,
+            IReadOnlyDictionary<FrameDrawing, StrokeChanges> crops = null)
         {
             snapshot = null;
             if (track == null || !track.Visible || track.Deleted || track.Length == 0 ||
@@ -195,6 +196,10 @@ namespace TiltBrush.FrameAnimation
                               changes?.Drawing == drawing && changes.Before == paint.Revision &&
                               changes.After == drawing.ContentRevision &&
                               TryProjectStrokeChanges(changes, previousOrder, order, paint, out current)) &&
+                            !(verifyCachedGeometry == null && paint != null && crops != null &&
+                              crops.TryGetValue(drawing, out var crop) && crop.Before == paint.Revision &&
+                              crop.After == drawing.ContentRevision &&
+                              TryProjectCrop(crop, previousOrder, order, paint, out current)) &&
                             !TryProjectDrawing(id, drawing.ContentRevision, order, out current))
                         {
                             if (cached) verifyCachedGeometry(drawing);
@@ -424,34 +429,47 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        private static bool TryProjectSplice(StrokeMembershipEdit edit, Stroke[] before, Stroke[] after,
+        private static bool TryProjectCrop(StrokeChanges crop, Stroke[] before, Stroke[] after,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;
+            // A blank exposure is handled by the existing shared blank drawing path.
+            if (after.Length == 0 || after.Length > MaxStrokes) return false;
+            int[] ChangedIndices(Stroke[] order) => Enumerable.Range(0, order.Length)
+                .Where(i => crop.Strokes.Contains(order[i])).ToArray();
+
+            // A crop may remove, trim or split each source into any number of fragments.
+            // Use the actual time order for both sides, including on Undo and Redo.
+            return TryProjectSplice(crop.After, before, after, previous, ChangedIndices(before),
+                ChangedIndices(after), out result);
+        }
+
+        private static bool TryProjectSplice(long revision, Stroke[] before, Stroke[] after,
+            ImmLivePaintTrack.Drawing previous, int[] removed, int[] positions, out ImmLivePaintTrack.Drawing result)
+        {
+            result = null;
+            if (removed.Length == 0 && positions.Length == 0) return false;
             using var projection = MembershipProjectionMarker.Auto();
-            bool split = after.Length > before.Length;
-            var removed = new int[split ? 1 : 2];
-            var positions = new int[split ? 2 : 1];
             var inserted = new ImmLiveDrawingEdits.Stroke[positions.Length];
             int src = 0, dst = 0, erase = 0, add = 0, pointCount = 0;
             float biggest = 0;
-            // The surviving stroke can move when Join prepends earlier points. Compare
-            // the two orders with both command targets excluded, including on Undo.
+            // Compare both orders with the command targets excluded. Every retained
+            // stroke must still have the same neighbors among the retained strokes.
             while (src < before.Length || dst < after.Length)
             {
-                if (src < before.Length && (before[src] == edit.Modified || before[src] == edit.Stroke))
+                if (erase < removed.Length && removed[erase] == src)
                 {
-                    if (erase == removed.Length || (split && before[src] != edit.Modified)) return false;
-                    removed[erase++] = src++;
+                    ++erase;
+                    ++src;
                     continue;
                 }
-                if (dst < after.Length && (after[dst] == edit.Modified || after[dst] == edit.Stroke))
+                if (add < positions.Length && positions[add] == dst)
                 {
-                    if (add == positions.Length || (!split && after[dst] != edit.Modified) ||
-                        !TryProjectStroke(after[dst], out inserted[add], out float width)) return false;
+                    if (!TryProjectStroke(after[dst], out inserted[add], out float width)) return false;
                     biggest = Mathf.Max(biggest, width);
                     pointCount += inserted[add].Points.Length;
-                    positions[add++] = dst++;
+                    ++add;
+                    ++dst;
                 }
                 else
                 {
@@ -465,7 +483,12 @@ namespace TiltBrush.FrameAnimation
                 if (pointCount > MaxPoints) return false;
             }
             if (erase != removed.Length || add != positions.Length) return false;
-            result = ImmLivePaintTrack.Drawing.WithSplicedStrokes(previous, edit.After, removed, positions, inserted, biggest);
+            if (positions.Length == 0)
+                result = ImmLivePaintTrack.Drawing.WithoutStrokes(previous, revision, removed, biggest);
+            else if (removed.Length == 0)
+                result = ImmLivePaintTrack.Drawing.WithInsertedStrokes(previous, revision, positions, inserted, biggest);
+            else
+                result = ImmLivePaintTrack.Drawing.WithSplicedStrokes(previous, revision, removed, positions, inserted, biggest);
             return true;
         }
 
@@ -477,7 +500,19 @@ namespace TiltBrush.FrameAnimation
             bool remove = before.Length == after.Length + 1;
             if (!insert && !remove) return false;
             if (membership.Modified != null)
-                return TryProjectSplice(membership, before, after, previous, out result);
+            {
+                // Snip and Join rewrite the survivor, which can move in timestamp order.
+                var one = insert ? before : after;
+                var two = insert ? after : before;
+                int survivor = Array.IndexOf(one, membership.Modified);
+                int a = Array.IndexOf(two, membership.Modified);
+                int b = Array.IndexOf(two, membership.Stroke);
+                if (survivor < 0 || a < 0 || b < 0 || a == b) return false;
+                var single = new[] { survivor };
+                var pair = new[] { Math.Min(a, b), Math.Max(a, b) };
+                return TryProjectSplice(membership.After, before, after, previous,
+                    insert ? single : pair, insert ? pair : single, out result);
+            }
 
             long revision = membership.After;
             var edited = membership.Stroke;

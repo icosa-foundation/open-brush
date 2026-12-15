@@ -69,6 +69,7 @@ namespace TiltBrush.FrameAnimation
         ImmAnimationTrackSnapshot.Recolor m_ImmRecolor;
         ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
         ImmAnimationTrackSnapshot.StrokeChanges m_ImmStrokeChanges;
+        Dictionary<FrameDrawing, ImmAnimationTrackSnapshot.StrokeChanges> m_ImmCrops;
         bool m_ImmInitializationFailed;
         string m_ImmReportedError;
 
@@ -474,6 +475,11 @@ namespace TiltBrush.FrameAnimation
             var group = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.HasChildren
                 ? command.Children : null;
             var leaf = group?.Count == 1 ? group[0] : command;
+            // A crop may span multiple drawings, including ones other than the active frame.
+            // Each application already notified its owners, even for a complete deletion.
+            if (m_ImmSource != null && (leaf is CropStrokesCommand { HasChildren: false } ||
+                (group != null && group.All(child => child is CropStrokesCommand { HasChildren: false }))))
+                return true;
             if (m_ImmSource != null && (group?[0] ?? command) is ModifyStrokePointsCommand first &&
                 TryMarkReshapedStrokes(first, group))
                 return true;
@@ -561,7 +567,16 @@ namespace TiltBrush.FrameAnimation
             m_DrawingOccupancy.Remove(canvas);
             if (m_Drawings.TryGet(canvas, out FrameDrawing drawing))
             {
-                if (addedStroke != null) MarkStrokeMembershipChanged(drawing, addedStroke);
+                if (addedStroke != null)
+                {
+                    long before = drawing.ContentRevision;
+                    MarkStrokeMembershipChanged(drawing, addedStroke);
+                    // Creation of each fragment is part of the same crop. Never bridge an
+                    // intervening edit, even if the next addition belongs to this crop.
+                    if (m_ImmCrops != null && m_ImmCrops.TryGetValue(drawing, out var crop) &&
+                        crop.After == before && crop.Strokes.Contains(addedStroke))
+                        crop.After = drawing.ContentRevision;
+                }
                 else if (transferred != null && m_ImmSourceDrawingIds.Contains(drawing.Id))
                 {
                     var changes = MarkStrokeChange(drawing);
@@ -573,6 +588,32 @@ namespace TiltBrush.FrameAnimation
                 {
                     BindAuthoringCanvas(canvas);
                 }
+            }
+        }
+
+        internal void NotifyStrokeCrop(Dictionary<Stroke, List<Stroke>> replacements, bool independent)
+        {
+            if (m_ImmSource == null) return;
+            foreach (var group in replacements.GroupBy(entry => entry.Key.Canvas))
+            {
+                if (group.Key == null || !m_Drawings.TryGet(group.Key, out var drawing)) continue;
+                m_DrawingOccupancy.Remove(group.Key);
+                long before = drawing.ContentRevision;
+                MarkDrawingContentChanged(drawing);
+                if (!independent || !m_ImmSourceDrawingIds.Contains(drawing.Id) ||
+                    group.Any(entry => entry.Key.SymmetryPeerGroup != null ||
+                        entry.Value.Any(part => part.Canvas != group.Key || part.SymmetryPeerGroup != null)))
+                    continue;
+
+                m_ImmCrops ??= new Dictionary<FrameDrawing, ImmAnimationTrackSnapshot.StrokeChanges>();
+                if (!m_ImmCrops.TryGetValue(drawing, out var crop) || crop.After != before)
+                    m_ImmCrops[drawing] = crop = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before);
+                foreach (var entry in group)
+                {
+                    crop.Strokes.Add(entry.Key);
+                    crop.Strokes.UnionWith(entry.Value);
+                }
+                crop.After = drawing.ContentRevision;
             }
         }
 
@@ -2790,10 +2831,12 @@ namespace TiltBrush.FrameAnimation
             bool eligible = ImmAnimationTrackSnapshot.TryCreate(track,
                     id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                     GetImmStrokes, HasImmWidgetContent, out m_ImmSnapshot, previous,
-                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor, m_ImmStrokeMembership, m_ImmStrokeChanges);
+                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor,
+                    m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops);
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
             m_ImmStrokeChanges = null;
+            m_ImmCrops = null;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
             if (eligible) m_ImmPlayer?.SetTrack(m_ImmSnapshot.Drawings, m_ImmSnapshot.Frames);
@@ -2954,6 +2997,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
             m_ImmStrokeChanges = null;
+            m_ImmCrops = null;
             m_ImmSourceDrawingIds.Clear();
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
