@@ -147,7 +147,10 @@ namespace TiltBrush
                     var result = m_BooleanResult;
                     var material = m_CutterMaterial;
                     ClearBooleanPreview();
-                    if (result != null) target.EditBlocksMeshes(source => source == doc ? result : null, material);
+                    if (result != null)
+                    {
+                        if (target.EditBlocksMeshes(source => source == doc ? result : null, material)) FocusModel(target);
+                    }
                     else OutputWindowScript.Error("No valid Boolean result at this cutter position.");
                 }
                 else if (m_BooleanResult != null) m_BooleanPreview.Draw(modelFrame);

@@ -205,6 +205,15 @@ namespace TiltBrush
             }
         }
 
+        // Explicit modelling gestures change focus. Hover, sampling and snapping
+        // must never redirect placement. Shapes get a model on conversion.
+        private static void FocusModel(ModelWidget widget)
+        {
+            if (widget is EditableModelWidget) return;
+            var canvas = App.Scene.ActiveCanvas;
+            if (CanTarget(widget, canvas)) canvas.ActiveBlocksModel = widget;
+        }
+
         internal static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>
             widget != null && widget.Showing && widget.gameObject.activeInHierarchy && (sample || !widget.Pinned) &&
             string.IsNullOrEmpty(widget.Subtree) && widget.Canvas == canvas;
@@ -294,7 +303,11 @@ namespace TiltBrush
                     line.SetPosition(1, part.LocalToWorld.MultiplyPoint3x4(cut.B.Position * App.METERS_TO_UNITS));
                 }
             }
-            if (down) m_Target = hit;
+            if (down)
+            {
+                FocusModel(hit.Widget);
+                m_Target = hit;
+            }
             if (Dragging && !held)
             {
                 if (batches.Count > 0) hit.Widget.EditBlocksMeshes(doc =>
