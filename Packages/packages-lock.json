@@ -45,6 +45,16 @@
       },
       "hash": "ec25a5d7d6832730dcbcbd7bcd4f1e9529506a01"
     },
+    "com.ixxy.polyhydra.core": {
+      "version": "https://github.com/IxxyXR/polyhydra-core.git#b43732b57c43019d42290c1f824a84d11bf9dfd8",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.syomus.proceduraltoolkit": "0.2.3",
+        "com.nition.unity-octree": "0.0.1-preview"
+      },
+      "hash": "b43732b57c43019d42290c1f824a84d11bf9dfd8"
+    },
     "com.ixxy.unitysymmetry": {
       "version": "https://github.com/IxxyXR/unity-symmetry.git#dc38031d19732619262e3a8c7e31beeffb3243fc",
       "depth": 0,
@@ -59,6 +69,13 @@
       "dependencies": {},
       "hash": "9818db6327e09d399bf4fb84da4ed19f03b565b4"
     },
+    "com.nition.unity-octree": {
+      "version": "0.0.1-preview",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://package.openupm.com"
+    },
     "com.rlabrecque.steamworks.net": {
       "version": "https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#ba71581f1ed7349e8d0f17ddc6f135dd3bc8a6a3",
       "depth": 0,
@@ -71,6 +88,15 @@
       "depth": 0,
       "source": "registry",
       "dependencies": {},
+      "url": "https://package.openupm.com"
+    },
+    "com.syomus.proceduraltoolkit": {
+      "version": "0.2.3",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {
+        "com.unity.ugui": "1.0.0"
+      },
       "url": "https://package.openupm.com"
     },
     "com.unity.2d.sprite": {
@@ -265,7 +291,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.pipeline": {
-      "version": "0.6.0-exp.1",
+      "version": "1.1.0",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -932,32 +958,6 @@
         "com.unity.modules.jsonserialize": "1.0.0",
         "com.unity.modules.subsystems": "1.0.0"
       }
-    },
-    "com.ixxy.polyhydra.core": {
-      "version": "https://github.com/IxxyXR/polyhydra-core.git#b43732b57c43019d42290c1f824a84d11bf9dfd8",
-      "depth": 0,
-      "source": "git",
-      "dependencies": {
-        "com.syomus.proceduraltoolkit": "0.2.3",
-        "com.nition.unity-octree": "0.0.1-preview"
-      },
-      "hash": "b43732b57c43019d42290c1f824a84d11bf9dfd8"
-    },
-    "com.nition.unity-octree": {
-      "version": "0.0.1-preview",
-      "depth": 1,
-      "source": "registry",
-      "dependencies": {},
-      "url": "https://package.openupm.com"
-    },
-    "com.syomus.proceduraltoolkit": {
-      "version": "0.2.3",
-      "depth": 1,
-      "source": "registry",
-      "dependencies": {
-        "com.unity.ugui": "1.0.0"
-      },
-      "url": "https://package.openupm.com"
     }
   }
 }
