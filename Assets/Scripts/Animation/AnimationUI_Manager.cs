@@ -68,7 +68,7 @@ namespace TiltBrush.FrameAnimation
         bool m_VerifyImmGeometry;
         ImmAnimationTrackSnapshot.Recolor m_ImmRecolor;
         ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
-        ImmAnimationTrackSnapshot.StrokeTransfers m_ImmTransfers;
+        ImmAnimationTrackSnapshot.StrokeChanges m_ImmStrokeChanges;
         bool m_ImmInitializationFailed;
         string m_ImmReportedError;
 
@@ -469,13 +469,18 @@ namespace TiltBrush.FrameAnimation
                 MarkStrokeMembershipChanged(strokeOwner, brush.m_Stroke);
                 return true;
             }
-            // The erase and repaint tools group strokes touched in one update under a plain command.
-            var leaf = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.ChildrenCount == 1
-                ? command.Children[0] : command;
+            // The reshape tool records one child per stroke in a drag. Only a plain group
+            // has no other effects of its own. Mixed groups keep the normal verification path.
+            var group = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.HasChildren
+                ? command.Children : null;
+            var leaf = group?.Count == 1 ? group[0] : command;
+            if (m_ImmSource != null && (group?[0] ?? command) is ModifyStrokePointsCommand first &&
+                TryMarkReshapedStrokes(first, group))
+                return true;
             // These commands move strokes through a temporary or selection canvas. The
             // canvas notifications already invalidated the drawing, including on Undo/Redo.
-            if (m_ImmTransfers != null && m_ImmTransfers.Drawing.Id == m_AuthoringDrawingId &&
-                m_ImmTransfers.After == m_ImmTransfers.Drawing.ContentRevision && leaf?.ChildrenCount == 0 &&
+            if (m_ImmStrokeChanges?.HasTransfers == true && m_ImmStrokeChanges.Drawing.Id == m_AuthoringDrawingId &&
+                m_ImmStrokeChanges.After == m_ImmStrokeChanges.Drawing.ContentRevision && leaf?.ChildrenCount == 0 &&
                 (leaf is TransformItemsCommand || leaf is TransformSelectionCommand || leaf is SelectCommand ||
                  leaf is MoveWidgetCommand { Widget: SelectionWidget }))
                 return true;
@@ -491,9 +496,9 @@ namespace TiltBrush.FrameAnimation
                 if (selectionTargets is { Count: > 0 } && selectionTargets.All(stroke => !SymmetryPeerEditing.IsLinked(stroke) &&
                     (leaf is DuplicateSelectionCommand || stroke.m_PreviousCanvas == ownerDrawing.Canvas)))
                 {
-                    var transfers = MarkStrokeTransfer(ownerDrawing);
-                    transfers.Strokes.UnionWith(selectionTargets);
-                    transfers.SelectionEdit = true;
+                    var changes = MarkStrokeChange(ownerDrawing);
+                    changes.Strokes.UnionWith(selectionTargets);
+                    changes.SelectionEdit = true;
                     return true;
                 }
             }
@@ -542,7 +547,11 @@ namespace TiltBrush.FrameAnimation
             {
                 if (addedStroke != null) MarkStrokeMembershipChanged(drawing, addedStroke);
                 else if (transferred != null && m_ImmSourceDrawingIds.Contains(drawing.Id))
-                    MarkStrokeTransfer(drawing).Strokes.Add(transferred);
+                {
+                    var changes = MarkStrokeChange(drawing);
+                    changes.Strokes.Add(transferred);
+                    changes.HasTransfers = true;
+                }
                 else MarkDrawingContentChanged(drawing);
                 if (App.Scene != null && App.Scene.ActiveCanvas == canvas)
                 {
@@ -551,14 +560,39 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
-        private ImmAnimationTrackSnapshot.StrokeTransfers MarkStrokeTransfer(FrameDrawing drawing)
+        private bool TryMarkReshapedStrokes(ModifyStrokePointsCommand first, IReadOnlyList<BaseCommand> group)
+        {
+            var canvas = first.TargetStroke?.Canvas;
+            if (canvas == null || !m_Drawings.TryGet(canvas, out var drawing) ||
+                !m_ImmSourceDrawingIds.Contains(drawing.Id)) return false;
+
+            // A linked peer or another command can change strokes that aren't named here.
+            // Validate the entire gesture before recording a single revision for the drawing.
+            if (group == null)
+            {
+                if (first.HasChildren || SymmetryPeerEditing.IsLinked(first.TargetStroke)) return false;
+                MarkStrokeChange(drawing).Strokes.Add(first.TargetStroke);
+                return true;
+            }
+            foreach (var child in group)
+            {
+                if (child is not ModifyStrokePointsCommand edit || edit.HasChildren ||
+                    edit.TargetStroke?.Canvas != canvas || SymmetryPeerEditing.IsLinked(edit.TargetStroke))
+                    return false;
+            }
+            var changes = MarkStrokeChange(drawing);
+            foreach (ModifyStrokePointsCommand edit in group) changes.Strokes.Add(edit.TargetStroke);
+            return true;
+        }
+
+        private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing)
         {
             long before = drawing.ContentRevision;
             MarkDrawingContentChanged(drawing);
-            if (m_ImmTransfers?.Drawing != drawing || m_ImmTransfers.After != before)
-                m_ImmTransfers = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, before);
-            m_ImmTransfers.After = drawing.ContentRevision;
-            return m_ImmTransfers;
+            if (m_ImmStrokeChanges?.Drawing != drawing || m_ImmStrokeChanges.After != before)
+                m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before);
+            m_ImmStrokeChanges.After = drawing.ContentRevision;
+            return m_ImmStrokeChanges;
         }
 
         private void MarkDrawingContentChanged(FrameDrawing drawing)
@@ -2739,10 +2773,10 @@ namespace TiltBrush.FrameAnimation
             bool eligible = ImmAnimationTrackSnapshot.TryCreate(track,
                     id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                     GetImmStrokes, HasImmWidgetContent, out m_ImmSnapshot, previous,
-                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor, m_ImmStrokeMembership, m_ImmTransfers);
+                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor, m_ImmStrokeMembership, m_ImmStrokeChanges);
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
-            m_ImmTransfers = null;
+            m_ImmStrokeChanges = null;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
             if (eligible) m_ImmPlayer?.SetTrack(m_ImmSnapshot.Drawings, m_ImmSnapshot.Frames);
@@ -2902,7 +2936,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmSnapshot = null;
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
-            m_ImmTransfers = null;
+            m_ImmStrokeChanges = null;
             m_ImmSourceDrawingIds.Clear();
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;

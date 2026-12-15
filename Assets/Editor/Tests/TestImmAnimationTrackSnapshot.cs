@@ -157,21 +157,21 @@ namespace TiltBrush.Tests
                 var copy = MakeStroke(Quill.BRUSH_QUILL_CUBE);
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => new[] { original, retained },
                     _ => false, out var previous));
-                var edits = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, drawing.ContentRevision)
+                var edits = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, drawing.ContentRevision)
                     { SelectionEdit = true };
                 edits.Strokes.UnionWith(new[] { original, copy });
                 drawing.MarkContentChanged();
                 edits.After = drawing.ContentRevision;
                 var visible = new[] { original, copy, retained };
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
-                    _ => false, out var inserted, previous, transfers: edits));
+                    _ => false, out var inserted, previous, changes: edits));
                 Assert.AreSame(previous.Drawings[0].Strokes[1].Points, inserted.Drawings[0].Strokes[2].Points);
 
                 // The same command can bake the selection transform into the original before copying.
                 for (int i = 0; i < original.m_ControlPoints.Length; ++i)
                     original.m_ControlPoints[i].m_Pos += Vector3.right;
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
-                    _ => false, out var moved, previous, transfers: edits));
+                    _ => false, out var moved, previous, changes: edits));
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(original, out var expected, out _));
                 Assert.AreEqual(expected.Points[0].Position, moved.Drawings[0].Strokes[0].Points[0].Position);
                 Assert.AreNotEqual(previous.Drawings[0].Strokes[0].Points[0].Position, expected.Points[0].Position);
@@ -199,13 +199,13 @@ namespace TiltBrush.Tests
                 var visible = new[] { retained, scaled };
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
                     _ => false, out var previous));
-                var edits = new ImmAnimationTrackSnapshot.StrokeTransfers(drawing, drawing.ContentRevision);
+                var edits = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, drawing.ContentRevision);
                 scaled.m_BrushScale *= .25f;
                 edits.Strokes.Add(scaled);
                 drawing.MarkContentChanged();
                 edits.After = drawing.ContentRevision;
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
-                    _ => false, out var current, previous, transfers: edits));
+                    _ => false, out var current, previous, changes: edits));
                 Assert.AreEqual(previous.Drawings[0].BiggestStroke * .5f, current.Drawings[0].BiggestStroke);
                 Assert.AreSame(previous.Drawings[0].Strokes[0].Points, current.Drawings[0].Strokes[0].Points);
 
@@ -213,7 +213,7 @@ namespace TiltBrush.Tests
                 retained.m_BrushGuid = Guid.Empty;
                 drawing.MarkContentChanged();
                 Assert.IsFalse(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
-                    _ => false, out _, previous, transfers: edits));
+                    _ => false, out _, previous, changes: edits));
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }
         }

@@ -395,7 +395,18 @@ namespace TiltBrush.Tests
         public IEnumerator EraseAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 512, erase: true);
 
         [UnityTest, Category("AnimationPerformance")]
-        public IEnumerator TransformAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, transform: true);
+        public IEnumerator TransformAndUndoOnHeldImmDrawing() =>
+            MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.Transform);
+
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator ReshapeAndUndoOnHeldImmDrawing() =>
+            MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.Reshape);
+
+        [UnityTest, Category("AnimationPerformance")]
+        public IEnumerator ReshapeSingleStrokeAndUndoOnHeldImmDrawing() =>
+            MeasureDenseEdits(1024, 128, geometryEdit: GeometryEdit.ReshapeSingle);
+
+        private enum GeometryEdit { None, Transform, Reshape, ReshapeSingle }
 
         private enum SelectionEdit { None, Delete, Duplicate }
 
@@ -406,7 +417,8 @@ namespace TiltBrush.Tests
         public IEnumerator DuplicateSelectionAndUndoOnHeldImmDrawing() => MeasureDenseEdits(1024, 128, selectionEdit: SelectionEdit.Duplicate);
 
         private static IEnumerator MeasureDenseEdits(int strokes, int ordinal = 0, bool batch = false,
-            bool append = false, bool consecutive = false, bool erase = false, bool transform = false, SelectionEdit selectionEdit = SelectionEdit.None)
+            bool append = false, bool consecutive = false, bool erase = false,
+            GeometryEdit geometryEdit = GeometryEdit.None, SelectionEdit selectionEdit = SelectionEdit.None)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Edit presentation requires a graphics device.");
@@ -435,7 +447,8 @@ namespace TiltBrush.Tests
                     stroke = AddStroke(canvas, camera, 0, 0, new Vector2(0, -.03f));
                 else
                     secondStroke = AddStroke(canvas, camera, 0, 0, new Vector2(-.30f, .23f),
-                        batch || transform || selectionEdit != SelectionEdit.None ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
+                        batch || geometryEdit != GeometryEdit.None || selectionEdit != SelectionEdit.None
+                            ? Quill.BRUSH_QUILL_CUBE : Quill.BRUSH_QUILL_CYLINDER);
                 // The other strokes are visible on both sides of the camera's central readback area.
                 // Both sizes contain the same isolated, 16-point stroke at the center.
                 for (int i = 1; i < strokes; ++i)
@@ -498,7 +511,8 @@ namespace TiltBrush.Tests
                     var committingTail = driver.GetType().GetField("_committingTailEdit", PrivateInstance);
                     if (append) Assert.IsNotNull(committingTail);
                     var committingSection = driver.GetType().GetField("_committingSectionEdit", PrivateInstance);
-                    if (erase || transform || selectionEdit != SelectionEdit.None) Assert.IsNotNull(committingSection);
+                    if (erase || geometryEdit != GeometryEdit.None || selectionEdit != SelectionEdit.None)
+                        Assert.IsNotNull(committingSection);
                     if (selectionEdit != SelectionEdit.None)
                     {
                         yield return CheckSelectionMembership(manager, camera, probe, target, pixels, document,
@@ -506,11 +520,11 @@ namespace TiltBrush.Tests
                             () => (bool)committingSection.GetValue(driver), selectionEdit == SelectionEdit.Duplicate);
                         yield break;
                     }
-                    if (transform)
+                    if (geometryEdit != GeometryEdit.None)
                     {
-                        yield return CheckTransformedStrokes(manager, camera, probe, target, pixels, document,
+                        yield return CheckGeometryEdits(manager, camera, probe, target, pixels, document,
                             layer, handle, new[] { stroke, secondStroke }, CheckNeighborPixels,
-                            () => (bool)committingSection.GetValue(driver));
+                            () => (bool)committingSection.GetValue(driver), geometryEdit);
                         yield break;
                     }
                     if (consecutive)
@@ -929,9 +943,44 @@ namespace TiltBrush.Tests
             }
         }
 
-        private static IEnumerator CheckTransformedStrokes(AnimationUI_Manager manager, Camera camera,
+        private static PointerManager.ControlPoint[] BendStroke(Stroke stroke, TrTransform view, Vector3 offset)
+        {
+            // Equal arc lengths keep the transported orientations aligned with the section planes.
+            var original = stroke.m_ControlPoints;
+            var points = (PointerManager.ControlPoint[])original.Clone();
+            var center = (original[0].m_Pos + original[original.Length - 1].m_Pos) * .5f;
+            const float halfAngle = 1.1f;
+            float radius = .03f * view.scale / Mathf.Sin(halfAngle);
+            for (int j = 0; j < points.Length; ++j)
+            {
+                float angle = halfAngle * (2f * j / (points.Length - 1) - 1f);
+                var arc = new Vector3(Mathf.Cos(angle) - Mathf.Cos(halfAngle), Mathf.Sin(angle), 0);
+                points[j].m_Pos = center + offset + view.rotation * (arc * radius);
+            }
+            StrokeSculptInfluence.TransportOrientations(original, points);
+            return points;
+        }
+
+        private static void ReshapeStrokes(Stroke[] strokes, TrTransform view, Vector3 translation)
+        {
+            // Mirror a drag with two successive samples and one undo group.
+            var gesture = new BaseCommand();
+            for (int i = 0; i < strokes.Length; ++i)
+            {
+                var stroke = strokes[i];
+                Vector3 offset = i == 0 ? translation : -translation;
+                var end = BendStroke(stroke, view, offset);
+                var command = new ModifyStrokePointsCommand(stroke, BendStroke(stroke, view, offset * .5f), gesture);
+                command.Redo();
+                command.UpdateEndPoints(end);
+                command.Redo();
+            }
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(gesture);
+        }
+
+        private static IEnumerator CheckGeometryEdits(AnimationUI_Manager manager, Camera camera,
             CameraProbe probe, RenderTexture target, Texture2D pixels, ImmDocument document, int layer,
-            ulong handle, Stroke[] selected, Action checkNeighbors, Func<bool> committing)
+            ulong handle, Stroke[] selected, Action checkNeighbors, Func<bool> committing, GeometryEdit edit)
         {
             var memory = SketchMemoryScript.m_Instance;
             var selection = SelectionManager.m_Instance;
@@ -939,7 +988,10 @@ namespace TiltBrush.Tests
             using var partial = Unity.Profiling.ProfilerRecorder.StartNew(ImmAnimationTrackSnapshot.TransformProjectionMarker, capacity: 32);
             var view = App.Scene.Pose.inverse * TrTransform.FromTransform(camera.transform);
             Vector3 translation = view.rotation * Vector3.up * (.24f * view.scale);
-            foreach (string operation in new[] { "transform", "undo", "redo", "deselect" })
+            var operations = edit != GeometryEdit.Transform
+                ? new[] { "reshape", "undo", "redo" }
+                : new[] { "transform", "undo", "redo", "deselect" };
+            foreach (string operation in operations)
             {
                 manager.TimelineSlideDown(false);
                 if (operation == "transform" || operation == "deselect")
@@ -954,7 +1006,15 @@ namespace TiltBrush.Tests
                 full.Start();
                 partial.Reset();
                 partial.Start();
-                if (operation == "transform")
+                if (operation == "reshape")
+                {
+                    if (edit == GeometryEdit.ReshapeSingle)
+                        memory.PerformAndRecordCommand(new ModifyStrokePointsCommand(selected[0],
+                            BendStroke(selected[0], view, translation)));
+                    else
+                        ReshapeStrokes(selected, view, translation);
+                }
+                else if (operation == "transform")
                 {
                     // Rotate around the isolated center stroke, shrink both strokes and move them up.
                     var delta = TrTransform.TRS(translation,
@@ -979,11 +1039,12 @@ namespace TiltBrush.Tests
                 Assert.AreEqual(prior + 1, Presented(document), operation);
                 Assert.IsNull(ReadProjectionMilliseconds(full), $"Full reprojection during {operation}.");
                 Assert.IsNotNull(ReadProjectionMilliseconds(partial), $"No incremental projection during {operation}.");
-                bool moved = operation == "transform" || operation == "redo";
+                bool moved = operation == "transform" || operation == "reshape" || operation == "redo";
                 Assert.AreEqual(moved ? -1 : 0, ReadDrawingColor(target, pixels, 3), $"Center after {operation}");
                 Assert.AreEqual(moved ? 0 : -1, ReadDrawingColor(target, pixels, 3, new Vector2Int(96, 161)),
                     $"Destination after {operation}");
-                Assert.AreEqual(operation == "undo" ? 0 : -1, ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
+                Assert.AreEqual(operation == "undo" || edit == GeometryEdit.ReshapeSingle ? 0 : -1,
+                    ReadDrawingColor(target, pixels, 3, new Vector2Int(15, 170)),
                     $"Second stroke after {operation}");
                 checkNeighbors();
                 for (int frame = 0; frame < 2; ++frame)

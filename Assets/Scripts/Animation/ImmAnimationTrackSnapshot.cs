@@ -72,17 +72,18 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
-        // Moving a selection round-trips through another canvas. Only reuse the projected
-        // strokes if these transfers account for every revision since the last snapshot.
-        internal sealed class StrokeTransfers
+        // Selection changes and reshape commands can share a preview update. Reuse
+        // projections only when the tracked strokes account for every intervening revision.
+        internal sealed class StrokeChanges
         {
             internal readonly FrameDrawing Drawing;
             internal readonly long Before;
             internal long After;
             internal bool SelectionEdit;
+            internal bool HasTransfers;
             internal readonly HashSet<Stroke> Strokes = new(new ReferenceComparer<Stroke>());
 
-            internal StrokeTransfers(FrameDrawing drawing, long before)
+            internal StrokeChanges(FrameDrawing drawing, long before)
             {
                 Drawing = drawing;
                 Before = before;
@@ -137,7 +138,7 @@ namespace TiltBrush.FrameAnimation
             Func<AnimationDrawingId, FrameDrawing> resolve, Func<CanvasScript, IEnumerable<Stroke>> strokes,
             Func<CanvasScript, bool> hasWidgets, out ImmAnimationTrackSnapshot snapshot,
             ImmAnimationTrackSnapshot previous = null, Action<FrameDrawing> verifyCachedGeometry = null,
-            Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeTransfers transfers = null)
+            Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeChanges changes = null)
         {
             snapshot = null;
             if (track == null || !track.Visible || track.Deleted || track.Length == 0 ||
@@ -184,9 +185,9 @@ namespace TiltBrush.FrameAnimation
                         if (!(canReuseProjection && TryProjectMembershipEdit(drawing.ContentRevision, membership.Stroke,
                                   previousOrder, order, paint, out var current)) &&
                             !(verifyCachedGeometry == null && !recolor.FromSelection && paint != null &&
-                              transfers?.Drawing == drawing && transfers.Before == paint.Revision &&
-                              transfers.After == drawing.ContentRevision &&
-                              TryProjectTransfers(transfers, previousOrder, order, paint, out current)) &&
+                              changes?.Drawing == drawing && changes.Before == paint.Revision &&
+                              changes.After == drawing.ContentRevision &&
+                              TryProjectStrokeChanges(changes, previousOrder, order, paint, out current)) &&
                             !TryProjectDrawing(id, drawing.ContentRevision, order, out current))
                         {
                             if (cached) verifyCachedGeometry(drawing);
@@ -326,7 +327,7 @@ namespace TiltBrush.FrameAnimation
 
         // A selection command can pass through the selection canvas several times before the
         // next preview. Only a pure ordered insertion or removal can reuse the packed drawing.
-        private static bool TryProjectSelectionEdit(StrokeTransfers edits, Stroke[] before, Stroke[] after,
+        private static bool TryProjectSelectionEdit(StrokeChanges edits, Stroke[] before, Stroke[] after,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;
@@ -381,7 +382,7 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        private static bool TryProjectTransfers(StrokeTransfers edits, Stroke[] before, Stroke[] after,
+        private static bool TryProjectStrokeChanges(StrokeChanges edits, Stroke[] before, Stroke[] after,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;

@@ -16,7 +16,8 @@ namespace TiltBrush
 {
     public class ModifyStrokePointsCommand : BaseCommand
     {
-        private Stroke m_TargetStroke;
+        private readonly Stroke m_TargetStroke;
+        internal Stroke TargetStroke => m_TargetStroke;
         private PointerManager.ControlPoint[] m_StartPoints;
         private PointerManager.ControlPoint[] m_EndPoints;
 
