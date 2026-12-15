@@ -108,6 +108,20 @@ namespace TiltBrush
                 return;
             }
 
+            // Combining the layer model itself replaces it. Otherwise add the
+            // selected geometry to the existing model, in its own display frame.
+            var destination = LayerBlocksModel(canvas);
+            if (destination != null && !selected.Contains(destination))
+            {
+                if (!destination.CanExtendBlocksModel(canvas)) return;
+                var command = destination.AppendBlocksCommand(result, modelToWorld);
+                if (command == null) return;
+                command.ReplaceSelection(selected);
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+                SelectionManager.m_Instance.RemoveFromSelection(false);
+                return;
+            }
+
             // The native importer subtracts the mean part offset. Place the widget at that same point.
             var center = result.meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / result.meshes.Count;
             var pose = TrTransform.TRS(modelToWorld.MultiplyPoint3x4(center), rotation, 1);
