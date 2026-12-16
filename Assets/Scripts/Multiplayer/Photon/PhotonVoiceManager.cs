@@ -62,6 +62,12 @@ public class PhotonVoiceManager : IVoiceConnectionHandler, IConnectionCallbacks,
             m_VoiceConnection = GameObject.FindFirstObjectByType<VoiceConnection>();
             if (m_VoiceConnection == null) throw new Exception("[PhotonVoiceManager] VoiceConnection component not found in scene");
             m_VoiceConnection.VoiceLogger.LogLevel = Photon.Voice.LogLevel.Error;
+            // Photon would otherwise start capture on join, before Android grants mic access.
+            // StartSpeaking and StopSpeaking own the recorder lifecycle.
+            if (m_VoiceConnection.PrimaryRecorder != null)
+            {
+                m_VoiceConnection.PrimaryRecorder.RecordWhenJoined = false;
+            }
 
             m_VoiceConnection.Settings = new AppSettings
             {
@@ -377,11 +383,13 @@ public class PhotonVoiceManager : IVoiceConnectionHandler, IConnectionCallbacks,
 
     public void OnJoinRoomFailed(short returnCode, string message)
     {
-        Debug.LogErrorFormat("OnJoinRoomFailed  errorCode={1} errorMessage={2}", returnCode, message);
+        StopSpeaking();
+        Debug.LogError($"OnJoinRoomFailed errorCode={returnCode} errorMessage={message}");
     }
 
     public void OnLeftRoom()
     {
+        StopSpeaking();
     }
 
     #endregion
@@ -399,6 +407,7 @@ public class PhotonVoiceManager : IVoiceConnectionHandler, IConnectionCallbacks,
 
     public void OnDisconnected(DisconnectCause cause)
     {
+        StopSpeaking();
         if (cause == DisconnectCause.None || cause == DisconnectCause.DisconnectByClientLogic || cause == DisconnectCause.ApplicationQuit)
         {
             return;
