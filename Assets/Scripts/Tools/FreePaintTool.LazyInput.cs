@@ -22,21 +22,41 @@ namespace TiltBrush
         private bool m_LazyInputActive;
         private static bool m_LazyInputTangentMode;
         private bool m_showLazyInputVisuals;
-        private float m_lazyInputRate;
+        [Header("Lazy Input")]
+        [SerializeField, Min(0.2f), Tooltip("How quickly the pointer closes the gap at full trigger pressure.")]
+        private float m_LazyInputMaxSpeed = 5.5f;
+        [SerializeField, Min(0.01f), Tooltip("How quickly follow speed changes when you squeeze or release the trigger.")]
+        private float m_LazyInputAcceleration = 0.99f;
+
+        private float m_LazyInputSpeed;
+        private float m_lazyInputRate; // Interpolation fraction for this frame only.
 
         void UpdateLazyInputRate()
         {
             if (!m_LazyInputActive)
             {
+                m_LazyInputSpeed = 0f;
                 m_lazyInputRate = 1;
                 return;
             }
 
-            float lerpRateGoal = m_brushTriggerRatio * Time.deltaTime * Mathf.Lerp(0.2f, 5, Mathf.Pow(m_brushTriggerRatio, 5));
+            // The old MoveTowards step changed a per-frame fraction by 0.01 per second.
+            // At 90 Hz that corresponds to 0.9 per second squared, plus the old Lerp term.
+            const float referenceHz = 90f;
+            float dt = Time.deltaTime;
+            float target = m_brushTriggerRatio * Mathf.Lerp(0.2f, m_LazyInputMaxSpeed, Mathf.Pow(m_brushTriggerRatio, 5));
+            float difference = Mathf.Abs(target - m_LazyInputSpeed);
+            float acceleration = m_LazyInputAcceleration + 0.01f * difference;
 
-            // add laziness to the rate at which laziness changes!
-            m_lazyInputRate = Mathf.Lerp(m_lazyInputRate, lerpRateGoal, Time.deltaTime * 0.01f);
-            m_lazyInputRate = Mathf.MoveTowards(m_lazyInputRate, lerpRateGoal, Time.deltaTime * 0.01f);
+            // Average over the ramp and any time spent at the target within this frame.
+            float rampTime = Mathf.Min(dt, difference / acceleration);
+            float previous = m_LazyInputSpeed;
+            m_LazyInputSpeed = Mathf.MoveTowards(previous, target, acceleration * dt);
+            float integratedSpeed = (previous + m_LazyInputSpeed) * 0.5f * rampTime + target * (dt - rampTime);
+
+            // Match the fraction of the gap left after the equivalent number of 90 Hz frames.
+            float averageSpeed = dt > 0f ? integratedSpeed / dt : 0f;
+            m_lazyInputRate = 1f - Mathf.Pow(1f - Mathf.Clamp01(averageSpeed / referenceHz), dt * referenceHz);
         }
 
         private static TrTransform TangentLazyLerp(TrTransform startTx, TrTransform endTx, float lerpT)
@@ -101,6 +121,7 @@ namespace TiltBrush
 
                 m_btCursorPos = pos;
                 m_btCursorRot = rot;
+                m_LazyInputSpeed = 0f;
                 m_lazyInputRate = 0;
 
                 EndLazyInputVisuals();
