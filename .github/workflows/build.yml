@@ -661,7 +661,7 @@ jobs:
       github.event_name == 'push' &&
       github.repository == 'icosa-foundation/open-brush' &&
       (github.ref == 'refs/heads/main' || contains(github.ref, 'refs/tags/v'))
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -677,71 +677,22 @@ jobs:
           name: MacOS
           path: build_macos
 
-      # See https://docs.github.com/en/actions/deployment/deploying-xcode-applications/installing-an-apple-certificate-on-macos-runners-for-xcode-development
-      - name: Install the Apple certificate and provisioning profile
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_BUILD_CERTIFICATE_BASE64 }}
-          INSTALL_CERTIFICATE_BASE64: ${{ secrets.APPLE_INSTALL_CERTIFICATE_BASE64 }}
-          P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
-          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.APPLE_BUILD_PROVISION_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
-        run: |
-          BUILD_CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
-          INSTALL_CERTIFICATE_PATH=$RUNNER_TEMP/install_certificate.p12
-          PP_PATH=$RUNNER_TEMP/openbrushmac.provisionprofile
-          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
-
-          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $BUILD_CERTIFICATE_PATH
-          echo -n "$INSTALL_CERTIFICATE_BASE64" | base64 --decode -o $INSTALL_CERTIFICATE_PATH
-          echo -n "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode -o $PP_PATH
-
-          # create temporary keychain
-          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-
-          # import certificate to keychain
-          security import $BUILD_CERTIFICATE_PATH -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
-          security import $INSTALL_CERTIFICATE_PATH -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
-          security list-keychain -d user -s $KEYCHAIN_PATH
-
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          cp $PP_PATH ~/Library/MobileDevice/Provisioning\ Profiles
-
       - name: Sign the release
         env:
-          VERSION: ${{ needs.configuration.outputs.version }}
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
         run: |
-          tar xvfz build_macos/*tgz
-
+          tar xzf build_macos/OpenBrush.tgz
           shopt -s nullglob
-          APP_PATHS=(StandaloneOSX/OpenBrush*.app)
-          if [[ ${#APP_PATHS[@]} -ne 1 ]]; then
-            echo "Expected exactly one OpenBrush app, found ${#APP_PATHS[@]}."
+          apps=(StandaloneOSX/OpenBrush*.app)
+          if [[ ${#apps[@]} -ne 1 ]]; then
+            echo "Expected exactly one OpenBrush app, found ${#apps[@]}."
             exit 1
           fi
-          FILENAME=$(basename "$(readlink -f "${APP_PATHS[0]}")")
+          bash Support/macos/sign-linux.sh --code-signature-flags runtime \
+            --entitlements-xml-file Support/macos/OpenBrush.entitlements "${apps[0]}"
+          tar czf OpenBrush.tgz StandaloneOSX
 
-          pushd StandaloneOSX/
-
-          # Sign every native binary explicitly. Sign code from the inside out, then seal its containing bundle and finally the application itself.
-          while IFS= read -r -d '' native_file; do
-              if file -b "$native_file" | grep -q 'Mach-O'; then
-                  codesign --force --verify --verbose --timestamp --options runtime --sign "Developer ID Application: Icosa Gallery Ltd (${{ vars.APPLE_TEAM_ID }})" "$native_file"
-              fi
-          done < <(find "$FILENAME" -type f -print0)
-
-          while IFS= read -r -d '' code_bundle; do
-              codesign --force --verify --verbose --timestamp --options runtime --sign "Developer ID Application: Icosa Gallery Ltd (${{ vars.APPLE_TEAM_ID }})" "$code_bundle"
-          done < <(find "$FILENAME/Contents" -depth -type d \( \
-            -name '*.app' -o -name '*.bundle' -o -name '*.framework' -o \
-            -name '*.plugin' -o -name '*.xpc' \) -print0)
-
-          codesign --force --verify --verbose --timestamp --options runtime --entitlements ../Support/macos/OpenBrush.entitlements --sign "Developer ID Application: Icosa Gallery Ltd (${{ vars.APPLE_TEAM_ID }})" "$FILENAME"
-          codesign --verify --deep --strict --verbose=4 "$FILENAME"
-          popd
-
-          tar -c -v -z -f OpenBrush.tgz StandaloneOSX
       - name: Upload signed app
         uses: actions/upload-artifact@v7
         with:
@@ -757,7 +708,7 @@ jobs:
       github.repository == 'icosa-foundation/open-brush' &&
       (github.ref == 'refs/heads/main' || contains(github.ref, 'refs/tags/v'))
 
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -773,45 +724,46 @@ jobs:
           name: MacOS (signed)
           path: build_macos
 
-      - name: Create a notarized DMG
+      - name: Build Mozilla DMG tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y hfsprogs libbz2-dev zlib1g-dev
+          git init -q dmg-tools
+          git -C dmg-tools fetch --depth=1 https://github.com/mozilla/libdmg-hfsplus.git fa1f1561cad074f5bd75811d3914a4d6191679e1
+          git -C dmg-tools checkout --detach FETCH_HEAD
+          cmake -S dmg-tools -B tools -DCMAKE_BUILD_TYPE=Release
+          cmake --build tools --parallel --target dmg-bin hfsplus
+
+      - name: Create DMG
         env:
           VERSION: ${{ needs.configuration.outputs.version }}
         run: |
-          tar xvfz build_macos/*tgz
-
+          tar xzf build_macos/OpenBrush.tgz
           mkdir dist
-          export FILENAME=$(basename $(readlink -f StandaloneOSX/OpenBrush*.app))
+          ln -s /Applications StandaloneOSX/Applications
+          # Leave space for HFS+ metadata and allocation rounding.
+          size=$(du -sm StandaloneOSX | cut -f1)
+          truncate -s "$((size + size / 10 + 128))M" disk.hfs
+          mkfs.hfsplus -v "Open Brush $VERSION" disk.hfs
+          tools/hfs/hfsplus disk.hfs addall StandaloneOSX --symlinks=clone_link --special-modes=no
+          tools/dmg/dmg -c zlib build disk.hfs dist/OpenBrush.dmg
 
-          cp Support/macos/background.png StandaloneOSX/
-          cp Support/macos/background@2x.png StandaloneOSX/
-          pip install jinjanator
-          jinjanate Support/macos/openbrush-dmg.json.j2 > StandaloneOSX/openbrush-dmg.json
-          pushd StandaloneOSX/
-          npx appdmg openbrush-dmg.json ../dist/OpenBrush.dmg
-          popd
-
-          NOTARY_RESULT="$RUNNER_TEMP/notary-result.json"
-
-          set +e
-          xcrun notarytool submit dist/OpenBrush.dmg --team-id ${{ vars.APPLE_TEAM_ID }} --apple-id ${{ vars.APPLE_ID }} --password ${{ secrets.APPLE_APPLICATION_SPECIFIC_PASSWORD }} --wait --output-format json > "$NOTARY_RESULT"
-          NOTARY_EXIT=$?
-          set -e
-
-          cat "$NOTARY_RESULT"
-          SUBMISSION_ID=$(plutil -extract id raw -o - "$NOTARY_RESULT" 2>/dev/null || true)
-          NOTARY_STATUS=$(plutil -extract status raw -o - "$NOTARY_RESULT" 2>/dev/null || true)
-
-          if [[ -n "$SUBMISSION_ID" && "$NOTARY_STATUS" != "Accepted" ]]; then
-            echo "Notarization returned '$NOTARY_STATUS'; fetching Apple's diagnostic log."
-            xcrun notarytool log "$SUBMISSION_ID" --team-id ${{ vars.APPLE_TEAM_ID }} --apple-id ${{ vars.APPLE_ID }} --password ${{ secrets.APPLE_APPLICATION_SPECIFIC_PASSWORD }} || true
-          fi
-
-          if [[ $NOTARY_EXIT -ne 0 || "$NOTARY_STATUS" != "Accepted" ]]; then
-            echo "Notarization failed (exit=$NOTARY_EXIT, status='$NOTARY_STATUS')."
-            exit 1
-          fi
-
-          xcrun stapler staple dist/OpenBrush.dmg
+      - name: Sign, notarize and staple DMG
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_P8: ${{ secrets.APPSTORE_P8 }}
+        run: |
+          bash Support/macos/sign-linux.sh dist/OpenBrush.dmg
+          keys=$(mktemp -d)
+          trap 'rm -rf "$keys"' EXIT
+          printf '%b' "$APPSTORE_P8" > "$keys/key.p8"
+          "$RUNNER_TEMP/rcodesign" encode-app-store-connect-api-key \
+            "$APPSTORE_ISSUER_ID" "$APPSTORE_KEY_ID" "$keys/key.p8" -o "$keys/key.json"
+          "$RUNNER_TEMP/rcodesign" notary-submit --api-key-file "$keys/key.json" \
+            --staple --max-wait-seconds 3600 dist/OpenBrush.dmg
 
       - name: Upload notarized dmg
         uses: actions/upload-artifact@v7
