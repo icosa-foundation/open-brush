@@ -226,7 +226,12 @@ namespace TiltBrush
 
         public void RegisterTransformVisualMeshes(SelectionEffect selectionEffect)
         {
-            RegisterRendererMesh(selectionEffect, TransformVisualsRenderer);
+            // The outline shell overlaps the controller body. Replacing its front-culling
+            // shader with the mobile selection material draws a second solid controller.
+            if (!selectionEffect.UseMobileMaterialHighlights)
+            {
+                RegisterRendererMesh(selectionEffect, TransformVisualsRenderer);
+            }
             switch (Style)
             {
                 case ControllerStyle.OculusTouch:

@@ -59,6 +59,7 @@ namespace TiltBrush
 
         private Transform m_ModelInstance;
         private ObjModelScript m_ObjModelScript;
+        private bool m_KeepMobileHighlight;
         private GsplatRenderer m_GsplatRenderer;
         private int m_GsplatHighlightFrame = -1;
         private float m_GsplatBaseBrightness;
@@ -441,6 +442,11 @@ namespace TiltBrush
             m_ModelInstance = Instantiate(m_Model.m_ModelParent);
             m_ModelInstance.parent = this.transform;
             m_ModelInstance.gameObject.SetActive(true);
+            // Animation can write materials and property blocks between camera renders.
+            m_KeepMobileHighlight = Application.isMobilePlatform && !IsVoxModel() &&
+                !m_Model.IsGsplatModel &&
+                m_ModelInstance.GetComponentInChildren<Animation>(true) == null &&
+                m_ModelInstance.GetComponentInChildren<Animator>(true) == null;
             m_GsplatRenderer = m_ModelInstance.GetComponentInChildren<GsplatRenderer>(includeInactive: true);
             CaptureGsplatBaseBrightness();
 
@@ -1077,7 +1083,7 @@ namespace TiltBrush
             }
             if (m_ObjModelScript != null && m_ObjModelScript.NumMeshes > 0)
             {
-                m_ObjModelScript.RegisterHighlight();
+                m_ObjModelScript.RegisterHighlight(m_KeepMobileHighlight);
                 return;
             }
             if (UpdateGsplatSelectionHighlight())
