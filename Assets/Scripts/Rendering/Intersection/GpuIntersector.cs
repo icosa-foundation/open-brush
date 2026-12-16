@@ -304,6 +304,7 @@ namespace TiltBrush
             // Global uniforms read by the intersection shader's SphereInTriangle test.
             Shader.SetGlobalVector("vSphereCenter", vDetectionCenter_GS);
             Shader.SetGlobalFloat("fSphereRad", radius_GS);
+            float radiusSquared = radius_GS * radius_GS;
 
             // Set up the camera's orthographic frustum centered on the detection sphere.
             // The camera itself never renders (it's disabled) - we only use its matrices.
@@ -338,8 +339,7 @@ namespace TiltBrush
                 {
                     var r = batch.GetComponent<MeshRenderer>();
                     if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
-                    if (((1 << r.gameObject.layer) & renderCullingMask) == 0) continue;
-                    DrawRendererSubmeshes(r);
+                    DrawIntersectionCandidate(r, renderCullingMask, vDetectionCenter_GS, radiusSquared);
                 }
             }
 
@@ -353,9 +353,7 @@ namespace TiltBrush
                     var renderers = w.m_WidgetScript.GetComponentsInChildren<Renderer>(false);
                     for (int i = 0; i < renderers.Length; i++)
                     {
-                        var r = renderers[i];
-                        if (((1 << r.gameObject.layer) & renderCullingMask) == 0) continue;
-                        DrawRendererSubmeshes(r);
+                        DrawIntersectionCandidate(renderers[i], renderCullingMask, vDetectionCenter_GS, radiusSquared);
                     }
                 }
             }
@@ -368,8 +366,13 @@ namespace TiltBrush
             return resultTexture;
         }
 
-        private void DrawRendererSubmeshes(Renderer renderer)
+        private void DrawIntersectionCandidate(Renderer renderer, int layerMask, Vector3 center, float radiusSquared)
         {
+            if (((1 << renderer.gameObject.layer) & layerMask) == 0) return;
+
+            // DrawRenderer bypasses camera culling. Keep tangential hits for the shader's triangle test.
+            if (renderer.bounds.SqrDistance(center) > radiusSquared) return;
+
             int subMeshCount = 1;
             if (renderer is SkinnedMeshRenderer skinnedMeshRenderer &&
                 skinnedMeshRenderer.sharedMesh != null)

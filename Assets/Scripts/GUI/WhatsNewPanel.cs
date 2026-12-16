@@ -109,7 +109,7 @@ namespace TiltBrush
 
             if (m_NextButton != null)
             {
-                m_NextButton.SetButtonAvailable(m_CurrentItemIndex < m_Items.Count - 1);
+                m_NextButton.gameObject.SetActive(m_CurrentItemIndex < m_Items.Count - 1);
             }
         }
 
