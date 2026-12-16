@@ -22,10 +22,10 @@ Properties {
 
 Category {
   SubShader {
-    Tags { "RenderPipeline"="UniversalPipeline" }
-   Tags {"Queue"="AlphaTest+20"}
+    Tags { "RenderPipeline"="UniversalPipeline" "Queue"="AlphaTest+20" }
 
   Pass {
+      Tags { "LightMode"="SRPDefaultUnlit" }
       Cull Front
       ZWrite On
 
@@ -78,8 +78,9 @@ Category {
     }
 
   Pass {
+      Tags { "LightMode"="UniversalForward" }
       Cull Front
-    ZWrite On
+      ZWrite On
 
       HLSLPROGRAM
       #pragma vertex vert

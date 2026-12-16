@@ -1034,6 +1034,12 @@ namespace TiltBrush
         protected virtual void CloneInitialMaterials(GrabWidget other)
         {
             m_WidgetRenderers = GetComponentsInChildren<Renderer>();
+            // A mobile grab highlight can still be assigned when selection first clones materials.
+            var selectionEffect = App.Instance != null ? App.Instance.SelectionEffect : null;
+            if (selectionEffect != null)
+            {
+                selectionEffect.RestorePersistentHighlightsForMaterialCache(m_WidgetRenderers);
+            }
             m_InitialMaterials = m_WidgetRenderers.ToDictionary(x => x, x => x.sharedMaterials);
             m_NewMaterials = m_WidgetRenderers.ToDictionary(x => x, x => x.materials);
         }
