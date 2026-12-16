@@ -168,6 +168,14 @@ namespace TiltBrush
             return CaptureColorUtils.GetFormat(m_Camera);
         }
 
+        internal void RefreshPreview()
+        {
+            if (m_CameraInfo?.renderTexture != null && m_CameraInfo.camera != null)
+            {
+                CreateDisplayRenderTextures();
+            }
+        }
+
         void CreateDisplayRenderTextures()
         {
             RenderTextureFormat format = CameraFormat();
@@ -179,7 +187,9 @@ namespace TiltBrush
             int width, height;
             width = m_DisplayWidth;
             height = m_DisplayHeight;
+            var descriptor = CaptureColorUtils.PreviewDescriptor(width, height, format);
             if (info.renderTexture != null
+                && info.renderTexture.antiAliasing == descriptor.msaaSamples
                 && info.renderTexture.format == format
                 && info.renderTexture.width == width
                 && info.renderTexture.height == height)
@@ -191,7 +201,7 @@ namespace TiltBrush
             info.camera.targetTexture = null;
             Destroy(info.renderTexture);
 
-            info.renderTexture = CreatePreviewRenderTexture(width, height, format);
+            info.renderTexture = new RenderTexture(descriptor);
             info.renderTexture.name = "SshotTex" + tag;
             Debug.Assert(info.renderer != null);
             Debug.Assert(info.renderer.material != null);
@@ -201,11 +211,5 @@ namespace TiltBrush
             info.camera.targetTexture = info.renderTexture;
         }
 
-        private static RenderTexture CreatePreviewRenderTexture(
-            int width, int height, RenderTextureFormat format)
-        {
-            var descriptor = CaptureColorUtils.CreateDescriptor(width, height, format);
-            return new RenderTexture(descriptor);
-        }
     }
 } // namespace TiltBrush
