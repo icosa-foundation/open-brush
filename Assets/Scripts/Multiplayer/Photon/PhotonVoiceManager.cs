@@ -243,7 +243,8 @@ public class PhotonVoiceManager : IVoiceConnectionHandler, IConnectionCallbacks,
             return false;
         }
 
-        // m_Recorder.DebugEchoMode = true;
+        // Start capture only after microphone permission is available.
+        m_Recorder.RecordingEnabled = true;
         m_Recorder.TransmitEnabled = true;
         return true;
     }
@@ -307,6 +308,7 @@ public class PhotonVoiceManager : IVoiceConnectionHandler, IConnectionCallbacks,
         if (m_Recorder != null)
         {
             m_Recorder.TransmitEnabled = false;
+            m_Recorder.RecordingEnabled = false;
             return true;
         }
         return false;
