@@ -689,7 +689,7 @@ jobs:
             echo "Expected exactly one OpenBrush app, found ${#apps[@]}."
             exit 1
           fi
-          bash Support/macos/sign-linux.sh --code-signature-flags runtime \
+          bash Support/macos/sign-linux.sh --for-notarization \
             --entitlements-xml-file Support/macos/OpenBrush.entitlements "${apps[0]}"
           tar czf OpenBrush.tgz StandaloneOSX
 
