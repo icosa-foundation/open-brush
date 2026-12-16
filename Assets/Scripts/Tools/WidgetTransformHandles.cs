@@ -32,7 +32,7 @@ namespace TiltBrush
             if (hit == Handle.None) { return; }
             if (!InputManager.Brush.GetControllerGrip())
             {
-                if (hit > Handle.MoveZ) { return; }
+                if (hit > Handle.PlaneXY) { return; }
                 EditingPivot = true;
                 m_Drag.Begin(hit, point, Pivot, orientation);
             }

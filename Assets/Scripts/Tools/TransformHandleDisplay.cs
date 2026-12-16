@@ -68,6 +68,11 @@ namespace TiltBrush
             for (int i = 0; i < 3; i++)
             {
                 Vector3 n = Axis(i), u = Axis((i + 1) % 3), v = Axis((i + 2) % 3);
+                Vector3 square = (u + v) * PlaneOffset;
+                Vector3 du = u * PlaneHalfSize, dv = v * PlaneHalfSize;
+                Quad(Handle.PlaneYZ + i, square - du - dv, square + du - dv,
+                    square + du + dv, square - du + dv);
+
                 Vector3 basePoint = n * (Arrow - .23f);
                 Vector3 Circle(int k) => u * Mathf.Cos(k * Mathf.PI / 6) + v * Mathf.Sin(k * Mathf.PI / 6);
                 for (int k = 0; k < 12; k++)

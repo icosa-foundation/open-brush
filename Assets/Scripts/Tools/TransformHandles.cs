@@ -6,7 +6,15 @@ namespace TiltBrush
     // how to apply the resulting rigid delta (widget, selection, or mesh geometry).
     internal sealed class TransformHandles
     {
-        internal enum Handle { None, Center, MoveX, MoveY, MoveZ, RotateX, RotateY, RotateZ, ScaleX, ScaleY, ScaleZ }
+        // Triplets are ordered by axis (plane handles use their normal).
+        internal enum Handle
+        {
+            None, Center, MoveX, MoveY, MoveZ, PlaneYZ, PlaneZX, PlaneXY,
+            RotateX, RotateY, RotateZ, ScaleX, ScaleY, ScaleZ
+        }
+
+        internal const float PlaneOffset = .43f;
+        internal const float PlaneHalfSize = .115f;
 
         internal const float Radius = .105f * App.METERS_TO_UNITS;
         internal const float Arrow = 1.4f;
@@ -35,6 +43,15 @@ namespace TiltBrush
                 {
                     best = line;
                     hit = Handle.MoveX + i;
+                }
+                Vector3 square = p - (Vector3.one - axis) * PlaneOffset;
+                float a = Mathf.Max(0, Mathf.Abs(square[(i + 1) % 3]) - PlaneHalfSize);
+                float b = Mathf.Max(0, Mathf.Abs(square[(i + 2) % 3]) - PlaneHalfSize);
+                float plane = along * along + a * a + b * b;
+                if (plane < best)
+                {
+                    best = plane;
+                    hit = Handle.PlaneYZ + i;
                 }
                 float ring = along * along + (radial - 1) * (radial - 1) + .001f;
                 if (ring < best)
@@ -74,7 +91,9 @@ namespace TiltBrush
         internal Vector3 Translation(Vector3 point)
         {
             Vector3 delta = point - m_StartPoint;
-            return Active == Handle.Center ? delta : Vector3.Project(delta, m_Axis);
+            if (Active == Handle.Center) { return delta; }
+            return Active >= Handle.PlaneYZ && Active <= Handle.PlaneXY
+                ? Vector3.ProjectOnPlane(delta, m_Axis) : Vector3.Project(delta, m_Axis);
         }
 
         internal float Scale(Vector3 point) =>
