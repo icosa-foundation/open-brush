@@ -465,7 +465,7 @@ namespace TiltBrush
 
         void CreateDisplayRenderTextures()
         {
-            RenderTextureFormat format = CameraFormat();
+            RenderTextureFormat format = CaptureColorUtils.PreviewFormat(m_LeftInfo.camera, m_Recording);
             CreateDisplayRenderTexture(m_LeftInfo, format, "L");
             if (m_RightInfo != null)
             {
@@ -475,6 +475,7 @@ namespace TiltBrush
 
         void CreateDisplayRenderTexture(CameraInfo info, RenderTextureFormat format, string tag)
         {
+            UrpPostProcessingController.Instance?.SetMobilePreview(info.camera, !m_Recording);
             int width, height;
             width = IsPortrait ? m_DisplayHeight : m_DisplayWidth;
             height = IsPortrait ? m_DisplayWidth : m_DisplayHeight;

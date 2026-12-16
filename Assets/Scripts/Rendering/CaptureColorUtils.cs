@@ -16,6 +16,13 @@ namespace TiltBrush
 
         internal static int PreviewSamples { get; set; }
 
+        internal static RenderTextureFormat PreviewFormat(Camera camera, bool recording = false)
+        {
+            return App.Config.IsMobileHardware && !recording
+                ? RenderTextureFormat.ARGB32
+                : GetFormat(camera);
+        }
+
         internal static RenderTextureDescriptor PreviewDescriptor(
             int width, int height, RenderTextureFormat format, bool recording = false)
         {

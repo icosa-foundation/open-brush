@@ -163,11 +163,6 @@ namespace TiltBrush
             }
         }
 
-        RenderTextureFormat CameraFormat()
-        {
-            return CaptureColorUtils.GetFormat(m_Camera);
-        }
-
         internal void RefreshPreview()
         {
             if (m_CameraInfo?.renderTexture != null && m_CameraInfo.camera != null)
@@ -178,7 +173,7 @@ namespace TiltBrush
 
         void CreateDisplayRenderTextures()
         {
-            RenderTextureFormat format = CameraFormat();
+            RenderTextureFormat format = CaptureColorUtils.PreviewFormat(m_Camera);
             CreateDisplayRenderTexture(m_CameraInfo, format, "L");
         }
 
@@ -209,6 +204,7 @@ namespace TiltBrush
             (material = info.renderer.material).SetTexture("_MainTex", info.renderTexture);
             material.name = "SshotMat" + tag;
             info.camera.targetTexture = info.renderTexture;
+            UrpPostProcessingController.Instance?.SetMobilePreview(info.camera, true);
         }
 
     }
