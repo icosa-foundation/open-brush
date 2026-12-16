@@ -1,0 +1,99 @@
+using UnityEngine;
+
+namespace TiltBrush
+{
+    // All positions are in room space. The owner supplies the pivot and pose, and decides
+    // how to apply the resulting rigid delta (widget, selection, or mesh geometry).
+    internal sealed class TransformHandles
+    {
+        internal enum Handle { None, Center, MoveX, MoveY, MoveZ, RotateX, RotateY, RotateZ, ScaleX, ScaleY, ScaleZ }
+
+        internal const float Radius = .105f * App.METERS_TO_UNITS;
+        internal const float Arrow = 1.4f;
+        internal const float Cube = .68f;
+        internal static Vector3 Axis(int i) => i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward;
+        internal static int Index(Handle h) => ((int)h - (int)Handle.MoveX) % 3;
+        internal static bool IsRing(Handle h) => h >= Handle.RotateX && h <= Handle.RotateZ;
+
+        // Same dimensions as the display mesh. Test in normalized handle space so the
+        // interaction tolerances stay constant when the user scales the world.
+        internal static Handle Pick(Vector3 point, Vector3 pivot, Quaternion orientation, int scaleMask)
+        {
+            Vector3 p = Quaternion.Inverse(orientation) * (point - pivot) / Radius;
+            if (p.sqrMagnitude < .23f * .23f) { return Handle.Center; }
+            if (p.sqrMagnitude > 2.56f) { return Handle.None; }
+            float best = .145f * .145f;
+            Handle hit = Handle.None;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 axis = Axis(i);
+                float along = p[i];
+                float radial = (p - axis * along).magnitude;
+                // At ring/shaft crossings the shaft wins on its centreline.
+                float line = (p - axis * Mathf.Clamp(along, .23f, Arrow)).sqrMagnitude;
+                if (line < best)
+                {
+                    best = line;
+                    hit = Handle.MoveX + i;
+                }
+                float ring = along * along + (radial - 1) * (radial - 1) + .001f;
+                if (ring < best)
+                {
+                    best = ring;
+                    hit = Handle.RotateX + i;
+                }
+                float cube = (p + axis * Cube).sqrMagnitude;
+                if ((scaleMask & (1 << i)) != 0 && cube < best)
+                {
+                    best = cube;
+                    hit = Handle.ScaleX + i;
+                }
+            }
+            return hit;
+        }
+
+        internal Handle Active { get; private set; }
+        internal Vector3 Pivot { get; private set; }
+        private Vector3 m_StartPoint;
+        private Vector3 m_Axis;
+        private Vector3 m_Radial;
+        private float m_Angle;
+
+        internal void Begin(Handle handle, Vector3 point, Vector3 pivot, Quaternion orientation)
+        {
+            Active = handle;
+            Pivot = pivot;
+            m_StartPoint = point;
+            m_Axis = orientation * Axis(Index(handle));
+            m_Radial = Vector3.ProjectOnPlane(point - pivot, m_Axis);
+            m_Angle = 0;
+        }
+
+        internal void End() => Active = Handle.None;
+
+        internal Vector3 Translation(Vector3 point)
+        {
+            Vector3 delta = point - m_StartPoint;
+            return Active == Handle.Center ? delta : Vector3.Project(delta, m_Axis);
+        }
+
+        internal float Scale(Vector3 point) =>
+            Mathf.Max(.01f, 1 - Vector3.Dot(point - m_StartPoint, m_Axis) / (Cube * Radius));
+
+        internal TrTransform Delta(Vector3 point, float snapDegrees)
+        {
+            if (!IsRing(Active)) { return TrTransform.T(Translation(point)); }
+            Vector3 radial = Vector3.ProjectOnPlane(point - Pivot, m_Axis);
+            // Passing through the pivot has no defined angle. Rebase on leaving it.
+            float deadZone = Radius * Radius * .01f;
+            if (radial.sqrMagnitude > deadZone && m_Radial.sqrMagnitude > deadZone)
+            {
+                m_Angle += Vector3.SignedAngle(m_Radial, radial, m_Axis);
+            }
+            m_Radial = radial;
+            float angle = snapDegrees > 0 ? Mathf.Round(m_Angle / snapDegrees) * snapDegrees : m_Angle;
+            var rotation = Quaternion.AngleAxis(angle, m_Axis);
+            return TrTransform.TR(Pivot - rotation * Pivot, rotation);
+        }
+    }
+}
