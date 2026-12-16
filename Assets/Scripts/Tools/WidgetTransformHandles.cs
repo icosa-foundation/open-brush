@@ -170,6 +170,7 @@ namespace TiltBrush
             m_Controller = hand;
             m_Start = start;
             m_Drag.Begin(hit, Point(hand), Pivot, m_Target.GrabTransform_GS.rotation);
+            m_Drag.SetSnapReference(App.Scene.Pose.translation, App.Scene.Pose.rotation);
             grabbed.ConstrainedHandleActive = true;
             if (hit == Handle.Uniform)
             {
@@ -188,12 +189,13 @@ namespace TiltBrush
             Vector3 point = Point(m_Controller);
             var active = m_Drag.Active;
             Vector3 pivot = m_Drag.Pivot;
+            bool snap = InputManager.Brush.IsTrigger() || InputManager.Wand.IsTrigger();
             if (active == Handle.Uniform)
             {
                 // Measure in the original view plane, so moving the head or hand in
                 // depth cannot change size. Preserve reflected selections and size limits.
                 Vector2 limits = grabbed.GetWidgetSizeRange();
-                float ratio = m_Drag.UniformRatio(point, m_RingNormal);
+                float ratio = ScaleRatio(m_Drag.UniformRatio(point, m_RingNormal), snap);
                 float size = Mathf.Clamp(Mathf.Abs(m_StartSize) * ratio, limits.x, limits.y);
                 if (!Mathf.Approximately(size, Mathf.Abs(grabbed.GetSignedWidgetSize())))
                 {
@@ -210,7 +212,7 @@ namespace TiltBrush
                 Vector2 limits = grabbed.GetAxisSizeRange();
                 if (extent > Mathf.Epsilon && m_ResizeAxis != GrabWidget.Axis.Invalid)
                 {
-                    float desired = Mathf.Clamp(m_InitialExtent * m_Drag.Scale(point), limits.x, limits.y);
+                    float desired = Mathf.Clamp(m_InitialExtent * ScaleRatio(m_Drag.Scale(point), snap), limits.x, limits.y);
                     if (!Mathf.Approximately(extent, desired))
                     {
                         grabbed.RecordAndApplyScaleToAxis(desired / extent, m_ResizeAxis);
@@ -219,18 +221,22 @@ namespace TiltBrush
             }
             else
             {
-                float step = SelectionManager.m_Instance.SnappingAngle;
-                if (InputManager.Controllers[(int)m_Controller].GetTriggerRatio() > .5f)
-                {
-                    step = step > 0 ? 0 : 15;
-                }
-                var delta = m_Drag.Delta(point, step);
+                var settings = SelectionManager.m_Instance;
+                float step = settings.SnappingAngle;
+                float grid = settings.SnappingGridSize;
+                if (snap && step <= 0) { step = 15; }
+                if (snap && grid <= 0) { grid = settings.ConfiguredSnappingGridSize; }
+                var delta = IsRing(active) ? m_Drag.Delta(point, step)
+                    : TrTransform.T(m_Drag.GridTranslation(point, grid * Mathf.Abs(App.Scene.Pose.scale)));
                 grabbed.RecordAndSetPosRot(delta * m_Start);
                 pivot = delta * pivot;
             }
             m_Display.Draw(pivot, grabbed.GrabTransform_GS.rotation, ScaleMask(),
                 active, Handle.None, m_RingNormal);
         }
+
+        private static float ScaleRatio(float ratio, bool snap) =>
+            snap ? Mathf.Max(.1f, Mathf.Round(ratio * 10) / 10) : ratio;
 
         public void End(GrabWidget grabbed = null)
         {

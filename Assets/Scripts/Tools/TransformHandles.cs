@@ -87,6 +87,9 @@ namespace TiltBrush
         private Vector3 m_Axis;
         private Vector3 m_Radial;
         private float m_Angle;
+        private float m_StartTwist;
+        private Quaternion m_Orientation;
+        private Vector3 m_GridOrigin;
 
         internal void Begin(Handle handle, Vector3 point, Vector3 pivot, Quaternion orientation)
         {
@@ -96,6 +99,25 @@ namespace TiltBrush
             m_Axis = orientation * Axis(Index(handle));
             m_Radial = Vector3.ProjectOnPlane(point - pivot, m_Axis);
             m_Angle = 0;
+            m_StartTwist = 0;
+            m_Orientation = orientation;
+            m_GridOrigin = pivot;
+        }
+
+        // Use the scene as the zero reference, even when the object starts between steps.
+        internal void SetSnapReference(Vector3 origin, Quaternion rotation)
+        {
+            m_GridOrigin = origin;
+            if (!IsRing(Active)) { return; }
+            // Swing-twist decomposition around the dragged local axis preserves the
+            // other two degrees of freedom. At a singularity fall back to relative steps.
+            Quaternion q = Quaternion.Inverse(rotation) * m_Orientation;
+            float component = q[Index(Active)];
+            if (component * component + q.w * q.w > 1e-8f)
+            {
+                float sign = q.w < 0 ? -1 : 1;
+                m_StartTwist = 2 * Mathf.Rad2Deg * Mathf.Atan2(component * sign, q.w * sign);
+            }
         }
 
         internal void End() => Active = Handle.None;
@@ -106,6 +128,19 @@ namespace TiltBrush
             if (Active == Handle.Center) { return delta; }
             return Active >= Handle.PlaneYZ && Active <= Handle.PlaneXY
                 ? Vector3.ProjectOnPlane(delta, m_Axis) : Vector3.Project(delta, m_Axis);
+        }
+
+        internal Vector3 GridTranslation(Vector3 point, float spacing)
+        {
+            if (spacing <= 0) { return Translation(point); }
+            Vector3 offset = Pivot - m_GridOrigin;
+            Vector3 local = Quaternion.Inverse(m_Orientation) * (offset + point - m_StartPoint);
+            for (int i = 0; i < 3; ++i)
+            {
+                local[i] = Mathf.Round(local[i] / spacing) * spacing;
+            }
+            // Project after rounding so locked coordinates never jump to the grid.
+            return Translation(m_StartPoint + m_Orientation * local - offset);
         }
 
         internal float UniformRatio(Vector3 point, Vector3 normal)
@@ -129,7 +164,9 @@ namespace TiltBrush
                 m_Angle += Vector3.SignedAngle(m_Radial, radial, m_Axis);
             }
             m_Radial = radial;
-            float angle = snapDegrees > 0 ? Mathf.Round(m_Angle / snapDegrees) * snapDegrees : m_Angle;
+            float angle = snapDegrees > 0
+                ? Mathf.Round((m_StartTwist + m_Angle) / snapDegrees) * snapDegrees - m_StartTwist
+                : m_Angle;
             var rotation = Quaternion.AngleAxis(angle, m_Axis);
             return TrTransform.TR(Pivot - rotation * Pivot, rotation);
         }

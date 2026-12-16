@@ -1218,9 +1218,10 @@ namespace TiltBrush
             {
                 bool snapPanelSettingsActive = IsSnapPanelSettingsActive();
                 bool quickSnapPressed = IsQuickSnapPressed();
-                bool snappingOverriddenOff = quickSnapPressed && snapPanelSettingsActive;
+                bool orthogonal = SelectionQuickSnapPressed();
+                bool snappingOverriddenOff = !orthogonal && quickSnapPressed && snapPanelSettingsActive;
                 SnapEnabled = !snappingOverriddenOff &&
-                    (snapPanelSettingsActive || quickSnapPressed) &&
+                    (snapPanelSettingsActive || quickSnapPressed || orthogonal) &&
                     !m_Pinned;
 
                 if (!m_bWasSnapping && SnapEnabled)
@@ -1333,6 +1334,10 @@ namespace TiltBrush
             bool angleSnapEnabled = SelectionManager.m_Instance.CurrentSnapAngleIndex != 0;
             bool gridSnapEnabled = SelectionManager.m_Instance.CurrentSnapGridIndex != 0;
 
+            if (SelectionQuickSnapPressed())
+            {
+                return GetQuickSnapTransform(xf_GS, orthogonal: true);
+            }
             if (quickSnapPressed && snapPanelSettingsActive)
             {
                 return xf_GS;
@@ -1352,6 +1357,21 @@ namespace TiltBrush
         }
 
         protected virtual bool SnapButtonConflictsWithDuplicate => false;
+
+        // The gripping hand keeps Pin and Duplicate. The opposite trigger is free
+        // only during a one-handed selection-tool grab, never while scaling two-handed.
+        private bool SelectionQuickSnapPressed()
+        {
+            if (!m_UserInteracting || this is PanelWidget ||
+                SketchSurfacePanel.m_Instance.GetCurrentToolType() != BaseTool.ToolType.SelectionTool ||
+                SketchControlsScript.m_Instance.IsUserTwoHandGrabbingWidget())
+            {
+                return false;
+            }
+            var other = m_InteractingController == InputManager.ControllerName.Brush
+                ? InputManager.Wand : InputManager.Brush;
+            return !other.GetControllerGrip() && other.IsTrigger();
+        }
 
         private bool IsQuickSnapPressed()
         {
@@ -1431,10 +1451,11 @@ namespace TiltBrush
 
         // The "old" snapping - the A button on the brush controller (or equivalent)
 
-        private TrTransform GetQuickSnapTransform(TrTransform xf_GS)
+        private TrTransform GetQuickSnapTransform(TrTransform xf_GS, bool orthogonal = false)
         {
             TrTransform outXf_GS = xf_GS;
-            Quaternion snappedRotation_GS = GetSnapRotation_GS(xf_GS.rotation);
+            Quaternion snappedRotation_GS = orthogonal
+                ? GetLegacySnapRotation_GS(xf_GS.rotation) : GetSnapRotation_GS(xf_GS.rotation);
             if (snappedRotation_GS != xf_GS.rotation)
             {
                 outXf_GS.rotation = snappedRotation_GS;
