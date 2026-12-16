@@ -1197,13 +1197,24 @@ namespace TiltBrush
             }
         }
 
+        internal Vector3 HandleCenter => m_BoxCollider != null
+            ? m_BoxCollider.transform.TransformPoint(m_BoxCollider.center) : GrabTransform_GS.position;
+
+        // Opt in only for dimensions with an actual non-uniform resize command.
+        internal virtual Axis HandleScaleAxis(int index) => Axis.Invalid;
+
+        internal virtual float HandleExtent(int index) => m_BoxCollider != null
+            ? Mathf.Abs(m_BoxCollider.size[index] * m_BoxCollider.transform.lossyScale[index]) : 0;
+
+        internal bool ConstrainedHandleActive { get; set; }
+
         /// Pass a global-space transform.
         /// scale is currently ignored. Use RecordAndSetSize() instead.
         /// If you call multiple RecordAndSet* methods, this must be the final one you call.
         virtual public void RecordAndSetPosRot(TrTransform inputXf)
         {
             // Refresh snap input and enter/exit snapping state.
-            if (m_AllowSnapping)
+            if (m_AllowSnapping && !ConstrainedHandleActive)
             {
                 bool snapPanelSettingsActive = IsSnapPanelSettingsActive();
                 bool quickSnapPressed = IsQuickSnapPressed();
@@ -1224,9 +1235,10 @@ namespace TiltBrush
                 }
             }
 
+            // A second grid/guide snap could move the pivot off the chosen axis.
             var xf_GS = GetDesiredTransform(inputXf);
 
-            if (WidgetManager.m_Instance.m_EnableSnapToGuides)
+            if (!ConstrainedHandleActive && WidgetManager.m_Instance.m_EnableSnapToGuides)
             {
                 MagnetizeToStencils(ref xf_GS);
             }
@@ -1585,7 +1597,7 @@ namespace TiltBrush
         {
             TrTransform outXf_GS = xf_GS;
 
-            if (AllowSnapping())
+            if (!ConstrainedHandleActive && AllowSnapping())
             {
                 outXf_GS = GetSnappedTransform(xf_GS);
 

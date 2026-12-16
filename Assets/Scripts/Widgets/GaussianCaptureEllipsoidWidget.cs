@@ -203,6 +203,8 @@ namespace TiltBrush
             return axis;
         }
 
+        internal override Axis HandleScaleAxis(int index) => (Axis)index;
+
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {
             Vector3 aspectRatio = m_AspectRatio;

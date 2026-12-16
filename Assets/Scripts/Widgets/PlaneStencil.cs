@@ -105,6 +105,8 @@ namespace TiltBrush
         }
 
         // Apply scale and make it undo-able
+        internal override Axis HandleScaleAxis(int index) => index < 2 ? (Axis)index : Axis.Invalid;
+
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {
             if (m_RecordMovements)

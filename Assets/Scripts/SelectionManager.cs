@@ -33,6 +33,7 @@ namespace TiltBrush
         private SnapGrid3D m_SnapGridVisualization;
 
         [SerializeField] private SelectionWidget m_SelectionWidget;
+        internal SelectionWidget TransformWidget => HasSelection ? m_SelectionWidget : null;
 
         // These are up-to-date mappings from groups to strokes and widgets in the scene. Ie., strokes
         // and widgets that have been disabled will still be in these mappings. These mappings do not

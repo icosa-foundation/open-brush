@@ -184,6 +184,8 @@ namespace TiltBrush
             return CubeFace.Back;
         }
 
+        internal override Axis HandleScaleAxis(int index) => (Axis)index;
+
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {
             if (m_RecordMovements)

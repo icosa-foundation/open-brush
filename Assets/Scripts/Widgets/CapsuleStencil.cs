@@ -220,6 +220,8 @@ namespace TiltBrush
             }
         }
 
+        internal override Axis HandleScaleAxis(int index) => index == 1 ? Axis.Y : Axis.XZ;
+
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {
             float height = m_Capsule.height;

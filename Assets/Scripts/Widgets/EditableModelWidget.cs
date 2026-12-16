@@ -64,6 +64,7 @@ namespace TiltBrush
         private Vector3 m_AxisScale = Vector3.one;
         private Axis? m_LockedManipulationAxis;
         private object m_AxisResizeGesture;
+
         private bool m_Ellipse;
         private MeshFilter m_ScalePreview;
         private int m_ScalePreviewAxes;
@@ -99,6 +100,20 @@ namespace TiltBrush
             if (this == null) { return; }
             base.UpdateScale();
             transform.localScale = m_Size * m_AxisScale;
+        }
+
+        internal override Axis HandleScaleAxis(int index) => GetScaleAxis((Axis)index, out _, out _);
+
+        internal override float HandleExtent(int index)
+        {
+            GetScaleAxis((Axis)index, out _, out float extent);
+            return extent;
+        }
+
+        internal void SetHandleResizeGesture(Axis? axis)
+        {
+            m_LockedManipulationAxis = axis;
+            m_AxisResizeGesture = axis.HasValue ? new object() : null;
         }
 
         public override Vector2 GetAxisSizeRange()

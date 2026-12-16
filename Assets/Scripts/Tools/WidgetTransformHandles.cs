@@ -1,0 +1,208 @@
+using UnityEngine;
+using static TiltBrush.TransformHandles;
+using Controller = TiltBrush.InputManager.ControllerName;
+
+namespace TiltBrush
+{
+    // Owns the transient pivot for a single focus. Changing focus or changing the
+    // selection resets it. No edits to model origins, layer poses or saved geometry.
+    internal sealed class WidgetTransformHandles
+    {
+        private readonly TransformHandles m_Drag = new TransformHandles();
+        private TransformHandleDisplay m_Display;
+        private GrabWidget m_Target;
+        private Vector3? m_LocalPivot;
+        private Handle m_Brush;
+        private Handle m_Wand;
+        private TrTransform m_Start;
+        private float m_InitialExtent;
+        private GrabWidget.Axis m_ResizeAxis;
+        private Controller m_Controller;
+        private bool m_Subscribed;
+
+        public bool EditingPivot { get; private set; }
+        public bool TriggerReserved { get; private set; }
+
+        public void ReserveTrigger()
+        {
+            if (!Eligible(m_Target) || InputManager.Wand.GetControllerGrip()) { return; }
+            var point = Point(Controller.Brush);
+            var orientation = m_Target.GrabTransform_GS.rotation;
+            var hit = Pick(point, Pivot, orientation, ScaleMask());
+            if (hit == Handle.None) { return; }
+            if (!InputManager.Brush.GetControllerGrip())
+            {
+                if (hit > Handle.MoveZ) { return; }
+                EditingPivot = true;
+                m_Drag.Begin(hit, point, Pivot, orientation);
+            }
+            TriggerReserved = true;
+            SketchSurfacePanel.m_Instance.ActiveTool.EatInput();
+        }
+
+        public bool Constrained => !EditingPivot && m_Drag.Active > Handle.Center;
+
+        private static Vector3 Point(Controller hand) =>
+            InputManager.m_Instance.GetControllerAttachPointPosition(hand);
+
+        private Vector3 Pivot => m_LocalPivot.HasValue
+            ? m_Target.GrabTransform_GS.TransformPoint(m_LocalPivot.Value) : m_Target.HandleCenter;
+
+        private void ResetSelectionPivot()
+        {
+            if (m_Target is SelectionWidget && m_Drag.Active == Handle.None) { m_LocalPivot = null; }
+        }
+
+        public void Dispose()
+        {
+            if (m_Subscribed && App.Instance != null && App.Switchboard != null)
+            {
+                App.Switchboard.SelectionChanged -= ResetSelectionPivot;
+            }
+            m_Display?.Dispose();
+        }
+
+        public void Clear(bool keepFocus = false)
+        {
+            if (EditingPivot) { End(); }
+            TriggerReserved = false;
+            m_Brush = m_Wand = Handle.None;
+            if (!keepFocus)
+            {
+                m_Target = null;
+                m_LocalPivot = null;
+            }
+        }
+
+        private static bool Eligible(GrabWidget widget) =>
+            widget != null && widget.isActiveAndEnabled && !widget.Pinned &&
+            // Panel and camera-path grips act on UI or an individual knot, not a scene pose.
+            !(widget is PanelWidget || widget is CameraPathWidget || widget is CameraPathPreviewWidget) &&
+            SketchControlsScript.m_Instance.CanGrabOnCurrentLayer(widget);
+
+        private int ScaleMask()
+        {
+            if (m_Target.Group != SketchGroupTag.None) { return 0; }
+            int mask = 0;
+            for (int i = 0; i < 3; ++i)
+            {
+                if (m_Target.HandleScaleAxis(i) != GrabWidget.Axis.Invalid && m_Target.HandleExtent(i) > 0)
+                {
+                    mask |= 1 << i;
+                }
+            }
+            return mask;
+        }
+
+        // Keep a hovered widget in focus while crossing empty space to reach its handles.
+        public void UpdateFocus(GrabWidget brush, GrabWidget wand, bool allowBrush, bool allowWand)
+        {
+            var selection = SelectionManager.m_Instance.TransformWidget;
+            var next = selection != null ? selection : Eligible(brush) ? brush : Eligible(wand) ? wand : m_Target;
+            if (EditingPivot || TriggerReserved) { next = m_Target; }
+            if (!Eligible(next) || (next is SelectionWidget && next != selection))
+            {
+                Clear();
+                return;
+            }
+            if (next != m_Target)
+            {
+                m_Target = next;
+                m_LocalPivot = null;
+            }
+            if (!m_Subscribed)
+            {
+                App.Switchboard.SelectionChanged += ResetSelectionPivot;
+                m_Subscribed = true;
+            }
+
+            int mask = ScaleMask();
+            Quaternion orientation = next.GrabTransform_GS.rotation;
+            Vector3 pivot = Pivot;
+            m_Brush = allowBrush ? Pick(Point(Controller.Brush), pivot, orientation, mask) : Handle.None;
+            m_Wand = allowWand ? Pick(Point(Controller.Wand), pivot, orientation, mask) : Handle.None;
+
+            var input = InputManager.m_Instance;
+            if (EditingPivot && !input.GetCommand(InputManager.SketchCommands.Activate)) { End(); }
+            if (!input.GetCommand(InputManager.SketchCommands.Activate)) { TriggerReserved = false; }
+            if (EditingPivot)
+            {
+                pivot = m_Drag.Pivot + m_Drag.Translation(Point(Controller.Brush));
+                m_LocalPivot = next.GrabTransform_GS.InverseTransformPoint(pivot);
+            }
+            m_Display ??= new TransformHandleDisplay();
+            m_Display.Draw(pivot, orientation, mask, EditingPivot ? m_Drag.Active : m_Brush,
+                EditingPivot ? Handle.None : m_Wand);
+        }
+
+        public GrabWidget Hit(Controller hand) =>
+            (hand == Controller.Brush ? m_Brush : m_Wand) != Handle.None ? m_Target : null;
+
+        public void Begin(Controller hand, GrabWidget grabbed, TrTransform start)
+        {
+            Handle hit = hand == Controller.Brush ? m_Brush : m_Wand;
+            if (hit <= Handle.Center || m_Target == null ||
+                (grabbed != m_Target && !(grabbed is SelectionWidget))) { return; }
+
+            // An ordinary group grab promotes the hovered member to a temporary selection.
+            m_Controller = hand;
+            m_Start = start;
+            m_Drag.Begin(hit, Point(hand), Pivot, m_Target.GrabTransform_GS.rotation);
+            grabbed.ConstrainedHandleActive = true;
+            if (hit >= Handle.ScaleX)
+            {
+                m_ResizeAxis = grabbed.HandleScaleAxis(Index(hit));
+                m_InitialExtent = grabbed.HandleExtent(Index(hit));
+                (grabbed as EditableModelWidget)?.SetHandleResizeGesture(m_ResizeAxis);
+            }
+        }
+
+        public void Drag(GrabWidget grabbed)
+        {
+            Vector3 point = Point(m_Controller);
+            var active = m_Drag.Active;
+            Vector3 pivot = m_Drag.Pivot;
+            if (active >= Handle.ScaleX)
+            {
+                float extent = grabbed.HandleExtent(Index(active));
+                Vector2 limits = grabbed.GetAxisSizeRange();
+                if (extent > Mathf.Epsilon && m_ResizeAxis != GrabWidget.Axis.Invalid)
+                {
+                    float desired = Mathf.Clamp(m_InitialExtent * m_Drag.Scale(point), limits.x, limits.y);
+                    if (!Mathf.Approximately(extent, desired))
+                    {
+                        grabbed.RecordAndApplyScaleToAxis(desired / extent, m_ResizeAxis);
+                    }
+                }
+            }
+            else
+            {
+                float step = SelectionManager.m_Instance.SnappingAngle;
+                if (InputManager.Controllers[(int)m_Controller].GetTriggerRatio() > .5f)
+                {
+                    step = step > 0 ? 0 : 15;
+                }
+                var delta = m_Drag.Delta(point, step);
+                grabbed.RecordAndSetPosRot(delta * m_Start);
+                pivot = delta * pivot;
+            }
+            m_Display.Draw(pivot, grabbed.GrabTransform_GS.rotation, ScaleMask(),
+                active, Handle.None);
+        }
+
+        public void End(GrabWidget grabbed = null)
+        {
+            if (grabbed != null && Constrained)
+            {
+                grabbed.ConstrainedHandleActive = false;
+                if (m_Drag.Active >= Handle.ScaleX)
+                {
+                    (grabbed as EditableModelWidget)?.SetHandleResizeGesture(null);
+                }
+            }
+            TriggerReserved = false;
+            m_Drag.End();
+            EditingPivot = false;
+        }
+    }
+}
