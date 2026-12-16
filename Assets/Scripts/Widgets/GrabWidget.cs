@@ -1218,10 +1218,9 @@ namespace TiltBrush
             {
                 bool snapPanelSettingsActive = IsSnapPanelSettingsActive();
                 bool quickSnapPressed = IsQuickSnapPressed();
-                bool orthogonal = SelectionQuickSnapPressed();
-                bool snappingOverriddenOff = !orthogonal && quickSnapPressed && snapPanelSettingsActive;
+                bool snappingOverriddenOff = quickSnapPressed && snapPanelSettingsActive;
                 SnapEnabled = !snappingOverriddenOff &&
-                    (snapPanelSettingsActive || quickSnapPressed || orthogonal) &&
+                    (snapPanelSettingsActive || quickSnapPressed) &&
                     !m_Pinned;
 
                 if (!m_bWasSnapping && SnapEnabled)
@@ -1334,10 +1333,6 @@ namespace TiltBrush
             bool angleSnapEnabled = SelectionManager.m_Instance.CurrentSnapAngleIndex != 0;
             bool gridSnapEnabled = SelectionManager.m_Instance.CurrentSnapGridIndex != 0;
 
-            if (SelectionQuickSnapPressed())
-            {
-                return GetQuickSnapTransform(xf_GS, orthogonal: true);
-            }
             if (quickSnapPressed && snapPanelSettingsActive)
             {
                 return xf_GS;
@@ -1375,10 +1370,8 @@ namespace TiltBrush
 
         private bool IsQuickSnapPressed()
         {
-            return !SnapButtonConflictsWithDuplicate &&
-                InputManager.Controllers[(int)m_InteractingController].GetCommand(
-                    InputManager.SketchCommands.MenuContextClick) &&
-                SketchControlsScript.m_Instance.ShouldRespondToPadInput(m_InteractingController);
+            return SelectionQuickSnapPressed() || (!SnapButtonConflictsWithDuplicate &&
+                SelectionManager.m_Instance.IsQuickSnapPressed(m_InteractingController));
         }
 
         private bool IsSnapPanelSettingsActive()
@@ -1430,7 +1423,7 @@ namespace TiltBrush
 
             if (SelectionManager.m_Instance.CurrentSnapAngleIndex != 0)
             {
-                Quaternion snappedRotation_GS = GetConfiguredSnapRotation_GS(xf_GS.rotation);
+                Quaternion snappedRotation_GS = GetSnapRotation_GS(xf_GS.rotation);
                 if (snappedRotation_GS != xf_GS.rotation)
                 {
                     outXf_GS.rotation = snappedRotation_GS;
@@ -1451,11 +1444,10 @@ namespace TiltBrush
 
         // The "old" snapping - the A button on the brush controller (or equivalent)
 
-        private TrTransform GetQuickSnapTransform(TrTransform xf_GS, bool orthogonal = false)
+        private TrTransform GetQuickSnapTransform(TrTransform xf_GS)
         {
             TrTransform outXf_GS = xf_GS;
-            Quaternion snappedRotation_GS = orthogonal
-                ? GetLegacySnapRotation_GS(xf_GS.rotation) : GetSnapRotation_GS(xf_GS.rotation);
+            Quaternion snappedRotation_GS = GetSnapRotation_GS(xf_GS.rotation);
             if (snappedRotation_GS != xf_GS.rotation)
             {
                 outXf_GS.rotation = snappedRotation_GS;
@@ -1482,11 +1474,17 @@ namespace TiltBrush
             return outXf_GS;
         }
 
+        // Axes to align, expressed relative to the grabbed widget.
+        protected virtual Quaternion SnapFrame => Quaternion.identity;
+
         private Quaternion GetSnapRotation_GS(Quaternion rotation_GS)
         {
-            return SelectionManager.m_Instance.CurrentSnapAngleIndex != 0
-                ? GetConfiguredSnapRotation_GS(rotation_GS)
-                : GetLegacySnapRotation_GS(rotation_GS);
+            Quaternion frame = SnapFrame;
+            Quaternion target = rotation_GS * frame;
+            Quaternion snapped = SelectionManager.m_Instance.CurrentSnapAngleIndex != 0
+                ? GetConfiguredSnapRotation_GS(target)
+                : GetLegacySnapRotation_GS(target);
+            return snapped * Quaternion.Inverse(frame);
         }
 
         private Quaternion GetConfiguredSnapRotation_GS(Quaternion rotation_GS)

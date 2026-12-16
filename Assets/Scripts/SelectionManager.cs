@@ -34,6 +34,8 @@ namespace TiltBrush
 
         [SerializeField] private SelectionWidget m_SelectionWidget;
         internal SelectionWidget TransformWidget => HasSelection ? m_SelectionWidget : null;
+        internal GrabWidget SoleSelectedWidget => m_SelectedStrokes.Count == 0 && m_SelectedWidgets.Count == 1
+            ? m_SelectedWidgets.First() : null;
 
         // These are up-to-date mappings from groups to strokes and widgets in the scene. Ie., strokes
         // and widgets that have been disabled will still be in these mappings. These mappings do not
