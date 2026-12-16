@@ -163,14 +163,6 @@ namespace TiltBrush
             }
         }
 
-        internal void RefreshPreview()
-        {
-            if (m_CameraInfo?.renderTexture != null && m_CameraInfo.camera != null)
-            {
-                CreateDisplayRenderTextures();
-            }
-        }
-
         void CreateDisplayRenderTextures()
         {
             RenderTextureFormat format = CaptureColorUtils.PreviewFormat(m_Camera);

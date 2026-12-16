@@ -452,11 +452,6 @@ namespace TiltBrush
         internal void SetRecordingTarget(bool recording)
         {
             m_Recording = recording;
-            RefreshPreview();
-        }
-
-        internal void RefreshPreview()
-        {
             if (m_LeftInfo?.renderTexture != null && m_LeftInfo.camera != null)
             {
                 CreateDisplayRenderTextures();
