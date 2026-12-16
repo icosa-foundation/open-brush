@@ -132,7 +132,7 @@ jobs:
         env:
           REF_TYPE: ${{ github.ref_type }}
           # Temporary: set false to restore open testing for main builds.
-          DIRECT_TO_PRODUCTION: "true"
+          DIRECT_TO_PRODUCTION: "false"
         run: |
           # Release tags always publish production; main can temporarily bypass open testing.
           # Keep the form factor explicit so XR bundles never use mobile tracks.
