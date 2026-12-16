@@ -18,8 +18,19 @@ namespace TiltBrush
             Object.Destroy(m_Material);
         }
 
-        public void Draw(Vector3 pivot, Quaternion orientation, int mask, Handle brush, Handle wand)
+        public void Draw(Vector3 pivot, Quaternion orientation, int mask, Handle brush, Handle wand, Vector3 normal)
         {
+            // The outer ring faces the user independently of the local-axis gimbal.
+            Vector3 right = Vector3.zero, up = Vector3.zero;
+            if (normal != Vector3.zero)
+            {
+                var basis = Quaternion.Inverse(orientation) * Quaternion.LookRotation(normal,
+                    Mathf.Abs(normal.y) > .99f ? Vector3.forward : Vector3.up);
+                right = basis * Vector3.right;
+                up = basis * Vector3.up;
+            }
+            m_Properties.SetVector("_RingRight", right);
+            m_Properties.SetVector("_RingUp", up);
             m_Properties.SetFloat("_Hover", (int)brush);
             m_Properties.SetFloat("_OtherHover", (int)wand);
             m_Properties.SetVector("_ScaleAxes", new Vector4(mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, 1));
@@ -41,8 +52,8 @@ namespace TiltBrush
                 vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
                 for (int j = 0; j < 4; j++)
                 {
-                    colors.Add(h == Handle.Center ? Color.white : palette[Index(h)]);
-                    ids.Add(new Vector2((int)h, h >= Handle.ScaleX ? Index(h) : 3));
+                    colors.Add(h == Handle.Center || h == Handle.Uniform ? Color.white : palette[Index(h)]);
+                    ids.Add(new Vector2((int)h, h == Handle.Uniform ? 4 : IsAxisScale(h) ? Index(h) : 3));
                 }
                 indices.Add(start); indices.Add(start + 1); indices.Add(start + 2);
                 indices.Add(start); indices.Add(start + 2); indices.Add(start + 3);
@@ -104,11 +115,21 @@ namespace TiltBrush
                     Quad(Handle.Center, Sphere(k, j), Sphere(k + 1, j), Sphere(k + 1, j + 1), Sphere(k, j + 1));
                 }
             }
+            Vector3 Rim(int k, float width)
+            {
+                float t = k * Mathf.PI / 40;
+                return new Vector3(Mathf.Cos(t), Mathf.Sin(t), 0) * (OuterRadius + width);
+            }
+            for (int k = 0; k < 80; k++)
+            {
+                Quad(Handle.Uniform, Rim(k, -.022f), Rim(k, .022f), Rim(k + 1, .022f), Rim(k + 1, -.022f));
+            }
             var mesh = new Mesh { name = "Selection transform handles" };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
             mesh.SetUVs(0, ids);
             mesh.SetTriangles(indices, 0);
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * (2 * (OuterRadius + .022f)));
             mesh.UploadMeshData(true);
             return mesh;
         }

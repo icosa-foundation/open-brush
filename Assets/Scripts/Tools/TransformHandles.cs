@@ -10,7 +10,7 @@ namespace TiltBrush
         internal enum Handle
         {
             None, Center, MoveX, MoveY, MoveZ, PlaneYZ, PlaneZX, PlaneXY,
-            RotateX, RotateY, RotateZ, ScaleX, ScaleY, ScaleZ
+            RotateX, RotateY, RotateZ, ScaleX, ScaleY, ScaleZ, Uniform
         }
 
         internal const float PlaneOffset = .43f;
@@ -19,6 +19,18 @@ namespace TiltBrush
         internal const float Radius = .105f * App.METERS_TO_UNITS;
         internal const float Arrow = 1.4f;
         internal const float Cube = .68f;
+        internal const float OuterRadius = 1.72f;
+        internal static bool IsAxisScale(Handle h) => h >= Handle.ScaleX && h <= Handle.ScaleZ;
+
+        // A zero normal means uniform scaling is unavailable.
+        internal static bool OnOuterRing(Vector3 point, Vector3 pivot, Vector3 normal)
+        {
+            if (normal == Vector3.zero) { return false; }
+            Vector3 offset = (point - pivot) / Radius;
+            float depth = Vector3.Dot(offset, normal);
+            float distance = (offset - normal * depth).magnitude - OuterRadius;
+            return depth * depth + distance * distance < .14f * .14f;
+        }
         internal static Vector3 Axis(int i) => i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward;
         internal static int Index(Handle h) => ((int)h - (int)Handle.MoveX) % 3;
         internal static bool IsRing(Handle h) => h >= Handle.RotateX && h <= Handle.RotateZ;
@@ -94,6 +106,13 @@ namespace TiltBrush
             if (Active == Handle.Center) { return delta; }
             return Active >= Handle.PlaneYZ && Active <= Handle.PlaneXY
                 ? Vector3.ProjectOnPlane(delta, m_Axis) : Vector3.Project(delta, m_Axis);
+        }
+
+        internal float UniformRatio(Vector3 point, Vector3 normal)
+        {
+            float start = Vector3.ProjectOnPlane(m_StartPoint - Pivot, normal).magnitude;
+            float radius = Vector3.ProjectOnPlane(point - Pivot, normal).magnitude;
+            return start > Mathf.Epsilon ? Mathf.Max(.01f, radius / start) : 1;
         }
 
         internal float Scale(Vector3 point) =>

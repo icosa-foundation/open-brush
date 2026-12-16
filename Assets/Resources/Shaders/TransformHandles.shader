@@ -31,6 +31,7 @@ Shader "Hidden/OpenBrush/TransformHandles"
             float _Hover;
             float _OtherHover;
             float4 _ScaleAxes;
+            float4 _RingRight, _RingUp;
 
             Varyings vert(Attributes input)
             {
@@ -38,8 +39,16 @@ Shader "Hidden/OpenBrush/TransformHandles"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 float id = input.handle.x;
-                float visible = _ScaleAxes[(int)input.handle.y];
-                output.positionCS = TransformObjectToHClip(input.positionOS * visible);
+                float3 position = input.positionOS;
+                if (input.handle.y == 4)
+                {
+                    position = position.x * _RingRight.xyz + position.y * _RingUp.xyz;
+                }
+                else
+                {
+                    position *= _ScaleAxes[(int)input.handle.y];
+                }
+                output.positionCS = TransformObjectToHClip(position);
                 output.color = id == _Hover || id == _OtherHover ? half4(1, .78, .1, 1) : input.color;
                 return output;
             }

@@ -16,6 +16,27 @@ namespace TiltBrush
         private Handle m_Wand;
         private TrTransform m_Start;
         private float m_InitialExtent;
+        private Vector3 m_RingNormal;
+        private float m_StartSize;
+
+        private Handle PickHandle(Vector3 point, Vector3 pivot, Quaternion orientation, int mask)
+        {
+            return OnOuterRing(point, pivot, m_RingNormal) ? Handle.Uniform : Pick(point, pivot, orientation, mask);
+        }
+
+        private static Vector3 RingNormal(GrabWidget widget, Vector3 pivot)
+        {
+            if (!widget.AllowTwoHandGrab || widget.GetSignedWidgetSize() == 0 ||
+                widget is ModelWidget model && model.HasVoxRegionSelection ||
+                widget is SelectionWidget selection && selection.HasVoxRegionSelection)
+            {
+                return Vector3.zero;
+            }
+            Vector2 range = widget.GetWidgetSizeRange();
+            if (range.y <= range.x) { return Vector3.zero; }
+            Camera camera = App.VrSdk.GetVrCamera();
+            return camera == null ? Vector3.zero : (camera.transform.position - pivot).normalized;
+        }
         private GrabWidget.Axis m_ResizeAxis;
         private Controller m_Controller;
         private bool m_Subscribed;
@@ -28,7 +49,7 @@ namespace TiltBrush
             if (!Eligible(m_Target) || InputManager.Wand.GetControllerGrip()) { return; }
             var point = Point(Controller.Brush);
             var orientation = m_Target.GrabTransform_GS.rotation;
-            var hit = Pick(point, Pivot, orientation, ScaleMask());
+            var hit = PickHandle(point, Pivot, orientation, ScaleMask());
             if (hit == Handle.None) { return; }
             if (!InputManager.Brush.GetControllerGrip())
             {
@@ -119,8 +140,9 @@ namespace TiltBrush
             int mask = ScaleMask();
             Quaternion orientation = next.GrabTransform_GS.rotation;
             Vector3 pivot = Pivot;
-            m_Brush = allowBrush ? Pick(Point(Controller.Brush), pivot, orientation, mask) : Handle.None;
-            m_Wand = allowWand ? Pick(Point(Controller.Wand), pivot, orientation, mask) : Handle.None;
+            m_RingNormal = RingNormal(next, pivot);
+            m_Brush = allowBrush ? PickHandle(Point(Controller.Brush), pivot, orientation, mask) : Handle.None;
+            m_Wand = allowWand ? PickHandle(Point(Controller.Wand), pivot, orientation, mask) : Handle.None;
 
             var input = InputManager.m_Instance;
             if (EditingPivot && !input.GetCommand(InputManager.SketchCommands.Activate)) { End(); }
@@ -132,7 +154,7 @@ namespace TiltBrush
             }
             m_Display ??= new TransformHandleDisplay();
             m_Display.Draw(pivot, orientation, mask, EditingPivot ? m_Drag.Active : m_Brush,
-                EditingPivot ? Handle.None : m_Wand);
+                EditingPivot ? Handle.None : m_Wand, m_RingNormal);
         }
 
         public GrabWidget Hit(Controller hand) =>
@@ -149,7 +171,11 @@ namespace TiltBrush
             m_Start = start;
             m_Drag.Begin(hit, Point(hand), Pivot, m_Target.GrabTransform_GS.rotation);
             grabbed.ConstrainedHandleActive = true;
-            if (hit >= Handle.ScaleX)
+            if (hit == Handle.Uniform)
+            {
+                m_StartSize = grabbed.GetSignedWidgetSize();
+            }
+            else if (IsAxisScale(hit))
             {
                 m_ResizeAxis = grabbed.HandleScaleAxis(Index(hit));
                 m_InitialExtent = grabbed.HandleExtent(Index(hit));
@@ -162,7 +188,23 @@ namespace TiltBrush
             Vector3 point = Point(m_Controller);
             var active = m_Drag.Active;
             Vector3 pivot = m_Drag.Pivot;
-            if (active >= Handle.ScaleX)
+            if (active == Handle.Uniform)
+            {
+                // Measure in the original view plane, so moving the head or hand in
+                // depth cannot change size. Preserve reflected selections and size limits.
+                Vector2 limits = grabbed.GetWidgetSizeRange();
+                float ratio = m_Drag.UniformRatio(point, m_RingNormal);
+                float size = Mathf.Clamp(Mathf.Abs(m_StartSize) * ratio, limits.x, limits.y);
+                if (!Mathf.Approximately(size, Mathf.Abs(grabbed.GetSignedWidgetSize())))
+                {
+                    grabbed.RecordAndSetSize(Mathf.Sign(m_StartSize) * size);
+                    var pose = m_Start;
+                    float actual = grabbed.GetSignedWidgetSize() / m_StartSize;
+                    pose.translation = pivot + (m_Start.translation - pivot) * actual;
+                    grabbed.RecordAndSetPosRot(pose);
+                }
+            }
+            else if (IsAxisScale(active))
             {
                 float extent = grabbed.HandleExtent(Index(active));
                 Vector2 limits = grabbed.GetAxisSizeRange();
@@ -187,7 +229,7 @@ namespace TiltBrush
                 pivot = delta * pivot;
             }
             m_Display.Draw(pivot, grabbed.GrabTransform_GS.rotation, ScaleMask(),
-                active, Handle.None);
+                active, Handle.None, m_RingNormal);
         }
 
         public void End(GrabWidget grabbed = null)
@@ -195,7 +237,7 @@ namespace TiltBrush
             if (grabbed != null && Constrained)
             {
                 grabbed.ConstrainedHandleActive = false;
-                if (m_Drag.Active >= Handle.ScaleX)
+                if (IsAxisScale(m_Drag.Active))
                 {
                     (grabbed as EditableModelWidget)?.SetHandleResizeGesture(null);
                 }
