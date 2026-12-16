@@ -16032,8 +16032,8 @@ MonoBehaviour:
   KeepAliveInBackground: 60000
   runInBackground: 1
   statsResetInterval: 1000
-  speakerPrefab: {fileID: 0}
-  primaryRecorder: {fileID: 0}
+  speakerPrefab: {fileID: 9139372413509065517, guid: 482e38719c8825849a31f10f4f27c046, type: 3}
+  primaryRecorder: {fileID: 1052269835}
   usePrimaryRecorder: 0
   cppCompatibilityMode: 0
   Settings:
