@@ -473,6 +473,8 @@ namespace TiltBrush.Tests
                         pose.translation += Vector3.forward;
                         widget.LocalTransform = pose;
                         image.Opacity = 0.35f;
+                        controller.Volume = 0.25f;
+                        controller.Loop = false;
                         manager.ResetPlaybackDiagnosticsForTests();
                     }
                     // The picture and sound end at frame 8, then paint ends at 12.
@@ -491,10 +493,17 @@ namespace TiltBrush.Tests
                 var editedLayers = document.GetLayersManaged();
                 var speaker = editedLayers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Sound);
                 Assert.IsTrue(document.GetLayerDiagnostics(speaker.Id).Value.TransformOverrideEnabled);
+                Assert.AreEqual(0, ImmPlayer.Authoring.ImmLiveDrawingEdits.GetSoundMix(
+                    document.DocumentId, speaker.Id, out var mix));
+                Assert.IsFalse(mix.Loop);
+                Assert.AreEqual(0.25f, mix.Gain);
                 Assert.That(editedLayers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture).Opacity,
                     Is.EqualTo(0.35f).Within(0.001f));
                 Assert.AreEqual(0, manager.CapturePlaybackDiagnosticsForTests().CanvasVisibilityRequests,
                     "A transient canvas activation can restart the Unity voice even if it ends the tick hidden.");
+                // Restore the playing source before testing the Unity handoff and slider Undo.
+                controller.Loop = true;
+                controller.Volume = 0.375f;
                 manager.StopAnimation();
                 Assert.AreEqual(0f, document.GetVolume());
                 Assert.IsTrue(source.isPlaying);
