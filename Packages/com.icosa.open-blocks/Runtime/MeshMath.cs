@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using com.google.apps.peltzer.client.model.render;
 using com.google.apps.peltzer.client.model.util;
 using UnityEngine;
 using System.Collections.Generic;
@@ -247,17 +248,20 @@ namespace com.google.apps.peltzer.client.model.core
                     b = c;
                 }
             }
+            else if (loop.Count == 4 && FaceTriangulator.TryTriangulateQuad(mesh, face, out var first, out var second))
+            {
+                return TriangleVolume(first) + TriangleVolume(second);
+            }
             else
             {
-                foreach (var triangle in face.GetTriangulation(mesh))
-                {
-                    var a = mesh.VertexPositionInMeshCoords(triangle.vertId0) - center;
-                    var b = mesh.VertexPositionInMeshCoords(triangle.vertId1) - center;
-                    var c = mesh.VertexPositionInMeshCoords(triangle.vertId2) - center;
-                    volume += SignedSixVolume(a, b, c);
-                }
+                foreach (var triangle in face.GetTriangulation(mesh)) volume += TriangleVolume(triangle);
             }
             return volume;
+
+            double TriangleVolume(Triangle triangle) => SignedSixVolume(
+                mesh.VertexPositionInMeshCoords(triangle.vertId0) - center,
+                mesh.VertexPositionInMeshCoords(triangle.vertId1) - center,
+                mesh.VertexPositionInMeshCoords(triangle.vertId2) - center);
         }
 
         internal static bool CheckClosedTopology(MMesh mesh)

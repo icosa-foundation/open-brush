@@ -16,6 +16,7 @@
 // operation so a drag never publishes a partially repaired revision.
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using com.google.apps.peltzer.client.model.render;
 using com.google.apps.peltzer.client.model.util;
 using UnityEngine;
 
@@ -174,6 +175,10 @@ namespace com.google.apps.peltzer.client.model.core
             // The recomputed normal already proves area for a single triangle.
             if (count == 3) return reshapeSource == null ||
                 ValidTriangle(face.vertexIds[2], face.vertexIds[0], face.vertexIds[1]);
+
+            if (count == 4 && FaceTriangulator.TryTriangulateQuad(mesh, face, out var first, out var second))
+                return ValidTriangle(first.vertId0, first.vertId1, first.vertId2) &&
+                    ValidTriangle(second.vertId0, second.vertId1, second.vertId2);
 
             var triangles = face.GetTriangulation(mesh);
             if (triangles.Count != count - 2) return false;

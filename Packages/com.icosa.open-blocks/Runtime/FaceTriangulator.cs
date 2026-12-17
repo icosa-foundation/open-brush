@@ -122,6 +122,30 @@ namespace com.google.apps.peltzer.client.model.render
             return triangles;
         }
 
+        internal static bool TryTriangulateQuad(MMesh mesh, Face face, out Triangle first, out Triangle second)
+        {
+            var ids = face.vertexIds;
+            return TryTriangulateQuad(mesh.GetVertex(ids[0]), mesh.GetVertex(ids[1]), mesh.GetVertex(ids[2]),
+                mesh.GetVertex(ids[3]), face.normal, out first, out second);
+        }
+
+        // Clip the same first ear as the general path. A concave or warped
+        // quad that cannot use this diagonal still needs full ear clipping.
+        private static bool TryTriangulateQuad(Vertex a, Vertex b, Vertex c, Vertex d, Vector3 normal,
+            out Triangle first, out Triangle second)
+        {
+            if (Math3d.IsConvex(a.loc, d.loc, b.loc, normal) &&
+                !Math3d.TriangleContainsPoint(d.loc, a.loc, b.loc, c.loc) &&
+                Math3d.IsConvex(b.loc, d.loc, c.loc, normal))
+            {
+                first = new Triangle(d.id, a.id, b.id);
+                second = new Triangle(d.id, b.id, c.id);
+                return true;
+            }
+            first = second = default;
+            return false;
+        }
+
         // Callers building an entire mesh can reuse the two lists across faces.
         public static void Triangulate(List<Vertex> border, List<Triangle> triangles)
         {
@@ -134,22 +158,12 @@ namespace com.google.apps.peltzer.client.model.render
             }
 
             Vector3 faceNormal = MeshMath.CalculateNormal(border);
-            if (border.Count == 4)
+            if (border.Count == 4 && TryTriangulateQuad(border[0], border[1], border[2], border[3],
+                faceNormal, out var first, out var second))
             {
-                // Clip the same first ear as the general path. Do not change the
-                // diagonal of a warped quad or bridge a concave corner.
-                var a = border[0];
-                var b = border[1];
-                var c = border[2];
-                var d = border[3];
-                if (Math3d.IsConvex(a.loc, d.loc, b.loc, faceNormal) &&
-                    !Math3d.TriangleContainsPoint(d.loc, a.loc, b.loc, c.loc) &&
-                    Math3d.IsConvex(b.loc, d.loc, c.loc, faceNormal))
-                {
-                    triangles.Add(new Triangle(d.id, a.id, b.id));
-                    triangles.Add(new Triangle(d.id, b.id, c.id));
-                    return;
-                }
+                triangles.Add(first);
+                triangles.Add(second);
+                return;
             }
 
             // The border stays immutable. Splice ears from one ring of indices
