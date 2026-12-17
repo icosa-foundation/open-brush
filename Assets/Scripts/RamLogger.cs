@@ -32,6 +32,7 @@ namespace TiltBrush
             string systemAge = system == null ? "n/a" : $"{now - system.Time:F3}";
             string fraction = sample.BudgetFraction?.ToString("P1") ?? "n/a";
             return $"t={sample.Time:F3} source={sample.Source} state={snapshot.State} operation={snapshot.Operation} " +
+                $"dispatchFrame={snapshot.DispatchFrame} publishFrame={snapshot.PublishFrame} " +
                 $"lastVertices={snapshot.LastVertices} legacyExceeded={snapshot.LegacyExceeded} " +
                 $"callback={snapshot.Notification} candidateSeverity={snapshot.Assessment.Severity} " +
                 $"reasons=[{snapshot.Assessment.Reasons}] queryMs={snapshot.DurationMs:F2} " +

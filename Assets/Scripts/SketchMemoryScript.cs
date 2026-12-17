@@ -336,6 +336,13 @@ namespace TiltBrush
                             App.Instance.SetDesiredState(App.AppState.MemoryExceeded);
                         }
                         m_MemoryExceeded = true;
+                        App.Instance.RamMonitor?.Request(MemoryOperation.VertexLimit);
+                        if (App.Instance.RamLoggingActive)
+                        {
+                            Debug.Log($"[OBRamWarning] t={MemorySample.Now:F3} frame={Time.frameCount} " +
+                                $"event=VertexLimit vertices={m_LastCheckedVertCount} limit={m_MemoryWarningVertCount} " +
+                                $"accepted={m_MemoryWarningAccepted}");
+                        }
                         App.Switchboard.TriggerMemoryExceededChanged();
                     }
                 }

@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Profiling;
 
@@ -10,7 +11,8 @@ namespace TiltBrush
     {
         Periodic = 0, Startup = 1, Resume = 2, Notification = 4, Load = 8, Loaded = 16,
         Clear = 32, MediaWidget = 64, Duplicate = 128, Undo = 256, Redo = 512,
-        Save = 1024, SaveEnded = 2048, Autosave = 4096, AutosaveEnded = 8192, Import = 16384
+        Save = 1024, SaveEnded = 2048, Autosave = 4096, AutosaveEnded = 8192, Import = 16384,
+        VertexLimit = 32768
     }
 
     internal sealed class MemorySnapshot
@@ -18,6 +20,8 @@ namespace TiltBrush
         public readonly MemorySample Sample;
         public readonly MemoryOperation Operation;
         public readonly double DurationMs;
+        public readonly int DispatchFrame;
+        public readonly int PublishFrame = Time.frameCount;
         public readonly long Managed = GC.GetTotalMemory(false);
         public readonly long UnityAllocated = Profiler.GetTotalAllocatedMemoryLong();
         public readonly int? LastVertices;
@@ -27,11 +31,12 @@ namespace TiltBrush
         public readonly App.AppState State = App.CurrentState;
 
         public MemorySnapshot(MemorySample sample, MemoryOperation operation, double durationMs,
-            MemorySignal notification)
+            MemorySignal notification, int dispatchFrame)
         {
             Sample = sample;
             Operation = operation;
             DurationMs = durationMs;
+            DispatchFrame = dispatchFrame;
             Notification = notification;
             Assessment = new MemoryAssessment(sample, notification, MemorySample.Now);
             var sketch = SketchMemoryScript.m_Instance;
@@ -46,11 +51,16 @@ namespace TiltBrush
     // Requests and publication are main-thread only. The worker never touches scene objects.
     internal sealed class MemoryMonitor : IDisposable
     {
+        static readonly ProfilerMarker s_Tick = new ProfilerMarker("OBRamWarning.Tick");
+        static readonly ProfilerMarker s_Read = new ProfilerMarker("OBRamWarning.Read");
+        static readonly ProfilerMarker s_Publish = new ProfilerMarker("OBRamWarning.Publish");
+
         readonly object m_Gate = new object();
         readonly Thread m_Worker = null;
         bool m_Stop;
         bool m_Requested;
         MemoryOperation m_Operation;
+        int m_DispatchFrame;
         MemorySample m_Result;
         double m_DurationMs;
         bool m_Busy;
@@ -107,6 +117,7 @@ namespace TiltBrush
 
         public void Tick()
         {
+            using var tick = s_Tick.Auto();
             if (m_Paused) { return; }
             if (m_Busy)
             {
@@ -125,6 +136,7 @@ namespace TiltBrush
             if (m_Pending == MemoryOperation.Periodic && now < m_NextSample) { return; }
 
             m_Operation = m_Pending;
+            m_DispatchFrame = Time.frameCount;
             m_Pending = MemoryOperation.Periodic;
             m_NextSample = now + MemorySample.IntervalSeconds;
             // Bound bursts from repeated edits and overlapping OS notifications.
@@ -144,7 +156,9 @@ namespace TiltBrush
 
         void Publish(MemorySample result)
         {
-            Latest = new MemorySnapshot(result, m_Operation, m_DurationMs, (MemorySignal)m_CurrentNotifications);
+            using var publish = s_Publish.Auto();
+            Latest = new MemorySnapshot(result, m_Operation, m_DurationMs,
+                (MemorySignal)m_CurrentNotifications, m_DispatchFrame);
             Changed?.Invoke(Latest);
         }
 
@@ -162,6 +176,7 @@ namespace TiltBrush
         void Collect()
         {
             IMemoryProvider provider = null;
+            Profiler.BeginThreadProfiling("Open Brush", "OBRamWarning");
             try
             {
                 while (true)
@@ -172,6 +187,7 @@ namespace TiltBrush
                         if (m_Stop) { return; }
                         m_Requested = false;
                     }
+                    using var read = s_Read.Auto();
                     double start = MemorySample.Now;
                     MemorySample result;
                     try
@@ -187,7 +203,11 @@ namespace TiltBrush
                     Volatile.Write(ref m_Result, result);
                 }
             }
-            finally { provider?.Dispose(); }
+            finally
+            {
+                provider?.Dispose();
+                Profiler.EndThreadProfiling();
+            }
         }
 
         public void Dispose()
