@@ -204,7 +204,7 @@ namespace TiltBrush
             var handle = m_MeshHandles.Active;
             var pivot = m_MeshHandles.Pivot;
             var phase = BlocksSnapPose.GetPhase(pressure, m_SnapLocked, releasing);
-            m_SnapLocked = phase == BlocksSnapPose.Phase.Locked;
+            SetSnapLock(phase == BlocksSnapPose.Phase.Locked, desktop: false);
             var motion = HandleTransform(point, m_SnapLocked, false, out turn);
             if (phase == BlocksSnapPose.Phase.Preview)
             {
@@ -443,7 +443,7 @@ namespace TiltBrush
             else if (Dragging)
             {
                 var phase = BlocksSnapPose.GetPhase(snapPressure, m_SnapLocked, !held);
-                m_SnapLocked = phase == BlocksSnapPose.Phase.Locked;
+                SetSnapLock(phase == BlocksSnapPose.Phase.Locked, desktop);
                 if (phase != BlocksSnapPose.Phase.Free)
                 {
                     var canvas = App.Scene.ActiveCanvas.transform;

@@ -24,6 +24,13 @@ namespace TiltBrush
         private bool m_HasSnapPreview;
         private Material m_SnapPreviewMaterial;
 
+        private void SetSnapLock(bool locked, bool desktop)
+        {
+            if (locked && !m_SnapLocked && !desktop)
+                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+            m_SnapLocked = locked;
+        }
+
         private void ClearMoveSnap()
         {
             m_SnapTarget = default;
@@ -102,13 +109,8 @@ namespace TiltBrush
             DrawMoveSnapGuides(snap, to, origin, axes, from);
             if (!engage)
                 DrawSnapWire(source, snap.Correction * from);
-            if (engage)
-            {
-                if (!m_SnapLocked && !desktop)
-                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
-                correction = snap.Correction;
-            }
-            m_SnapLocked = engage;
+            if (engage) correction = snap.Correction;
+            SetSnapLock(engage, desktop);
             return true;
         }
 
