@@ -17,6 +17,31 @@ namespace TiltBrush
             public FaceHit Hit;
             public int[] Vertices;
             public Dictionary<int, Vector3> FaceNormals;
+            public Dictionary<Vector3, Vector3> FaceOffsets;
+            private Vector3[] m_Directions;
+
+            // Faces can cross a normal step without crossing an XYZ step.
+            // Sample once per direction, even for a large coplanar patch.
+            public bool ProjectFaces(Vector3 worldDelta, float worldGrid)
+            {
+                if (FaceNormals == null || FaceNormals.Count == 0) return false;
+                m_Directions ??= FaceNormals.Values.Distinct().ToArray();
+                FaceOffsets ??= new Dictionary<Vector3, Vector3>(m_Directions.Length);
+                bool changed = false;
+                foreach (var normal in m_Directions)
+                {
+                    var axis = Frame.MultiplyVector(normal);
+                    float scale = axis.magnitude;
+                    float distance = scale > 0
+                        ? MeshReshape.NormalDistance(worldDelta, axis / scale, worldGrid) / scale : 0;
+                    var offset = normal * distance;
+                    if (FaceOffsets.TryGetValue(normal, out var previous) && previous.Equals(offset)) continue;
+                    FaceOffsets[normal] = offset;
+                    changed = true;
+                }
+                return changed;
+            }
+
             public MeshReshape.Motion Motion;
             public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
                 Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
@@ -132,6 +157,7 @@ namespace TiltBrush
         private readonly BlocksTargetPreview m_RejectedPreview = new();
         private Dictionary<int, int> m_PreviewColors;
         private bool m_ProjectFaces;
+        private bool m_ProjectionChanged;
         private bool m_PreviewProjectFaces;
         private bool m_PreviewAllowNoncoplanar;
         private float? m_NormalPull;
@@ -208,7 +234,7 @@ namespace TiltBrush
         private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
-            if (allowNoncoplanar != m_PreviewAllowNoncoplanar ||
+            if ((m_ProjectFaces && m_ProjectionChanged) || allowNoncoplanar != m_PreviewAllowNoncoplanar ||
                 !motion.Equals(m_PreviewPose) || WeldVertexId != m_PreviewWeld ||
                 m_PreviewVertexSnap != m_VertexContact.HasValue ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
@@ -295,7 +321,7 @@ namespace TiltBrush
             {
                 var inverse = part.Frame.inverse;
                 part.Motion = new MeshReshape.Motion(inverse * motion * part.Frame,
-                    m_PreviewProjectFaces ? part.FaceNormals : null);
+                    m_PreviewProjectFaces ? part.FaceNormals : null, part.FaceOffsets);
                 part.NormalDistance = null;
                 if (m_PreviewNormalPull.HasValue)
                 {

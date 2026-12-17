@@ -19,21 +19,32 @@ namespace com.google.apps.peltzer.client.model.core
             return normals;
         }
 
+        public static float NormalDistance(Vector3 delta, Vector3 unitNormal, float grid)
+        {
+            float distance = Vector3.Dot(delta, unitNormal);
+            return grid > 0 ? Mathf.Round(distance / grid) * grid : distance;
+        }
+
         public readonly struct Motion
         {
             public readonly Matrix4x4 Transform;
             private readonly IReadOnlyDictionary<int, Vector3> m_Normals;
 
-            public Motion(Matrix4x4 transform, IReadOnlyDictionary<int, Vector3> normals = null)
+            private readonly IReadOnlyDictionary<Vector3, Vector3> m_Offsets;
+
+            public Motion(Matrix4x4 transform, IReadOnlyDictionary<int, Vector3> normals = null,
+                IReadOnlyDictionary<Vector3, Vector3> offsets = null)
             {
                 Transform = transform;
                 m_Normals = normals;
+                m_Offsets = offsets;
             }
 
             public Vector3 Apply(int id, Vector3 position)
             {
                 if (m_Normals != null && m_Normals.TryGetValue(id, out var normal))
-                    return position + Vector3.Project(Transform.GetColumn(3), normal);
+                    return position + (m_Offsets == null ? Vector3.Project(Transform.GetColumn(3), normal)
+                        : m_Offsets[normal]);
                 return Transform.MultiplyPoint3x4(position);
             }
         }

@@ -465,18 +465,28 @@ namespace TiltBrush
                     // Project before rounding. Rounding XYZ independently can move
                     // an angled face even when the controller slides along it.
                     var normal = m_Target.PullVector.normalized;
-                    float distance = Vector3.Dot(translation, normal);
-                    if (grid > 0) distance = Mathf.Round(distance / grid) * grid;
+                    float distance = MeshReshape.NormalDistance(translation, normal, grid);
                     translation = normal * distance;
                     if (m_Selection.Count > 1) m_NormalPull = distance;
                 }
                 else
                 {
-                    var frame = m_Target.NativeModelToWorld;
-                    var axes = BlocksSnapPose.PartAxes(frame);
-                    var snapped = axes * BlocksSnapPose.RoundPoint(Quaternion.Inverse(axes) * translation, grid);
-                    translation = m_Selection.Count == 1 && m_Target.Kind == Element.Vertex
-                        ? SnapDraggedVertex(frame, translation, snapped) : snapped;
+                    m_ProjectionChanged = false;
+                    bool loose = false;
+                    foreach (var part in m_PreviewParts)
+                    {
+                        m_ProjectionChanged |= part.ProjectFaces(translation, grid);
+                        loose |= part.FaceNormals.Count < part.Vertices.Length;
+                    }
+                    if (loose)
+                    {
+                        var frame = m_Target.NativeModelToWorld;
+                        var axes = BlocksSnapPose.PartAxes(frame);
+                        var snapped = axes * BlocksSnapPose.RoundPoint(Quaternion.Inverse(axes) * translation, grid);
+                        translation = m_Selection.Count == 1 && m_Target.Kind == Element.Vertex
+                            ? SnapDraggedVertex(frame, translation, snapped) : snapped;
+                    }
+                    else translation = Vector3.zero;
                 }
             }
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
