@@ -681,7 +681,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Select two or more Blocks models or Shapes
+  m_DescriptionTextExtra: Use Open Brush Select to select two or more whole Blocks models or shapes.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1531,7 +1531,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Drag a vertex, edge, or face
+  m_DescriptionTextExtra: Drag a vertex, edge or face. Start in empty space to sweep. Switch mode for connected faces.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1696,7 +1696,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Sweep from a mesh to add, or from a selected mesh to remove. Drag handles to transform.
+  m_DescriptionTextExtra: Sweep to add or start on a selection to remove. Switch mode over the center handle to edit the pivot.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -2191,7 +2191,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Half-squeeze the wand trigger to preview, squeeze fully to snap. Stick up/down scales, right flips, left groups.
+  m_DescriptionTextExtra: Switch mode to clone. Half-squeeze the wand trigger to preview a snap, fully to lock. Stick up/down scales, right flips, left groups.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -2356,7 +2356,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Pull and turn faces. Push the stick up or down to taper.
+  m_DescriptionTextExtra: Sweep from empty space to select faces. Pull and turn to extrude. Move the stick up or down to taper.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
