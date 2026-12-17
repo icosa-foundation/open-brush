@@ -187,18 +187,21 @@ namespace TiltBrush
 
         // Keep the timing curve independent of knot count so editing the path or
         // stretching a hold preserves its rhythm. Times are immutable during playback.
-        internal static float MotionProgress(float progress, int[] times, MotionEase[] easing = null)
+        internal static float MotionProgress(float frame, int duration, int[] times, MotionEase[] easing = null)
         {
-            if (times == null || progress <= 0f || progress >= 1f) return progress;
+            if (times == null || frame <= 0f || frame >= duration) return frame / duration;
             int left = 0, right = times.Length - 1;
-            double tick = (double)progress * times[right];
+            // Compare before dividing. A float ratio such as 5/6 rounds down,
+            // leaving a Hold on the old pose at the exact frame of the key.
+            double scaledFrame = (double)frame * times[right];
             while (right - left > 1)
             {
                 int mid = left + (right - left) / 2;
-                if (times[mid] <= tick) left = mid;
+                if ((double)times[mid] * duration <= scaledFrame) left = mid;
                 else right = mid;
             }
-            double fraction = (tick - times[left]) / (times[right] - times[left]);
+            double fraction = (scaledFrame - (double)times[left] * duration) /
+                ((double)(times[right] - times[left]) * duration);
             if (easing?.Length == times.Length - 1 && easing[left] != MotionEase.Smoothstep)
             {
                 // Keep the previous pose until the exact boundary. The search

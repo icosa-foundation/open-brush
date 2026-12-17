@@ -206,14 +206,14 @@ namespace TiltBrush.Tests
         public void UnevenMotionReachesEachPoseAtItsAuthoredTime()
         {
             var times = CameraPath.ValidateMotionTimes(new[] { 0, 9450, 37800 });
-            Assert.AreEqual(0.25f, CameraPath.MotionProgress(0.125f, times));
-            Assert.AreEqual(0.5f, CameraPath.MotionProgress(0.25f, times));
-            Assert.AreEqual(0.75f, CameraPath.MotionProgress(0.625f, times));
-            Assert.AreEqual(1f, CameraPath.MotionProgress(1f, times));
+            Assert.AreEqual(0.25f, CameraPath.MotionProgress(1, 8, times));
+            Assert.AreEqual(0.5f, CameraPath.MotionProgress(2, 8, times));
+            Assert.AreEqual(0.75f, CameraPath.MotionProgress(5, 8, times));
+            Assert.AreEqual(1f, CameraPath.MotionProgress(8, 8, times));
             Assert.IsNull(CameraPath.ValidateMotionTimes(new[] { 0, 1, 2 }));
             Assert.IsNull(CameraPath.ValidateMotionTimes(new[] { 0, 3, 3 }));
             Assert.IsNull(CameraPath.ValidateMotionTimes(new[] { 0, 3, 2 }));
-            Assert.AreEqual(0.625f, CameraPath.MotionProgress(0.625f, null));
+            Assert.AreEqual(0.625f, CameraPath.MotionProgress(5, 8, null));
         }
 
         [Test]
@@ -234,9 +234,13 @@ namespace TiltBrush.Tests
             Assert.AreEqual(8, Quill.MotionDuration(paint, 12600, 8));
             var curves = Quill.MotionEasing(paint.Animation.Keys.Transform);
             int[] times = { 0, 6300, 12600 };
-            Assert.AreEqual(0f, CameraPath.MotionProgress(0.499f, times, curves));
-            Assert.AreEqual(0.5f, CameraPath.MotionProgress(0.5f, times, curves));
-            Assert.AreEqual(0.75f, CameraPath.MotionProgress(0.75f, times, curves));
+            Assert.AreEqual(0f, CameraPath.MotionProgress(3.99f, 8, times, curves));
+            Assert.AreEqual(0.5f, CameraPath.MotionProgress(4, 8, times, curves));
+            Assert.AreEqual(0.75f, CameraPath.MotionProgress(6, 8, times, curves));
+
+            int[] lateKey = { 0, 7875, 9450 };
+            Assert.AreEqual(0f, CameraPath.MotionProgress(4.999f, 6, lateKey, curves));
+            Assert.AreEqual(0.5f, CameraPath.MotionProgress(5, 6, lateKey, curves));
         }
 
         [Test]
@@ -253,7 +257,7 @@ namespace TiltBrush.Tests
             var times = CameraPath.ValidateMotionTimes(new[] { 0, 100, 300, 400 }, curves);
             float Blend(float progress, int segment)
             {
-                float t = 3 * CameraPath.MotionProgress(progress, times, curves) - segment;
+                float t = 3 * CameraPath.MotionProgress(progress, 1, times, curves) - segment;
                 return t * t * (3f - 2f * t);
             }
             Assert.AreEqual(0.25f, Blend(0.0625f, 0), 0.00001f);
