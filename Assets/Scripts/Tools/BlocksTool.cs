@@ -390,7 +390,7 @@ namespace TiltBrush
                 hit = m_Target;
                 m_CutMouseDrag += mouseDelta;
             }
-            else if (!FindTarget(ray, desktop, false, out hit) ||
+            else if (!FindTarget(ray, desktop, false, out hit, index: m_SnapGeometry) ||
                 (Dragging && (hit.Widget != m_Target.Widget || hit.Mesh != m_Target.Mesh || hit.Face != m_Target.Face)))
             {
                 if (!Dragging) DrawNearbyTopology(ray, desktop, default);
@@ -428,9 +428,13 @@ namespace TiltBrush
                 }
                 foreach (var part in MeshGroup(hit))
                 {
-                    var cuts = MeshSubdivision.Plane(part.Mesh,
-                        part.LocalToWorld.inverse.MultiplyPoint3x4(point) / App.METERS_TO_UNITS,
-                        part.LocalToWorld.transpose.MultiplyVector(normal).normalized);
+                    var frame = part.NativeMeshToWorld;
+                    var plane = new Plane(frame.transpose.MultiplyVector(normal).normalized,
+                        frame.inverse.MultiplyPoint3x4(point));
+                    if (!BlocksSnapGeometry.Intersects(plane, part.Mesh.localBounds)) continue;
+                    var candidates = part.Mesh.faceCount <= DirectPickFaceLimit ? null :
+                        BlocksSnapGeometry.Get(m_SnapGeometry, part.Mesh).PlaneFaces(plane);
+                    var cuts = MeshSubdivision.Plane(part.Mesh, plane, candidates);
                     if (cuts.Count > 0) batches.Add((part, cuts));
                 }
             }
@@ -573,12 +577,14 @@ namespace TiltBrush
             return new Bounds(center, 2 * radius * extents);
         }
 
+        private const int DirectPickFaceLimit = 64;
+
         // Null means scan directly. Building the index only pays for repeated,
         // localized controller queries on larger meshes.
         private static List<Face> NearbyFaces(Dictionary<MMesh, BlocksSnapGeometry> index,
             MMesh mesh, Vector3 center, Matrix4x4 inverse, float radius)
         {
-            if (index == null || mesh.faceCount <= 64) return null;
+            if (index == null || mesh.faceCount <= DirectPickFaceLimit) return null;
             var region = TipRegion(center, inverse, radius);
             region.Expand(2 * MeshMath.MaxCoplanarDistance);
             if (region.Contains(mesh.localBounds.min) && region.Contains(mesh.localBounds.max)) return null;

@@ -186,14 +186,27 @@ namespace TiltBrush
         private readonly List<Polygon> m_Nearby = new();
         private readonly List<Face> m_Picks = new();
 
+        // Project a box onto the plane normal. Include a margin for endpoints that
+        // the subdivision solver treats as lying on the plane.
+        internal static bool Intersects(Plane plane, Bounds box)
+        {
+            var n = plane.normal;
+            var e = box.extents;
+            float radius = Mathf.Abs(n.x) * e.x + Mathf.Abs(n.y) * e.y + Mathf.Abs(n.z) * e.z;
+            return Mathf.Abs(plane.GetDistanceToPoint(box.center)) <= radius + MeshMath.MaxCoplanarDistance;
+        }
+
+        internal List<Face> PlaneFaces(Plane plane) => QueryFaces(default, plane);
+        internal List<Face> NearbyFaces(Bounds region) => QueryFaces(region, null);
+
         // Return native polygons, in the same order as the linear picker. Equal
         // distance hits on shared edges must not depend on the spatial tree layout.
-        internal List<Face> NearbyFaces(Bounds region)
+        private List<Face> QueryFaces(Bounds region, Plane? plane)
         {
             m_Nearby.Clear();
             m_Picks.Clear();
             if (m_Root == null) return m_Picks;
-            Collect(m_Root, region);
+            Collect(m_Root, region, plane);
             m_Nearby.Sort((a, b) => a.Order.CompareTo(b.Order));
             Face previous = null;
             foreach (var polygon in m_Nearby)
@@ -205,17 +218,20 @@ namespace TiltBrush
             return m_Picks;
         }
 
-        private void Collect(Node node, Bounds region)
+        private void Collect(Node node, Bounds region, Plane? plane)
         {
-            if (!node.Box.Intersects(region)) return;
+            if (!(plane.HasValue ? Intersects(plane.Value, node.Box) : node.Box.Intersects(region))) return;
             if (node.Left != null)
             {
-                Collect(node.Left, region);
-                Collect(node.Right, region);
+                Collect(node.Left, region, plane);
+                Collect(node.Right, region, plane);
                 return;
             }
             for (int i = node.Start; i < node.End; i++)
-                if (Faces[i].Bounds.Intersects(region)) m_Nearby.Add(Faces[i]);
+            {
+                var box = Faces[i].Bounds;
+                if (plane.HasValue ? Intersects(plane.Value, box) : box.Intersects(region)) m_Nearby.Add(Faces[i]);
+            }
         }
 
         private Node Build(int start, int end)

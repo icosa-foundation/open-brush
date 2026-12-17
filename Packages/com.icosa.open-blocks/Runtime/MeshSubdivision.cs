@@ -97,15 +97,23 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
-        public static List<Cut> Plane(MMesh mesh, Vector3 point, Vector3 normal)
+        public static List<Cut> Plane(MMesh mesh, Vector3 point, Vector3 normal) =>
+            Plane(mesh, new Plane(normal, point), null);
+
+        public static List<Cut> Plane(MMesh mesh, Plane plane, IReadOnlyList<Face> candidates)
         {
             var cuts = new List<Cut>();
-            var plane = new Plane(normal, point);
-            foreach (var face in mesh.GetFaces())
+            var hits = new List<Endpoint>();
+            Vector3 axis = default;
+            System.Comparison<Endpoint> alongCut = (x, y) => Vector3.Dot(x.Position - y.Position, axis).CompareTo(0f);
+            var all = mesh.GetFaces().GetEnumerator();
+            int next = 0;
+            while (candidates == null ? all.MoveNext() : next < candidates.Count)
             {
-                var axis = Vector3.Cross(normal, face.normal).normalized;
+                var face = candidates == null ? all.Current : candidates[next++];
+                axis = Vector3.Cross(plane.normal, face.normal).normalized;
                 if (axis == Vector3.zero) continue;
-                var hits = new List<Endpoint>();
+                hits.Clear();
                 var ids = face.vertexIds;
                 for (int i = 0; i < ids.Count; i++)
                 {
@@ -124,7 +132,8 @@ namespace com.google.apps.peltzer.client.model.core
                         hits.Add(FaceSubdivision.OnSegment(a, b, start, end, position));
                     }
                 }
-                hits.Sort((x,y) => Vector3.Dot(x.Position-y.Position, axis).CompareTo(0f));
+                if (hits.Count < 2) continue;
+                hits.Sort(alongCut);
                 for (int i = 1; i < hits.Count; i++)
                 {
                     var a = hits[i - 1];
