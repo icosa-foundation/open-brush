@@ -18,6 +18,8 @@ namespace TiltBrush
         private Material m_SplitTint;
         private int m_Layer;
 
+        internal bool HasGeometry => m_Pieces.Count != 0;
+
         internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
             PeltzerMaterial paint = null, bool distinguishSplit = false)
         {

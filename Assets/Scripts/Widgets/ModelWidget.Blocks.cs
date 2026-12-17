@@ -187,8 +187,8 @@ namespace TiltBrush
                 new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds));
         }
 
-        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit) => EditBlocksMesh(hit.Mesh.id,
-            source => source == hit.Mesh ? PreviewDissolve(hit, true) : null);
+        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) => EditBlocksMesh(hit.Mesh.id,
+            source => source == hit.Mesh ? result : null);
 
         internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, bool reportError = false)
         {

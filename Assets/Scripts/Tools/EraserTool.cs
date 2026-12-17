@@ -29,38 +29,42 @@ namespace TiltBrush
         private readonly BlocksTargetPreview m_BlocksPreview = new();
         private readonly BlocksResultPreview m_DissolvePreview = new();
         private BlocksTool.FaceHit m_DissolveHover;
-        private bool m_ValidDissolve;
+        private MMesh m_DissolveResult;
         private bool m_DissolveAllowNoncoplanar;
 
         private void ClearDissolvePreview()
         {
             m_DissolvePreview.Clear();
             m_DissolveHover = default;
+            m_DissolveResult = null;
         }
 
-        private void ShowDissolvePreview(BlocksTool.FaceHit hit)
+        private MMesh ResolveDissolve(BlocksTool.FaceHit hit, bool preview)
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             if (allowNoncoplanar != m_DissolveAllowNoncoplanar ||
-                hit.Widget != m_DissolveHover.Widget || hit.Mesh != m_DissolveHover.Mesh ||
+                hit.Widget != m_DissolveHover.Widget || hit.Part != m_DissolveHover.Part ||
+                hit.Mesh != m_DissolveHover.Mesh ||
                 hit.Face != m_DissolveHover.Face || hit.Kind != m_DissolveHover.Kind || hit.Index != m_DissolveHover.Index)
             {
                 ClearDissolvePreview();
                 m_DissolveAllowNoncoplanar = allowNoncoplanar;
                 m_DissolveHover = hit;
-                var result = ModelWidget.PreviewDissolve(hit);
-                m_ValidDissolve = result != null;
-                if (m_ValidDissolve)
+                m_DissolveResult = ModelWidget.PreviewDissolve(hit, reportError: !preview);
+            }
+            if (preview && m_DissolveResult != null)
+            {
+                if (!m_DissolvePreview.HasGeometry)
                 {
                     var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
                     var meshes = new List<MMesh>(doc.meshes);
-                    meshes[meshes.IndexOf(hit.Mesh)] = result;
+                    meshes[meshes.IndexOf(hit.Mesh)] = m_DissolveResult;
                     m_DissolvePreview.Build(hit.Widget, doc, meshes);
                 }
-            }
-            if (m_ValidDissolve)
                 m_DissolvePreview.Draw(hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
                     hit.Mesh.GetTransform().inverse);
+            }
+            return m_DissolveResult;
         }
 
         protected override void UpdateDetection()
@@ -85,9 +89,11 @@ namespace TiltBrush
                     m_PartOutline.useWorldSpace = true;
                     m_PartOutline.widthMultiplier = 0.002f * App.METERS_TO_UNITS;
                 }
-                if (!IsHot) ShowDissolvePreview(hover);
-                else ClearDissolvePreview();
-                m_PartMaterial.color = !IsHot && !m_ValidDissolve ? Color.red : Color.cyan;
+                // Restore renderers before applying the edit, but keep the validated
+                // revision until detection confirms which element was pressed.
+                if (IsHot) m_DissolvePreview.Clear();
+                else ResolveDissolve(hover, preview: true);
+                m_PartMaterial.color = !IsHot && m_DissolveResult == null ? Color.red : Color.cyan;
                 m_PartOutline.enabled = true;
                 BlocksTool.DrawPartOutline(m_PartOutline, hover, Matrix4x4.identity);
             }
@@ -212,7 +218,10 @@ namespace TiltBrush
         {
             if (m_DeletePart)
             {
-                if (m_DissolvedThisPress || !hit.Widget.DissolveBlocksPart(hit)) return false;
+                if (m_DissolvedThisPress) return false;
+                var result = ResolveDissolve(hit, preview: false);
+                if (result == null || !hit.Widget.DissolveBlocksPart(hit, result)) return false;
+                ClearDissolvePreview();
                 m_DissolvedThisPress = true;
             }
             else if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id)) return false;
