@@ -349,6 +349,9 @@ namespace TiltBrush
                 {
                     foreach (var record in records)
                     {
+                        // A catalog file cannot recover an embedded edit. Retrying
+                        // without the sketch would discard any recoverable payloads.
+                        if (record.EditableBlocksPaths != null) continue;
                         m_MissingModelRecords.Remove(record);
                         _ = ModelWidget.CreateModelFromSaveData(record);
                     }
