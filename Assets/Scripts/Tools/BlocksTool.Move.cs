@@ -14,7 +14,8 @@ namespace TiltBrush
         private bool m_Clone;
         private float m_MeshScale = 1;
         private Matrix4x4 m_Mirror = Matrix4x4.identity;
-        private readonly Dictionary<MMesh, Mesh> m_Wires = new();
+        private readonly Dictionary<MMesh, (Mesh mesh, int frame)> m_Wires = new();
+        private readonly List<MMesh> m_ExpiredWires = new();
         private readonly List<(MeshFilter filter, Renderer renderer, Material[] materials, bool wasHidden)> m_MoveSurfaces = new();
         private List<FaceHit> m_StepTargets;
         private bool m_GroupStep;
@@ -52,15 +53,32 @@ namespace TiltBrush
 
         private void ClearWireMeshes()
         {
-            foreach (var mesh in m_Wires.Values) Destroy(mesh);
+            foreach (var wire in m_Wires.Values) Destroy(wire.mesh);
             m_Wires.Clear();
+        }
+
+        private void TrimWireMeshes()
+        {
+            // A sweep or hover can draw an entire group. Never evict it mid-frame,
+            // even when the group itself exceeds the small idle cache.
+            int frame = Time.frameCount;
+            if (m_Wires.Count <= 32 || frame % 32 != 0) return;
+            foreach (var pair in m_Wires)
+                if (pair.Value.frame < frame - 1) m_ExpiredWires.Add(pair.Key);
+            foreach (var mesh in m_ExpiredWires)
+            {
+                Destroy(m_Wires[mesh].mesh);
+                m_Wires.Remove(mesh);
+            }
+            m_ExpiredWires.Clear();
         }
 
         private void DrawWire(MMesh source, Matrix4x4 frame, Material material = null)
         {
-            if (!m_Wires.TryGetValue(source, out var wire))
+            m_Wires.TryGetValue(source, out var cached);
+            var wire = cached.mesh;
+            if (wire == null)
             {
-                if (m_Wires.Count >= 32) ClearWireMeshes();
                 var vertices = source.GetVertices().ToList();
                 var indices = vertices.Select((v, i) => (v.id, i)).ToDictionary(v => v.id, v => v.i);
                 var edges = new HashSet<(int, int)>();
@@ -73,8 +91,10 @@ namespace TiltBrush
                 wire = new Mesh { name = "Blocks wire preview", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 wire.SetVertices(vertices.Select(v => v.loc).ToList());
                 wire.SetIndices(edges.SelectMany(e => new[] { e.Item1, e.Item2 }).ToArray(), MeshTopology.Lines, 0);
-                m_Wires.Add(source, wire);
+                wire.UploadMeshData(true);
             }
+            if (wire != cached.mesh || cached.frame != Time.frameCount)
+                m_Wires[source] = (wire, Time.frameCount);
             if (m_Material == null) BeginOutline(0, false);
             Graphics.DrawMesh(wire, frame, material != null ? material : m_Material, gameObject.layer);
         }

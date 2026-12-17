@@ -87,6 +87,7 @@ namespace TiltBrush
             base.EnableTool(enable);
             CancelGesture();
             if (enable) EatInput();
+            else ClearWireMeshes();
         }
 
         public override void HideTool(bool hide)
@@ -184,6 +185,7 @@ namespace TiltBrush
 
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
+            TrimWireMeshes();
             if (Mode == EditMode.Boolean)
             {
                 UpdateBoolean(ray, rotation, down, desktop);
