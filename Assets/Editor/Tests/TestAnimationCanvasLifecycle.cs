@@ -153,13 +153,16 @@ namespace TiltBrush.Tests
 
             var options = new SerializedObject(manager);
             options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
-            options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+            options.FindProperty("m_UseImmPaintTrack").boolValue = false;
             options.ApplyModifiedPropertiesWithoutUndo();
             var camera = App.VrSdk.GetVrCamera();
             var previous = camera.targetTexture;
             var target = RenderTexture.GetTemporary(256, 256, 24);
+            var config = App.UserConfig;
+            bool previousFlag = config.Flags.UseImmAnimationPlayback;
             try
             {
+                config.Flags.UseImmAnimationPlayback = true;
                 camera.targetTexture = target;
                 manager.SelectTimelineFrame(0, 0);
                 manager.TimelineSlideDown(true);
@@ -267,11 +270,16 @@ namespace TiltBrush.Tests
                 yield return WaitForDrawing(copy.CreatedCanvas, 6);
                 Assert.AreNotEqual(original, Drawing(0, 5));
                 Assert.AreEqual(blank, Drawing(1, 5));
+                config.Flags.UseImmAnimationPlayback = false;
+                yield return null;
+                Assert.IsFalse(manager.IsPresentedByImm(copy.CreatedCanvas));
+                Assert.IsTrue(copy.CreatedCanvas.gameObject.activeSelf);
                 manager.TimelineSlideDown(false);
                 manager.DiscardKeyFrameOperationUndoState(copy, true);
             }
             finally
             {
+                config.Flags.UseImmAnimationPlayback = previousFlag;
                 camera.targetTexture = previous;
                 RenderTexture.ReleaseTemporary(target);
             }

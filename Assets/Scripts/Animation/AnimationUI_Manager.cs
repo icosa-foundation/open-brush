@@ -52,7 +52,10 @@ namespace TiltBrush.FrameAnimation
         float m_TimelineOffset;
 
         [Header("IMM Paint Playback")]
+        [Tooltip("Enable IMM preview for compatible tracks even if the user config flag is off.")]
         [SerializeField] bool m_UseImmPaintTrack;
+        private bool ImmPlaybackEnabled => m_UseImmPaintTrack ||
+            (App.Instance != null && App.UserConfig?.Flags.UseImmAnimationPlayback == true);
         [Tooltip("Preview all compatible tracks (-1), or isolate a zero-based track index for diagnostics.")]
         [SerializeField, Min(-1)] int m_ImmPaintTrackIndex = -1;
         int? m_ImmTrackedIndex;
@@ -814,7 +817,7 @@ namespace TiltBrush.FrameAnimation
         {
             // Media settings do not change paint geometry. Recheck rejected tracks too,
             // since restoring a compatible setting can bring the track back into IMM.
-            if (!m_UseImmPaintTrack || !TryGetMediaDrawing(widget, out var drawing) ||
+            if (!ImmPlaybackEnabled || !TryGetMediaDrawing(widget, out var drawing) ||
                 !m_ImmSourceDrawingIds.Contains(drawing.Id)) return;
 
             m_ImmHasWidgetCandidates = true;
@@ -2921,7 +2924,7 @@ namespace TiltBrush.FrameAnimation
                 bool eligible = ClassifyDrawingForProxy(
                     drawing, hasAnimatedPath: span.Value.PathToken != null).IsEligible;
                 m_ProxyVisibleEntries.Add((track.Id, drawing));
-                if (!eligible || (m_UseImmPaintTrack && IsImmCandidate(trackIndex)))
+                if (!eligible || (ImmPlaybackEnabled && IsImmCandidate(trackIndex)))
                     m_ProxyIneligibleDrawings.Add(drawing.Id);
             }
 
@@ -3121,7 +3124,7 @@ namespace TiltBrush.FrameAnimation
             FlushImmMediaChanges();
             bool preview = GetChanging();
             bool changed = m_ImmDrawingDirty;
-            if ((!changed && !preview) || !m_UseImmPaintTrack || m_ImmPlayer == null || Timeline == null ||
+            if ((!changed && !preview) || !ImmPlaybackEnabled || m_ImmPlayer == null || Timeline == null ||
                 m_SparseTimelineDirty || m_ImmStructureDirty || m_ImmTrackedIndex != m_ImmPaintTrackIndex) return;
 
             // Submit the entire gesture before the native tick. LateUpdate owns the canvas handoff.
@@ -3178,7 +3181,7 @@ namespace TiltBrush.FrameAnimation
             // either the canvas or the IMM preview renders the edited path.
             if (!m_Playing && m_EditedPaths.Count != 0)
                 EvaluateLayerTransforms(editedOnly: true);
-            if (!m_UseImmPaintTrack || Timeline == null)
+            if (!ImmPlaybackEnabled || Timeline == null)
             {
                 if (m_ImmTrackedIndex.HasValue) DisposeImmTrack();
                 return;
@@ -4593,7 +4596,7 @@ namespace TiltBrush.FrameAnimation
                 m_PreviousCanvasBatches = currentBatchPools;
             }
 
-            if (m_Playing && !(m_UseImmPaintTrack && m_ImmPlayer != null && m_ImmPlayer.TryGetPlaybackFrame(out _)))
+            if (m_Playing && !(ImmPlaybackEnabled && m_ImmPlayer != null && m_ImmPlayer.TryGetPlaybackFrame(out _)))
             {
                 int length = GetTimelineLength();
                 if (length > 0)

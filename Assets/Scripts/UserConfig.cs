@@ -178,6 +178,9 @@ namespace TiltBrush
             // Positive values override the device's vertex warning threshold at startup.
             // Zero (the default) uses automatic device selection.
             public int MemoryWarningVertCount;
+            // Opt in to IMM preview for compatible timeline tracks. Open Brush
+            // continues to own editing, history, saving and unsupported tracks.
+            public bool UseImmAnimationPlayback;
             public bool DisableAudio;
             public bool DisableAutosave;
             [FormerlySerializedAs("DisablePoly")] public bool DisableIcosa;
