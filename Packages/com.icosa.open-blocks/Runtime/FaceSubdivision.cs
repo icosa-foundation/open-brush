@@ -78,13 +78,18 @@ namespace com.google.apps.peltzer.client.model.core
         {
             var (x, y) = ProjectionAxes(face.normal);
             bool inside = false;
-            var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[face.vertexIds.Count - 1]);
-            foreach (int id in face.vertexIds)
+            var ids = face.vertexIds;
+            var previous = mesh.VertexPositionInMeshCoords(ids[ids.Count - 1]);
+            for (int i = 0; i < ids.Count; i++)
             {
-                var next = mesh.VertexPositionInMeshCoords(id);
-                if ((next[y] > point[y]) != (previous[y] > point[y]) &&
-                    point[x] < (previous[x] - next[x]) * (point[y] - next[y]) / (previous[y] - next[y]) + next[x])
-                    inside = !inside;
+                var next = mesh.VertexPositionInMeshCoords(ids[i]);
+                // Include segments in either direction. Adjacent triangles of a
+                // warped face can use different projection axes at a shared edge.
+                float ax = previous[x] - point[x], ay = previous[y] - point[y];
+                float bx = next[x] - point[x], by = next[y] - point[y];
+                float side = ax * by - ay * bx;
+                if (side == 0 && ax * bx + ay * by <= 0) return true;
+                if ((ay > 0) != (by > 0) && (side > 0) == (by > ay)) inside = !inside;
                 previous = next;
             }
             return inside;
