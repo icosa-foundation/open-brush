@@ -405,6 +405,7 @@ namespace TiltBrush
 
         private void DrawSelected(Matrix4x4 motion, bool dragging)
         {
+            bool gpu = m_Selection.Count > 0 && (m_PreviewBatch ??= new PreviewBatch()).Begin();
             int index = 0;
             foreach (var group in m_Selection.GroupBy(h => h.Mesh))
             {
@@ -420,9 +421,9 @@ namespace TiltBrush
                             Draw(cap.vertexIds.Select(h.Vertex), true);
                     continue;
                 }
-                var vertices = new HashSet<int>(group.SelectMany(ElementIds));
                 if (dragging && Mode == EditMode.Reshape)
                 {
+                    var vertices = new HashSet<int>(group.SelectMany(ElementIds));
                     var part = m_PreviewParts.Find(item => item.Hit.Mesh == h.Mesh);
                     foreach (int face in vertices.SelectMany(id => h.Mesh.reverseTable[id]).Distinct())
                         Draw(h.Mesh.GetFace(face).vertexIds.Select(id => vertices.Contains(id) ?
@@ -434,6 +435,11 @@ namespace TiltBrush
                     if (item.Kind == Element.Vertex)
                     {
                         var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
+                        if (gpu)
+                        {
+                            m_PreviewBatch.AddDot(point);
+                            continue;
+                        }
                         var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
                         Draw(new[] { point - right, point + right }, false);
                     }
@@ -442,10 +448,16 @@ namespace TiltBrush
                         foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
                 }
             }
+            if (gpu) m_PreviewBatch.Flush(gameObject.layer, dragging && !m_PreviewValid);
             for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
 
             void Draw(IEnumerable<Vector3> points, bool loop)
             {
+                if (gpu)
+                {
+                    m_PreviewBatch.AddPath(points, loop);
+                    return;
+                }
                 if (index >= m_PreviewLines.Count) GrowPreviewLines(index + 1);
                 var line = m_PreviewLines[index++];
                 var positions = points.ToArray();

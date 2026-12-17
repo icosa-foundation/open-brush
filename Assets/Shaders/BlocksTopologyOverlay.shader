@@ -24,7 +24,7 @@ Shader "Hidden/OpenBrush/BlocksTopologyOverlay"
             StructuredBuffer<float4> _Positions;
             StructuredBuffer<int2> _Elements;
             float3 _Tip;
-            float _Radius, _Dots, _ContextOpacity;
+            float _Radius, _Dots, _ContextOpacity, _Rejected;
 
             struct Attributes
             {
@@ -96,7 +96,8 @@ Shader "Hidden/OpenBrush/BlocksTopologyOverlay"
                 float fade = 1 - smoothstep(0.45, 1, distance(i.world, _Tip) / _Radius);
                 // A dark rim keeps the marks visible on pale faces.
                 float rim = smoothstep(0.55 - aa * 0.5, 0.55 + aa * 0.5, d);
-                half3 color = lerp(half3(0.72, 0.87, 0.92), half3(0.05, 1, 1), i.highlighted);
+                half3 accent = lerp(half3(0.05, 1, 1), half3(1, 0.08, 0.03), _Rejected);
+                half3 color = lerp(half3(0.72, 0.87, 0.92), accent, i.highlighted);
                 return half4(lerp(color, half3(0.04, 0.08, 0.10), rim),
                     coverage * lerp(_ContextOpacity * fade, 1, i.highlighted));
             }

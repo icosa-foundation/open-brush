@@ -76,12 +76,13 @@ namespace TiltBrush
                 buffer.SetData(data, 0, 0, data.Count);
             }
 
-            protected void Render(int layer, Vector3 tip, float opacity)
+            protected void Render(int layer, Vector3 tip, float opacity, bool rejected = false)
             {
                 m_Properties.SetBuffer("_Positions", m_PositionsBuffer);
                 m_Properties.SetVector("_Tip", tip);
                 m_Properties.SetFloat("_Radius", RevealRadius);
                 m_Properties.SetFloat("_ContextOpacity", opacity);
+                m_Properties.SetFloat("_Rejected", rejected ? 1f : 0f);
                 var render = new RenderParams(m_Material)
                 {
                     worldBounds = m_Bounds,
@@ -113,6 +114,72 @@ namespace TiltBrush
                     if (Application.isPlaying) Destroy(m_Quad);
                     else DestroyImmediate(m_Quad);
                 }
+            }
+        }
+
+        private PreviewBatch m_PreviewBatch;
+
+        // Preview paths can span parts. Share coincident world-space endpoints and edges.
+        private sealed class PreviewBatch : OverlayBatch
+        {
+            private readonly Dictionary<Vector3, int> m_Indices = new();
+            private readonly HashSet<Vector2Int> m_Edges = new();
+
+            public bool Begin()
+            {
+                m_Indices.Clear();
+                m_Edges.Clear();
+                m_Positions.Clear();
+                m_VisibleEdges.Clear();
+                m_VisibleDots.Clear();
+                return Prepare();
+            }
+
+            private int Index(Vector3 point)
+            {
+                if (m_Indices.TryGetValue(point, out int index)) return index;
+                index = m_Positions.Count;
+                m_Indices.Add(point, index);
+                m_Positions.Add(point);
+                if (index == 0) m_Bounds = new Bounds(point, Vector3.zero);
+                else m_Bounds.Encapsulate(point);
+                return index;
+            }
+
+            public void AddDot(Vector3 point)
+            {
+                int id = Index(point);
+                m_VisibleDots.Add(new Vector2Int(~id, id));
+            }
+
+            private void Connect(int a, int b)
+            {
+                if (a == b) return;
+                var edge = Edge(a, b);
+                if (m_Edges.Add(edge)) m_VisibleEdges.Add(new Vector2Int(~edge.x, edge.y));
+            }
+
+            public void AddSegment(Vector3 a, Vector3 b) => Connect(Index(a), Index(b));
+
+            public void AddPath(IEnumerable<Vector3> points, bool loop)
+            {
+                int first = -1, previous = -1;
+                foreach (var point in points)
+                {
+                    int current = Index(point);
+                    if (previous >= 0) Connect(previous, current);
+                    else first = current;
+                    previous = current;
+                }
+                if (loop && first >= 0) Connect(previous, first);
+            }
+
+            public void Flush(int layer, bool rejected)
+            {
+                if (m_VisibleEdges.Count == 0 && m_VisibleDots.Count == 0) return;
+                m_Bounds.Expand(RevealRadius);
+                UploadPositions();
+                Render(layer, m_Bounds.center, 1f, rejected);
             }
         }
 

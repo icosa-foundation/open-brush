@@ -148,6 +148,7 @@ namespace TiltBrush
             m_SurfaceTarget.Dispose();
             if (m_TrailMesh != null) Destroy(m_TrailMesh);
             m_TopologyOverlay?.Dispose();
+            m_PreviewBatch?.Dispose();
             m_MeshHandleDisplay?.Dispose();
             ClearSurfacePreview();
             ClearWireMeshes();
