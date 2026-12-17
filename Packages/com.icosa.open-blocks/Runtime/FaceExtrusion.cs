@@ -134,7 +134,8 @@ namespace com.google.apps.peltzer.client.model.core
                         continue;
                     }
                     if (Vector3.Cross(r-p,s-p).sqrMagnitude == 0) return null;
-                    if (!allowNoncoplanarFaces && Mathf.Abs(Vector3.Dot(n.normalized, s - p)) > 0.00001f)
+                    if (!allowNoncoplanarFaces &&
+                        Mathf.Abs(Vector3.Dot(n, s - p)) > MeshMath.MaxCoplanarDistance * n.magnitude)
                     {
                         op.AddFace(new List<int> { a,b,CapVertex(capB) },wall.Value);
                         op.AddFace(new List<int> { a,CapVertex(capB),CapVertex(capA) },wall.Value);

@@ -23,7 +23,7 @@ namespace com.google.apps.peltzer.client.model.core
     {
         // Ported from Open Blocks Selector.FindCoplanarFaces and MeshUtil.
         // All candidates must lie on the original plane, even across a long chain.
-        private const float MaxCoplanarDistance = 0.001f;
+        internal const float MaxCoplanarDistance = 0.001f;
 
         public static void FindCoplanarFaces(MMesh mesh, Face seed, HashSet<int> result)
         {

@@ -311,6 +311,20 @@ namespace TiltBrush
         }
 
         [Test]
+        public void ExtrusionWallsUseTheReshapePlaneTolerance()
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);
+            var face = box.GetFaces().First(f => f.normal.z > 0.99f);
+            var motion = Matrix4x4.Translate(Vector3.forward * 0.5f);
+            motion.m01 = 0.0002f;
+            var slight = FaceExtrusion.PullFaces(box, new[] { face.id }, motion);
+            Assert.AreEqual(10, slight.faceCount);
+            motion.m01 = 0.002f;
+            var warped = FaceExtrusion.PullFaces(box, new[] { face.id }, motion);
+            Assert.AreEqual(12, warped.faceCount);
+        }
+
+        [Test]
         public void NoncoplanarExtrusionPreservesTwistedWalls()
         {
             var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);
