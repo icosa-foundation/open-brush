@@ -284,10 +284,8 @@ namespace TiltBrush
             var layer = go.AddComponent<CanvasScript>();
             m_LayerCanvases.Add(layer);
             App.Scene.ActiveCanvas = layer;
-            NotifyLayerCanvasesUpdate();
-            // Add canvases for other animation frames
-            layer = animationUI_manager.AddLayerRefresh(layer);
-            return layer;
+            // AddLayerRefresh notifies the panel after the new track exists.
+            return animationUI_manager.AddLayerRefresh(layer);
         }
 
         public CanvasScript AddCanvas()
@@ -416,6 +414,8 @@ namespace TiltBrush
 
         public int GetLayerNumFromCanvas(CanvasScript canvas)
         {
+            if (animationUI_manager != null && animationUI_manager.GetTimelineLength() > 0)
+                return animationUI_manager.GetSerializableCanvasLocation(canvas).Item1;
             int index = 0;
             foreach (CanvasScript layer in LayerCanvases)
             {
@@ -427,6 +427,15 @@ namespace TiltBrush
 
         public CanvasScript GetCanvasFromLayerNum(int num)
         {
+            // Hidden drawings can have no canvas yet. Their layer numbers must
+            // still match the panel, saved sketch and animation.frame API.
+            if (animationUI_manager != null && animationUI_manager.GetTimelineLength() > 0)
+            {
+                var tracks = animationUI_manager.ActiveTrackIndexes();
+                return num >= 0 && num < tracks.Count
+                    ? animationUI_manager.GetTimelineCanvas(tracks[num], animationUI_manager.FrameOn)
+                    : null;
+            }
             int index = 0;
             foreach (CanvasScript layer in LayerCanvases)
             {
@@ -557,8 +566,6 @@ namespace TiltBrush
         {
             if (layer == MainCanvas || layer == CurrentMainCanvas) return;
             m_DeletedLayers.Add(GetIndexOfCanvas(layer) - 1);
-            NotifyLayerCanvasesUpdate();
-
             animationUI_manager.MarkLayerAsDeleteRefresh(layer);
         }
 
@@ -648,8 +655,6 @@ namespace TiltBrush
         {
             m_DeletedLayers.Remove(GetIndexOfCanvas(layer) - 1);
             animationUI_manager.MarkLayerAsNotDeleteRefresh(layer);
-
-            NotifyLayerCanvasesUpdate();
         }
 
         public void BroadcastCanvasUpdate()
@@ -659,7 +664,7 @@ namespace TiltBrush
 
         public CanvasScript GetCanvasByLayerIndex(int layerIndex)
         {
-            return LayerCanvases.ToArray()[layerIndex];
+            return GetCanvasFromLayerNum(layerIndex) ?? throw new IndexOutOfRangeException();
         }
 
         public LayerMetadata[] LayerCanvasesSerialized()

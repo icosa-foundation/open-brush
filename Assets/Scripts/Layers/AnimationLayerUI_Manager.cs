@@ -34,7 +34,6 @@ namespace TiltBrush.Layers
         public List<GameObject> m_Widgets;
         public int scrollOffset = 0;
         public float scrollHeight = 0.2f; // Height of each element in scroll zone
-        private List<CanvasScript> m_Canvases;
 
         public GameObject layersWidget;
 
@@ -63,8 +62,10 @@ namespace TiltBrush.Layers
         public void ResetUI()
         {
             if (isAnimationChanging()) return;
-            m_Canvases = new List<CanvasScript>();
-            var layerCanvases = App.Scene.LayerCanvases.ToArray();
+            // Display every live track without creating geometry for hidden
+            // holds. Resolve an editable canvas only when a row is used.
+            var layers = App.Scene.LayerCanvasesSerialized();
+            int activeLayer = App.Scene.GetLayerNumFromCanvas(App.ActiveCanvas);
 
             foreach (GameObject widget in m_Widgets)
             {
@@ -76,10 +77,10 @@ namespace TiltBrush.Layers
             }
             m_Widgets.Clear();
 
-            for (int i = 0; i < layerCanvases.Length; i++)
+            for (int i = 0; i < layers.Length; i++)
             {
                 var newWidget = Instantiate(layersWidget, this.gameObject.transform, false);
-                newWidget.GetComponentInChildren<TMPro.TextMeshPro>().text = layerCanvases[i].name;
+                newWidget.GetComponentInChildren<TMPro.TextMeshPro>().text = layers[i].Name;
                 if (i == 0)
                 {
                     newWidget.GetComponentInChildren<TMPro.TextMeshPro>().text = $"{m_MainLayerName.GetLocalizedStringAsync().Result}";
@@ -89,13 +90,10 @@ namespace TiltBrush.Layers
                     newWidget.GetComponentInChildren<RenameLayerButton>()?.gameObject.SetActive(false);
                 }
 
-                if (layerCanvases[i] == App.ActiveCanvas)
-                {
-                    newWidget.GetComponentInChildren<FocusLayerButton>().SetButtonActivation(layerCanvases[i] == App.ActiveCanvas);
-                }
+                newWidget.GetComponentInChildren<FocusLayerButton>().SetButtonActivation(i == activeLayer);
 
                 // Active button means hidden layer
-                newWidget.GetComponentInChildren<ToggleVisibilityLayerButton>().SetButtonActivation(!layerCanvases[i].isActiveAndEnabled);
+                newWidget.GetComponentInChildren<ToggleVisibilityLayerButton>().SetButtonActivation(!layers[i].Visible);
 
                 foreach (var btn in newWidget.GetComponentsInChildren<OptionButton>())
                 {
@@ -107,7 +105,6 @@ namespace TiltBrush.Layers
                 localPos.y -= scrollOffset;
                 newWidget.transform.localPosition = localPos;
                 m_Widgets.Add(newWidget);
-                m_Canvases.Add(layerCanvases[i]);
             }
             UpdateScroll();
         }
@@ -179,7 +176,7 @@ namespace TiltBrush.Layers
 
         public void DeleteLayer(int index)
         {
-            var canvas = m_Canvases[index];
+            var canvas = App.Scene.GetCanvasByLayerIndex(index);
             if (canvas == App.Scene.CurrentMainCanvas) return; // Don't delete the main canvas
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(new DeleteLayerCommand(canvas));
         }
@@ -196,8 +193,8 @@ namespace TiltBrush.Layers
 
         public void SquashLayer(int index)
         {
-            var canvas = m_Canvases[index];
-            var prevCanvas = m_Canvases[Mathf.Max(index - 1, 0)];
+            var canvas = App.Scene.GetCanvasByLayerIndex(index);
+            var prevCanvas = App.Scene.GetCanvasByLayerIndex(Mathf.Max(index - 1, 0));
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(
                 new SquashLayerCommand(canvas, prevCanvas)
             );
@@ -215,7 +212,7 @@ namespace TiltBrush.Layers
 
         public void ClearLayerContents(int index)
         {
-            var canvas = m_Canvases[index];
+            var canvas = App.Scene.GetCanvasByLayerIndex(index);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ClearLayerCommand(canvas));
         }
 
@@ -254,13 +251,13 @@ namespace TiltBrush.Layers
 
         private CanvasScript GetCanvasFromWidget(GameObject widget)
         {
-            return m_Canvases[m_Widgets.IndexOf(widget)];
+            return App.Scene.GetCanvasByLayerIndex(m_Widgets.IndexOf(widget));
         }
 
         private GameObject GetWidgetFromCanvas(CanvasScript canvas)
         {
-            var index = m_Canvases.IndexOf(canvas);
-            return index >= 0 ? m_Widgets[index] : null;
+            var index = App.Scene.GetLayerNumFromCanvas(canvas);
+            return index >= 0 && index < m_Widgets.Count ? m_Widgets[index] : null;
         }
 
         public void HandleCopySelectionToCurrentLayer()

@@ -1785,6 +1785,30 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator HiddenStoredPaintKeepsItsLayerNumberWithoutOpeningTheDrawing()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1 }, new[] { 1 }, new[] { 1 } },
+                new[] { true, false, true });
+            var last = manager.GetOrCreateContentCanvas(2, 0);
+            var hidden = LoadFirstPerformanceStroke("Simple.tilt");
+            hidden.SetParent(null);
+            manager.SetUnmaterializedDrawing(1, 0, new[] { hidden }, TrTransform.identity);
+            manager.SelectTimelineFrame(2, 0);
+            Assert.AreEqual(3, App.Scene.LayerCanvasesSerialized().Length);
+            Assert.AreEqual(2, App.Scene.GetLayerNumFromCanvas(last));
+            Assert.AreSame(last, App.Scene.GetCanvasByLayerIndex(2));
+            Assert.IsNull(hidden.Canvas);
+            App.Scene.ShowLayer(1);
+            Assert.IsNotNull(hidden.Canvas);
+            Assert.IsTrue(hidden.Canvas.gameObject.activeSelf);
+            Assert.AreSame(last, App.Scene.ActiveCanvas);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PaintAfterABlankFirstFrameCountsAsSketchContentUntilUndo()
         {
             var manager = App.Scene.animationUI_manager;
