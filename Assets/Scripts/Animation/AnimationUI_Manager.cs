@@ -1649,6 +1649,14 @@ namespace TiltBrush.FrameAnimation
                 !span.Value.DrawingId.IsEmpty || span.Value.PathToken != null)
                 throw new InvalidOperationException("An unmaterialized drawing needs an empty exposure.");
 
+            var drawing = StoreDrawing(strokes, pose);
+            ApplySparseTimelineEdit(tracks => TransformSparseRange(tracks[trackIndex].Frames,
+                span.StartFrame, span.Duration, value => new AnimationTimelineModel.FrameValue(
+                    drawing.Id, value.Deleted, value.FrameExists, value.PathToken)));
+        }
+
+        private FrameDrawing StoreDrawing(IEnumerable<Stroke> strokes, TrTransform pose)
+        {
             var source = strokes.ToArray();
             if (source.Length == 0 || source.Any(s => s == null || s.Canvas != null ||
                 s.m_Type != Stroke.Type.NotCreated || s.m_NodeByTime.List != null ||
@@ -1667,9 +1675,7 @@ namespace TiltBrush.FrameAnimation
                 throw;
             }
             m_Drawings.AddUnmaterialized(drawing);
-            ApplySparseTimelineEdit(tracks => TransformSparseRange(tracks[trackIndex].Frames,
-                span.StartFrame, span.Duration, value => new AnimationTimelineModel.FrameValue(
-                    drawing.Id, value.Deleted, value.FrameExists, value.PathToken)));
+            return drawing;
         }
 
         private CanvasScript AttachStoredDrawing(FrameDrawing drawing, int trackId, bool visible)
@@ -3835,6 +3841,9 @@ namespace TiltBrush.FrameAnimation
             var added = new List<AnimationTimelineModel.EditableTrack>();
             var canvases = new List<CanvasScript>();
             var strokes = new List<Stroke>();
+            var stored = new List<AnimationDrawingId>();
+            var memory = SketchMemoryScript.m_Instance;
+            bool deferGeometry = ImmPlaybackEnabled;
             try
             {
                 foreach (var track in source)
@@ -3848,6 +3857,14 @@ namespace TiltBrush.FrameAnimation
                         {
                             value = NewEmptyFrameValue();
                         }
+                        else if (deferGeometry && start > 0)
+                        {
+                            // Open the first frame for editing. Later holds can play directly
+                            // from stroke memory until edited or needed for canvas fallback.
+                            var drawing = StoreDrawing(hold.Strokes, TrTransform.identity);
+                            stored.Add(drawing.Id);
+                            value = new AnimationTimelineModel.FrameValue(drawing.Id);
+                        }
                         else
                         {
                             var canvas = App.Scene.AddCanvas();
@@ -3857,6 +3874,7 @@ namespace TiltBrush.FrameAnimation
                             foreach (var stroke in hold.Strokes)
                             {
                                 stroke.m_IntendedCanvas = canvas;
+                                memory.MemoryListAdd(stroke);
                                 strokes.Add(stroke);
                             }
                         }
@@ -3872,10 +3890,8 @@ namespace TiltBrush.FrameAnimation
                     m_TrackNames[id] = track.Name;
                 }
 
-                // Reuse the ordinary Quill renderer. The editable canvas remains
-                // available for unsupported brushes, selection and save.
-                var memory = SketchMemoryScript.m_Instance;
-                foreach (var stroke in strokes) memory.MemoryListAdd(stroke);
+                // All holds entered sketch memory in source order. Render only
+                // those that need a canvas now, using the ordinary Quill renderer.
                 if (strokes.Count > 0) memory.RenderStrokesDirectly(strokes);
                 foreach (var canvas in canvases) canvas.BatchManager.FlushMeshUpdates();
 
@@ -3894,6 +3910,7 @@ namespace TiltBrush.FrameAnimation
                 ReleaseTimelineSnapshot(before);
                 SelectTimelineFrame(previous.Track, previous.Frame);
                 DestroyTimelineCanvases(canvases);
+                foreach (var id in stored) TryDestroyPendingDrawing(id);
                 foreach (var track in added) m_TrackNames.Remove(track.Id);
                 ResetTimeline();
                 throw;

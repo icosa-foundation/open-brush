@@ -1262,7 +1262,7 @@ namespace TiltBrush.Tests
             paint.Drawings.Add(new SQ.Drawing());
             paint.Drawings.Add(new SQ.Drawing());
             paint.Drawings[1].Data.Strokes.Add(ink);
-            paint.Frames.AddRange(new[] { 1, 1, 0, 1 });
+            paint.Frames.AddRange(new[] { 1, 1, 0, 1, 0, 1 });
             root.Children.Add(paint);
 
             var world = App.Scene.transform.localToWorldMatrix;
@@ -1271,10 +1271,22 @@ namespace TiltBrush.Tests
             Quill.ImportPaintAnimation(root, world, 1, null);
             Assert.AreEqual(1, manager.Timeline.Count);
             Assert.AreSame(original, App.Scene.ActiveCanvas);
+            var options = new SerializedObject(manager);
+            options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+            options.ApplyModifiedPropertiesWithoutUndo();
             Quill.ImportPaintAnimation(root, world, 0, null);
             Assert.AreEqual(2, manager.Timeline.Count);
             var first = manager.GetTimelineCanvas(1, 0);
+            Assert.IsNotNull(first);
+            Assert.IsTrue(manager.GetFrameFilled(1, 3));
+            Assert.IsNull(manager.Timeline[1].Frames[3].Canvas,
+                "An offscreen hold should have strokes but no canvas until editing");
+            var untouched = manager.GetStrokeSaveLocations(memory.GetMemoryList)
+                .Single(entry => entry.Location == (1, 5)).Stroke;
+            Assert.IsNull(untouched.Canvas, "Saving an unopened drawing must not need its mesh");
             var last = manager.GetTimelineCanvas(1, 3);
+            Assert.IsNotNull(last);
+            Assert.AreSame(first, App.Scene.ActiveCanvas);
             Assert.AreSame(first, manager.GetTimelineCanvas(1, 1));
             Assert.AreNotSame(first, last);
             Assert.IsTrue(manager.GetFrameFilled(1, 0));
@@ -1282,7 +1294,7 @@ namespace TiltBrush.Tests
             Assert.IsTrue(manager.GetFrameFilled(1, 3));
             var saved = App.Scene.AnimationTracksSerialized().Tracks[1];
             Assert.AreEqual("Ink", saved.Name);
-            CollectionAssert.AreEqual(new[] { 2, 1, 1 }, saved.Spans.Select(span => span.Duration));
+            CollectionAssert.AreEqual(new[] { 2, 1, 1, 1, 1 }, saved.Spans.Select(span => span.Duration));
 
             memory.StepBack();
             Assert.AreEqual(1, manager.GetTimelineLength());
@@ -1291,6 +1303,8 @@ namespace TiltBrush.Tests
             memory.StepForward();
             Assert.AreSame(first, manager.GetTimelineCanvas(1, 0));
             Assert.AreSame(last, manager.GetTimelineCanvas(1, 3));
+            Assert.IsNull(untouched.Canvas);
+            Assert.IsTrue(manager.GetFrameFilled(1, 5));
 
             var imported = memory.GetMemoryList.Where(s => s.Canvas == first || s.Canvas == last).ToArray();
             Assert.AreEqual(2, imported.Length);
@@ -1303,6 +1317,7 @@ namespace TiltBrush.Tests
                 Assert.AreEqual(1, manager.CapturePlaybackDiagnosticsForTests().GlobalStrokeScans,
                     "Discarding the whole import should scan the sketch only once");
                 Assert.IsTrue(imported.All(s => s.m_NodeByTime.List == null));
+                Assert.IsNull(untouched.m_NodeByTime.List);
                 Assert.AreSame(original, App.Scene.ActiveCanvas);
             }
             finally
