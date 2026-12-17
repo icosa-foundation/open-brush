@@ -240,8 +240,8 @@ namespace com.google.apps.peltzer.client.model.core
         {
             changed = null;
             if (mesh.faceCount == 0) return false;
-            // Subdivision and extrusion have a single edit log. Dissolve can span
-            // several operations, so compare its final revision to the original.
+            // Edge dissolve can span several operations. Without a single edit
+            // log, compare the final revision to the original.
             var affected = operation == null ? ChangedFaces(source, mesh) :
                 new HashSet<int>(operation.modifiedFaces.Keys);
             if (!allowNoncoplanarFaces && !SplitWarpedFaces(mesh, affected, moved)) return false;

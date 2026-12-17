@@ -256,20 +256,18 @@ namespace TiltBrush
             {
                 if (hit.Kind == BlocksTool.Element.Face)
                 {
-                    mesh = MeshDissolve.PreviewDeleteFace(source, hit.Face.id);
+                    mesh = MeshDissolve.PreviewDeleteFace(source, hit.Face.id, allowNoncoplanar, out changed);
                 }
                 else if (hit.Kind == BlocksTool.Element.Vertex)
                 {
-                    mesh = MeshDissolve.PreviewDeleteVertex(source, ids[hit.Index]);
+                    mesh = MeshDissolve.PreviewDeleteVertex(source, ids[hit.Index], allowNoncoplanar, out changed);
                 }
                 else
                 {
-                    mesh = source.Clone();
-                    if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
-                        allowNoncoplanar)) return null;
+                    mesh = MeshDissolve.PreviewDeleteEdge(source, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
+                        allowNoncoplanar, out changed);
                 }
-                return mesh != null && MeshDissolve.TryFinish(source, mesh, allowNoncoplanar, out changed) &&
-                    mesh.SerializationLimitError() == null ? mesh : null;
+                return mesh != null && mesh.SerializationLimitError() == null ? mesh : null;
             }
             catch (Exception ex)
             {

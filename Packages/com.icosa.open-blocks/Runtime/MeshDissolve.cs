@@ -22,11 +22,28 @@ namespace com.google.apps.peltzer.client.model.core
     public static class MeshDissolve
     {
         public static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces) =>
-            TryFinish(source, mesh, allowNoncoplanarFaces, out _);
+            MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out _);
 
-        public static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces,
-            out IReadOnlyCollection<int> changed) =>
-            MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out changed);
+        public static MMesh PreviewDeleteEdge(MMesh source, int a, int b, bool allowNoncoplanarFaces,
+            out IReadOnlyCollection<int> changed)
+        {
+            changed = null;
+            var mesh = source.Clone();
+            if (!DeleteEdge(mesh, a, b, allowNoncoplanarFaces)) return null;
+            // Straightening and cleanup can span multiple operations.
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out changed) ? mesh : null;
+        }
+
+        // Face and vertex dissolves each commit one operation. Its edit log
+        // identifies the complete patch without comparing every unchanged loop.
+        private static MMesh FinishPreview(MMesh source, MMesh.GeometryOperation op, bool allowNoncoplanarFaces,
+            out IReadOnlyCollection<int> changed)
+        {
+            changed = null;
+            if (op == null) return null;
+            var result = op.GetMesh();
+            return MeshFixer.TryFinishTopology(source, result, allowNoncoplanarFaces, out changed, op) ? result : null;
+        }
 
         public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false)
         {
@@ -222,10 +239,11 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool TryDeleteFace(MMesh mesh, int faceId) =>
             DeleteFace(mesh, faceId, inPlace: true) != null;
 
-        public static MMesh PreviewDeleteFace(MMesh source, int faceId) =>
-            DeleteFace(source, faceId, inPlace: false);
+        public static MMesh PreviewDeleteFace(MMesh source, int faceId, bool allowNoncoplanarFaces,
+            out IReadOnlyCollection<int> changed) =>
+            FinishPreview(source, DeleteFace(source, faceId, inPlace: false), allowNoncoplanarFaces, out changed);
 
-        private static MMesh DeleteFace(MMesh source, int faceId, bool inPlace)
+        private static MMesh.GeometryOperation DeleteFace(MMesh source, int faceId, bool inPlace)
         {
             var face = source.GetFace(faceId);
             var deleted = new HashSet<int>(face.vertexIds);
@@ -278,7 +296,7 @@ namespace com.google.apps.peltzer.client.model.core
             cleanup.Remove(merged);
             MeshFixer.RemoveUnusedOriginals(source, op, cleanup);
             op.Commit();
-            return mesh;
+            return op;
         }
 
         public static void DeleteVertexAndMergeAdjacentFaces(MMesh mesh, int vertexId)
@@ -290,10 +308,11 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool TryDeleteVertex(MMesh mesh, int vertexId) =>
             DeleteVertex(mesh, vertexId, inPlace: true) != null;
 
-        public static MMesh PreviewDeleteVertex(MMesh source, int vertexId) =>
-            DeleteVertex(source, vertexId, inPlace: false);
+        public static MMesh PreviewDeleteVertex(MMesh source, int vertexId, bool allowNoncoplanarFaces,
+            out IReadOnlyCollection<int> changed) =>
+            FinishPreview(source, DeleteVertex(source, vertexId, inPlace: false), allowNoncoplanarFaces, out changed);
 
-        private static MMesh DeleteVertex(MMesh source, int vertexId, bool inPlace)
+        private static MMesh.GeometryOperation DeleteVertex(MMesh source, int vertexId, bool inPlace)
         {
             if (!source.reverseTable.TryGetValue(vertexId, out var incident) || incident.Count == 0) return null;
 
@@ -359,7 +378,7 @@ namespace com.google.apps.peltzer.client.model.core
             op.ModifyFace(first.id, loop, first.properties);
             op.DeleteVertex(vertexId);
             op.Commit();
-            return mesh;
+            return op;
         }
 
         private static List<int> ReplaceDeletedFaceVerticesWithMergedVertex(
