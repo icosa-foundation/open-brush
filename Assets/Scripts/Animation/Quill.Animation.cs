@@ -551,6 +551,9 @@ namespace TiltBrush
                 {
                     var images = new ImportPaintAnimationCommand.PaintTrack(picture.Name ?? "Picture");
                     images.Motion = motion;
+                    // Reuse this layer's pixels across holds, including embedded
+                    // IMM pictures with no cross-layer cache key.
+                    ReferenceImage layerImage = null;
                     var exposures = timedStill
                         ? StillPaintHolds(0, (int)parentFrames, manager.PlaybackFrameRate, keys?.Visibility)
                         : new[] { (Drawing: 0, Duration: Math.Max(1, motionFrames)) };
@@ -568,8 +571,13 @@ namespace TiltBrush
                         }
                         var transform = poses.Length == 0 ? world :
                             parent * ConvertSQTransformMatrix(exposure.Pose, includeFlip: true);
-                        images.AddWidget(exposure.Duration, canvas => CreateImageWidgetFromQuillLayer(
-                            picture, transform, canvas, imageCache, projectPath, imageDirectory, alpha));
+                        images.AddWidget(exposure.Duration, canvas =>
+                        {
+                            var widget = CreateImageWidgetFromQuillLayer(picture, transform, canvas,
+                                imageCache, projectPath, imageDirectory, alpha, layerImage);
+                            if (widget != null) layerImage = widget.ReferenceImage;
+                            return widget;
+                        });
                     }
                     if (images.Holds.Any(h => h.CreateWidget != null)) tracks.Add(images);
                     return;

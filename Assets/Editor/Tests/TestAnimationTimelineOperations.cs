@@ -249,6 +249,17 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void EmbeddedPicturesOnlyShareKnownSources()
+        {
+            var picture = new SQ.LayerPicture("Backdrop");
+            Assert.IsNull(Quill.EmbeddedPictureCacheKey(picture));
+            picture.DataFileOffset = 128;
+            Assert.AreEqual("qbin:128", Quill.EmbeddedPictureCacheKey(picture));
+            picture.ImportFilePath = @"Folder\Sample.PNG";
+            Assert.AreEqual("path:folder/sample.png", Quill.EmbeddedPictureCacheKey(picture));
+        }
+
+        [Test]
         public void HiddenGroupsDoNotRestartChildPaintOrSplitUnchangedHolds()
         {
             var frames = new[] { (0, 3), (1, 2), (2, 3) };

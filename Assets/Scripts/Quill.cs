@@ -437,7 +437,8 @@ namespace TiltBrush
             Dictionary<string, ReferenceImage> imageCache,
             string quillProjectPath,
             string quillImageDirectory,
-            float opacity)
+            float opacity,
+            ReferenceImage refImage = null)
         {
             if (picture == null)
             {
@@ -472,8 +473,8 @@ namespace TiltBrush
                 return null;
             }
 
-            string sourcePath = ResolveQuillImagePath(picture.ImportFilePath, quillProjectPath);
-            ReferenceImage refImage = null;
+            string sourcePath = refImage == null
+                ? ResolveQuillImagePath(picture.ImportFilePath, quillProjectPath) : null;
             if (!string.IsNullOrEmpty(sourcePath))
             {
                 refImage = GetOrCreateReferenceImage(sourcePath, imageCache, quillImageDirectory);
@@ -481,12 +482,7 @@ namespace TiltBrush
 
             if (refImage == null && picture.Data != null)
             {
-                // Quill stores per-layer qbin offsets even when multiple layers share the same ImportFilePath.
-                // We treat that as a Quill bug and dedupe by source path when available.
-                string importKey = string.IsNullOrEmpty(picture.ImportFilePath)
-                    ? null
-                    : picture.ImportFilePath.Replace('\\', '/').ToLowerInvariant();
-                refImage = GetOrCreateReferenceImageFromPictureData(picture, imageCache, quillImageDirectory, importKey);
+                refImage = GetOrCreateReferenceImageFromPictureData(picture, imageCache, quillImageDirectory);
             }
             else if (refImage == null && string.IsNullOrEmpty(sourcePath))
             {
@@ -688,16 +684,23 @@ namespace TiltBrush
             return refImage;
         }
 
+        internal static string EmbeddedPictureCacheKey(SQ.LayerPicture picture)
+        {
+            // Quill can repeat a file at several offsets. Conversely, the IMM
+            // reader supplies decoded pixels without a file name or qbin offset.
+            // Such layers have no shared identity, even if their names match.
+            if (!string.IsNullOrEmpty(picture.ImportFilePath))
+                return $"path:{picture.ImportFilePath.Replace('\\', '/').ToLowerInvariant()}";
+            return picture.DataFileOffset > 0 ? $"qbin:{picture.DataFileOffset}" : null;
+        }
+
         private static ReferenceImage GetOrCreateReferenceImageFromPictureData(
             SQ.LayerPicture picture,
             Dictionary<string, ReferenceImage> imageCache,
-            string quillImageDirectory,
-            string importKey)
+            string quillImageDirectory)
         {
-            string cacheKey = !string.IsNullOrEmpty(importKey)
-                ? $"path:{importKey}"
-                : $"qbin:{picture.DataFileOffset}";
-            if (imageCache.TryGetValue(cacheKey, out var cached))
+            string cacheKey = EmbeddedPictureCacheKey(picture);
+            if (cacheKey != null && imageCache.TryGetValue(cacheKey, out var cached))
             {
                 return cached;
             }
@@ -759,7 +762,7 @@ namespace TiltBrush
 
             string relativePath = Path.GetRelativePath(homeDir, destPath);
             ReferenceImage refImage = ReferenceImageCatalog.m_Instance.RelativePathToImage(relativePath);
-            imageCache[cacheKey] = refImage;
+            if (cacheKey != null) imageCache[cacheKey] = refImage;
             return refImage;
         }
 
