@@ -32,7 +32,6 @@ namespace com.google.apps.peltzer.client.model.core
             var replacements = new Dictionary<int, int>();
             foreach (int id in moved)
             {
-                affected.UnionWith(source.reverseTable[id]);
                 if (weldTo.HasValue)
                 {
                     replacements.Add(id, weldTo.Value);
@@ -87,6 +86,10 @@ namespace com.google.apps.peltzer.client.model.core
             }
             // Collapsing A-B-A can strand B even when only A was moved.
             if (weldVertices != null) RemoveUnusedOriginals(source, op, weldVertices);
+            // Only faces referencing a replaced ID need loop repair. Other
+            // moved faces still need fresh normals and validation, but rewriting
+            // their loops can reject a pre-existing bridge elsewhere in the grab.
+            foreach (int id in op.modifiedVertices.Keys) affected.UnionWith(source.reverseTable[id]);
             op.Commit(affected);
             return affected;
         }
