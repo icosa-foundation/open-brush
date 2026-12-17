@@ -292,9 +292,10 @@ namespace TiltBrush
                 }
                 m_Outline.enabled = false;
                 m_Material.color = m_PreviewValid ? Color.cyan : Color.red;
-                if (drewGrab && m_PreviewValid && m_Selection.Count == 1)
+                bool covered = drewGrab && m_PreviewValid && m_Selection.Count == 1;
+                if (covered && (m_VertexContact == null || m_VertexContact.Value.Kind == Element.Vertex))
                     PreparePreviewLines(0, false);
-                else DrawSelected(true);
+                else DrawSelected(true, covered);
                 return;
             }
 

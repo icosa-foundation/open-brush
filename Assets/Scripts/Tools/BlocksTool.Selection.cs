@@ -662,7 +662,7 @@ namespace TiltBrush
             return true;
         }
 
-        private void DrawSelected(bool dragging)
+        private void DrawSelected(bool dragging, bool covered = false)
         {
             if (m_Selection.Count == 0)
             {
@@ -678,7 +678,25 @@ namespace TiltBrush
             }
             bool gpu = dragging && m_PreviewBatch.Begin();
             int index = 0;
-            if (dragging)
+            if (dragging && m_PreviewValid && m_VertexContact is { } contact && contact.Kind != Element.Vertex)
+            {
+                // The contact belongs to the stationary reference. Follow its original
+                // loop, including when the moving part's preview has split other faces.
+                var frame = m_Target.NativeModelToWorld * contact.Mesh.GetTransform();
+                if (contact.Kind == Element.Edge)
+                {
+                    Segment(frame.MultiplyPoint3x4(contact.Mesh.VertexPositionInMeshCoords(contact.Id)),
+                        frame.MultiplyPoint3x4(contact.Mesh.VertexPositionInMeshCoords(contact.End)));
+                }
+                else
+                {
+                    var face = contact.Mesh.GetFace(contact.Id);
+                    if (gpu) m_PreviewBatch.AddFace(contact.Mesh, face, frame);
+                    else Draw(face.vertexIds.Select(id =>
+                        frame.MultiplyPoint3x4(contact.Mesh.VertexPositionInMeshCoords(id))), true);
+                }
+            }
+            if (dragging && !covered)
             {
                 foreach (var part in m_PreviewParts)
                 {
@@ -730,7 +748,7 @@ namespace TiltBrush
                     }
                 }
             }
-            else foreach (var item in m_Selection)
+            else if (!dragging) foreach (var item in m_Selection)
             {
                 var ids = ElementIds(item);
                 if (item.Kind == Element.Vertex) Dot(item.Vertex(ids.First()));
