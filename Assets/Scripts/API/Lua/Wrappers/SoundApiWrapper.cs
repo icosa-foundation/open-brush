@@ -90,7 +90,7 @@ namespace TiltBrush
         public GroupApiWrapper group
         {
             get => new GroupApiWrapper(Widget.Group, Widget.Canvas);
-            set => Widget.Group = value._Group;
+            set => ApiMethods.SetWidgetGroup(Widget, value._Group);
         }
 
         [LuaDocsDescription("The Transform (position, rotation, scale) of the Sound Widget")]

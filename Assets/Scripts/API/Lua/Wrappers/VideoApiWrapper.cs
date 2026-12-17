@@ -68,7 +68,7 @@ namespace TiltBrush
         public GroupApiWrapper group
         {
             get => _VideoWidget != null ? new GroupApiWrapper(_VideoWidget.Group, layer._CanvasScript) : null;
-            set => _VideoWidget.Group = value._Group;
+            set => ApiMethods.SetWidgetGroup(_VideoWidget, value._Group);
         }
 
         [LuaDocsDescription("The Transform (position, rotation, scale) of the Video Widget")]

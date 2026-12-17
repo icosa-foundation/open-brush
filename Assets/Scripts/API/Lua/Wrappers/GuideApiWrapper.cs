@@ -36,7 +36,7 @@ namespace TiltBrush
         public GroupApiWrapper group
         {
             get => _StencilWidget != null ? new GroupApiWrapper(_StencilWidget.Group, layer._CanvasScript) : null;
-            set => _StencilWidget.Group = value._Group;
+            set => ApiMethods.SetWidgetGroup(_StencilWidget, value._Group);
         }
 
         [LuaDocsDescription("The transform of the Guide Widget")]

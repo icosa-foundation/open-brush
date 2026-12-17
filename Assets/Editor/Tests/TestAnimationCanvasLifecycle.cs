@@ -1327,6 +1327,13 @@ namespace TiltBrush.Tests
                 var layer = SketchApiWrapper.layers[1];
                 Assert.AreEqual(1, layer.images.count);
                 var hiddenImage = layer.images[0];
+                var imageGroup = new GroupApiWrapper(App.GroupManager.NewUnusedGroup(), canvas);
+                long unsaved = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
+                imageGroup.Add(hiddenImage);
+                Assert.AreEqual(1, imageGroup.images.count);
+                hiddenImage.group = imageGroup;
+                hiddenImage.layer = layer;
+                Assert.AreEqual(unsaved + 1, SketchMemoryScript.m_Instance.UnrecordedChangesRevision);
                 hiddenImage.Delete();
                 Assert.AreEqual(0, layer.images.count, "Deletion must finish without showing the drawing");
                 Assert.Greater(drawing.ContentRevision, revision);
@@ -3722,7 +3729,10 @@ namespace TiltBrush.Tests
 
                     var other = manager.GetOrCreateContentCanvas(0, 1);
                     Assert.IsFalse(other.gameObject.activeInHierarchy);
-                    widget.SetCanvas(other);
+                    var sound = new LayerApiWrapper(canvas).sounds[0];
+                    long unsaved = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
+                    sound.layer = new LayerApiWrapper(other);
+                    Assert.AreEqual(unsaved + 1, SketchMemoryScript.m_Instance.UnrecordedChangesRevision);
                     var moved = widget.GetAudioSaveState();
                     Assert.AreEqual(!playing, moved.paused);
                     Assert.That(moved.time, Is.EqualTo(3f).Within(0.2f));

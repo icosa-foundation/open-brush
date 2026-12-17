@@ -16,20 +16,43 @@ namespace TiltBrush
 
         public static void MoveWidgetToLayer(GrabWidget widget, CanvasScript target)
         {
+            if (widget.Canvas == target) return;
             var group = widget.SymmetryPeerGroup;
             if (group == null) { MoveWidgetWithoutHistory(widget, target); return; }
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(CreateWidgetGroupMove(group, target));
+        }
+
+        private static MoveSymmetryGroupsToLayerCommand CreateWidgetGroupMove(
+            SymmetryWidgetGroup group, CanvasScript target)
+        {
             SymmetryMirrors.EndSelectionOwnedBy(group.Mirror);
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(
-                new MoveSymmetryGroupsToLayerCommand(new SymmetryStrokeGroup[0], target,
-                    widgetGroups: new[] { group }));
+            return new MoveSymmetryGroupsToLayerCommand(System.Array.Empty<SymmetryStrokeGroup>(), target,
+                widgetGroups: new[] { group });
         }
 
         internal static void MoveWidgetWithoutHistory(GrabWidget widget, CanvasScript target)
         {
             if (widget.Canvas == target) return;
-            widget.SetCanvas(target);
+            // Group:Add also uses this path. Keep linked copies on their mirror's
+            // drawing, as we do when adding a linked stroke to a group.
+            var group = widget.SymmetryPeerGroup;
+            if (group != null && group.Mirror.Canvas != target)
+            {
+                var move = CreateWidgetGroupMove(group, target);
+                move.Redo();
+                move.ForgetDrawingHistory();
+            }
+            if (widget.Canvas != target) widget.SetCanvas(target);
             if (widget is not CameraPathWidget)
                 App.Scene.animationUI_manager?.CommitUnrecordedDrawingEdit(target);
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
+        }
+
+        internal static void SetWidgetGroup(GrabWidget widget, SketchGroupTag group)
+        {
+            if (widget.Group == group) return;
+            widget.Group = group;
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
         }
     }
 }

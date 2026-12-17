@@ -83,7 +83,7 @@ namespace TiltBrush
         private void _Add(GrabWidget widget)
         {
             ApiMethods.MoveWidgetWithoutHistory(widget, _Layer);
-            widget.Group = _Group;
+            ApiMethods.SetWidgetGroup(widget, _Group);
         }
 
         [LuaDocsDescription("Adds a stroke to this group moving it to the group's layer if necessary")]
