@@ -210,8 +210,9 @@ namespace TiltBrush
                 {
                     for (int i = 0; i < m_LayerCanvases.Count; ++i)
                     {
-                        if (m_DeletedLayers.Contains(i)) continue;
-                        yield return m_LayerCanvases[i];
+                        // A stored drawing has no canvas yet, so i may not be its track index.
+                        CanvasScript layer = m_LayerCanvases[i];
+                        if (m_DeletedLayers.Count == 0 || !IsLayerDeleted(layer)) yield return layer;
                     }
                 }
             }

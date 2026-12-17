@@ -111,7 +111,7 @@ namespace TiltBrush
                         var layerPickerButton = instance.GetComponent<OpenListPickerPopupButton>();
                         layerPickerButton.SetDescriptionText(config.label);
                         layerPickerButton.m_PropertyName = propertyName;
-                        layerPickerButton.m_Items = App.Scene.LayerCanvases.Select(x => x.name).ToList();
+                        layerPickerButton.m_Items = App.Scene.LayerCanvasesSerialized().Select(x => x.Name).ToList();
                         break;
                     case var value when value == LuaNames.widgetTypeBrush:
                         instance = Instantiate(m_ListButtonPrefab, transform);
@@ -221,7 +221,8 @@ namespace TiltBrush
         public void HandleLayerParameterChanged(OpenListPickerPopupButton btn)
         {
             var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
-            var layer = App.Scene.LayerCanvases.ElementAt(btn.ItemIndex);
+            var layer = App.Scene.GetCanvasFromLayerNum(btn.ItemIndex);
+            if (layer == null) return;
             var layerWrapper = new LayerApiWrapper(layer);
             LuaManager.Instance.SetScriptParam(script, btn.m_PropertyName, UserData.Create(layerWrapper));
         }

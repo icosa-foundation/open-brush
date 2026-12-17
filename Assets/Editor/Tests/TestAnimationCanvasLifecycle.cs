@@ -1800,6 +1800,11 @@ namespace TiltBrush.Tests
             Assert.AreEqual(3, App.Scene.LayerCanvasesSerialized().Length);
             Assert.AreEqual(2, App.Scene.GetLayerNumFromCanvas(last));
             Assert.AreSame(last, App.Scene.GetCanvasByLayerIndex(2));
+            App.Scene.MarkLayerAsDeleted(last);
+            CollectionAssert.DoesNotContain(App.Scene.LayerCanvases, last);
+            App.Scene.MarkLayerAsNotDeleted(last);
+            CollectionAssert.Contains(App.Scene.LayerCanvases, last);
+            manager.SelectTimelineFrame(2, 0);
             var layers = SketchApiWrapper.layers;
             Assert.AreEqual(3, layers.count);
             Assert.AreSame(last, layers.last._CanvasScript);
