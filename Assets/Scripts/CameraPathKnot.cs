@@ -112,7 +112,15 @@ namespace TiltBrush
 
         virtual protected void OnScenePoseChanged(TrTransform prev, TrTransform current)
         {
-            transform.localScale = Vector3.one / current.scale;
+            RefreshHandleScale();
+        }
+
+        internal void RefreshHandleScale()
+        {
+            // Handles stay the same size in the room when their path is scaled.
+            var parent = transform.parent;
+            float scale = parent == null ? App.Scene.Pose.scale : parent.GetUniformScale();
+            if (scale > 0f) transform.localScale = Vector3.one / scale;
         }
 
         public void SetPosition(Vector3 pos)

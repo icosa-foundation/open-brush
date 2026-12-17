@@ -764,17 +764,27 @@ namespace TiltBrush
         public void RefreshEntirePath()
         {
             SetKnotsActive(true);
+            RefreshGeometry();
+            foreach (var knot in AllKnots)
+            {
+                knot.ActivateTint(true);
+                knot.SetActivePathVisuals(true);
+            }
+        }
 
-            // foreach (var knot in AllKnots)
-            // {
-            //    knot.RefreshVisuals();
-            // }
+        // Rebuild world-space curve samples without exposing hidden paths or
+        // changing which path is active. The same widget stays bound to its hold.
+        internal void RefreshAfterTransform()
+        {
+            foreach (var knot in AllKnots) knot.RefreshHandleScale();
+            foreach (var knot in PositionKnots) knot.RefreshVisuals();
+            RefreshGeometry();
+            NotifyAnimationPoseChanged();
+        }
 
-            // for (int i = 0; i < PositionKnots.Count; ++i)
-            // {
-            //     RefreshFromPathKnotMovement(i);
-            // }
-
+        private void RefreshGeometry()
+        {
+            if (NumPositionKnots < 2) return;
             for (int i = 0; i < Segments.Count; ++i)
             {
                 RefreshSegment(i);
@@ -790,11 +800,6 @@ namespace TiltBrush
             for (int i = 0; i < FovKnots.Count; ++i)
             {
                 RefreshFovKnot(i);
-            }
-            for (int i = 0; i < AllKnots.Count; ++i)
-            {
-                AllKnots[i].ActivateTint(true);
-                AllKnots[i].SetActivePathVisuals(true);
             }
         }
 

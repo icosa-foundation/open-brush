@@ -507,7 +507,8 @@ namespace TiltBrush.FrameAnimation
                     (command as WidgetPropertyCommand.IChange)?.Driver;
                 if (target is ImageWidget || target is SoundClipWidget) return true;
                 // Path edits notify their owning path directly and never change paint.
-                if (command is BaseKnotCommand or CreatePathKnotCommand or RemovePathKnotCommand) return true;
+                if (command is BaseKnotCommand or CreatePathKnotCommand or RemovePathKnotCommand
+                    or TransformCameraPathCommand) return true;
             }
             if (m_ImmTrackedIndex.HasValue && command is BrushStrokeCommand brush && command.ChildrenCount == 0 &&
                 m_Drawings.TryGet(brush.m_Stroke.Canvas, out var strokeOwner))

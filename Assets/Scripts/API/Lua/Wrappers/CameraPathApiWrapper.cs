@@ -80,19 +80,13 @@ namespace TiltBrush
             get => App.Scene.MainCanvas.AsCanvas[_CameraPathWidget.transform];
             set
             {
-                // Recreating a camera path replaces its widget. A hold owns that
-                // exact widget, so edit its knots without detaching the animation.
-                if (isAnimationPath)
-                    throw new ScriptRuntimeException("Edit the knots of an animation path instead of replacing its transform.");
-                value = _CameraPathWidget.Canvas.Pose * value;
-                App.Scene.ActiveCanvas.AsCanvas[_CameraPathWidget.transform] = value;
-
-                // After trying various ways to get the path to update after transforming
-                // I gave up and recreated it from scratch.
-                CameraPathMetadata metadata = _CameraPathWidget.AsSerializable();
-                WidgetManager.m_Instance.DeleteCameraPath(_CameraPathWidget);
-                _CameraPathWidget = CameraPathWidget.CreateFromSaveData(metadata);
-                _CameraPathWidget.Path.RefreshEntirePath();
+                if (!value.IsFinite() || value.scale <= 0f)
+                    throw new ScriptRuntimeException("A camera path needs a finite transform with positive scale.");
+                if (value == transform) return;
+                var widget = _CameraPathWidget;
+                var local = TrTransform.FromTransform(widget.transform.parent).inverse * App.Scene.MainCanvas.Pose * value;
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(
+                    new TransformCameraPathCommand(widget, local));
             }
         }
 
