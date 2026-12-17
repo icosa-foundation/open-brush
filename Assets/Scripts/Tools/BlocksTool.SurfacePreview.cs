@@ -19,6 +19,19 @@ namespace TiltBrush
             public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
                 Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
             public int[] Faces;
+            public IReadOnlyCollection<int> AffectedFaces;
+            private HashSet<int> m_OriginalFaces;
+
+            public HashSet<int> OriginalFaces
+            {
+                get
+                {
+                    if (m_OriginalFaces != null) return m_OriginalFaces;
+                    m_OriginalFaces = new HashSet<int>();
+                    foreach (int id in Vertices) m_OriginalFaces.UnionWith(Hit.Mesh.reverseTable[id]);
+                    return m_OriginalFaces;
+                }
+            }
             public Matrix4x4 Frame;
             public Renderer SourceRenderer;
             public bool WasHidden;
@@ -35,13 +48,14 @@ namespace TiltBrush
             // Keep the last valid surface visible underneath the attempted reshape.
             // Only triangulate original faces incident to moved vertices. The rejected
             // pose may have collapsed edges and cannot safely be triangulated.
+            public Vector3 RejectedVertex(int id) => m_RejectedIndices.TryGetValue(id, out int index)
+                ? Frame.MultiplyPoint3x4(m_RejectedPositions[index]) : Hit.Vertex(id);
+
             public void UpdateRejectedSurface()
             {
                 if (RejectedSurface == null)
                 {
                     var mesh = Hit.Mesh;
-                    var faces = new HashSet<int>();
-                    foreach (int id in Vertices) faces.UnionWith(mesh.reverseTable[id]);
                     m_RejectedIndices = new Dictionary<int, int>();
                     var indices = new List<int>();
                     void Add(int id)
@@ -53,7 +67,7 @@ namespace TiltBrush
                         }
                         indices.Add(index);
                     }
-                    foreach (int id in faces)
+                    foreach (int id in OriginalFaces)
                     {
                         foreach (var tri in mesh.GetFace(id).GetTriangulation(mesh))
                         {
@@ -235,7 +249,7 @@ namespace TiltBrush
                 }
                 if (Mode != EditMode.Extrude)
                     part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion,
-                        m_PreviewWeld, m_PreviewAllowNoncoplanar);
+                        m_PreviewWeld, m_PreviewAllowNoncoplanar, out part.AffectedFaces);
                 else if (m_PreviewNormalPull.HasValue)
                 {
                     float distance = m_PreviewNormalPull.Value;

@@ -51,7 +51,14 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Motion motion, int? weldTo,
             bool allowNoncoplanarFaces = false)
+            => MoveVertices(source, vertices, motion, weldTo, allowNoncoplanarFaces, out _);
+
+        // Includes newly split polygons. A weld can remove an affected face, so resolve
+        // these IDs against the returned revision before drawing its outline.
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Motion motion, int? weldTo,
+            bool allowNoncoplanarFaces, out IReadOnlyCollection<int> affectedFaces)
         {
+            affectedFaces = null;
             var result = source.Clone();
             if (weldTo.HasValue && (vertices.Count != 1 || vertices[0] == weldTo.Value ||
                 !source.HasVertex(weldTo.Value))) return null;
@@ -83,7 +90,9 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
             result.RecalcBounds();
-            return MeshMath.PreservesClosedVolume(source, result) ? result : null;
+            if (!MeshMath.PreservesClosedVolume(source, result)) return null;
+            affectedFaces = affected;
+            return result;
         }
     }
 }

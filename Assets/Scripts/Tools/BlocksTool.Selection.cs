@@ -451,46 +451,48 @@ namespace TiltBrush
                 return;
             }
             int index = 0;
-            foreach (var group in m_Selection.GroupBy(h => h.Mesh))
+            if (dragging && (m_PreviewValid || Mode == EditMode.Reshape))
             {
-                var h = group.First();
-                // Snapped caps can travel in different directions and a full taper
-                // can remove them. Outline the actual accepted cap loops.
-                if (dragging && Mode == EditMode.Extrude && m_PreviewValid)
+                foreach (var part in m_PreviewParts)
                 {
-                    var revision = m_PreviewParts.Find(part => part.Hit.Mesh == h.Mesh)?.Accepted ?? h.Mesh;
-                    h.Mesh = revision;
-                    foreach (var item in group)
-                        if (revision.TryGetFace(item.Face.id, out var cap))
-                            Draw(cap.vertexIds.Select(h.Vertex), true);
-                    continue;
-                }
-                if (dragging && Mode == EditMode.Reshape)
-                {
-                    var vertices = new HashSet<int>(group.SelectMany(ElementIds));
-                    var part = m_PreviewParts.Find(item => item.Hit.Mesh == h.Mesh);
-                    foreach (int face in vertices.SelectMany(id => h.Mesh.reverseTable[id]).Distinct())
-                        Draw(h.Mesh.GetFace(face).vertexIds.Select(id => vertices.Contains(id) ?
-                            part.MovedVertex(id) : h.Vertex(id)), true);
-                }
-                else foreach (var item in group)
-                {
-                    var ids = ElementIds(item);
-                    if (item.Kind == Element.Vertex)
+                    if (part.WasHidden) continue;
+                    var hit = part.Hit;
+                    if (!m_PreviewValid)
                     {
-                        var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
-                        if (gpu)
-                        {
-                            m_PreviewBatch.AddDot(point);
-                            continue;
-                        }
-                        var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
-                        Draw(new[] { point - right, point + right }, false);
+                        foreach (int face in part.OriginalFaces)
+                            Draw(hit.Mesh.GetFace(face).vertexIds.Select(part.RejectedVertex), true);
+                        continue;
                     }
-                    else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
-                    if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
-                        foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
+                    // Resolve split faces and surviving caps against the same revision as the fill.
+                    hit.Mesh = part.Accepted ?? hit.Mesh;
+                    hit.Kind = Element.Face;
+                    IReadOnlyCollection<int> faces = Mode == EditMode.Extrude ? part.Faces :
+                        part.Accepted == null ? part.OriginalFaces : part.AffectedFaces;
+                    foreach (int id in faces)
+                    {
+                        if (!hit.Mesh.TryGetFace(id, out hit.Face)) continue;
+                        if (gpu) m_PreviewBatch.AddSelection(hit);
+                        else Draw(hit.Face.vertexIds.Select(hit.Vertex), true);
+                    }
                 }
+            }
+            else foreach (var item in m_Selection)
+            {
+                var ids = ElementIds(item);
+                if (item.Kind == Element.Vertex)
+                {
+                    var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
+                    if (gpu)
+                    {
+                        m_PreviewBatch.AddDot(point);
+                        continue;
+                    }
+                    var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
+                    Draw(new[] { point - right, point + right }, false);
+                }
+                else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
+                if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
+                    foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
             }
             if (gpu) m_PreviewBatch.Flush(gameObject.layer, dragging && !m_PreviewValid);
             for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
