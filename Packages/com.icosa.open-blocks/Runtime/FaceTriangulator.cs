@@ -118,6 +118,8 @@ namespace com.google.apps.peltzer.client.model.render
         /// <returns>The list of triangles that represents the geometry of the face.</returns>
         public static List<Triangle> TriangulateFace(MMesh mesh, Face face)
         {
+            var ids = face.vertexIds;
+            if (ids.Count == 3) return new List<Triangle>(1) { new Triangle(ids[2], ids[0], ids[1]) };
             List<Vertex> border = new List<Vertex>(face.vertexIds.Count);
             for (int i = 0; i < face.vertexIds.Count; i++)
             {
@@ -145,11 +147,32 @@ namespace com.google.apps.peltzer.client.model.render
 
         public static List<Triangle> Triangulate(List<Vertex> border)
         {
-            List<Triangle> triangles = new List<Triangle>(border.Count);
+            if (border.Count < 3) return new List<Triangle>();
+            var triangles = new List<Triangle>(border.Count - 2);
+            if (border.Count == 3)
+            {
+                triangles.Add(new Triangle(border[2].id, border[0].id, border[1].id));
+                return triangles;
+            }
 
-            // Assuming clockwise wind, take the plane normal of the first three vertices
-            // to determine intended face direction.
             Vector3 faceNormal = MeshMath.CalculateNormal(border);
+            if (border.Count == 4)
+            {
+                // Clip the same first ear as the general path. Do not change the
+                // diagonal of a warped quad or bridge a concave corner.
+                var a = border[0];
+                var b = border[1];
+                var c = border[2];
+                var d = border[3];
+                if (Math3d.IsConvex(a.loc, d.loc, b.loc, faceNormal) &&
+                    !Math3d.TriangleContainsPoint(d.loc, a.loc, b.loc, c.loc) &&
+                    Math3d.IsConvex(b.loc, d.loc, c.loc, faceNormal))
+                {
+                    triangles.Add(new Triangle(d.id, a.id, b.id));
+                    triangles.Add(new Triangle(d.id, b.id, c.id));
+                    return triangles;
+                }
+            }
 
             // Store remaining vertices in a pseudo-circular linked list.
             LinkedList<Vertex> remaining = new LinkedList<Vertex>(border);
