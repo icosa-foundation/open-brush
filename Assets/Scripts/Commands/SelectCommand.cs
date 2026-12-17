@@ -52,7 +52,7 @@ namespace TiltBrush
             new Dictionary<Stroke, TrTransform>(new ReferenceComparer<Stroke>());
         private readonly Dictionary<Stroke, CanvasScript> m_SourceCanvases =
             new Dictionary<Stroke, CanvasScript>(new ReferenceComparer<Stroke>());
-        private bool m_MovedStrokeSinceJoin;
+        private bool m_MovedSinceJoin;
         // Per moved linked group, the mirrored move of its other copies. The preview has usually
         // made it already; those copies are adopted where they are rather than moved again.
         private readonly List<TransformSymmetryCopiesCommand> m_CopyMoves =
@@ -62,11 +62,9 @@ namespace TiltBrush
         {
             get
             {
-                // We only need to save if objects have been moved, and that only
-                // occurs when a transformed selection has been deselecting, which
-                // rebakes that object into the original canvas.
+                // Deselecting bakes each item's motion and destination layer into the sketch.
                 return m_Deselect &&
-                    (m_InitialTransform != TrTransform.identity || m_MovedStrokeSinceJoin);
+                    (m_InitialTransform != TrTransform.identity || m_MovedSinceJoin);
             }
         }
 
@@ -208,8 +206,10 @@ namespace TiltBrush
                 var joined = SelectionManager.m_Instance.SelectionTransformWhenSelected(widget);
                 m_WidgetJoins[widget] = joined;
                 m_WidgetCanvases[widget] = widget.m_PreviousCanvas;
-                if (widget.SymmetryPeerGroup == null || !groups.Add(widget.SymmetryPeerGroup)) { continue; }
                 var delta = SymmetryPeerEditing.SelectionMovement(m_InitialTransform, joined);
+                if (delta != TrTransform.identity || (m_TargetCanvas != null && m_TargetCanvas != widget.m_PreviousCanvas))
+                    m_MovedSinceJoin = true;
+                if (widget.SymmetryPeerGroup == null || !groups.Add(widget.SymmetryPeerGroup)) { continue; }
                 new TransformWidgetPeersCommand(widget, delta, this);
             }
         }
@@ -240,7 +240,7 @@ namespace TiltBrush
                 bool layerChanged = m_TargetCanvas != null &&
                     m_TargetCanvas != stroke.m_PreviousCanvas;
                 if (moved == TrTransform.identity && !layerChanged) { continue; }
-                m_MovedStrokeSinceJoin = true;
+                m_MovedSinceJoin = true;
 
                 if (!SymmetryPeerEditing.IsLinked(stroke) || !seen.Add(stroke.SymmetryPeerGroup))
                 {
@@ -351,6 +351,7 @@ namespace TiltBrush
                 }
             }
 
+            if (NeedsSave) SaveLoadScript.m_Instance?.SketchChanged();
             App.Switchboard.TriggerSelectionChanged();
         }
 
@@ -399,6 +400,7 @@ namespace TiltBrush
                 }
             }
 
+            if (NeedsSave) SaveLoadScript.m_Instance?.SketchChanged();
             App.Switchboard.TriggerSelectionChanged();
         }
 
