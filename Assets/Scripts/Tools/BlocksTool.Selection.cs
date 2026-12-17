@@ -19,8 +19,62 @@ namespace TiltBrush
         private int m_SweepCursor;
         private FaceHit m_SuppressedPick;
 
+        private readonly List<(Vector3 point, float time)> m_SweepTrail = new();
+        private readonly List<Vector3> m_TrailVertices = new();
+        private readonly List<int> m_TrailIndices = new();
+        private Mesh m_TrailMesh;
+
+        private void DrawSweepTrail(Vector3 tip)
+        {
+            // Match Open Blocks Selector spacing and lifetime in room coordinates.
+            // All dots share one dynamic mesh and the existing target tint material.
+            const float spacing = 0.01f * App.METERS_TO_UNITS;
+            const float radius = 0.00625f * App.METERS_TO_UNITS;
+            const float lifetime = 1f / 1.5f;
+            float now = Time.unscaledTime;
+            int expired = 0;
+            while (expired < m_SweepTrail.Count && now - m_SweepTrail[expired].time >= lifetime) expired++;
+            if (expired > 0) m_SweepTrail.RemoveRange(0, expired);
+            if (m_SweepTrail.Count == 0 ||
+                (tip - m_SweepTrail[m_SweepTrail.Count - 1].point).sqrMagnitude > spacing * spacing)
+                m_SweepTrail.Add((tip, now));
+
+            if (m_TrailMesh == null)
+            {
+                m_TrailMesh = new Mesh { name = "Blocks selection trail" };
+                m_TrailMesh.MarkDynamic();
+            }
+            var camera = App.VrSdk.GetVrCamera().transform;
+            var right = camera.right * radius;
+            var up = camera.up * radius;
+            m_TrailVertices.Clear();
+            m_TrailIndices.Clear();
+            foreach (var (point, time) in m_SweepTrail)
+            {
+                float age = (now - time) / lifetime;
+                float size = Mathf.Min(age / 0.075f, (1f - age) / 0.925f);
+                int i = m_TrailVertices.Count;
+                m_TrailVertices.Add(point + up * size);
+                m_TrailVertices.Add(point + right * size);
+                m_TrailVertices.Add(point - up * size);
+                m_TrailVertices.Add(point - right * size);
+                m_TrailIndices.Add(i);
+                m_TrailIndices.Add(i + 1);
+                m_TrailIndices.Add(i + 2);
+                m_TrailIndices.Add(i);
+                m_TrailIndices.Add(i + 2);
+                m_TrailIndices.Add(i + 3);
+            }
+            m_TrailMesh.Clear();
+            m_TrailMesh.SetVertices(m_TrailVertices);
+            m_TrailMesh.SetTriangles(m_TrailIndices, 0);
+            var tint = m_RemovingMeshes ? new Color(1f, 0.4f, 0.1f, 0.75f) : new Color(0.1f, 0.9f, 1f, 0.75f);
+            m_SurfaceTarget.DrawMesh(m_TrailMesh, Matrix4x4.identity, gameObject.layer, tint);
+        }
+
         private void EndSweep()
         {
+            m_SweepTrail.Clear();
             m_Sweeping = false;
             m_RemovingMeshes = false;
             m_SweepSteps.Clear();

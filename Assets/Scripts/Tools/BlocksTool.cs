@@ -144,6 +144,7 @@ namespace TiltBrush
             m_RejectedPreview.Dispose();
             m_DissolvePreview.Dispose();
             m_SurfaceTarget.Dispose();
+            if (m_TrailMesh != null) Destroy(m_TrailMesh);
             m_TopologyOverlay?.Dispose();
             m_MeshHandleDisplay?.Dispose();
             ClearSurfacePreview();
@@ -266,6 +267,7 @@ namespace TiltBrush
                 ShowCurrentMode();
             }
             UpdateGesture(ray, rotation, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
+            if (m_Sweeping && !desktop) DrawSweepTrail(ray.origin);
         }
 
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
