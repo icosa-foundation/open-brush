@@ -20,150 +20,76 @@ namespace TiltBrush
 {
     public class DistributeSelectedCommand : BaseCommand
     {
-        private int m_Axis;
-        private BoundsTypes m_BoundsType;
-        private List<(float, object)> m_ObjectList;
-        private List<TrTransform> m_PreviousTransforms;
-        private List<TrTransform> m_NewTransforms;
+        private readonly List<(Stroke Stroke, TrTransform Step)> m_Strokes = new();
+        private readonly List<(GrabWidget Widget, TrTransform Before, TrTransform Step)> m_Widgets = new();
 
         public DistributeSelectedCommand(int axis, BoundsTypes boundsType, BaseCommand parent = null) : base(parent)
         {
-            m_Axis = axis;
-            m_BoundsType = boundsType;
-            GetObjectList();
-            CalcTransforms();
-
-            // Linked copies of the selected strokes follow them.
-            var strokeEdits = new List<(Stroke, TrTransform)>();
-            for (int i = 0; i < m_ObjectList.Count; i++)
+            // Measure both types in selection space. A widget's transform origin
+            // need not be its visible center, especially for imported models.
+            float Anchor(Bounds bounds) => boundsType switch
             {
-                if (m_ObjectList[i].Item2 is Stroke stroke)
-                {
-                    strokeEdits.Add((stroke, m_NewTransforms[i]));
-                }
-            }
-            TransformSymmetryCopiesCommand.ForSelectionEdit(strokeEdits, this);
-            var widgetEdits = new List<(GrabWidget, TrTransform)>();
-            for (int i = 0; i < m_ObjectList.Count; ++i)
+                BoundsTypes.Min => bounds.min[axis],
+                BoundsTypes.Max => bounds.max[axis],
+                _ => bounds.center[axis]
+            };
+
+            var selection = SelectionManager.m_Instance;
+            var items = new List<(Stroke Stroke, GrabWidget Widget, Bounds Bounds)>();
+            foreach (var stroke in selection.SelectedStrokes)
+                items.Add((stroke, null, stroke.CanvasBounds));
+            foreach (var widget in selection.GetValidSelectedWidgets())
+                items.Add((null, widget, widget.GetBounds_SelectionCanvasSpace()));
+            if (items.Count < 3) return;
+
+            var sorted = items.OrderBy(item => Anchor(item.Bounds)).ToArray();
+            float start = Anchor(sorted[0].Bounds);
+            float step = (Anchor(sorted[^1].Bounds) - start) / (sorted.Length - 1);
+            float edge = sorted[0].Bounds.max[axis];
+            float gap = 0;
+            if (boundsType == BoundsTypes.Gaps)
             {
-                if (m_ObjectList[i].Item2 is GrabWidget widget)
-                { widgetEdits.Add((widget, m_NewTransforms[i] * widget.LocalTransform.inverse)); }
-            }
-            TransformWidgetPeersCommand.ForEdits(widgetEdits, this);
-        }
-
-        private void GetObjectList()
-        {
-            m_ObjectList = new List<(float, object)>();
-
-            m_ObjectList.AddRange(SelectionManager.m_Instance
-                .SelectedStrokes.Select(s =>
-                {
-                    switch (m_BoundsType)
-                    {
-                        case BoundsTypes.Min:
-                            return (s.CanvasBounds.min[m_Axis], s);
-                        case BoundsTypes.Max:
-                            return (s.CanvasBounds.max[m_Axis], s);
-                        case BoundsTypes.Gaps:
-                            // TODO
-                            return (s.CanvasBounds.center[m_Axis], (object)s);
-                        default: // Center
-                            return (s.CanvasBounds.center[m_Axis], (object)s);
-                    }
-                }));
-
-            var widgets = SelectionManager.m_Instance.GetValidSelectedWidgets();
-            m_ObjectList.AddRange(widgets.Select(w => (w.transform.position[m_Axis], (object)w)));
-            m_ObjectList = m_ObjectList.OrderBy(x => x.Item1).ToList();
-        }
-
-        private void CalcTransforms()
-        {
-            m_NewTransforms = new List<TrTransform>();
-
-            for (int i = 0; i < m_ObjectList.Count; i++)
-            {
-                var tuple = m_ObjectList[i];
-                object o = tuple.Item2;
-                float min = m_ObjectList.Select(x => x.Item1).Min();
-                float max = m_ObjectList.Select(x => x.Item1).Max();
-                float inc = (max - min) / (m_ObjectList.Count - 1);
-
-                float pos = min + (inc * i);
-                if (o.GetType() == typeof(Stroke))
-                {
-                    Stroke stroke = o as Stroke;
-                    float offset;
-                    var bounds = stroke!.CanvasBounds;
-                    switch (m_BoundsType)
-                    {
-                        case BoundsTypes.Min:
-                            offset = pos - bounds.min[m_Axis] - bounds.extents[m_Axis];
-                            break;
-                        case BoundsTypes.Max:
-                            offset = pos - bounds.max[m_Axis] + bounds.extents[m_Axis];
-                            break;
-                        case BoundsTypes.Gaps:
-                            // TODO
-                            offset = pos - bounds.center[m_Axis];
-                            break;
-                        default:
-                            offset = pos - bounds.center[m_Axis];
-                            break;
-                    }
-                    var tr = TrTransform.T(new Vector3(
-                        m_Axis == 0 ? offset : 0,
-                        m_Axis == 1 ? offset : 0,
-                        m_Axis == 2 ? offset : 0
-                    ));
-                    m_NewTransforms.Add(tr);
-                }
-                else
-                {
-                    GrabWidget widget = o as GrabWidget;
-                    var tr = widget!.LocalTransform;
-                    tr.translation = new Vector3(
-                        m_Axis == 0 ? pos : tr.translation.x,
-                        m_Axis == 1 ? pos : tr.translation.y,
-                        m_Axis == 2 ? pos : tr.translation.z
-                    );
-                    m_NewTransforms.Add(tr);
-                }
+                float free = sorted[^1].Bounds.min[axis] - edge;
+                for (int i = 1; i < sorted.Length - 1; ++i) free -= sorted[i].Bounds.size[axis];
+                gap = free / (sorted.Length - 1);
             }
 
-            m_PreviousTransforms = m_NewTransforms.Select(t => t.inverse).ToList();
+            // Keep the outer two items fixed. Only the interior needs Undo data.
+            for (int i = 1; i < sorted.Length - 1; ++i)
+            {
+                var (stroke, widget, bounds) = sorted[i];
+                float target = start + step * i;
+                if (boundsType == BoundsTypes.Gaps)
+                {
+                    target = edge + gap + bounds.extents[axis];
+                    edge = target + bounds.extents[axis];
+                }
+                float anchor = Anchor(bounds);
+                if (Mathf.Approximately(target, anchor)) continue;
+                var offset = Vector3.zero;
+                offset[axis] = target - anchor;
+                var delta = TrTransform.T(offset);
+                if (stroke != null) m_Strokes.Add((stroke, delta));
+                else m_Widgets.Add((widget, widget.LocalTransform, delta));
+            }
+
+            TransformSymmetryCopiesCommand.ForSelectionEdit(m_Strokes, this);
+            TransformWidgetPeersCommand.ForEdits(m_Widgets.Select(item => (item.Widget, item.Step)), this);
         }
 
+        public override bool IsAvailable => m_Strokes.Count > 0 || m_Widgets.Count > 0;
         public override bool NeedsSave => true;
 
         protected override void OnRedo()
         {
-            ApplyTransforms(m_NewTransforms);
+            foreach (var (stroke, step) in m_Strokes) stroke.Recreate(step);
+            foreach (var (widget, before, step) in m_Widgets) widget.LocalTransform = step * before;
         }
 
         protected override void OnUndo()
         {
-            ApplyTransforms(m_PreviousTransforms);
-        }
-
-        protected void ApplyTransforms(List<TrTransform> transformList)
-        {
-            for (int i = 0; i < m_ObjectList.Count; i++)
-            {
-                var tuple = m_ObjectList[i];
-                object o = tuple.Item2;
-                if (o.GetType() == typeof(Stroke))
-                {
-                    Stroke stroke = o as Stroke;
-                    stroke.Recreate(transformList[i]);
-                }
-                else
-                {
-                    GrabWidget widget = o as GrabWidget;
-                    widget.LocalTransform = transformList[i];
-                }
-            }
+            foreach (var (stroke, step) in m_Strokes) stroke.Recreate(step.inverse);
+            foreach (var (widget, before, _) in m_Widgets) widget.LocalTransform = before;
         }
     }
 } // namespace TiltBrush

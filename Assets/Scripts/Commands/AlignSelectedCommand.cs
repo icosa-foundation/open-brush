@@ -79,7 +79,7 @@ namespace TiltBrush
             float offset = m_AlignBoundsType switch
             {
                 BoundsTypes.Min => anchorValue - widget.GetBounds_SelectionCanvasSpace().min[m_Axis],
-                BoundsTypes.Center => anchorValue - widget.LocalTransform.translation[m_Axis],
+                BoundsTypes.Center => anchorValue - widget.GetBounds_SelectionCanvasSpace().center[m_Axis],
                 BoundsTypes.Max => anchorValue - widget.GetBounds_SelectionCanvasSpace().max[m_Axis],
                 _ => throw new ArgumentOutOfRangeException(nameof(m_AlignBoundsType))
             };
