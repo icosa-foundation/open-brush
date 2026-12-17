@@ -36,7 +36,12 @@ namespace TiltBrush
         internal static Color32 FaceColor(PeltzerFile document, Face face)
         {
             int id = face.properties.materialId;
-            int rgb = FaceRgb(id, document.materials.Find(m => m.materialId == id)?.color ?? 0xffffff);
+            return VertexColor(id, document.materials.Find(m => m.materialId == id)?.color ?? 0xffffff);
+        }
+
+        private static Color32 VertexColor(int id, int customRgb)
+        {
+            int rgb = FaceRgb(id, customRgb);
             return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         }
 
@@ -185,6 +190,27 @@ namespace TiltBrush
             internal readonly List<Triangle> FaceTriangles = new();
         }
 
+        // FillMesh emits one contiguous vertex range per face. Glass and gem
+        // transitions need new submesh indices and go through the normal rebuild.
+        internal static bool TryRepaint(Mesh mesh, MMesh before, MMesh after, PeltzerFile document)
+        {
+            var palette = document.materials.ToDictionary(m => m.materialId, m => m.color);
+            using var pooled = UnityEngine.Pool.ListPool<Color32>.Get(out var colors);
+            var oldFaces = before.GetFaces().GetEnumerator();
+            foreach (var face in after.GetFaces())
+            {
+                int id = face.properties.materialId;
+                if (!oldFaces.MoveNext() || oldFaces.Current.vertexIds != face.vertexIds ||
+                    !oldFaces.Current.normal.Equals(face.normal) ||
+                    MaterialSlot(oldFaces.Current.properties.materialId) != MaterialSlot(id)) return false;
+                var color = VertexColor(id, palette.GetValueOrDefault(id, 0xffffff));
+                for (int i = 0; i < face.vertexIds.Count; i++) colors.Add(color);
+            }
+            if (colors.Count != mesh.vertexCount) return false;
+            mesh.SetColors(colors);
+            return true;
+        }
+
         // Each polygon owns its render vertices so adjacent faces can have distinct colors and normals.
         internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, int> colors, int[] slots = null,
             MeshBuffers buffers = null)
@@ -205,8 +231,7 @@ namespace TiltBrush
             {
                 int id = face.properties.materialId;
                 var output = triangles[MaterialSlot(id)];
-                int rgb = FaceRgb(id, colors.GetValueOrDefault(id, 0xffffff));
-                var color = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+                var color = VertexColor(id, colors.GetValueOrDefault(id, 0xffffff));
                 int start = positions.Count;
                 var loop = face.vertexIds;
                 indices.Clear();

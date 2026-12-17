@@ -358,8 +358,38 @@ namespace TiltBrush
             return true;
         }
 
+        private bool TryRepaintOwnedMesh(PeltzerFile previous, PeltzerFile next)
+        {
+            if (previous == null || next == null || previous.meshes.Count != next.meshes.Count) return false;
+            int slot = -1;
+            for (int i = 0; i < next.meshes.Count; i++)
+            {
+                if (previous.meshes[i] == next.meshes[i]) continue;
+                if (slot >= 0) return false;
+                slot = i;
+            }
+            // Never mutate catalog meshes or another widget's render data.
+            if (slot < 0 || !m_BlocksMeshes.TryGetValue(slot, out var mesh) || mesh == null) return false;
+            var before = previous.meshes[slot];
+            var after = next.meshes[slot];
+            if (before.id != after.id || before.groupId != after.groupId ||
+                after == Model.BlocksSource.meshes.ElementAtOrDefault(slot) ||
+                !before.offset.Equals(after.offset) || !before.rotation.Equals(after.rotation) ||
+                !before.SharesTopology(after)) return false;
+            // A vertex drag can preserve topology while changing positions or normals.
+            foreach (var vertex in after.GetVertices())
+                if (before.GetVertex(vertex.id) != vertex) return false;
+            return BlocksModelImporter.TryRepaint(mesh, before, after, next);
+        }
+
         internal void SetBlocksDocument(PeltzerFile document, bool snapshotOnly = false)
         {
+            if (TryRepaintOwnedMesh(EditableBlocksDocument, document))
+            {
+                EditableBlocksDocument = document;
+                BlocksSnapshotOnly = snapshotOnly;
+                return;
+            }
             var template = Model.BlocksSource;
             var previous = EditableBlocksDocument ?? template;
             var next = document ?? template;
