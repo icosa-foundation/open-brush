@@ -14,6 +14,30 @@ namespace TiltBrush
             Matrix4x4.TRS(position, rotation, Vector3.one * App.METERS_TO_UNITS);
 
         [Test]
+        public void MeshIntersectionsWinOverFaceProximityAndNearerMatchesWinTies()
+        {
+            var face = new BlocksSnapGeometry.Match { Kind = BlocksSnapGeometry.Space.Face, Score = 0.01f };
+            var mesh = new BlocksSnapGeometry.Match { Kind = BlocksSnapGeometry.Space.Mesh, Score = 0.2f };
+            var nearer = new BlocksSnapGeometry.Match { Kind = BlocksSnapGeometry.Space.Mesh, Score = 0.1f };
+            Assert.IsTrue(face.PreferredOver(default));
+            Assert.IsTrue(mesh.PreferredOver(face));
+            Assert.IsFalse(face.PreferredOver(mesh));
+            Assert.IsTrue(nearer.PreferredOver(mesh));
+            Assert.IsFalse(mesh.PreferredOver(mesh));
+        }
+
+        [Test]
+        public void PlacementLockSurvivesSimultaneousReleaseButAllowsDeliberateUnlock()
+        {
+            Assert.AreEqual(BlocksSnapPose.Phase.Preview, BlocksSnapPose.GetPhase(0.75f, false, false));
+            Assert.AreEqual(BlocksSnapPose.Phase.Locked, BlocksSnapPose.GetPhase(0.85f, false, false));
+            Assert.AreEqual(BlocksSnapPose.Phase.Locked, BlocksSnapPose.GetPhase(0.75f, true, false));
+            Assert.AreEqual(BlocksSnapPose.Phase.Locked, BlocksSnapPose.GetPhase(0, true, true));
+            Assert.AreEqual(BlocksSnapPose.Phase.Preview, BlocksSnapPose.GetPhase(0.6f, true, false));
+            Assert.AreEqual(BlocksSnapPose.Phase.Free, BlocksSnapPose.GetPhase(0, false, true));
+        }
+
+        [Test]
         public void ConcaveSnapVolumeDistinguishesArmsNotchAndOpenShell()
         {
             var outline = new[] { Vector3.zero, Vector3.right * 3, new Vector3(3, 1, 0),

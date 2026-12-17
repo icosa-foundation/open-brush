@@ -152,6 +152,11 @@ namespace TiltBrush
             internal Space Kind;
             internal Polygon SourceFace, TargetFace;
             internal float Score;
+
+            // Mesh intersections outrank face proximity across all widgets.
+            // Keep the earlier target for ties instead of switching on every pass.
+            internal bool PreferredOver(Match other) =>
+                Kind > other.Kind || (Kind == other.Kind && Kind != Space.Universal && Score < other.Score);
         }
 
         // Frame matrices map native metres into world units (including the widget's signed size).

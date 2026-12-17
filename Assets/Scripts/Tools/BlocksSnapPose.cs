@@ -9,6 +9,16 @@ namespace TiltBrush
 {
     internal struct BlocksSnapPose
     {
+        internal enum Phase { Free, Preview, Locked }
+
+        // Preserve the displayed lock when the user releases both triggers together.
+        internal static Phase GetPhase(float pressure, bool locked, bool releasing)
+        {
+            if (locked && releasing) return Phase.Locked;
+            if (pressure >= (locked ? 0.70f : 0.85f)) return Phase.Locked;
+            return pressure >= 0.5f ? Phase.Preview : Phase.Free;
+        }
+
         private const float PointReach = 0.03f * App.METERS_TO_UNITS;
         private const float AxisReach = 0.04f * App.METERS_TO_UNITS;
         internal Matrix4x4 Correction;

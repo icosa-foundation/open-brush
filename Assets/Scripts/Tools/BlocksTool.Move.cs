@@ -176,8 +176,9 @@ namespace TiltBrush
             }
             else if (Dragging)
             {
-                m_SnapLocked = snapPressure >= (m_SnapLocked ? 0.70f : 0.85f) || (!held && m_SnapLocked);
-                if (m_SnapLocked || snapPressure >= 0.5f)
+                var phase = BlocksSnapPose.GetPhase(snapPressure, m_SnapLocked, !held);
+                m_SnapLocked = phase == BlocksSnapPose.Phase.Locked;
+                if (phase != BlocksSnapPose.Phase.Free)
                 {
                     var canvas = App.Scene.ActiveCanvas.transform;
                     var localTurn = Quaternion.Inverse(canvas.rotation) * worldTurn * canvas.rotation;

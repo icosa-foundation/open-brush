@@ -74,8 +74,7 @@ namespace TiltBrush
                     if (mesh.faceCount == 0 || (!m_Clone && widget == sourceWidget && mesh == source)) continue;
                     var candidate = new SnapTarget { Widget = widget, Part = filter.transform, Mesh = mesh };
                     var match = Geometry(mesh).Detect(Geometry(source), from, candidate.Frame);
-                    if (match.Kind == Space.Universal) continue;
-                    if (match.Kind < best.Match.Kind || (match.Kind == best.Match.Kind && match.Score >= best.Match.Score)) continue;
+                    if (!match.PreferredOver(best.Match)) continue;
                     candidate.Match = match;
                     best = candidate;
                 }
@@ -109,16 +108,17 @@ namespace TiltBrush
             bool releasing, bool desktop, out Matrix4x4 correction)
         {
             correction = Matrix4x4.identity;
-            if (pressure < 0.5f && !(releasing && m_SnapLocked))
+            var phase = BlocksSnapPose.GetPhase(pressure, m_SnapLocked, releasing);
+            if (phase == BlocksSnapPose.Phase.Free)
             {
                 m_SnapLocked = false;
                 m_HasSnapPreview = false;
                 m_SnapTarget = default;
-            m_GroupSnapTurn = Quaternion.identity;
+                m_GroupSnapTurn = Quaternion.identity;
                 PreparePreviewLines(0, false);
                 return true;
             }
-            bool engage = pressure >= (m_SnapLocked ? 0.70f : 0.85f) || (releasing && m_SnapLocked);
+            bool engage = phase == BlocksSnapPose.Phase.Locked;
             if (!engage || !m_HasSnapPreview) m_SnapTarget = DetectMoveSnap(source, sourceWidget, from);
             else if (!SnapReferenceExists()) return false;
             m_HasSnapPreview = true;
