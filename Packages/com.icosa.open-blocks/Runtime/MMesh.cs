@@ -324,11 +324,21 @@ namespace com.google.apps.peltzer.client.model.core
                 var winding = face.vertexIds;
                 if (mirrored && winding.Count > 2)
                 {
-                    // Keep the first ear at the same corner. Reversing the whole loop
-                    // can flip a warped quad's diagonal when the mirror is committed.
                     var reversed = new int[winding.Count];
-                    reversed[0] = winding[0];
-                    for (int i = 1; i < winding.Count; i++) reversed[i] = winding[winding.Count - i];
+                    if (winding.Count <= 4)
+                    {
+                        // Keep the first ear so a warped quad retains its diagonal.
+                        reversed[0] = winding[0];
+                        for (int i = 1; i < winding.Count; i++) reversed[i] = winding[winding.Count - i];
+                    }
+                    else
+                    {
+                        // Ear clipping starts with the last vertex as the fan anchor.
+                        // Preserve it so convex n-gons keep every preview diagonal.
+                        int anchor = winding.Count - 1;
+                        reversed[anchor] = winding[anchor];
+                        for (int i = 0; i < anchor; i++) reversed[i] = winding[anchor - 1 - i];
+                    }
                     winding = Array.AsReadOnly(reversed);
                 }
                 var properties = mapMaterial == null ? face.properties : new FaceProperties(mapMaterial(face));
