@@ -106,19 +106,29 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         internal static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
-            out Plane commonPlane, out int indexOfThird)
+            out Plane commonPlane, out int indexOfThird) =>
+            FindPlane(mesh, vertexIds, out commonPlane, out _, out indexOfThird);
+
+        private static bool FindPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
+            out Plane commonPlane, out int indexOfSecond, out int indexOfThird)
         {
             commonPlane = new Plane();
+            indexOfSecond = 1;
             indexOfThird = -1;
 
             // We need at least 3 vertices to get a plane.
             if (vertexIds.Count < 3) return false;
 
-            // We need three non-colinear vertices to define the face's plane.
-            // We will use vertices 0, 1 and search for another one that's not colinear with them.
+            // Filtering the two endpoints of a dissolved edge can leave two
+            // occurrences of a bridge corner together. Keep distinct tiny edges.
             Vector3 first = mesh.VertexPositionInMeshCoords(vertexIds[0]);
-            Vector3 second = mesh.VertexPositionInMeshCoords(vertexIds[1]);
-            for (int i = 2; i < vertexIds.Count; i++)
+            Vector3 second = mesh.VertexPositionInMeshCoords(vertexIds[indexOfSecond]);
+            while (first.Equals(second))
+            {
+                if (++indexOfSecond >= vertexIds.Count - 1) return false;
+                second = mesh.VertexPositionInMeshCoords(vertexIds[indexOfSecond]);
+            }
+            for (int i = indexOfSecond + 1; i < vertexIds.Count; i++)
             {
                 Vector3 third = mesh.VertexPositionInMeshCoords(vertexIds[i]);
                 if (!Math3d.AreColinear(first, second, third))
@@ -157,13 +167,13 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         internal static bool TryGetPlanarLoop(MMesh mesh, ReadOnlyCollection<int> vertexIds, out Plane plane) =>
-            CalculateCommonPlane(mesh, vertexIds, out plane, out int third) &&
-            VerticesOnPlane(mesh, vertexIds, plane, third);
+            FindPlane(mesh, vertexIds, out plane, out int second, out int third) &&
+            VerticesOnPlane(mesh, vertexIds, plane, second + 1, third);
 
         internal static bool VerticesOnPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
-            Plane plane, int third = -1)
+            Plane plane, int start = 0, int third = -1)
         {
-            for (int i = third < 0 ? 0 : 2; i < vertexIds.Count; i++)
+            for (int i = start; i < vertexIds.Count; i++)
             {
                 if (i == third) continue;
                 Vector3 vertexPosition = mesh.VertexPositionInMeshCoords(vertexIds[i]);
