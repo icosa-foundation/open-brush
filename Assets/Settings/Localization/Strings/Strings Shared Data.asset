@@ -15,6 +15,10 @@ MonoBehaviour:
   m_TableCollectionName: Strings
   m_TableCollectionNameGuidString: c84355079ab3f3e4f8f3812258805f86
   m_Entries:
+  - m_Id: 8945201967452011
+    m_Key: RAM_DUPLICATE_CONFIRM
+    m_Metadata:
+      m_Items: []
   - m_Id: 8945201967452000
     m_Key: RAM_METER_USAGE
     m_Metadata:

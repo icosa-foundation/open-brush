@@ -86,6 +86,12 @@ namespace TiltBrush
 
         override protected void Awake()
         {
+            // In measured mode this action performs the pending copy immediately.
+            if (m_Command == SketchControlsScript.GlobalCommands.MemoryWarning && m_CommandParam > 0 &&
+                App.UserConfig?.Flags.UseRamWarnings == true && !App.UserConfig.Flags.DisableRamSampling)
+            {
+                m_LocalizedDescription.SetReference("Strings", "RAM_DUPLICATE_CONFIRM");
+            }
             base.Awake();
             m_DefaultDescription = Description;
             m_DefaultTexture = m_ButtonTexture;

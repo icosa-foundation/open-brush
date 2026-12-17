@@ -18,6 +18,10 @@ MonoBehaviour:
   m_Metadata:
     m_Items: []
   m_TableData:
+  - m_Id: 8945201967452011
+    m_Localized: 'Duplicate Once'
+    m_Metadata:
+      m_Items: []
   - m_Id: 8945201967452000
     m_Localized: 'Memory Usage'
     m_Metadata:

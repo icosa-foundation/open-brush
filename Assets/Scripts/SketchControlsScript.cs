@@ -5396,7 +5396,7 @@ namespace TiltBrush
                     if (App.Instance.RamWarnings != null)
                     {
                         var request = App.Instance.PendingDuplicate;
-                        if (request != null)
+                        if (request != null && m_PanelManager.MemoryWarningActive())
                         {
                             m_PanelManager.ToggleMemoryWarningMode();
                             if (iParam1 > 0) { request.Continue(); }
