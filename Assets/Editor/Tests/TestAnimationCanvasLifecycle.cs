@@ -556,6 +556,19 @@ namespace TiltBrush.Tests
                     Assert.AreEqual(frame != 2, picture.IsVisible, $"Picture at frame {frame}");
                 }
 
+                var layers = typeof(AnimationUI_Manager).GetField("m_ImmLayers", flags);
+                var original = layers.GetValue(manager);
+                manager.TimelineSlideDown(false);
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(true);
+                Assert.AreSame(original, layers.GetValue(manager), "Unchanged media should keep playing.");
+
+                manager.TimelineSlideDown(false);
+                image.transform.localPosition += Vector3.right;
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(true);
+                Assert.AreNotSame(original, layers.GetValue(manager), "Moving an image must update the layer.");
+
                 // Editing sidedness changes compatibility without adding or removing the widget.
                 foreach (bool twoSided in new[] { false, true })
                 {
