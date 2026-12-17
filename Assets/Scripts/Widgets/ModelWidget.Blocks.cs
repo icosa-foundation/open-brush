@@ -267,6 +267,12 @@ namespace TiltBrush
                 materials.Add(material);
             }
             var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
+            string limitError = after.SerializationLimitError(shape == null ? source : null);
+            if (limitError != null)
+            {
+                OutputWindowScript.Error(limitError);
+                return false;
+            }
             var destination = LayerBlocksModel(Canvas);
             if (destination != null && destination != this)
             {

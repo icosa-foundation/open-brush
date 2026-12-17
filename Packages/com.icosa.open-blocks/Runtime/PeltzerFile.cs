@@ -52,6 +52,32 @@ namespace com.google.apps.peltzer.client.model.export
             this.meshes = meshes;
         }
 
+        // Use the same inclusive bounds as ReadCount. During a committed edit,
+        // unchanged parts are shared with the already validated previous revision.
+        public string SerializationLimitError(PeltzerFile previous = null)
+        {
+            if (meshes.Count > SerializationConsts.MAX_MESHES_PER_FILE)
+                return $"A Blocks model can contain at most {SerializationConsts.MAX_MESHES_PER_FILE} meshes.";
+            if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE)
+                return $"A Blocks model can contain at most {SerializationConsts.MAX_MATERIALS_PER_FILE} materials.";
+            for (int i = 0; i < meshes.Count; i++)
+            {
+                var mesh = meshes[i];
+                if (previous != null && i < previous.meshes.Count && ReferenceEquals(mesh, previous.meshes[i]))
+                    continue;
+                if (mesh.vertexCount > SerializationConsts.MAX_VERTICES_PER_MESH)
+                    return $"A Blocks mesh can contain at most {SerializationConsts.MAX_VERTICES_PER_MESH} vertices.";
+                if (mesh.faceCount > SerializationConsts.MAX_FACES_PER_MESH)
+                    return $"A Blocks mesh can contain at most {SerializationConsts.MAX_FACES_PER_MESH} faces.";
+                if (mesh.remixIds?.Count > SerializationConsts.MAX_REMIX_IDS_PER_MMESH)
+                    return $"A Blocks mesh can contain at most {SerializationConsts.MAX_REMIX_IDS_PER_MMESH} remix IDs.";
+                foreach (var face in mesh.GetFaces())
+                    if (face.vertexIds.Count > SerializationConsts.MAX_VERTICES_PER_FACE)
+                        return $"A Blocks face can contain at most {SerializationConsts.MAX_VERTICES_PER_FACE} vertices.";
+            }
+            return null;
+        }
+
         /// <summary>
         // Serialize to PolySerializer.
         /// </summary>
@@ -59,6 +85,8 @@ namespace com.google.apps.peltzer.client.model.export
         /// in save.</param>
         public void Serialize(PolySerializer serializer, bool includeDisplayRotation = false)
         {
+            var error = SerializationLimitError();
+            if (error != null) throw new System.IO.InvalidDataException(error);
             serializer.StartWritingChunk(SerializationConsts.CHUNK_PELTZER);
             serializer.WriteInt(FILE_FORMAT_VERSION);
             serializer.WriteString(metadata.creatorName);

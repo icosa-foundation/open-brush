@@ -100,10 +100,10 @@ namespace TiltBrush
                     return;
                 }
             }
-            if (result.materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE ||
-                result.meshes.Count > SerializationConsts.MAX_MESHES_PER_FILE)
+            string limitError = result.SerializationLimitError();
+            if (limitError != null)
             {
-                OutputWindowScript.Error("The selection exceeds the Blocks file's mesh or material limit.");
+                OutputWindowScript.Error(limitError);
                 return;
             }
 
