@@ -14,6 +14,20 @@ namespace TiltBrush
             return hdr ? RenderTextureFormat.ARGBFloat : RenderTextureFormat.ARGB32;
         }
 
+        internal static RenderTextureFormat PreviewFormat(Camera camera, bool recording = false)
+        {
+            return App.Config.IsMobileHardware && !recording
+                ? RenderTextureFormat.ARGB32
+                : GetFormat(camera);
+        }
+
+        internal static RenderTextureDescriptor PreviewDescriptor(
+            int width, int height, RenderTextureFormat format, bool recording = false)
+        {
+            int samples = App.Config.IsMobileHardware && !recording ? 1 : 4;
+            return CreateDescriptor(width, height, format, requestedSamples: samples);
+        }
+
         public static RenderTextureDescriptor CreateDescriptor(
             int width, int height, RenderTextureFormat format, int depthBits = 24,
             int requestedSamples = 4)
