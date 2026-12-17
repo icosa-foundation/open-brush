@@ -19,6 +19,37 @@ namespace TiltBrush
             public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
                 Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
             public int[] Faces;
+            public Matrix4x4 Taper;
+            public float? NormalDistance;
+            private HashSet<int> m_CapFaces;
+            private Dictionary<int, Vector3> m_RejectedCap;
+
+            public void UpdateRejectedCap()
+            {
+                m_RejectedCap ??= new Dictionary<int, Vector3>();
+                m_RejectedCap.Clear();
+                if (NormalDistance.HasValue) m_CapFaces ??= new HashSet<int>(Faces);
+                foreach (int id in Vertices)
+                {
+                    if (!NormalDistance.HasValue)
+                    {
+                        m_RejectedCap.Add(id, MovedVertex(id));
+                        continue;
+                    }
+                    if (FaceExtrusion.TryGetNormalOffset(Hit.Mesh, m_CapFaces, id, NormalDistance.Value, out var offset))
+                        m_RejectedCap.Add(id, Frame.MultiplyPoint3x4(
+                            Taper.MultiplyPoint3x4(Hit.Mesh.VertexPositionInMeshCoords(id)) + offset));
+                }
+            }
+
+            public Vector3 CapPoint(Face face, int id)
+            {
+                if (m_RejectedCap.TryGetValue(id, out var point)) return point;
+                // Incompatible planes have no shared corner. Show the gap between individual caps.
+                return Frame.MultiplyPoint3x4(Taper.MultiplyPoint3x4(Hit.Mesh.VertexPositionInMeshCoords(id)) +
+                    face.normal * NormalDistance.Value);
+            }
+
             public IReadOnlyCollection<int> AffectedFaces;
             private HashSet<int> m_OriginalFaces;
 
@@ -183,10 +214,14 @@ namespace TiltBrush
                 m_PreviewPose = motion;
                 m_PreviewWeld = WeldVertexId;
                 m_PreviewValid = EvaluateSurface(motion, held);
-                if (held && !m_PreviewValid && Mode == EditMode.Reshape)
+                if (held && !m_PreviewValid)
                 {
                     foreach (var part in m_PreviewParts)
-                        if (!part.WasHidden) part.UpdateRejectedSurface();
+                    {
+                        if (part.WasHidden) continue;
+                        if (Mode == EditMode.Reshape) part.UpdateRejectedSurface();
+                        else part.UpdateRejectedCap();
+                    }
                 }
             }
             if (held)
@@ -215,7 +250,7 @@ namespace TiltBrush
                 m_Material.color = m_PreviewValid ? Color.cyan : Color.red;
                 if (drewGrab && m_PreviewValid && m_Selection.Count == 1)
                     PreparePreviewLines(0, false);
-                else DrawSelected(motion, true);
+                else DrawSelected(true);
                 return;
             }
 
@@ -235,8 +270,19 @@ namespace TiltBrush
         {
             const float tolerance = 0.001f * App.METERS_TO_UNITS;
             foreach (var part in m_PreviewParts)
-                part.Motion = new MeshReshape.Motion(part.Frame.inverse * motion * part.Frame,
+            {
+                var inverse = part.Frame.inverse;
+                part.Motion = new MeshReshape.Motion(inverse * motion * part.Frame,
                     m_PreviewProjectFaces ? part.FaceNormals : null);
+                part.NormalDistance = null;
+                if (m_PreviewNormalPull.HasValue)
+                {
+                    float distance = m_PreviewNormalPull.Value;
+                    var shift = m_Target.PullVector.normalized * distance;
+                    part.Taper = inverse * Matrix4x4.Translate(-shift) * motion * part.Frame;
+                    part.NormalDistance = distance / part.Frame.MultiplyVector(Vector3.right).magnitude;
+                }
+            }
             bool moved = m_PreviewParts.Any(part => part.Vertices.Any(id =>
                 (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > tolerance * tolerance));
             float mergeDistance = m_Taper != 1 ? 0.01f : 0;
@@ -250,15 +296,9 @@ namespace TiltBrush
                 if (Mode != EditMode.Extrude)
                     part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion,
                         m_PreviewWeld, m_PreviewAllowNoncoplanar, out part.AffectedFaces);
-                else if (m_PreviewNormalPull.HasValue)
-                {
-                    float distance = m_PreviewNormalPull.Value;
-                    var shift = m_Target.PullVector.normalized * distance;
-                    var taper = part.Frame.inverse * Matrix4x4.Translate(-shift) * motion * part.Frame;
-                    part.Candidate = FaceExtrusion.PullAlongNormals(part.Hit.Mesh, part.Faces, taper,
-                        mergeDistance, distance / part.Frame.MultiplyVector(Vector3.right).magnitude,
-                        m_PreviewAllowNoncoplanar);
-                }
+                else if (part.NormalDistance.HasValue)
+                    part.Candidate = FaceExtrusion.PullAlongNormals(part.Hit.Mesh, part.Faces, part.Taper,
+                        mergeDistance, part.NormalDistance.Value, m_PreviewAllowNoncoplanar);
                 else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, part.Motion.Transform,
                     mergeDistance, m_PreviewAllowNoncoplanar);
                 if (part.Candidate == null || part.Candidate.SerializationLimitError() != null) return false;

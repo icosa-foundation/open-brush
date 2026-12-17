@@ -279,7 +279,7 @@ namespace TiltBrush
             else if (found) ShowElement(hit, Matrix4x4.identity);
             else if (!desktop) ShowPoint(ray.origin);
             else if (m_Outline != null) m_Outline.enabled = false;
-            DrawSelected(Matrix4x4.identity, false);
+            DrawSelected(false);
         }
 
         private static bool SnapHeld(bool desktop) => desktop
@@ -434,7 +434,7 @@ namespace TiltBrush
             }
         }
 
-        private void DrawSelected(Matrix4x4 motion, bool dragging)
+        private void DrawSelected(bool dragging)
         {
             if (m_Selection.Count == 0)
             {
@@ -451,12 +451,29 @@ namespace TiltBrush
                 return;
             }
             int index = 0;
-            if (dragging && (m_PreviewValid || Mode == EditMode.Reshape))
+            if (dragging)
             {
                 foreach (var part in m_PreviewParts)
                 {
                     if (part.WasHidden) continue;
                     var hit = part.Hit;
+                    if (!m_PreviewValid && Mode == EditMode.Extrude)
+                    {
+                        foreach (int id in part.Faces)
+                        {
+                            var face = hit.Mesh.GetFace(id);
+                            var ids = face.vertexIds;
+                            var previous = part.CapPoint(face, ids[ids.Count - 1]);
+                            foreach (int vertex in ids)
+                            {
+                                var point = part.CapPoint(face, vertex);
+                                Segment(previous, point);
+                                Segment(hit.Vertex(vertex), point);
+                                previous = point;
+                            }
+                        }
+                        continue;
+                    }
                     if (!m_PreviewValid)
                     {
                         foreach (int face in part.OriginalFaces)
@@ -481,21 +498,20 @@ namespace TiltBrush
                 var ids = ElementIds(item);
                 if (item.Kind == Element.Vertex)
                 {
-                    var point = motion.MultiplyPoint3x4(item.Vertex(ids.First()));
-                    if (gpu)
-                    {
-                        m_PreviewBatch.AddDot(point);
-                        continue;
-                    }
+                    var point = item.Vertex(ids.First());
                     var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
-                    Draw(new[] { point - right, point + right }, false);
+                    Segment(point - right, point + right);
                 }
-                else Draw(ids.Select(id => motion.MultiplyPoint3x4(item.Vertex(id))), item.Kind == Element.Face);
-                if (dragging && Mode == EditMode.Extrude && !m_PreviewValid)
-                    foreach (int id in ids) Draw(new[] { item.Vertex(id), motion.MultiplyPoint3x4(item.Vertex(id)) }, false);
+                else Draw(ids.Select(item.Vertex), item.Kind == Element.Face);
             }
             if (gpu) m_PreviewBatch.Flush(gameObject.layer, dragging && !m_PreviewValid);
             for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
+
+            void Segment(Vector3 start, Vector3 end)
+            {
+                if (gpu) m_PreviewBatch.AddSegment(start, end);
+                else Draw(new[] { start, end }, false);
+            }
 
             void Draw(IEnumerable<Vector3> points, bool loop)
             {

@@ -27,6 +27,33 @@ namespace com.google.apps.peltzer.client.model.core
             float mergeDistance, float distance, bool allowNoncoplanarFaces = false)
             => Extrude(source, faceIds, taper, mergeDistance, distance, allowNoncoplanarFaces);
 
+        // Intersect the selected offset planes at a shared corner. A fourth or parallel
+        // plane may conflict with the constraints already satisfied.
+        public static bool TryGetNormalOffset(MMesh source, ISet<int> selected, int id, float distance,
+            out Vector3 offset)
+        {
+            offset = Vector3.zero;
+            Vector3 axis = Vector3.zero, second = Vector3.zero;
+            int rank = 0;
+            foreach (int incident in source.reverseTable[id])
+            {
+                if (!selected.Contains(incident)) continue;
+                var normal = source.GetFace(incident).normal;
+                var free = normal - Vector3.Dot(normal, axis) * axis - Vector3.Dot(normal, second) * second;
+                float residual = distance - Vector3.Dot(normal, offset);
+                if (rank == 3 || free.sqrMagnitude < 1e-6f)
+                {
+                    if (Mathf.Abs(residual) > 0.00001f) return false;
+                    continue;
+                }
+                offset += free * (residual / free.sqrMagnitude);
+                if (rank == 0) axis = free.normalized;
+                if (rank == 1) second = free.normalized;
+                rank++;
+            }
+            return true;
+        }
+
         private static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
             float mergeDistance, float? distance, bool allowNoncoplanarFaces)
         {
@@ -65,32 +92,19 @@ namespace com.google.apps.peltzer.client.model.core
                     }
                 }
                 if (!distance.HasValue && boundary.Count == 0) return null;
-                var positions = regionFaces.SelectMany(face => face.vertexIds).Distinct().ToDictionary(id => id,
-                    id => motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id)));
-                if (distance.HasValue)
+                var positions = new Dictionary<int, Vector3>();
+                foreach (var face in regionFaces)
                 {
-                    foreach (int id in positions.Keys.ToArray())
+                    foreach (int id in face.vertexIds)
                     {
-                        Vector3 offset = Vector3.zero;
-                        Vector3 axis = Vector3.zero, second = Vector3.zero;
-                        int rank = 0;
-                        foreach (int incident in source.reverseTable[id])
+                        if (positions.ContainsKey(id)) continue;
+                        var position = motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id));
+                        if (distance.HasValue)
                         {
-                            if (!selected.Contains(incident)) continue;
-                            var normal = source.GetFace(incident).normal;
-                            var free = normal - Vector3.Dot(normal, axis) * axis - Vector3.Dot(normal, second) * second;
-                            float residual = distance.Value - Vector3.Dot(normal, offset);
-                            if (rank == 3 || free.sqrMagnitude < 1e-6f)
-                            {
-                                if (Mathf.Abs(residual) > 0.00001f) return null;
-                                continue;
-                            }
-                            offset += free * (residual / free.sqrMagnitude);
-                            if (rank == 0) axis = free.normalized;
-                            if (rank == 1) second = free.normalized;
-                            rank++;
+                            if (!TryGetNormalOffset(source, selected, id, distance.Value, out var offset)) return null;
+                            position += offset;
                         }
-                        positions[id] += offset;
+                        positions.Add(id, position);
                     }
                 }
                 originals.UnionWith(positions.Keys);
