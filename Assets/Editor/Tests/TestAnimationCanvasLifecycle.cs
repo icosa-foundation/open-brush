@@ -108,6 +108,95 @@ namespace TiltBrush.Tests
         }
 
 
+        private static Stroke AddPaintStroke(CanvasScript canvas, Guid brush)
+        {
+            var points = Enumerable.Range(0, 4).Select(i => new PointerManager.ControlPoint
+            {
+                m_Pos = Vector3.forward * (i * 0.1f),
+                m_Orient = Quaternion.identity,
+                m_Pressure = 1,
+                m_TimestampMs = (uint)i
+            }).ToArray();
+            var stroke = new Stroke
+            {
+                m_BrushGuid = brush,
+                m_Color = Color.red, m_BrushScale = 1, m_BrushSize = 0.1f,
+                m_ControlPoints = points, m_ControlPointsToDrop = new bool[points.Length]
+            };
+            stroke.Recreate(canvas: canvas);
+            Assert.IsNotNull(stroke.m_BatchSubset);
+            Assert.Greater(stroke.m_BatchSubset.m_VertLength, 0);
+            SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
+            return stroke;
+        }
+
+        [UnityTest]
+        public IEnumerator ImmSharesOneDocumentAndKeepsUnsupportedTracksOnCanvas()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The live IMM paint track needs a graphics device.");
+
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 3 }, new[] { 1, 1 }, new[] { 3 } },
+                new List<bool> { true, true, true });
+            var held = manager.GetOrCreateContentCanvas(0, 0);
+            var first = manager.GetOrCreateContentCanvas(1, 0);
+            var second = manager.GetOrCreateContentCanvas(1, 1);
+            var fallback = manager.GetOrCreateContentCanvas(2, 0);
+            foreach (var canvas in new[] { held, first, second })
+                AddPaintStroke(canvas, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            AddPaintStroke(fallback, BrushCatalog.m_Instance.DefaultBrush.m_Guid);
+
+            var options = new SerializedObject(manager);
+            options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
+            options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+            options.ApplyModifiedPropertiesWithoutUndo();
+            var camera = App.VrSdk.GetVrCamera();
+            var previous = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(256, 256, 24);
+            try
+            {
+                camera.targetTexture = target;
+                manager.SelectTimelineFrame(0, 0);
+                manager.TimelineSlideDown(true);
+                float deadline = Time.realtimeSinceStartup + 30f;
+                while (held.gameObject.activeSelf && Time.realtimeSinceStartup < deadline)
+                {
+                    camera.Render();
+                    yield return null;
+                }
+                Assert.IsFalse(held.gameObject.activeSelf);
+                Assert.IsFalse(first.gameObject.activeSelf);
+                Assert.IsTrue(fallback.gameObject.activeSelf);
+
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var player = typeof(AnimationUI_Manager).GetField("m_ImmPlayer", flags).GetValue(manager);
+                var document = (ImmPlayer.ImmDocument)player.GetType().GetField("_document", flags).GetValue(player);
+                var paint = document.GetLayersManaged().Where(l => l.Type == ImmPlayer.ImmDocument.LayerType.Paint).ToArray();
+                Assert.AreEqual(2, paint.Length);
+                ulong Drawing(int layer, int frame)
+                {
+                    Assert.AreEqual(0, ImmPlayer.Authoring.ImmLiveDrawingEdits.GetFrameDrawing(
+                        document.DocumentId, paint[layer].Id, frame, out var handle));
+                    return handle;
+                }
+                Assert.AreEqual(Drawing(0, 0), Drawing(0, 2));
+                Assert.AreNotEqual(Drawing(1, 0), Drawing(1, 1));
+                Assert.AreNotEqual(Drawing(1, 1), Drawing(1, 2), "A shorter track must end in a blank.");
+                manager.TimelineSlideDown(false);
+                Assert.IsTrue(held.gameObject.activeSelf);
+                Assert.IsTrue(first.gameObject.activeSelf);
+                Assert.IsTrue(fallback.gameObject.activeSelf);
+            }
+            finally
+            {
+                camera.targetTexture = previous;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
         [UnityTest]
         public IEnumerator ImmPaintTrackSplitAndUndoWhilePaused()
         {
@@ -120,24 +209,8 @@ namespace TiltBrush.Tests
                 new List<IReadOnlyList<int>> { new[] { 4 }, new[] { 4 } },
                 new List<bool> { true, true });
             var original = manager.GetOrCreateContentCanvas(1, 0);
-            var points = Enumerable.Range(0, 4).Select(i => new PointerManager.ControlPoint
-            {
-                m_Pos = Vector3.forward * (i * 0.1f),
-                m_Orient = Quaternion.identity,
-                m_Pressure = 1,
-                m_TimestampMs = (uint)i
-            }).ToArray();
-            var stroke = new Stroke
-            {
-                m_BrushGuid = new Guid(Quill.BRUSH_QUILL_CYLINDER),
-                m_Color = Color.red, m_BrushScale = 1, m_BrushSize = 0.1f,
-                m_ControlPoints = points, m_ControlPointsToDrop = new bool[points.Length]
-            };
-            stroke.Recreate(canvas: original);
-            Assert.IsNotNull(stroke.m_BatchSubset);
-            Assert.Greater(stroke.m_BatchSubset.m_VertLength, 0);
+            var stroke = AddPaintStroke(original, new Guid(Quill.BRUSH_QUILL_CYLINDER));
             var memory = SketchMemoryScript.m_Instance;
-            memory.MemoryListAdd(stroke);
 
             var options = new SerializedObject(manager);
             options.FindProperty("m_ImmPaintTrackIndex").intValue = 1;

@@ -55,14 +55,17 @@ namespace TiltBrush.FrameAnimation
 
         [Header("IMM Paint Playback")]
         [SerializeField] bool m_UseImmPaintTrack;
-        [Tooltip("Zero-based track index to preview with IMM during playback or scrubbing.")]
-        [SerializeField, Min(0)] int m_ImmPaintTrackIndex;
-        AnimationTimelineModel.Track m_ImmSource;
-        ImmAnimationTrackSnapshot m_ImmSnapshot;
+        [Tooltip("Preview all compatible tracks (-1), or isolate a zero-based track index for diagnostics.")]
+        [SerializeField, Min(-1)] int m_ImmPaintTrackIndex = -1;
+        int? m_ImmTrackedIndex;
+        bool m_ImmStructureDirty;
+        Dictionary<int, ImmAnimationTrackSnapshot> m_ImmSnapshots = new();
+        ImmLivePaintTrack.Layer[] m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
         ImmLivePaintTrack m_ImmPlayer;
         ImmPlayerManager m_ImmManager;
         NativeImmRenderer m_ImmRenderer;
-        CanvasScript m_ImmSuppressedCanvas;
+        HashSet<CanvasScript> m_ImmSuppressedCanvases = new();
+        HashSet<CanvasScript> m_ImmPreviewCanvases = new();
         readonly HashSet<AnimationDrawingId> m_ImmSourceDrawingIds = new();
         bool m_ImmDrawingDirty;
         bool m_VerifyImmGeometry;
@@ -443,7 +446,7 @@ namespace TiltBrush.FrameAnimation
 
         private void OnSketchHistoryChanged(BaseCommand command)
         {
-            if (InvalidateSketchCommand(command) || m_ImmSource == null || command?.NeedsSave != true) return;
+            if (InvalidateSketchCommand(command) || !m_ImmTrackedIndex.HasValue || command?.NeedsSave != true) return;
 
             // For compound edits and commands without public targets, compare geometry
             // once. Only drawings whose source changed acquire a new native revision.
@@ -464,7 +467,7 @@ namespace TiltBrush.FrameAnimation
             // Split changes the exposure table and owns the new drawing. On undo the
             // selected source drawing is untouched; selection transfers notify their canvases.
             if (command is SplitFrameCommand && command.ChildrenCount == 0) return true;
-            if (m_ImmSource != null && command is BrushStrokeCommand brush && command.ChildrenCount == 0 &&
+            if (m_ImmTrackedIndex.HasValue && command is BrushStrokeCommand brush && command.ChildrenCount == 0 &&
                 m_Drawings.TryGet(brush.m_Stroke.Canvas, out var strokeOwner))
             {
                 MarkStrokeMembershipChanged(strokeOwner, brush.m_Stroke);
@@ -472,15 +475,15 @@ namespace TiltBrush.FrameAnimation
             }
             // The reshape tool records one child per stroke in a drag. Only a plain group
             // has no other effects of its own. Mixed groups keep the normal verification path.
-            var group = m_ImmSource != null && command?.GetType() == typeof(BaseCommand) && command.HasChildren
+            var group = m_ImmTrackedIndex.HasValue && command?.GetType() == typeof(BaseCommand) && command.HasChildren
                 ? command.Children : null;
             var leaf = group?.Count == 1 ? group[0] : command;
             // A crop may span multiple drawings, including ones other than the active frame.
             // Each application already notified its owners, even for a complete deletion.
-            if (m_ImmSource != null && (leaf is CropStrokesCommand { HasChildren: false } ||
+            if (m_ImmTrackedIndex.HasValue && (leaf is CropStrokesCommand { HasChildren: false } ||
                 (group != null && group.All(child => child is CropStrokesCommand { HasChildren: false }))))
                 return true;
-            if (m_ImmSource != null && (group?[0] ?? command) is ModifyStrokePointsCommand first &&
+            if (m_ImmTrackedIndex.HasValue && (group?[0] ?? command) is ModifyStrokePointsCommand first &&
                 TryMarkReshapedStrokes(first, group))
                 return true;
             // These commands move strokes through a temporary or selection canvas. The
@@ -492,7 +495,7 @@ namespace TiltBrush.FrameAnimation
                 return true;
             // Deleted strokes and hidden duplicates can stay on the selection canvas.
             // Include their visibility changes even when there is no canvas transfer on Undo.
-            if (m_ImmSource != null && leaf?.ChildrenCount == 0 &&
+            if (m_ImmTrackedIndex.HasValue && leaf?.ChildrenCount == 0 &&
                 (leaf is DeleteSelectionCommand || leaf is DuplicateSelectionCommand) &&
                 m_Drawings.TryGet(m_AuthoringDrawingId, out FrameDrawing ownerDrawing) &&
                 m_ImmSourceDrawingIds.Contains(ownerDrawing.Id))
@@ -511,7 +514,7 @@ namespace TiltBrush.FrameAnimation
             // Snip and Join change membership and rewrite the surviving stroke together.
             // Re-read both in timeline order on Undo/Redo. Other drawings and linked groups
             // still use the existing verification and Canvas fallback.
-            if (m_ImmSource != null && leaf?.ChildrenCount == 0 &&
+            if (m_ImmTrackedIndex.HasValue && leaf?.ChildrenCount == 0 &&
                 (leaf is SnipStrokeCommand || leaf is JoinStrokeCommand))
             {
                 var (modified, other) = leaf is SnipStrokeCommand snip
@@ -524,13 +527,13 @@ namespace TiltBrush.FrameAnimation
                     return true;
                 }
             }
-            if (m_ImmSource != null && leaf is DeleteStrokeCommand delete && leaf.ChildrenCount == 0 &&
+            if (m_ImmTrackedIndex.HasValue && leaf is DeleteStrokeCommand delete && leaf.ChildrenCount == 0 &&
                 delete.m_TargetStroke?.Canvas != null && m_Drawings.TryGet(delete.m_TargetStroke.Canvas, out var erasedOwner))
             {
                 MarkStrokeMembershipChanged(erasedOwner, delete.m_TargetStroke);
                 return true;
             }
-            if (m_ImmSource != null && GetPaintTargets(leaf, group, out bool changesGeometry) is { Count: > 0 } targets)
+            if (m_ImmTrackedIndex.HasValue && GetPaintTargets(leaf, group, out bool changesGeometry) is { Count: > 0 } targets)
             {
                 var canvas = targets[0].Canvas;
                 bool selected = canvas == App.Scene.SelectionCanvas;
@@ -639,7 +642,7 @@ namespace TiltBrush.FrameAnimation
 
         internal void NotifyStrokeCrop(Dictionary<Stroke, List<Stroke>> replacements, bool independent)
         {
-            if (m_ImmSource == null) return;
+            if (!m_ImmTrackedIndex.HasValue) return;
             foreach (var group in replacements.GroupBy(entry => entry.Key.Canvas))
             {
                 if (group.Key == null || !m_Drawings.TryGet(group.Key, out var drawing)) continue;
@@ -908,6 +911,7 @@ namespace TiltBrush.FrameAnimation
             m_SparseTimeline.Rebuild(trackIds, trackVisibility, trackDeletion, modelFrames);
             m_CachedTimelineLength = m_SparseTimeline.Length;
             m_SparseTimelineDirty = false;
+            m_ImmStructureDirty = true;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (m_ValidateSparseTimeline) ValidateSparseTimelineProjection();
 #endif
@@ -972,6 +976,7 @@ namespace TiltBrush.FrameAnimation
         {
             m_CachedTimelineLength = m_SparseTimeline.Length;
             m_SparseTimelineDirty = false;
+            m_ImmStructureDirty = true;
 
             List<Track> previousTimeline = Timeline;
             var previousEmptyCanvases = new HashSet<CanvasScript>(m_EmptyCanvases);
@@ -2695,7 +2700,7 @@ namespace TiltBrush.FrameAnimation
         private void SetCanvasActive(CanvasScript canvas, bool active)
         {
             if (canvas == null || canvas.gameObject.activeSelf == active ||
-                (active && canvas == m_ImmSuppressedCanvas)) return;
+                (active && m_ImmSuppressedCanvases.Contains(canvas))) return;
             m_PerformanceStats?.RecordCanvasVisibilityRequest();
             App.Scene.SetCanvasVisibility(canvas, active);
         }
@@ -2785,7 +2790,7 @@ namespace TiltBrush.FrameAnimation
                 bool eligible = ClassifyDrawingForProxy(
                     drawing, hasAnimatedPath: span.Value.PathToken != null).IsEligible;
                 m_ProxyVisibleEntries.Add((track.Id, drawing));
-                if (!eligible || (m_UseImmPaintTrack && trackIndex == m_ImmPaintTrackIndex))
+                if (!eligible || (m_UseImmPaintTrack && IsImmCandidate(trackIndex)))
                     m_ProxyIneligibleDrawings.Add(drawing.Id);
             }
 
@@ -2847,45 +2852,66 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        private AnimationTimelineModel.Track GetVisibleImmTrack()
+        private bool IsImmCandidate(int index) => m_ImmPaintTrackIndex == -1 || index == m_ImmPaintTrackIndex;
+
+        // A single native document has one world transform. Leave a track on Open Brush
+        // if its authored drawings cannot share that transform with the other layers.
+        private bool CanShareImmTransform(AnimationTimelineModel.Track track,
+            ImmAnimationTrackSnapshot snapshot, ref Matrix4x4? shared)
         {
-            var tracks = m_SparseTimeline.Tracks;
-            var track = m_ImmPaintTrackIndex >= 0 && m_ImmPaintTrackIndex < tracks.Count
-                ? tracks[m_ImmPaintTrackIndex] : null;
-            return track != null && track.Visible && !track.Deleted ? track : null;
+            Matrix4x4? candidate = shared;
+            foreach (var span in track.Spans)
+            {
+                if (snapshot.Frames[span.StartFrame] == 0) continue;
+                var canvas = GetCanvasForDrawing(span.Value.DrawingId);
+                if (canvas == null) return false;
+                var matrix = canvas.transform.localToWorldMatrix;
+                if (candidate.HasValue && candidate.Value != matrix) return false;
+                candidate = matrix;
+            }
+            shared = candidate;
+            return true;
         }
 
-        private CanvasScript GetImmPreviewCanvas(int frame)
-        {
-            if (!m_ImmSource.TryResolve(frame, out var exposure)) return null;
-            var canvas = GetCanvasForDrawing(exposure.Value.DrawingId);
-            return canvas != null && (canvas.gameObject.activeSelf || canvas == m_ImmSuppressedCanvas)
-                ? canvas : null;
-        }
-
-        private void RefreshImmSnapshot(AnimationTimelineModel.Track track)
+        private void RefreshImmSnapshots()
         {
             EnsureDrawingContentIndex();
-            if (m_ImmSource != track)
+            m_ImmSourceDrawingIds.Clear();
+            var snapshots = new Dictionary<int, ImmAnimationTrackSnapshot>();
+            var layers = new List<ImmLivePaintTrack.Layer>();
+            Matrix4x4? shared = null;
+            var tracks = m_SparseTimeline.Tracks;
+            for (int index = 0; index < tracks.Count; ++index)
             {
-                m_ImmSourceDrawingIds.Clear();
+                var track = tracks[index];
+                if (!IsImmCandidate(index) || !track.Visible || track.Deleted) continue;
+                // Watch rejected tracks too. Removing their last incompatible stroke or
+                // widget can make them eligible without changing the timeline structure.
                 foreach (var span in track.Spans)
                     m_ImmSourceDrawingIds.Add(span.Value.DrawingId);
+
+                m_ImmSnapshots.TryGetValue(track.Id, out var previous);
+                if (!ImmAnimationTrackSnapshot.TryCreate(track,
+                        id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
+                        GetImmStrokes, HasImmWidgetContent, out var snapshot, previous,
+                        m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor,
+                        m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops, m_CachedTimelineLength) ||
+                    !CanShareImmTransform(track, snapshot, ref shared)) continue;
+
+                snapshots.Add(track.Id, snapshot);
+                layers.Add(new ImmLivePaintTrack.Layer(track.Id, snapshot.Drawings, snapshot.Frames));
             }
-            m_ImmSource = track;
-            var previous = m_ImmSnapshot;
-            bool eligible = ImmAnimationTrackSnapshot.TryCreate(track,
-                    id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
-                    GetImmStrokes, HasImmWidgetContent, out m_ImmSnapshot, previous,
-                    m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor,
-                    m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops);
+            m_ImmSnapshots = snapshots;
+            m_ImmLayers = layers.ToArray();
+            m_ImmTrackedIndex = m_ImmPaintTrackIndex;
+            m_ImmStructureDirty = false;
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
             m_ImmStrokeChanges = null;
             m_ImmCrops = null;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
-            if (eligible) m_ImmPlayer?.SetTrack(m_ImmSnapshot.Drawings, m_ImmSnapshot.Frames);
+            if (m_ImmLayers.Length != 0) m_ImmPlayer?.SetTracks(m_ImmLayers);
         }
 
         // While paused, selected strokes draw on the selection canvas. Keep the last
@@ -2903,15 +2929,38 @@ namespace TiltBrush.FrameAnimation
             bool preview = GetChanging();
             bool changed = m_ImmDrawingDirty;
             if ((!changed && !preview) || !m_UseImmPaintTrack || m_ImmPlayer == null || Timeline == null ||
-                m_SparseTimelineDirty || GetVisibleImmTrack() != m_ImmSource) return;
+                m_SparseTimelineDirty || m_ImmStructureDirty || m_ImmTrackedIndex != m_ImmPaintTrackIndex) return;
 
-            // Stage edits and the host playhead before the native tick. LateUpdate still owns
-            // the canvas handoff and handles command notifications arriving after this point.
-            if (changed && (preview || !IsEditingImmSelection())) RefreshImmSnapshot(m_ImmSource);
-            if (m_ImmSnapshot == null) return;
-            int frame = FrameOn;
-            if (preview && GetImmPreviewCanvas(frame) != null) m_ImmPlayer.PrepareFrame(frame);
+            // Submit the entire gesture before the native tick. LateUpdate owns the canvas handoff.
+            if (changed && (preview || !IsEditingImmSelection())) RefreshImmSnapshots();
+            if (m_ImmLayers.Length == 0) return;
+            if (preview) m_ImmPlayer.PrepareFrame(FrameOn);
             else if (changed) m_ImmPlayer.Pump();
+        }
+
+        private bool TryGetImmPreview(int frame, out Matrix4x4 documentToWorld)
+        {
+            documentToWorld = Matrix4x4.identity;
+            m_ImmPreviewCanvases.Clear();
+            if (frame < 0 || frame >= m_CachedTimelineLength) return false;
+            var tracks = m_SparseTimeline.Tracks;
+            for (int i = 0; i < tracks.Count; ++i)
+            {
+                var track = tracks[i];
+                if (!m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) || snapshot.Frames[frame] == 0)
+                    continue;
+                if (!track.TryResolve(frame, out var span)) return false;
+                var canvas = GetCanvasForDrawing(span.Value.DrawingId);
+                if (canvas == null || (!canvas.gameObject.activeSelf && !m_ImmSuppressedCanvases.Contains(canvas)))
+                    return false;
+                // A transform may have changed since projection. Never display an incorrectly
+                // positioned layer or render one shared canvas twice.
+                var matrix = canvas.transform.localToWorldMatrix;
+                if (m_ImmPreviewCanvases.Count != 0 && documentToWorld != matrix) return false;
+                if (!m_ImmPreviewCanvases.Add(canvas)) return false;
+                documentToWorld = matrix;
+            }
+            return m_ImmPreviewCanvases.Count != 0;
         }
 
         // LateUpdate coalesces notifications from one command (including Split, Undo and Redo)
@@ -2920,22 +2969,15 @@ namespace TiltBrush.FrameAnimation
         {
             if (!m_UseImmPaintTrack || Timeline == null)
             {
-                if (m_ImmSource != null) DisposeImmTrack();
+                if (m_ImmTrackedIndex.HasValue) DisposeImmTrack();
                 return;
             }
 
             EnsureSparseTimeline();
-            var track = GetVisibleImmTrack();
-            if (track == null)
-            {
-                if (m_ImmSource != null) DisposeImmTrack();
-                return;
-            }
-
-            if (m_ImmSource != null && m_ImmSource.Id != track.Id) DisposeImmTrack();
-            if (m_ImmSource != track || (m_ImmDrawingDirty && (GetChanging() || !IsEditingImmSelection())))
-                RefreshImmSnapshot(track);
-            if (m_ImmSnapshot == null)
+            if (m_ImmStructureDirty || m_ImmTrackedIndex != m_ImmPaintTrackIndex ||
+                (m_ImmDrawingDirty && (GetChanging() || !IsEditingImmSelection())))
+                RefreshImmSnapshots();
+            if (m_ImmLayers.Length == 0)
             {
                 if (m_ImmPlayer != null) ReleaseImmPlayer();
                 return;
@@ -2950,7 +2992,7 @@ namespace TiltBrush.FrameAnimation
                     if (m_ImmInitializationFailed) return;
                     m_ImmPlayer = new ImmLivePaintTrack(m_ImmManager, m_Fps);
                     m_ImmManager.BeforeGlobalWork += PrepareImmFrame;
-                    m_ImmPlayer.SetTrack(m_ImmSnapshot.Drawings, m_ImmSnapshot.Frames);
+                    m_ImmPlayer.SetTracks(m_ImmLayers);
                 }
                 catch (Exception error)
                 {
@@ -2962,17 +3004,12 @@ namespace TiltBrush.FrameAnimation
             }
 
             int frame = FrameOn;
-            var canvas = GetChanging() ? GetImmPreviewCanvas(frame) : null;
-            if (canvas != null)
+            if (GetChanging() && TryGetImmPreview(frame, out var documentToWorld))
             {
-                // Open Brush owns the editable drawing and its Undo history. Hide its canvas
-                // only once IMM can present the current drawing revision.
-                if (m_ImmPlayer.TryPresent(frame, canvas.transform.localToWorldMatrix))
-                {
-                    if (m_ImmSuppressedCanvas != canvas) RestoreImmCanvas();
-                    m_ImmSuppressedCanvas = canvas;
-                    SetCanvasActive(canvas, false);
-                }
+                // Hide only canvases represented by this exact frame and presented revision.
+                // Native edits publish together. Open Brush still owns editing and Undo.
+                if (m_ImmPlayer.TryPresent(frame, documentToWorld))
+                    ApplyImmCanvasVisibility();
                 else
                 {
                     RestoreImmCanvas();
@@ -3005,16 +3042,27 @@ namespace TiltBrush.FrameAnimation
             m_CanvasWidgets.TryGetValue(canvas, out var widgets) && widgets.Any(widget =>
                 widget != null && widget.transform.IsChildOf(canvas.transform));
 
+        private void ApplyImmCanvasVisibility()
+        {
+            // Swap reusable sets before restoring anything, so SetCanvasActive can expose
+            // former layers without briefly waking held canvases on the next frame.
+            (m_ImmSuppressedCanvases, m_ImmPreviewCanvases) = (m_ImmPreviewCanvases, m_ImmSuppressedCanvases);
+            HashSet<CanvasScript> visible = null;
+            foreach (var canvas in m_ImmPreviewCanvases)
+            {
+                if (canvas == null || m_ImmSuppressedCanvases.Contains(canvas) ||
+                    Timeline == null || GetTimelineLength() == 0) continue;
+                visible ??= GetVisibleCanvasesAtFrame(FrameOn);
+                if (visible.Contains(canvas)) SetCanvasActive(canvas, true);
+            }
+            foreach (var canvas in m_ImmSuppressedCanvases) SetCanvasActive(canvas, false);
+            m_ImmPreviewCanvases.Clear();
+        }
+
         private void RestoreImmCanvas()
         {
-            if (m_ImmSuppressedCanvas == null) return;
-            // A structural edit may have hidden/deleted this exposure while IMM owned it.
-            // Only restore a canvas that is still visible at the current playhead.
-            var canvas = m_ImmSuppressedCanvas;
-            m_ImmSuppressedCanvas = null;
-            if (Timeline != null && GetTimelineLength() > 0 &&
-                GetVisibleCanvasesAtFrame(FrameOn).Contains(canvas))
-                SetCanvasActive(canvas, true);
+            m_ImmPreviewCanvases.Clear();
+            if (m_ImmSuppressedCanvases.Count != 0) ApplyImmCanvasVisibility();
         }
 
         private void HideImmTrack()
@@ -3038,8 +3086,9 @@ namespace TiltBrush.FrameAnimation
         private void DisposeImmTrack()
         {
             ReleaseImmPlayer();
-            m_ImmSource = null;
-            m_ImmSnapshot = null;
+            m_ImmTrackedIndex = null;
+            m_ImmSnapshots.Clear();
+            m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
             m_ImmStrokeChanges = null;

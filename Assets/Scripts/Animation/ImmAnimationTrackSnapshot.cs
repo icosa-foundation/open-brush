@@ -146,13 +146,15 @@ namespace TiltBrush.FrameAnimation
             Func<CanvasScript, bool> hasWidgets, out ImmAnimationTrackSnapshot snapshot,
             ImmAnimationTrackSnapshot previous = null, Action<FrameDrawing> verifyCachedGeometry = null,
             Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeChanges changes = null,
-            IReadOnlyDictionary<FrameDrawing, StrokeChanges> crops = null)
+            IReadOnlyDictionary<FrameDrawing, StrokeChanges> crops = null, int timelineLength = 0)
         {
             snapshot = null;
             if (track == null || !track.Visible || track.Deleted || track.Length == 0 ||
-                track.Length > 1000000) return false; // IMM's maximum frame table size.
+                Math.Max(track.Length, timelineLength) > 1000000) return false; // IMM's maximum frame table size.
 
-            var frames = new long[track.Length];
+            // All layers in a document seek together. A shorter Open Brush track ends in
+            // blanks, so it must neither repeat nor hold its final drawing to fill the gap.
+            var frames = new long[Math.Max(track.Length, timelineLength)];
             var byId = new Dictionary<long, ImmLivePaintTrack.Drawing>();
             var blankIds = new HashSet<long>();
             var strokeOrder = new Dictionary<long, Stroke[]>();
@@ -236,7 +238,7 @@ namespace TiltBrush.FrameAnimation
             }
 
             if (byId.Count == 0) return false;
-            if (blankIds.Count > 0)
+            if (blankIds.Count > 0 || frames.Length > track.Length)
             {
                 byId.Add(0, new ImmLivePaintTrack.Drawing(0, 0, Array.Empty<ImmLiveDrawingEdits.Stroke>(), 0));
             }

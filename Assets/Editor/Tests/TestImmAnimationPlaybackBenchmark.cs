@@ -1211,8 +1211,8 @@ namespace TiltBrush.Tests
 
         private static ImmLiveDrawingEdits.Stroke[] CurrentStrokes(AnimationUI_Manager manager)
         {
-            var field = typeof(AnimationUI_Manager).GetField("m_ImmSnapshot", PrivateInstance);
-            var snapshot = (ImmAnimationTrackSnapshot)field.GetValue(manager);
+            var field = typeof(AnimationUI_Manager).GetField("m_ImmSnapshots", PrivateInstance);
+            var snapshot = ((Dictionary<int, ImmAnimationTrackSnapshot>)field.GetValue(manager)).Values.Single();
             return snapshot.Drawings.Single(d => d.Id == snapshot.Frames[0]).Strokes;
         }
 
