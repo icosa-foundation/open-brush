@@ -2346,6 +2346,26 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        // Layer metadata and stroke locations must follow the same non-deleted
+        // tracks, even when no canvas exists at the playhead or IMM hides it.
+        internal LayerMetadata GetTrackLayerSerialized(int trackIndex)
+        {
+            var track = Timeline[trackIndex];
+            int frame = FrameOn;
+            var current = frame < track.Frames.Count ? track.Frames[frame] : default;
+            var canvas = current.Canvas;
+            var named = canvas != null ? canvas :
+                track.Frames.SpanFrames.Select(f => f.Canvas).FirstOrDefault(c => c != null);
+            return new LayerMetadata
+            {
+                Visible = track.Visible,
+                Name = named != null ? named.name : $"Layer {trackIndex}",
+                Transform = canvas != null ? GetCanvasBasePose(canvas) :
+                    m_Drawings.TryGet(current.DrawingId, out var drawing)
+                        ? drawing.UnmaterializedPose ?? TrTransform.identity : TrTransform.identity
+            };
+        }
+
         public List<AnimationSpanMetadata> GetTrackSpansSerialized(int trackIndex)
         {
             EnsureSparseTimeline();

@@ -175,6 +175,8 @@ namespace TiltBrush.Tests
                 Assert.IsFalse(held.gameObject.activeSelf);
                 Assert.IsFalse(first.gameObject.activeSelf);
                 Assert.IsTrue(fallback.gameObject.activeSelf);
+                Assert.IsTrue(App.Scene.LayerCanvasesSerialized().All(layer => layer.Visible),
+                    "IMM suppression must not persist as hidden layers");
 
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var player = typeof(AnimationUI_Manager).GetField("m_ImmPlayer", flags).GetValue(manager);
@@ -1570,8 +1572,17 @@ namespace TiltBrush.Tests
             visible.SetParent(null);
             hidden.SetParent(null);
             manager.SetUnmaterializedDrawing(0, 1, new[] { visible }, TrTransform.identity);
-            manager.SetUnmaterializedDrawing(1, 0, new[] { hidden }, TrTransform.identity);
+            var pose = TrTransform.T(new Vector3(1, 2, 3));
+            manager.SetUnmaterializedDrawing(1, 0, new[] { hidden }, pose);
             manager.SelectTimelineFrame(0, 0);
+            var layers = App.Scene.LayerCanvasesSerialized();
+            var tracks = App.Scene.AnimationTracksSerialized().Tracks;
+            Assert.AreEqual(2, layers.Length);
+            Assert.AreEqual(2, tracks.Length);
+            Assert.IsFalse(layers[1].Visible);
+            Assert.AreEqual(pose, layers[1].Transform);
+            Assert.AreEqual(pose, tracks[1].Spans.Single().Transform);
+            Assert.IsNull(hidden.Canvas);
             manager.TimelineSlideDown(true);
             try
             {

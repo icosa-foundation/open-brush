@@ -644,6 +644,10 @@ namespace TiltBrush
 
         public LayerMetadata[] LayerCanvasesSerialized()
         {
+            if (animationUI_manager != null && animationUI_manager.GetTimelineLength() > 0)
+                return animationUI_manager.ActiveTrackIndexes()
+                    .Select(animationUI_manager.GetTrackLayerSerialized).ToArray();
+
             var layers = LayerCanvases.ToArray();
             var meta = new LayerMetadata[layers.Length];
             for (var i = 0; i < layers.Length; i++)
@@ -663,20 +667,17 @@ namespace TiltBrush
         public AnimationMetadata AnimationTracksSerialized()
         {
             var meta = new AnimationMetadata { Version = AnimationMetadata.CurrentVersion };
-            var layers = LayerCanvases.ToArray();
-            meta.Tracks = new AnimationTrackMetadata[layers.Length];
-
             List<int> activeTrackIndexes = animationUI_manager.ActiveTrackIndexes();
-            for (var i = 0; i < layers.Length; i++)
+            meta.Tracks = new AnimationTrackMetadata[activeTrackIndexes.Count];
+            for (var i = 0; i < activeTrackIndexes.Count; i++)
             {
-                var layer = layers[i];
-                List<AnimationSpanMetadata> spans = animationUI_manager
-                    .GetTrackSpansSerialized(activeTrackIndexes[i]);
+                int track = activeTrackIndexes[i];
+                var layer = animationUI_manager.GetTrackLayerSerialized(track);
                 meta.Tracks[i] = new AnimationTrackMetadata
                 {
-                    Visible = animationUI_manager.Timeline[activeTrackIndexes[i]].Visible,
-                    Name = layer.name,
-                    Spans = spans
+                    Visible = layer.Visible,
+                    Name = layer.Name,
+                    Spans = animationUI_manager.GetTrackSpansSerialized(track)
                 };
             }
 
