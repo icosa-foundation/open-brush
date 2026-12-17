@@ -42,6 +42,7 @@ namespace TiltBrush
         private bool m_PaintUnchanged;
         private readonly BlocksResultPreview m_BooleanPreview = new();
         private Material m_BooleanTargetMaterial;
+        private readonly List<MMesh> m_SubtractedParts = new();
 
         private static readonly string[] BooleanNames = { "Subtract", "Intersect", "Union", "Split", "Paint overlap" };
 
@@ -153,8 +154,18 @@ namespace TiltBrush
                         m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, pieces,
                             out m_PaintUnchanged);
                         if (!down && m_BooleanResult != null)
+                        {
                             m_BooleanPreview.Build(candidate.Widget, candidate.Document, m_BooleanResult, m_CutterMaterial,
                                 operation == Operation.SPLIT);
+                            // A fully consumed part has no replacement surface to preview.
+                            if (operation == Operation.SUBTRACT)
+                            {
+                                var parts = candidate.Document.meshes;
+                                for (int j = 0; j < parts.Count; j++)
+                                    if (parts[j].faceCount > 0 && m_BooleanResult[j].faceCount == 0)
+                                        m_SubtractedParts.Add(parts[j]);
+                            }
+                        }
                         break;
                     }
                     if (m_BooleanResult == null) m_BooleanPreview.Clear();
@@ -176,13 +187,13 @@ namespace TiltBrush
                         source => source == selected.Document ? result : null, material))
                         InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
                 }
-                else if (m_BooleanResult != null) m_BooleanPreview.Draw(selected.ModelFrame);
-                else
+                else if (m_BooleanResult != null)
                 {
-                    if (m_BooleanTargetMaterial == null)
-                        m_BooleanTargetMaterial = new Material(m_Material) { color = new Color(1, 0.65f, 0.2f) };
-                    DrawWire(selected.Part, selected.PartFrame, m_BooleanTargetMaterial);
+                    m_BooleanPreview.Draw(selected.ModelFrame);
+                    foreach (var part in m_SubtractedParts)
+                        DrawBooleanTarget(part, selected.ModelFrame * part.GetTransform(), true);
                 }
+                else DrawBooleanTarget(selected.Part, selected.PartFrame, m_OverlapIndex >= 0 && !m_PaintUnchanged);
             }
             catch (Exception ex)
             {
@@ -194,6 +205,13 @@ namespace TiltBrush
             {
                 m_BooleanCandidates.Clear();
             }
+        }
+
+        private void DrawBooleanTarget(MMesh part, Matrix4x4 frame, bool warning)
+        {
+            if (m_BooleanTargetMaterial == null) m_BooleanTargetMaterial = new Material(m_Material);
+            m_BooleanTargetMaterial.color = warning ? Color.red : new Color(1, 0.65f, 0.2f);
+            DrawWire(part, frame, m_BooleanTargetMaterial);
         }
 
         private bool NeedsBooleanCheck(Operation operation, Color32 color, bool down)
@@ -228,6 +246,7 @@ namespace TiltBrush
             m_BooleanResult = null;
             m_PaintUnchanged = false;
             m_CheckedCandidates.Clear();
+            m_SubtractedParts.Clear();
             m_OverlapIndex = -1;
         }
 
