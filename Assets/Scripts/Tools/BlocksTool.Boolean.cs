@@ -32,7 +32,7 @@ namespace TiltBrush
 
         private readonly List<BooleanCandidate> m_BooleanCandidates = new();
         private readonly List<BooleanCandidate> m_CheckedCandidates = new();
-        private int m_OverlapIndex = -1;
+        private int m_BooleanTargetIndex = -1;
         private float m_NextOverlapCheck;
         private Operation m_CheckedOperation;
         private Color32 m_CheckedColor;
@@ -40,6 +40,7 @@ namespace TiltBrush
         private PeltzerFile m_CutterMaterialSource;
         private List<MMesh> m_BooleanResult;
         private bool m_PaintUnchanged;
+        private string m_BooleanFailure;
         private readonly BlocksResultPreview m_BooleanPreview = new();
         private Material m_BooleanTargetMaterial;
         private readonly List<MMesh> m_SubtractedParts = new();
@@ -148,11 +149,20 @@ namespace TiltBrush
                             cutter = m_Cutter.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
                                 Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
                         }
-                        var pieces = CsgOperations.ApplyIfOverlapping(candidate.Part, cutter, operation);
-                        if (pieces == null) continue;
-                        m_OverlapIndex = i;
-                        m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, pieces,
-                            out m_PaintUnchanged);
+                        try
+                        {
+                            var pieces = CsgOperations.ApplyIfOverlapping(candidate.Part, cutter, operation);
+                            if (pieces == null) continue;
+                            m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, pieces,
+                                out m_PaintUnchanged);
+                        }
+                        catch (InvalidOperationException ex)
+                        {
+                            // Cache a rejected pose just like a valid one. Never fall
+                            // through to a different mesh behind an ambiguous cut.
+                            m_BooleanFailure = ex.Message;
+                        }
+                        m_BooleanTargetIndex = i;
                         if (!down && m_BooleanResult != null)
                         {
                             m_BooleanPreview.Build(candidate.Widget, candidate.Document, m_BooleanResult, m_CutterMaterial,
@@ -170,15 +180,16 @@ namespace TiltBrush
                     }
                     if (m_BooleanResult == null) m_BooleanPreview.Clear();
                 }
-                var selected = m_BooleanCandidates[Math.Max(0, m_OverlapIndex)];
+                var selected = m_BooleanCandidates[Math.Max(0, m_BooleanTargetIndex)];
                 if (down)
                 {
-                    bool overlaps = m_OverlapIndex >= 0;
+                    bool hasTarget = m_BooleanTargetIndex >= 0;
                     var result = m_BooleanResult;
                     var material = m_CutterMaterial;
                     bool unchanged = m_PaintUnchanged;
+                    if (m_BooleanFailure != null) Debug.LogWarning($"[BlocksBoolean] Rejected operation: {m_BooleanFailure}");
                     ClearBooleanPreview();
-                    if (!overlaps) ShowCutterHint();
+                    if (!hasTarget) ShowCutterHint();
                     else if (unchanged)
                         OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
                             "Move the cutter across a surface with a different color.");
@@ -193,7 +204,7 @@ namespace TiltBrush
                     foreach (var part in m_SubtractedParts)
                         DrawBooleanTarget(part, selected.ModelFrame * part.GetTransform(), true);
                 }
-                else DrawBooleanTarget(selected.Part, selected.PartFrame, m_OverlapIndex >= 0 && !m_PaintUnchanged);
+                else DrawBooleanTarget(selected.Part, selected.PartFrame, m_BooleanTargetIndex >= 0 && !m_PaintUnchanged);
             }
             catch (Exception ex)
             {
@@ -220,7 +231,7 @@ namespace TiltBrush
             // Throttle moving previews, but always check the exact pose on apply.
             if (operation != m_CheckedOperation || !color.Equals(m_CheckedColor) ||
                 m_CheckedCandidates.Count == 0 || m_CheckedCandidates.Count > m_BooleanCandidates.Count ||
-                (m_OverlapIndex < 0 && m_CheckedCandidates.Count != m_BooleanCandidates.Count)) return true;
+                (m_BooleanTargetIndex < 0 && m_CheckedCandidates.Count != m_BooleanCandidates.Count)) return true;
             for (int i = 0; i < m_CheckedCandidates.Count; i++)
             {
                 var previous = m_CheckedCandidates[i];
@@ -245,9 +256,10 @@ namespace TiltBrush
         {
             m_BooleanResult = null;
             m_PaintUnchanged = false;
+            m_BooleanFailure = null;
             m_CheckedCandidates.Clear();
             m_SubtractedParts.Clear();
-            m_OverlapIndex = -1;
+            m_BooleanTargetIndex = -1;
         }
 
         private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter,
