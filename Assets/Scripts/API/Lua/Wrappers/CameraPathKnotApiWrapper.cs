@@ -147,8 +147,11 @@ namespace TiltBrush
             {
                 if (_Knot is CameraPathSpeedKnot knot)
                 {
-                    knot.SetCameraSpeed(value);
-                    RefreshPath();
+                    if (!float.IsFinite(value)) throw new ScriptRuntimeException("Expected a finite camera setting.");
+                    float target = knot.ToSpeedValue(value);
+                    if (target == knot.SpeedValue) return;
+                    SketchMemoryScript.m_Instance.PerformAndRecordCommand(
+                        new ModifySpeedKnotCommand(knot, target, final: true, showCameraPaths: false));
                 }
             }
         }
@@ -161,8 +164,11 @@ namespace TiltBrush
             {
                 if (_Knot is CameraPathFovKnot knot)
                 {
-                    knot.SetCameraFov(value);
-                    RefreshPath();
+                    if (!float.IsFinite(value)) throw new ScriptRuntimeException("Expected a finite camera setting.");
+                    float target = knot.ToFovValue(value);
+                    if (target == knot.FovValue) return;
+                    SketchMemoryScript.m_Instance.PerformAndRecordCommand(
+                        new ModifyFovKnotCommand(knot, target, final: true, showCameraPaths: false));
                 }
             }
         }

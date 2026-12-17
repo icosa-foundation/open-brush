@@ -19,13 +19,15 @@ namespace TiltBrush
         private float m_StartFov;
         private float m_EndFov;
         private bool m_Final;
+        private readonly bool m_ShowCameraPaths;
 
         public ModifyFovKnotCommand(CameraPathFovKnot knot, float endFov,
                                     bool mergesWithCreateCommand = false, bool final = false,
-                                    BaseCommand parent = null) : base(knot, mergesWithCreateCommand, parent)
+                                    BaseCommand parent = null, bool showCameraPaths = true) : base(knot, mergesWithCreateCommand, parent)
         {
             m_EndFov = endFov;
             m_Final = final;
+            m_ShowCameraPaths = showCameraPaths;
             m_StartFov = knot.FovValue;
         }
 
@@ -35,14 +37,14 @@ namespace TiltBrush
         {
             Knot.FovValue = m_StartFov;
             Knot.RefreshVisuals();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (m_ShowCameraPaths) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         override protected void OnRedo()
         {
             Knot.FovValue = m_EndFov;
             Knot.RefreshVisuals();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (m_ShowCameraPaths) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         override public bool Merge(BaseCommand other)
@@ -51,7 +53,7 @@ namespace TiltBrush
             if (m_Final) { return false; }
 
             ModifyFovKnotCommand fkc = other as ModifyFovKnotCommand;
-            if (fkc == null) { return false; }
+            if (fkc == null || fkc.Knot != Knot || fkc.m_ShowCameraPaths != m_ShowCameraPaths) { return false; }
 
             m_EndFov = fkc.m_EndFov;
             m_Final = fkc.m_Final;

@@ -19,13 +19,15 @@ namespace TiltBrush
         private float m_StartSpeed;
         private float m_EndSpeed;
         private bool m_Final;
+        private readonly bool m_ShowCameraPaths;
 
         public ModifySpeedKnotCommand(CameraPathSpeedKnot knot, float endSpeed,
                                       bool mergesWithCreateCommand = false, bool final = false,
-                                      BaseCommand parent = null) : base(knot, mergesWithCreateCommand, parent)
+                                      BaseCommand parent = null, bool showCameraPaths = true) : base(knot, mergesWithCreateCommand, parent)
         {
             m_EndSpeed = endSpeed;
             m_Final = final;
+            m_ShowCameraPaths = showCameraPaths;
             m_StartSpeed = knot.SpeedValue;
         }
 
@@ -35,14 +37,14 @@ namespace TiltBrush
         {
             Knot.SpeedValue = m_StartSpeed;
             Knot.RefreshVisuals();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (m_ShowCameraPaths) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         override protected void OnRedo()
         {
             Knot.SpeedValue = m_EndSpeed;
             Knot.RefreshVisuals();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (m_ShowCameraPaths) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         override public bool Merge(BaseCommand other)
@@ -51,7 +53,7 @@ namespace TiltBrush
             if (m_Final) { return false; }
 
             ModifySpeedKnotCommand skc = other as ModifySpeedKnotCommand;
-            if (skc == null) { return false; }
+            if (skc == null || skc.Knot != Knot || skc.m_ShowCameraPaths != m_ShowCameraPaths) { return false; }
 
             m_EndSpeed = skc.m_EndSpeed;
             m_Final = skc.m_Final;

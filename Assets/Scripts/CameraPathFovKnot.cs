@@ -53,10 +53,12 @@ namespace TiltBrush
             }
         }
 
-        public void SetCameraFov(float cameraFov)
+        public void SetCameraFov(float cameraFov) => FovValue = ToFovValue(cameraFov);
+
+        internal float ToFovValue(float cameraFov)
         {
             float fovT = Mathf.InverseLerp(m_FovRange.x, m_FovRange.y, cameraFov);
-            FovValue = Mathf.Clamp(fovT * m_FovMaxVisualLength, 0.0f, m_FovMaxVisualLength);
+            return Mathf.Clamp(fovT * m_FovMaxVisualLength, 0.0f, m_FovMaxVisualLength);
         }
 
         override public Transform GetGrabTransform(int control)
