@@ -113,20 +113,8 @@ namespace com.google.apps.peltzer.client.model.core
         internal static bool SplitFaceIfNeeded(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
         {
             var loop = face.vertexIds;
-            while (loop.Count > 3)
+            while (!MeshMath.AreVerticesCoplanar(mesh, loop))
             {
-                Vector3 origin = mesh.VertexPositionInMeshCoords(loop[0]);
-                bool warped = false;
-                foreach (int id in loop)
-                {
-                    if (Mathf.Abs(Vector3.Dot(mesh.VertexPositionInMeshCoords(id) - origin, face.normal)) > 0.00001f)
-                    {
-                        warped = true;
-                        break;
-                    }
-                }
-                if (!warped) break;
-
                 // Open Blocks MeshUtil.SplitFaceAtConvexVertex keeps the original
                 // face ID on the remainder. Concave corners need full triangulation.
                 int index = -1;

@@ -71,6 +71,17 @@ namespace TiltBrush
             }
         }
 
+        [TestCase(0.0005f, 6)]
+        [TestCase(0.002f, 7)]
+        public void ReshapeSplitsOnlyOutsideBlocksPlaneTolerance(float distance, int expectedFaces)
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 1);
+            var face = box.GetFaces().First();
+            var result = MeshReshape.MoveVertices(box, new[] { face.vertexIds[0] }, face.normal * distance);
+            Assert.NotNull(result);
+            Assert.AreEqual(expectedFaces, result.faceCount);
+        }
+
         [Test]
         public void ReshapeKeepsThePlanarRemainderOfAHexagon()
         {

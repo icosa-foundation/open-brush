@@ -96,9 +96,24 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
 
-            var vertexIds = face.vertexIds;
-            for (int i = 0; i < vertexIds.Count; i++)
+            return VerticesOnPlane(mesh, face.vertexIds, plane);
+        }
+
+        // Open Blocks MeshUtil.AreVerticesCoplanar. Skip the three vertices that
+        // define the plane, particularly for small faces far from the origin.
+        internal static bool AreVerticesCoplanar(MMesh mesh, ReadOnlyCollection<int> vertexIds)
+        {
+            if (vertexIds.Count <= 3) return true;
+            return CalculateCommonPlane(mesh, vertexIds, out var plane, out int third) &&
+                VerticesOnPlane(mesh, vertexIds, plane, third);
+        }
+
+        private static bool VerticesOnPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
+            Plane plane, int third = -1)
+        {
+            for (int i = third < 0 ? 0 : 2; i < vertexIds.Count; i++)
             {
+                if (i == third) continue;
                 Vector3 vertexPosition = mesh.VertexPositionInMeshCoords(vertexIds[i]);
                 float distance = Mathf.Abs(plane.GetDistanceToPoint(vertexPosition));
                 if (distance > MaxCoplanarDistance)
