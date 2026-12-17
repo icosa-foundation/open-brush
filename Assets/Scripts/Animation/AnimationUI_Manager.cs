@@ -3692,14 +3692,20 @@ namespace TiltBrush.FrameAnimation
             // former layers without briefly waking held canvases on the next frame.
             (m_ImmSuppressedCanvases, m_ImmPreviewCanvases) = (m_ImmPreviewCanvases, m_ImmSuppressedCanvases);
             HashSet<CanvasScript> visible = null;
+            bool restoredMedia = false;
             foreach (var canvas in m_ImmPreviewCanvases)
             {
                 if (canvas == null || m_ImmSuppressedCanvases.Contains(canvas) ||
                     Timeline == null || GetTimelineLength() == 0) continue;
                 visible ??= GetVisibleCanvasesAtFrame(FrameOn);
-                if (visible.Contains(canvas)) SetCanvasActive(canvas, true);
+                if (!visible.Contains(canvas)) continue;
+                SetCanvasActive(canvas, true);
+                if (m_Playing && m_CanvasWidgets.ContainsKey(canvas)) restoredMedia = true;
             }
             foreach (var canvas in m_ImmSuppressedCanvases) SetCanvasActive(canvas, false);
+            // A canvas waking mid-hold has an old transport position. Catch up
+            // only cues leaving IMM, without restarting other canvas tracks.
+            if (restoredMedia) TriggerCanvasCues(-1, m_ImmPreviewCanvases);
             m_ImmPreviewCanvases.Clear();
         }
 
@@ -5141,7 +5147,7 @@ namespace TiltBrush.FrameAnimation
 
         // Sample on frame changes and loop boundaries. IMM owns its projected voices, while
         // fallback canvases must start the same cues on each pass through a hold.
-        private void TriggerCanvasCues(int previousFrame)
+        private void TriggerCanvasCues(int previousFrame, HashSet<CanvasScript> restored = null)
         {
             if (m_CanvasWidgets.Count == 0) return;
             int frame = FrameOn;
@@ -5151,6 +5157,7 @@ namespace TiltBrush.FrameAnimation
                     span.StartFrame <= previousFrame || span.Value.Deleted || span.Value.DrawingId.IsEmpty) continue;
                 var canvas = GetCanvasForDrawing(span.Value.DrawingId);
                 if (canvas == null || IsPresentedByImm(canvas) ||
+                    (restored != null && !restored.Contains(canvas)) ||
                     !m_CanvasWidgets.TryGetValue(canvas, out var widgets)) continue;
                 foreach (var widget in widgets)
                     if (widget is SoundClipWidget sound && sound != null &&
