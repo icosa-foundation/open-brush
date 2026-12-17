@@ -345,7 +345,14 @@ namespace com.google.apps.peltzer.client.model.core
                 faces.Add(face.id, new Face(face.id, winding, vertices, properties));
             }
             return new MMesh(newId, newOffset, newRotation, vertices, faces, newGroupId,
-                remixIds == null ? null : new HashSet<string>(remixIds));
+                remixIds == null ? null : new HashSet<string>(remixIds))
+            {
+                // Only reflection changes loop order. Reversing every loop
+                // together preserves closure and the number of corners.
+                m_Topology = mirrored
+                    ? new TopologyInfo { Closed = Topology.Closed, FaceSizesValid = Topology.FaceSizesValid }
+                    : Topology
+            };
         }
 
         /// <summary>
