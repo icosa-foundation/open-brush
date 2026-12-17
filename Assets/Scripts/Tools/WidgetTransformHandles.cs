@@ -43,7 +43,7 @@ namespace TiltBrush
 
         public void ReserveTrigger()
         {
-            if (!Eligible(m_Target) || InputManager.Wand.GetControllerGrip()) { return; }
+            if (!InputManager.Brush.IsTrackedObjectValid || !Eligible(m_Target) || InputManager.Wand.GetControllerGrip()) { return; }
             var point = Point(Controller.Brush);
             var orientation = m_Target.HandleOrientation_GS;
             var hit = PickHandle(point, Pivot, orientation, ScaleMask(), m_RingNormal);
@@ -138,11 +138,13 @@ namespace TiltBrush
             Quaternion orientation = next.HandleOrientation_GS;
             Vector3 pivot = Pivot;
             m_RingNormal = RingNormal(next, pivot);
+            allowBrush &= InputManager.Brush.IsTrackedObjectValid;
+            allowWand &= InputManager.Wand.IsTrackedObjectValid;
             m_Brush = allowBrush ? PickHandle(Point(Controller.Brush), pivot, orientation, mask, m_RingNormal) : Handle.None;
             m_Wand = allowWand ? PickHandle(Point(Controller.Wand), pivot, orientation, mask, m_RingNormal) : Handle.None;
 
             var input = InputManager.m_Instance;
-            if (EditingPivot && !input.GetCommand(InputManager.SketchCommands.Activate)) { End(); }
+            if (EditingPivot && (!allowBrush || !input.GetCommand(InputManager.SketchCommands.Activate))) { End(); }
             if (!input.GetCommand(InputManager.SketchCommands.Activate)) { TriggerReserved = false; }
             if (EditingPivot)
             {
@@ -150,7 +152,7 @@ namespace TiltBrush
                 // requests a temporary snap in addition to the configured grid.
                 var start = TrTransform.TR(m_Drag.Pivot, orientation);
                 var delta = m_Drag.ConstrainedDelta(Point(Controller.Brush), next, start,
-                    InputManager.Wand.IsTrigger(), usePivot: true);
+                    InputManager.Wand.IsTrackedObjectValid && InputManager.Wand.IsTrigger(), usePivot: true);
                 pivot = m_Drag.Pivot + delta.translation;
                 m_LocalPivot = next.GrabTransform_GS.InverseTransformPoint(pivot);
             }
@@ -227,7 +229,8 @@ namespace TiltBrush
             Vector3 point = Point(m_Controller);
             var active = m_Drag.Active;
             Vector3 pivot = m_Drag.Pivot;
-            bool snap = InputManager.Brush.IsTrigger() || InputManager.Wand.IsTrigger();
+            bool snap = (InputManager.Brush.IsTrackedObjectValid && InputManager.Brush.IsTrigger()) ||
+                (InputManager.Wand.IsTrackedObjectValid && InputManager.Wand.IsTrigger());
             if (active == Handle.Uniform)
             {
                 // Measure in the original view plane, so moving the head or hand in

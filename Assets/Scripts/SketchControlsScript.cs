@@ -2101,9 +2101,11 @@ namespace TiltBrush
         void UpdateGrab_WasOneHand(GrabWidget rPrevGrabWidget)
         {
             var controller = InputManager.Controllers[(int)m_GrabWidgetOneHandInfo.m_Name];
-            bool shouldRelease = !App.Instance.IsInStateThatAllowsAnyGrabbing();
-            if (!InputManager.Controllers[(int)m_GrabWidgetOneHandInfo.m_Name].GetControllerGrip() ||
-                shouldRelease)
+            // Never sample a lost controller's fallback pose into a constrained
+            // transform. Finish at the last tracked pose and wait for grip release.
+            bool shouldRelease = !App.Instance.IsInStateThatAllowsAnyGrabbing() ||
+                (m_TransformHandles.Constrained && !controller.IsTrackedObjectValid);
+            if (!controller.GetControllerGrip() || shouldRelease)
             {
                 if (shouldRelease)
                 {
