@@ -333,6 +333,110 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator ImmPictureFollowsHeldDrawingOrStaysOnCanvasWithOlderPlayer()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The live IMM preview needs a graphics device.");
+
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 3 }, new[] { 2, 1 } },
+                new List<bool> { true, true });
+            var paint = manager.GetOrCreateContentCanvas(0, 0);
+            var canvas = manager.GetOrCreateContentCanvas(1, 0);
+            AddPaintStroke(paint, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var path = Path.Combine(Application.temporaryCachePath, $"ImmPicture-{Guid.NewGuid():N}.png");
+            var camera = App.VrSdk.GetVrCamera();
+            var previous = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(256, 256, 24);
+            try
+            {
+                var texture = new Texture2D(4, 2, TextureFormat.RGBA32, false);
+                texture.SetPixels(new[] { Color.red, Color.red, Color.green, Color.green,
+                    Color.blue, Color.blue, new Color(1, 1, 0), new Color(1, 1, 0) });
+                File.WriteAllBytes(path, texture.EncodeToPNG());
+                UnityEngine.Object.Destroy(texture);
+                var source = new ReferenceImage(path);
+                var image = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.ImageWidgetPrefab);
+                image.LoadingFromSketch = true;
+                image.transform.SetParent(canvas.transform, false);
+                source.SynchronousLoad();
+                image.ReferenceImage = source;
+                image.SetSignedWidgetSize(1);
+                image.Show(bShow: true, bPlayAudio: false);
+                image.TwoSided = true;
+                image.UseLegacyTint = false;
+                manager.NotifyWidgetAdded(image);
+                yield return null;
+                Assert.IsTrue(image.IsImageValid());
+                Debug.Log($"[OB_IMM_PICTURE] Picture layer support = {ImmAnimationPicture.Supported}");
+
+                if (ImmAnimationPicture.Supported)
+                {
+                    var pictures = new List<ImmAnimationPicture>();
+                    Assert.IsTrue(ImmAnimationPicture.TryAdd(1, canvas, image, null, pictures));
+                    var pixels = pictures.Single().Properties.PictureImage.CopyData();
+                    CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255 }, pixels.Take(4));
+                    CollectionAssert.AreEqual(new byte[] { 255, 255, 0, 255 }, pixels.Skip(pixels.Length - 4));
+                }
+                var options = new SerializedObject(manager);
+                options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
+                options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+                options.ApplyModifiedPropertiesWithoutUndo();
+                camera.targetTexture = target;
+                manager.SelectTimelineFrame(0, 0);
+                IEnumerator WaitForPresentation(bool expectPicture)
+                {
+                    float deadline = Time.realtimeSinceStartup + 15f;
+                    do
+                    {
+                        camera.Render();
+                        yield return null;
+                    } while ((!manager.IsPresentedByImm(paint) || manager.IsPresentedByImm(canvas) != expectPicture) &&
+                        Time.realtimeSinceStartup < deadline);
+                    Assert.IsTrue(manager.IsPresentedByImm(paint));
+                    Assert.AreEqual(expectPicture, manager.IsPresentedByImm(canvas));
+                }
+
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(ImmAnimationPicture.Supported);
+                Assert.AreEqual(!ImmAnimationPicture.Supported, canvas.gameObject.activeSelf);
+                if (!ImmAnimationPicture.Supported) yield break;
+
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var player = typeof(AnimationUI_Manager).GetField("m_ImmPlayer", flags).GetValue(manager);
+                var document = (ImmPlayer.ImmDocument)player.GetType().GetField("_document", flags).GetValue(player);
+                foreach (int frame in new[] { 0, 1, 2, 0 })
+                {
+                    manager.SelectTimelineFrame(0, frame);
+                    Assert.AreEqual(frame, manager.FrameOn);
+                    yield return WaitForPresentation(frame != 2);
+                    var picture = document.GetLayersManaged().Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture);
+                    Assert.AreEqual(frame != 2, picture.IsVisible, $"Picture at frame {frame}");
+                }
+
+                // Editing sidedness changes compatibility without adding or removing the widget.
+                foreach (bool twoSided in new[] { false, true })
+                {
+                    manager.TimelineSlideDown(false);
+                    Assert.IsTrue(canvas.gameObject.activeSelf);
+                    image.TwoSided = twoSided;
+                    manager.TimelineSlideDown(true);
+                    yield return WaitForPresentation(twoSided);
+                    Assert.AreEqual(!twoSided, canvas.gameObject.activeSelf);
+                }
+            }
+            finally
+            {
+                manager.TimelineSlideDown(false);
+                camera.targetTexture = previous;
+                RenderTexture.ReleaseTemporary(target);
+                File.Delete(path);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ImmPaintTrackSplitAndUndoWhilePaused()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
