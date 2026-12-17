@@ -35,9 +35,22 @@ namespace TiltBrush
 
         // Open Blocks StickyRotationSnapper uses a 55 degree release angle
         // to keep a small controller wobble from toggling between quarter turns.
+        private const float ReleaseAngle = 55f;
+        private static readonly float AxisReleaseCos = Mathf.Cos(ReleaseAngle * Mathf.Deg2Rad);
+
+        // Plane normals have no preferred sign. Rolling the controller about
+        // its normal should not break the lock on the current document axis.
+        internal static int PlaneAxis(Vector3 normal, int previous)
+        {
+            if (previous >= 0 && Mathf.Abs(normal[previous]) > AxisReleaseCos * normal.magnitude)
+                return previous;
+            int axis = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
+            return Mathf.Abs(normal.z) > Mathf.Abs(normal[axis]) ? 2 : axis;
+        }
+
         internal static Quaternion StickyTurn(Quaternion current, Quaternion previous)
         {
-            if (Quaternion.Angle(previous, current) < 55f) return previous;
+            if (Quaternion.Angle(previous, current) < ReleaseAngle) return previous;
             return current.NearestAxisAligned();
         }
 

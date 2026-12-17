@@ -164,6 +164,7 @@ namespace TiltBrush
         private Mesh m_CubePreviewMesh;
         private Material m_CubePreviewMaterial;
         private Vector2 m_CutMouseDrag;
+        private int m_PlaneAxis = -1;
         private readonly List<(FaceHit part, List<MeshSubdivision.Cut> cuts)> m_CutPreview = new();
         private bool m_CutValid;
         private bool Dragging => m_Target.Face != null;
@@ -283,6 +284,7 @@ namespace TiltBrush
             m_Target = default;
             m_PlacementCanvas = null;
             m_CutMouseDrag = Vector2.zero;
+            m_PlaneAxis = -1;
             m_CutPreview.Clear();
             m_Pull = 0;
             m_TaperSteps = 0;
@@ -522,12 +524,13 @@ namespace TiltBrush
                     // Snap once in document space. Rotated group members share the same world plane.
                     var model = hit.NativeModelToWorld;
                     var local = model.transpose.MultiplyVector(normal);
-                    int axis = Mathf.Abs(local.x) > Mathf.Abs(local.y) ? 0 : 1;
-                    if (Mathf.Abs(local.z) > Mathf.Abs(local[axis])) axis = 2;
+                    int axis = BlocksSnapPose.PlaneAxis(local, m_PlaneAxis);
+                    if (Dragging && !desktop) m_PlaneAxis = axis;
                     var aligned = Vector3.zero;
                     aligned[axis] = 1;
                     normal = model.inverse.transpose.MultiplyVector(aligned).normalized;
                 }
+                else m_PlaneAxis = -1;
                 foreach (var part in HoverGroup(hit))
                 {
                     var frame = part.NativeMeshToWorld;
