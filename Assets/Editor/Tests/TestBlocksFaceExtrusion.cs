@@ -126,6 +126,24 @@ namespace TiltBrush
         }
 
         [Test]
+        public void DeleteVertexSplitsWarpedReplacementOnlyInPlanarMode()
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);
+            foreach (int vertex in box.GetVertexIds())
+            {
+                var planar = box.Clone();
+                MeshDissolve.DeleteVertexAndMergeAdjacentFaces(planar, vertex);
+                var warped = planar.Clone();
+                Assert.IsTrue(MeshDissolve.TryFinish(box, planar, false));
+                Assert.IsTrue(MeshDissolve.TryFinish(box, warped, true));
+                Assert.AreEqual(4, warped.faceCount);
+                Assert.IsTrue(warped.GetFaces().Any(f => f.vertexIds.Count == 6));
+                Assert.Greater(planar.faceCount, warped.faceCount);
+            }
+            Assert.AreEqual(6, box.faceCount);
+        }
+
+        [Test]
         public void DissolvingOneOpenIslandRemovesItsCollapsedVertices()
         {
             var points = new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.right + Vector3.up,

@@ -119,7 +119,21 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
-        internal static bool SplitFaceIfNeeded(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
+        internal static bool SplitWarpedFaces(MMesh mesh, HashSet<int> affected, HashSet<int> moved = null)
+        {
+            if (affected.Count == 0) return true;
+            var repair = mesh.StartOperation();
+            foreach (int id in affected)
+            {
+                if (!mesh.TryGetFace(id, out var face)) continue;
+                if (!SplitFaceIfNeeded(mesh, repair, face, moved)) return false;
+            }
+            repair.Commit();
+            affected.UnionWith(repair.addedFaces);
+            return true;
+        }
+
+        private static bool SplitFaceIfNeeded(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
         {
             var loop = face.vertexIds;
             while (!MeshMath.AreVerticesCoplanar(mesh, loop))
@@ -129,7 +143,7 @@ namespace com.google.apps.peltzer.client.model.core
                 int index = -1;
                 for (int i = 0; i < loop.Count; ++i)
                 {
-                    if (!moved.Contains(loop[i])) continue;
+                    if (moved != null && !moved.Contains(loop[i])) continue;
                     index = i;
                     break;
                 }

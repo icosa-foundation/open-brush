@@ -195,23 +195,20 @@ namespace TiltBrush
             var source = hit.Mesh;
             var mesh = source.Clone();
             var ids = hit.Face.vertexIds;
+            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             try
             {
                 if (hit.Kind == BlocksTool.Element.Face) MeshDissolve.DeleteFaceAndMergeAdjacentFaces(mesh, hit.Face.id);
                 else if (hit.Kind == BlocksTool.Element.Vertex) MeshDissolve.DeleteVertexAndMergeAdjacentFaces(mesh, ids[hit.Index]);
                 else if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
-                    Config.AllowNoncoplanarFaces)) return null;
+                    allowNoncoplanar)) return null;
+                return MeshDissolve.TryFinish(source, mesh, allowNoncoplanar) ? mesh : null;
             }
             catch (Exception ex)
             {
                 if (reportError) Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {ex.Message}");
                 return null;
             }
-            if (mesh.faceCount == 0 || mesh.GetFaces().Any(f => f.vertexIds.Count < 3 ||
-                f.normal.sqrMagnitude < 0.5f || f.GetTriangulation(mesh).Count != f.vertexIds.Count - 2)) return null;
-            if (!MeshMath.PreservesClosedVolume(source, mesh)) return null;
-            mesh.RecalcBounds();
-            return mesh;
         }
 
         private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)

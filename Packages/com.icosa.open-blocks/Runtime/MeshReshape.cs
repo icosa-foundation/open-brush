@@ -60,17 +60,7 @@ namespace com.google.apps.peltzer.client.model.core
             if (affected == null || result.faceCount == 0) return null;
 
             // Keep the original polygon wherever a moved convex corner can be split off.
-            if (!allowNoncoplanarFaces)
-            {
-                var repair = result.StartOperation();
-                foreach (int id in affected)
-                {
-                    if (!result.TryGetFace(id, out var face)) continue;
-                    if (!MeshFixer.SplitFaceIfNeeded(result, repair, face, moved)) return null;
-                }
-                repair.Commit();
-                affected.UnionWith(repair.addedFaces);
-            }
+            if (!allowNoncoplanarFaces && !MeshFixer.SplitWarpedFaces(result, affected, moved)) return null;
             foreach (int id in affected)
             {
                 if (!result.TryGetFace(id, out var face)) continue;
