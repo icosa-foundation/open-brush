@@ -959,6 +959,8 @@ namespace com.google.apps.peltzer.client.model.core
 
                 facesById[faceId] = new Face(faceId, vertexIds.AsReadOnly(), verticesById, new FaceProperties(materialId));
             }
+            // ReadIntList already checked the serialized limit on every loop.
+            Topology.FaceSizesValid = true;
 
             serializer.FinishReadingChunk(SerializationConsts.CHUNK_MMESH);
 

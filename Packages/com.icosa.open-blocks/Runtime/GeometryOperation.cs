@@ -15,6 +15,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using com.google.apps.peltzer.client.serialization;
 using UnityEngine;
 
 namespace com.google.apps.peltzer.client.model.core
@@ -441,7 +442,12 @@ namespace com.google.apps.peltzer.client.model.core
                 targetMesh.m_ClosedSixVolume = null;
                 if (addedVertices.Count != 0 || deletedVertices.Count != 0 ||
                     modifiedFaces.Count != 0 || deletedFaces.Count != 0)
-                    targetMesh.m_Topology = null;
+                {
+                    // Valid untouched loops stay valid. If a previous revision was
+                    // oversized, let the next check determine whether we repaired it.
+                    bool knownValid = targetMesh.m_Topology?.FaceSizesValid == true;
+                    targetMesh.m_Topology = knownValid ? new TopologyInfo { FaceSizesValid = true } : null;
+                }
 
                 foreach (int id in deletedFaces)
                 {
@@ -479,6 +485,8 @@ namespace com.google.apps.peltzer.client.model.core
                             }
                         }
 
+                        if (pair.Value.vertexIds.Count > SerializationConsts.MAX_VERTICES_PER_FACE)
+                            targetMesh.Topology.FaceSizesValid = false;
                         targetMesh.facesById[pair.Key] = pair.Value;
                         faceIdsToRecalc.Add(pair.Key);
                         if (adjacency == null) continue;
