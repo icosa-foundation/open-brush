@@ -58,13 +58,14 @@ namespace TiltBrush
             return ImmStrokeReader.SharpQuillCompat.ReadImmAsSequence(path, includePictures: true);
         }
 
+        private const int kQuillTicksPerSecond = 12600;
+
         // Layer::SetStateAtImpl starts a paint clock at each visible key.
         // Sample at the source frame rate even when Open Brush plays the cycle
         // at a different rate. Keep time in ticks multiplied by FPS until the
         // final division so rates that do not divide 12600 do not drift.
         internal static IEnumerable<int> SamplePaintFrames(SQ.LayerPaint paint)
         {
-            const int ticksPerSecond = 12600;
             var keys = paint.Animation?.Keys;
             var visibility = keys?.Visibility?.OrderBy(key => key.Time).ToArray()
                 ?? Array.Empty<SQ.Keyframe<bool>>();
@@ -79,7 +80,7 @@ namespace TiltBrush
             long start = 0;
             for (int frame = 0; frame < count; ++frame)
             {
-                long time = (long)frame * ticksPerSecond;
+                long time = (long)frame * kQuillTicksPerSecond;
                 while (nextVisibility < visibility.Length && visibility[nextVisibility].Time * fps <= time)
                 {
                     var key = visibility[nextVisibility++];
@@ -97,9 +98,55 @@ namespace TiltBrush
                     yield return -1;
                     continue;
                 }
-                long source = (time - start + offset * fps) / ticksPerSecond;
+                long source = (time - start + offset * fps) / kQuillTicksPerSecond;
                 yield return paint.MaxRepeatCount > 0 && source / count >= paint.MaxRepeatCount
                     ? count - 1 : (int)(source % count);
+            }
+        }
+
+        // Only step channels are lossless when translated to a few independent
+        // drawings. Leave interpolated channels on the existing warning path.
+        private static SQ.Keyframe<T>[] StepKeys<T>(List<SQ.Keyframe<T>> keys)
+        {
+            if (keys == null || keys.Count < 2) return Array.Empty<SQ.Keyframe<T>>();
+            var sorted = keys.OrderBy(key => key.Time).ToArray();
+            for (int i = 0; i < sorted.Length - 1; ++i)
+                if (sorted[i].Interpolation != SQ.Interpolation.None) return Array.Empty<SQ.Keyframe<T>>();
+            return sorted;
+        }
+
+        internal static IEnumerable<(int Drawing, int Duration, SQ.Transform Pose, float Opacity)> ApplyPaintSteps(
+            IEnumerable<(int Drawing, int Duration)> holds, int fps, SQ.Transform pose, float opacity,
+            SQ.Keyframe<SQ.Transform>[] poses, SQ.Keyframe<float>[] opacities)
+        {
+            // Property times are relative to the parent timeline. Visibility
+            // restarts the drawing clock, but does not restart these keys.
+            long NextFrame<T>(SQ.Keyframe<T>[] keys, int index)
+            {
+                if (index >= keys.Length) return long.MaxValue;
+                // IMM holds the first transform and opacity before their first key.
+                if (index == 0) return 0;
+                return ((long)keys[index].Time * fps + kQuillTicksPerSecond - 1) / kQuillTicksPerSecond;
+            }
+
+            int frame = 0, nextPose = 0, nextOpacity = 0;
+            foreach (var hold in holds)
+            {
+                int end = frame + hold.Duration;
+                if (hold.Drawing < 0)
+                {
+                    yield return (hold.Drawing, hold.Duration, pose, 0f);
+                    frame = end;
+                    continue;
+                }
+                while (frame < end)
+                {
+                    while (NextFrame(poses, nextPose) <= frame) pose = poses[nextPose++].Value;
+                    while (NextFrame(opacities, nextOpacity) <= frame) opacity = opacities[nextOpacity++].Value;
+                    int next = (int)Math.Min(end, Math.Min(NextFrame(poses, nextPose), NextFrame(opacities, nextOpacity)));
+                    yield return (hold.Drawing, next - frame, pose, opacity);
+                    frame = next;
+                }
             }
         }
 
@@ -145,15 +192,18 @@ namespace TiltBrush
                     (keys?.Offset?.Count == 1 && (keys.Offset[0].Time > 0 || keys.Offset[0].Value != 0)) ||
                     (layer.Animation?.StartOffset ?? 0) != 0;
                 double startOffset = layer.Animation?.StartOffset ?? 0;
-                bool samplePaint = layer is SQ.LayerPaint timed && timed.Frames.Count > 1 &&
-                    timed.Framerate > 0 && (changingVisibility || hasOffset) &&
+                bool hasCycle = layer is SQ.LayerPaint timed && timed.Frames.Count > 1 && timed.Framerate > 0;
+                bool samplePaint = hasCycle && (changingVisibility || hasOffset) &&
                     startOffset >= 0 && startOffset <= int.MaxValue &&
                     keys?.Offset?.Any(k => k.Value < 0 || k.Time < 0) != true &&
                     keys?.Visibility?.Any(k => k.Time < 0) != true;
                 if (!(samplePaint && changingVisibility) && !ConstantValue(keys?.Visibility, true)) return;
-                float opacity = parentOpacity * ConstantValue(keys?.Opacity, layer.Opacity);
-                if (!(opacity > 0f)) return;
-                var local = ConstantValue(keys?.Transform, layer.Transform);
+                var opacities = StepKeys(hasCycle ? keys?.Opacity : null);
+                var poses = StepKeys(hasCycle ? keys?.Transform : null);
+                float localOpacity = opacities.Length == 0 ? ConstantValue(keys?.Opacity, layer.Opacity) : opacities[0].Value;
+                float opacity = parentOpacity * localOpacity;
+                if (opacities.Length == 0 && !(opacity > 0f)) return;
+                var local = poses.Length == 0 ? ConstantValue(keys?.Transform, layer.Transform) : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
                 hasAnimationKeys |= keys?.Action?.Count > 0 || (hasOffset && !samplePaint);
                 if (layer is SQ.LayerGroup group)
@@ -186,22 +236,26 @@ namespace TiltBrush
                 var track = new ImportPaintAnimationCommand.PaintTrack(paint.Name ?? "Paint");
                 if (paint.Frames.Count == 0 && paint.Drawings.Count > 1)
                     throw new InvalidDataException($"Layer {track.Name} has drawings but no frame table.");
-                var toLayer = toScene * world;
-                foreach (var hold in AnimationTimelineOperations.EnumerateDrawingHolds(
-                    paint.Frames, paint.Drawings.Count, sampleOrder: samplePaint ? SamplePaintFrames(paint) : null))
+                var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
+                    paint.Frames, paint.Drawings.Count, sampleOrder: samplePaint ? SamplePaintFrames(paint) : null);
+                var fixedPose = toScene * world;
+                foreach (var hold in ApplyPaintSteps(holds, paint.Framerate, local, localOpacity, poses, opacities))
                 {
-                    if (hold.Drawing < 0)
+                    float holdOpacity = parentOpacity * hold.Opacity;
+                    if (hold.Drawing < 0 || !(holdOpacity > 0f))
                     {
                         track.Holds.Add((hold.Duration, new List<Stroke>()));
                         continue;
                     }
+                    var toLayer = poses.Length == 0 ? fixedPose :
+                        toScene * (parent * ConvertSQTransformMatrix(hold.Pose, includeFlip: true));
                     var drawing = paint.Drawings[hold.Drawing];
                     if (drawing?.Data?.Strokes == null)
                         throw new InvalidDataException($"Missing drawing data in {track.Name}.");
                     var strokes = new List<Stroke>();
                     foreach (var source in drawing.Data.Strokes)
                     {
-                        var stroke = ConvertStroke(source, null, toLayer, opacity);
+                        var stroke = ConvertStroke(source, null, toLayer, holdOpacity);
                         if (stroke == null) continue;
                         if (maxStrokes > 0 && strokeCount >= maxStrokes)
                             throw new InvalidDataException($"Animation exceeds the stroke limit ({maxStrokes}).");

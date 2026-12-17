@@ -67,6 +67,28 @@ namespace TiltBrush.Tests
             CollectionAssert.AreEqual(new[] { 2, 3, 3, 3 }, Quill.SamplePaintFrames(paint));
         }
 
+        [Test]
+        public void PaintStepsSplitOnlyAtSampledChangesAndAdvanceThroughBlanks()
+        {
+            var pose = SQ.Transform.Identity;
+            pose.Scale = 2;
+            var holds = new[] { (0, 4), (-1, 2), (0, 2) };
+            var poses = new[]
+            {
+                new SQ.Keyframe<SQ.Transform>(0, SQ.Transform.Identity, SQ.Interpolation.None),
+                new SQ.Keyframe<SQ.Transform>(1261, pose, SQ.Interpolation.None)
+            };
+            var opacity = new[]
+            {
+                new SQ.Keyframe<float>(0, 1f, SQ.Interpolation.None),
+                new SQ.Keyframe<float>(2520, 0.5f, SQ.Interpolation.None),
+                new SQ.Keyframe<float>(6300, 0.25f, SQ.Interpolation.None)
+            };
+            var result = Quill.ApplyPaintSteps(holds, 10, SQ.Transform.Identity, 1f, poses, opacity);
+            CollectionAssert.AreEqual(new[] { (0, 2, 1f, 1f), (0, 2, 2f, 0.5f), (-1, 2, 2f, 0f), (0, 2, 2f, 0.25f) },
+                result.Select(h => (h.Drawing, h.Duration, h.Pose.Scale, h.Opacity)));
+        }
+
         private static bool IsFilled(AnimationTimelineModel.FrameValue value) =>
             !value.DrawingId.IsEmpty || value.PathToken != null;
 
