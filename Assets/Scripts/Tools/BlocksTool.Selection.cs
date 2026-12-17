@@ -469,12 +469,15 @@ namespace TiltBrush
                     snapped = SnapDraggedVertex(frame, translation, snapped);
                 }
                 translation = snapped;
-                if (Mode == EditMode.Extrude && m_Selection.Count > 1)
+                if (!m_ProjectFaces && m_Target.Kind == Element.Face)
                 {
-                    m_NormalPull = snapped.magnitude * Mathf.Sign(Vector3.Dot(snapped, m_Target.PullVector));
-                    translation = m_Target.PullVector.normalized * m_NormalPull.Value;
+                    // A sideways drag must not turn into a full-length pull or
+                    // flip its sign when the tip crosses the grabbed plane.
+                    var normal = m_Target.PullVector.normalized;
+                    float distance = Vector3.Dot(snapped, normal);
+                    translation = normal * distance;
+                    if (Mode == EditMode.Extrude && m_Selection.Count > 1) m_NormalPull = distance;
                 }
-                else if (!m_ProjectFaces && m_Target.Kind == Element.Face) translation = Vector3.Project(translation, m_Target.PullVector);
             }
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
             return Matrix4x4.TRS(pivot + translation, turn, Vector3.one) * Matrix4x4.Translate(-pivot);
