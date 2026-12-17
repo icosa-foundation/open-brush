@@ -253,6 +253,7 @@ namespace TiltBrush.Tests
                     .Advance(removed, id, before, drawing.ContentRevision);
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
                     _ => false, out var current, previous, membership: hint));
+                Assert.AreSame(previous.Frames, current.Frames, "Removing a stroke kept the same exposure.");
                 Assert.Less(current.Drawings[0].BiggestStroke, previous.Drawings[0].BiggestStroke);
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(retained, out _, out float expected));
                 Assert.AreEqual(expected, current.Drawings[0].BiggestStroke);

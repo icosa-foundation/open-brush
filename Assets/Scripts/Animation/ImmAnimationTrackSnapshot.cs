@@ -179,7 +179,7 @@ namespace TiltBrush.FrameAnimation
                 if (pair.Key != 0 && (!previous.m_ById.TryGetValue(pair.Key, out var oldPaint) ||
                     pair.Value != oldPaint)) return false;
             }
-            if (!Frames.SequenceEqual(previous.Frames)) return false;
+            if (Frames != previous.Frames && !Frames.SequenceEqual(previous.Frames)) return false;
             var layer = previous.Layer;
             for (int i = 0; i < m_Media.Count; ++i)
             {
@@ -250,7 +250,6 @@ namespace TiltBrush.FrameAnimation
                 return true;
             }
 
-            var frames = new long[length];
             List<ImmAnimationMedia> media = null;
             var byId = new Dictionary<long, ImmLivePaintTrack.Drawing>();
             var blankIds = new HashSet<long>();
@@ -350,16 +349,53 @@ namespace TiltBrush.FrameAnimation
                     byId.Add(id, paint);
                     strokeOrder.Add(id, order);
                 }
-                for (int i = span.StartFrame; i < span.EndFrameExclusive; ++i) frames[i] = id;
             }
 
             if (byId.Count == 0) return false;
-            if (blankIds.Count > 0 || frames.Length > track.Length)
+            var frames = GetFrameTable(track, length, byId, previous);
+            if (blankIds.Count > 0 || length > track.Length)
             {
                 byId.Add(0, new ImmLivePaintTrack.Drawing(0, 0, Array.Empty<ImmLiveDrawingEdits.Stroke>(), 0));
             }
             snapshot = new ImmAnimationTrackSnapshot(track, frames, byId, strokeOrder, media, previous);
             return true;
+        }
+
+        // IMM needs a dense table, but editing a stroke or widget rarely changes
+        // timing. Compare sparse spans only after the whole track qualifies. An
+        // emptied drawing can turn into a blank without changing the timeline.
+        private static long[] GetFrameTable(AnimationTimelineModel.Track track, int length,
+            Dictionary<long, ImmLivePaintTrack.Drawing> drawings, ImmAnimationTrackSnapshot previous)
+        {
+            long DrawingId(AnimationTimelineModel.Span span)
+            {
+                var id = span.Value.DrawingId;
+                return span.Value.Deleted || id.IsEmpty || !drawings.ContainsKey(id.Value) ? 0 : id.Value;
+            }
+
+            if (previous != null && previous.Frames.Length == length &&
+                previous.m_Track.Spans.Count == track.Spans.Count)
+            {
+                bool matches = true;
+                for (int i = 0; i < track.Spans.Count; i++)
+                {
+                    var span = track.Spans[i];
+                    var old = previous.m_Track.Spans[i];
+                    if (old.StartFrame == span.StartFrame && old.Duration == span.Duration &&
+                        previous.Frames[span.StartFrame] == DrawingId(span)) continue;
+                    matches = false;
+                    break;
+                }
+                if (matches) return previous.Frames;
+            }
+
+            var frames = new long[length];
+            foreach (var span in track.Spans)
+            {
+                long id = DrawingId(span);
+                if (id != 0) Array.Fill(frames, id, span.StartFrame, span.Duration);
+            }
+            return frames;
         }
 
         // A color-only edit preserves the ordered stroke membership, widths and geometry limits.
