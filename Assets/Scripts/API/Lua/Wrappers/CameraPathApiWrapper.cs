@@ -202,8 +202,7 @@ namespace TiltBrush
             var pathTransforms = path.AsSingleTrList();
             for (var i = 0; i < pathTransforms.Count; i++)
             {
-                wrapper.InsertRotationAtTime(i,
-                    wrapper._CameraPathWidget.Canvas.Pose.rotation * pathTransforms[i].rotation);
+                wrapper.InsertRotationAtTime(i, pathTransforms[i].rotation);
             }
             return wrapper;
         }
@@ -243,10 +242,9 @@ namespace TiltBrush
 
         public int InsertPosition(Vector3 position, Quaternion rotation, float smoothing)
         {
-            if (_CameraPathWidget.Path.ProjectPositionOnToPath(position, out PathT pathT, out Vector3 error))
-            {
-                return _insertPosition(_CameraPathWidget, pathT, position, rotation, smoothing);
-            }
+            var world = _CameraPathWidget.Canvas.Pose.MultiplyPoint(position);
+            if (_CameraPathWidget.Path.ProjectPositionOnToPath(world, out PathT pathT, out _))
+                return InsertPositionKnot(pathT, world, rotation, smoothing);
             return -1;
         }
 
@@ -258,32 +256,32 @@ namespace TiltBrush
         [LuaDocsReturnValue("The index of the new knot")]
         public int InsertPositionAtTime(float t, Quaternion rotation, float smoothing)
         {
-            var pathWidget = WidgetManager.m_Instance.GetNthActiveCameraPath(index);
-            PathT pathT = new PathT(t);
-            var position = _CameraPathWidget.Path.GetPosition(pathT);
-            return _insertPosition(_CameraPathWidget, pathT, position, rotation, smoothing);
+            if (!TryGetPathTime(t, out var pathT)) return -1;
+            return InsertPositionKnot(pathT, _CameraPathWidget.Path.GetPosition(pathT), rotation, smoothing);
         }
 
-        private static int _insertPosition(CameraPathWidget pathWidget, PathT pathT, Vector3 position, Quaternion rotation, float smoothing)
+        private bool TryGetPathTime(float t, out PathT pathT)
         {
-            position = pathWidget.Canvas.Pose.MultiplyPoint(position);
-            rotation = pathWidget.Canvas.Pose.rotation * rotation;
-            CameraPathPositionKnot knot = pathWidget.Path.CreatePositionKnot(position);
-            int knotIndex = pathT.Floor();
-            if (pathWidget.Path.IsPositionNearHead(knot.transform.position) &&
-                knotIndex == pathWidget.Path.NumPositionKnots)
-            {
-                CameraPathPositionKnot cppkCreated = knot;
-                CameraPathPositionKnot cppkHead = pathWidget.Path.PositionKnots[0];
-                cppkCreated.transform.rotation = cppkHead.transform.rotation;
-                cppkCreated.TangentMagnitude = 1;
-            }
-            pathWidget.Path.InsertPositionKnot(knot, knotIndex);
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(
-                new ModifyPositionKnotCommand(
-                    pathWidget.Path, pathWidget.Path.LastPlacedKnotInfo, smoothing, rotation * Vector3.forward,
-                    mergesWithCreateCommand: true));
-            return knotIndex;
+            pathT = new PathT(t);
+            if (!float.IsFinite(t) || _CameraPathWidget.Path.NumPositionKnots < 2) return false;
+            pathT.Clamp(_CameraPathWidget.Path.NumPositionKnots);
+            return true;
+        }
+
+        private int InsertPositionKnot(PathT pathT, Vector3 world, Quaternion rotation, float smoothing)
+        {
+            if (!float.IsFinite(smoothing) || smoothing < 0f)
+                throw new ScriptRuntimeException("Expected a finite non-negative tangent magnitude.");
+            var path = _CameraPathWidget.Path;
+            // The point lies between knots i and i+1. The command takes the
+            // insertion index, while other knot types take a fractional time.
+            int index = pathT.Floor() + 1;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new CreatePathKnotCommand(
+                _CameraPathWidget, CameraPathKnot.Type.Position, new PathT(index), TrTransform.T(world)));
+            var forward = _CameraPathWidget.Canvas.Pose.rotation * rotation * Vector3.forward;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ModifyPositionKnotCommand(
+                path, path.LastPlacedKnotInfo, smoothing, forward, mergesWithCreateCommand: true, final: true));
+            return index;
         }
 
         [LuaDocsDescription("Inserts a rotation knot at the specified position close to the existing path")]
@@ -294,7 +292,6 @@ namespace TiltBrush
         public int InsertRotation(Vector3 position, Quaternion rotation)
         {
             position = _CameraPathWidget.Canvas.Pose.MultiplyPoint(position);
-            rotation = _CameraPathWidget.Canvas.Pose.rotation * rotation;
             if (_CameraPathWidget.Path.ProjectPositionOnToPath(position, out PathT pathT, out Vector3 error))
                 return InsertRotationAtTime(pathT.T, rotation);
             return -1;
@@ -308,10 +305,13 @@ namespace TiltBrush
 
         public int InsertRotationAtTime(float t, Quaternion rotation)
         {
-            PathT pathT = new PathT(t);
-            var knot = _CameraPathWidget.Path.CreateRotationKnot(pathT, rotation);
-            _CameraPathWidget.Path.AddRotationKnot(knot, pathT);
-            return _CameraPathWidget.Path.AllKnots.IndexOf(knot);
+            if (!TryGetPathTime(t, out var pathT)) return -1;
+            var path = _CameraPathWidget.Path;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new CreatePathKnotCommand(
+                _CameraPathWidget, CameraPathKnot.Type.Rotation, pathT,
+                TrTransform.TR(Vector3.zero, _CameraPathWidget.Canvas.Pose.rotation * rotation)));
+            var knot = (CameraPathRotationKnot)path.LastPlacedKnotInfo.knot;
+            return path.AllKnots.IndexOf(knot);
         }
 
         [LuaDocsDescription("Inserts a field of view knot at the specified position close to the existing path")]
@@ -335,10 +335,16 @@ namespace TiltBrush
 
         public int InsertFovAtTime(float t, float fov)
         {
-            PathT pathT = new PathT(t);
-            var knot = _CameraPathWidget.Path.CreateFovKnot(pathT);
-            knot.FovValue = fov;
-            return _CameraPathWidget.Path.AllKnots.IndexOf(knot);
+            if (!TryGetPathTime(t, out var pathT)) return -1;
+            if (!float.IsFinite(fov)) throw new ScriptRuntimeException("Expected a finite camera setting.");
+            var path = _CameraPathWidget.Path;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new CreatePathKnotCommand(
+                _CameraPathWidget, CameraPathKnot.Type.Fov, pathT, TrTransform.identity));
+            var knot = (CameraPathFovKnot)path.LastPlacedKnotInfo.knot;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ModifyFovKnotCommand(
+                knot, knot.ToFovValue(fov), mergesWithCreateCommand: true, final: true,
+                showCameraPaths: !path.belongsToAnimation));
+            return path.AllKnots.IndexOf(knot);
         }
 
         [LuaDocsDescription("Inserts a speed knot at the specified position close to the existing path")]
@@ -363,10 +369,16 @@ namespace TiltBrush
 
         public int InsertSpeedAtTime(float t, float speed)
         {
-            PathT pathT = new PathT(t);
-            var knot = _CameraPathWidget.Path.CreateSpeedKnot(pathT);
-            knot.SpeedValue = speed;
-            return _CameraPathWidget.Path.AllKnots.IndexOf(knot);
+            if (!TryGetPathTime(t, out var pathT)) return -1;
+            if (!float.IsFinite(speed)) throw new ScriptRuntimeException("Expected a finite camera setting.");
+            var path = _CameraPathWidget.Path;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new CreatePathKnotCommand(
+                _CameraPathWidget, CameraPathKnot.Type.Speed, pathT, TrTransform.identity));
+            var knot = (CameraPathSpeedKnot)path.LastPlacedKnotInfo.knot;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ModifySpeedKnotCommand(
+                knot, knot.ToSpeedValue(speed), mergesWithCreateCommand: true, final: true,
+                showCameraPaths: !path.belongsToAnimation));
+            return path.AllKnots.IndexOf(knot);
         }
 
         [LuaDocsDescription("Extends the camera path")]
@@ -383,7 +395,8 @@ namespace TiltBrush
             var rot = rotation * Vector3.forward;
             rot = _CameraPathWidget.Canvas.Pose.rotation * rot; // convert to canvas space
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(
-                new ModifyPositionKnotCommand(_CameraPathWidget.Path, knotDesc, smoothing, rot, final: true)
+                new ModifyPositionKnotCommand(_CameraPathWidget.Path, knotDesc, smoothing, rot,
+                    mergesWithCreateCommand: true, final: true)
             );
         }
 

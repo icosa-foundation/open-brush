@@ -3392,6 +3392,15 @@ namespace TiltBrush.Tests
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreEqual(-1, copy.index);
             Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
+            int knotsBefore = motion.knots.count;
+            int speedIndex = motion.InsertSpeedAtTime(0.5f, 1.5f);
+            Assert.AreEqual(1.5f, motion.knots[speedIndex].speed, 0.001f);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreEqual(knotsBefore, motion.knots.count);
+            int fovIndex = motion.InsertFovAtTime(0.5f, 45f);
+            Assert.AreEqual(45f, motion.knots[fovIndex].fov, 0.001f);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreEqual(knotsBefore, motion.knots.count);
             var originalPathPose = motion.transform;
             var endKnot = motion.positionKnots.last;
             var startKnot = motion.positionKnots[0];
