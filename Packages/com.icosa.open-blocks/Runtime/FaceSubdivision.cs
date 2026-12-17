@@ -138,7 +138,9 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        public static MMesh SplitFace(MMesh source, int faceId, Endpoint first, Endpoint second)
-            => MeshSubdivision.Apply(source, new[] { new MeshSubdivision.Cut(faceId, first, second) });
+        public static MMesh SplitFace(MMesh source, int faceId, Endpoint first, Endpoint second,
+            bool allowNoncoplanarFaces = false)
+            => MeshSubdivision.Apply(source, new[] { new MeshSubdivision.Cut(faceId, first, second) },
+                allowNoncoplanarFaces);
     }
 }

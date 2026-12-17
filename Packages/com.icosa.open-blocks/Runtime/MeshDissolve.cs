@@ -21,39 +21,8 @@ namespace com.google.apps.peltzer.client.model.core
 {
     public static class MeshDissolve
     {
-        // Deleter.TryApplyValidatedMesh repairs the edited revision before publishing it.
-        // Limit splitting to changed faces so toggling the preference is not retroactive.
-        public static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces)
-        {
-            if (mesh.faceCount == 0) return false;
-            if (!allowNoncoplanarFaces)
-            {
-                var affected = new HashSet<int>();
-                foreach (var face in mesh.GetFaces())
-                {
-                    // MMesh.Clone shares immutable loops and vertices until edited.
-                    if (!source.TryGetFace(face.id, out var old) || old.vertexIds != face.vertexIds)
-                    {
-                        affected.Add(face.id);
-                        continue;
-                    }
-                    foreach (int id in face.vertexIds)
-                    {
-                        if (source.GetVertex(id) == mesh.GetVertex(id)) continue;
-                        affected.Add(face.id);
-                        break;
-                    }
-                }
-                if (!MeshFixer.SplitWarpedFaces(mesh, affected)) return false;
-            }
-            foreach (var face in mesh.GetFaces())
-            {
-                if (face.vertexIds.Count < 3 || face.normal.sqrMagnitude < 0.5f ||
-                    face.GetTriangulation(mesh).Count != face.vertexIds.Count - 2) return false;
-            }
-            mesh.RecalcBounds();
-            return MeshMath.PreservesClosedVolume(source, mesh);
-        }
+        public static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces) =>
+            MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces);
 
         public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false)
         {

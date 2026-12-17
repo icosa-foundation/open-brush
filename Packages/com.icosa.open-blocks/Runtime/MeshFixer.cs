@@ -119,6 +119,40 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
+        // Open Blocks finalizes both subdivision and dissolve before publishing the edit.
+        // Limit splitting to changed faces so toggling the preference is not retroactive.
+        internal static bool TryFinishTopology(MMesh source, MMesh mesh, bool allowNoncoplanarFaces)
+        {
+            if (mesh.faceCount == 0) return false;
+            if (!allowNoncoplanarFaces)
+            {
+                var affected = new HashSet<int>();
+                foreach (var face in mesh.GetFaces())
+                {
+                    // MMesh.Clone shares immutable loops and vertices until edited.
+                    if (!source.TryGetFace(face.id, out var old) || old.vertexIds != face.vertexIds)
+                    {
+                        affected.Add(face.id);
+                        continue;
+                    }
+                    foreach (int id in face.vertexIds)
+                    {
+                        if (source.GetVertex(id) == mesh.GetVertex(id)) continue;
+                        affected.Add(face.id);
+                        break;
+                    }
+                }
+                if (!MeshFixer.SplitWarpedFaces(mesh, affected)) return false;
+            }
+            foreach (var face in mesh.GetFaces())
+            {
+                if (face.vertexIds.Count < 3 || face.normal.sqrMagnitude < 0.5f ||
+                    face.GetTriangulation(mesh).Count != face.vertexIds.Count - 2) return false;
+            }
+            mesh.RecalcBounds();
+            return MeshMath.PreservesClosedVolume(source, mesh);
+        }
+
         internal static bool SplitWarpedFaces(MMesh mesh, HashSet<int> affected, HashSet<int> moved = null)
         {
             if (affected.Count == 0) return true;

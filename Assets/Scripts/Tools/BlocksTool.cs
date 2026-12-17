@@ -314,6 +314,7 @@ namespace TiltBrush
             if (down) m_Target = hit;
             if (Dragging && !held)
             {
+                bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
                 if (valid) hit.Widget.EditBlocksMeshes(doc =>
                 {
                     var result = new List<MMesh>(doc.meshes);
@@ -321,7 +322,7 @@ namespace TiltBrush
                     {
                         int slot = result.IndexOf(part.Mesh);
                         if (slot < 0) return null;
-                        var revision = MeshSubdivision.Apply(part.Mesh, cuts);
+                        var revision = MeshSubdivision.Apply(part.Mesh, cuts, allowNoncoplanar);
                         if (revision == null) return null;
                         result[slot] = revision;
                     }

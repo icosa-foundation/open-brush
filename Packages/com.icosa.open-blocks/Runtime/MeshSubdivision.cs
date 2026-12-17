@@ -141,13 +141,12 @@ namespace com.google.apps.peltzer.client.model.core
 
         private static (int,int) Key(int a, int b) => a < b ? (a,b) : (b,a);
 
-        public static MMesh Apply(MMesh source, IReadOnlyList<Cut> cuts)
+        public static MMesh Apply(MMesh source, IReadOnlyList<Cut> cuts, bool allowNoncoplanarFaces = false)
         {
             if (cuts.Count == 0) return null;
             var mesh = source.Clone();
             if (!Split(source, cuts, mesh)) return null;
-            mesh.RecalcBounds();
-            return mesh;
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces) ? mesh : null;
         }
 
         // During a drag only split the affected loops. Do not clone the entire
