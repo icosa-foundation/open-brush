@@ -19,14 +19,6 @@ namespace TiltBrush
 
     public class DropperTool : BaseStrokeIntersectionTool
     {
-        private readonly BlocksTargetPreview m_BlocksPreview = new();
-
-        protected override void OnDestroy()
-        {
-            m_BlocksPreview.Dispose();
-            base.OnDestroy();
-        }
-
         [SerializeField] private Transform m_DropperTransform;
         [SerializeField] private Renderer m_DropperConeRenderer;
         [SerializeField] private Renderer m_DropperRenderer;
@@ -180,15 +172,6 @@ namespace TiltBrush
                     ShowSampledColor(pixelColor);
                     return;
                 }
-            }
-
-            if (BlocksTool.FindToolFace(m_DropperTransform.position, GetSize(), App.ActiveCanvas,
-                out var hit, sample: true))
-            {
-                if (!ToolHidden()) m_BlocksPreview.Draw(hit, false, new Color(1, 1, 1, 0.28f));
-                var document = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
-                ShowSampledColor(BlocksModelImporter.FaceColor(document, hit.Face));
-                return;
             }
 
             if (m_VoxTarget.TryFindCell(App.ActiveCanvas, m_DropperTransform.position, GetSize(), out var voxel))

@@ -1844,22 +1844,22 @@ MonoBehaviour:
   m_GameObject: {fileID: 5007889836142765982}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 962894c5495cabc458506a8548e8a1e2, type: 3}
+  m_Script: {fileID: 11500000, guid: da067e76369eadd4cb4a10499d0d3f29, type: 3}
   m_Name:
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.BlocksModeButton
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
-  m_DescriptionText: Dropper
+  m_DescriptionText: Blocks Eyedropper
   m_LocalizedDescription:
     m_TableReference:
-      m_TableCollectionName: GUID:c84355079ab3f3e4f8f3812258805f86
+      m_TableCollectionName:
     m_TableEntryReference:
-      m_KeyId: 5143517279789056
+      m_KeyId: 0
       m_Key:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra:
+  m_DescriptionTextExtra: Pick the color of a Blocks face.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1877,12 +1877,13 @@ MonoBehaviour:
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
-  m_ZAdjustClick: 0.02
+  m_ZAdjustClick: 0.05
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
-  m_Tool: 13
+  m_Tool: 6003
   m_EatGazeInputOnPress: 1
+  m_Mode: 7
   references:
     version: 2
     RefIds: []
@@ -2503,27 +2504,27 @@ MonoBehaviour:
   m_GameObject: {fileID: 8435601685492256634}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0eca91ea617987a4a8b8d03e685fc648, type: 3}
+  m_Script: {fileID: 11500000, guid: da067e76369eadd4cb4a10499d0d3f29, type: 3}
   m_Name:
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: Assembly-CSharp::TiltBrush.BlocksModeButton
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
-  m_DescriptionText: ADVANCEDTOOLS_PANEL_BUTTON_REPAINT
+  m_DescriptionText: Paint Blocks
   m_LocalizedDescription:
     m_TableReference:
-      m_TableCollectionName: GUID:c84355079ab3f3e4f8f3812258805f86
+      m_TableCollectionName:
     m_TableEntryReference:
-      m_KeyId: 5143592097783808
+      m_KeyId: 0
       m_Key:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra:
+  m_DescriptionTextExtra: Paint a face. Switch mode to paint a whole mesh.
   m_LocalizedDescriptionExtra:
     m_TableReference:
-      m_TableCollectionName: GUID:c84355079ab3f3e4f8f3812258805f86
+      m_TableCollectionName:
     m_TableEntryReference:
-      m_KeyId: 553297782469386240
+      m_KeyId: 0
       m_Key:
     m_FallbackState: 0
     m_WaitForCompletion: 0
@@ -2540,38 +2541,9 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
-  m_Command: 11500
-  m_CommandParam: -1
-  m_CommandParam2: -1
-  m_RequiresPopup: 1
-  m_CenterPopupOnButton: 0
-  m_PopupOffset: {x: 0, y: 0, z: 0}
-  m_PopupText:
-  m_LocalizedPopup:
-    m_TableReference:
-      m_TableCollectionName:
-    m_TableEntryReference:
-      m_KeyId: 0
-      m_Key:
-    m_FallbackState: 0
-    m_WaitForCompletion: 0
-    m_LocalVariables: []
-  m_ToggleOnDescription:
-  m_LocalizedToggleOnDescription:
-    m_TableReference:
-      m_TableCollectionName:
-    m_TableEntryReference:
-      m_KeyId: 0
-      m_Key:
-    m_FallbackState: 0
-    m_WaitForCompletion: 0
-    m_LocalVariables: []
-  m_ToggleOnTexture: {fileID: 0}
-  m_AllowUnavailable: 0
-  m_LinkedUIObject: {fileID: 0}
-  m_LongPressDuration: 0.3
-  m_Tool: 18
+  m_Tool: 6003
   m_EatGazeInputOnPress: 1
+  m_Mode: 6
   references:
     version: 2
     RefIds: []

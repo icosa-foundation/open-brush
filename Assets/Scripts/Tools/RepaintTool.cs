@@ -29,15 +29,6 @@ namespace TiltBrush
         private readonly VoxToolTarget m_VoxTarget = new();
         private readonly HashSet<ModelWidget> m_RecoloredVoxWidgets = new();
         private Color32 m_VoxColor;
-        private bool m_PaintWhole;
-        private readonly BlocksTargetPreview m_BlocksPreview = new();
-
-        protected override void OnDestroy()
-        {
-            m_BlocksPreview.Dispose();
-            base.OnDestroy();
-        }
-
         public override void EnableTool(bool enable)
         {
             base.EnableTool(enable);
@@ -82,8 +73,6 @@ namespace TiltBrush
         override protected bool HandleNonGpuWidgetIntersections(Vector3 center_GS, float radius_GS)
         {
             if (!PointerManager.m_Instance.RecolorOn) return false;
-            if (BlocksTool.FindToolFace(center_GS, radius_GS, m_CurrentCanvas, out var face) && PaintFace(face))
-                return true;
             // Batched GPU detection already supplies model widget hits. The CPU stroke
             // paths need their own occupied-cell query for voxel recoloring.
             if (App.Config.m_UseBatchedBrushes && App.Config.m_GpuIntersectionEnabled) return false;
@@ -103,9 +92,6 @@ namespace TiltBrush
             }
             // Rebrush, resize and jitter have no voxel equivalent.
             if (m_RecoloredVoxWidgets.Contains(modelWidget)) return false;
-            if (modelWidget.Model?.BlocksSource != null)
-                return BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), m_CurrentCanvas,
-                    out var face, modelWidget) && PaintFace(face);
             var document = m_VoxTarget.GetDocument(modelWidget);
             if (document == null) return false;
             Color32 color = App.BrushColor.CurrentColor;
@@ -115,24 +101,9 @@ namespace TiltBrush
             return changed;
         }
 
-        private bool PaintFace(BlocksTool.FaceHit hit)
-        {
-            if (!hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, App.BrushColor.CurrentColor, m_PaintWhole)) return false;
-            PlayModifyStrokeSound();
-            return true;
-        }
-
         override protected void UpdateDetection()
         {
-            if (PartModeSwitchPressed())
-            {
-                m_PaintWhole = !m_PaintWhole;
-                ShowTargetMode(m_PaintWhole ? "Paint Whole" : "Paint Part");
-            }
             Color32 color = App.BrushColor.CurrentColor;
-            if (!IsHot && !ToolHidden() && PointerManager.m_Instance.RecolorOn &&
-                BlocksTool.FindToolFace(m_ToolTransform.position, GetSize(), App.Scene.ActiveCanvas, out var hover))
-                m_BlocksPreview.Draw(hover, m_PaintWhole, new Color32(color.r, color.g, color.b, 210));
             if (!IsHot || !color.Equals(m_VoxColor)) m_RecoloredVoxWidgets.Clear();
             m_VoxColor = color;
             // If we just went cold, reset our detection lists.

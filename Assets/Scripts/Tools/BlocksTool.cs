@@ -13,7 +13,7 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean }
+        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper }
         internal enum Element { Face, Edge, Vertex }
         private enum CutMode { Face, Loop, Plane }
         private CutMode m_CutMode;
@@ -25,6 +25,8 @@ namespace TiltBrush
             string label = Mode switch
             {
                 EditMode.Boolean => BooleanNames[m_BooleanMode],
+                EditMode.Paint => m_PaintWhole ? "Paint mesh" : "Paint face",
+                EditMode.Eyedropper => "Pick face color",
                 EditMode.Move => m_MovePivot ? "Move pivot" : m_Clone ? "Clone" : "Move",
                 EditMode.SubdivideFace => $"{m_CutMode} Cut",
                 EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar ? "Connected faces" : "Individual elements",
@@ -101,6 +103,7 @@ namespace TiltBrush
             RestoreMoveSurfaces();
             m_BooleanPreview.Dispose();
             m_RejectedPreview.Dispose();
+            m_SurfaceTarget.Dispose();
             m_TopologyOverlay?.Dispose();
             m_MeshHandleDisplay?.Dispose();
             ClearSurfacePreview();
@@ -171,6 +174,7 @@ namespace TiltBrush
             if (!InputBlocked() && !held && switchMode)
             {
                 if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
+                else if (Mode == EditMode.Paint) m_PaintWhole = !m_PaintWhole;
                 else if (Mode == EditMode.Move)
                 {
                     if (m_MovePivot) m_MovePivot = false;
@@ -187,6 +191,11 @@ namespace TiltBrush
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
             TrimWireMeshes();
+            if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper)
+            {
+                UpdateSurfaceAction(ray, down, held, desktop);
+                return;
+            }
             if (Mode == EditMode.Boolean)
             {
                 UpdateBoolean(ray, rotation, down, desktop);
