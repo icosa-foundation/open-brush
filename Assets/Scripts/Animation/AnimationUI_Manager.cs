@@ -3502,15 +3502,18 @@ namespace TiltBrush.FrameAnimation
             m_ImmReportedError = error;
         }
 
-        private IEnumerable<Stroke> GetOrderedDrawingStrokes(CanvasScript canvas, bool copying)
+        internal IEnumerable<Stroke> GetDrawingMemoryStrokes(CanvasScript canvas) =>
+            GetOrderedDrawingStrokes(canvas, memoryOnly: true);
+
+        private IEnumerable<Stroke> GetOrderedDrawingStrokes(CanvasScript canvas, bool memoryOnly)
         {
             EnsureDrawingContentIndex();
             if (!m_CanvasStrokes.TryGetValue(canvas, out var indexed)) return Enumerable.Empty<Stroke>();
 
-            // Copy includes hidden strokes for Undo, but never in-progress geometry.
+            // Memory includes hidden strokes for Undo, but never in-progress geometry.
             // Large drawings can cost more to sort than a single pass over memory.
             IEnumerable<Stroke> strokes;
-            if (copying)
+            if (memoryOnly)
             {
                 var memory = SketchMemoryScript.m_Instance.GetMemoryList;
                 if (indexed.Count > 1 && indexed.Count * Math.Log(indexed.Count, 2) > memory.Count)
@@ -3529,7 +3532,7 @@ namespace TiltBrush.FrameAnimation
         }
 
         internal IEnumerable<Stroke> GetImmStrokes(CanvasScript canvas) =>
-            GetOrderedDrawingStrokes(canvas, copying: false);
+            GetOrderedDrawingStrokes(canvas, memoryOnly: false);
 
         // A converted native reference stays registered for Undo. Exclude the hidden
         // source, but keep widgets whose parent canvas is suppressed during playback.
@@ -4656,7 +4659,7 @@ namespace TiltBrush.FrameAnimation
             track = index.Track;
             int destination = splitFrame ?? span.EndFrameExclusive;
             CanvasScript oldCanvas = ResolveEditingCanvas(track, index.Start);
-            var oldStrokes = GetOrderedDrawingStrokes(oldCanvas, copying: true).ToList();
+            var oldStrokes = GetDrawingMemoryStrokes(oldCanvas).ToList();
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
             var createdMirrors = new List<SymmetryMirror>();

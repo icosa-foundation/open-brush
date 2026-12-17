@@ -950,10 +950,15 @@ namespace TiltBrush
 
         public List<Stroke> GetAllActiveStrokes(CanvasScript layer)
         {
-            return m_MemoryList.Where(
-                s => s.IsGeometryEnabled && s.Canvas == layer &&
-                    (s.m_Type != Stroke.Type.BatchedBrushStroke ||
-                    s.m_BatchSubset.m_VertLength > 0)).ToList();
+            var manager = App.Scene?.animationUI_manager;
+            if (layer == null || manager?.IsLiveStrokeCanvas(layer) == false) return new List<Stroke>();
+
+            // Read just this drawing, including solitary brushes on a hidden frame.
+            var strokes = manager != null
+                ? manager.GetDrawingMemoryStrokes(layer)
+                : m_MemoryList.Where(s => s.Canvas == layer);
+            return strokes.Where(s => s.IsGeometryEnabled &&
+                (s.m_Type != Stroke.Type.BatchedBrushStroke || s.m_BatchSubset.m_VertLength > 0)).ToList();
         }
 
         public List<Stroke> GetAllUnselectedActiveStrokes()

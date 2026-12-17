@@ -666,18 +666,28 @@ namespace TiltBrush
             TiltMeterScript.m_Instance.AdjustMeter(this, up: !hide);
         }
 
-        private void _CheckValidLayerState()
+        internal Batch RequireBrushBatch()
         {
+            if (m_Type != Type.BatchedBrushStroke || m_BatchSubset?.m_ParentBatch == null)
+            {
+                throw new StrokeShaderModifierException("This stroke has no editable brush batch.");
+            }
+            return m_BatchSubset.m_ParentBatch;
+        }
+
+        private Batch RequireShaderBatch()
+        {
+            var batch = RequireBrushBatch();
             if (!Canvas.BatchManager.OneStrokePerBatch)
             {
                 throw new StrokeShaderModifierException($"Please set OneStrokePerBatch=true for this stroke's layer");
             }
+            return batch;
         }
 
         public void SetShaderClipping(float clipStart, float clipEnd)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasFloat("_ClipStart") || !material.HasFloat("_ClipEnd"))
             {
@@ -692,8 +702,7 @@ namespace TiltBrush
 
         public void SetShaderFloat(string parameter, float value)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasFloat(parameter))
             {
@@ -708,8 +717,7 @@ namespace TiltBrush
 
         public void SetShaderColor(string parameter, ColorApiWrapper color)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasColor(parameter))
             {
@@ -720,8 +728,7 @@ namespace TiltBrush
 
         public void SetShaderTexture(string parameter, Texture2D image)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasTexture(parameter))
             {
@@ -732,8 +739,7 @@ namespace TiltBrush
 
         public void SetShaderVector(string parameter, float x, float y = 0, float z = 0, float w = 0)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasVector(parameter))
             {

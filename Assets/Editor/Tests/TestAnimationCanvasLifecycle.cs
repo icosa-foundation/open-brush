@@ -1398,7 +1398,10 @@ namespace TiltBrush.Tests
             Assert.AreSame(first, manager.GetTimelineCanvas(1, 1));
             Assert.AreNotSame(first, last);
             Assert.IsTrue(manager.TryGetFrameDrawingForTests(last, out var editedDrawing));
-            var stroke = new StrokeApiWrapper(memory.GetMemoryList.Single(s => s.Canvas == last));
+            var offscreen = new LayerApiWrapper(last).strokes._Strokes.Single();
+            Assert.AreSame(memory.GetMemoryList.Single(s => s.Canvas == last), offscreen);
+            Assert.IsNull(untouched.Canvas, "Listing one drawing should leave the others unopened");
+            var stroke = new StrokeApiWrapper(offscreen);
             long beforeEdit = editedDrawing.ContentRevision;
             float size = stroke.brushSize;
             stroke.brushSize = size * 2;
@@ -1582,11 +1585,16 @@ namespace TiltBrush.Tests
                 sample.m_BrushScale, sample.m_ControlPoints.ToList(), 0, null, 0);
             brush.FinalizeSolitaryBrush();
             Assert.AreSame(canvas, manager.GetTimelineCanvas(0, manager.FrameOn));
+            var layer = new LayerApiWrapper(canvas);
+            Assert.AreSame(brush.Stroke, layer.strokes._Strokes.Single());
+            Assert.Throws<StrokeShaderModifierException>(() => brush.Stroke.SetShaderClipping(0, 1));
             memory.StepBack();
             Assert.AreNotSame(canvas, App.Scene.ActiveCanvas);
+            Assert.IsEmpty(layer.strokes._Strokes);
             memory.StepForward();
             Assert.AreSame(canvas, App.Scene.ActiveCanvas);
             Assert.AreSame(canvas, brush.Stroke.Canvas);
+            Assert.AreSame(brush.Stroke, layer.strokes._Strokes.Single());
             yield return null;
         }
 

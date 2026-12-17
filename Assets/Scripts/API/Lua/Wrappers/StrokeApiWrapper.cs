@@ -171,7 +171,7 @@ namespace TiltBrush
         public void ChangeMaterial(string brushName)
         {
             var brush = ApiMethods.LookupBrushDescriptor(brushName);
-            _Stroke.m_BatchSubset.m_ParentBatch.ReplaceMaterial(brush.Material);
+            _Stroke.RequireBrushBatch().ReplaceMaterial(brush.Material);
         }
 
         [LuaDocsDescription("Gets or sets a control point by index")]

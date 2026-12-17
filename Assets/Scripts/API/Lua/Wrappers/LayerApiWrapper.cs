@@ -24,16 +24,8 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the strokes on this layer")]
-        public StrokeListApiWrapper strokes
-        {
-            get
-            {
-                var batches = _CanvasScript.BatchManager.AllBatches();
-                var subsets = batches.SelectMany(x => x.m_Groups).Where(subset => subset.m_Active);
-                // Only supports batched brush stroke - which is all we use now
-                return new StrokeListApiWrapper(subsets.Select(x => x.m_Stroke).Where(x => x.m_Type == Stroke.Type.BatchedBrushStroke).ToList());
-            }
-        }
+        public StrokeListApiWrapper strokes =>
+            new StrokeListApiWrapper(SketchMemoryScript.m_Instance.GetAllActiveStrokes(_CanvasScript));
 
         // The timeline can hide a whole canvas or hand its rendering to IMM.
         // Only a widget's own visibility determines whether it belongs in the list.
