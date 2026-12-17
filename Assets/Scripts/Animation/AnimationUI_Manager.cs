@@ -491,6 +491,15 @@ namespace TiltBrush.FrameAnimation
                 MarkDrawingContentChanged(cleared);
                 return true;
             }
+            // A hidden widget remains parented to its drawing for Undo. Neither hiding
+            // nor restoring it changes ownership, even when editing another frame.
+            if (command is HideWidgetCommand hide && hide.Widget != null &&
+                hide.Widget is not CameraPathWidget && hide.Widget.transform.parent != null &&
+                m_Drawings.TryGet(hide.Widget.Canvas, out var hiddenOwner))
+            {
+                MarkDrawingContentChanged(hiddenOwner);
+                if (!hide.HasChildren) return true;
+            }
             // Property and pose setters also run on Undo/Redo. No paint rescan is needed.
             if (command != null && !command.HasChildren)
             {

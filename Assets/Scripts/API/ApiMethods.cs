@@ -1578,9 +1578,13 @@ namespace TiltBrush
 
         public static void DeleteWidget(GrabWidget widget)
         {
-            if (widget.SymmetryPeerGroup != null)
+            if (widget == null || !widget.gameObject.activeSelf) return;
+            // HideNow finishes the toss in Update. A hidden drawing won't tick until
+            // it is shown again, so record the deletion here while the script runs.
+            if (widget.SymmetryPeerGroup != null || !widget.gameObject.activeInHierarchy)
             {
-                SymmetryMirrors.EndSelectionOwnedBy(widget.SymmetryPeerGroup.Mirror);
+                if (widget.SymmetryPeerGroup != null)
+                    SymmetryMirrors.EndSelectionOwnedBy(widget.SymmetryPeerGroup.Mirror);
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(widget));
                 return;
             }

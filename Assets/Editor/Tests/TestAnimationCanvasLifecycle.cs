@@ -1326,6 +1326,17 @@ namespace TiltBrush.Tests
                 long revision = drawing.ContentRevision;
                 var layer = SketchApiWrapper.layers[1];
                 Assert.AreEqual(1, layer.images.count);
+                var hiddenImage = layer.images[0];
+                hiddenImage.Delete();
+                Assert.AreEqual(0, layer.images.count, "Deletion must finish without showing the drawing");
+                Assert.Greater(drawing.ContentRevision, revision);
+                revision = drawing.ContentRevision;
+                hiddenImage.Delete();
+                SketchMemoryScript.m_Instance.StepBack();
+                Assert.AreEqual(1, layer.images.count, "Repeated deletion should only take one Undo");
+                Assert.Greater(drawing.ContentRevision, revision);
+                Assert.IsFalse(canvas.gameObject.activeSelf);
+                revision = drawing.ContentRevision;
                 ApiMethods.ClearLayer(1);
                 Assert.AreEqual(0, layer.images.count);
                 Assert.IsFalse(image.gameObject.activeSelf);
