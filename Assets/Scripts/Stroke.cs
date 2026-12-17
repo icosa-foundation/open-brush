@@ -49,6 +49,9 @@ namespace TiltBrush
 
         /// used by SketchMemoryScript.m_Instance.m_MemoryList (ordered by time)
         [NonSerialized] public LinkedListNode<Stroke> m_NodeByTime;
+        // Tie-breaker for equal head timestamps in sketch memory. A layer move
+        // changes the canvas index but leaves this order intact.
+        [NonSerialized] internal long m_MemoryOrder = long.MaxValue;
         /// used by one of the lists in ScenePlayback (ordered by time)
         [NonSerialized] public LinkedListNode<Stroke> m_PlaybackNode;
 

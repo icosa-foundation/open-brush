@@ -104,6 +104,7 @@ namespace TiltBrush
         //    * edit case:  update current position in sequence-time list every frame (same as playback)
         //      so we're always ready to insert new strokes
         private LinkedList<Stroke> m_MemoryList = new LinkedList<Stroke>();
+        private long m_NextMemoryOrder;
 
         public struct MemoryListCursor
         {
@@ -597,6 +598,8 @@ namespace TiltBrush
                 }
                 m_MemoryList.AddAfter(addAfter, node);
             }
+            // MemoryListAdd inserts after all strokes with the same timestamp.
+            stroke.m_MemoryOrder = m_NextMemoryOrder++;
             m_CurrentNodeByTime = node;
 
             // add to scene playback
@@ -1268,6 +1271,8 @@ namespace TiltBrush
             foreach (var obj in sorted)
             {
                 m_MemoryList.AddLast(obj.m_NodeByTime);
+                // Retiming can bring previously separate timestamp groups together.
+                obj.m_MemoryOrder = m_NextMemoryOrder++;
             }
         }
 
