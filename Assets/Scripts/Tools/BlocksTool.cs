@@ -99,6 +99,7 @@ namespace TiltBrush
         {
             RestoreMoveSurfaces();
             m_BooleanPreview.Dispose();
+            m_RejectedPreview.Dispose();
             m_TopologyOverlay?.Dispose();
             ClearSurfacePreview();
             ClearWireMeshes();

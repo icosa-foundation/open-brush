@@ -28,9 +28,61 @@ namespace TiltBrush
             public MMesh Candidate;
             public MMesh Accepted;
             public int? AcceptedWeld;
+            public Mesh RejectedSurface;
+            private Vector3[] m_RejectedPositions;
+            private Dictionary<int, int> m_RejectedIndices;
+
+            // Keep the last valid surface visible underneath the attempted reshape.
+            // Only triangulate original faces incident to moved vertices. The rejected
+            // pose may have collapsed edges and cannot safely be triangulated.
+            public void UpdateRejectedSurface()
+            {
+                if (RejectedSurface == null)
+                {
+                    var mesh = Hit.Mesh;
+                    var faces = new HashSet<int>();
+                    foreach (int id in Vertices) faces.UnionWith(mesh.reverseTable[id]);
+                    m_RejectedIndices = new Dictionary<int, int>();
+                    var indices = new List<int>();
+                    void Add(int id)
+                    {
+                        if (!m_RejectedIndices.TryGetValue(id, out int index))
+                        {
+                            index = m_RejectedIndices.Count;
+                            m_RejectedIndices.Add(id, index);
+                        }
+                        indices.Add(index);
+                    }
+                    foreach (int id in faces)
+                    {
+                        foreach (var tri in mesh.GetFace(id).GetTriangulation(mesh))
+                        {
+                            Add(tri.vertId0);
+                            Add(tri.vertId1);
+                            Add(tri.vertId2);
+                        }
+                    }
+                    m_RejectedPositions = new Vector3[m_RejectedIndices.Count];
+                    foreach (var pair in m_RejectedIndices)
+                        m_RejectedPositions[pair.Value] = mesh.VertexPositionInMeshCoords(pair.Key);
+                    RejectedSurface = new Mesh { name = "Blocks rejected reshape",
+                        indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    RejectedSurface.MarkDynamic();
+                    RejectedSurface.vertices = m_RejectedPositions;
+                    RejectedSurface.SetTriangles(indices, 0, false);
+                }
+                foreach (int id in Vertices)
+                {
+                    if (m_RejectedIndices.TryGetValue(id, out int index))
+                        m_RejectedPositions[index] = Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id));
+                }
+                RejectedSurface.vertices = m_RejectedPositions;
+                RejectedSurface.RecalculateBounds();
+            }
         }
 
         private readonly List<PreviewPart> m_PreviewParts = new();
+        private readonly BlocksTargetPreview m_RejectedPreview = new();
         private Dictionary<int, int> m_PreviewColors;
         private bool m_ProjectFaces;
         private bool m_PreviewProjectFaces;
@@ -116,6 +168,7 @@ namespace TiltBrush
             {
                 if (part.SourceRenderer != null) part.SourceRenderer.forceRenderingOff = part.WasHidden;
                 if (part.Surface != null) Destroy(part.Surface);
+                if (part.RejectedSurface != null) Destroy(part.RejectedSurface);
             }
             m_PreviewParts.Clear();
             m_PreviewColors = null;
@@ -135,6 +188,11 @@ namespace TiltBrush
                 m_PreviewPose = motion;
                 m_PreviewWeld = m_SnapVertex;
                 m_PreviewValid = EvaluateSurface(motion, held);
+                if (held && !m_PreviewValid && Mode == EditMode.Reshape)
+                {
+                    foreach (var part in m_PreviewParts)
+                        if (!part.WasHidden) part.UpdateRejectedSurface();
+                }
             }
             if (held)
             {
@@ -150,6 +208,9 @@ namespace TiltBrush
                         if (Mode == EditMode.Extrude) revision.TryGetFace(m_Target.Face.id, out hover.Face);
                         drewGrab = DrawTopology(m_Target, revision, tip, hover, part.AcceptedWeld) && hover.Face != null;
                     }
+                    if (!m_PreviewValid && part.RejectedSurface != null && !part.WasHidden)
+                        m_RejectedPreview.DrawMesh(part.RejectedSurface, part.Frame,
+                            part.SourceRenderer.gameObject.layer, new Color(1, 0.05f, 0.02f, 0.48f));
                     if (part.Accepted == null || part.WasHidden) continue;
                     for (int slot = 0; slot < part.Slots.Length; ++slot)
                         Graphics.DrawMesh(part.Surface, part.Hit.LocalToWorld, part.Materials[slot],

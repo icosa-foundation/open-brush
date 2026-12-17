@@ -20,11 +20,6 @@ namespace TiltBrush
 
         internal void Draw(BlocksTool.FaceHit hit, bool whole, Color color)
         {
-            if (m_Material == null)
-            {
-                m_Material = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
-                m_Properties = new MaterialPropertyBlock();
-            }
             Mesh mesh;
             Matrix4x4 frame;
             if (whole)
@@ -56,9 +51,19 @@ namespace TiltBrush
                 mesh = m_Polygon;
                 frame = hit.LocalToWorld;
             }
+            DrawMesh(mesh, frame, hit.Part.gameObject.layer, color);
+        }
+
+        internal void DrawMesh(Mesh mesh, Matrix4x4 frame, int layer, Color color)
+        {
+            if (m_Material == null)
+            {
+                m_Material = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
+                m_Properties = new MaterialPropertyBlock();
+            }
             m_Properties.SetColor("_Tint", color);
             for (int slot = 0; slot < mesh.subMeshCount; ++slot)
-                Graphics.DrawMesh(mesh, frame, m_Material, hit.Part.gameObject.layer, null, slot,
+                Graphics.DrawMesh(mesh, frame, m_Material, layer, null, slot,
                     m_Properties, ShadowCastingMode.Off, false);
         }
 
