@@ -172,7 +172,6 @@ namespace TiltBrush
             }
             m_PreviewParts.Clear();
             m_PreviewColors = null;
-            if (m_Material != null) m_Material.color = Color.cyan;
         }
 
         private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)

@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using com.google.apps.peltzer.client.serialization;
 using Endpoint = com.google.apps.peltzer.client.model.core.FaceSubdivision.Endpoint;
 
 namespace com.google.apps.peltzer.client.model.core
@@ -140,7 +141,21 @@ namespace com.google.apps.peltzer.client.model.core
         {
             if (cuts.Count == 0) return null;
             var mesh = source.Clone();
-            var op = mesh.StartOperation();
+            if (!Split(source, cuts, mesh)) return null;
+            mesh.RecalcBounds();
+            return mesh;
+        }
+
+        // During a drag only split the affected loops. Do not clone the entire
+        // model or consume real vertex IDs on every controller sample.
+        public static bool CanApply(MMesh source, IReadOnlyList<Cut> cuts) =>
+            cuts.Count > 0 && Split(source, cuts, null);
+
+        private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh destination)
+        {
+            if (source.faceCount + cuts.Count > SerializationConsts.MAX_FACES_PER_MESH) return false;
+            var op = destination?.StartOperation();
+            int previewId = int.MaxValue;
             var affected = new HashSet<int>();
             var vertices = new Dictionary<(int,int), int>();
             var chords = new Dictionary<int,List<(int,int)>>();
@@ -150,7 +165,13 @@ namespace com.google.apps.peltzer.client.model.core
                 var key = Key(p.Start,p.End);
                 if (!vertices.TryGetValue(key, out int id))
                 {
-                    vertices[key] = id = op.AddVertexMeshSpace(p.Position).id;
+                    if (op == null)
+                    {
+                        while (source.HasVertex(previewId)) --previewId;
+                        id = previewId--;
+                    }
+                    else id = op.AddVertexMeshSpace(p.Position).id;
+                    vertices[key] = id;
                     // Insert the new vertex into every face sharing the edge, including
                     // neighbors outside the cut, so no T-junction is left behind.
                     foreach (int neighbor in source.reverseTable[p.Start])
@@ -164,6 +185,7 @@ namespace com.google.apps.peltzer.client.model.core
                 if (!chords.TryGetValue(cut.FaceId, out var list)) chords[cut.FaceId] = list = new List<(int,int)>();
                 list.Add((Resolve(cut.A), Resolve(cut.B)));
             }
+            if (source.vertexCount + vertices.Count > SerializationConsts.MAX_VERTICES_PER_MESH) return false;
             foreach (int faceId in affected)
             {
                 var face = source.GetFace(faceId);
@@ -176,26 +198,28 @@ namespace com.google.apps.peltzer.client.model.core
                 }
                 if (!chords.TryGetValue(face.id, out var splits))
                 {
-                    if (loop.Count != ids.Count) op.ModifyFace(face.id, loop, face.properties);
+                    if (loop.Count > SerializationConsts.MAX_VERTICES_PER_FACE) return false;
+                    if (loop.Count != ids.Count) op?.ModifyFace(face.id, loop, face.properties);
                     continue;
                 }
                 var polygons = new List<List<int>> { loop };
                 foreach (var (a,b) in splits)
                 {
                     var part = polygons.Find(p => p.Contains(a) && p.Contains(b));
-                    if (part == null) return null;
+                    if (part == null) return false;
                     int i = part.IndexOf(a), j = part.IndexOf(b);
                     if (i > j) (i,j) = (j,i);
-                    if (j-i < 2 || part.Count-(j-i) < 2) return null;
+                    if (j-i < 2 || part.Count-(j-i) < 2) return false;
                     polygons.Add(part.GetRange(i,j-i+1));
                     part.RemoveRange(i+1,j-i-1);
                 }
+                if (polygons.Any(p => p.Count > SerializationConsts.MAX_VERTICES_PER_FACE)) return false;
+                if (op == null) continue;
                 op.ModifyFace(face.id, loop, face.properties);
                 foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);
             }
-            op.Commit();
-            mesh.RecalcBounds();
-            return mesh;
+            op?.Commit();
+            return true;
         }
     }
 }

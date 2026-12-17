@@ -117,6 +117,7 @@ namespace TiltBrush
             ClearBooleanPreview();
             ClearSurfacePreview();
             ClearMovePreview();
+            if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
             m_MovePivot = false;
             m_MeshPivotLocal = null;
@@ -236,6 +237,7 @@ namespace TiltBrush
                 (Dragging && (hit.Widget != m_Target.Widget || hit.Mesh != m_Target.Mesh || hit.Face != m_Target.Face)))
             {
                 if (!Dragging) DrawNearbyTopology(ray, desktop, default);
+                if (m_Material != null) m_Material.color = Color.cyan;
                 if (!held) CancelGesture();
                 if (!desktop) ShowPoint(ray.origin);
                 else if (m_Outline != null) m_Outline.enabled = false;
@@ -294,6 +296,9 @@ namespace TiltBrush
                 if (cuts.Count > 0) batches.Add((hit, cuts));
             }
             BeginOutline(0, false);
+            bool valid = batches.Count > 0 && (!(held || down || Dragging) ||
+                batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts)));
+            m_Material.color = valid || !held ? Color.cyan : Color.red;
             PreparePreviewLines(batches.Sum(batch => batch.cuts.Count), false);
             int index = 0;
             foreach (var (part, cuts) in batches)
@@ -309,7 +314,7 @@ namespace TiltBrush
             if (down) m_Target = hit;
             if (Dragging && !held)
             {
-                if (batches.Count > 0) hit.Widget.EditBlocksMeshes(doc =>
+                if (valid) hit.Widget.EditBlocksMeshes(doc =>
                 {
                     var result = new List<MMesh>(doc.meshes);
                     foreach (var (part, cuts) in batches)
