@@ -32,7 +32,19 @@ namespace TiltBrush.FrameAnimation
             internal bool HasSourceCycle;
 
             internal PaintTrack(string name) => Name = name;
-            internal void AddBlank(int duration) => Holds.Add((duration, null, null));
+            internal bool HasExposures => Holds.Exists(h => h.Strokes != null || h.CreateWidget != null);
+
+            // A visibility gap may cross many hidden drawing or opacity keys.
+            // Keep it as one gap. Authored empty drawings come through AddPaint
+            // with an empty list and retain their own editable boundaries.
+            internal void AddBlank(int duration)
+            {
+                if (Holds.Count > 0 && Holds[^1].Strokes == null && Holds[^1].CreateWidget == null)
+                    Holds[^1] = (Holds[^1].Duration + duration, null, null);
+                else
+                    Holds.Add((duration, null, null));
+            }
+
             internal void AddPaint(int duration, List<Stroke> strokes) => Holds.Add((duration, strokes, null));
             internal void AddWidget(int duration, System.Func<CanvasScript, GrabWidget> create) =>
                 Holds.Add((duration, null, create));

@@ -23,6 +23,19 @@ namespace TiltBrush.Tests
     internal class TestAnimationTimelineOperations
     {
         [Test]
+        public void QuillGapsMergeWithoutSwallowingAnAuthoredEmptyDrawing()
+        {
+            var track = new ImportPaintAnimationCommand.PaintTrack("Masked");
+            track.AddBlank(2);
+            track.AddBlank(3);
+            Assert.IsFalse(track.HasExposures);
+            track.AddPaint(1, new List<Stroke>());
+            track.AddBlank(2);
+            Assert.IsTrue(track.HasExposures);
+            CollectionAssert.AreEqual(new[] { 5, 1, 2 }, track.Holds.Select(h => h.Duration));
+        }
+
+        [Test]
         public void ImportedDrawingHoldsPreserveInsertedAndRevisitedKeys()
         {
             var holds = AnimationTimelineOperations.EnumerateDrawingHolds(

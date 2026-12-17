@@ -617,7 +617,7 @@ namespace TiltBrush
                             return widget;
                         });
                     }
-                    if (images.Holds.Any(h => h.CreateWidget != null)) tracks.Add(images);
+                    if (images.HasExposures) tracks.Add(images);
                     return;
                 }
                 if (layer is SQ.LayerSound sound)
@@ -651,7 +651,7 @@ namespace TiltBrush
                             return widget;
                         });
                     }
-                    if (sounds.Holds.Any(h => h.CreateWidget != null)) tracks.Add(sounds);
+                    if (sounds.HasExposures) tracks.Add(sounds);
                     return;
                 }
                 if (!(layer is SQ.LayerPaint paint))
@@ -715,7 +715,7 @@ namespace TiltBrush
                     }
                     else track.AddPaint(hold.Duration, strokes);
                 }
-                if (track.Holds.Count == 0) return;
+                if (!track.HasExposures) return;
                 speedChanged |= !resample && paint.Frames.Count > 1 && paint.Framerate != manager.PlaybackFrameRate;
                 tracks.Add(track);
             }
