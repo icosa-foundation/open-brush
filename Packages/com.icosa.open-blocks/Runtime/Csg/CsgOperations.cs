@@ -116,21 +116,22 @@ namespace com.google.apps.peltzer.client.model.csg
 
             CsgObject leftObj = ToCsg(ctx, brush, operationOffset, operationScale);
             CsgObject rightObj = ToCsg(ctx, target, operationOffset, operationScale);
+            SplitAndClassify(ctx, leftObj, rightObj);
             List<CsgPolygon> result = null;
 
             switch (csgOp)
             {
                 case CsgOperation.UNION:
-                    result = CsgUnion(ctx, leftObj, rightObj);
+                    result = CsgUnion(leftObj, rightObj);
                     break;
                 case CsgOperation.INTERSECT:
-                    result = CsgIntersect(ctx, leftObj, rightObj);
+                    result = CsgIntersect(leftObj, rightObj);
                     break;
                 case CsgOperation.SUBTRACT:
-                    result = CsgSubtract(ctx, leftObj, rightObj);
+                    result = CsgSubtract(leftObj, rightObj);
                     break;
                 case CsgOperation.PAINT_INTERSECT:
-                    result = CsgPaintIntersect(ctx, leftObj, rightObj);
+                    result = CsgPaintIntersect(leftObj, rightObj);
                     if (result == null)
                     {
                         meshes.Add(brush);
@@ -162,20 +163,23 @@ namespace com.google.apps.peltzer.client.model.csg
             return meshes;
         }
 
-        /// <summary>
-        ///   Perform the subtract on CsgObjects.  The implementation follows the paper:
-        ///   http://vis.cs.brown.edu/results/videos/bib/pdf/Laidlaw-1986-CSG.pdf
-        /// </summary>
-        private static List<CsgPolygon> CsgSubtract(CsgContext ctx, CsgObject leftObj, CsgObject rightObj)
+        private static void SplitAndClassify(CsgContext ctx, CsgObject leftObj, CsgObject rightObj)
         {
             SplitObject(ctx, leftObj, rightObj);
             SplitObject(ctx, rightObj, leftObj);
             SplitObject(ctx, leftObj, rightObj);
             ClassifyPolygons(leftObj, rightObj);
             ClassifyPolygons(rightObj, leftObj);
+        }
 
-            List<CsgPolygon> polys = SelectPolygons(leftObj, false, null, PolygonStatus.OUTSIDE, PolygonStatus.OPPOSITE);
-            polys.AddRange(SelectPolygons(rightObj, true, null, PolygonStatus.INSIDE));
+        /// <summary>
+        ///   Perform the subtract on CsgObjects.  The implementation follows the paper:
+        ///   http://vis.cs.brown.edu/results/videos/bib/pdf/Laidlaw-1986-CSG.pdf
+        /// </summary>
+        private static List<CsgPolygon> CsgSubtract(CsgObject leftObj, CsgObject rightObj)
+        {
+            List<CsgPolygon> polys = SelectPolygons(leftObj, false, PolygonStatus.OUTSIDE, PolygonStatus.OPPOSITE);
+            polys.AddRange(SelectPolygons(rightObj, true, PolygonStatus.INSIDE));
 
             return polys;
         }
@@ -185,14 +189,14 @@ namespace com.google.apps.peltzer.client.model.csg
         /// </summary>
         public static List<CsgPolygon> CsgUnion(CsgContext ctx, CsgObject leftObj, CsgObject rightObj)
         {
-            SplitObject(ctx, leftObj, rightObj);
-            SplitObject(ctx, rightObj, leftObj);
-            SplitObject(ctx, leftObj, rightObj);
-            ClassifyPolygons(leftObj, rightObj);
-            ClassifyPolygons(rightObj, leftObj);
+            SplitAndClassify(ctx, leftObj, rightObj);
+            return CsgUnion(leftObj, rightObj);
+        }
 
-            List<CsgPolygon> polys = SelectPolygons(leftObj, false, null, PolygonStatus.OUTSIDE, PolygonStatus.SAME);
-            polys.AddRange(SelectPolygons(rightObj, false, null, PolygonStatus.OUTSIDE));
+        private static List<CsgPolygon> CsgUnion(CsgObject leftObj, CsgObject rightObj)
+        {
+            List<CsgPolygon> polys = SelectPolygons(leftObj, false, PolygonStatus.OUTSIDE, PolygonStatus.SAME);
+            polys.AddRange(SelectPolygons(rightObj, false, PolygonStatus.OUTSIDE));
 
             return polys;
         }
@@ -202,16 +206,16 @@ namespace com.google.apps.peltzer.client.model.csg
         /// </summary>
         public static List<CsgPolygon> CsgIntersect(CsgContext ctx, CsgObject leftObj, CsgObject rightObj)
         {
-            SplitObject(ctx, leftObj, rightObj);
-            SplitObject(ctx, rightObj, leftObj);
-            SplitObject(ctx, leftObj, rightObj);
-            ClassifyPolygons(leftObj, rightObj);
-            ClassifyPolygons(rightObj, leftObj);
+            SplitAndClassify(ctx, leftObj, rightObj);
+            return CsgIntersect(leftObj, rightObj);
+        }
 
-            List<CsgPolygon> leftInside = SelectPolygons(leftObj, false, null, PolygonStatus.INSIDE);
-            List<CsgPolygon> rightInside = SelectPolygons(rightObj, false, null, PolygonStatus.INSIDE);
-            List<CsgPolygon> leftCoplanar = SelectPolygons(leftObj, false, null, PolygonStatus.SAME);
-            List<CsgPolygon> rightCoplanar = SelectPolygons(rightObj, false, null, PolygonStatus.SAME);
+        private static List<CsgPolygon> CsgIntersect(CsgObject leftObj, CsgObject rightObj)
+        {
+            List<CsgPolygon> leftInside = SelectPolygons(leftObj, false, PolygonStatus.INSIDE);
+            List<CsgPolygon> rightInside = SelectPolygons(rightObj, false, PolygonStatus.INSIDE);
+            List<CsgPolygon> leftCoplanar = SelectPolygons(leftObj, false, PolygonStatus.SAME);
+            List<CsgPolygon> rightCoplanar = SelectPolygons(rightObj, false, PolygonStatus.SAME);
 
             List<CsgPolygon> polys = new List<CsgPolygon>(
               leftInside.Count + rightInside.Count + Mathf.Max(leftCoplanar.Count, rightCoplanar.Count));
@@ -226,14 +230,8 @@ namespace com.google.apps.peltzer.client.model.csg
         ///   Keep the left object geometry but recolor intersecting faces with the dominant
         ///   material from the right object.
         /// </summary>
-        private static List<CsgPolygon> CsgPaintIntersect(CsgContext ctx, CsgObject leftObj, CsgObject rightObj)
+        private static List<CsgPolygon> CsgPaintIntersect(CsgObject leftObj, CsgObject rightObj)
         {
-            SplitObject(ctx, leftObj, rightObj);
-            SplitObject(ctx, rightObj, leftObj);
-            SplitObject(ctx, leftObj, rightObj);
-            ClassifyPolygons(leftObj, rightObj);
-            ClassifyPolygons(rightObj, leftObj);
-
             FaceProperties? paintProperties = DetermineDominantFaceProperties(rightObj);
 
             if (!paintProperties.HasValue) return null;
@@ -318,28 +316,15 @@ namespace com.google.apps.peltzer.client.model.csg
         /// <summary>
         ///   Select all of the polygons in the object with any of the given statuses.
         /// </summary>
-        private static List<CsgPolygon> SelectPolygons(CsgObject obj, bool invert, FaceProperties? overwriteFaceProperties, params PolygonStatus[] status)
+        private static List<CsgPolygon> SelectPolygons(CsgObject obj, bool invert, PolygonStatus status,
+            PolygonStatus? alternate = null)
         {
-            HashSet<PolygonStatus> selectedStatus = new HashSet<PolygonStatus>(status);
-            List<CsgPolygon> polys = new List<CsgPolygon>();
-
-            foreach (CsgPolygon poly in obj.polygons)
+            var polys = new List<CsgPolygon>();
+            foreach (var poly in obj.polygons)
             {
-                if (selectedStatus.Contains(poly.status))
-                {
-                    CsgPolygon polyToAdd = poly;
-                    if (invert)
-                    {
-                        polyToAdd = poly.Invert();
-                    }
-                    if (overwriteFaceProperties.HasValue)
-                    {
-                        polyToAdd.faceProperties = overwriteFaceProperties.Value;
-                    }
-                    polys.Add(polyToAdd);
-                }
+                if (poly.status == status || poly.status == alternate)
+                    polys.Add(invert ? poly.Invert() : poly);
             }
-
             return polys;
         }
 
