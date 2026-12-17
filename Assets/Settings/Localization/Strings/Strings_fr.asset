@@ -4744,6 +4744,18 @@ MonoBehaviour:
     m_Localized: "Si cette option est d\u00e9sactiv\u00e9e, pincez un objet en surbrillance pour le saisir ou pincez dans le vide pour peindre."
     m_Metadata:
       m_Items: []
+  - m_Id: 40000000000000001
+    m_Localized: "Vos collections"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 40000000000000002
+    m_Localized: "Collections publiques"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 40000000000000003
+    m_Localized: "Aucune collection trouvée"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
