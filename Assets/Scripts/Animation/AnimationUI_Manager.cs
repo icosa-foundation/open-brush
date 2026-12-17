@@ -1885,9 +1885,7 @@ namespace TiltBrush.FrameAnimation
                 (stroke.m_Type != Stroke.Type.BatchedBrushStroke ||
                     stroke.m_BatchSubset.m_VertLength > 0));
             bool hasActiveWidgets = m_CanvasWidgets.TryGetValue(
-                canvas, out HashSet<GrabWidget> widgets) && widgets.Any(widget =>
-                widget != null && widget.gameObject.activeSelf &&
-                widget.transform.IsChildOf(canvas.transform));
+                canvas, out HashSet<GrabWidget> widgets) && widgets.Any(widget => IsActiveDrawingWidget(widget, canvas));
             occupied = hasActiveStrokes || hasActiveWidgets;
             m_DrawingOccupancy[canvas] = occupied;
             return occupied;
@@ -3406,18 +3404,24 @@ namespace TiltBrush.FrameAnimation
         internal IEnumerable<Stroke> GetImmStrokes(CanvasScript canvas) =>
             GetOrderedDrawingStrokes(canvas, copying: false);
 
+        // A converted native reference stays registered for Undo. Exclude the hidden
+        // source, but keep widgets whose parent canvas is suppressed during playback.
+        private static bool IsActiveDrawingWidget(GrabWidget widget, CanvasScript canvas) =>
+            widget != null && widget.gameObject.activeSelf && widget.transform.IsChildOf(canvas.transform);
+
         private bool HasImmWidgetContent(CanvasScript canvas)
         {
-            bool found = m_CanvasWidgets.TryGetValue(canvas, out var widgets) && widgets.Any(widget =>
-                widget != null && widget.transform.IsChildOf(canvas.transform));
-            // Moving a widget, changing opacity or completing an asynchronous image load
-            // can change projection without changing canvas membership. Recheck on resume.
-            m_ImmHasWidgetCandidates |= found;
-            return found;
+            if (!m_CanvasWidgets.TryGetValue(canvas, out var widgets) || widgets.Count == 0)
+                return false;
+
+            // Undo can restore a hidden widget without changing canvas membership.
+            // Recheck on resume even if every widget is currently hidden.
+            m_ImmHasWidgetCandidates = true;
+            return widgets.Any(widget => IsActiveDrawingWidget(widget, canvas));
         }
 
         private IEnumerable<GrabWidget> GetImmWidgets(CanvasScript canvas) =>
-            m_CanvasWidgets[canvas].Where(widget => widget != null && widget.transform.IsChildOf(canvas.transform))
+            m_CanvasWidgets[canvas].Where(widget => IsActiveDrawingWidget(widget, canvas))
                 .OrderBy(widget => widget.transform.GetSiblingIndex());
 
         private void ApplyImmCanvasVisibility()

@@ -912,6 +912,23 @@ namespace TiltBrush.Tests
                 yield return WaitForPresentation(true);
                 AssertPicturePaint(1);
 
+                // A converted reference stays on the same drawing for Undo. Its own
+                // active state matters even while IMM suppresses the parent canvas.
+                manager.TimelineSlideDown(false);
+                var reference = new GameObject("Source retained for Undo");
+                reference.transform.SetParent(canvas.transform, false);
+                var unsupported = reference.AddComponent<GrabWidget>();
+                reference.SetActive(false);
+                manager.NotifyWidgetAdded(unsupported);
+                foreach (bool restored in new[] { false, true, false })
+                {
+                    manager.TimelineSlideDown(false);
+                    reference.SetActive(restored);
+                    manager.TimelineSlideDown(true);
+                    yield return WaitForPresentation(!restored);
+                    Assert.AreEqual(restored, canvas.gameObject.activeSelf);
+                }
+
                 // Editing sidedness changes compatibility without adding or removing the widget.
                 foreach (bool twoSided in new[] { false, true })
                 {
