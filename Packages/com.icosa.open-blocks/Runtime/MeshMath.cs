@@ -44,18 +44,27 @@ namespace com.google.apps.peltzer.client.model.core
                     // Use the mesh's reverse table instead of building a second edge index.
                     foreach (int id in mesh.reverseTable[end])
                     {
-                        if (result.Contains(id)) continue;
+                        if (result.Contains(id) || !mesh.reverseTable[start].Contains(id)) continue;
                         var face = mesh.GetFace(id);
-                        var ids = face.vertexIds;
-                        int corner = ids.IndexOf(end);
-                        if (ids[(corner + 1) % ids.Count] != start &&
-                            ids[(corner + ids.Count - 1) % ids.Count] != start) continue;
+                        if (!SharesEdge(face.vertexIds, start, end)) continue;
                         if (!IsFaceCoplanarToPlane(mesh, face, plane, normal)) continue;
                         result.Add(id);
                         pending.Enqueue(face);
                     }
                 }
             }
+        }
+
+        // A loop bridged around a hole can visit a vertex more than once.
+        private static bool SharesEdge(ReadOnlyCollection<int> loop, int start, int end)
+        {
+            for (int i = 0; i < loop.Count; i++)
+            {
+                if (loop[i] != start) continue;
+                if (loop[(i + 1) % loop.Count] == end || loop[(i + loop.Count - 1) % loop.Count] == end)
+                    return true;
+            }
+            return false;
         }
 
         internal static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
