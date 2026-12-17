@@ -34,7 +34,7 @@ namespace com.google.apps.peltzer.client.model.core
             float fraction = snap ? 0.5f : Mathf.Clamp01(Vector3.Dot(a.Position-start,edge)/edge.sqrMagnitude);
             a = Along(ring[index],ring[(index+1)%4],fraction);
             b = Along(ring[(index+3)%4],ring[(index+2)%4],fraction);
-            cuts.Add(new Cut(face.id, a, b));
+            AddCut(face, a, b);
             var visited = new HashSet<int> { face.id };
             Follow(a);
             Follow(b);
@@ -42,6 +42,19 @@ namespace com.google.apps.peltzer.client.model.core
 
             Endpoint Along(int from, int to, float t) => new Endpoint { Start = from, End = to,
                 Position = Vector3.Lerp(mesh.VertexPositionInMeshCoords(from),mesh.VertexPositionInMeshCoords(to),t) };
+
+            // Traverse with the original edge and fraction even when the preview
+            // and committed cut reuse a corner on a short edge.
+            Endpoint ResolveCorner(Endpoint p) => FaceSubdivision.OnSegment(p.Start, p.End,
+                mesh.VertexPositionInMeshCoords(p.Start), mesh.VertexPositionInMeshCoords(p.End), p.Position);
+
+            void AddCut(Face target, Endpoint entry, Endpoint exit)
+            {
+                var first = ResolveCorner(entry);
+                var second = ResolveCorner(exit);
+                if (FaceSubdivision.IsInteriorCut(target, first, second))
+                    cuts.Add(new Cut(target.id, first, second));
+            }
 
             void Follow(Endpoint entry)
             {
@@ -73,7 +86,7 @@ namespace com.google.apps.peltzer.client.model.core
                         mesh.VertexPositionInMeshCoords(v0), mesh.VertexPositionInMeshCoords(v1), t) };
                     if (Key(v0,v1) == Key(a.Start,a.End)) exit = a;
                     if (Key(v0,v1) == Key(b.Start,b.End)) exit = b;
-                    cuts.Add(new Cut(next.id, entry, exit));
+                    AddCut(next, entry, exit);
                     visited.Add(next.id);
                     entry = exit;
                 }

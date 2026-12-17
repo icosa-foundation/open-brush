@@ -83,6 +83,30 @@ namespace TiltBrush
         }
 
         [Test]
+        public void LoopCutReusesNarrowSharedCornerAndContinuesAcrossBothQuads()
+        {
+            var points = new[] { Vector3.zero, Vector3.right, new Vector3(0.01f, 1, 0),
+                Vector3.up, new Vector3(1, 2, 0), new Vector3(0, 2, 0) };
+            var vertices = Enumerable.Range(0, points.Length).ToDictionary(i => i, i => new Vertex(i, points[i]));
+            var faces = new Dictionary<int, Face>
+            {
+                { 0, new Face(0, new List<int> { 0, 1, 2, 3 }.AsReadOnly(), vertices, new FaceProperties(1)) },
+                { 1, new Face(1, new List<int> { 3, 2, 4, 5 }.AsReadOnly(), vertices, new FaceProperties(1)) }
+            };
+            var mesh = new MMesh(1, Vector3.zero, Quaternion.identity, vertices, faces);
+            Assert.IsTrue(FaceSubdivision.TryFindCut(mesh, faces[0], new Vector3(0.002f, 0.5f, 0),
+                Vector3.up, out var a, out var b));
+            var cuts = MeshSubdivision.Loop(mesh, faces[0], a, b);
+            Assert.AreEqual(2, cuts.Count);
+            var split = MeshSubdivision.Apply(mesh, cuts);
+            Assert.AreEqual(8, split.vertexCount);
+            Assert.AreEqual(4, split.faceCount);
+            Assert.IsTrue(split.GetFaces().All(f => f.vertexIds.Contains(3)));
+            Assert.AreEqual(points[3], cuts[0].B.Position);
+            Assert.AreEqual(points[3], cuts[1].A.Position);
+        }
+
+        [Test]
         public void WeldingAcrossACornerRemovesTheStrandedVertex()
         {
             var vertices = Enumerable.Range(0, 6).ToDictionary(i => i, i =>

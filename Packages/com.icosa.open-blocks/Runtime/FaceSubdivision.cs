@@ -14,6 +14,18 @@ namespace com.google.apps.peltzer.client.model.core
             internal int Start, End; // Equal IDs indicate an existing corner.
         }
 
+        // Use the nearest end of this edge within Open Blocks' reuse tolerance.
+        // A nearby vertex on an unrelated surface must not join the cut.
+        internal static Endpoint OnSegment(int a, int b, Vector3 start, Vector3 end, Vector3 position)
+        {
+            const float reuseSquared = 0.00000025f;
+            float da = (position - start).sqrMagnitude;
+            float db = (position - end).sqrMagnitude;
+            if (da < reuseSquared && da <= db) return new Endpoint { Start = a, End = a, Position = start };
+            if (db < reuseSquared) return new Endpoint { Start = b, End = b, Position = end };
+            return new Endpoint { Start = a, End = b, Position = position };
+        }
+
         public static bool TrySnapCut(MMesh mesh, Face face, ref Endpoint first, ref Endpoint second)
         {
             var snappedFirst = NearestFeature(first);
@@ -79,13 +91,7 @@ namespace com.google.apps.peltzer.client.model.core
                 else if (Mathf.Abs(d1) > epsilon && (d1 > 0) != (d0 > 0))
                 {
                     var position = Vector3.Lerp(start, end, d0 / (d0 - d1));
-                    // Open Blocks reuses vertices within half a millimetre of the cut.
-                    const float reuseSquared = 0.0005f * 0.0005f;
-                    if ((position - start).sqrMagnitude <= reuseSquared)
-                        hit = new Endpoint { Start = a, End = a, Position = start };
-                    else if ((position - end).sqrMagnitude <= reuseSquared)
-                        hit = new Endpoint { Start = b, End = b, Position = end };
-                    else hit = new Endpoint { Start = a, End = b, Position = position };
+                    hit = OnSegment(a, b, start, end, position);
                 }
                 else continue;
 
@@ -95,6 +101,12 @@ namespace com.google.apps.peltzer.client.model.core
                 if (along > 0 && along < after) { after = along; second = hit; }
             }
             if (float.IsInfinity(before) || float.IsInfinity(after)) return false;
+            return IsInteriorCut(face, first, second);
+        }
+
+        internal static bool IsInteriorCut(Face face, Endpoint first, Endpoint second)
+        {
+            var ids = face.vertexIds;
             if (first.Start == first.End && (first.Start == second.Start || first.Start == second.End)) return false;
             if (second.Start == second.End && (second.Start == first.Start || second.Start == first.End)) return false;
             if (first.Start == first.End && second.Start == second.End)
