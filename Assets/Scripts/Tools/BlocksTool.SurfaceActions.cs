@@ -73,7 +73,7 @@ namespace TiltBrush
                     m_SurfaceTarget.Draw(hit, true, new Color(1, 0.15f, 0.07f, 0.55f));
                     return;
                 }
-                if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id, m_SurfaceStroke ??= new BlocksSurfaceStroke())) return;
+                if (!hit.Widget.EraseBlocksMesh(hit, m_SurfaceStroke ??= new BlocksSurfaceStroke())) return;
             }
             m_SnapGeometry.Remove(hit.Mesh);
             AudioManager.m_Instance.ShowHideWidget(false, hit.Point);
@@ -158,7 +158,7 @@ namespace TiltBrush
                 m_LastPaint.face == face && m_LastPaint.color.Equals(paint))
                 return;
 
-            bool changed = hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, paint, m_PaintWhole,
+            bool changed = hit.Widget.PaintBlocksFace(hit, paint, m_PaintWhole,
                 m_SurfaceStroke ??= new BlocksSurfaceStroke());
             var current = hit.Widget.EditableBlocksDocument;
             var painted = changed && current != null && (uint)hit.DocumentIndex < current.meshes.Count

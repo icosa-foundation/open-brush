@@ -220,8 +220,9 @@ namespace TiltBrush
             untouched.Show(true, false);
             untouched.SetCanvas(widget.Canvas);
             untouched.SetSignedWidgetSize(0.5f);
-            int face = widget.EditableBlocksDocument.meshes.Single().GetFaces().First().id;
-            Assert.IsTrue(widget.PaintBlocksFace(5, face, Color.magenta));
+            var part = widget.EditableBlocksDocument.meshes.Single();
+            var hit = new BlocksTool.FaceHit { Widget = widget, Mesh = part, DocumentIndex = 0, Face = part.GetFaces().First() };
+            Assert.IsTrue(widget.PaintBlocksFace(hit, Color.magenta));
             AssertExportMatchesInstances(widget, duplicate, untouched);
             Assert.IsTrue(widget.EditBlocksMeshes(document => new List<MMesh>(document.meshes)
             {
@@ -229,7 +230,8 @@ namespace TiltBrush
             }));
             Assert.AreEqual(2, widget.GetMeshes().Length);
             AssertExportMatchesInstances(widget, duplicate, untouched);
-            Assert.IsTrue(widget.EraseBlocksMesh(5));
+            hit.Mesh = widget.EditableBlocksDocument.meshes[0];
+            Assert.IsTrue(widget.EraseBlocksMesh(hit));
             Assert.AreEqual(1, widget.GetMeshes().Length);
             AssertExportMatchesInstances(widget, duplicate, untouched);
             CollectionAssert.AreEqual(vertices, template.vertices, "Shared template geometry is unchanged");

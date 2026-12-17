@@ -229,20 +229,20 @@ namespace TiltBrush
             => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion,
                 null, Config.AllowNoncoplanarFaces));
 
-        internal bool PaintBlocksFace(int meshId, int faceId, Color32 color, bool wholeMesh = false,
+        internal bool PaintBlocksFace(BlocksTool.FaceHit hit, Color32 color, bool wholeMesh = false,
             BlocksSurfaceStroke stroke = null)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
             var material = BlocksModelImporter.PaintMaterial(source, color);
-            return EditBlocksMesh(meshId, mesh => mesh.Paint(material.materialId, wholeMesh ? null : faceId),
+            return EditPickedMesh(hit, mesh => mesh.Paint(material.materialId, wholeMesh ? null : hit.Face.id),
                 material, stroke);
         }
 
-        internal bool EraseBlocksMesh(int meshId, BlocksSurfaceStroke stroke = null) =>
-            EditBlocksMesh(meshId, mesh => mesh.faceCount == 0 ? null : mesh.EmptyCopy(), stroke: stroke);
+        internal bool EraseBlocksMesh(BlocksTool.FaceHit hit, BlocksSurfaceStroke stroke = null) =>
+            EditPickedMesh(hit, mesh => mesh.faceCount == 0 ? null : mesh.EmptyCopy(), stroke: stroke);
 
-        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) => EditBlocksMesh(hit.Mesh.id,
-            source => source == hit.Mesh ? result : null);
+        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) =>
+            EditPickedMesh(hit, _ => result);
 
         internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, bool reportError = false)
         {
@@ -272,17 +272,25 @@ namespace TiltBrush
             }
         }
 
-        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null,
-            BlocksSurfaceStroke stroke = null)
+        private bool EditPickedMesh(BlocksTool.FaceHit hit, Func<MMesh, MMesh> edit,
+            PeltzerMaterial material = null, BlocksSurfaceStroke stroke = null)
+        {
+            return EditBlocksMeshes(source => hit.Widget == this && hit.Matches(source)
+                ? ReplacePart(source, hit.DocumentIndex, edit(hit.Mesh)) : null, material, stroke: stroke);
+        }
+
+        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit)
         {
             return EditBlocksMeshes(source =>
             {
                 int index = source.meshes.FindIndex(mesh => mesh.id == meshId);
                 if (index < 0) throw new ArgumentException($"Unknown Blocks mesh ID {meshId}.");
-                var edited = edit(source.meshes[index]);
-                return edited == null ? null : new List<MMesh>(source.meshes) { [index] = edited };
-            }, material, stroke: stroke);
+                return ReplacePart(source, index, edit(source.meshes[index]));
+            });
         }
+
+        private static List<MMesh> ReplacePart(PeltzerFile source, int index, MMesh edited) =>
+            edited == null ? null : new List<MMesh>(source.meshes) { [index] = edited };
 
         // Work on the new revision's table only. A palette filled by earlier
         // paint or delete operations need not prevent adding a visible color.
