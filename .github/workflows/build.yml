@@ -689,8 +689,30 @@ jobs:
             echo "Expected exactly one OpenBrush app, found ${#apps[@]}."
             exit 1
           fi
-          bash Support/macos/sign-linux.sh --for-notarization \
-            --entitlements-xml-file Support/macos/OpenBrush.entitlements "${apps[0]}"
+          # Steam Audio ships bundles without the identifiers rcodesign requires.
+          python3 - "${apps[0]}" <<'PY'
+          import plistlib
+          import sys
+          from pathlib import Path
+
+          contents = Path(sys.argv[1]) / "Contents"
+          app_id = plistlib.loads((contents / "Info.plist").read_bytes())["CFBundleIdentifier"]
+          for path in (contents / "PlugIns").glob("*.bundle/Contents/Info.plist"):
+              info = plistlib.loads(path.read_bytes())
+              if not info.get("CFBundleIdentifier"):
+                  name = path.parents[1].stem.replace("_", "-")
+                  info["CFBundleIdentifier"] = f"{app_id}.{name}"
+                  path.write_bytes(plistlib.dumps(info))
+                  print(f"Added {info['CFBundleIdentifier']} to {path}")
+          PY
+          # Unity's dylibs contain quoted entitlement XML that rcodesign cannot import.
+          # Supply the original plist explicitly for each path relative to the app.
+          entitlements=Support/macos/OpenBrush.entitlements
+          args=(--for-notarization --entitlements-xml-file "$entitlements")
+          for lib in "${apps[0]}"/Contents/Frameworks/*.dylib; do
+            args+=(--entitlements-xml-file "Contents/Frameworks/${lib##*/}:$entitlements")
+          done
+          bash Support/macos/sign-linux.sh "${args[@]}" "${apps[0]}"
           tar czf OpenBrush.tgz StandaloneOSX
 
       - name: Upload signed app
@@ -1495,7 +1517,7 @@ jobs:
           mv build_android_quest/*/com.Icosa.OpenBrush*.symbols.zip releases/symbols.zip
 
           cd releases
-          unzip symbols.zip
+          pwsh -NoProfile -Command 'Expand-Archive -LiteralPath symbols.zip -DestinationPath . -ErrorAction Stop'
           curl -fsSL --retry 3 'https://www.oculus.com/download_app/?id=1076686279105243' -o ovr-platform-util.exe
 
           if [ "$PRERELEASE" == "false" ]
