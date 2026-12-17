@@ -453,6 +453,14 @@ namespace TiltBrush.Tests
                 widget.SetAudioProperties(0.375f, true, 1f, 2f, 12f);
                 widget.SetSoundClip(SoundClip.CreateDummySoundClip());
                 var controller = widget.SoundClipController;
+                Assert.AreEqual(0.375f, controller.Volume);
+                controller.Volume = 0.25f;
+                controller.Playing = false;
+                var pending = widget.GetAudioSaveState();
+                Assert.IsTrue(pending.paused);
+                Assert.AreEqual(0.25f, pending.volume);
+                controller.Playing = true;
+                controller.Volume = 0.375f;
                 manager.NotifyWidgetAdded(widget);
                 manager.SelectTimelineFrame(0, 0);
                 widget.transform.localPosition = new Vector3(1, 2, 3);

@@ -38,15 +38,24 @@ namespace TiltBrush
             private SoundClip m_SoundClip;
             private readonly SoundClipWidget m_Widget;
             private bool m_SoundClipInitialized;
+            private bool m_Playing = true;
+            private float m_Volume = 1f;
+            private bool m_Loop = true;
+            private float m_SpatialBlend;
+            private float m_Time;
+            private float? m_Position;
             private float m_MinDistance = 1f;
             private float m_MaxDistance = 500f;
             private float m_DistanceScale = 1f;
-            private (bool playing, float time)? m_Suspended;
+            // While loading or offscreen the controller owns the playhead.
+            // During active playback the audio source owns it.
+            private bool m_CanvasSuspended;
 
             public AudioSource m_SoundClipAudioSource;
             internal AudioClip m_OwnedAudioClip;
 
-            public bool Initialized => m_SoundClipInitialized;
+            public bool Initialized => m_SoundClipInitialized && m_SoundClipAudioSource != null &&
+                m_SoundClipAudioSource.clip != null;
 
             /// Clips do not start playing immediately; this event is triggered when the clip is ready.
             /// However, as several controllers may point at the same clip, if a controller is made to
@@ -68,19 +77,13 @@ namespace TiltBrush
 
             public bool Playing
             {
-                get => m_Suspended?.playing ?? (m_SoundClipInitialized && m_SoundClipAudioSource.isPlaying);
+                get => Initialized && !m_CanvasSuspended ? m_SoundClipAudioSource.isPlaying : m_Playing;
                 set
                 {
-                    if (m_Suspended.HasValue)
-                    {
-                        if (m_Suspended.Value.playing == value) return;
-                        m_Suspended = (value, m_Suspended.Value.time);
-                    }
-                    else
-                    {
-                        if (!Initialized || m_SoundClipAudioSource.isPlaying == value) return;
-                        SetSourcePlaying(value);
-                    }
+                    bool changed = Playing != value;
+                    m_Playing = value;
+                    if (!changed || !Initialized) return;
+                    if (!m_CanvasSuspended) SetSourcePlaying(value);
                     m_Widget.NotifyAudioSettingChanged();
                 }
             }
@@ -93,37 +96,27 @@ namespace TiltBrush
 
             public float Volume
             {
-                get => (!m_SoundClipInitialized || m_SoundClipAudioSource.mute)
-                    ? 0f : m_SoundClipAudioSource.volume;
+                get => Initialized
+                    ? (m_SoundClipAudioSource.mute ? 0f : m_SoundClipAudioSource.volume)
+                    : m_Volume;
                 set
                 {
-                    if (m_SoundClipInitialized)
-                    {
-                        float before = Volume;
-                        if (value <= 0.005f)
-                        {
-                            m_SoundClipAudioSource.volume = 0;
-                            m_SoundClipAudioSource.mute = true;
-                        }
-                        else
-                        {
-                            m_SoundClipAudioSource.mute = false;
-                            m_SoundClipAudioSource.volume = value;
-                        }
-                        if (Volume != before) m_Widget.NotifyAudioSettingChanged(continuous: true);
-                    }
+                    float before = Volume;
+                    m_Volume = value <= 0.005f ? 0f : Mathf.Clamp01(value);
+                    if (!Initialized) return;
+                    m_SoundClipAudioSource.volume = m_Volume;
+                    m_SoundClipAudioSource.mute = m_Volume == 0f;
+                    if (Volume != before) m_Widget.NotifyAudioSettingChanged(continuous: true);
                 }
             }
 
             public float Position
             {
-                get => Length > 0 ? Time / Length : 0f;
+                get => Initialized && Length > 0f ? Time / Length : m_Position ?? 0f;
                 set
                 {
-                    if (m_SoundClipInitialized)
-                    {
-                        Time = Length * Mathf.Clamp01(value);
-                    }
+                    m_Position = Mathf.Clamp01(value);
+                    if (Initialized) Time = Length * m_Position.Value;
                 }
             }
 
@@ -131,8 +124,7 @@ namespace TiltBrush
             {
                 get
                 {
-                    if (m_Suspended.HasValue) return m_Suspended.Value.time;
-                    if (!Initialized || m_SoundClipAudioSource.clip == null) return 0f;
+                    if (!Initialized || m_CanvasSuspended) return m_Time;
                     // After reactivating a paused canvas Unity can report time == 0 even
                     // though the source retains the correct start sample for its next Play.
                     return m_SoundClipAudioSource.isPlaying
@@ -141,23 +133,22 @@ namespace TiltBrush
                 }
                 set
                 {
-                    if (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null)
-                    {
-                        float time = Mathf.Clamp(value, 0, Length);
-                        if (m_Suspended.HasValue) m_Suspended = (m_Suspended.Value.playing, time);
-                        else m_SoundClipAudioSource.time = time;
-                    }
+                    m_Time = Mathf.Max(0f, value);
+                    m_Position = null;
+                    if (!Initialized) return;
+                    m_Time = Mathf.Min(m_Time, Length);
+                    if (!m_CanvasSuspended) m_SoundClipAudioSource.time = m_Time;
                 }
             }
 
-            public float Length => (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null)
-                ? (float)m_SoundClipAudioSource.clip.length : 0f;
+            public float Length => Initialized ? m_SoundClipAudioSource.clip.length : 0f;
 
             public bool Loop
             {
-                get => m_SoundClipInitialized && m_SoundClipAudioSource.loop;
+                get => Initialized ? m_SoundClipAudioSource.loop : m_Loop;
                 set
                 {
+                    m_Loop = value;
                     if (!Initialized || Loop == value) return;
                     m_SoundClipAudioSource.loop = value;
                     m_Widget.NotifyAudioSettingChanged();
@@ -167,11 +158,12 @@ namespace TiltBrush
             /// 0 = 2D (flat), 1 = fully 3D spatial
             public float SpatialBlend
             {
-                get => m_SoundClipInitialized ? m_SoundClipAudioSource.spatialBlend : 0f;
+                get => Initialized ? m_SoundClipAudioSource.spatialBlend : m_SpatialBlend;
                 set
                 {
-                    if (!Initialized || SpatialBlend == value) return;
-                    m_SoundClipAudioSource.spatialBlend = value;
+                    m_SpatialBlend = Mathf.Clamp01(value);
+                    if (!Initialized || SpatialBlend == m_SpatialBlend) return;
+                    m_SoundClipAudioSource.spatialBlend = m_SpatialBlend;
                     m_Widget.NotifyAudioSettingChanged();
                 }
             }
@@ -227,20 +219,20 @@ namespace TiltBrush
 
             internal void SuspendForCanvas()
             {
-                if (!m_Suspended.HasValue)
-                    m_Suspended = (!Initialized || Playing, Time);
+                if (m_CanvasSuspended) return;
+                m_Playing = Playing;
+                m_Time = Time;
+                m_CanvasSuspended = true;
             }
 
             internal void ResumeForCanvas()
             {
-                if (!m_Suspended.HasValue) return;
-                var state = m_Suspended.Value;
-                m_Suspended = null;
+                if (!m_CanvasSuspended) return;
+                m_CanvasSuspended = false;
                 if (!Initialized) return;
-                // Set the start position before Play creates a new voice on reactivation.
-                Time = state.time;
-                // Canvas handoff restores transport. It must not enqueue another edit.
-                if (m_SoundClipAudioSource.isPlaying != state.playing) SetSourcePlaying(state.playing);
+                // Restore transport without reporting another authored edit.
+                Time = m_Time;
+                if (m_SoundClipAudioSource.isPlaying != m_Playing) SetSourcePlaying(m_Playing);
             }
 
             public void Dispose()
@@ -254,10 +246,17 @@ namespace TiltBrush
 
             internal void StartLoadedClip()
             {
-                // Keep transport suspended while the widget applies the saved gain,
-                // playback position and pause state. An offscreen frame stays silent
+                // Apply pending settings and notify the widget before starting audio.
+                // An offscreen frame stays silent
                 // until its canvas becomes visible.
-                SuspendForCanvas();
+                m_CanvasSuspended = true;
+                m_SoundClipAudioSource.volume = m_Volume;
+                m_SoundClipAudioSource.mute = m_Volume == 0f;
+                m_SoundClipAudioSource.loop = m_Loop;
+                m_SoundClipAudioSource.spatialBlend = m_SpatialBlend;
+                m_SoundClipInitialized = true;
+                ApplyDistanceScale(m_DistanceScale);
+                Time = m_Position.HasValue ? Length * m_Position.Value : m_Time;
                 OnInitialization();
                 if (m_SoundClipAudioSource != null && m_SoundClipAudioSource.isActiveAndEnabled)
                     ResumeForCanvas();
@@ -450,13 +449,11 @@ namespace TiltBrush
 
             controller.m_OwnedAudioClip = audioClip;
             audioSource.clip = audioClip;
-            audioSource.loop = true;
 
             Width = 128;
             Height = 128;
             Aspect = 1;
 
-            audioSource.mute = false;
             InitializeController(controller);
         }
 
