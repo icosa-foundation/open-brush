@@ -155,6 +155,12 @@ namespace TiltBrush
                 hasColor = true;
             }
 
+            if (ExportUtils.ApplyBlocksTransparency(unityMaterial.shader.name, ref color, out bool doubleSided))
+            {
+                pbrInfo = doubleSided ? TbtSettings.Instance.m_PbrBlendDoubleSided
+                                      : TbtSettings.Instance.m_PbrBlendSingleSided;
+            }
+
             var dynMat = new DynamicExportableMaterial(
                 parent: pbrInfo.descriptor,
                 durableName: unityMaterial.name,

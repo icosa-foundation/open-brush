@@ -28,6 +28,17 @@ namespace TiltBrush
 
     public static class ExportUtils
     {
+        internal static bool ApplyBlocksTransparency(string shaderName, ref Color color, out bool doubleSided)
+        {
+            doubleSided = shaderName == "Blocks/BlocksGlass";
+            if (!doubleSided && shaderName != "Blocks/BlocksGem") return false;
+
+            // Standard glTF viewers cannot reproduce the additive Blocks shaders.
+            // Match Open Blocks' OBJ dissolve factor when no opacity was supplied.
+            if (color.a == 1f) color.a = 0.4f;
+            return true;
+        }
+
         // Used to refer to built-in textures that we put in Support/
         public const string kBuiltInPrefix = "tiltbrush://";
         public const string kShaderDirectory = "shaders/brushes";
