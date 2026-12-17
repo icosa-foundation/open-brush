@@ -1740,7 +1740,12 @@ namespace TiltBrush.Tests
                 manager.TimelineSlideDown(false);
             }
             Assert.IsNull(hidden.Canvas);
-            Assert.AreEqual("Backdrop", manager.GetOrCreateContentCanvas(1, 0).name);
+            manager.SetTrackVisibility(1, true);
+            Assert.IsNotNull(hidden.Canvas);
+            Assert.AreSame(hidden.Canvas, manager.GetTimelineCanvas(1, 0));
+            Assert.AreEqual("Backdrop", hidden.Canvas.name);
+            Assert.AreEqual(pose, hidden.Canvas.LocalPose);
+            Assert.AreSame(visible.Canvas, App.Scene.ActiveCanvas);
         }
 
         [UnityTest]

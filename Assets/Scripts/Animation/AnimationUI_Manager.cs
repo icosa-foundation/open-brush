@@ -1672,6 +1672,35 @@ namespace TiltBrush.FrameAnimation
                     drawing.Id, value.Deleted, value.FrameExists, value.PathToken)));
         }
 
+        private CanvasScript AttachStoredDrawing(FrameDrawing drawing, int trackId, bool visible)
+        {
+            var contentCanvas = App.Scene.AddCanvas();
+            contentCanvas.gameObject.name = $"Animation Drawing Track {trackId}";
+            contentCanvas.LocalPose = drawing.UnmaterializedPose.Value;
+            contentCanvas.gameObject.SetActive(visible);
+            var source = drawing.UnmaterializedStrokes;
+            try
+            {
+                foreach (var stroke in source)
+                    if (stroke.m_NodeByTime.List != null) stroke.Recreate(canvas: contentCanvas);
+            }
+            catch
+            {
+                foreach (var stroke in source.Where(s => s.Canvas == contentCanvas))
+                {
+                    stroke.Uncreate();
+                    stroke.SetParent(null);
+                }
+                contentCanvas.BatchManager.ResetPools();
+                Destroy(contentCanvas.gameObject);
+                throw;
+            }
+            m_Drawings.AttachCanvas(drawing, contentCanvas);
+            foreach (var stroke in source)
+                if (stroke.IsGeometryEnabled) TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
+            return contentCanvas;
+        }
+
         public CanvasScript GetOrCreateContentCanvas(int trackIndex, int frameIndex)
         {
             EnsureSparseTimeline();
@@ -1688,6 +1717,16 @@ namespace TiltBrush.FrameAnimation
             CanvasScript emptyCanvas = track.Frames[span.StartFrame].Canvas;
             bool materializingCurrentSpan =
                 FrameOn >= span.StartFrame && FrameOn < span.StartFrame + span.Duration;
+            if (m_Drawings.TryGet(span.Value.DrawingId, out var drawing) && drawing.UnmaterializedStrokes != null)
+            {
+                var attached = AttachStoredDrawing(drawing, track.Id,
+                    !track.Deleted && track.Visible && materializingCurrentSpan);
+                // The sparse exposure already owns the drawing. Only the canvas changed.
+                RebuildFrameCoordinateAdapter();
+                if (materializingCurrentSpan) FocusFrame(FrameOn);
+                return attached;
+            }
+
             bool materializingActiveCanvas =
                 materializingCurrentSpan && App.Scene.ActiveCanvas == emptyCanvas;
             CanvasScript contentCanvas = App.Scene.AddCanvas();
@@ -1700,37 +1739,7 @@ namespace TiltBrush.FrameAnimation
                 contentCanvas.gameObject.SetActive(!track.Deleted && track.Visible &&
                     FrameOn >= span.StartFrame && FrameOn < span.StartFrame + span.Duration);
             }
-            AnimationDrawingId drawingId;
-            if (m_Drawings.TryGet(span.Value.DrawingId, out var drawing) && drawing.UnmaterializedStrokes != null)
-            {
-                contentCanvas.LocalPose = drawing.UnmaterializedPose.Value;
-                contentCanvas.gameObject.SetActive(!track.Deleted && track.Visible && materializingCurrentSpan);
-                var source = drawing.UnmaterializedStrokes;
-                try
-                {
-                    foreach (var stroke in source)
-                        if (stroke.m_NodeByTime.List != null) stroke.Recreate(canvas: contentCanvas);
-                }
-                catch
-                {
-                    foreach (var stroke in source.Where(s => s.Canvas == contentCanvas))
-                    {
-                        stroke.Uncreate();
-                        stroke.SetParent(null);
-                    }
-                    contentCanvas.BatchManager.ResetPools();
-                    Destroy(contentCanvas.gameObject);
-                    throw;
-                }
-                m_Drawings.AttachCanvas(drawing, contentCanvas);
-                foreach (var stroke in source)
-                    if (stroke.IsGeometryEnabled) TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
-                drawingId = drawing.Id;
-            }
-            else
-            {
-                drawingId = GetOrCreateDrawingId(contentCanvas);
-            }
+            var drawingId = GetOrCreateDrawingId(contentCanvas);
             ApplySparseTimelineEdit(tracks =>
             {
                 TransformSparseRange(
@@ -2305,6 +2314,7 @@ namespace TiltBrush.FrameAnimation
             {
                 CanvasScript canvas = GetCanvasForDrawing(span.Value.DrawingId);
                 if (canvas != null) return canvas;
+                if (!span.Value.DrawingId.IsEmpty) return GetOrCreateContentCanvas(trackIndex, frameIndex);
                 return !m_ShareEmptyCanvases && frameIndex < Timeline[trackIndex].Frames.Count
                     ? Timeline[trackIndex].Frames[frameIndex].Canvas
                     : GetOrCreateEmptyCanvas(trackIndex);
@@ -2486,6 +2496,7 @@ namespace TiltBrush.FrameAnimation
             var track = m_SparseTimeline.Tracks[trackIndex];
             if (track.Visible == visible) return;
             ApplySparseTimelineEdit(tracks => tracks[trackIndex].Visible = visible);
+            if (visible && !GetChanging()) RestoreVisibleDrawingCanvases();
 
             if (m_ImmTrackedIndex.HasValue && GetChanging() && !track.Deleted &&
                 track.TryResolve(FrameOn, out var span) && !span.Value.Deleted)
@@ -3511,6 +3522,8 @@ namespace TiltBrush.FrameAnimation
             int frameIndex, bool timelineInput = false, bool forceFullVisibilityRefresh = true,
             bool playbackUpdate = false, bool updateTimelineLayout = true)
         {
+            if (!playbackUpdate && !GetChanging() && frameIndex == FrameOn)
+                RestoreVisibleDrawingCanvases(refreshFocus: false);
             m_PerformanceStats?.RecordFocusFrame();
             Profiler.BeginSample("OB_ANIM_SCALE.FocusFrame");
 
@@ -4583,22 +4596,35 @@ namespace TiltBrush.FrameAnimation
 
         // A candidate layer can still be preparing, or fail to present. Only
         // bypass Unity geometry for a frame that IMM actually took over.
-        private void RestoreVisibleDrawingCanvases()
+        private void RestoreVisibleDrawingCanvases(bool refreshFocus = true)
         {
             if (!m_Drawings.MayHaveUnmaterializedDrawings || Timeline == null || GetTimelineLength() == 0)
                 return;
+            bool attached = false;
             int frame = FrameOn;
-            for (int i = 0; i < Timeline.Count; i++)
+            try
             {
-                var track = Timeline[i];
-                if (!track.Visible || track.Deleted || frame >= track.Frames.Count) continue;
-                var target = track.Frames[frame];
-                if (target.Deleted || target.Canvas != null || target.DrawingId.IsEmpty) continue;
-                if (m_ImmFramePresented && m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&
-                    frame < snapshot.Frames.Length && snapshot.Frames[frame] == target.DrawingId.Value) continue;
-                if (m_Drawings.TryGet(target.DrawingId, out var drawing) && drawing.HasUnmaterializedContent)
-                    GetOrCreateContentCanvas(i, frame);
+                for (int i = 0; i < Timeline.Count; i++)
+                {
+                    var track = Timeline[i];
+                    if (!track.Visible || track.Deleted || frame >= track.Frames.Count) continue;
+                    var target = track.Frames[frame];
+                    if (target.Deleted || target.Canvas != null || target.DrawingId.IsEmpty) continue;
+                    if (m_ImmFramePresented && m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&
+                        frame < snapshot.Frames.Length && snapshot.Frames[frame] == target.DrawingId.Value) continue;
+                    if (!m_Drawings.TryGet(target.DrawingId, out var drawing) || !drawing.HasUnmaterializedContent)
+                        continue;
+                    AttachStoredDrawing(drawing, track.Id, visible: true);
+                    attached = true;
+                }
             }
+            finally
+            {
+                // Publish every successful attachment together, even if a later
+                // brush cannot recreate its geometry.
+                if (attached) RebuildFrameCoordinateAdapter();
+            }
+            if (attached && refreshFocus) FocusFrame(frame);
         }
 
         public void StopAnimation()
