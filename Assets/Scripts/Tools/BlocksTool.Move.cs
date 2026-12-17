@@ -415,6 +415,22 @@ namespace TiltBrush
                 }
                 return;
             }
+            if (!desktop && held && m_MeshHandles.Active != Handle.None &&
+                InputManager.Brush.DuplicateSelectionHeld())
+            {
+                // Stamp the preview pose. Layer adoption may replace the original parts
+                // too, so rebind the ongoing drag to their remapped document slots.
+                RestoreMoveSurfaces();
+                var originals = ApplyMeshMotion(targets, motion, worldTurn,
+                    clone: true, keepSelection: true, stamp: true);
+                if (originals == null) { CancelGesture(); return; }
+                m_Selection.Clear();
+                m_Selection.AddRange(originals);
+                m_Target = m_Selection[0];
+                targets = m_Selection;
+                ClearMoveSnap();
+                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+            }
             if (m_GroupStep)
             {
                 bool ungroup = WillUngroup(targets);
@@ -478,7 +494,7 @@ namespace TiltBrush
         // Bake motion into native vertices. Keeping the mean mesh offset fixed preserves
         // the widget origin when the .blocks payload is embedded and subsequently imported.
         private static List<FaceHit> ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
-            bool clone, bool keepSelection)
+            bool clone, bool keepSelection, bool stamp = false)
         {
             var widget = targets[0].Widget;
             var canvas = widget.Canvas;
@@ -509,7 +525,7 @@ namespace TiltBrush
                     var localTurn = (frame.inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
                     var result = mesh.CloneTransformed(local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
-                    int index = clone ? meshes.Count : meshes.IndexOf(mesh);
+                    int index = clone && !stamp ? meshes.Count : meshes.IndexOf(mesh);
                     if (clone) meshes.Add(result);
                     else meshes[index] = result;
                     indices?.Add(index);
