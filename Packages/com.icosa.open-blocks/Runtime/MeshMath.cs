@@ -75,8 +75,9 @@ namespace com.google.apps.peltzer.client.model.core
                 Vector3 third = mesh.VertexPositionInMeshCoords(vertexIds[i]);
                 if (!Math3d.AreColinear(first, second, third))
                 {
-                    // Found it. Vertices 0, 1 and i are non-colinear so we will use them to define a plane.
-                    commonPlane = new Plane(first, second, third);
+                    var normal = CalculateNormal(first, second, third);
+                    if (normal == Vector3.zero) continue;
+                    commonPlane = new Plane(normal, first);
                     indexOfThird = i;
                     return true;
                 }

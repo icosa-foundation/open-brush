@@ -188,10 +188,11 @@ namespace com.google.apps.peltzer.client.model.core
 
             int previousIndex = (vertexIndex - 1 + face.vertexIds.Count) % face.vertexIds.Count;
             int nextIndex = (vertexIndex + 1) % face.vertexIds.Count;
-            return Math3d.AreColinear(
-                mesh.VertexPositionInMeshCoords(face.vertexIds[previousIndex]),
-                mesh.VertexPositionInMeshCoords(vertexId),
-                mesh.VertexPositionInMeshCoords(face.vertexIds[nextIndex]));
+            var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[previousIndex]);
+            var point = mesh.VertexPositionInMeshCoords(vertexId);
+            var next = mesh.VertexPositionInMeshCoords(face.vertexIds[nextIndex]);
+            // A reversal is collinear too, but removing its tip changes the outline.
+            return Vector3.Dot(point - previous, next - point) > 0 && Math3d.AreColinear(previous, point, next);
         }
 
         public static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,

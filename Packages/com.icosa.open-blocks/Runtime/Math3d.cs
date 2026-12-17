@@ -41,8 +41,14 @@ namespace com.google.apps.peltzer.client.model.util
             return Vector3.Dot(MeshMath.CalculateNormal(prev, check, next), faceNormal) > 0;
         }
 
-        public static bool AreColinear(Vector3 a, Vector3 b, Vector3 c) =>
-            (b - a).normalized == (c - a).normalized;
+        public static bool AreColinear(Vector3 a, Vector3 b, Vector3 c)
+        {
+            var ab = b - a;
+            var ac = c - a;
+            // Match the original angular tolerance for either direction. Avoid
+            // normalizing tiny edges, which Unity can round down to zero.
+            return Vector3.Cross(ab, ac).sqrMagnitude <= 1e-10f * ab.sqrMagnitude * ac.sqrMagnitude;
+        }
 
         public static bool TriangleContainsPoint(Vector3 a, Vector3 b, Vector3 c, Vector3 check)
         {
