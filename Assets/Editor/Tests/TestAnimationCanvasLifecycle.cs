@@ -1573,6 +1573,7 @@ namespace TiltBrush.Tests
             hidden.SetParent(null);
             manager.SetUnmaterializedDrawing(0, 1, new[] { visible }, TrTransform.identity);
             var pose = TrTransform.T(new Vector3(1, 2, 3));
+            App.Scene.RenameLayer(manager.GetTimelineCanvas(1, 0), "Backdrop");
             manager.SetUnmaterializedDrawing(1, 0, new[] { hidden }, pose);
             manager.SelectTimelineFrame(0, 0);
             var layers = App.Scene.LayerCanvasesSerialized();
@@ -1580,6 +1581,8 @@ namespace TiltBrush.Tests
             Assert.AreEqual(2, layers.Length);
             Assert.AreEqual(2, tracks.Length);
             Assert.IsFalse(layers[1].Visible);
+            Assert.AreEqual("Backdrop", layers[1].Name);
+            Assert.AreEqual("Backdrop", tracks[1].Name);
             Assert.AreEqual(pose, layers[1].Transform);
             Assert.AreEqual(pose, tracks[1].Spans.Single().Transform);
             Assert.IsNull(hidden.Canvas);
@@ -1598,6 +1601,7 @@ namespace TiltBrush.Tests
                 manager.TimelineSlideDown(false);
             }
             Assert.IsNull(hidden.Canvas);
+            Assert.AreEqual("Backdrop", manager.GetOrCreateContentCanvas(1, 0).name);
         }
 
         [UnityTest]

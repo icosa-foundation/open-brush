@@ -116,6 +116,7 @@ namespace TiltBrush.FrameAnimation
         readonly HashSet<CanvasScript> m_PendingEmptyCanvasDestruction = new();
         readonly HashSet<CameraPathWidget> m_PathsHiddenByTrackDeletion = new();
         readonly Dictionary<int, CanvasScript> m_EmptyCanvasByTrackId = new();
+        readonly Dictionary<int, string> m_TrackNames = new();
         readonly Dictionary<CanvasScript, int> m_EmptyCanvasTrackIds = new();
         readonly HashSet<CanvasScript> m_EmptyCanvases = new();
         SketchMemoryScript m_SubscribedMemory;
@@ -1104,9 +1105,12 @@ namespace TiltBrush.FrameAnimation
                     Deleted = sparseTrack.Deleted,
                 });
 
+                m_TrackNames.TryGetValue(sparseTrack.Id, out string name);
                 foreach (AnimationTimelineModel.Span span in sparseTrack.Spans)
                 {
-                    CanvasScript canvas = GetCanvasForDrawing(span.Value.DrawingId);
+                    m_Drawings.TryGet(span.Value.DrawingId, out var drawing);
+                    drawing?.ApplyTrackName(name);
+                    CanvasScript canvas = drawing?.Canvas;
                     if (span.Value.DrawingId.IsEmpty)
                     {
                         CanvasScript preferredCanvas = null;
@@ -1410,6 +1414,8 @@ namespace TiltBrush.FrameAnimation
                 CanvasScript distinctCanvas = preferredCanvas != null
                     ? preferredCanvas
                     : App.Scene.AddCanvas();
+                if (preferredCanvas == null && m_TrackNames.TryGetValue(trackId, out var name))
+                    distinctCanvas.gameObject.name = name;
                 m_EmptyCanvases.Add(distinctCanvas);
                 m_EmptyCanvasTrackIds[distinctCanvas] = trackId;
                 if (!m_EmptyCanvasByTrackId.ContainsKey(trackId))
@@ -1430,7 +1436,8 @@ namespace TiltBrush.FrameAnimation
             m_EmptyCanvasTrackIds[canvas] = trackId;
             if (createdCanvas)
             {
-                canvas.gameObject.name = $"Animation Empty Track {trackId}";
+                canvas.gameObject.name = m_TrackNames.TryGetValue(trackId, out var label)
+                    ? label : $"Animation Empty Track {trackId}";
             }
             return canvas;
         }
@@ -1730,6 +1737,7 @@ namespace TiltBrush.FrameAnimation
             DestroyPreviousTimelineCanvases();
             foreach (var drawing in m_Drawings.Drawings) drawing.RemoveUnmaterializedStrokesFromMemory();
             InvalidateTimelineStructure();
+            m_TrackNames.Clear();
             m_EmptyCanvasByTrackId.Clear();
             m_EmptyCanvasTrackIds.Clear();
             m_EmptyCanvases.Clear();
@@ -1749,6 +1757,7 @@ namespace TiltBrush.FrameAnimation
             m_NextEmptySpanId = 1;
             Timeline = new List<Track>();
             Track mainTrack = NewTrack();
+            m_TrackNames[mainTrack.Id] = App.Scene.m_MainCanvas.name;
             Frame originFrame = NewFrame(App.Scene.m_MainCanvas);
             mainTrack.Frames.AddSpan(1, originFrame);
             Timeline.Add(mainTrack);
@@ -2038,6 +2047,7 @@ namespace TiltBrush.FrameAnimation
             EnsureSparseTimeline();
             int timelineLength = GetTimelineLength();
             Track addingTrack = NewTrack();
+            m_TrackNames[addingTrack.Id] = canvasAdding.name;
             m_EmptyCanvasByTrackId[addingTrack.Id] = canvasAdding;
             m_EmptyCanvases.Add(canvasAdding);
             AnimationTimelineModel.FrameValue emptyValue = NewEmptyFrameValue();
@@ -2346,6 +2356,19 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        internal void SetTrackName(int trackIndex, string name)
+        {
+            if (name == null) return;
+            var track = Timeline[trackIndex];
+            m_TrackNames[track.Id] = name;
+            foreach (var canvas in track.Frames.SpanFrames.Select(frame => frame.Canvas).Distinct())
+            {
+                if (canvas == null) continue;
+                if (m_Drawings.TryGet(canvas, out var drawing)) drawing.ApplyTrackName(name);
+                else canvas.gameObject.name = name;
+            }
+        }
+
         // Layer metadata and stroke locations must follow the same non-deleted
         // tracks, even when no canvas exists at the playhead or IMM hides it.
         internal LayerMetadata GetTrackLayerSerialized(int trackIndex)
@@ -2354,12 +2377,16 @@ namespace TiltBrush.FrameAnimation
             int frame = FrameOn;
             var current = frame < track.Frames.Count ? track.Frames[frame] : default;
             var canvas = current.Canvas;
-            var named = canvas != null ? canvas :
-                track.Frames.SpanFrames.Select(f => f.Canvas).FirstOrDefault(c => c != null);
+            if (!m_TrackNames.TryGetValue(track.Id, out string name))
+            {
+                var named = canvas != null ? canvas :
+                    track.Frames.SpanFrames.Select(f => f.Canvas).FirstOrDefault(c => c != null);
+                name = named != null ? named.name : $"Layer {trackIndex}";
+            }
             return new LayerMetadata
             {
                 Visible = track.Visible,
-                Name = named != null ? named.name : $"Layer {trackIndex}",
+                Name = name,
                 Transform = canvas != null ? GetCanvasBasePose(canvas) :
                     m_Drawings.TryGet(current.DrawingId, out var drawing)
                         ? drawing.UnmaterializedPose ?? TrTransform.identity : TrTransform.identity

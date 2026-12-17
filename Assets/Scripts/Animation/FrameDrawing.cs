@@ -26,6 +26,17 @@ namespace TiltBrush.FrameAnimation
         public AnimationDrawingId Id { get; }
         public CanvasScript Canvas { get; private set; }
         public long ContentRevision { get; private set; }
+
+        // Undo can bring back a drawing that was detached during a rename.
+        // Avoid a Unity name lookup for every drawing on every timeline edit.
+        private string m_AppliedTrackName;
+        internal void ApplyTrackName(string name)
+        {
+            if (name == null || m_AppliedTrackName == name || Canvas == null) return;
+            Canvas.gameObject.name = name;
+            m_AppliedTrackName = name;
+        }
+
         // Allocate the pose and stroke array only for drawings that lack a Unity canvas.
         private sealed class StrokeSource
         {

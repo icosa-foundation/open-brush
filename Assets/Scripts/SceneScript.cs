@@ -543,14 +543,11 @@ namespace TiltBrush
         {
             if (layer == MainCanvas || layer == CurrentMainCanvas) return;
             int layerIndex = GetIndexOfCanvas(layer);
-            if (animationUI_manager != null && layerIndex >= 0)
+            if (animationUI_manager != null && animationUI_manager.GetTimelineLength() > 0 && layerIndex >= 0)
             {
-                foreach (var frame in animationUI_manager.Timeline[layerIndex].Frames)
-                {
-                    if (frame.Canvas != null) frame.Canvas.gameObject.name = newName;
-                }
+                animationUI_manager.SetTrackName(layerIndex, newName);
             }
-            layer.gameObject.name = newName;
+            else layer.gameObject.name = newName;
             NotifyLayerCanvasesUpdate();
         }
 
