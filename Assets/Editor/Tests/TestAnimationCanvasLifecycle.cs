@@ -1533,6 +1533,20 @@ namespace TiltBrush.Tests
             {
                 manager.ConfigurePlaybackDiagnosticsForTests(false, differential: true);
             }
+
+            Import(0);
+            var cold = manager.GetStrokeSaveLocations(memory.GetMemoryList)
+                .Single(entry => entry.Location == (1, 5)).Stroke;
+            Assert.IsNull(cold.Canvas);
+            var firstOnly = new LayerApiWrapper(manager.GetTimelineCanvas(1, 0)).strokes;
+            firstOnly.CropSphere(Vector3.zero, 100f);
+            Assert.IsNull(cold.Canvas, "A scoped crop must not load the whole animation");
+            StrokeCropping.CropStrokesToSphere(App.Scene.Pose.translation, 100f * App.Scene.Pose.scale,
+                keepInside: false);
+            Assert.IsNotNull(cold.Canvas);
+            Assert.IsFalse(cold.IsGeometryEnabled);
+            memory.StepBack();
+            Assert.IsTrue(cold.IsGeometryEnabled);
             yield return null;
         }
 

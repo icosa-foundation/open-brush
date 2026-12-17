@@ -81,8 +81,12 @@ namespace TiltBrush
                 throw new ActiveSelectionException();
             }
 
-            var requested = (strokes ?? SketchMemoryScript.AllStrokes())
-                .Where(stroke => stroke != null && stroke.IsGeometryEnabled).Distinct().ToArray();
+            // A whole-sketch crop must include unopened Quill holds. A Lua list
+            // already names editable strokes and must not open other drawings.
+            var requested = strokes == null
+                ? SketchMemoryScript.m_Instance.GetAllActiveStrokes().ToArray()
+                : strokes.Where(stroke => stroke != null && SketchMemoryScript.IsLiveStroke(stroke))
+                    .Distinct().ToArray();
             var targets = new List<(Stroke stroke, TrTransform toVolume)>();
             var seen = new HashSet<Stroke>();
             var unmirroredGroups = new HashSet<SymmetryStrokeGroup>();

@@ -919,7 +919,7 @@ namespace TiltBrush
                     s.m_BatchSubset.m_VertLength > 0)).ToList();
         }
 
-        private static bool IsLiveStroke(Stroke stroke) =>
+        internal static bool IsLiveStroke(Stroke stroke) =>
             stroke.IsGeometryEnabled && App.Scene?.animationUI_manager?.IsLiveStrokeCanvas(stroke.Canvas) != false;
 
         public List<Stroke> GetAllActiveStrokes()
