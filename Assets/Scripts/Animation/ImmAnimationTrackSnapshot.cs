@@ -160,13 +160,15 @@ namespace TiltBrush.FrameAnimation
             Drawings = new ImmLivePaintTrack.Drawing[byId.Count];
             byId.Values.CopyTo(Drawings, 0);
             m_Media = media;
-            Layer = SameMediaProjection(previous) ? previous.Layer :
-                ImmAnimationMedia.CreateLayer(track.Id, Drawings, Frames, media);
+            if (!TryReuseMediaLayer(previous))
+                Layer = ImmAnimationMedia.CreateLayer(track.Id, Drawings, Frames, media);
         }
 
         // Media must be rechecked even when stroke revisions match. Keep the layer identity
         // when the result is unchanged, since SetTracks pauses the shared audio clock.
-        private bool SameMediaProjection(ImmAnimationTrackSnapshot previous)
+        // On resume we also have a player and can apply the final pose of a paused
+        // edit. Reject paint or timing changes before touching any native slot.
+        internal bool TryReuseMediaLayer(ImmAnimationTrackSnapshot previous, ImmLivePaintTrack player = null)
         {
             if (m_Media == null || previous?.m_Media == null || m_Track.Id != previous.m_Track.Id ||
                 m_Media.Count != previous.m_Media.Count || m_ById.Count != previous.m_ById.Count)
@@ -177,13 +179,20 @@ namespace TiltBrush.FrameAnimation
                 if (pair.Key != 0 && (!previous.m_ById.TryGetValue(pair.Key, out var oldPaint) ||
                     pair.Value != oldPaint)) return false;
             }
+            if (!Frames.SequenceEqual(previous.Frames)) return false;
+            var layer = previous.Layer;
             for (int i = 0; i < m_Media.Count; ++i)
             {
                 var before = previous.m_Media[i];
                 var after = m_Media[i];
-                if (before.Drawing != after.Drawing || !before.Properties.Equals(after.Properties)) return false;
+                if (before.Drawing != after.Drawing) return false;
+                if (before.Properties.Equals(after.Properties)) continue;
+                if (player == null || before.Widget != after.Widget ||
+                    !player.TryUpdateMedia(layer, i, after.Drawing, after.Properties, out layer))
+                    return false;
             }
-            return Frames.SequenceEqual(previous.Frames);
+            Layer = layer;
+            return true;
         }
 
         // Sparse edits can replace every Track instance even when only one track changed.

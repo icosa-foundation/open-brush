@@ -3054,6 +3054,13 @@ namespace TiltBrush.FrameAnimation
                         m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops, m_CachedTimelineLength, GetImmWidgets) ||
                     !CanShareImmTransform(track, snapshot, ref shared)) continue;
 
+                // While stopped, the canvas owns the entire gesture. On resume the full
+                // projection checks compatibility first, then applies only the final poses.
+                // If any slot fails, retain the fresh layer and SetTracks below replaces it.
+                if (m_ImmPlayer != null && previous != null && previous.Layer != snapshot.Layer &&
+                    layers.Count < m_ImmLayers.Length && m_ImmLayers[layers.Count] == previous.Layer &&
+                    snapshot.TryReuseMediaLayer(previous, m_ImmPlayer))
+                    m_ImmLayers[layers.Count] = snapshot.Layer;
                 snapshots.Add(track.Id, snapshot);
                 layers.Add(snapshot.Layer);
             }

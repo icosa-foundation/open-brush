@@ -688,6 +688,20 @@ namespace TiltBrush.Tests
                 var updated = current.GetLayersManaged().Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture);
                 Assert.That(updated.Opacity, Is.EqualTo(0.4f).Within(0.001f));
 
+                // The canvas is editable while stopped. Restart with just the final
+                // values, including the alpha that changed while the player was hidden.
+                manager.TimelineSlideDown(false);
+                image.Opacity = 0.3f;
+                yield return null;
+                image.LocalTransform = pose;
+                image.Opacity = 0.7f;
+                Assert.IsTrue(canvas.gameObject.activeSelf);
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(true);
+                yield return WaitForEdit();
+                Assert.That(document.GetLayersManaged().Single(l => l.Id == id).Opacity,
+                    Is.EqualTo(0.7f).Within(0.001f));
+
                 // Editing sidedness changes compatibility without adding or removing the widget.
                 foreach (bool twoSided in new[] { false, true })
                 {
