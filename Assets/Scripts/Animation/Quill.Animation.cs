@@ -195,20 +195,31 @@ namespace TiltBrush
             _ => false
         };
 
+        // A path belongs to one continuous hold. A group can pass its movement
+        // through static subgroups to each eligible drawing, picture or speaker.
+        private static bool CanCarryMotion(SQ.Layer layer)
+        {
+            if (!(layer is SQ.LayerGroup || IsStillLayer(layer) ||
+                (layer is SQ.LayerSound sound && sound.SoundType == SQ.SoundType.Positional))) return false;
+            var keys = layer.Animation?.Keys;
+            return (keys?.Visibility?.Count ?? 0) <= 1 && (keys?.Opacity?.Count ?? 0) <= 1 &&
+                keys?.Visibility?.Any(key => key.Time > 0) != true &&
+                keys?.Opacity?.Any(key => key.Time > 0) != true;
+        }
+
+        internal static bool CanInheritMotion(SQ.Layer layer) =>
+            CanCarryMotion(layer) && (layer.Animation?.Keys?.Transform?.Count ?? 0) <= 1;
+
         // A closed, evenly timed Smoothstep cycle with fixed scale and handedness
         // maps to one path. Other timing and interpolation need additional data.
         internal static int SmoothMotionDuration(SQ.Layer layer, float timelineTicks, int playbackFps)
         {
-            bool speaker = layer is SQ.LayerSound sound && sound.SoundType == SQ.SoundType.Positional;
-            if ((!IsStillLayer(layer) && !speaker) || playbackFps <= 0) return 0;
+            if (!CanCarryMotion(layer) || playbackFps <= 0) return 0;
             var keys = layer.Animation?.Keys;
             var poses = keys?.Transform;
             if (poses == null || poses.Count < 3 || poses[0].Time != 0 || poses[1].Time <= 0 ||
                 poses[^1].Time != timelineTicks || !poses[0].Value.Equals(poses[^1].Value) ||
-                !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0) ||
-                keys.Visibility?.Count > 1 || keys.Opacity?.Count > 1 ||
-                keys.Visibility?.Any(key => key.Time > 0) == true ||
-                keys.Opacity?.Any(key => key.Time > 0) == true) return 0;
+                !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0)) return 0;
             for (int i = 0; i < poses.Count - 1; ++i)
             {
                 var key = poses[i];
@@ -286,7 +297,8 @@ namespace TiltBrush
                 return fallback;
             }
 
-            void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include, float timelineTicks)
+            void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include, float timelineTicks,
+                (CameraPathMetadata Path, int Frames) inherited = default)
             {
                 if (layer == null || !layer.Visible) return;
                 include |= string.Equals(layer.Name, layerName, StringComparison.OrdinalIgnoreCase);
@@ -322,12 +334,28 @@ namespace TiltBrush
                     poses.Length == 0 ? ConstantValue(layer, "transform keys", keys?.Transform, layer.Transform)
                     : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
+                var motion = motionFrames > 0 ? CreateSmoothMotion(layer, parent) : null;
+                if (inherited.Path != null)
+                {
+                    if (CanInheritMotion(layer))
+                    {
+                        // Each CreateWidgetCommand builds its own knots from this metadata.
+                        // The path delta moves the entire child, including its local offset.
+                        (motion, motionFrames) = inherited;
+                    }
+                    else
+                    {
+                        // Keep the child's own animation if the two cannot share a hold.
+                        Omit(layer, "inherited group motion");
+                    }
+                }
                 if (keys?.Action?.Count > 0) Omit(layer, "actions");
                 if (hasOffset && !samplePaint) Omit(layer, "time offsets");
                 if (layer is SQ.LayerGroup group)
                 {
                     if (group.Animation?.Timeline == true) timelineTicks = group.Animation.Duration;
-                    foreach (var child in group.Children) Visit(child, world, opacity, include, timelineTicks);
+                    foreach (var child in group.Children)
+                        Visit(child, world, opacity, include, timelineTicks, (motion, motionFrames));
                     return;
                 }
                 // Defer file access and widget creation until all paint tables have passed
@@ -335,7 +363,7 @@ namespace TiltBrush
                 if (layer is SQ.LayerPicture picture && picture.PictureType == SQ.PictureType.TwoD)
                 {
                     var images = new ImportPaintAnimationCommand.PaintTrack(picture.Name ?? "Picture");
-                    if (motionFrames > 0) images.Motion = CreateSmoothMotion(picture, parent);
+                    images.Motion = motion;
                     var exposures = timedStill
                         ? StillPaintHolds(0, (int)parentFrames, manager.PlaybackFrameRate, keys?.Visibility)
                         : new[] { (Drawing: 0, Duration: Math.Max(1, motionFrames)) };
@@ -361,7 +389,7 @@ namespace TiltBrush
                     var sounds = new ImportPaintAnimationCommand.PaintTrack(sound.Name ?? "Sound");
                     // Keep one controller for the entire move. Splitting audio
                     // at transform keys would restart the clip on each drawing.
-                    if (motionFrames > 0) sounds.Motion = CreateSmoothMotion(sound, parent);
+                    sounds.Motion = motion;
                     var cues = timedSound
                         ? StillPaintHolds(0, (int)parentFrames, manager.PlaybackFrameRate,
                             keys.Visibility, restartOnVisibleKey: true)
@@ -432,7 +460,7 @@ namespace TiltBrush
                     }
                     if (motionFrames > 0 && strokes.Count > 0)
                     {
-                        track.Motion = CreateSmoothMotion(paint, parent);
+                        track.Motion = motion;
                         track.AddPaint(motionFrames, strokes);
                     }
                     else track.AddPaint(hold.Duration, strokes);

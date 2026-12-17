@@ -105,6 +105,14 @@ namespace TiltBrush.Tests
             keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
             keys.Add(new SQ.Keyframe<SQ.Transform>(37800, pose, SQ.Interpolation.None));
             Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            var group = new SQ.LayerGroup();
+            group.Animation.Keys.Transform.AddRange(keys);
+            Assert.AreEqual(24, Quill.SmoothMotionDuration(group, 37800, 8));
+            Assert.IsFalse(Quill.CanInheritMotion(paint));
+            var child = new SQ.LayerPaint("Child", addDrawing: true);
+            Assert.IsTrue(Quill.CanInheritMotion(child));
+            child.Frames.Add(0);
+            Assert.IsFalse(Quill.CanInheritMotion(child));
             var sound = new SQ.LayerSound { SoundType = SQ.SoundType.Positional };
             sound.Animation.Keys.Transform.AddRange(keys);
             Assert.AreEqual(24, Quill.SmoothMotionDuration(sound, 37800, 8));
