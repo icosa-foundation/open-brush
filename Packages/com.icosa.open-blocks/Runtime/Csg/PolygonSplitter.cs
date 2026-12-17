@@ -84,10 +84,8 @@ namespace com.google.apps.peltzer.client.model.csg
     /// </summary>
     public class PolygonSplitter
     {
-        // Enable to get debug logging.
-        private const bool DEBUG = false;
-        // Enable to add polygon split checks.
-        private const bool VERIFY_POLY_SPLITS = false;
+        // Define BLOCKS_CSG_TRACE to dump all splits or BLOCKS_CSG_VERIFY
+        // to check the resulting polygons and dump only invalid splits.
 
         ///   Section 6: Split both of the polygons with respect to each other.
         public static bool SplitPolys(CsgContext ctx, CsgObject objA, CsgPolygon polyA, CsgPolygon polyB)
@@ -185,18 +183,16 @@ namespace com.google.apps.peltzer.client.model.csg
         {
             int splitType = Endpoint.combine(seg.finalStart, seg.finalMiddle, seg.finalEnd);
 
-            if (DEBUG)
-            {
-                Console.Write("Split type: " + splitType + " seg = " + seg.startVertIdx + ", " + seg.endVertIdx + ", " + poly.vertices.Count);
-            }
+#if BLOCKS_CSG_TRACE
+            Console.Write($"[BlocksCSG] Split {splitType}, segment {seg.startVertIdx}, {seg.endVertIdx}, {poly.vertices.Count}");
+#endif
 
             // For symmetrical cases, swap everything
             if (splitType == Endpoint.F_F_V || splitType == Endpoint.E_E_V)
             {
-                if (DEBUG)
-                {
-                    Console.Write("Swapped");
-                }
+#if BLOCKS_CSG_TRACE
+                Console.Write("Swapped");
+#endif
                 Swap(seg);
                 splitType = Endpoint.combine(seg.finalStart, seg.finalMiddle, seg.finalEnd);
             }
@@ -727,18 +723,49 @@ namespace com.google.apps.peltzer.client.model.csg
                         return SafeReplacePolys(seg, obj, poly, newPolys.ToArray());
                     }
                 default:
-                    if (DEBUG)
-                    {
-                        Console.Write("Unimplemented split type: " + splitType);
-                        List<CsgVertex>[] otherPolys = new List<CsgVertex>[2];
-                        otherPolys[0] = new List<CsgVertex>() { seg.finalStartVertex, seg.finalEndVertex };
-                        otherPolys[1] = new List<CsgVertex>() { seg.startVertex, seg.endVertex };
-                        DumpPolygonsForDebug(poly, otherPolys);
-                    }
-                    Debug.Log("!!!!!>>>>>     Unhandled case: " + splitType);
+#if BLOCKS_CSG_TRACE
+                    Console.Write("Unimplemented split type: " + splitType);
+                    List<CsgVertex>[] otherPolys = new List<CsgVertex>[2];
+                    otherPolys[0] = new List<CsgVertex>() { seg.finalStartVertex, seg.finalEndVertex };
+                    otherPolys[1] = new List<CsgVertex>() { seg.startVertex, seg.endVertex };
+                    DumpPolygonsForDebug(poly, otherPolys);
+#endif
+                    Debug.LogWarning($"[BlocksCSG] Unhandled split type {splitType}");
                     break;
             }
             return false;
+        }
+
+        [System.Diagnostics.Conditional("BLOCKS_CSG_TRACE")]
+        [System.Diagnostics.Conditional("BLOCKS_CSG_VERIFY")]
+        private static void DiagnoseSplit(CsgPolygon oldPoly, SegmentDescriptor seg,
+            List<CsgPolygon> newPolys, List<CsgVertex>[] newPolyVerts)
+        {
+#if BLOCKS_CSG_VERIFY
+            int numSplitEdges = 0;
+            numSplitEdges += seg.finalStart == Endpoint.EDGE ? 1 : 0;
+            numSplitEdges += seg.finalEnd == Endpoint.EDGE ? 1 : 0;
+            if (numSplitEdges == 2 && seg.finalMiddle == Endpoint.EDGE)
+            {
+                // Same edge, so only one edge is split.
+                numSplitEdges = 1;
+            }
+            bool valid = CsgUtil.IsValidPolygonSplit(oldPoly, newPolys, numSplitEdges);
+            if (!valid)
+                Debug.LogWarning($"[BlocksCSG] Invalid split {Endpoint.combine(seg.finalStart, seg.finalMiddle, seg.finalEnd)}");
+#if !BLOCKS_CSG_TRACE
+            if (valid) return;
+#endif
+#endif
+            List<CsgVertex>[] otherPolys = new List<CsgVertex>[newPolyVerts.Length + 2];
+            for (int i = 0; i < newPolyVerts.Length; i++)
+            {
+                otherPolys[i] = newPolyVerts[i];
+            }
+            otherPolys[newPolyVerts.Length] = new List<CsgVertex>() { seg.finalStartVertex, seg.finalEndVertex };
+            otherPolys[newPolyVerts.Length + 1] = new List<CsgVertex>() { seg.startVertex, seg.endVertex };
+            DumpPolygonsForDebug(oldPoly, otherPolys);
+            DumpSplitInfo(oldPoly, seg);
         }
 
         // Test helper, dumps info about a split to help generate a test case.
@@ -788,37 +815,7 @@ namespace com.google.apps.peltzer.client.model.csg
                 newPolys.Add(new CsgPolygon(cleaned, oldPoly.faceProperties, oldPoly.plane.normal));
             }
 
-            bool dumpPolygons = DEBUG;
-            if (VERIFY_POLY_SPLITS)
-            {
-                int numSplitEdges = 0;
-                numSplitEdges += seg.finalStart == Endpoint.EDGE ? 1 : 0;
-                numSplitEdges += seg.finalEnd == Endpoint.EDGE ? 1 : 0;
-                if (numSplitEdges == 2 && seg.finalMiddle == Endpoint.EDGE)
-                {
-                    // Same edge, so only one edge is split.
-                    numSplitEdges = 1;
-                }
-                if (!CsgUtil.IsValidPolygonSplit(oldPoly, newPolys, numSplitEdges))
-                {
-                    Console.Write("Invalid split for case: " + Endpoint.combine(seg.finalStart, seg.finalMiddle, seg.finalEnd));
-                    dumpPolygons = true;
-                }
-            }
-
-            // Dump polygon and split info out for debugging.
-            if (dumpPolygons)
-            {
-                List<CsgVertex>[] otherPolys = new List<CsgVertex>[newPolyVerts.Length + 2];
-                for (int i = 0; i < newPolyVerts.Length; i++)
-                {
-                    otherPolys[i] = newPolyVerts[i];
-                }
-                otherPolys[newPolyVerts.Length] = new List<CsgVertex>() { seg.finalStartVertex, seg.finalEndVertex };
-                otherPolys[newPolyVerts.Length + 1] = new List<CsgVertex>() { seg.startVertex, seg.endVertex };
-                DumpPolygonsForDebug(oldPoly, otherPolys);
-                DumpSplitInfo(oldPoly, seg);
-            }
+            DiagnoseSplit(oldPoly, seg, newPolys, newPolyVerts);
 
             // If we only had one valid polygon, it will be the same as the original, so do nothing.
             if (newPolys.Count > 1)
