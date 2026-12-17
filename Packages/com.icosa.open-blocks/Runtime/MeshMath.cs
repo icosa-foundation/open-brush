@@ -67,6 +67,16 @@ namespace com.google.apps.peltzer.client.model.core
             return false;
         }
 
+        // The connected search uses a tolerance relative to its seed. Two nearby
+        // planes can therefore include different faces at the far end of a patch.
+        public static bool SameSelectionPlane(MMesh mesh, Face a, Face b)
+        {
+            if (!CalculateCommonPlane(mesh, a.vertexIds, out var first, out _) ||
+                !CalculateCommonPlane(mesh, b.vertexIds, out var second, out _)) return false;
+            return (first.normal.Equals(second.normal) && first.distance == second.distance) ||
+                (first.normal.Equals(-second.normal) && first.distance == -second.distance);
+        }
+
         internal static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
             out Plane commonPlane, out int indexOfThird)
         {

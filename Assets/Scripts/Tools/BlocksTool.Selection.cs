@@ -145,8 +145,14 @@ namespace TiltBrush
             var selected = SelectedFaces();
             // Expand only the original seeds. Newly appended faces may have slightly different planes.
             int count = m_Selection.Count;
+            bool expanded = false;
             for (int i = 0; i < count; i++)
-                if (m_Selection[i].Kind == Element.Face) ExpandConnected(m_Selection[i], selected);
+            {
+                var hit = m_Selection[i];
+                if (hit.Kind != Element.Face || (expanded && CanReuseRegion(hit))) continue;
+                ExpandConnected(hit, selected);
+                expanded = true;
+            }
         }
 
         private HashSet<(ModelWidget, MMesh, int)> SelectedFaces()
@@ -175,9 +181,13 @@ namespace TiltBrush
             }
         }
 
+        private bool CanReuseRegion(FaceHit hit) =>
+            m_RegionMesh == hit.Mesh && (m_RegionSeed == hit.Face ||
+                (m_RegionFaces.Contains(hit.Face.id) && MeshMath.SameSelectionPlane(hit.Mesh, m_RegionSeed, hit.Face)));
+
         private HashSet<int> ConnectedRegion(FaceHit hit)
         {
-            if (m_RegionMesh == hit.Mesh && m_RegionSeed == hit.Face) return m_RegionFaces;
+            if (CanReuseRegion(hit)) return m_RegionFaces;
             m_RegionMesh = hit.Mesh;
             m_RegionSeed = hit.Face;
             MeshMath.FindCoplanarFaces(hit.Mesh, hit.Face, m_RegionFaces);
