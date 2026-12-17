@@ -259,7 +259,16 @@ namespace com.google.apps.peltzer.client.model.core
             var faces = new Dictionary<int, Face>(faceCount);
             foreach (var face in facesById.Values)
             {
-                var winding = mirrored ? face.vertexIds.Reverse().ToList().AsReadOnly() : face.vertexIds;
+                var winding = face.vertexIds;
+                if (mirrored && winding.Count > 2)
+                {
+                    // Keep the first ear at the same corner. Reversing the whole loop
+                    // can flip a warped quad's diagonal when the mirror is committed.
+                    var reversed = new int[winding.Count];
+                    reversed[0] = winding[0];
+                    for (int i = 1; i < winding.Count; i++) reversed[i] = winding[winding.Count - i];
+                    winding = Array.AsReadOnly(reversed);
+                }
                 var properties = mapMaterial == null ? face.properties : new FaceProperties(mapMaterial(face));
                 faces.Add(face.id, new Face(face.id, winding, vertices, properties));
             }
