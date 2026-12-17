@@ -163,18 +163,21 @@ namespace com.google.apps.peltzer.client.model.export
 
             int materialCount = serializer.ReadCount(0, SerializationConsts.MAX_MATERIALS_PER_FILE, "materialCount");
             materials = new List<PeltzerMaterial>(materialCount);
+            var ids = new HashSet<int>();
             for (int i = 0; i < materialCount; i++)
             {
                 int materialId = serializer.ReadInt();
                 int color = serializer.ReadInt();
-                materials.Add(new PeltzerMaterial(materialId, color));
+                // Faces only store an ID. Keep the same first match used by the
+                // eyedropper so the render palette can also be keyed by ID.
+                if (ids.Add(materialId)) materials.Add(new PeltzerMaterial(materialId, color));
             }
             int meshCount = serializer.ReadCount(0, SerializationConsts.MAX_MESHES_PER_FILE, "meshCount");
             serializer.FinishReadingChunk(SerializationConsts.CHUNK_PELTZER);
 
             // Read meshes.
             meshes = new List<MMesh>(meshCount);
-            var ids = new HashSet<int>();
+            ids.Clear();
             List<MMesh> duplicates = null;
             for (int i = 0; i < meshCount; i++)
             {
