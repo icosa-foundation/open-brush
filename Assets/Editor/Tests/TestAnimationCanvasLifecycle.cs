@@ -868,6 +868,39 @@ namespace TiltBrush.Tests
                 AssertFrameCounts(3);
                 Assert.IsTrue(document.GetLayersManaged().Single(l => l.Id == id).IsVisible);
 
+                // The picture owns its drawing even when all its paint is erased.
+                // Query the live native layer so a hidden rebuild cannot pass.
+                void AssertPicturePaint(int expected)
+                {
+                    Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                    var native = document.GetLayersManaged();
+                    Assert.IsTrue(native.Single(l => l.Id == id).IsVisible);
+                    int layer = native.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Paint &&
+                        l.PaintNumDrawings == 2).Id;
+                    int doc = document.DocumentId;
+                    Assert.AreEqual(0, ImmPlayer.Authoring.ImmLiveDrawingEdits.GetFrameDrawing(doc, layer, 0, out var handle));
+                    Assert.AreEqual(0, ImmPlayer.Authoring.ImmLiveDrawingEdits.GetRevisions(doc, out var revisions));
+                    Assert.AreEqual(0, ImmPlayer.Authoring.ImmLiveDrawingEdits.GetDrawingInfo(
+                        doc, layer, handle, revisions.Presented, out var info));
+                    Assert.AreEqual(expected, info.StrokeCount);
+                }
+
+                manager.TimelineSlideDown(false);
+                var mark = AddPaintStroke(canvas, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(true);
+                AssertPicturePaint(1);
+                manager.TimelineSlideDown(false);
+                Assert.IsTrue(memory.PerformAndRecordCommand(new DeleteStrokeCommand(mark)));
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(true);
+                AssertPicturePaint(0);
+                manager.TimelineSlideDown(false);
+                memory.StepBack();
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(true);
+                AssertPicturePaint(1);
+
                 // Editing sidedness changes compatibility without adding or removing the widget.
                 foreach (bool twoSided in new[] { false, true })
                 {
