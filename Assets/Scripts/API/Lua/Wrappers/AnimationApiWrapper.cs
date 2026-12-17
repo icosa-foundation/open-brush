@@ -9,6 +9,21 @@ namespace TiltBrush
         [LuaDocsDescription("The zero-based playhead frame, or -1 when no sketch is open")]
         public static int frame => ApiMethods.CurrentAnimationTimeline?.FrameOn ?? -1;
 
+        [LuaDocsDescription("The first frame of this hold, or -1 if no track is active")]
+        public static int holdStart
+        {
+            get
+            {
+                var manager = ApiMethods.CurrentAnimationTimeline;
+                if (manager == null) return -1;
+                var (track, span) = manager.GetActiveHold();
+                return track < 0 ? -1 : span.StartFrame;
+            }
+        }
+
+        [LuaDocsDescription("The length of this hold in frames, including blank holds")]
+        public static int holdDuration => ApiMethods.CurrentAnimationTimeline?.GetActiveHold().Span.Duration ?? 0;
+
         [LuaDocsDescription("The total number of frames, including holds")]
         public static int frameCount => ApiMethods.CurrentAnimationTimeline?.GetTimelineLength() ?? 0;
 
@@ -37,6 +52,10 @@ namespace TiltBrush
         [LuaDocsParameter("frame", "Zero-based frame number")]
         [LuaDocsParameter("track", "Optional zero-based track in Sketch.layers order. Defaults to the active track.")]
         public static void SelectFrame(int frame, int track = -1) => ApiMethods.SelectAnimationFrame(frame, track);
+
+        [LuaDocsDescription("Selects an adjacent key on the active track, including blanks. Stops at the ends.")]
+        [LuaDocsParameter("direction", "Use -1 for the previous key or 1 for the next key")]
+        public static void StepKey(int direction) => ApiMethods.StepAnimationKey(direction);
 
         [LuaDocsDescription("Starts playback from the beginning")]
         public static void Play() => ApiMethods.PlayAnimation();

@@ -114,6 +114,24 @@ namespace TiltBrush
             manager.SelectTimelineFrame(index, frame);
         }
 
+        [ApiEndpoint("animation.stepkey", "Select the previous (-1) or next (1) key on this track, including blanks. Stops at the ends.", "1")]
+        public static void StepAnimationKey(int direction)
+        {
+            if (direction != -1 && direction != 1)
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Use -1 or 1 to step between keys.");
+                return;
+            }
+            var manager = GetAnimationTimeline();
+            if (manager == null) return;
+            var (track, current) = manager.GetActiveHold();
+            if (track < 0) return;
+            var frames = manager.Timeline[track].Frames;
+            int adjacent = direction < 0 ? current.StartFrame - 1 : current.EndFrameExclusive;
+            if (adjacent < 0 || adjacent >= frames.Count) return;
+            manager.SelectTimelineFrame(track, frames.Resolve(adjacent).StartFrame);
+        }
+
         private static void EditAnimationFrame(System.Func<BaseCommand> createCommand, string unavailable)
         {
             // Validate the timeline before constructing a command. Each command

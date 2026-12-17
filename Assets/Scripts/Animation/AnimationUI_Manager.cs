@@ -1826,6 +1826,17 @@ namespace TiltBrush.FrameAnimation
             return LocationStillMatches(canvas, playhead) ? playhead : location;
         }
 
+        internal (int Track, FrameProjection.ProjectedSpan Span) GetActiveHold()
+        {
+            // Playback may leave an earlier canvas bound while IMM presents the
+            // current drawing. Use the canvas only to identify the track.
+            int track = GetCanvasLocation(App.Scene.ActiveCanvas).Item1;
+            int frame = FrameOn;
+            return IsTimelineLocationValid(track, frame) && !Timeline[track].Deleted
+                ? (track, Timeline[track].Frames.Resolve(frame))
+                : (-1, default);
+        }
+
         private bool LocationStillMatches(CanvasScript canvas, (int, int) location)
         {
             return location.Item1 >= 0 && location.Item1 < Timeline.Count &&
