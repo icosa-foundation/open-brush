@@ -70,20 +70,25 @@ namespace com.google.apps.peltzer.client.model.core
                 {
                     Face next = null;
                     int index = -1;
+                    int incident = 0;
+                    var edge = Key(entry.Start, entry.End);
                     foreach (int id in mesh.reverseTable[entry.Start])
                     {
+                        if (!mesh.reverseTable[entry.End].Contains(id)) continue;
                         var candidate = mesh.GetFace(id);
-                        if (visited.Contains(id) || candidate.vertexIds.Count != 4) continue;
-                        for (int i = 0; i < 4; i++)
+                        var loop = candidate.vertexIds;
+                        for (int i = 0; i < loop.Count; i++)
                         {
-                            int x = candidate.vertexIds[i], y = candidate.vertexIds[(i + 1) % 4];
-                            if (Key(x,y) != Key(entry.Start,entry.End)) continue;
-                            if (next != null) return;
+                            if (Key(loop[i], loop[(i + 1) % loop.Count]) != edge) continue;
+                            // All incident faces count, including triangles and previously
+                            // visited quads. A branching seam has no unique continuation.
+                            if (++incident > 2 || loop.Count != 4) return;
+                            if (visited.Contains(id)) continue;
                             next = candidate;
                             index = i;
                         }
                     }
-                    if (next == null) return;
+                    if (incident != 2 || next == null) return;
                     var ids = next.vertexIds;
                     if ((mesh.VertexPositionInMeshCoords(entry.End) -
                         mesh.VertexPositionInMeshCoords(entry.Start)).sqrMagnitude == 0) return;
