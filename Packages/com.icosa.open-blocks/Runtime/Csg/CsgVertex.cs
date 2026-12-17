@@ -12,9 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 namespace com.google.apps.peltzer.client.model.csg
@@ -37,19 +35,14 @@ namespace com.google.apps.peltzer.client.model.csg
         public Vector3 loc { get; private set; }
         public HashSet<CsgVertex> neighbors { get; private set; }
         public VertexStatus status { get; set; }
-        private readonly String asString;
 
         public CsgVertex(Vector3 loc)
         {
             this.loc = loc;
             this.neighbors = new HashSet<CsgVertex>();
             this.status = VertexStatus.UNKNOWN;
-            this.asString = "(" + loc.x.ToString("0.000") + ", " + loc.y.ToString("0.000") + ", " + loc.z.ToString("0.000") + ")";
         }
 
-        public override string ToString()
-        {
-            return asString;
-        }
+        public override string ToString() => $"({loc.x:0.000}, {loc.y:0.000}, {loc.z:0.000})";
     }
 }
