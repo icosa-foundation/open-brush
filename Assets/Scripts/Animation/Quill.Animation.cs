@@ -189,7 +189,8 @@ namespace TiltBrush
         // maps to one path. Other timing and interpolation need additional data.
         internal static int SmoothMotionDuration(SQ.Layer layer, float timelineTicks, int playbackFps)
         {
-            if (!IsStillLayer(layer) || playbackFps <= 0) return 0;
+            bool speaker = layer is SQ.LayerSound sound && sound.SoundType == SQ.SoundType.Positional;
+            if ((!IsStillLayer(layer) && !speaker) || playbackFps <= 0) return 0;
             var keys = layer.Animation?.Keys;
             var poses = keys?.Transform;
             if (poses == null || poses.Count < 3 || poses[0].Time != 0 || poses[1].Time <= 0 ||
@@ -331,7 +332,10 @@ namespace TiltBrush
                 if (layer is SQ.LayerSound sound)
                 {
                     var sounds = new ImportPaintAnimationCommand.PaintTrack(sound.Name ?? "Sound");
-                    sounds.AddWidget(1, canvas => CreateSoundWidgetFromQuillLayer(
+                    // Keep one controller for the entire move. Splitting audio
+                    // at transform keys would restart the clip on each drawing.
+                    if (motionFrames > 0) sounds.Motion = CreateSmoothMotion(sound, parent);
+                    sounds.AddWidget(Math.Max(1, motionFrames), canvas => CreateSoundWidgetFromQuillLayer(
                         sound, world, canvas, projectPath, soundDirectory, opacity));
                     tracks.Add(sounds);
                     return;

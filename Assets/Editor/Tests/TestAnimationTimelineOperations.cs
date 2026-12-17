@@ -101,6 +101,16 @@ namespace TiltBrush.Tests
             keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
             keys.Add(new SQ.Keyframe<SQ.Transform>(37800, pose, SQ.Interpolation.None));
             Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            var sound = new SQ.LayerSound { SoundType = SQ.SoundType.Positional };
+            sound.Animation.Keys.Transform.AddRange(keys);
+            Assert.AreEqual(24, Quill.SmoothMotionDuration(sound, 37800, 8));
+            sound.SoundType = SQ.SoundType.Flat;
+            Assert.AreEqual(0, Quill.SmoothMotionDuration(sound, 37800, 8));
+            var picture = new SQ.LayerPicture { PictureType = SQ.PictureType.TwoD };
+            picture.Animation.Keys.Transform.AddRange(keys);
+            Assert.AreEqual(24, Quill.SmoothMotionDuration(picture, 37800, 8));
+            picture.PictureType = SQ.PictureType.ThreeSixty_Equirect_Mono;
+            Assert.AreEqual(0, Quill.SmoothMotionDuration(picture, 37800, 8));
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 42000, 8));
             keys[1].Time++;
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
