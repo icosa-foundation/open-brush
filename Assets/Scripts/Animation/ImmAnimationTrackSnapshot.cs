@@ -212,7 +212,8 @@ namespace TiltBrush.FrameAnimation
                 var id = span.Value.DrawingId;
                 if (span.Value.Deleted || id.IsEmpty) continue;
                 var drawing = resolve(id);
-                if (drawing?.Canvas == null || hasWidgets(drawing.Canvas) ||
+                if (drawing == null || (drawing.Canvas == null
+                        ? !drawing.HasUnmaterializedContent : hasWidgets(drawing.Canvas)) ||
                     !m_ById.TryGetValue(id.Value, out var paint) || paint.Revision != drawing.ContentRevision)
                     return false;
             }
@@ -273,9 +274,11 @@ namespace TiltBrush.FrameAnimation
                 if (!byId.ContainsKey(id))
                 {
                     var drawing = resolve(value.DrawingId);
-                    if (drawing == null || drawing.Canvas == null)
-                        return Fallback(span.StartFrame, "Drawing has no attached canvas.");
-                    bool hasMedia = hasWidgets(drawing.Canvas);
+                    if (drawing == null || (drawing.Canvas == null && !drawing.HasUnmaterializedContent))
+                        return Fallback(span.StartFrame, "Drawing has no attached canvas or source strokes.");
+                    if (drawing.Canvas == null && value.PathToken != null)
+                        return Fallback(span.StartFrame, "Animated paths require an attached canvas.");
+                    bool hasMedia = drawing.Canvas != null && hasWidgets(drawing.Canvas);
                     if (hasMedia)
                     {
                         if (widgets == null) return Fallback(span.StartFrame, "Widget data unavailable.");
@@ -300,7 +303,11 @@ namespace TiltBrush.FrameAnimation
                     else if (!cached || verifyCachedGeometry != null)
                     {
                         var previousOrder = order;
-                        order = strokes(drawing.Canvas).ToArray();
+                        // Only strokes explicitly owned by this exposure and still in
+                        // sketch memory are live. Erased strokes can also lack geometry.
+                        order = drawing.Canvas != null ? strokes(drawing.Canvas).ToArray()
+                            : FrameDrawing.InMemoryOrder(drawing.UnmaterializedStrokes.Where(
+                                stroke => stroke.m_NodeByTime.List != null)).ToArray();
                         bool canReuseProjection = verifyCachedGeometry == null && paint != null &&
                             membership.DrawingId == drawing.Id && membership.Before == paint.Revision &&
                             membership.After == drawing.ContentRevision;
@@ -861,10 +868,11 @@ namespace TiltBrush.FrameAnimation
         // already share Open Brush canvas units; the host supplies this canvas's world transform.
         private static Vector3 ToImm(Vector3 v) => new Vector3(v.x, v.y, -v.z);
 
-        internal static ImmAuthoringTransform ToImmPose(Transform local, float scale)
+        internal static ImmAuthoringTransform ToImmPose(Transform local, float scale) =>
+            ToImmPose(local.localPosition, local.localRotation, scale);
+
+        internal static ImmAuthoringTransform ToImmPose(Vector3 position, Quaternion rotation, float scale)
         {
-            var position = local.localPosition;
-            var rotation = local.localRotation;
             return new ImmAuthoringTransform
             {
                 Position = ToImm(position),

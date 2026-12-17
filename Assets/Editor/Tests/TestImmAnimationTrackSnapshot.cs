@@ -52,6 +52,35 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void ProjectsOnlyLiveSourceStrokesInSketchOrderWithoutACanvas()
+        {
+            var memory = new LinkedList<Stroke>();
+            var first = MakeStroke(Quill.BRUSH_QUILL_ELLIPSE);
+            var second = MakeStroke(Quill.BRUSH_QUILL_CUBE);
+            var removed = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+            first.m_MemoryOrder = 1;
+            second.m_MemoryOrder = 2;
+            memory.AddLast(first.m_NodeByTime);
+            memory.AddLast(second.m_NodeByTime);
+            var id = new AnimationDrawingId(1);
+            var drawing = new FrameDrawing(id, new[] { second, removed, first }, TrTransform.identity);
+            var track = new AnimationTimelineModel.Track(1, true, false, 2,
+                new List<AnimationTimelineModel.Span>
+                {
+                    new AnimationTimelineModel.Span(0, 2, new AnimationTimelineModel.FrameValue(id))
+                });
+
+            Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track,
+                _ => drawing, _ => throw new InvalidOperationException(),
+                _ => throw new InvalidOperationException(), out var snapshot));
+            var strokes = snapshot.Drawings[0].Strokes;
+            Assert.AreEqual(2, strokes.Length);
+            Assert.AreEqual(BrushSectionType.Ellipse, strokes[0].Brush);
+            Assert.AreEqual(BrushSectionType.Square, strokes[1].Brush);
+            Assert.IsNull(drawing.Canvas);
+        }
+
+        [Test]
         public void EmptyBatchedQuillStrokesStayInvisibleDuringNativePlayback()
         {
             var stroke = MakeStroke(Quill.BRUSH_QUILL_RIBBON);

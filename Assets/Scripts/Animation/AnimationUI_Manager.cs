@@ -3008,7 +3008,8 @@ namespace TiltBrush.FrameAnimation
         private void InvalidateImmStructure()
         {
             m_ImmStructureDirty = true;
-            if (m_ImmSuppressedCanvases.Count == 0) return;
+            // A native drawing can be visible before it has a canvas to suppress.
+            if (m_ImmPlayer == null || !GetChanging()) return;
 
             // A camera can render before LateUpdate projects the new timeline. Retire
             // removed, hidden or reordered native layers immediately. An unrelated
@@ -3031,10 +3032,19 @@ namespace TiltBrush.FrameAnimation
 
         // The document follows the scene. Each track follows its exposed canvas, so
         // moving on a path never bakes a pose into the editable points or media.
-        private static bool TryGetImmPose(CanvasScript canvas, out ImmAuthoringTransform pose)
+        private bool TryGetImmPose(AnimationDrawingId id, out CanvasScript canvas, out ImmAuthoringTransform pose)
         {
             pose = default;
-            if (canvas == null || canvas.transform.parent != App.Scene.transform) return false;
+            canvas = null;
+            if (!m_Drawings.TryGet(id, out var drawing)) return false;
+            canvas = drawing.Canvas;
+            if (canvas == null)
+            {
+                if (!(drawing.UnmaterializedPose is TrTransform stored)) return false;
+                pose = ImmAnimationTrackSnapshot.ToImmPose(stored.translation, stored.rotation, stored.scale);
+                return pose.IsFinite();
+            }
+            if (canvas.transform.parent != App.Scene.transform) return false;
             var local = canvas.transform;
             var scale = local.localScale;
             if (!Mathf.Approximately(scale.x, scale.y) || !Mathf.Approximately(scale.x, scale.z))
@@ -3048,7 +3058,7 @@ namespace TiltBrush.FrameAnimation
             foreach (var span in track.Spans)
             {
                 if (snapshot.Frames[span.StartFrame] != 0 &&
-                    !TryGetImmPose(GetCanvasForDrawing(span.Value.DrawingId), out _))
+                    !TryGetImmPose(span.Value.DrawingId, out _, out _))
                 {
                     ReportImmFallback(track.Id, span.StartFrame, "Canvas needs a valid pose and uniform scale under the scene.");
                     return false;
@@ -3163,6 +3173,7 @@ namespace TiltBrush.FrameAnimation
         {
             documentToWorld = App.Scene.transform.localToWorldMatrix;
             int layer = 0;
+            bool hasContent = false;
             m_ImmPreviewCanvases.Clear();
             if (frame < 0 || frame >= m_CachedTimelineLength) return false;
             var tracks = m_SparseTimeline.Tracks;
@@ -3179,23 +3190,24 @@ namespace TiltBrush.FrameAnimation
                     continue;
                 }
                 if (!track.TryResolve(frame, out var span)) return false;
-                var canvas = GetCanvasForDrawing(span.Value.DrawingId);
-                // On a native clock tick the incoming drawing is still inactive. Confirm
-                // presentation before FocusFrame can wake its suspended AudioSources.
-                bool enteringFrame = nativePlayback && frame != m_PreviousShowingFrame;
-                if (canvas == null || (!enteringFrame && !canvas.gameObject.activeSelf &&
-                    !m_ImmSuppressedCanvases.Contains(canvas))) return false;
-                if (!TryGetImmPose(canvas, out m_ImmLayerPoses[slot]))
+                if (!TryGetImmPose(span.Value.DrawingId, out var canvas, out m_ImmLayerPoses[slot]))
                 {
                     // Re-evaluate eligibility if a canvas was reparented or distorted.
                     m_ImmDrawingDirty = true;
                     return false;
                 }
+                hasContent = true;
+                if (canvas == null) continue;
+                // On a native clock tick the incoming drawing is still inactive. Confirm
+                // presentation before FocusFrame can wake its suspended AudioSources.
+                bool enteringFrame = nativePlayback && frame != m_PreviousShowingFrame;
+                if (!enteringFrame && !canvas.gameObject.activeSelf &&
+                    !m_ImmSuppressedCanvases.Contains(canvas)) return false;
                 if (!m_ImmPreviewCanvases.Add(canvas)) return false;
             }
             // A completely blank exposure is still a valid native frame. Keep the clock
             // running across the gap instead of pausing, seeking and restarting the voices.
-            return layer == m_ImmLayers.Length && (nativePlayback || m_ImmPreviewCanvases.Count != 0);
+            return layer == m_ImmLayers.Length && (nativePlayback || hasContent);
         }
 
         // LateUpdate coalesces notifications from one command (including Split, Undo and Redo)
@@ -3324,10 +3336,7 @@ namespace TiltBrush.FrameAnimation
                 strokes = indexed.Where(ImmAnimationTrackSnapshot.IncludeSourceStroke);
             }
 
-            // Every stroke imported from Quill starts at zero. Walking the linked
-            // list for each tie would revisit the entire sketch for every drawing.
-            return strokes.OrderBy(s => s.m_ControlPoints?.Length > 0 ? s.HeadTimestampMs : 0u)
-                .ThenBy(s => s.m_MemoryOrder);
+            return FrameDrawing.InMemoryOrder(strokes);
         }
 
         internal IEnumerable<Stroke> GetImmStrokes(CanvasScript canvas) =>

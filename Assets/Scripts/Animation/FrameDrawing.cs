@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace TiltBrush.FrameAnimation
@@ -56,6 +57,9 @@ namespace TiltBrush.FrameAnimation
         internal void AttachCanvas(CanvasScript canvas)
         {
             Canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
+            // The mesh may omit a short stroke that was present in the source.
+            // Validate the first canvas projection against the actual geometry.
+            if (m_Source != null) MarkContentChanged();
             m_Source = null;
         }
 
@@ -68,6 +72,12 @@ namespace TiltBrush.FrameAnimation
                 if (stroke.m_NodeByTime.List == memory.GetMemoryList) memory.RemoveMemoryObject(stroke);
             }
         }
+
+        // Quill imports have identical timestamps. Keep their stable order without
+        // walking the entire sketch to resolve ties for each drawing.
+        internal static IEnumerable<Stroke> InMemoryOrder(IEnumerable<Stroke> strokes) =>
+            strokes.OrderBy(s => s.m_ControlPoints?.Length > 0 ? s.HeadTimestampMs : 0u)
+                .ThenBy(s => s.m_MemoryOrder);
 
         internal void MarkContentChanged()
         {
