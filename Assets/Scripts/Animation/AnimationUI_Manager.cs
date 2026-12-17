@@ -425,6 +425,7 @@ namespace TiltBrush.FrameAnimation
         private void OnDisable()
         {
             RemoveMemorySubscriptions();
+            m_EditedPaths.Clear();
             if (m_PerformanceStats != null) m_PerformanceStats.Enabled = false;
             CommitAuthoringDrawing();
             DisposePlaybackProxies();
@@ -479,6 +480,8 @@ namespace TiltBrush.FrameAnimation
                 var target = command is MoveWidgetCommand move ? move.Widget :
                     (command as WidgetPropertyCommand.IChange)?.Driver;
                 if (target is ImageWidget || target is SoundClipWidget) return true;
+                // Path edits notify their owning path directly and never change paint.
+                if (command is BaseKnotCommand or CreatePathKnotCommand or RemovePathKnotCommand) return true;
             }
             if (m_ImmTrackedIndex.HasValue && command is BrushStrokeCommand brush && command.ChildrenCount == 0 &&
                 m_Drawings.TryGet(brush.m_Stroke.Canvas, out var strokeOwner))
@@ -3165,6 +3168,10 @@ namespace TiltBrush.FrameAnimation
         // and observes the playhead after Update has advanced it.
         private void LateUpdate()
         {
+            // A stopped playhead has no playback tick. Coalesce knot drag samples before
+            // either the canvas or the IMM preview renders the edited path.
+            if (!m_Playing && m_EditedPaths.Count != 0)
+                EvaluateLayerTransforms(editedOnly: true);
             if (!m_UseImmPaintTrack || Timeline == null)
             {
                 if (m_ImmTrackedIndex.HasValue) DisposeImmTrack();
@@ -4459,10 +4466,23 @@ namespace TiltBrush.FrameAnimation
             pathTransform.SetPositionAndRotation(position, rotation);
         }
 
-        public void UpdateLayerTransforms()
+        private readonly HashSet<CameraPath> m_EditedPaths = new();
+
+        internal void NotifyAnimationPathChanged(CameraPath path)
         {
+            if (isActiveAndEnabled) m_EditedPaths.Add(path);
+        }
+
+        public void UpdateLayerTransforms() => EvaluateLayerTransforms(editedOnly: false);
+
+        private void EvaluateLayerTransforms(bool editedOnly)
+        {
+            if (Timeline == null || GetTimelineLength() == 0)
+            {
+                m_EditedPaths.Clear();
+                return;
+            }
             int frameIndex = FrameOn;
-            if (frameIndex < 0) return;
             Profiler.BeginSample("OB_ANIM_SCALE.AnimationTransforms");
             try
             {
@@ -4472,11 +4492,15 @@ namespace TiltBrush.FrameAnimation
                     if (frameIndex >= frames.Count) continue;
                     // Resolve the drawing, path and fractional hold time together. This also
                     // runs between frame changes when IMM is driving the playback clock.
-                    UpdateLayerTransform(frames.Resolve(frameIndex));
+                    var span = frames.Resolve(frameIndex);
+                    if (editedOnly && (span.Frame.AnimatedPath == null ||
+                        !m_EditedPaths.Contains(span.Frame.AnimatedPath.Path))) continue;
+                    UpdateLayerTransform(span);
                 }
             }
             finally
             {
+                m_EditedPaths.Clear();
                 Profiler.EndSample();
             }
         }

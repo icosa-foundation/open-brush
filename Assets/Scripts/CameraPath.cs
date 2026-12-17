@@ -435,6 +435,13 @@ namespace TiltBrush
             m_LastPlacedKnotInfo.Set(knot, CameraPathKnot.kDefaultControl, null, pathT);
         }
 
+        // Position, tangent and rotation edits also run on Undo and Redo. Visual-only
+        // refreshes after a canvas pose change must not schedule another evaluation.
+        private void NotifyAnimationPoseChanged()
+        {
+            if (belongsToAnimation) App.Scene?.animationUI_manager?.NotifyAnimationPathChanged(this);
+        }
+
         public void RefreshRotationKnotPolarities()
         {
             for (int i = 0; i < RotationKnots.Count - 1; ++i)
@@ -447,6 +454,7 @@ namespace TiltBrush
                     RotationKnots[i + 1].transform.rotation = r1.Negated();
                 }
             }
+            NotifyAnimationPoseChanged();
         }
 
         /// The MovementPath class will not clean up this knot gameObject.  It is the duty of the caller
@@ -467,6 +475,7 @@ namespace TiltBrush
             PositionKnots.Insert(index, knot);
             ValidatePathLooping();
             RefreshPathAfterPositionKnotAdded(index);
+            NotifyAnimationPoseChanged();
             AudioManager.m_Instance.ShowHideWidget(true, knot.transform.position);
 
             // The ControlType of m_LastPlacedKnotInfo is dependent on our index.  When we add to the
@@ -598,6 +607,7 @@ namespace TiltBrush
             {
                 AllKnots.Remove(knot);
                 RotationKnots.Remove(rotationKnot);
+                NotifyAnimationPoseChanged();
                 AudioManager.m_Instance.ShowHideWidget(false, knot.transform.position);
                 return;
             }
@@ -628,6 +638,7 @@ namespace TiltBrush
                 PositionKnots.RemoveAt(positionIndex);
                 ValidatePathLooping();
                 RefreshPathAfterPositionRemoval(positionIndex);
+                NotifyAnimationPoseChanged();
                 AudioManager.m_Instance.ShowHideWidget(false, knot.transform.position);
                 return;
             }
@@ -822,6 +833,7 @@ namespace TiltBrush
                     RefreshFovKnot(i);
                 }
             }
+            NotifyAnimationPoseChanged();
         }
 
         void RefreshRotationKnot(int index)
