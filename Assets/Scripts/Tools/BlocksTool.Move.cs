@@ -586,14 +586,17 @@ namespace TiltBrush
             bool changed = widget.EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
-                var origin = doc.GetModelOrigin();
-                int nextId = meshes.Max(m => m.id) + 1, nextGroup = meshes.Max(m => m.groupId) + 1;
-                var groups = new Dictionary<int, int>();
+                // In-place moves retain IDs, groups and offsets. Only a copy needs new ones.
+                var origin = clone ? doc.GetModelOrigin() : Vector3.zero;
+                int nextId = clone ? meshes.Max(m => m.id) + 1 : 0;
+                int nextGroup = clone ? meshes.Max(m => m.groupId) + 1 : 0;
+                var groups = clone ? new Dictionary<int, int>() : null;
                 foreach (var h in targets)
                 {
                     if (!h.Matches(doc)) return null;
                     var frame = h.NativeMeshToWorld;
-                    var local = frame.inverse * motion * frame;
+                    var inverse = frame.inverse;
+                    var local = inverse * motion * frame;
                     var mesh = h.Mesh;
                     var offset = clone ? origin : mesh.offset;
                     int group = mesh.groupId;
@@ -607,7 +610,7 @@ namespace TiltBrush
                     // Offset remains fixed for the importer's origin convention.
                     // Conjugate through the full frame so mirrored widgets and paired OBJ
                     // coordinates rotate about the same axes as their visible geometry.
-                    var localTurn = (frame.inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
+                    var localTurn = (inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
                     var result = mesh.CloneTransformed(local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
                     int index = clone && !stamp ? meshes.Count : h.DocumentIndex;
