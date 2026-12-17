@@ -21,7 +21,7 @@ using SQ = SharpQuill;
 
 namespace TiltBrush
 {
-    public static class Quill
+    public static partial class Quill
     {
         /// <summary>
         /// Options passed when the LoadQuillFile global command fires.
@@ -88,11 +88,10 @@ namespace TiltBrush
             // this one can't leave the previous project's background or skybox behind.
             LastLoadedBackgroundColor = null;
             LastLoaded360SkyboxName = null;
-            if (loadAnimations)
+            if (loadAnimations && chapterIndex >= 0)
             {
-                LastLoadedBackgroundColor = null;
-                LastLoaded360SkyboxName = null;
-                Debug.LogError("Quill animation import is not supported.");
+                // Both chapter readers collapse a paint table to a single drawing.
+                Debug.LogWarning("[OB_QUILL_ANIMATION] Omit the chapter index to import all paint frames.");
                 return;
             }
 
@@ -162,6 +161,14 @@ namespace TiltBrush
                     return;
                 }
 
+                // Only explicit whole-file imports use the paint table. Converting the
+                // current native frame must keep the normal LoadQuillCommand path.
+                if (loadAnimations)
+                {
+                    ImportPaintAnimation(sequence.RootLayer, rootWorldWithFlip, maxStrokes, layerName);
+                    return;
+                }
+
                 // Iterate only over top-level layers of the root group
                 foreach (var topLevelLayer in sequence.RootLayer.Children)
                 {
@@ -210,7 +217,6 @@ namespace TiltBrush
                         obLayer,
                         ref strokeCount,
                         maxStrokes,
-                        loadAnimations,
                         allCollectedStrokes,
                         createdWidgets,
                         imageCache,
@@ -271,7 +277,6 @@ namespace TiltBrush
             CanvasScript targetLayer,
             ref int strokeCount,
             int maxStrokes,
-            bool loadAnimations,
             List<Stroke> collectedStrokes,
             List<GrabWidget> createdWidgets,
             Dictionary<string, ReferenceImage> imageCache,
@@ -383,7 +388,6 @@ namespace TiltBrush
                         targetLayer,
                         ref strokeCount,
                         maxStrokes,
-                        loadAnimations,
                         collectedStrokes,
                         createdWidgets,
                         imageCache,

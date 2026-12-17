@@ -3799,6 +3799,82 @@ namespace TiltBrush.FrameAnimation
             return CompleteFrameLengthOperation(index, previousTimeline);
         }
 
+        internal int PlaybackFrameRate => m_Fps;
+
+        internal KeyFrameOperation ImportPaintTracks(
+            IReadOnlyList<ImportPaintAnimationCommand.PaintTrack> source, (int Track, int Frame) previous)
+        {
+            int firstTrack = Timeline.Count;
+            int length = Math.Max(GetTimelineLength(), source.Max(track => track.Length));
+            var before = CreateTimelineSnapshot();
+            var added = new List<AnimationTimelineModel.EditableTrack>();
+            var canvases = new List<CanvasScript>();
+            var strokes = new List<Stroke>();
+            try
+            {
+                foreach (var track in source)
+                {
+                    var spans = new List<AnimationTimelineModel.Span>(track.Holds.Count);
+                    int start = 0;
+                    foreach (var hold in track.Holds)
+                    {
+                        AnimationTimelineModel.FrameValue value;
+                        if (hold.Strokes.Count == 0)
+                        {
+                            value = NewEmptyFrameValue();
+                        }
+                        else
+                        {
+                            var canvas = App.Scene.AddCanvas();
+                            canvases.Add(canvas);
+                            canvas.gameObject.name = track.Name;
+                            value = NewDrawingFrameValue(canvas);
+                            foreach (var stroke in hold.Strokes)
+                            {
+                                stroke.m_IntendedCanvas = canvas;
+                                strokes.Add(stroke);
+                            }
+                        }
+                        // A static paint layer spans the sketch. Animated layers keep
+                        // their authored lengths and receive a blank tail if needed.
+                        int duration = track.Holds.Count == 1 && hold.Duration == 1 ? length : hold.Duration;
+                        spans.Add(new AnimationTimelineModel.Span(start, duration, value));
+                        start += duration;
+                    }
+                    int id = m_NextTrackId++;
+                    added.Add(new AnimationTimelineModel.EditableTrack(id, true, false,
+                        new AnimationTimelineModel.SparseFrameList(start, spans)));
+                    m_TrackNames[id] = track.Name;
+                }
+
+                // Reuse the ordinary Quill renderer. The editable canvas remains
+                // available for unsupported brushes, selection and save.
+                var memory = SketchMemoryScript.m_Instance;
+                foreach (var stroke in strokes) memory.MemoryListAdd(stroke);
+                if (strokes.Count > 0) memory.RenderStrokesDirectly(strokes);
+                foreach (var canvas in canvases) canvas.BatchManager.FlushMeshUpdates();
+
+                ApplySparseTimelineEdit(tracks =>
+                {
+                    tracks.AddRange(added);
+                    PadSparseTracks(tracks, length);
+                });
+                SelectTimelineFrame(firstTrack, 0);
+                ResetTimeline();
+                return CompleteKeyFrameOperation((firstTrack, 0), null, null, before, new List<SymmetryMirror>());
+            }
+            catch
+            {
+                RestoreTimelineSnapshot(before);
+                ReleaseTimelineSnapshot(before);
+                SelectTimelineFrame(previous.Track, previous.Frame);
+                foreach (var canvas in canvases) DestroyTimelineCanvas(canvas);
+                foreach (var track in added) m_TrackNames.Remove(track.Id);
+                ResetTimeline();
+                throw;
+            }
+        }
+
         internal bool TryGetSquashTracks(CanvasScript source, CanvasScript destination,
             out int sourceTrack, out int destinationTrack)
         {

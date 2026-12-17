@@ -22,6 +22,7 @@ using System.Reflection;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using TiltBrush.FrameAnimation;
+using SQ = SharpQuill;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -1222,6 +1223,57 @@ namespace TiltBrush.Tests
             Assert.IsTrue(stroke.IsGeometryEnabled);
             Assert.AreSame(canvas, manager.GetTimelineCanvas(0, frame));
             Assert.AreSame(canvas, manager.GetTimelineCanvas(0, frame + 1));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ImportPaintAnimationPreservesHoldsBlanksAndUndoAsOneEdit()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.SelectTimelineFrame(0, 0);
+            var original = App.Scene.ActiveCanvas;
+            var root = new SQ.LayerGroup("Root");
+            var paint = new SQ.LayerPaint("Ink") { Framerate = manager.PlaybackFrameRate };
+            var ink = new SQ.Stroke();
+            for (int i = 0; i < 4; ++i)
+            {
+                ink.Vertices.Add(new SQ.Vertex(new SQ.Vector3(0, 0, -i * 0.1f),
+                    new SQ.Vector3(0, 1, 0), new SQ.Vector3(0, 0, -1), new SQ.Color(1, 0, 0), 1f, 0.05f));
+            }
+            paint.Drawings.Add(new SQ.Drawing());
+            paint.Drawings.Add(new SQ.Drawing());
+            paint.Drawings[1].Data.Strokes.Add(ink);
+            paint.Frames.AddRange(new[] { 1, 1, 0, 1 });
+            root.Children.Add(paint);
+
+            var world = App.Scene.transform.localToWorldMatrix;
+            LogAssert.Expect(LogType.Warning,
+                "[OB_QUILL_ANIMATION] No layers imported. Animation exceeds the stroke limit (1).");
+            Quill.ImportPaintAnimation(root, world, 1, null);
+            Assert.AreEqual(1, manager.Timeline.Count);
+            Assert.AreSame(original, App.Scene.ActiveCanvas);
+            Quill.ImportPaintAnimation(root, world, 0, null);
+            Assert.AreEqual(2, manager.Timeline.Count);
+            var first = manager.GetTimelineCanvas(1, 0);
+            var last = manager.GetTimelineCanvas(1, 3);
+            Assert.AreSame(first, manager.GetTimelineCanvas(1, 1));
+            Assert.AreNotSame(first, last);
+            Assert.IsTrue(manager.GetFrameFilled(1, 0));
+            Assert.IsFalse(manager.GetFrameFilled(1, 2));
+            Assert.IsTrue(manager.GetFrameFilled(1, 3));
+            var saved = App.Scene.AnimationTracksSerialized().Tracks[1];
+            Assert.AreEqual("Ink", saved.Name);
+            CollectionAssert.AreEqual(new[] { 2, 1, 1 }, saved.Spans.Select(span => span.Duration));
+
+            memory.StepBack();
+            Assert.AreEqual(1, manager.GetTimelineLength());
+            Assert.AreSame(original, App.Scene.ActiveCanvas);
+            Assert.AreEqual(1, App.Scene.AnimationTracksSerialized().Tracks.Length);
+            memory.StepForward();
+            Assert.AreSame(first, manager.GetTimelineCanvas(1, 0));
+            Assert.AreSame(last, manager.GetTimelineCanvas(1, 3));
             yield return null;
         }
 
