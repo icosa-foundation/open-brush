@@ -19,7 +19,22 @@ namespace TiltBrush
         private Material m_SplitTint;
         private int m_Layer;
 
-        internal bool HasGeometry => m_Pieces.Count != 0;
+        internal bool HasPreview => m_Sources.Count != 0 || m_Pieces.Count != 0;
+
+        private void ReplaceRenderer(Renderer renderer)
+        {
+            m_Sources.Add((renderer, renderer.forceRenderingOff));
+            m_Layer = renderer.gameObject.layer;
+        }
+
+        // A dissolve changes one known part, including the case where nothing survives.
+        internal void BuildDissolve(BlocksTool.FaceHit hit, PeltzerFile source, MMesh result)
+        {
+            ResetPieces();
+            ReplaceRenderer(hit.Part.GetComponent<Renderer>());
+            if (result.faceCount > 0)
+                AddPiece(result, source.materials.ToDictionary(m => m.materialId, m => m.color), false);
+        }
 
         internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
             PeltzerMaterial paint = null, bool distinguishSplit = false)
@@ -36,36 +51,39 @@ namespace TiltBrush
                     index = native.DocumentIndex;
                 }
                 if (source.meshes[index] == result[index]) continue;
-                var renderer = filter.GetComponent<Renderer>();
-                m_Sources.Add((renderer, renderer.forceRenderingOff));
-                m_Layer = renderer.gameObject.layer;
+                ReplaceRenderer(filter.GetComponent<Renderer>());
             }
             for (int i = 0; i < result.Count; ++i)
             {
                 var part = result[i];
                 if (part.faceCount == 0 || (i < source.meshes.Count && part == source.meshes[i])) continue;
-                // Refill a display mesh when the cutter moves. The previous
-                // frame's immutable native revision is never modified.
-                if (m_Pieces.Count == m_DisplayMeshes.Count)
-                {
-                    var created = new Mesh { name = "Blocks edit preview" };
-                    created.MarkDynamic();
-                    m_DisplayMeshes.Add(created);
-                }
-                var mesh = m_DisplayMeshes[m_Pieces.Count];
-                mesh.Clear();
-                try
-                {
-                    var slots = BlocksModelImporter.FillMesh(mesh, part, colors);
-                    var pose = part.GetTransform() * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS);
-                    m_Pieces.Add((mesh, pose, slots.Select(BlocksModelImporter.SlotMaterial).ToArray(),
-                        distinguishSplit && i >= source.meshes.Count));
-                }
-                catch
-                {
-                    Clear();
-                    throw;
-                }
+                AddPiece(part, colors, distinguishSplit && i >= source.meshes.Count);
+            }
+        }
+
+        private void AddPiece(MMesh part, Dictionary<int, int> colors, bool split)
+        {
+            // Refill a display mesh when the cutter moves. The previous
+            // frame's immutable native revision is never modified.
+            if (m_Pieces.Count == m_DisplayMeshes.Count)
+            {
+                var created = new Mesh { name = "Blocks edit preview" };
+                created.MarkDynamic();
+                m_DisplayMeshes.Add(created);
+            }
+            var mesh = m_DisplayMeshes[m_Pieces.Count];
+            mesh.Clear();
+            try
+            {
+                var slots = BlocksModelImporter.FillMesh(mesh, part, colors);
+                var pose = part.GetTransform() * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS);
+                m_Pieces.Add((mesh, pose, slots.Select(BlocksModelImporter.SlotMaterial).ToArray(),
+                    split));
+            }
+            catch
+            {
+                Clear();
+                throw;
             }
         }
 
@@ -91,7 +109,7 @@ namespace TiltBrush
             }
         }
 
-        private void ResetPieces()
+        internal void ResetPieces()
         {
             foreach (var source in m_Sources)
                 if (source.renderer != null) source.renderer.forceRenderingOff = source.wasHidden;

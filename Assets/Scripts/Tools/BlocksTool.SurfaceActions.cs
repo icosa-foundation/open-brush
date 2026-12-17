@@ -1,7 +1,6 @@
 // Copyright 2026 The Open Brush Authors
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Collections.Generic;
 using com.google.apps.peltzer.client.model.core;
 using UnityEngine;
 
@@ -22,7 +21,7 @@ namespace TiltBrush
 
         private void ClearDissolvePreview()
         {
-            m_DissolvePreview.Clear();
+            m_DissolvePreview.ResetPieces();
             m_DissolveHover = default;
             m_DissolveResult = null;
         }
@@ -42,13 +41,11 @@ namespace TiltBrush
             }
             if (preview && m_DissolveResult != null)
             {
-                if (!m_DissolvePreview.HasGeometry)
+                if (!m_DissolvePreview.HasPreview)
                 {
                     var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
                     if (!hit.Matches(doc)) return null;
-                    var meshes = new List<MMesh>(doc.meshes);
-                    meshes[hit.DocumentIndex] = m_DissolveResult;
-                    m_DissolvePreview.Build(hit.Widget, doc, meshes);
+                    m_DissolvePreview.BuildDissolve(hit, doc, m_DissolveResult);
                 }
                 m_DissolvePreview.Draw(hit.NativeModelToWorld);
             }
