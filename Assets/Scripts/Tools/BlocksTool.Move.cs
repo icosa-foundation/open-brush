@@ -429,13 +429,14 @@ namespace TiltBrush
                     x >= y ? new Vector3(1, 1, -1) : new Vector3(1, -1, 1);
                 m_Mirror = axes * Matrix4x4.Scale(sign) * inverse * m_Mirror;
             }
-            var worldTurn = Dragging && !desktop ? rotation * Quaternion.Inverse(m_StartRotation) : Quaternion.identity;
+            var worldTurn = Quaternion.identity;
             var motion = Matrix4x4.identity;
             if (!constrained)
             {
-                if (Dragging) motion = DragMotion(ray, rotation, desktop, delta);
-                motion *= Matrix4x4.Translate(stepPivot) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
-                    m_Mirror * Matrix4x4.Translate(-stepPivot);
+                if (Dragging) motion = DragMotion(ray, rotation, desktop, delta, out worldTurn);
+                if (m_MeshScale != 1f || !m_Mirror.isIdentity)
+                    motion *= Matrix4x4.Translate(stepPivot) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
+                        m_Mirror * Matrix4x4.Translate(-stepPivot);
             }
             if (constrained)
                 motion = MeshHandleMotion(ray.origin, snapPressure, !held, out worldTurn);

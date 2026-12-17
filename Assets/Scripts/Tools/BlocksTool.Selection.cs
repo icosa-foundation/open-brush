@@ -386,10 +386,10 @@ namespace TiltBrush
             return snapped;
         }
 
-        private Matrix4x4 DragMotion(Ray ray, Quaternion rotation, bool desktop, Vector2 delta)
+        private Matrix4x4 DragMotion(Ray ray, Quaternion rotation, bool desktop, Vector2 delta, out Quaternion turn)
         {
             Vector3 translation = ray.origin - m_StartPosition;
-            var turn = rotation * Quaternion.Inverse(m_StartRotation);
+            turn = rotation.Equals(m_StartRotation) ? Quaternion.identity : rotation * Quaternion.Inverse(m_StartRotation);
             if (desktop)
             {
                 var camera = App.VrSdk.GetVrCamera();
@@ -443,7 +443,7 @@ namespace TiltBrush
                 return;
             }
             var previous = m_PreviewValid ? m_VertexContact : null;
-            var motion = DragMotion(ray, rotation, desktop, delta);
+            var motion = DragMotion(ray, rotation, desktop, delta, out _);
             if (Mode == EditMode.Extrude)
             {
                 float taper = StepScale(ref m_TaperSteps, StickStep(desktop).y, allowCollapse: true);
