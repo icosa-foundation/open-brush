@@ -564,6 +564,39 @@ namespace TiltBrush.Tests
                 }
 
                 yield return WaitForSound(true);
+
+                // Duplicate paint over four blanks and add eight silent frames. The
+                // existing speaker must stay off past the former loop boundary at 16.
+                manager.TimelineSlideDown(false);
+                var extension = manager.DuplicateKeyFrame(0, 0);
+                Assert.IsTrue(extension.Succeeded);
+                Assert.AreEqual(24, manager.GetTimelineLength());
+                manager.SelectTimelineFrame(0, 0);
+                manager.TimelineSlideDown(true);
+                yield return WaitForSound(true);
+                Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                manager.TimelineSlideDown(false);
+                manager.StartAnimation();
+                float extendedFrame = 0;
+                deadline = Time.realtimeSinceStartup + 8;
+                while (extendedFrame < 18 && Time.realtimeSinceStartup < deadline)
+                {
+                    camera.Render();
+                    yield return null;
+                    if (!player.TryGetPlaybackFrame(out extendedFrame)) extendedFrame = 0;
+                }
+                Assert.That(extendedFrame, Is.InRange(18f, 24f));
+                Assert.IsTrue(manager.IsPresentedByImm(extension.CreatedCanvas));
+                Assert.IsFalse(document.GetLayersManaged().Single(l => l.Id == speaker.Id).IsVisible);
+                Assert.IsFalse(source.isPlaying);
+                manager.StopAnimation();
+                manager.RestoreKeyFrameOperation(extension, (0, 0));
+                manager.DiscardKeyFrameOperationUndoState(extension, false);
+                manager.TimelineSlideDown(true);
+                yield return WaitForSound(true);
+                Assert.AreEqual(16, manager.GetTimelineLength());
+                Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+
                 controller.SpatialBlend = 0.5f;
                 yield return WaitForSound(false);
                 controller.SpatialBlend = 1f;
