@@ -217,8 +217,10 @@ namespace TiltBrush
         {
             if (!CanCarryMotion(layer) || playbackFps <= 0) return 0;
             var poses = layer.Animation?.Keys?.Transform;
-            if (poses == null || poses.Count < 2 || poses[0].Time != 0 || poses[1].Time <= 0 ||
-                poses[^1].Time != timelineTicks || !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0)) return 0;
+            if (poses == null || poses.Count < 2 || poses[0].Time < 0 ||
+                !(timelineTicks > 0 && (double)timelineTicks <= int.MaxValue) ||
+                timelineTicks != (int)timelineTicks || poses[^1].Time > (int)timelineTicks ||
+                !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0)) return 0;
             for (int i = 1; i < poses.Count; ++i)
             {
                 var start = poses[i - 1];
@@ -227,14 +229,30 @@ namespace TiltBrush
                     end.Time <= start.Time ||
                     end.Value.Scale != poses[0].Value.Scale || end.Value.Flip != poses[0].Value.Flip) return 0;
             }
-            long ticks = (long)poses[^1].Time * playbackFps;
+            long ticks = (long)timelineTicks * playbackFps;
             long frames = ticks / kQuillTicksPerSecond;
             return ticks % kQuillTicksPerSecond == 0 && frames >= 2 && frames <= (1 << 24) ? (int)frames : 0;
         }
 
-        private static CameraPathMetadata CreateSmoothMotion(SQ.Layer layer, Matrix4x4 parent)
+        // IMM holds the first and last poses outside their keyed interval.
+        // Coincident zero-tangent knots keep both position and rotation still
+        // without splitting the drawing or restarting a moving sound.
+        internal static List<SQ.Keyframe<SQ.Transform>> MotionKeys(
+            List<SQ.Keyframe<SQ.Transform>> source, int duration)
         {
-            var keys = layer.Animation.Keys.Transform;
+            if (source[0].Time == 0 && source[^1].Time == duration) return source;
+            var keys = new List<SQ.Keyframe<SQ.Transform>>(source.Count + 2);
+            if (source[0].Time > 0)
+                keys.Add(new SQ.Keyframe<SQ.Transform>(0, source[0].Value, SQ.Interpolation.Smoothstep));
+            keys.AddRange(source);
+            if (source[^1].Time < duration)
+                keys.Add(new SQ.Keyframe<SQ.Transform>(duration, source[^1].Value, SQ.Interpolation.None));
+            return keys;
+        }
+
+        private static CameraPathMetadata CreateSmoothMotion(SQ.Layer layer, Matrix4x4 parent, int duration)
+        {
+            var keys = MotionKeys(layer.Animation.Keys.Transform, duration);
             var pivot = ConvertSQTransformMatrix(layer.Pivot, includeFlip: true);
             var positions = new CameraPathPositionKnotMetadata[keys.Count];
             var rotations = new CameraPathRotationKnotMetadata[keys.Count];
@@ -335,7 +353,7 @@ namespace TiltBrush
                     poses.Length == 0 ? ConstantValue(layer, "transform keys", keys?.Transform, layer.Transform)
                     : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
-                var motion = motionFrames > 0 ? CreateSmoothMotion(layer, parent) : null;
+                var motion = motionFrames > 0 ? CreateSmoothMotion(layer, parent, (int)timelineTicks) : null;
                 if (inherited.Path != null)
                 {
                     if (CanInheritMotion(layer))

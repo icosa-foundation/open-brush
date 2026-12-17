@@ -103,6 +103,13 @@ namespace TiltBrush.Tests
             var keys = paint.Animation.Keys.Transform;
             keys.Add(new SQ.Keyframe<SQ.Transform>(0, pose, SQ.Interpolation.Smoothstep));
             keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
+            keys[0].Time = 6300;
+            Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            var padded = Quill.MotionKeys(keys, 37800);
+            CollectionAssert.AreEqual(new[] { 0, 6300, 18900, 37800 }, padded.Select(k => k.Time));
+            CollectionAssert.AreEqual(new[] { pose, pose, middle, middle }, padded.Select(k => k.Value));
+            Assert.AreEqual(2, keys.Count);
+            keys[0].Time = 0;
             Assert.AreEqual(12, Quill.SmoothMotionDuration(paint, 18900, 8));
             keys.Add(new SQ.Keyframe<SQ.Transform>(37800, pose, SQ.Interpolation.None));
             Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
