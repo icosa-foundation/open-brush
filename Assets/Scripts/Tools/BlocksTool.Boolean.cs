@@ -7,6 +7,7 @@ using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.csg;
 using com.google.apps.peltzer.client.model.export;
+using com.google.apps.peltzer.client.serialization;
 using TiltBrush.MeshEditing;
 using UnityEngine;
 using Operation = com.google.apps.peltzer.client.model.csg.CsgOperations.CsgOperation;
@@ -273,8 +274,8 @@ namespace TiltBrush
             paintUnchanged = false;
             bool painted = false;
             var meshes = new List<MMesh>(source.meshes);
-            var origin = source.GetModelOrigin();
-            var meshIds = BlocksModelImporter.MeshIds(source);
+            var origin = Vector3.zero;
+            BlocksModelImporter.IdAllocator meshIds = null;
             var targets = new List<(int index, List<MMesh> pieces)>();
             for (int i = 0; i < meshes.Count; i++)
             {
@@ -307,6 +308,17 @@ namespace TiltBrush
                 }
                 if (pieces.Count == 0)
                     meshes[index] = target.EmptyCopy();
+                if (pieces.Count > 1)
+                {
+                    // Only additional pieces need fresh IDs and origin compensation.
+                    // Reject an oversized split before showing an uncommittable cut.
+                    if (meshes.Count + pieces.Count - 1 > SerializationConsts.MAX_MESHES_PER_FILE) return null;
+                    if (meshIds == null)
+                    {
+                        origin = source.GetModelOrigin();
+                        meshIds = BlocksModelImporter.MeshIds(source);
+                    }
+                }
                 for (int i = 0; i < pieces.Count; i++)
                 {
                     var piece = pieces[i];
