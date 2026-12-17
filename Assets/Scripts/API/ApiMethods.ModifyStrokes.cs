@@ -304,18 +304,7 @@ namespace TiltBrush
                     "Strokes from different linked groups can't be joined as a range");
                 return firstStroke;
             }
-            foreach (var stroke in strokesToJoin) { stroke.LeaveSymmetryGroup(); }
-            MergeJoinedStrokeColors(strokesToJoin, firstStroke);
-            firstStroke.m_ControlPoints = strokesToJoin.SelectMany(x => x.m_ControlPoints).ToArray();
-            for (int i = 1; i < strokesToJoin.Count; i++)
-            {
-                var stroke = strokesToJoin[i];
-                SketchMemoryScript.m_Instance.RemoveMemoryObject(stroke);
-                stroke.DestroyStroke();
-            }
-            firstStroke.Uncreate();
-            firstStroke.m_ControlPointsToDrop = Enumerable.Repeat(false, firstStroke.m_ControlPoints.Length).ToArray();
-            firstStroke.Recreate(null, firstStroke.Canvas);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(JoinStrokeCommand.AppendRange(strokesToJoin));
             return firstStroke;
         }
 

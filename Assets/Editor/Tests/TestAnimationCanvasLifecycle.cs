@@ -1659,6 +1659,17 @@ namespace TiltBrush.Tests
             SketchMemoryScript.m_Instance.StepBack();
             Assert.IsTrue(source.IsGeometryEnabled);
             Assert.AreEqual(4, result.count);
+
+            var originals = memory.GetMemoryList.ToArray();
+            var joined = ApiMethods.JoinStrokes(0, -1);
+            Assert.AreSame(originals[0], joined);
+            Assert.AreEqual(12, joined.m_ControlPoints.Length);
+            Assert.IsTrue(originals.Skip(1).All(stroke => !stroke.IsGeometryEnabled));
+            memory.StepBack();
+            CollectionAssert.AreEqual(originals, memory.GetMemoryList);
+            Assert.IsTrue(originals.All(stroke => stroke.IsGeometryEnabled && stroke.m_ControlPoints.Length == 4));
+            memory.StepForward();
+            Assert.AreEqual(12, joined.m_ControlPoints.Length);
             yield return null;
         }
 

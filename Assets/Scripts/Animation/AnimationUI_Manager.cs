@@ -544,6 +544,17 @@ namespace TiltBrush.FrameAnimation
                     return true;
                 }
             }
+            // The two-stroke update below cannot account for every removed stroke
+            // in a range. Refresh just the owning drawing, even after a frame change.
+            if (leaf is JoinStrokeCommand range && range.RangeTarget is Stroke survivor)
+            {
+                var owner = survivor.Canvas == App.Scene.SelectionCanvas ? survivor.m_PreviousCanvas : survivor.Canvas;
+                if (m_Drawings.TryGet(owner, out var joinedDrawing))
+                {
+                    MarkDrawingContentChanged(joinedDrawing);
+                    return true;
+                }
+            }
             // Snip and Join change membership and rewrite the surviving stroke together.
             // Re-read both in timeline order on Undo/Redo. Other drawings and linked groups
             // still use the existing verification and Canvas fallback.
