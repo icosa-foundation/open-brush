@@ -57,7 +57,7 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
-        private static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
+        internal static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
             out Plane commonPlane, out int indexOfThird)
         {
             commonPlane = new Plane();
@@ -108,7 +108,7 @@ namespace com.google.apps.peltzer.client.model.core
                 VerticesOnPlane(mesh, vertexIds, plane, third);
         }
 
-        private static bool VerticesOnPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
+        internal static bool VerticesOnPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
             Plane plane, int third = -1)
         {
             for (int i = third < 0 ? 0 : 2; i < vertexIds.Count; i++)

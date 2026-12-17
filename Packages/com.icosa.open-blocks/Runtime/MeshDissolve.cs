@@ -21,8 +21,6 @@ namespace com.google.apps.peltzer.client.model.core
 {
     public static class MeshDissolve
     {
-        private const float MAX_COPLANAR_DISTANCE = 0.001f;
-
         public static bool DeleteEdge(MMesh mesh, int a, int b)
         {
             var sides = new List<(Face face, int index)>();
@@ -74,60 +72,11 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         public static bool AreVerticesCoplanar(MMesh mesh, ReadOnlyCollection<int> vertexIds)
-        {
-            // Easy case: if there are 3 or fewer vertices, they are coplanar.
-            if (vertexIds.Count <= 3) return true;
-
-            Plane facePlane;
-            int indexOfThird;
-            if (!CalculateCommonPlane(mesh, vertexIds, out facePlane, out indexOfThird))
-            {
-                return false;
-            }
-
-            // Now we need to check the remaining vertices to see if they are on the same plane.
-            // We start at i == 2 because we know 0 and 1 are on the plane (as they were part of the definition).
-            for (int i = 2; i < vertexIds.Count; i++)
-            {
-                // The third vertex that was used to define the plane is also coplanar by definition, so skip it for
-                // a mild performance gain.
-                if (i == indexOfThird) continue;
-
-                Vector3 pos = mesh.VertexPositionInMeshCoords(vertexIds[i]);
-
-                // To check if it's coplanar, we just calculate the distance from the vertex to the plane.
-                // If that's not close to 0, then the vertex is not on the face's plane.
-                if (Mathf.Abs(facePlane.GetDistanceToPoint(pos)) > MAX_COPLANAR_DISTANCE)
-                {
-                    return false;
-                }
-            }
-
-            // If we got here, we didn't find any vertices that were too far away from the face's plane, so we have
-            // determined that the face is coplanar.
-            return true;
-        }
+            => MeshMath.AreVerticesCoplanar(mesh, vertexIds);
 
         public static bool AreFacesCoplanar(MMesh mesh, Face face1, Face face2)
-        {
-            Plane facePlane;
-            int indexOfThird;
-            if (!CalculateCommonPlane(mesh, face1.vertexIds, out facePlane, out indexOfThird))
-            {
-                return false;
-            }
-
-            foreach (int vertexId in face2.vertexIds)
-            {
-                Vector3 pos = mesh.VertexPositionInMeshCoords(vertexId);
-                if (Mathf.Abs(facePlane.GetDistanceToPoint(pos)) > MAX_COPLANAR_DISTANCE)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+            => MeshMath.CalculateCommonPlane(mesh, face1.vertexIds, out var plane, out _) &&
+                MeshMath.VerticesOnPlane(mesh, face2.vertexIds, plane);
 
         public static bool RemoveRedundantColinearVertices(MMesh mesh, IEnumerable<int> candidateVertexIds)
         {
@@ -247,30 +196,7 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
             out Plane commonPlane, out int indexOfThird)
-        {
-            commonPlane = new Plane();
-            indexOfThird = -1;
-
-            // We need at least 3 vertices to get a plane.
-            if (vertexIds.Count < 3) return false;
-
-            // We need three non-colinear vertices to define the face's plane.
-            // We will use vertices 0, 1 and search for another one that's not colinear with them.
-            Vector3 first = mesh.VertexPositionInMeshCoords(vertexIds[0]);
-            Vector3 second = mesh.VertexPositionInMeshCoords(vertexIds[1]);
-            for (int i = 2; i < vertexIds.Count; i++)
-            {
-                Vector3 third = mesh.VertexPositionInMeshCoords(vertexIds[i]);
-                if (!Math3d.AreColinear(first, second, third))
-                {
-                    // Found it. Vertices 0, 1 and i are non-colinear so we will use them to define a plane.
-                    commonPlane = new Plane(first, second, third);
-                    indexOfThird = i;
-                    return true;
-                }
-            }
-            return false;
-        }
+            => MeshMath.CalculateCommonPlane(mesh, vertexIds, out commonPlane, out indexOfThird);
 
         public static void DeleteFaceAndMergeAdjacentFaces(MMesh mesh, int faceId)
         {
