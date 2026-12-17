@@ -247,22 +247,26 @@ namespace TiltBrush
         internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, bool reportError = false)
         {
             var source = hit.Mesh;
-            var mesh = source.Clone();
+            MMesh mesh;
             var ids = hit.Face.vertexIds;
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             try
             {
                 if (hit.Kind == BlocksTool.Element.Face)
                 {
-                    if (!MeshDissolve.TryDeleteFace(mesh, hit.Face.id)) return null;
+                    mesh = MeshDissolve.PreviewDeleteFace(source, hit.Face.id);
                 }
                 else if (hit.Kind == BlocksTool.Element.Vertex)
                 {
-                    if (!MeshDissolve.TryDeleteVertex(mesh, ids[hit.Index])) return null;
+                    mesh = MeshDissolve.PreviewDeleteVertex(source, ids[hit.Index]);
                 }
-                else if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
-                    allowNoncoplanar)) return null;
-                return MeshDissolve.TryFinish(source, mesh, allowNoncoplanar) &&
+                else
+                {
+                    mesh = source.Clone();
+                    if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
+                        allowNoncoplanar)) return null;
+                }
+                return mesh != null && MeshDissolve.TryFinish(source, mesh, allowNoncoplanar) &&
                     mesh.SerializationLimitError() == null ? mesh : null;
             }
             catch (Exception ex)

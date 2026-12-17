@@ -199,18 +199,24 @@ namespace com.google.apps.peltzer.client.model.core
                 $"Cannot collapse face {faceId} without pinching an adjacent face.");
         }
 
-        public static bool TryDeleteFace(MMesh mesh, int faceId)
+        public static bool TryDeleteFace(MMesh mesh, int faceId) =>
+            DeleteFace(mesh, faceId, inPlace: true) != null;
+
+        public static MMesh PreviewDeleteFace(MMesh source, int faceId) =>
+            DeleteFace(source, faceId, inPlace: false);
+
+        private static MMesh DeleteFace(MMesh source, int faceId, bool inPlace)
         {
-            var face = mesh.GetFace(faceId);
+            var face = source.GetFace(faceId);
             var deleted = new HashSet<int>(face.vertexIds);
-            if (deleted.Count < 3 || deleted.Count != face.vertexIds.Count) return false;
+            if (deleted.Count < 3 || deleted.Count != face.vertexIds.Count) return null;
             var affected = new HashSet<int>();
             var center = Vector3.zero;
             foreach (int id in face.vertexIds)
             {
-                center += mesh.VertexPositionInMeshCoords(id);
+                center += source.VertexPositionInMeshCoords(id);
                 // Include faces that only touch the deleted ring at a vertex.
-                affected.UnionWith(mesh.reverseTable[id]);
+                affected.UnionWith(source.reverseTable[id]);
             }
             affected.Remove(faceId);
 
@@ -218,24 +224,25 @@ namespace com.google.apps.peltzer.client.model.core
             // the second occurrence would invent an edge across the neighbour.
             foreach (int id in affected)
             {
-                var loop = mesh.GetFace(id).vertexIds;
-                if (loop.Count < 3) return false;
+                var loop = source.GetFace(id).vertexIds;
+                if (loop.Count < 3) return null;
                 bool previous = deleted.Contains(loop[^1]);
                 int runs = 0;
                 foreach (int vertex in loop)
                 {
                     bool remove = deleted.Contains(vertex);
-                    if (remove && !previous && ++runs > 1) return false;
+                    if (remove && !previous && ++runs > 1) return null;
                     previous = remove;
                 }
             }
 
+            var mesh = inPlace ? source : source.Clone();
             var op = mesh.StartOperation();
             int merged = op.AddVertexMeshSpace(center / deleted.Count).id;
-            var cleanup = new HashSet<int> { merged };
+            var cleanup = new HashSet<int>();
             foreach (int id in affected)
             {
-                var adjacent = mesh.GetFace(id);
+                var adjacent = source.GetFace(id);
                 var replacement = ReplaceDeletedFaceVerticesWithMergedVertex(adjacent, deleted, merged);
                 if (replacement.Count >= 3) op.ModifyFace(id, replacement, adjacent.properties);
                 else
@@ -246,9 +253,12 @@ namespace com.google.apps.peltzer.client.model.core
             }
             foreach (int id in deleted) op.DeleteVertex(id);
             op.DeleteFace(faceId);
+            // Only the replacement loops can reference the new center.
+            if (op.modifiedFaces.Count == 0) op.DeleteVertex(merged);
+            cleanup.Remove(merged);
+            MeshFixer.RemoveUnusedOriginals(source, op, cleanup);
             op.Commit();
-            MeshFixer.RemoveUnusedVertices(mesh, cleanup);
-            return true;
+            return mesh;
         }
 
         public static void DeleteVertexAndMergeAdjacentFaces(MMesh mesh, int vertexId)
@@ -257,9 +267,15 @@ namespace com.google.apps.peltzer.client.model.core
                 $"Cannot dissolve vertex {vertexId} into a single polygon.");
         }
 
-        public static bool TryDeleteVertex(MMesh mesh, int vertexId)
+        public static bool TryDeleteVertex(MMesh mesh, int vertexId) =>
+            DeleteVertex(mesh, vertexId, inPlace: true) != null;
+
+        public static MMesh PreviewDeleteVertex(MMesh source, int vertexId) =>
+            DeleteVertex(source, vertexId, inPlace: false);
+
+        private static MMesh DeleteVertex(MMesh source, int vertexId, bool inPlace)
         {
-            if (!mesh.reverseTable.TryGetValue(vertexId, out var incident) || incident.Count == 0) return false;
+            if (!source.reverseTable.TryGetValue(vertexId, out var incident) || incident.Count == 0) return null;
 
             // Each incident face contributes a directed path, from the vertex after
             // the removed corner to the one before it. Reject branches and bad winding.
@@ -268,14 +284,14 @@ namespace com.google.apps.peltzer.client.model.core
             int start = 0;
             foreach (int faceId in incident)
             {
-                var face = mesh.GetFace(faceId);
+                var face = source.GetFace(faceId);
                 var ids = face.vertexIds;
                 int corner = ids.IndexOf(vertexId);
-                if (corner < 0 || ids.Count < 3) return false;
+                if (corner < 0 || ids.Count < 3) return null;
                 int from = ids[(corner + 1) % ids.Count];
                 int to = ids[(corner + ids.Count - 1) % ids.Count];
                 if (from == vertexId || to == vertexId || from == to ||
-                    !paths.TryAdd(from, (face, corner)) || !ends.Add(to)) return false;
+                    !paths.TryAdd(from, (face, corner)) || !ends.Add(to)) return null;
                 // A closed fan has no boundary to choose the first face. Keep
                 // its material and first ear stable across adjacency rebuilds.
                 if (paths.Count == 1 || faceId < paths[start].face.id) start = from;
@@ -287,7 +303,7 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int from in paths.Keys)
             {
                 if (ends.Contains(from)) continue;
-                if (open) return false;
+                if (open) return null;
                 start = from;
                 open = true;
             }
@@ -302,27 +318,28 @@ namespace com.google.apps.peltzer.client.model.core
                 for (int i = 1; i < ids.Count - 1; ++i)
                 {
                     int id = ids[(path.corner + i) % ids.Count];
-                    if (id == vertexId || !seen.Add(id)) return false;
+                    if (id == vertexId || !seen.Add(id)) return null;
                     loop.Add(id);
                 }
                 current = ids[(path.corner + ids.Count - 1) % ids.Count];
             }
-            if (paths.Count != 0) return false;
+            if (paths.Count != 0) return null;
             if (open)
             {
-                if (!seen.Add(current)) return false;
+                if (!seen.Add(current)) return null;
                 loop.Add(current);
             }
-            else if (current != start) return false;
-            if (loop.Count < 3) return false;
+            else if (current != start) return null;
+            if (loop.Count < 3) return null;
 
+            var mesh = inPlace ? source : source.Clone();
             var op = mesh.StartOperation();
             foreach (int faceId in incident)
                 if (faceId != first.id) op.DeleteFace(faceId);
             op.ModifyFace(first.id, loop, first.properties);
             op.DeleteVertex(vertexId);
             op.Commit();
-            return true;
+            return mesh;
         }
 
         private static List<int> ReplaceDeletedFaceVerticesWithMergedVertex(
