@@ -248,7 +248,9 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int id in affected)
                 if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face)) return false;
             mesh.RecalcBounds();
-            if (!MeshMath.PreservesClosedVolume(source, mesh)) return false;
+            // Only single-operation edits have a complete set of removed loops.
+            if (operation != null) affected.UnionWith(operation.deletedFaces);
+            if (!MeshMath.PreservesClosedVolume(source, mesh, operation == null ? null : affected)) return false;
             changed = affected;
             return true;
         }

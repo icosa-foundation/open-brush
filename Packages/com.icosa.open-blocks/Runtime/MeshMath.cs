@@ -198,17 +198,18 @@ namespace com.google.apps.peltzer.client.model.core
             double before = source.ClosedSixVolume;
             if (before == 0) return true;
 
-            // With identical loops only incident faces change. Use the very
-            // same origin as the cached source sum so unchanged terms cancel.
-            // Never carry a delta forward into the next committed revision.
-            if (affected != null && affected.Count * 2 < source.faceCount && source.SharesTopology(candidate))
+            // Use the same origin as the cached source sum so unchanged terms
+            // cancel. Never carry a delta forward into the committed revision.
+            if (affected != null && affected.Count * 2 < source.faceCount &&
+                (source.SharesTopology(candidate) || (source.faceCount >= 256 &&
+                    affected.Count * 4 <= source.faceCount && PreservesPatchBoundary(source, candidate, affected))))
             {
                 var center = source.localBounds.center;
                 double estimate = before;
                 foreach (int id in affected)
                 {
-                    estimate -= FaceSixVolume(source, source.GetFace(id), center);
-                    estimate += FaceSixVolume(candidate, candidate.GetFace(id), center);
+                    if (source.TryGetFace(id, out var old)) estimate -= FaceSixVolume(source, old, center);
+                    if (candidate.TryGetFace(id, out var current)) estimate += FaceSixVolume(candidate, current, center);
                 }
 
                 // Only fast-accept well-separated values. For thin solids,
@@ -275,19 +276,54 @@ namespace com.google.apps.peltzer.client.model.core
                 mesh.VertexPositionInMeshCoords(triangle.vertId2) - center);
         }
 
+        private static bool AddDirectedEdges(Face face, HashSet<(int, int)> edges)
+        {
+            var loop = face.vertexIds;
+            if (loop.Count < 3) return false;
+            for (int i = 0; i < loop.Count; ++i)
+            {
+                int left = loop[i], right = loop[(i + 1) % loop.Count];
+                if (left == right || !edges.Add((left, right))) return false;
+            }
+            return true;
+        }
+
+        // The source is known closed. Boundary edges must survive with their
+        // original winding. Internal edges can only appear or disappear in pairs.
+        private static bool PreservesPatchBoundary(MMesh source, MMesh candidate, HashSet<int> affected)
+        {
+            var before = new HashSet<(int, int)>();
+            var after = new HashSet<(int, int)>();
+            foreach (int id in affected)
+            {
+                if (source.TryGetFace(id, out var old) && !AddDirectedEdges(old, before)) return false;
+                if (candidate.TryGetFace(id, out var current) && !AddDirectedEdges(current, after)) return false;
+            }
+            foreach (var (a, b) in before)
+            {
+                if (after.Contains((a, b))) continue;
+                if (!before.Contains((b, a)) || after.Contains((b, a))) return false;
+            }
+            foreach (var (a, b) in after)
+            {
+                if (before.Contains((a, b))) continue;
+                if (!after.Contains((b, a)) || before.Contains((b, a))) return false;
+                // A new diagonal between old vertices could duplicate an edge
+                // outside the edit. Check the less connected endpoint once.
+                if (a > b || !source.HasVertex(a) || !source.HasVertex(b)) continue;
+                if (!source.reverseTable.ContainsKey(a) || !source.reverseTable.ContainsKey(b)) continue;
+                var (faces, other) = source.EdgeFaceCandidates(a, b);
+                foreach (int id in faces)
+                    if (other.Contains(id) && HasEdge(source.GetFace(id).vertexIds, a, b)) return false;
+            }
+            return true;
+        }
+
         internal static bool CheckClosedTopology(MMesh mesh)
         {
             var edges = new HashSet<(int, int)>();
             foreach (var face in mesh.GetFaces())
-            {
-                var loop = face.vertexIds;
-                if (loop.Count < 3) return false;
-                for (int i = 0; i < loop.Count; ++i)
-                {
-                    int left = loop[i], right = loop[(i + 1) % loop.Count];
-                    if (left == right || !edges.Add((left, right))) return false;
-                }
-            }
+                if (!AddDirectedEdges(face, edges)) return false;
             foreach (var (a, b) in edges)
                 if (!edges.Contains((b, a))) return false;
             return true;
