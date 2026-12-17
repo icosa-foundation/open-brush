@@ -45,10 +45,12 @@ namespace com.google.apps.peltzer.client.model.core
         public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion)
             => MoveVertices(source, vertices, motion, null);
 
-        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion, int? weldTo)
-            => MoveVertices(source, vertices, new Motion(motion), weldTo);
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion, int? weldTo,
+            bool allowNoncoplanarFaces = false)
+            => MoveVertices(source, vertices, new Motion(motion), weldTo, allowNoncoplanarFaces);
 
-        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Motion motion, int? weldTo)
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Motion motion, int? weldTo,
+            bool allowNoncoplanarFaces = false)
         {
             var result = source.Clone();
             if (weldTo.HasValue && (vertices.Count != 1 || vertices[0] == weldTo.Value ||
@@ -58,14 +60,17 @@ namespace com.google.apps.peltzer.client.model.core
             if (affected == null || result.faceCount == 0) return null;
 
             // Keep the original polygon wherever a moved convex corner can be split off.
-            var repair = result.StartOperation();
-            foreach (int id in affected)
+            if (!allowNoncoplanarFaces)
             {
-                if (!result.TryGetFace(id, out var face)) continue;
-                if (!MeshFixer.SplitFaceIfNeeded(result, repair, face, moved)) return null;
+                var repair = result.StartOperation();
+                foreach (int id in affected)
+                {
+                    if (!result.TryGetFace(id, out var face)) continue;
+                    if (!MeshFixer.SplitFaceIfNeeded(result, repair, face, moved)) return null;
+                }
+                repair.Commit();
+                affected.UnionWith(repair.addedFaces);
             }
-            repair.Commit();
-            affected.UnionWith(repair.addedFaces);
             foreach (int id in affected)
             {
                 if (!result.TryGetFace(id, out var face)) continue;

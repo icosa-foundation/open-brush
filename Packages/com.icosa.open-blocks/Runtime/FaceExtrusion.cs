@@ -14,19 +14,21 @@ namespace com.google.apps.peltzer.client.model.core
         public static MMesh PullFaces(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion)
             => PullFaces(source, faceIds, motion, 0);
 
-        public static MMesh PullFaces(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion, float mergeDistance)
+        public static MMesh PullFaces(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion, float mergeDistance,
+            bool allowNoncoplanarFaces = false)
         {
-            return Extrude(source, faceIds, motion, mergeDistance, null);
+            return Extrude(source, faceIds, motion, mergeDistance, null, allowNoncoplanarFaces);
         }
 
         // The snapped distance is shared, but each cap travels along its own normal.
         // At a shared corner intersect the offset planes instead of building two
         // internal walls on the same edge of the original solid.
         public static MMesh PullAlongNormals(MMesh source, IEnumerable<int> faceIds, Matrix4x4 taper,
-            float mergeDistance, float distance) => Extrude(source, faceIds, taper, mergeDistance, distance);
+            float mergeDistance, float distance, bool allowNoncoplanarFaces = false)
+            => Extrude(source, faceIds, taper, mergeDistance, distance, allowNoncoplanarFaces);
 
         private static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
-            float mergeDistance, float? distance)
+            float mergeDistance, float? distance, bool allowNoncoplanarFaces)
         {
             var remaining = new HashSet<int>(faceIds);
             var selected = distance.HasValue ? new HashSet<int>(remaining) : null;
@@ -132,7 +134,7 @@ namespace com.google.apps.peltzer.client.model.core
                         continue;
                     }
                     if (Vector3.Cross(r-p,s-p).sqrMagnitude == 0) return null;
-                    if (Mathf.Abs(Vector3.Dot(n.normalized,s-p)) > 0.00001f)
+                    if (!allowNoncoplanarFaces && Mathf.Abs(Vector3.Dot(n.normalized, s - p)) > 0.00001f)
                     {
                         op.AddFace(new List<int> { a,b,CapVertex(capB) },wall.Value);
                         op.AddFace(new List<int> { a,CapVertex(capB),CapVertex(capA) },wall.Value);

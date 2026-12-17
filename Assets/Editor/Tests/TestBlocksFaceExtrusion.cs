@@ -227,14 +227,51 @@ namespace TiltBrush
         }
 
         [Test]
-        public void PulledQuadSurvivesNativeRoundTripAndLeavesSourceUntouched()
+        public void NoncoplanarReshapeKeepsQuadThroughNativeRoundTrip()
         {
-            var cube = Primitives.AxisAlignedBox(1, new Vector3(2, 3, 4), Vector3.one, 21);
-            var face = cube.GetFaces().First();
-            var result = FaceExtrusion.PullFace(cube, face.id, 0.5f);
-            Assert.AreEqual(8, cube.vertexCount);
-            Assert.AreEqual(6, cube.faceCount);
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);
+            var face = box.GetFaces().First();
+            var pull = Matrix4x4.Translate(face.normal * .2f);
+            var result = MeshReshape.MoveVertices(box, new[] { face.vertexIds[0] }, pull, null,
+                allowNoncoplanarFaces: true);
+            Assert.NotNull(result);
+            var loaded = RoundTrip(result);
+            Assert.AreEqual(6, loaded.faceCount);
+            var quad = loaded.GetFace(face.id);
+            Assert.IsFalse(MeshDissolve.AreVerticesCoplanar(loaded, quad.vertexIds));
+            Assert.AreEqual(4, quad.vertexIds.Count);
+            Assert.AreEqual(2, quad.GetTriangulation(loaded).Count);
+        }
 
+        [Test]
+        public void NoncoplanarExtrusionPreservesTwistedWalls()
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);
+            var face = box.GetFaces().First();
+            var motion = Matrix4x4.TRS(face.normal * .5f, Quaternion.AngleAxis(15, face.normal), Vector3.one);
+            var split = FaceExtrusion.PullFaces(box, new[] { face.id }, motion);
+            var kept = FaceExtrusion.PullFaces(box, new[] { face.id }, motion, 0, allowNoncoplanarFaces: true);
+            Assert.AreEqual(14, split.faceCount);
+            Assert.AreEqual(10, kept.faceCount);
+            Assert.IsTrue(kept.GetFaces().All(f => f.GetTriangulation(kept).Count == 2));
+        }
+
+        [Test]
+        public void NoncoplanarDissolveLeavesVerticesInPlace()
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);
+            var ids = box.GetFaces().First().vertexIds;
+            var merged = box.Clone();
+            Assert.IsTrue(MeshDissolve.DeleteEdge(merged, ids[0], ids[1], allowNoncoplanarFaces: true));
+            Assert.AreEqual(5, merged.faceCount);
+            var face = merged.GetFaces().Single(f => f.vertexIds.Count == 6);
+            Assert.AreEqual(4, face.GetTriangulation(merged).Count);
+            foreach (int id in box.GetVertexIds())
+                Assert.AreEqual(box.VertexPositionInMeshCoords(id), merged.VertexPositionInMeshCoords(id));
+        }
+
+        private static MMesh RoundTrip(MMesh result)
+        {
             var file = new PeltzerFile(new Metadata("artist", "", ""), 1,
                 new List<PeltzerMaterial> { new PeltzerMaterial(21) }, new List<MMesh> { result });
             var serializer = new PolySerializer();
@@ -243,7 +280,19 @@ namespace TiltBrush
             serializer.FinishWriting();
             var bytes = serializer.ToByteArray();
             serializer.SetupForReading(bytes, 0, bytes.Length);
-            var loaded = new PeltzerFile(serializer).meshes.Single();
+            return new PeltzerFile(serializer).meshes.Single();
+        }
+
+        [Test]
+        public void PulledQuadSurvivesNativeRoundTripAndLeavesSourceUntouched()
+        {
+            var cube = Primitives.AxisAlignedBox(1, new Vector3(2, 3, 4), Vector3.one, 21);
+            var face = cube.GetFaces().First();
+            var result = FaceExtrusion.PullFace(cube, face.id, 0.5f);
+            Assert.AreEqual(8, cube.vertexCount);
+            Assert.AreEqual(6, cube.faceCount);
+
+            var loaded = RoundTrip(result);
 
             Assert.AreEqual(cube.offset, loaded.offset);
             Assert.AreEqual(12, loaded.vertexCount);

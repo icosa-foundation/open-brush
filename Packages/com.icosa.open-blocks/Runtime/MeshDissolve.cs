@@ -21,7 +21,7 @@ namespace com.google.apps.peltzer.client.model.core
 {
     public static class MeshDissolve
     {
-        public static bool DeleteEdge(MMesh mesh, int a, int b)
+        public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false)
         {
             var sides = new List<(Face face, int index)>();
             foreach (int id in mesh.reverseTable[a])
@@ -59,7 +59,7 @@ namespace com.google.apps.peltzer.client.model.core
                 for (int i = 1; i < side.vertexIds.Count; i++)
                     merged.Add(side.vertexIds[(index + i) % side.vertexIds.Count]);
             if (new HashSet<int>(merged).Count != merged.Count) return false;
-            if (AreFacesCoplanar(mesh, first, second))
+            if (allowNoncoplanarFaces || AreFacesCoplanar(mesh, first, second))
             {
                 var op = mesh.StartOperation();
                 op.DeleteFace(second.id);
