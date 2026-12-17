@@ -121,10 +121,33 @@ namespace TiltBrush
             }
         }
 
-        private void AddMeshGroup(FaceHit hit)
+        private bool m_RemovingMeshes;
+
+        private bool MeshSelected(FaceHit hit) =>
+            m_Selection.Any(item => item.Widget == hit.Widget && item.Mesh == hit.Mesh);
+
+        private void SweepMeshGroup(FaceHit hit)
         {
-            foreach (var item in MeshGroup(hit))
-                if (!m_Selection.Any(s => s.Mesh == item.Mesh)) m_Selection.Add(item);
+            if (m_Selection.Count != 0 && m_Selection[0].Widget != hit.Widget) return;
+            if (m_RemovingMeshes)
+            {
+                if (!RemoveMeshGroup(hit)) return;
+            }
+            else
+            {
+                // Groups enter and leave this selection as units. Holding the tip
+                // still must not enumerate the entire group again on every frame.
+                if (MeshSelected(hit)) return;
+                m_Selection.AddRange(MeshGroup(hit));
+            }
+            InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+        }
+
+        private void PreviewMeshGroup(FaceHit hit)
+        {
+            var color = MeshSelected(hit) ? new Color(1f, 0.4f, 0.1f, 0.35f)
+                : new Color(0.1f, 0.9f, 1f, 0.35f);
+            foreach (var part in MeshGroup(hit)) m_SurfaceTarget.Draw(part, true, color);
         }
 
         private readonly TransformHandles m_MeshHandles = new();
@@ -254,32 +277,31 @@ namespace TiltBrush
             }
             bool selecting = Mode == EditMode.Select;
             bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover, includeShapes: !selecting));
-            if (idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None &&
-                found && m_Selection.Count > 0 && RemovePickPressed(desktop))
-                RemoveMeshGroup(hover);
-
-            if (idle && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
-            if (idle && selecting && down && found && !handleHit)
+            if (idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found)
             {
-                // Select toggles a group on contact. Only handles start a transform.
-                if (m_Selection.Count > 0 && m_Selection[0].Widget != hover.Widget) m_Selection.Clear();
-                if (!RemoveMeshGroup(hover))
-                {
-                    AddMeshGroup(hover);
-                    m_Sweeping = true;
-                }
+                if (m_Selection.Count > 0 && RemovePickPressed(desktop)) RemoveMeshGroup(hover);
+                else if (selecting) PreviewMeshGroup(hover);
+            }
+
+            if (idle && down && !handleHit && (selecting || !found))
+            {
+                if (!found || (m_Selection.Count > 0 && m_Selection[0].Widget != hover.Widget))
+                    m_Selection.Clear();
+                // The first contact chooses add or remove for the entire sweep.
+                m_RemovingMeshes = found && MeshSelected(hover);
+                m_Sweeping = true;
             }
             if (m_Sweeping)
             {
-                if (held && found && (m_Selection.Count == 0 || m_Selection[0].Widget == hover.Widget)) AddMeshGroup(hover);
+                if ((down || held) && found) SweepMeshGroup(hover);
                 if (!held) m_Sweeping = false;
             }
             else if (!Dragging && down && found && (!selecting || handleHit))
             {
-                if (!m_Selection.Any(h => h.Widget == hover.Widget && h.Mesh == hover.Mesh))
+                if (!MeshSelected(hover))
                 {
                     m_Selection.Clear();
-                    AddMeshGroup(hover);
+                    m_Selection.AddRange(MeshGroup(hover));
                 }
                 m_Target = hover;
                 m_StartPosition = ray.origin;
@@ -287,7 +309,8 @@ namespace TiltBrush
                 m_MeshScale = 1;
                 m_Mirror = Matrix4x4.identity;
             }
-            var targets = m_StepTargets ?? (m_Selection.Count > 0 ? m_Selection : found ? MeshGroup(hover).ToList() : null);
+            var targets = m_StepTargets ?? (m_Selection.Count > 0 ? m_Selection :
+                found && !selecting ? MeshGroup(hover).ToList() : null);
             if (!desktop) ShowPoint(ray.origin);
             else if (found) ShowElement(hover, Matrix4x4.identity);
             else if (m_Outline != null) m_Outline.enabled = false;

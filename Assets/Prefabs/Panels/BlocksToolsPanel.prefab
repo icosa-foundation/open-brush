@@ -1696,7 +1696,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Tap to toggle a mesh or group. Sweep to add meshes. Drag the handles to transform.
+  m_DescriptionTextExtra: Sweep from a mesh to add, or from a selected mesh to remove. Drag handles to transform.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
