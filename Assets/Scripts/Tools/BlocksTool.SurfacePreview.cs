@@ -350,7 +350,8 @@ namespace TiltBrush
             // Keep rigid gestures together, but avoid repairing stationary parts.
             if (!movedTogether.HasValue && !m_PreviewProjectFaces)
                 movedTogether = m_PreviewParts.Any(part => part.HasMoved());
-            float mergeDistance = m_TaperSteps != 0 ? 0.01f : 0;
+            // Expanding a finely subdivided cap must not collapse its short edges.
+            float mergeDistance = m_TaperSteps < 0 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
                 if (!(movedTogether ?? part.HasMoved()))
