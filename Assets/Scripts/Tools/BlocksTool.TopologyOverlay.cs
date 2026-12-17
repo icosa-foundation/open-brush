@@ -30,7 +30,7 @@ namespace TiltBrush
             var region = (Mode == EditMode.Extrude || Mode == EditMode.Reshape) &&
                 m_SelectCoplanar && hover.Face != null && hover.Kind == Element.Face
                 ? ConnectedRegion(part) : null;
-            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region);
+            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region, m_SnapGeometry);
         }
 
         private class OverlayBatch
@@ -213,8 +213,8 @@ namespace TiltBrush
             private readonly Dictionary<int, int> m_Indices = new();
             private readonly HashSet<Vector2Int> m_Edges = new();
             private readonly HashSet<Vector2Int> m_HoverEdges = new();
-            private readonly List<int> m_NearbyVertices = new();
-            private readonly List<Vector2Int> m_NearbyEdges = new();
+            private readonly HashSet<int> m_NearbyVertices = new();
+            private readonly HashSet<Vector2Int> m_NearbyEdges = new();
             private Vector3? m_NearbyCenter;
             private MMesh m_Revision;
             private Matrix4x4 m_Frame;
@@ -275,7 +275,7 @@ namespace TiltBrush
                 return (a + segment * t - tip).sqrMagnitude;
             }
 
-            private void FindNearby(Vector3 tip)
+            private void FindNearby(Vector3 tip, Dictionary<MMesh, BlocksSnapGeometry> index)
             {
                 // The larger sphere contains the entire reveal sphere until the tip crosses the margin.
                 const float margin = RevealRadius * 0.5f;
@@ -283,9 +283,36 @@ namespace TiltBrush
                 m_NearbyCenter = tip;
                 const float rangeSquared = (RevealRadius + margin) * (RevealRadius + margin);
                 m_NearbyVertices.Clear();
+                m_NearbyEdges.Clear();
+
+                // Only reuse an index the picker already built. Drag previews can produce
+                // a new revision every frame. Never retain those in the picking cache.
+                if (index.ContainsKey(m_Revision))
+                {
+                    var inverse = m_Frame.inverse;
+                    var center = inverse.MultiplyPoint3x4(tip) / App.METERS_TO_UNITS;
+                    var faces = NearbyFaces(index, m_Revision, center, inverse,
+                        (RevealRadius + margin) / App.METERS_TO_UNITS);
+                    if (faces != null)
+                    {
+                        foreach (var face in faces)
+                        {
+                            var loop = face.vertexIds;
+                            for (int i = 0; i < loop.Count; i++)
+                            {
+                                int a = m_Indices[loop[i]];
+                                int b = m_Indices[loop[(i + 1) % loop.Count]];
+                                if (((Vector3)m_Positions[a] - tip).sqrMagnitude <= rangeSquared)
+                                    m_NearbyVertices.Add(a);
+                                var edge = Edge(a, b);
+                                if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
+                            }
+                        }
+                        return;
+                    }
+                }
                 for (int i = 0; i < m_Positions.Count; i++)
                     if (((Vector3)m_Positions[i] - tip).sqrMagnitude <= rangeSquared) m_NearbyVertices.Add(i);
-                m_NearbyEdges.Clear();
                 foreach (var edge in m_Edges)
                     if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
             }
@@ -322,11 +349,11 @@ namespace TiltBrush
             }
 
             public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex, EditMode mode,
-                HashSet<int> region)
+                HashSet<int> region, Dictionary<MMesh, BlocksSnapGeometry> index)
             {
                 if (revision.vertexCount == 0 || !Prepare()) return false;
                 UpdateGeometry(revision, part.LocalToWorld);
-                FindNearby(tip);
+                FindNearby(tip, index);
                 int hoveredDot = Highlight(hover, weldedVertex, region);
                 const float radiusSquared = RevealRadius * RevealRadius;
                 m_VisibleDots.Clear();
