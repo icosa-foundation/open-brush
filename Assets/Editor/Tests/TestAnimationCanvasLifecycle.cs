@@ -667,6 +667,9 @@ namespace TiltBrush.Tests
                     if (frame == 1)
                     {
                         Assert.Greater(Vector3.Distance(startPose.translation, pos), 0.01f);
+                        manager.UpdateLayerTransforms();
+                        Assert.AreEqual(startPose, manager.GetCanvasBasePose(canvas));
+                        Assert.IsTrue(TrTransform.Approximately(local, canvas.LocalPose));
                         Assert.IsTrue(document.GetLayerDiagnostics(picture.ParentId).Value.TransformOverrideEnabled);
                     }
                     else Assert.Less(Vector3.Distance(startPose.translation, pos), 0.001f);

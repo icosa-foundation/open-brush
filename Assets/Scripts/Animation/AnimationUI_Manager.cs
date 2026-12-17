@@ -265,7 +265,7 @@ namespace TiltBrush.FrameAnimation
             public int Count { get; private set; }
             internal int SpanCount => m_Spans.Count;
 
-            private readonly struct ProjectedSpan
+            internal readonly struct ProjectedSpan
             {
                 internal int StartFrame { get; }
                 internal int Duration { get; }
@@ -280,27 +280,26 @@ namespace TiltBrush.FrameAnimation
                 }
             }
 
-            public Frame this[int index]
+            public Frame this[int index] => Resolve(index).Frame;
+
+            internal ProjectedSpan Resolve(int index)
             {
-                get
+                if (index < 0 || index >= Count)
                 {
-                    if (index < 0 || index >= Count)
-                    {
-                        throw new ArgumentOutOfRangeException(nameof(index));
-                    }
-                    int low = 0;
-                    int high = m_Spans.Count - 1;
-                    while (low <= high)
-                    {
-                        int middle = low + ((high - low) / 2);
-                        ProjectedSpan span = m_Spans[middle];
-                        if (index < span.StartFrame) high = middle - 1;
-                        else if (index >= span.EndFrameExclusive) low = middle + 1;
-                        else return span.Frame;
-                    }
-                    throw new InvalidOperationException(
-                        $"Projected animation frame {index} has no containing span");
+                    throw new ArgumentOutOfRangeException(nameof(index));
                 }
+                int low = 0;
+                int high = m_Spans.Count - 1;
+                while (low <= high)
+                {
+                    int middle = low + ((high - low) / 2);
+                    ProjectedSpan span = m_Spans[middle];
+                    if (index < span.StartFrame) high = middle - 1;
+                    else if (index >= span.EndFrameExclusive) low = middle + 1;
+                    else return span;
+                }
+                throw new InvalidOperationException(
+                    $"Projected animation frame {index} has no containing span");
             }
 
             internal IEnumerable<Frame> SpanFrames => m_Spans.Select(span => span.Frame);
@@ -4393,63 +4392,71 @@ namespace TiltBrush.FrameAnimation
         {
             EnsureSparseTimeline();
             int trackIndex = Timeline.FindIndex(track => track.Id == trackOn.Id);
-            if (trackIndex < 0 ||
-                !m_SparseTimeline.TryResolve(trackIndex, FrameOn, out AnimationTimelineModel.Span span))
-            {
-                return 0;
-            }
-            return (m_FrameOn - span.StartFrame) / span.Duration;
+            if (trackIndex < 0) return 0;
+            var frames = Timeline[trackIndex].Frames;
+            int index = FrameOn;
+            return (uint)index < (uint)frames.Count ? GetSmoothAnimationTime(frames.Resolve(index)) : 0;
         }
+
+        private float GetSmoothAnimationTime(FrameProjection.ProjectedSpan span) =>
+            (m_FrameOn - span.StartFrame) / span.Duration;
 
         private readonly Dictionary<CanvasScript, (TrTransform basePose, TrTransform appliedPose)>
             m_AnimatedCanvasPoses = new();
 
         public TrTransform GetCanvasBasePose(CanvasScript canvas)
         {
-            return m_AnimatedCanvasPoses.TryGetValue(canvas, out var pose) &&
-                canvas.LocalPose.Equals(pose.appliedPose) ? pose.basePose : canvas.LocalPose;
+            var current = canvas.LocalPose;
+            return m_AnimatedCanvasPoses.TryGetValue(canvas, out var pose) && current == pose.appliedPose
+                ? pose.basePose : current;
         }
 
         public void UpdateLayerTransforms()
         {
-            int frameInt = FrameOn;
-
-            // Update layer animation transforms
-            if (frameInt < 0) return;
+            int frameIndex = FrameOn;
+            if (frameIndex < 0) return;
             Profiler.BeginSample("OB_ANIM_SCALE.AnimationTransforms");
-            for (int t = 0; t < Timeline.Count; t++)
+            try
             {
-                if (frameInt >= Timeline[t].Frames.Count) { continue; }
-                CanvasScript animatedCanvas = Timeline[t].Frames[frameInt].Canvas;
-                CameraPathWidget animatedPath = Timeline[t].Frames[frameInt].AnimatedPath;
-                if (animatedPath == null || animatedPath.Path.NumPositionKnots == 0)
+                for (int t = 0; t < Timeline.Count; t++)
                 {
-                    if (m_AnimatedCanvasPoses.TryGetValue(animatedCanvas, out var oldPose))
+                    var frames = Timeline[t].Frames;
+                    if (frameIndex >= frames.Count) continue;
+                    // Resolve the drawing, path and fractional hold time together. This also
+                    // runs between frame changes when IMM is driving the playback clock.
+                    var span = frames.Resolve(frameIndex);
+                    var canvas = span.Frame.Canvas;
+                    if (canvas == null) continue;
+                    var widget = span.Frame.AnimatedPath;
+                    if (widget == null || widget.Path.NumPositionKnots == 0)
                     {
-                        animatedCanvas.LocalPose = GetCanvasBasePose(animatedCanvas);
-                        m_AnimatedCanvasPoses.Remove(animatedCanvas);
+                        if (m_AnimatedCanvasPoses.Remove(canvas, out var oldPose) &&
+                            canvas.LocalPose == oldPose.appliedPose)
+                            canvas.LocalPose = oldPose.basePose;
+                        continue;
                     }
-                    continue;
-                }
-                if (animatedPath != null)
-                {
-                    float canvasTime = GetSmoothAnimationTime(Timeline[t]) * (Timeline[t].Frames[frameInt].AnimatedPath.Path.NumPositionKnots - 1);
-                    PathT pathTime = new TiltBrush.PathT(canvasTime);
-                    PathT pathStart = new TiltBrush.PathT(0);
-                    TrTransform pathPosition = TrTransform.FromTransform(Timeline[t].Frames[frameInt].AnimatedPath.gameObject.transform);
-                    TrTransform posStart = App.Scene.Pose.inverse * TrTransform.TR(Timeline[t].Frames[frameInt].AnimatedPath.Path.GetPosition(pathStart), Timeline[t].Frames[frameInt].AnimatedPath.Path.GetRotation(pathStart));
-                    TrTransform posNow = App.Scene.Pose.inverse * TrTransform.TR(Timeline[t].Frames[frameInt].AnimatedPath.Path.GetPosition(pathTime), Timeline[t].Frames[frameInt].AnimatedPath.Path.GetRotation(pathTime));
-                    TrTransform posDifference = posNow * posStart.inverse;
-                    TrTransform basePose = GetCanvasBasePose(animatedCanvas);
-                    TrTransform appliedPose = posDifference * basePose;
-                    animatedCanvas.LocalPose = appliedPose;
-                    m_AnimatedCanvasPoses[animatedCanvas] = (basePose, appliedPose);
-                    TrTransform pathPositionConstant = (pathPosition);
-                    Timeline[t].Frames[frameInt].AnimatedPath.gameObject.transform.position = pathPositionConstant.translation;
-                    Timeline[t].Frames[frameInt].AnimatedPath.gameObject.transform.rotation = pathPositionConstant.rotation;
+
+                    var path = widget.Path;
+                    var time = new PathT(GetSmoothAnimationTime(span) * (path.NumPositionKnots - 1));
+                    var start = new PathT(0);
+                    var pathTransform = widget.transform;
+                    var position = pathTransform.position;
+                    var rotation = pathTransform.rotation;
+                    var worldToScene = App.Scene.Pose.inverse;
+                    var first = worldToScene * TrTransform.TR(path.GetPosition(start), path.GetRotation(start));
+                    var now = worldToScene * TrTransform.TR(path.GetPosition(time), path.GetRotation(time));
+                    var basePose = GetCanvasBasePose(canvas);
+                    canvas.LocalPose = (now * first.inverse) * basePose;
+                    // The Transform setter can normalize the quaternion. Compare against
+                    // the pose Unity stored so the next tick never compounds that motion.
+                    m_AnimatedCanvasPoses[canvas] = (basePose, canvas.LocalPose);
+                    pathTransform.SetPositionAndRotation(position, rotation);
                 }
             }
-            Profiler.EndSample();
+            finally
+            {
+                Profiler.EndSample();
+            }
         }
 
         void Update()
