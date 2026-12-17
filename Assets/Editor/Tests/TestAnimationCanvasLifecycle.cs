@@ -1447,6 +1447,17 @@ namespace TiltBrush.Tests
             stroke.pointColors = colors;
             Assert.AreEqual(new Color32(32, 64, 128, 96), offscreen.GetColor(0));
             Assert.AreEqual(originalEnd, offscreen.GetColor(stroke.count - 1));
+            Assert.IsTrue(RepaintStrokeCommand.WouldRecolor(offscreen, offscreen.m_Color));
+            using (var repaint = new RepaintStrokeCommand(offscreen, Color.white, offscreen.m_BrushGuid,
+                       offscreen.m_BrushSize, recolor: true))
+            {
+                repaint.Redo();
+                Assert.AreEqual(new Color32(255, 255, 255, 96), offscreen.GetColor(0));
+                Assert.IsFalse(RepaintStrokeCommand.WouldRecolor(offscreen, Color.white));
+                repaint.Undo();
+                Assert.AreEqual(new Color32(32, 64, 128, 96), offscreen.GetColor(0));
+                Assert.AreEqual(originalEnd, offscreen.GetColor(stroke.count - 1));
+            }
             Assert.Greater(editedDrawing.ContentRevision, beforeEdit);
             beforeEdit = editedDrawing.ContentRevision;
             stroke.pointColors = stroke.pointColors;

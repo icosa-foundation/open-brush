@@ -765,7 +765,7 @@ namespace TiltBrush
             // A selected copy carries its linked group: the other copies are derived from it once
             // it is repainted. Nothing runs before the command is recorded, so the group's
             // instance data is still recorded from before the repaint.
-            var repaint = new RepaintStrokeCommand(strokes, newColors, newGuids, newSizes);
+            var repaint = new RepaintStrokeCommand(strokes, newColors, newGuids, newSizes, recolor: recolor);
             var groups = new HashSet<SymmetryStrokeGroup>();
             foreach (var stroke in strokes)
             {
@@ -815,7 +815,7 @@ namespace TiltBrush
             // Don't run unless there's something to change
             if (
                 force ||
-                ((recolor && stroke.m_Color != desiredColor) ||
+                ((recolor && RepaintStrokeCommand.WouldRecolor(stroke, desiredColor)) ||
                 (rebrush && stroke.m_BrushGuid != desiredGuid) ||
                 (resize && stroke.m_BrushSize != desiredSize) ||
                 (jitter && PointerManager.m_Instance.JitterEnabled))
@@ -854,7 +854,7 @@ namespace TiltBrush
                     new ModifyStrokePointsCommand(stroke, newControlPoints, m_RepaintStrokeParent);
                 }
 
-                new RepaintStrokeCommand(stroke, newColor, newGuid, newSize, m_RepaintStrokeParent);
+                new RepaintStrokeCommand(stroke, newColor, newGuid, newSize, m_RepaintStrokeParent, recolor);
 
                 // The rest of the group is derived from the repainted copy, after it. Nothing in
                 // the batch runs until the end of the frame, so the group's instance data is
