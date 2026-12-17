@@ -26,7 +26,7 @@ namespace TiltBrush
         }
 
         private static bool IsDrawingMedia(GrabWidget driver) =>
-            driver is ImageWidget or SoundClipWidget &&
+            driver is ImageWidget or SoundClipWidget or VideoWidget &&
             App.Scene?.animationUI_manager?.TryGetMediaDrawing(driver as Media2dWidget, out _) == true;
 
         internal interface IChange
@@ -75,7 +75,7 @@ namespace TiltBrush
                 if (other is Change<TWidget, TValue> next && next.m_Driver == m_Driver &&
                     next.m_Property == m_Property)
                 {
-                    if (m_Driver is ImageWidget or SoundClipWidget)
+                    if (m_Driver is ImageWidget or SoundClipWidget or VideoWidget)
                     {
                         // Toggles are separate actions. Do not merge different sets of peers
                         // or the next gesture on a slider with the previous one.

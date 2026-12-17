@@ -19,7 +19,42 @@ namespace TiltBrush
 
         public override string ToString()
         {
-            return $"CameraPath({_VideoWidget})";
+            return $"Video({_VideoWidget})";
+        }
+
+        private VideoWidget PlaybackWidget => _VideoWidget != null && _VideoWidget.VideoController != null
+            ? _VideoWidget : throw new ScriptRuntimeException("This video is no longer available.");
+
+        [LuaDocsDescription("Current playhead in seconds")]
+        public float time => PlaybackWidget.VideoController.Time;
+
+        [LuaDocsDescription("Video duration in seconds, or zero while loading")]
+        public float length => PlaybackWidget.VideoController.Length;
+
+        [LuaDocsDescription("Plays or pauses this video when its drawing is visible")]
+        public bool playing
+        {
+            get => PlaybackWidget.VideoController.Playing;
+            set => MediaPlaybackCommands.SetPlaying(PlaybackWidget, value);
+        }
+
+        [LuaDocsDescription("Playback volume from 0 to 1")]
+        public float volume
+        {
+            get => PlaybackWidget.VideoController.Volume;
+            set
+            {
+                if (float.IsNaN(value) || float.IsInfinity(value))
+                    throw new ScriptRuntimeException("Expected a finite video volume.");
+                MediaPlaybackCommands.SetVolume(PlaybackWidget, Mathf.Clamp01(value));
+            }
+        }
+
+        [LuaDocsDescription("Whether the video repeats")]
+        public bool loop
+        {
+            get => PlaybackWidget.VideoController.Loop;
+            set => MediaPlaybackCommands.SetLoop(PlaybackWidget, value);
         }
 
         [LuaDocsDescription("The layer the video is on")]

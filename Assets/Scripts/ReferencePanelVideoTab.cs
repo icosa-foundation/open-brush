@@ -79,8 +79,7 @@ namespace TiltBrush
             {
                 if (SelectedVideo != null)
                 {
-                    WidgetPropertyCommand.Set(m_SelectedVideoWidget, "VideoPlaying", !SelectedVideo.Playing,
-                        w => w.VideoController.Playing, (w, v) => { if (w.VideoController.Playing != v) { w.VideoController.Playing = v; } });
+                    MediaPlaybackCommands.SetPlaying(m_SelectedVideoWidget, !SelectedVideo.Playing);
                 }
             }
         }
@@ -98,8 +97,7 @@ namespace TiltBrush
             {
                 if (SelectedVideo != null)
                 {
-                    WidgetPropertyCommand.Set(m_SelectedVideoWidget, "VideoVolume", value,
-                        w => w.VideoController.Volume, (w, v) => w.VideoController.Volume = v);
+                    MediaPlaybackCommands.SetVolume(m_SelectedVideoWidget, value);
                 }
             }
         }

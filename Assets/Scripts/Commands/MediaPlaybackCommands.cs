@@ -27,5 +27,17 @@ namespace TiltBrush
         internal static void SetMaxDistance(SoundClipWidget widget, float value) =>
             WidgetPropertyCommand.Set(widget, "SoundMaxDistance", value,
                 w => w.SoundClipController.MaxDistance, (w, v) => w.SoundClipController.MaxDistance = v);
+
+        internal static void SetPlaying(VideoWidget widget, bool value) =>
+            WidgetPropertyCommand.Set(widget, "VideoPlaying", value,
+                w => w.VideoController.Playing, (w, v) => w.VideoController.Playing = v);
+
+        internal static void SetVolume(VideoWidget widget, float value) =>
+            WidgetPropertyCommand.Set(widget, "VideoVolume", value,
+                w => w.VideoController.Volume, (w, v) => w.VideoController.Volume = v);
+
+        internal static void SetLoop(VideoWidget widget, bool value) =>
+            WidgetPropertyCommand.Set(widget, "VideoLoop", value,
+                w => w.VideoController.Loop, (w, v) => w.VideoController.Loop = v);
     }
 }

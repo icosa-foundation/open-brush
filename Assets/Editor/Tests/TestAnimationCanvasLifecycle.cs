@@ -3840,6 +3840,17 @@ namespace TiltBrush.Tests
                 Assert.AreEqual((true, 4.5f, .3f, false, true),
                     (video.Paused, video.Time, video.Volume, video.Loop, video.TwoSided));
                 Assert.IsTrue(Newtonsoft.Json.JsonConvert.DeserializeObject<TiltVideo>("{}").Loop);
+
+                var luaVideo = new LayerApiWrapper(authored).videos[0];
+                Assert.IsFalse(luaVideo.playing);
+                Assert.AreEqual(4.5f, luaVideo.time);
+                luaVideo.loop = true;
+                var editedVideo = MetadataUtils.GetTiltVideos(mapping).Single();
+                Assert.IsTrue(editedVideo.Loop);
+                Assert.AreEqual(4.5f, editedVideo.Time);
+                SketchMemoryScript.m_Instance.StepBack();
+                Assert.IsFalse(luaVideo.loop);
+                Assert.IsFalse(luaVideo.playing);
             }
             finally
             {
