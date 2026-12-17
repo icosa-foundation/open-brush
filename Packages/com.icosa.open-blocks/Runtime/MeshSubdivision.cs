@@ -112,23 +112,17 @@ namespace com.google.apps.peltzer.client.model.core
                     float da = plane.GetDistanceToPoint(start), db = plane.GetDistanceToPoint(end);
                     if (Mathf.Abs(da) < 1e-6f) hits.Add(new Endpoint { Start = a, End = a, Position = start });
                     else if (Mathf.Abs(db) >= 1e-6f && (da > 0) != (db > 0))
-                        hits.Add(new Endpoint { Start = a, End = b, Position = Vector3.Lerp(start, end, da / (da-db)) });
+                        hits.Add(FaceSubdivision.OnSegment(a, b, start, end, Vector3.Lerp(start, end, da / (da - db))));
                 }
                 hits.Sort((x,y) => Vector3.Dot(x.Position-y.Position, axis).CompareTo(0f));
                 for (int i = 1; i < hits.Count; i++)
                 {
-                    Vector3 mid = (hits[i-1].Position + hits[i].Position) * 0.5f;
-                    // Reject boundary edges and the intervals outside a concave polygon.
-                    var across = Vector3.Cross(face.normal, axis);
-                    bool inside = false;
-                    for (int j = 0; j < ids.Count; j++)
-                    {
-                        Vector3 v = mesh.VertexPositionInMeshCoords(ids[j]) - mid;
-                        Vector3 w = mesh.VertexPositionInMeshCoords(ids[(j+1)%ids.Count]) - mid;
-                        float h = Vector3.Dot(v, across), k = Vector3.Dot(w, across);
-                        if ((h > 0) != (k > 0) && Vector3.Dot(Vector3.Lerp(v,w,h/(h-k)), axis) > 0) inside = !inside;
-                    }
-                    if (inside && FaceSubdivision.TryFindCut(mesh, face, mid, axis, out var a, out var b))
+                    var a = hits[i - 1];
+                    var b = hits[i];
+                    if (!FaceSubdivision.IsInteriorCut(face, a, b)) continue;
+                    // Keep the actual plane intersections. Re-intersecting a projected
+                    // line on a warped face can move a shared endpoint off the plane.
+                    if (FaceSubdivision.ContainsPoint(mesh, face, (a.Position + b.Position) * 0.5f))
                         cuts.Add(new Cut(face.id, a, b));
                 }
             }

@@ -403,7 +403,7 @@ namespace TiltBrush
                             if (worldDepth < -backReach || worldDepth > frontReach ||
                                 Mathf.Abs(worldDepth) >= closest) continue;
                             var projection = localRay.origin - depth * normal;
-                            if (!ContainsPoint(mesh, face, projection))
+                            if (!FaceSubdivision.ContainsPoint(mesh, face, projection))
                             {
                                 if (toolRadius < 0) continue;
                                 projection = ClosestBoundaryPoint(mesh, face, projection);
@@ -422,7 +422,7 @@ namespace TiltBrush
                         var point = localRay.GetPoint(along);
                         var worldPoint = frame.MultiplyPoint3x4(point * App.METERS_TO_UNITS);
                         float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
-                        if (distance >= closest || !ContainsPoint(mesh, face, point)) continue;
+                        if (distance >= closest || !FaceSubdivision.ContainsPoint(mesh, face, point)) continue;
                         closest = distance;
                         candidate.Point = worldPoint;
                         hit = candidate;
@@ -454,26 +454,6 @@ namespace TiltBrush
                 start = end;
             }
             return closest;
-        }
-
-        // Cast a 2D crossing ray in the face plane. This also handles concave polygons.
-        private static bool ContainsPoint(MMesh mesh, Face face, Vector3 point)
-        {
-            var normal = face.normal;
-            int drop = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
-            if (Mathf.Abs(normal.z) > Mathf.Abs(normal[drop])) drop = 2;
-            int x = (drop + 1) % 3, y = (drop + 2) % 3;
-            bool inside = false;
-            var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[face.vertexIds.Count - 1]);
-            foreach (int id in face.vertexIds)
-            {
-                var next = mesh.VertexPositionInMeshCoords(id);
-                if ((next[y] > point[y]) != (previous[y] > point[y]) &&
-                    point[x] < (previous[x] - next[x]) * (point[y] - next[y]) / (previous[y] - next[y]) + next[x])
-                    inside = !inside;
-                previous = next;
-            }
-            return inside;
         }
 
         private void BeginOutline(int count, bool closed)

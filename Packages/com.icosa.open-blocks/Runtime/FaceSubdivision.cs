@@ -66,6 +66,26 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
+        // Cast a 2D crossing ray in the face plane. This also handles concave polygons.
+        public static bool ContainsPoint(MMesh mesh, Face face, Vector3 point)
+        {
+            var normal = face.normal;
+            int drop = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
+            if (Mathf.Abs(normal.z) > Mathf.Abs(normal[drop])) drop = 2;
+            int x = (drop + 1) % 3, y = (drop + 2) % 3;
+            bool inside = false;
+            var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[face.vertexIds.Count - 1]);
+            foreach (int id in face.vertexIds)
+            {
+                var next = mesh.VertexPositionInMeshCoords(id);
+                if ((next[y] > point[y]) != (previous[y] > point[y]) &&
+                    point[x] < (previous[x] - next[x]) * (point[y] - next[y]) / (previous[y] - next[y]) + next[x])
+                    inside = !inside;
+                previous = next;
+            }
+            return inside;
+        }
+
         // The point must be in the picked polygon. On a concave face use the interval
         // containing that point, so the cut cannot bridge a gap outside the polygon.
         public static bool TryFindCut(MMesh mesh, Face face, Vector3 point, Vector3 direction,
@@ -73,7 +93,9 @@ namespace com.google.apps.peltzer.client.model.core
         {
             first = second = default;
             direction = Vector3.ProjectOnPlane(direction, face.normal).normalized;
-            if (direction == Vector3.zero) return false;
+            // A snapped midpoint can land in the gap of a concave face even when
+            // both snapped endpoints lie exactly on its boundary.
+            if (direction == Vector3.zero || !ContainsPoint(mesh, face, point)) return false;
             var across = Vector3.Cross(face.normal, direction);
             float before = float.NegativeInfinity, after = float.PositiveInfinity;
             var ids = face.vertexIds;
