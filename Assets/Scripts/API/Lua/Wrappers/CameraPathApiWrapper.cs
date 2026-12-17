@@ -168,39 +168,52 @@ namespace TiltBrush
         [LuaDocsDescription("Creates a camera path from a Path")]
         [LuaDocsParameter("path", "The Path to convert")]
         [LuaDocsParameter("looped", "Whether the resulting CameraPath should loop")]
-        [LuaDocsExample("myCameraPath = Camera:FromPath(myPath, false)")]
+        [LuaDocsExample("myCameraPath = CameraPath:FromPath(myPath, false)")]
         [LuaDocsReturnValue("A new CameraPath")]
-        public static CameraPathApiWrapper FromPath(PathApiWrapper path, bool looped)
-        {
-            CameraPathMetadata metadata = new CameraPathMetadata();
-            metadata.PathKnots = path.AsSingleTrList().Select(t => new CameraPathPositionKnotMetadata
-            {
-                Xf = App.Scene.ActiveCanvas.Pose * t, // convert to canvas space,
-                TangentMagnitude = t.scale
-            }).ToArray();
-            metadata.RotationKnots = Array.Empty<CameraPathRotationKnotMetadata>();
-            metadata.FovKnots = Array.Empty<CameraPathFovKnotMetadata>();
-            metadata.SpeedKnots = Array.Empty<CameraPathSpeedKnotMetadata>();
-            var widget = CreateFromKnots(metadata, App.Scene.ActiveCanvas);
-            if (looped) widget.ExtendPath(Vector3.zero, CameraPathTool.ExtendPathType.Loop);
-            WidgetManager.m_Instance.SetCurrentCameraPath(widget);
-            return new CameraPathApiWrapper(widget);
-        }
+        public static CameraPathApiWrapper FromPath(PathApiWrapper path, bool looped) =>
+            BuildFromPath(path, looped, includeRotations: false);
 
         [LuaDocsDescription("Creates a camera path from a Path and adds rotation knots from each point's rotation")]
         [LuaDocsParameter("path", "The Path to convert")]
         [LuaDocsParameter("looped", "Whether the resulting CameraPath should loop")]
         [LuaDocsExample("myCameraPath = CameraPath:FromPathWithRotations(myPath, false)")]
         [LuaDocsReturnValue("A new CameraPath")]
-        public static CameraPathApiWrapper FromPathWithRotations(PathApiWrapper path, bool looped)
+        public static CameraPathApiWrapper FromPathWithRotations(PathApiWrapper path, bool looped) =>
+            BuildFromPath(path, looped, includeRotations: true);
+
+        private static CameraPathApiWrapper BuildFromPath(PathApiWrapper path, bool looped, bool includeRotations)
         {
-            var wrapper = FromPath(path, looped);
-            var pathTransforms = path.AsSingleTrList();
-            for (var i = 0; i < pathTransforms.Count; i++)
+            // Build the whole path before recording the widget. The closing position
+            // and the rotation knots then share the same Undo as the source points.
+            var canvas = App.Scene.ActiveCanvas;
+            var pose = canvas.Pose;
+            var points = path.AsSingleTrList();
+            bool close = looped && points.Count >= 2;
+            var positions = new CameraPathPositionKnotMetadata[points.Count + (close ? 1 : 0)];
+            var rotations = includeRotations && points.Count >= 2
+                ? new CameraPathRotationKnotMetadata[points.Count]
+                : Array.Empty<CameraPathRotationKnotMetadata>();
+            for (int i = 0; i < points.Count; ++i)
             {
-                wrapper.InsertRotationAtTime(i, pathTransforms[i].rotation);
+                var world = pose * points[i];
+                positions[i] = new CameraPathPositionKnotMetadata { Xf = world, TangentMagnitude = points[i].scale };
+                if (i < rotations.Length)
+                {
+                    var time = new PathT(i);
+                    time.Clamp(positions.Length);
+                    rotations[i] = new CameraPathRotationKnotMetadata { Xf = world, PathTValue = time.T };
+                }
             }
-            return wrapper;
+            if (close) positions[^1] = positions[0];
+            var widget = CreateFromKnots(new CameraPathMetadata
+            {
+                PathKnots = positions,
+                RotationKnots = rotations,
+                FovKnots = Array.Empty<CameraPathFovKnotMetadata>(),
+                SpeedKnots = Array.Empty<CameraPathSpeedKnotMetadata>()
+            }, canvas);
+            WidgetManager.m_Instance.SetCurrentCameraPath(widget);
+            return new CameraPathApiWrapper(widget);
         }
 
         [LuaDocsDescription("Converts the camera path to a path by sampling it at regular time intervals")]
