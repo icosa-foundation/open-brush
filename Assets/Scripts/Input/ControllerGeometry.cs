@@ -1482,6 +1482,16 @@ namespace TiltBrush
             }
         }
 
+        // Tools with directional shortcuts use the primary button alone. Keep
+        // the joystick free of the brush-size affordance used by ShowModeIcon.
+        public void ShowModeButton(bool alternate, Texture2D icon)
+        {
+            var button = Style is ControllerStyle.Vive or ControllerStyle.Wmr or ControllerStyle.LogitechPen
+                ? PadMesh : PrimaryAffordanceMesh;
+            if (button != null)
+                Materials.AssignModeIcon(button, alternate ? Materials.ToggleSelectionOn : Materials.ToggleSelectionOff, icon);
+        }
+
         public void ShowPinToggle(bool isPinning)
         {
             Material togglePinMat = Materials.Blank;

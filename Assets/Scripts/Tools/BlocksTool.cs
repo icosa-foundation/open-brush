@@ -19,6 +19,31 @@ namespace TiltBrush
         private CutMode m_CutMode;
         public EditMode Mode { get; private set; } = EditMode.Cube;
         internal event Action ModeChanged;
+        private Texture2D m_ModeIcon;
+
+        public override void AssignControllerMaterials(InputManager.ControllerName controller)
+        {
+            if (controller != InputManager.ControllerName.Brush) return;
+            var geometry = InputManager.Brush.Geometry;
+            if (MeshMode && m_MeshHandles.Active != TransformHandles.Handle.None && !m_MovePivot)
+            {
+                geometry.ShowDuplicateOption();
+                return;
+            }
+            if (m_ModeIcon == null || InputBlocked()) return;
+            bool? alternate = Mode switch
+            {
+                EditMode.Erase => m_DeletePart,
+                EditMode.Paint => m_PaintWhole,
+                EditMode.Move => m_Clone || m_MovePivot,
+                EditMode.Select when m_MovePivot => true,
+                EditMode.Boolean => m_BooleanMode != 0,
+                EditMode.SubdivideFace => m_CutMode != CutMode.Face,
+                EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar,
+                _ => null
+            };
+            if (alternate.HasValue) geometry.ShowModeButton(alternate.Value, m_ModeIcon);
+        }
 
         internal void ShowCurrentMode()
         {
@@ -35,13 +60,14 @@ namespace TiltBrush
                 _ => null
             };
             if (label != null) OutputWindowScript.m_Instance?.CreateInfoCardAtController(
-                InputManager.ControllerName.Brush, label, alsoConsole: false);
+                InputManager.ControllerName.Brush, label, alsoConsole: !InputManager.m_Instance.AllowVrControllers);
         }
 
         private bool MeshMode => Mode == EditMode.Move || Mode == EditMode.Select;
 
-        internal void SelectMode(EditMode mode)
+        internal void SelectMode(EditMode mode, Texture2D icon = null)
         {
+            m_ModeIcon = icon;
             if (Mode == mode) return;
             CancelGesture(keepMeshes: MeshMode && (mode == EditMode.Move || mode == EditMode.Select));
             Mode = mode;
