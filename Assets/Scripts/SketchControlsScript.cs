@@ -1084,7 +1084,6 @@ namespace TiltBrush
 
             if (App.UserConfig.Flags.ForceViewOnly)
             {
-                m_ViewOnly = true;
                 ViewOnly(true);
             }
         }
@@ -3239,7 +3238,6 @@ namespace TiltBrush
             bool bGazeDeactivationOverrideWithInput = false;
             List<PanelManager.PanelData> aAllPanels = m_PanelManager.GetAllPanels();
             float fNearestWidget = 99999.0f;
-            float fNearestPointableWidget = 99999.0f;
 
             bool hasController = m_ControlsType == ControlsType.SixDofControllers;
 
@@ -3263,12 +3261,17 @@ namespace TiltBrush
                 // If we're in controller mode, find the nearest colliding widget that might get in our way.
                 if (hasController)
                 {
-                    fNearestWidget = m_WidgetManager.DistanceToNearestWidget(m_GazeControllerRay);
-                    if (m_WidgetManager.TryGetNearestPointableWidget(
+                    // A trigger volume must never obscure a panel. In XR the navigation
+                    // tools use the same trigger, so let View handle point-and-click.
+                    if (!m_ViewOnly)
+                    {
+                        fNearestWidget = m_WidgetManager.DistanceToNearestWidget(m_GazeControllerRay);
+                    }
+                    else if (!IsViewOnlyNavigationTool(m_SketchSurfacePanel.ActiveToolType) &&
+                        m_WidgetManager.TryGetNearestPointableWidget(
                         m_GazeControllerRay, out GrabWidget pointableWidget, out RaycastHit pointableHitInfo))
                     {
                         m_CurrentPointableWidget = pointableWidget;
-                        fNearestPointableWidget = pointableHitInfo.distance;
                         m_CurrentPointableHitPoint =
                             pointableHitInfo.point -
                             m_GazeControllerRay.direction * kPointableReticleSurfaceOffset;
@@ -3400,8 +3403,7 @@ namespace TiltBrush
                 }
 
                 //if we found something near our controller, take it
-                if (m_CurrentPointableWidget != null &&
-                    (iControllerIndex == -1 || fNearestPointableWidget <= fControllerDist))
+                if (m_CurrentPointableWidget != null && iControllerIndex == -1)
                 {
                     m_CurrentGazeObject = -1;
                 }
@@ -3444,7 +3446,12 @@ namespace TiltBrush
                 }
 
                 //forcing users to look away from gaze panel
-                if (m_EatInputGazeObject && m_CurrentGazeObject != -1)
+                if (m_ViewOnly && !hasController && Mouse.current != null)
+            {
+                UpdateMouseTrigger();
+            }
+
+            if (m_EatInputGazeObject && m_CurrentGazeObject != -1)
                 {
                     m_CurrentGazeObject = -1;
                 }
@@ -3642,11 +3649,50 @@ namespace TiltBrush
             m_UIReticle.SetActive(reticleActive);
         }
 
+        private TriggerWidgetBase m_MouseTrigger;
+        private Vector2 m_MousePress;
+
+        // Flat Fly uses left-drag to look. Only a click on the same widget activates it.
+        private void UpdateMouseTrigger()
+        {
+            var mouse = Mouse.current;
+            if (m_CurrentGazeObject != -1 || m_EatInputGazeObject || m_WorldBeingGrabbed ||
+                (UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() ?? false))
+            {
+                m_MouseTrigger = null;
+                return;
+            }
+            Vector2 position = mouse.position.ReadValue();
+            if ((position - m_MousePress).sqrMagnitude > 25) { m_MouseTrigger = null; }
+            if (!mouse.leftButton.wasPressedThisFrame && !mouse.leftButton.wasReleasedThisFrame) { return; }
+            var camera = App.VrSdk.GetVrCamera();
+            if (camera == null) { return; }
+            var ray = camera.ScreenPointToRay(position);
+            m_WidgetManager.TryGetNearestPointableWidget(ray, out var widget, out _);
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                m_MouseTrigger = widget as TriggerWidgetBase;
+                m_MousePress = position;
+            }
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                if (m_MouseTrigger != null && m_MouseTrigger == widget) { m_MouseTrigger.ActivateFromPointing(); }
+                m_MouseTrigger = null;
+            }
+        }
+
         void UpdateActivePointableWidget()
         {
             PointerManager.m_Instance.RequestPointerRendering(false);
             SetUIReticleTransform(m_CurrentPointableHitPoint, m_CurrentPointableReticleForward);
             m_UIReticle.SetActive(true);
+            if (m_ViewOnly && !IsUserGrabbingWorld() && !m_EatInputGazeObject &&
+                !m_SketchSurfacePanel.ActiveTool.InputBlocked() &&
+                InputManager.Brush.GetCommandDown(InputManager.SketchCommands.Activate) &&
+                m_CurrentPointableWidget is TriggerWidgetBase trigger)
+            {
+                trigger.ActivateFromPointing();
+            }
         }
 
         public void ResetActivePanel()
@@ -4626,6 +4672,7 @@ namespace TiltBrush
         public void IssueGlobalCommand(GlobalCommands rEnum, int iParam1 = -1,
                                        int iParam2 = -1, string sParam = null)
         {
+            if (BlockedDuringViewOnly(rEnum)) { return; }
             switch (rEnum)
             {
 
@@ -4882,8 +4929,7 @@ namespace TiltBrush
                     EatGazeObjectInput();
                     break;
                 case GlobalCommands.ViewOnly:
-                    m_ViewOnly = !m_ViewOnly;
-                    ViewOnly(m_ViewOnly);
+                    ViewOnly(!m_ViewOnly);
                     break;
                 case GlobalCommands.SaveGallery:
                     m_SketchSurfacePanel.EnableSpecificTool(BaseTool.ToolType.SaveIconTool);
@@ -5516,9 +5562,81 @@ namespace TiltBrush
                     break;
             }
         }
+        private Dictionary<CanvasScript, bool> m_EntryVisibility;
+        private TrTransform m_EntryPose;
+
+        // Called once per sketch, including when travelling without leaving View Only.
+        public void CaptureViewOnlyState()
+        {
+            if (!m_ViewOnly) { return; }
+            m_EntryPose = App.Scene.Pose;
+            m_EntryVisibility = App.Scene.LayerCanvases.ToDictionary(c => c, c => c.gameObject.activeSelf);
+        }
+
+        public void ResetViewOnly()
+        {
+            if (m_EntryVisibility == null) { return; }
+            App.Scene.Pose = m_EntryPose;
+            foreach (var entry in m_EntryVisibility)
+            {
+                if (entry.Key != null && entry.Key.gameObject.activeSelf != entry.Value)
+                {
+                    App.Scene.ToggleLayerVisibility(entry.Key);
+                }
+            }
+        }
+
+        public void ApplyAuthoredViewState(SketchMetadata metadata)
+        {
+            if (m_EntryVisibility == null) { return; }
+            metadata.SceneTransformInRoomSpace = m_EntryPose;
+            int i = 0;
+            foreach (var layer in App.Scene.LayerCanvases)
+            {
+                if (m_EntryVisibility.TryGetValue(layer, out bool visible))
+                {
+                    metadata.Layers[i].Visible = visible;
+                }
+                ++i;
+            }
+        }
+
+        private bool BlockedDuringViewOnly(GlobalCommands command)
+        {
+            if (!m_ViewOnly) { return false; }
+            switch (command)
+            {
+                case GlobalCommands.Undo:
+                case GlobalCommands.Redo:
+                case GlobalCommands.Save:
+                case GlobalCommands.SaveNew:
+                case GlobalCommands.SaveAs:
+                case GlobalCommands.SaveOptions:
+                case GlobalCommands.SaveGallery:
+                case GlobalCommands.SaveSelected:
+                case GlobalCommands.SaveAndUpload:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public void ViewOnly(bool active)
         {
-            m_ViewOnly = active;
+            if (active && !m_ViewOnly)
+            {
+                TriggerControls.CancelSketchAssignment();
+                SelectionManager.m_Instance.ClearActiveSelection();
+                m_ViewOnly = true;
+                CaptureViewOnlyState();
+            }
+            else if (!active && m_ViewOnly)
+            {
+                ResetViewOnly();
+                m_EntryVisibility = null;
+                m_MouseTrigger = null;
+                m_ViewOnly = false;
+            }
             if (active)
             {
                 m_SketchSurfacePanel.EnableDefaultTool();
@@ -5530,6 +5648,10 @@ namespace TiltBrush
                 DisableViewOnlyNavigationTool();
                 m_PanelManager.RestoreEditingPanelAvailabilityMode();
                 RequestPanelsVisibility(true);
+            }
+            foreach (var item in m_WidgetManager.ActivePortalWidgets)
+            {
+                item.WidgetScript.UpdateAppearance();
             }
             PointerManager.m_Instance.RequestPointerRendering(!active);
             m_Decor.SetActive(!active);
@@ -5712,6 +5834,7 @@ namespace TiltBrush
 
             App.IcosaAssetCatalog.ClearLoadingQueue();
             App.IcosaAssetCatalog.UnloadUnusedModels();
+            CaptureViewOnlyState();
         }
 
         private bool WorldIsReset(bool toSavedXf)
@@ -5722,6 +5845,7 @@ namespace TiltBrush
 
         public bool IsCommandAvailable(GlobalCommands rEnum, int iParam = -1)
         {
+            if (BlockedDuringViewOnly(rEnum)) { return false; }
             // TODO: hide gallery view / publish if there are no saved sketches
             switch (rEnum)
             {

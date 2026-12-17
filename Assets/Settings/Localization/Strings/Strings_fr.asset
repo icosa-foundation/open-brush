@@ -4221,7 +4221,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 526462189999579136
-    m_Localized: "Seuls les croquis publi\xE9s sur Icosa Gallery peuvent servir de portails"
+    m_Localized: "Choisissez un croquis publi\xE9 sur Icosa Gallery"
     m_Metadata:
       m_Items: []
   - m_Id: 540641996467429376
@@ -4365,7 +4365,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 475814063085543424
-    m_Localized: Placer un portail
+    m_Localized: "Ajouter un d\xE9clencheur de croquis"
     m_Metadata:
       m_Items: []
   - m_Id: 554342843789434881
@@ -4737,11 +4737,91 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700001
-    m_Localized: "Saisir avec le poing"
+    m_Localized: Saisir avec le poing
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700002
-    m_Localized: "Si cette option est d\u00e9sactiv\u00e9e, pincez un objet en surbrillance pour le saisir ou pincez dans le vide pour peindre."
+    m_Localized: "Si cette option est d\xE9sactiv\xE9e, pincez un objet en surbrillance pour le saisir ou pincez dans le vide pour peindre."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089112064000
+    m_Localized: Lecture seule
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310208
+    m_Localized: "R\xE9initialiser l\u2019exp\xE9rience"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310209
+    m_Localized: "Revenir \xE0 l\u2019\xE9dition"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310210
+    m_Localized: "Ajouter un d\xE9clencheur"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310211
+    m_Localized: "Activez d\u2019abord un autre calque"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310212
+    m_Localized: Afficher le calque
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310213
+    m_Localized: Masquer le calque
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310214
+    m_Localized: "Inverser la visibilit\xE9 du calque"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310215
+    m_Localized: Charger le croquis
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310216
+    m_Localized: "D\xE9clencheur masqu\xE9 en lecture seule"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310217
+    m_Localized: "Afficher le contour du d\xE9clencheur"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310218
+    m_Localized: Afficher la vignette de destination
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310219
+    m_Localized: Choisir le calque cible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504512
+    m_Localized: Choisir le croquis de destination
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504513
+    m_Localized: Aucune cible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504514
+    m_Localized: Annuler le choix de la cible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504515
+    m_Localized: Choisissez un croquis avec un identifiant Icosa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504516
+    m_Localized: Enregistrer et continuer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504517
+    m_Localized: Continuer sans enregistrer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504518
+    m_Localized: Annuler
     m_Metadata:
       m_Items: []
   references:

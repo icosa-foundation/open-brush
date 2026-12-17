@@ -116,6 +116,11 @@ namespace TiltBrush
                 foreach (var widget in m_SelectedWidgets)
                 {
                     var duplicate = widget.Clone();
+                    if (duplicate is TriggerWidgetBase)
+                    {
+                        duplicate.m_PreviousCanvas = m_CurrentCanvas;
+                        EditTriggerCommand.ClearIfTarget(duplicate, m_CurrentCanvas, this);
+                    }
                     m_DuplicatedWidgets.Add(duplicate);
                     if (widget.SymmetryPeerGroup != null) { DuplicateWidgetGroup(widget, duplicate); }
                 }
@@ -200,6 +205,12 @@ namespace TiltBrush
                     for (int i = 0; i < xfSymmetriesGS.Count; i++)
                     {
                         var duplicatedWidget = widget.Clone();
+                        if (duplicatedWidget is TriggerWidgetBase trigger && trigger.Settings.Target == m_CurrentCanvas)
+                        {
+                            var settings = trigger.Settings;
+                            settings.Target = null;
+                            trigger.Configure(settings);
+                        }
                         var widgetXf = Coords.AsGlobal[duplicatedWidget.GrabTransform_GS];
                         widgetXf.scale = duplicatedWidget.GetSignedWidgetSize();
 
@@ -337,7 +348,14 @@ namespace TiltBrush
 
                 if (m_SelectedWidgets != null)
                 {
-                    SelectionManager.m_Instance.DeselectWidgets(m_SelectedWidgets, m_CurrentCanvas);
+                    // Keep the source trigger on its own layer. The selected clone goes
+                    // to the destination when the selection is released.
+                    foreach (var trigger in m_SelectedWidgets.OfType<TriggerWidgetBase>())
+                    {
+                        SelectionManager.m_Instance.DeselectWidgets(new[] { trigger });
+                    }
+                    SelectionManager.m_Instance.DeselectWidgets(
+                        m_SelectedWidgets.Where(widget => !(widget is TriggerWidgetBase)), m_CurrentCanvas);
                 }
 
                 SelectionManager.m_Instance.RegisterStrokesInSelectionCanvas(m_DuplicatedStrokes);

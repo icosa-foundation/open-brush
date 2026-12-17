@@ -3858,7 +3858,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 475814063085543424
-    m_Localized: Drop Portal
+    m_Localized: Add sketch trigger
     m_Metadata:
       m_Items: []
   - m_Id: 482980427487338496
@@ -3988,7 +3988,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 526462189999579136
-    m_Localized: Only sketches published to Icosa Gallery can be used as portals
+    m_Localized: Choose a sketch published on Icosa Gallery
     m_Metadata:
       m_Items: []
   - m_Id: 533423339270135808
@@ -4390,11 +4390,91 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700001
-    m_Localized: "Grab with a fist"
+    m_Localized: Grab with a fist
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700002
-    m_Localized: "When off, pinch a highlighted object to grab it or pinch in empty space to paint."
+    m_Localized: When off, pinch a highlighted object to grab it or pinch in empty space to paint.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089112064000
+    m_Localized: View only
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310208
+    m_Localized: Reset experience
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310209
+    m_Localized: Return to editing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310210
+    m_Localized: Add trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310211
+    m_Localized: Select a different active layer first
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310212
+    m_Localized: Show layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310213
+    m_Localized: Hide layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310214
+    m_Localized: Toggle layer visibility
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310215
+    m_Localized: Load sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310216
+    m_Localized: Trigger hidden in View Only
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310217
+    m_Localized: Show trigger outline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310218
+    m_Localized: Show destination thumbnail
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310219
+    m_Localized: Set target layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504512
+    m_Localized: Set destination sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504513
+    m_Localized: No target
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504514
+    m_Localized: Cancel target selection
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504515
+    m_Localized: Choose a sketch with an Icosa asset ID
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504516
+    m_Localized: Save and continue
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504517
+    m_Localized: Continue without saving
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504518
+    m_Localized: Cancel
     m_Metadata:
       m_Items: []
   references:

@@ -118,8 +118,8 @@ namespace TiltBrush
                 {
                     // Widget type specific initialization.
                     case StencilWidget:
-                    case PortalSphereWidget:
-                    case PortalBoxWidget:
+                    case TriggerSphereWidget:
+                    case TriggerBoxWidget:
                     case GaussianCaptureBoxWidget:
                     case GaussianCaptureEllipsoidWidget:
                     case GaussianCaptureSphereWidget:
