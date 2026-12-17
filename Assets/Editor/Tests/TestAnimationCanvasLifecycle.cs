@@ -1402,6 +1402,14 @@ namespace TiltBrush.Tests
             Assert.AreSame(memory.GetMemoryList.Single(s => s.Canvas == last), offscreen);
             Assert.IsNull(untouched.Canvas, "Listing one drawing should leave the others unopened");
             var stroke = new StrokeApiWrapper(offscreen);
+            var originalCopy = offscreen.GetCopyForSaveThread();
+            var group = new GroupApiWrapper(App.GroupManager.NewUnusedGroup(), last);
+            long revision = memory.UnrecordedChangesRevision;
+            group.Add(stroke);
+            Assert.AreNotSame(originalCopy, offscreen.GetCopyForSaveThread());
+            Assert.AreEqual(revision + 1, memory.UnrecordedChangesRevision);
+            stroke.group = group;
+            Assert.AreEqual(revision + 1, memory.UnrecordedChangesRevision, "No change to the group");
             new LayerApiWrapper(last).Clear();
             Assert.IsFalse(offscreen.IsGeometryEnabled);
             stroke.brushSize *= 2;

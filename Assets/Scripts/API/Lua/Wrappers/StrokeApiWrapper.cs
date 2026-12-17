@@ -145,13 +145,19 @@ namespace TiltBrush
             }
             stroke.SetParentKeepWorldPosition(layer);
             App.Scene.animationUI_manager?.CommitUnrecordedDrawingEdit(layer);
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
         }
 
         [LuaDocsDescription("The group this stroke is part of")]
         public GroupApiWrapper group
         {
             get => _Stroke != null ? new GroupApiWrapper(_Stroke.Group, layer._CanvasScript) : null;
-            set => _Stroke.Group = value._Group;
+            set
+            {
+                if (_Stroke.Group == value._Group) return;
+                _Stroke.Group = value._Group;
+                SketchMemoryScript.m_Instance.MarkUnrecordedChange();
+            }
         }
 
         public StrokeApiWrapper(Stroke stroke)
@@ -193,9 +199,18 @@ namespace TiltBrush
         [LuaDocsExample("myStroke:Delete()")]
         public void Delete()
         {
-            SketchMemoryScript.m_Instance.RemoveMemoryObject(_Stroke);
-            _Stroke.Uncreate();
+            DeleteWithoutHistory(_Stroke);
             _Stroke = null;
+        }
+
+        internal static void DeleteWithoutHistory(Stroke stroke)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            // A retained list can still point at a stroke already deleted by another script.
+            if (stroke?.m_NodeByTime?.List != memory.GetMemoryList) return;
+            memory.RemoveMemoryObject(stroke);
+            stroke.Uncreate();
+            memory.MarkUnrecordedChange();
         }
 
         [LuaDocsDescription("Adds this stroke to the current selection")]

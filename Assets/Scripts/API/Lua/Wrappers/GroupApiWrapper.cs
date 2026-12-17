@@ -91,7 +91,7 @@ namespace TiltBrush
             {
                 StrokeApiWrapper.MoveToLayer(stroke._Stroke, _Layer);
             }
-            stroke._Stroke.Group = _Group;
+            stroke.group = this;
         }
 
         [LuaDocsDescription("All the images in this group")]

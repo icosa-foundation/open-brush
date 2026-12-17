@@ -67,6 +67,7 @@ namespace TiltBrush
             {
                 var oldGroup = m_Group;
                 m_Group = value;
+                InvalidateCopy();
 
                 SelectionManager.m_Instance.OnStrokeRemovedFromGroup(this, oldGroup);
                 SelectionManager.m_Instance.OnStrokeAddedToGroup(this);
