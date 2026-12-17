@@ -351,7 +351,6 @@ namespace TiltBrush
                 }
             }
 
-            if (NeedsSave) SaveLoadScript.m_Instance?.SketchChanged();
             App.Switchboard.TriggerSelectionChanged();
         }
 
@@ -400,7 +399,6 @@ namespace TiltBrush
                 }
             }
 
-            if (NeedsSave) SaveLoadScript.m_Instance?.SketchChanged();
             App.Switchboard.TriggerSelectionChanged();
         }
 

@@ -79,7 +79,6 @@ namespace TiltBrush
 
             App.Scene.ActiveCanvas = m_DestinationLayer;
             App.Scene.MarkLayerAsDeleted(m_SquashedLayer);
-            SaveLoadScript.m_Instance?.SketchChanged();
             if (SquashedLayerWasActive) App.Scene.ActiveCanvas = m_DestinationLayer;
         }
 
@@ -98,7 +97,6 @@ namespace TiltBrush
                 widget.transform.SetParent(m_SquashedLayer.transform, true);
             }
             ModelWidget.RestoreBlocksLayerOwners(m_DisplacedBlocksOwners);
-            SaveLoadScript.m_Instance?.SketchChanged();
 
         }
     }

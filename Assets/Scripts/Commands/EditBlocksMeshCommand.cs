@@ -43,7 +43,6 @@ namespace TiltBrush
             m_Widget.SetBlocksDocument(document, snapshotOnly: undo && m_WasSnapshot);
             if (m_ReplacedCost != 0)
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_ReplacedCost, up: undo);
-            SaveLoadScript.m_Instance?.SketchChanged();
         }
     }
 }
