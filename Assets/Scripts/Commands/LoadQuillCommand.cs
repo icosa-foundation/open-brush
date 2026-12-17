@@ -23,6 +23,7 @@ namespace TiltBrush
         private List<CanvasScript> m_Layers;
         private List<GrabWidget> m_Widgets;
         private bool m_Active;
+        private bool m_TimelineImport;
 
         public override bool NeedsSave => true;
 
@@ -33,6 +34,18 @@ namespace TiltBrush
             m_Layers = layers;
             m_Widgets = widgets;
             m_Active = true;
+
+            // Quill creates one new layer per imported group and renders directly,
+            // bypassing individual brush and widget commands. Adopt each layer's
+            // first exposure so the timeline, IMM and sketch writer see the import.
+            var manager = App.Scene.animationUI_manager;
+            if (manager != null && manager.GetTimelineLength() > 0 && layers.Count > 0)
+            {
+                if (widgets != null)
+                    foreach (var widget in widgets) manager.NotifyWidgetAdded(widget);
+                foreach (var layer in layers) AttachDrawingForEdit(layer);
+                m_TimelineImport = true;
+            }
         }
 
         protected override void OnRedo()
@@ -60,7 +73,9 @@ namespace TiltBrush
             }
             foreach (var stroke in m_Strokes)
             {
+                if (stroke.m_Type == Stroke.Type.NotCreated) continue;
                 stroke.Hide(false);
+                TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
             }
             m_Active = true;
         }
@@ -74,6 +89,8 @@ namespace TiltBrush
 
             foreach (var stroke in m_Strokes)
             {
+                if (stroke.m_Type == Stroke.Type.NotCreated) continue;
+                TiltMeterScript.m_Instance.AdjustMeter(stroke, up: false);
                 stroke.Hide(true);
             }
             if (m_Widgets != null)
@@ -96,6 +113,9 @@ namespace TiltBrush
 
         protected override void OnDispose()
         {
+            // After Undo the timeline still owns the deleted track slots. The
+            // base command releases the detached canvases and their contents.
+            if (m_TimelineImport) return;
             if (m_Strokes != null)
             {
                 foreach (var stroke in m_Strokes)

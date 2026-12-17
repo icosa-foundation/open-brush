@@ -1226,6 +1226,53 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator QuillImportOwnsHeldDrawingAcrossUndoRedoAndDiscard(
+            [ValueSource(nameof(EmptySharingModes))] bool shareEmpties)
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.ConfigureEmptyCanvasSharingForTests(shareEmpties);
+            try
+            {
+                manager.ConfigureAnimationTracks(new[] { (IReadOnlyList<int>)new[] { 4 } }, new[] { true });
+                manager.SelectTimelineFrame(0, 2);
+                var layer = App.Scene.AddLayerNow();
+                App.Scene.RenameLayer(layer, "Quill paint");
+                var stroke = AddPaintStroke(layer, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+                TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
+                var import = new LoadQuillCommand(new List<Stroke> { stroke },
+                    new List<CanvasScript> { layer }, new List<GrabWidget>());
+                Assert.IsTrue(memory.PerformAndRecordCommand(import));
+                Assert.IsTrue(manager.TryGetFrameDrawingForTests(layer, out var drawing));
+                Assert.AreSame(layer, manager.GetTimelineCanvas(1, 0));
+                Assert.AreEqual((1, 0), manager.GetSerializableCanvasLocation(layer));
+                Assert.AreEqual("Quill paint", App.Scene.AnimationTracksSerialized().Tracks[1].Name);
+
+                memory.StepBack();
+                Assert.AreEqual(1, App.Scene.AnimationTracksSerialized().Tracks.Length);
+                Assert.IsFalse(stroke.IsGeometryEnabled);
+                manager.SelectTimelineFrame(0, 3);
+                memory.StepForward();
+                Assert.AreSame(layer, manager.GetTimelineCanvas(1, 3));
+                Assert.IsTrue(manager.TryGetFrameDrawingForTests(layer, out var restored));
+                Assert.AreSame(drawing, restored);
+                Assert.IsTrue(stroke.IsGeometryEnabled);
+
+                memory.StepBack();
+                memory.ClearRedo();
+                Assert.IsNull(stroke.m_NodeByTime.List);
+                Assert.AreEqual(1, App.Scene.LayerCanvasesSerialized().Length);
+                Assert.IsFalse(memory.CanRedo());
+            }
+            finally
+            {
+                manager.ConfigureEmptyCanvasSharingForTests(true);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator GroupedFirstEditRetainsDrawingThroughSaveLease(
             [ValueSource(nameof(EmptySharingModes))] bool shareEmpties)
         {

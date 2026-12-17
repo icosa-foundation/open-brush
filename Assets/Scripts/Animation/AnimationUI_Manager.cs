@@ -1118,7 +1118,13 @@ namespace TiltBrush.FrameAnimation
                         {
                             int previousTrackIndex = previousTimeline.FindIndex(
                                 track => track.Id == sparseTrack.Id);
-                            if (previousTrackIndex >= 0 &&
+                            if (previousTrackIndex < 0 && span.StartFrame == 0)
+                            {
+                                // AddLayerNow already allocated the first canvas. The
+                                // importer and layer commands keep that exact reference.
+                                m_EmptyCanvasByTrackId.TryGetValue(sparseTrack.Id, out preferredCanvas);
+                            }
+                            else if (previousTrackIndex >= 0 &&
                                 span.StartFrame < previousTimeline[previousTrackIndex].Frames.Count)
                             {
                                 CanvasScript candidate = previousTimeline[previousTrackIndex]
