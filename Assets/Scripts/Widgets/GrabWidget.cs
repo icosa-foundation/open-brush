@@ -602,6 +602,12 @@ namespace TiltBrush
             float originalScale = originalCanvas.Pose.scale;
             float newScale = newCanvas.Pose.scale;
             float originalWidgetSize = GetSignedWidgetSize();
+            // Moving directly onto a hidden drawing bypasses SceneScript.SetCanvasVisibility.
+            // Capture audio while the source is live. SoundClipWidget.OnEnable restores it.
+            if (this is SoundClipWidget sound && sound.isActiveAndEnabled && !newCanvas.gameObject.activeInHierarchy)
+            {
+                sound.SoundClipController?.SuspendForCanvas();
+            }
             transform.parent = newCanvas.transform;
             SetSignedWidgetSize(originalWidgetSize * originalScale / newScale);
 

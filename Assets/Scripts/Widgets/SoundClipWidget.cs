@@ -118,8 +118,8 @@ namespace TiltBrush
 
         protected override void OnHide()
         {
-            base.OnHide();
-            // store off the sound clip state so that if the widget gets shown again it will reset to that.
+            // Capture transport before base.OnHide disables the AudioSource and
+            // resets its playhead. Clear Layer and toss both restore this state.
             if (SoundClipController != null)
             {
                 // Pending edits are already on the controller, even before its clip is ready.
@@ -137,6 +137,7 @@ namespace TiltBrush
                 SoundClipController.Dispose();
                 SoundClipController = null;
             }
+            base.OnHide();
         }
 
         protected override void OnDestroy()

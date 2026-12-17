@@ -3562,7 +3562,23 @@ namespace TiltBrush.Tests
                     Assert.AreEqual(playing, source.isPlaying);
                     Assert.That(source.timeSamples, Is.EqualTo(hidden.time * clip.frequency).Within(clip.frequency * 0.2f));
                     Assert.That(widget.GetAudioSaveState().time, Is.EqualTo(hidden.time).Within(0.2f));
+
+                    var other = manager.GetOrCreateContentCanvas(0, 1);
+                    Assert.IsFalse(other.gameObject.activeInHierarchy);
+                    widget.SetCanvas(other);
+                    var moved = widget.GetAudioSaveState();
+                    Assert.AreEqual(!playing, moved.paused);
+                    Assert.That(moved.time, Is.EqualTo(3f).Within(0.2f));
+                    widget.SetCanvas(canvas);
+                    Assert.AreEqual(playing, source.isPlaying);
                 }
+
+                controller.Playing = true;
+                controller.Time = 2;
+                widget.Hide();
+                var cleared = widget.GetAudioSaveState();
+                Assert.IsFalse(cleared.paused);
+                Assert.That(cleared.time, Is.EqualTo(2f).Within(0.2f));
             }
             finally
             {
