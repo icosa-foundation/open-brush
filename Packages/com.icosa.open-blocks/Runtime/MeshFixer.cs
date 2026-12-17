@@ -101,6 +101,7 @@ namespace com.google.apps.peltzer.client.model.core
                     else if (MeshMath.HasNewPinch(face.vertexIds, loop)) return null;
                     else op.ModifyFace(faceId, loop, face.properties);
                 }
+                if (CreatesDuplicateFace(source, op)) return null;
                 foreach (int id in replacements.Keys) op.DeleteVertex(id);
                 if (weldTo.HasValue)
                 {
@@ -116,6 +117,62 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int id in op.modifiedVertices.Keys) affected.UnionWith(source.reverseTable[id]);
             op.Commit(affected);
             return affected;
+        }
+
+        // Collapsing one shell onto itself can leave two coincident polygons
+        // while the other shells keep the total signed volume positive.
+        private static bool CreatesDuplicateFace(MMesh source, MMesh.GeometryOperation op)
+        {
+            var changed = new Dictionary<int, List<Face>>();
+            var incident = source.reverseTable;
+            foreach (var face in op.modifiedFaces.Values)
+            {
+                // Equal loops choose the same low-valence corner in either winding.
+                // The old adjacency covers untouched faces. A changed loop may
+                // have acquired this corner during the weld, so index those too.
+                var ids = face.vertexIds;
+                int anchor = ids[0];
+                for (int i = 1; i < ids.Count; i++)
+                {
+                    int id = ids[i];
+                    int degree = incident[id].Count;
+                    if (degree < incident[anchor].Count || (degree == incident[anchor].Count && id < anchor))
+                        anchor = id;
+                }
+                foreach (int id in incident[anchor])
+                {
+                    if (op.deletedFaces.Contains(id) || op.modifiedFaces.ContainsKey(id)) continue;
+                    if (SameBoundary(ids, source.GetFace(id).vertexIds)) return true;
+                }
+                if (!changed.TryGetValue(anchor, out var previous))
+                    changed.Add(anchor, previous = new List<Face>());
+                foreach (var other in previous)
+                {
+                    if (!SameBoundary(ids, other.vertexIds)) continue;
+                    // Preserve intentionally double-sided input.
+                    if (!SameBoundary(source.GetFace(face.id).vertexIds, source.GetFace(other.id).vertexIds))
+                        return true;
+                }
+                previous.Add(face);
+            }
+            return false;
+        }
+
+        private static bool SameBoundary(ReadOnlyCollection<int> a, ReadOnlyCollection<int> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int start = 0; start < b.Count; start++)
+            {
+                if (b[start] != a[0]) continue;
+                bool forward = true, reverse = true;
+                for (int i = 1; i < a.Count && (forward || reverse); i++)
+                {
+                    forward &= a[i] == b[(start + i) % b.Count];
+                    reverse &= a[i] == b[(start + b.Count - i) % b.Count];
+                }
+                if (forward || reverse) return true;
+            }
+            return false;
         }
 
         // Consume the candidate set before commit. A vertex survives if referenced
