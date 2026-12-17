@@ -308,10 +308,13 @@ namespace TiltBrush
         private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
             float snapPressure)
         {
-            if ((m_StepTargets ?? m_Selection).Any(h => !Current(h))) { CancelGesture(); return; }
             FaceHit hover = default;
             bool idle = !Dragging && m_StepTargets == null;
-            if (idle) RefreshSelectionFrames();
+            if (idle ? !RefreshSelectionFrames() : (m_StepTargets ?? m_Selection).Any(h => !Current(h)))
+            {
+                CancelGesture();
+                return;
+            }
             var handle = idle && !desktop && !m_Sweeping && m_Selection.Count > 0
                 ? UpdateMeshHandleHover(ray.origin, down) : Handle.None;
             m_HoverMeshCenter = handle == Handle.Center;

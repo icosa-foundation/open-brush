@@ -227,24 +227,38 @@ namespace TiltBrush
 
         // A sweep can outlive a world or widget grab. Rebase cached hit points before
         // the next gesture, keeping the original frame fixed once dragging starts.
-        private void RefreshSelectionFrames()
+        private bool RefreshSelectionFrames()
         {
-            // Connected picks are contiguous. Read their shared transform once.
-            Transform previous = null;
+            // Connected picks are contiguous. Check the revision and read the
+            // transform once per run, even for a patch of thousands of faces.
+            FaceHit previous = default;
             Matrix4x4 frame = default;
+            bool current = false;
+            int kept = 0;
             for (int i = 0; i < m_Selection.Count; i++)
             {
                 var hit = m_Selection[i];
-                if (!ReferenceEquals(previous, hit.Part))
+                if (i == 0 || !ReferenceEquals(previous.Part, hit.Part) ||
+                    !ReferenceEquals(previous.Widget, hit.Widget) || previous.Mesh != hit.Mesh ||
+                    previous.DocumentIndex != hit.DocumentIndex)
                 {
-                    previous = hit.Part;
-                    frame = hit.CurrentFrame;
+                    previous = hit;
+                    current = Current(hit);
+                    if (current) frame = hit.CurrentFrame;
                 }
-                if (frame == hit.LocalToWorld) continue;
-                hit.Point = frame.MultiplyPoint3x4(hit.LocalToWorld.inverse.MultiplyPoint3x4(hit.Point));
-                hit.LocalToWorld = frame;
-                m_Selection[i] = hit;
+                if (!current) continue;
+                if (frame != hit.LocalToWorld)
+                {
+                    hit.Point = frame.MultiplyPoint3x4(hit.LocalToWorld.inverse.MultiplyPoint3x4(hit.Point));
+                    hit.LocalToWorld = frame;
+                    m_Selection[kept] = hit;
+                }
+                else if (kept != i) m_Selection[kept] = hit;
+                kept++;
             }
+            if (kept == m_Selection.Count) return true;
+            m_Selection.RemoveRange(kept, m_Selection.Count - kept);
+            return false;
         }
 
         private static bool RemovePickPressed(bool desktop) => desktop
@@ -265,12 +279,11 @@ namespace TiltBrush
                 UpdateElementDrag(ray, rotation, held, desktop, delta);
                 return;
             }
-            if (m_Selection.RemoveAll(hit => !Current(hit)) != 0 && m_Sweeping)
+            if (!RefreshSelectionFrames() && m_Sweeping)
             {
                 CancelGesture();
                 return;
             }
-            RefreshSelectionFrames();
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry);
             if (!held && !m_Sweeping && found && RemovePickPressed(desktop))
                 m_Selection.RemoveAll(item => SameElement(item, hit));
