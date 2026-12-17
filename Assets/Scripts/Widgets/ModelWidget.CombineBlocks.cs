@@ -72,26 +72,25 @@ namespace TiltBrush
                     return id;
                 }
 
-                void AddPart(MMesh mesh, Matrix4x4 partToWorld, Quaternion partRotation)
+                void AddPart(MMesh mesh, Matrix4x4 partToWorld)
                 {
                     if (mesh.faceCount == 0) return;
                     var frame = worldToModel * partToWorld * Matrix4x4.Scale(Vector3.one * units);
-                    var partBasis = Quaternion.Inverse(rotation) * partRotation;
                     if (!groups.TryGetValue(mesh.groupId, out int group))
                     {
                         group = nextGroup++;
                         groups.Add(mesh.groupId, group);
                     }
-                    result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, group, frame, partBasis, MapMaterial));
+                    result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, group, frame, MapMaterial));
                 }
 
-                if (shape != null) AddPart(source.meshes[0], shape.BlocksLocalToWorld, shape.transform.rotation);
+                if (shape != null) AddPart(source.meshes[0], shape.BlocksLocalToWorld);
                 else
                 {
                     foreach (var filter in widget.GetMeshes())
                     {
                         if (filter.TryGetComponent(out BlocksMeshPart part))
-                            AddPart(source.meshes[part.DocumentIndex], filter.transform.localToWorldMatrix, filter.transform.rotation);
+                            AddPart(source.meshes[part.DocumentIndex], filter.transform.localToWorldMatrix);
                     }
                 }
                 if (result.meshes.Count == firstMesh ||
@@ -192,17 +191,17 @@ namespace TiltBrush
                     groups.Add(mesh.groupId, group = nextGroup++);
                 }
                 var frame = sourceToDisplay * mesh.GetTransform();
-                var basis = Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
-                meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, basis, MapMaterial, origin));
+                meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, MapMaterial, origin));
                 if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE) return null;
             }
             return result;
         }
 
-        private static MMesh CopyBlocksPart(MMesh mesh, int id, int group, Matrix4x4 frame, Quaternion rotation,
+        private static MMesh CopyBlocksPart(MMesh mesh, int id, int group, Matrix4x4 frame,
             Func<Face, int> mapMaterial, Vector3? fixedOffset = null)
         {
             // Keep the part's axes for subsequent Move and Snap operations. Bake its scale into the vertices.
+            var rotation = BlocksSnapPose.PartAxes(frame);
             var linear = Matrix4x4.Rotate(Quaternion.Inverse(rotation)) * frame;
             var translation = fixedOffset.HasValue ? linear.MultiplyPoint3x4(Vector3.zero) : Vector3.zero;
             var vertices = mesh.GetVertices().ToDictionary(v => v.id,

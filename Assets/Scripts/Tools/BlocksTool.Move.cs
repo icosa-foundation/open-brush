@@ -141,7 +141,7 @@ namespace TiltBrush
         private bool CanEditMeshPivot(Vector3 point) =>
             !Dragging && !m_Sweeping && m_StepTargets == null && m_Selection.Count > 0 &&
             Current(m_Selection[0]) &&
-            TransformHandles.Pick(point, MeshPivot, m_Selection[0].Part.rotation, MeshScaleAxes) == Handle.Center;
+            TransformHandles.Pick(point, MeshPivot, Quaternion.identity, 0) == Handle.Center;
 
         private static Bounds MoveBounds(List<FaceHit> targets, Matrix4x4 frame)
         {
@@ -156,7 +156,7 @@ namespace TiltBrush
         private bool BeginMeshHandle(Vector3 point, bool down)
         {
             var pivot = MeshPivot;
-            m_MeshAxes = m_Selection[0].Part.rotation;
+            m_MeshAxes = BlocksSnapPose.PartAxes(m_Selection[0].LocalToWorld);
             m_MeshRingNormal = TransformHandles.ViewNormal(pivot);
             var hit = m_MovePivot ? TransformHandles.Pick(point, pivot, m_MeshAxes, 0, translationOnly: true)
                 : TransformHandles.PickHandle(point, pivot, m_MeshAxes, MeshScaleAxes, m_MeshRingNormal);

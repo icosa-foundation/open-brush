@@ -85,7 +85,6 @@ namespace TiltBrush
 
             var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
             var frame = worldToNative * Matrix4x4.TRS(center, rotation, Vector3.one * halfSize);
-            var basis = Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
             var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor);
             return EditBlocksMeshes(doc =>
             {
@@ -96,7 +95,7 @@ namespace TiltBrush
                 var cube = Primitives.AxisAlignedBox(id, Vector3.zero, Vector3.one, material.materialId);
                 // Preserve the import origin on save/reopen, just as Move/Clone does.
                 var origin = meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / meshes.Count;
-                meshes.Add(CopyBlocksPart(cube, id, MMesh.GROUP_NONE, frame, basis, _ => material.materialId, origin));
+                meshes.Add(CopyBlocksPart(cube, id, MMesh.GROUP_NONE, frame, _ => material.materialId, origin));
                 return meshes;
             }, material);
         }

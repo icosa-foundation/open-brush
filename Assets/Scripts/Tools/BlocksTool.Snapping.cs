@@ -20,7 +20,6 @@ namespace TiltBrush
             internal BlocksSnapGeometry.Match Match;
             internal Matrix4x4 Frame => (Widget is EditableModelWidget shape ?
                 shape.BlocksLocalToWorld : Part.localToWorldMatrix) * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-            internal Quaternion Axes => Widget is EditableModelWidget ? Widget.transform.rotation : Part.rotation;
         }
 
         private readonly Dictionary<MMesh, BlocksSnapGeometry> m_SnapGeometry = new();
@@ -126,7 +125,7 @@ namespace TiltBrush
             var canvas = App.Scene.ActiveCanvas;
             bool universal = m_SnapTarget.Match.Kind == Space.Universal;
             var to = universal ? canvas.transform.localToWorldMatrix : m_SnapTarget.Frame;
-            var axes = universal ? canvas.transform.rotation : m_SnapTarget.Axes;
+            var axes = universal ? canvas.transform.rotation : BlocksSnapPose.PartAxes(to);
             var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Mesh.localBounds.center);
             var grid = SelectionManager.m_Instance.SnappingGridSize * canvas.Pose.scale;
             var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid);

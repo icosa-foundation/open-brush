@@ -57,13 +57,18 @@ namespace TiltBrush
                 Correction = Matrix4x4.TRS(destination, rotation, Vector3.one) * Matrix4x4.Translate(-reference)
             };
 
+        // A paired OBJ or reflected parent can flip axes above a rotated part.
+        // Keep forward and up from the displayed geometry and leave handedness in X.
+        internal static Quaternion PartAxes(Matrix4x4 frame) =>
+            Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
+
         internal static BlocksSnapPose Solve(Match match, Matrix4x4 from, Matrix4x4 to,
             Bounds heldBounds, Vector3 targetCenter, Quaternion axes, float grid)
         {
             if (match.Kind == Space.Face) return FacePose(match, from, to, grid);
 
             var center = from.MultiplyPoint3x4(heldBounds.center);
-            var orientation = Quaternion.LookRotation(from.MultiplyVector(Vector3.forward), from.MultiplyVector(Vector3.up));
+            var orientation = PartAxes(from);
             var relative = Quaternion.Inverse(axes) * orientation;
             var turn = axes * Quaternion.Euler(RoundPoint(relative.eulerAngles, 90)) * Quaternion.Inverse(orientation);
             var position = Quaternion.Inverse(axes) * (center - targetCenter);
