@@ -347,6 +347,10 @@ namespace TiltBrush
                 m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);
             }
             var points = MoveBounds(targets, Matrix4x4.identity);
+            // Thumbstick scale and mirror use the same pivot as the handles. A
+            // hover-only step has no selection and still uses the hovered bounds.
+            var stepPivot = m_MeshPivotLocal.HasValue && m_Selection.Count > 0
+                ? MeshPivot : points.center;
             m_MeshScale = Mathf.Clamp(m_MeshScale * Mathf.Pow(1.2f, step.y), 0.05f, 20);
             if (step.x > 0)
             {
@@ -363,8 +367,8 @@ namespace TiltBrush
             if (!constrained)
             {
                 if (Dragging) motion = DragMotion(ray, rotation, desktop, delta);
-                motion *= Matrix4x4.Translate(points.center) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
-                    m_Mirror * Matrix4x4.Translate(-points.center);
+                motion *= Matrix4x4.Translate(stepPivot) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
+                    m_Mirror * Matrix4x4.Translate(-stepPivot);
             }
             if (constrained)
                 motion = MeshHandleMotion(ray.origin, snapPressure, !held, out worldTurn);
@@ -422,8 +426,8 @@ namespace TiltBrush
             {
                 RestoreMoveSurfaces();
                 bool onHandle = m_MeshHandles.Active != Handle.None;
-                bool keepSelection = onHandle || (selecting && m_Selection.Count > 0);
-                var pivot = onHandle ? m_MeshHandles.Pivot : keepSelection ? MeshPivot : points.center;
+                bool keepSelection = onHandle || (stepReleased && m_Selection.Count > 0);
+                var pivot = onHandle ? m_MeshHandles.Pivot : stepPivot;
                 List<FaceHit> next = null;
                 if (m_GroupStep) next = SetMeshGroup(targets, keepSelection);
                 else if ((Dragging && Cloning) || !motion.isIdentity)
@@ -450,6 +454,7 @@ namespace TiltBrush
                 m_Selection.Clear();
                 m_Selection.AddRange(originals);
                 m_Target = m_Selection[0];
+                m_MeshPivotLocal = m_Target.Part.InverseTransformPoint(m_MeshHandles.Pivot);
                 targets = m_Selection;
                 ClearMoveSnap();
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
