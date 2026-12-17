@@ -112,6 +112,7 @@ namespace TiltBrush
         private float m_Taper = 1;
         private bool m_StickLatched;
         private bool m_Placing;
+        private MMesh m_CubeSnapSource;
         private Mesh m_CubePreviewMesh;
         private Material m_CubePreviewMaterial;
         private Vector2 m_CutMouseDrag;
@@ -307,12 +308,33 @@ namespace TiltBrush
             }
 
             var center = ray.GetPoint((desktop ? 0.6f : 0.16f) * App.METERS_TO_UNITS);
-            ShowCube(center);
+            var axes = App.Scene.ActiveCanvas.transform.rotation;
+            BeginOutline(CubeOutline.Length, false);
+            if (!desktop)
+            {
+                // Use the same pressure thresholds, target lock and guides as Move.
+                // The native box is centered at zero with unit half-extents.
+                m_CubeSnapSource ??= Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one, 0);
+                var frame = Matrix4x4.TRS(center, axes, Vector3.one * CubeHalfSize);
+                if (!UpdatePlacementSnap(m_CubeSnapSource, null, frame, MoveSnapPressure(false),
+                    m_Placing && !held, false, out var correction))
+                {
+                    CancelGesture();
+                    EatInput();
+                    return;
+                }
+                center = correction.MultiplyPoint3x4(center);
+                axes = correction.rotation * axes;
+            }
+            ShowCube(center, axes);
             if (down) m_Placing = true;
             if (m_Placing && !held)
             {
-                ModelWidget.PlaceBlocksCube(center, CubeHalfSize);
+                var placed = ModelWidget.PlaceBlocksCube(center, CubeHalfSize, axes);
+                if (placed != null && !desktop)
+                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
                 m_Placing = false;
+                ClearMoveSnap();
             }
         }
 
@@ -620,10 +642,8 @@ namespace TiltBrush
             m_Outline.positionCount = count;
         }
 
-        private void ShowCube(Vector3 center)
+        private void ShowCube(Vector3 center, Quaternion rotation)
         {
-            BeginOutline(CubeOutline.Length, false);
-            var rotation = App.Scene.ActiveCanvas.transform.rotation;
             if (m_CubePreviewMesh == null) m_CubePreviewMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             if (m_CubePreviewMaterial == null)
                 m_CubePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));

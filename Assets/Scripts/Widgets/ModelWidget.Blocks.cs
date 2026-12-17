@@ -74,14 +74,14 @@ namespace TiltBrush
             return false;
         }
 
-        internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize)
+        internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize, Quaternion worldRotation)
         {
             var canvas = App.Scene.ActiveCanvas;
             var layerModel = LayerBlocksModel(canvas);
             if (layerModel != null)
             {
                 return layerModel.CanExtendBlocksModel(canvas) &&
-                    layerModel.AppendBlocksCube(worldCenter, worldHalfSize, canvas.transform.rotation) ? layerModel : null;
+                    layerModel.AppendBlocksCube(worldCenter, worldHalfSize, worldRotation) ? layerModel : null;
             }
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
@@ -90,7 +90,7 @@ namespace TiltBrush
             document.materials.Add(material);
             document.meshes.Add(Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, material.materialId));
             return PlaceBlocksDocument(document, "Blocks Model", canvas,
-                TrTransform.TRS(worldCenter, canvas.transform.rotation, 1),
+                TrTransform.TRS(worldCenter, worldRotation, 1),
                 worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
         }
 
