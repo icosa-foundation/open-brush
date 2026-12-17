@@ -84,7 +84,7 @@ namespace TiltBrush
             m_ModeIcon = icon;
             if (Mode == mode) return;
             bool keepMeshes = MeshMode && (mode == EditMode.Move || mode == EditMode.Select);
-            CancelGesture(keepMeshes);
+            SuspendGesture(keepMeshes);
             if (!keepMeshes) ReleaseGeometryCaches();
             Mode = mode;
             ModeChanged?.Invoke();
@@ -161,7 +161,7 @@ namespace TiltBrush
         public override void EnableTool(bool enable)
         {
             base.EnableTool(enable);
-            CancelGesture();
+            SuspendGesture();
             if (enable) EatInput();
             else ReleaseGeometryCaches();
         }
@@ -169,7 +169,7 @@ namespace TiltBrush
         public override void HideTool(bool hide)
         {
             base.HideTool(hide);
-            if (hide) CancelGesture(keepMeshes: MeshMode);
+            if (hide) SuspendGesture(keepMeshes: MeshMode);
         }
 
         protected override void OnDestroy()
@@ -229,8 +229,16 @@ namespace TiltBrush
         {
             // Undo may replace a widget's renderers or the entire layer document.
             // A held paint or erase trigger must not immediately redo the edit.
-            CancelGesture(keepMeshes: MeshMode && m_Selection.All(Current));
+            SuspendGesture(keepMeshes: MeshMode && m_Selection.All(Current));
             EatInput();
+        }
+
+        private void SuspendGesture(bool keepMeshes = false)
+        {
+            // EatInput covers the trigger. Require neutral on the stick as well
+            // before accepting scale, mirror or group on a newly tracked part.
+            m_StickLatched = true;
+            CancelGesture(keepMeshes);
         }
 
         private void CancelGesture(bool keepMeshes = false)
@@ -275,7 +283,7 @@ namespace TiltBrush
                 SketchControlsScript.m_Instance.IsViewOnly ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
             {
-                CancelGesture(keepMeshes: MeshMode && (ToolHidden() || IsEatingInput) && !ExitRequested());
+                SuspendGesture(keepMeshes: MeshMode && (ToolHidden() || IsEatingInput) && !ExitRequested());
                 return;
             }
             bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
