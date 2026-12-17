@@ -195,21 +195,28 @@ namespace TiltBrush
         )]
         public static void TrimSelection(int count)
         {
-            foreach (Stroke stroke in SelectionManager.m_Instance.SelectedStrokes)
+            if (count <= 0) return;
+            var edit = new BaseCommand();
+            var remove = new List<Stroke>();
+            var groups = new HashSet<SymmetryStrokeGroup>();
+            foreach (var stroke in SelectionManager.m_Instance.SelectedStrokes)
             {
-                int newCount = Mathf.Max(0, stroke.m_ControlPoints.Length - count);
-                if (newCount > 0)
+                int length = stroke.m_ControlPoints.Length - count;
+                if (length <= 0)
                 {
-                    Array.Resize(ref stroke.m_ControlPoints, newCount);
-                    stroke.Recreate(null, stroke.Canvas);
-                    SketchMemoryScript.m_Instance.MemorizeStrokeRepaint(stroke, false, false, true);
+                    remove.Add(stroke);
+                    continue;
                 }
-                else
-                {
-                    SketchMemoryScript.m_Instance.RemoveMemoryObject(stroke);
-                    stroke.Uncreate();
-                }
+                if (SymmetryPeerEditing.IsLinked(stroke) && !groups.Add(stroke.SymmetryPeerGroup)) continue;
+                var points = stroke.m_ControlPoints.Take(length).ToArray();
+                var trim = new ModifyStrokePointsCommand(stroke, points, Enumerable.Range(0, length).ToArray(), edit);
+                if (SymmetryPeerEditing.IsLinked(stroke)) new RederiveSymmetryGroupCommand(stroke, trim);
             }
+
+            // A fully trimmed stroke leaves the selection through normal Undo.
+            // Keep the other strokes and any selected widgets in the selection.
+            if (remove.Count > 0) new DeleteSelectionCommand(remove, Array.Empty<GrabWidget>(), edit);
+            if (edit.HasChildren) SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 
         [ApiEndpoint(

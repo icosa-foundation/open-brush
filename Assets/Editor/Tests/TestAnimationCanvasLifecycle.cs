@@ -1657,6 +1657,20 @@ namespace TiltBrush.Tests
             memory.StepForward();
             Assert.AreEqual(5, stroke.m_ControlPointsToDrop.Length);
             Assert.AreEqual(color, stroke.GetColor(4));
+
+            SelectionManager.m_Instance.SelectStrokes(new[] { stroke }, preserveTool: true);
+            var size = stroke.m_BrushSize;
+            ApiMethods.TrimSelection(1);
+            Assert.AreEqual(4, stroke.m_ControlPoints.Length);
+            Assert.AreEqual(4, stroke.m_OverrideColors.Count);
+            Assert.AreEqual(size, stroke.m_BrushSize);
+            ApiMethods.TrimSelection(4);
+            Assert.IsFalse(stroke.IsGeometryEnabled);
+            memory.StepBack();
+            Assert.IsTrue(stroke.IsGeometryEnabled);
+            memory.StepBack();
+            Assert.AreEqual(5, stroke.m_ControlPoints.Length);
+            Assert.AreEqual(color, stroke.GetColor(4));
             yield return null;
         }
 

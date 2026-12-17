@@ -67,6 +67,8 @@ namespace TiltBrush
                 var colors = undo ? m_StartColors : m_EndColors;
                 m_TargetStroke.m_OverrideColors = colors == null ? null : new List<Color32?>(colors);
             });
+            if (m_TargetStroke.Canvas == App.Scene.SelectionCanvas)
+                SelectionManager.m_Instance.UpdateSelectionWidget();
         }
 
         protected override void OnRedo()
