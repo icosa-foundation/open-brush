@@ -50,42 +50,41 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static bool TrySnapCut(MMesh mesh, Face face, ref Endpoint first, ref Endpoint second)
         {
-            var snappedFirst = NearestFeature(first);
-            var snappedSecond = NearestFeature(second);
-            var direction = snappedSecond - snappedFirst;
-            if (direction.sqrMagnitude < 1e-12f) return false;
-            if (!TryFindCut(mesh, face, (snappedFirst + snappedSecond) / 2, direction, out var a, out var b))
-                return false;
-            // A straight chord can cross outside a concave face. Use the snapped pair only
-            // if the whole segment lies within the polygon.
-            bool Matches(Vector3 x, Vector3 y) => (x - y).sqrMagnitude <= 1e-10f;
-            if (!(Matches(a.Position, snappedFirst) && Matches(b.Position, snappedSecond)) &&
-                !(Matches(a.Position, snappedSecond) && Matches(b.Position, snappedFirst))) return false;
+            // Retain exact corner IDs and midpoints. Re-intersecting a rounded
+            // line can move the cut or switch to a different side of a narrow face.
+            var a = first;
+            var b = second;
+            float bestA = first.Start == first.End ? 0 : float.PositiveInfinity;
+            float bestB = second.Start == second.End ? 0 : float.PositiveInfinity;
+            var ids = face.vertexIds;
+            for (int i = 0; i < ids.Count && (bestA > 0 || bestB > 0); i++)
+            {
+                int from = ids[i], to = ids[(i + 1) % ids.Count];
+                var start = mesh.VertexPositionInMeshCoords(from);
+                var end = mesh.VertexPositionInMeshCoords(to);
+                var corner = new Endpoint { Start = from, End = from, Position = start };
+                var midpoint = OnSegment(from, to, start, end, (start + end) * 0.5f);
+                Consider(corner, first.Position, ref a, ref bestA);
+                Consider(corner, second.Position, ref b, ref bestB);
+                if (midpoint.Start == midpoint.End) continue;
+                Consider(midpoint, first.Position, ref a, ref bestA);
+                Consider(midpoint, second.Position, ref b, ref bestB);
+            }
+
+            // As for loop cuts, reject an existing edge or a chord that leaves a
+            // concave polygon. A rejected snap must leave the free cut intact.
+            if ((b.Position - a.Position).sqrMagnitude < 1e-12f || !IsInteriorCut(mesh, face, a, b)) return false;
             first = a;
             second = b;
             return true;
 
-            Vector3 NearestFeature(Endpoint endpoint)
+            static void Consider(Endpoint candidate, Vector3 position, ref Endpoint nearest, ref float best)
             {
-                Vector3 nearest = endpoint.Position;
-                float best = float.PositiveInfinity;
-                var ids = face.vertexIds;
-                for (int i = 0; i < ids.Count; ++i)
-                {
-                    var start = mesh.VertexPositionInMeshCoords(ids[i]);
-                    var end = mesh.VertexPositionInMeshCoords(ids[(i + 1) % ids.Count]);
-                    Consider(start);
-                    Consider((start + end) / 2);
-                }
-                return nearest;
-
-                void Consider(Vector3 point)
-                {
-                    float distance = (point - endpoint.Position).sqrMagnitude;
-                    if (distance >= best) return;
-                    best = distance;
-                    nearest = point;
-                }
+                if (best == 0) return;
+                float distance = (candidate.Position - position).sqrMagnitude;
+                if (distance >= best) return;
+                nearest = candidate;
+                best = distance;
             }
         }
 
