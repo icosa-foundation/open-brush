@@ -254,6 +254,11 @@ namespace TiltBrush.Tests
 
                 var original = Drawing(0, 0);
                 var blank = Drawing(1, 2);
+                // Coalesce an edit to existing paint and a structural change in
+                // the same native tick. Undo both before the next refresh too.
+                var change = new BaseCommand();
+                new RepaintStrokeCommand(firstStroke, Color.yellow, brush, firstStroke.m_BrushSize, change);
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(change);
                 var copy = manager.DuplicateKeyFrame(0, 0);
                 Assert.IsTrue(copy.Succeeded);
                 manager.TimelineSlideDown(true);
@@ -262,8 +267,11 @@ namespace TiltBrush.Tests
                 Assert.AreNotEqual(original, Drawing(0, 3));
                 Assert.AreEqual(Drawing(0, 3), Drawing(0, 5));
                 Assert.AreEqual(blank, Drawing(1, 5));
+                Assert.AreEqual(Color.yellow, firstStroke.m_Color);
                 manager.RestoreKeyFrameOperation(copy, (0, 0));
+                SketchMemoryScript.m_Instance.StepBack();
                 yield return WaitForDrawing(held, 3);
+                Assert.AreEqual(Color.green, firstStroke.m_Color);
                 Assert.AreEqual(original, Drawing(0, 2));
                 Assert.AreEqual(blank, Drawing(1, 2));
                 manager.RestoreKeyFrameOperation(copy, copy.Location);
