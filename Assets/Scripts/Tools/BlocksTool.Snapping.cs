@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Generic;
-using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -43,35 +42,16 @@ namespace TiltBrush
             var box = TransformBounds(source.localBounds, from);
             float reach = Mathf.Max(box.extents.x, box.extents.y, box.extents.z) + 0.02f * App.METERS_TO_UNITS;
             var best = new SnapTarget();
-            foreach (var widget in WidgetManager.m_Instance.ModelWidgets.Concat(WidgetManager.m_Instance.EditableModelWidgets))
+            // Pinned meshes are valid references. Only the held mesh changes.
+            foreach (var part in TargetParts(sample: true))
             {
-                // A pinned part is still a useful reference. Only the held part will be edited.
-                if (!CanTarget(widget, App.Scene.ActiveCanvas, sample: true)) continue;
-                foreach (var filter in widget.GetMeshes())
-                {
-                    if (!filter.gameObject.activeInHierarchy ||
-                        filter.GetComponent<Renderer>().bounds.SqrDistance(box.center) > reach * reach) continue;
-                    MMesh mesh;
-                    if (widget is EditableModelWidget shape)
-                    {
-                        var topology = shape.GetBlocksTopology();
-                        if (topology == null) continue;
-                        mesh = topology.meshes[0];
-                    }
-                    else
-                    {
-                        var doc = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-                        if (doc == null || !filter.TryGetComponent(out BlocksMeshPart part)) continue;
-                        mesh = doc.meshes[part.DocumentIndex];
-                    }
-                    if (mesh.faceCount == 0 || (!Cloning && widget == sourceWidget && mesh == source)) continue;
-                    var candidate = new SnapTarget { Widget = widget, Part = filter.transform, Mesh = mesh };
-                    var match = BlocksSnapGeometry.Get(m_SnapGeometry, mesh).Detect(
-                        BlocksSnapGeometry.Get(m_SnapGeometry, source), from, candidate.Frame);
-                    if (!match.PreferredOver(best.Match)) continue;
-                    candidate.Match = match;
-                    best = candidate;
-                }
+                if (part.Bounds.SqrDistance(box.center) > reach * reach || !part.Resolve(out var hit, out _))
+                    continue;
+                if (!Cloning && hit.Widget == sourceWidget && hit.Mesh == source) continue;
+                var match = BlocksSnapGeometry.Get(m_SnapGeometry, hit.Mesh).Detect(
+                    BlocksSnapGeometry.Get(m_SnapGeometry, source), from, hit.NativeMeshToWorld);
+                if (!match.PreferredOver(best.Match)) continue;
+                best = new SnapTarget { Widget = hit.Widget, Part = hit.Part, Mesh = hit.Mesh, Match = match };
             }
             return best;
         }

@@ -93,34 +93,16 @@ namespace TiltBrush
             DrawWire(m_Cutter, frame);
             var bounds = TransformBounds(m_Cutter.localBounds, frame);
             m_BooleanCandidates.Clear();
-            foreach (var widget in WidgetManager.m_Instance.ModelWidgets.Concat(WidgetManager.m_Instance.EditableModelWidgets))
+            foreach (var part in TargetParts())
             {
-                if (!CanTarget(widget, App.Scene.ActiveCanvas)) continue;
-                foreach (var filter in widget.GetMeshes())
+                if (!part.Bounds.Intersects(bounds) || !part.Resolve(out var hit, out var document)) continue;
+                var modelFrame = hit.NativeModelToWorld;
+                m_BooleanCandidates.Add(new BooleanCandidate
                 {
-                    var renderer = filter.GetComponent<Renderer>();
-                    if (!renderer.gameObject.activeInHierarchy || !renderer.bounds.Intersects(bounds)) continue;
-                    var shape = widget as EditableModelWidget;
-                    var doc = shape != null ? shape.GetBlocksTopology() : widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-                    if (doc == null) continue;
-                    MMesh mesh;
-                    Matrix4x4 local;
-                    if (shape != null) { mesh = doc.meshes[0]; local = shape.BlocksLocalToWorld; }
-                    else if (filter.TryGetComponent(out BlocksMeshPart part))
-                    {
-                        mesh = doc.meshes[part.DocumentIndex];
-                        local = filter.transform.localToWorldMatrix;
-                    }
-                    else continue;
-                    var partFrame = local * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-                    var modelFrame = partFrame * mesh.GetTransform().inverse;
-                    m_BooleanCandidates.Add(new BooleanCandidate
-                    {
-                        Widget = widget, Part = mesh, Document = doc,
-                        PartFrame = partFrame, ModelFrame = modelFrame, CutterInModel = modelFrame.inverse * frame,
-                        Distance = renderer.bounds.SqrDistance(center), Order = m_BooleanCandidates.Count
-                    });
-                }
+                    Widget = hit.Widget, Part = hit.Mesh, Document = document,
+                    PartFrame = hit.NativeMeshToWorld, ModelFrame = modelFrame, CutterInModel = modelFrame.inverse * frame,
+                    Distance = part.Bounds.SqrDistance(center), Order = m_BooleanCandidates.Count
+                });
             }
             if (m_BooleanCandidates.Count == 0)
             {

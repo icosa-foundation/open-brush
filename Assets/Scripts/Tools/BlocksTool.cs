@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -430,115 +431,150 @@ namespace TiltBrush
 
         private bool IsCurrentTarget() => Current(m_Target);
 
-        internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
-            float toolRadius = -1, bool sample = false, bool includeShapes = true,
-            Dictionary<MMesh, BlocksSnapGeometry> index = null)
+        // Reject unrelated widgets before touching their renderers. Defer
+        // procedural topology and transform work until a part passes the bounds check.
+        private static IEnumerable<TargetPart> TargetParts(bool sample = false, bool includeShapes = true)
         {
-            hit = default;
-            float closest = float.PositiveInfinity;
             var manager = WidgetManager.m_Instance;
             var candidates = manager.ModelWidgets;
             if (includeShapes) candidates = candidates.Concat(manager.EditableModelWidgets);
             foreach (var widget in candidates)
             {
                 if (!CanTarget(widget, App.Scene.ActiveCanvas, sample)) continue;
-                var shape = widget as EditableModelWidget;
                 var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-                if (document == null && shape == null) continue;
+                if (document == null && widget is not EditableModelWidget) continue;
                 foreach (var filter in widget.GetMeshes())
                 {
-                    if (!filter.gameObject.activeInHierarchy) continue;
-                    var transform = filter.transform;
-                    var frame = shape != null ? shape.BlocksLocalToWorld : transform.localToWorldMatrix;
-                    var inverse = frame.inverse;
-                    var localRay = new Ray(inverse.MultiplyPoint3x4(ray.origin), inverse.MultiplyVector(ray.direction));
-                    // Blocks uses controller-tip proximity. A mouse can only point at a visible surface.
-                    float scale = frame.MultiplyVector(Vector3.right).magnitude;
-                    if (scale < Mathf.Epsilon) continue;
-                    var bounds = filter.GetComponent<Renderer>().bounds;
-                    float reach = toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth;
-                    if (reshape) reach = Mathf.Max(reach, PickRadius);
-                    if (desktop ? !bounds.IntersectRay(ray) : bounds.SqrDistance(ray.origin) > reach * reach) continue;
-                    localRay.origin /= App.METERS_TO_UNITS;
-                    MMesh mesh;
-                    if (shape != null)
+                    if (filter == null || !filter.gameObject.activeInHierarchy ||
+                        !filter.TryGetComponent(out Renderer renderer)) continue;
+                    yield return new TargetPart(widget, document, filter, renderer.bounds);
+                }
+            }
+        }
+
+        private readonly struct TargetPart
+        {
+            private readonly ModelWidget m_Widget;
+            private readonly PeltzerFile m_Document;
+            private readonly MeshFilter m_Filter;
+            internal readonly Bounds Bounds;
+
+            internal TargetPart(ModelWidget widget, PeltzerFile document, MeshFilter filter, Bounds bounds)
+            {
+                m_Widget = widget;
+                m_Document = document;
+                m_Filter = filter;
+                Bounds = bounds;
+            }
+
+            internal bool Resolve(out FaceHit target, out PeltzerFile document)
+            {
+                target = default;
+                var shape = m_Widget as EditableModelWidget;
+                document = shape != null ? shape.GetBlocksTopology() : m_Document;
+                if (document == null) return false;
+                int slot = 0;
+                if (shape == null)
+                {
+                    if (!m_Filter.TryGetComponent(out BlocksMeshPart part)) return false;
+                    slot = part.DocumentIndex;
+                }
+                if ((uint)slot >= document.meshes.Count || document.meshes[slot].faceCount == 0) return false;
+                target.Widget = m_Widget;
+                target.Mesh = document.meshes[slot];
+                target.Part = m_Filter.transform;
+                target.LocalToWorld = shape != null ? shape.BlocksLocalToWorld : target.Part.localToWorldMatrix;
+                return true;
+            }
+        }
+
+        internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
+            float toolRadius = -1, bool sample = false, bool includeShapes = true,
+            Dictionary<MMesh, BlocksSnapGeometry> index = null)
+        {
+            hit = default;
+            float closest = float.PositiveInfinity;
+            float reach = toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth;
+            if (reshape) reach = Mathf.Max(reach, PickRadius);
+            foreach (var part in TargetParts(sample, includeShapes))
+            {
+                if (desktop ? !part.Bounds.IntersectRay(ray) : part.Bounds.SqrDistance(ray.origin) > reach * reach)
+                    continue;
+                if (!part.Resolve(out var target, out _)) continue;
+                var mesh = target.Mesh;
+                var frame = target.LocalToWorld;
+                float scale = frame.MultiplyVector(Vector3.right).magnitude;
+                if (scale < Mathf.Epsilon) continue;
+                var inverse = frame.inverse;
+                var localRay = new Ray(inverse.MultiplyPoint3x4(ray.origin) / App.METERS_TO_UNITS,
+                    inverse.MultiplyVector(ray.direction));
+                var warped = BlocksSnapGeometry.WarpedFaces(mesh);
+                // Only build an index for repeated controller queries on larger
+                // meshes. Transform the entire tip sphere through the inverse
+                // frame so reflected or stretched parts keep the same reach.
+                List<Face> nearby = null;
+                if (!desktop && index != null && mesh.faceCount > 64)
+                {
+                    var extents = new Vector3(((Vector3)inverse.GetRow(0)).magnitude,
+                        ((Vector3)inverse.GetRow(1)).magnitude, ((Vector3)inverse.GetRow(2)).magnitude);
+                    extents *= reach / App.METERS_TO_UNITS;
+                    extents += Vector3.one * MeshMath.MaxCoplanarDistance;
+                    var region = new Bounds(localRay.origin, extents * 2);
+                    if (!region.Contains(mesh.localBounds.min) || !region.Contains(mesh.localBounds.max))
+                        nearby = BlocksSnapGeometry.Get(index, mesh).NearbyFaces(region);
+                }
+                // Keep the direct path's value-type enumerator for small parts.
+                var all = mesh.GetFaces().GetEnumerator();
+                int next = 0;
+                while (nearby == null ? all.MoveNext() : next < nearby.Count)
+                {
+                    var polygon = nearby == null ? all.Current : nearby[next++];
+                    if (polygon.vertexIds.Count < 3) continue;
+                    var candidate = target;
+                    candidate.Face = polygon;
+                    // Keep picking and editing on native edges, never the render diagonals.
+                    if (!desktop && reshape) PickBoundary(candidate, ray.origin, ref hit, ref closest);
+                    if (!desktop && hit.Kind != Element.Face) continue;
+                    Face[] surfaces = null;
+                    if (warped.Count != 0) warped.TryGetValue(polygon.id, out surfaces);
+                    for (int i = 0; i < (surfaces?.Length ?? 1); ++i)
                     {
-                        var topology = shape.GetBlocksTopology();
-                        if (topology == null) continue;
-                        mesh = topology.meshes[0];
-                    }
-                    else if (filter.TryGetComponent(out BlocksMeshPart part)) mesh = document.meshes[part.DocumentIndex];
-                    else continue;
-                    var warped = BlocksSnapGeometry.WarpedFaces(mesh);
-                    // Only build an index for repeated controller queries on larger
-                    // meshes. Transform the entire tip sphere through the inverse
-                    // frame so reflected or stretched parts keep the same reach.
-                    List<Face> nearby = null;
-                    if (!desktop && index != null && mesh.faceCount > 64)
-                    {
-                        var extents = new Vector3(((Vector3)inverse.GetRow(0)).magnitude,
-                            ((Vector3)inverse.GetRow(1)).magnitude, ((Vector3)inverse.GetRow(2)).magnitude);
-                        extents *= reach / App.METERS_TO_UNITS;
-                        extents += Vector3.one * MeshMath.MaxCoplanarDistance;
-                        var region = new Bounds(localRay.origin, extents * 2);
-                        if (!region.Contains(mesh.localBounds.min) || !region.Contains(mesh.localBounds.max))
-                            nearby = BlocksSnapGeometry.Get(index, mesh).NearbyFaces(region);
-                    }
-                    // Keep the direct path's value-type enumerator for small parts.
-                    var all = mesh.GetFaces().GetEnumerator();
-                    int next = 0;
-                    while (nearby == null ? all.MoveNext() : next < nearby.Count)
-                    {
-                        var polygon = nearby == null ? all.Current : nearby[next++];
-                        if (polygon.vertexIds.Count < 3) continue;
-                        var candidate = new FaceHit
+                        var face = surfaces == null ? polygon : surfaces[i];
+                        if (face.normal == Vector3.zero) continue;
+                        var normal = face.normal;
+                        var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
+                        if (!desktop)
                         {
-                            Widget = widget, Mesh = mesh, Face = polygon, Part = transform, LocalToWorld = frame
-                        };
-                        // Keep picking and editing on native edges, never the render diagonals.
-                        if (!desktop && reshape) PickBoundary(candidate, ray.origin, ref hit, ref closest);
-                        if (!desktop && hit.Kind != Element.Face) continue;
-                        Face[] surfaces = null;
-                        if (warped.Count != 0) warped.TryGetValue(polygon.id, out surfaces);
-                        for (int i = 0; i < (surfaces?.Length ?? 1); ++i)
-                        {
-                            var face = surfaces == null ? polygon : surfaces[i];
-                            if (face.normal == Vector3.zero) continue;
-                            var normal = face.normal;
-                            var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
-                            if (!desktop)
+                            float depth = Vector3.Dot(localRay.origin - first, normal);
+                            float worldDepth = depth * App.METERS_TO_UNITS * scale;
+                            float frontReach = toolRadius >= 0 ? toolRadius : reshape ? TipRadius : TipRadius + FaceDepth;
+                            float backReach = toolRadius >= 0 ? toolRadius : FaceDepth;
+                            if (worldDepth < -backReach || worldDepth > frontReach ||
+                                Mathf.Abs(worldDepth) >= closest) continue;
+                            var projection = localRay.origin - depth * normal;
+                            if (!FaceSubdivision.ContainsPoint(mesh, face, projection))
                             {
-                                float depth = Vector3.Dot(localRay.origin - first, normal);
-                                float worldDepth = depth * App.METERS_TO_UNITS * scale;
-                                float frontReach = toolRadius >= 0 ? toolRadius : reshape ? TipRadius : TipRadius + FaceDepth;
-                                float backReach = toolRadius >= 0 ? toolRadius : FaceDepth;
-                                if (worldDepth < -backReach || worldDepth > frontReach ||
-                                    Mathf.Abs(worldDepth) >= closest) continue;
-                                var projection = localRay.origin - depth * normal;
-                                if (!FaceSubdivision.ContainsPoint(mesh, face, projection))
-                                {
-                                    if (toolRadius < 0) continue;
-                                    projection = ClosestBoundaryPoint(mesh, face, projection);
-                                }
-                                candidate.Point = frame.MultiplyPoint3x4(projection * App.METERS_TO_UNITS);
-                                float distanceToFace = Vector3.Distance(candidate.Point, ray.origin);
-                                if (distanceToFace >= closest || (toolRadius >= 0 && distanceToFace > toolRadius)) continue;
-                                hit = candidate;
-                                closest = distanceToFace;
-                                continue;
+                                if (toolRadius < 0) continue;
+                                projection = ClosestBoundaryPoint(mesh, face, projection);
                             }
-                            float facing = Vector3.Dot(normal, localRay.direction);
-                            if (facing >= -0.000001f) continue;
-                            float along = Vector3.Dot(normal, first - localRay.origin) / facing;
-                            if (along < 0) continue;
-                            var point = localRay.GetPoint(along);
-                            var worldPoint = frame.MultiplyPoint3x4(point * App.METERS_TO_UNITS);
-                            float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
-                            if (distance >= closest || !FaceSubdivision.ContainsPoint(mesh, face, point)) continue;
-                            closest = distance;
-                            candidate.Point = worldPoint;
+                            candidate.Point = frame.MultiplyPoint3x4(projection * App.METERS_TO_UNITS);
+                            float distanceToFace = Vector3.Distance(candidate.Point, ray.origin);
+                            if (distanceToFace >= closest || (toolRadius >= 0 && distanceToFace > toolRadius)) continue;
                             hit = candidate;
+                            closest = distanceToFace;
+                            continue;
                         }
+                        float facing = Vector3.Dot(normal, localRay.direction);
+                        if (facing >= -0.000001f) continue;
+                        float along = Vector3.Dot(normal, first - localRay.origin) / facing;
+                        if (along < 0) continue;
+                        var point = localRay.GetPoint(along);
+                        var worldPoint = frame.MultiplyPoint3x4(point * App.METERS_TO_UNITS);
+                        float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
+                        if (distance >= closest || !FaceSubdivision.ContainsPoint(mesh, face, point)) continue;
+                        closest = distance;
+                        candidate.Point = worldPoint;
+                        hit = candidate;
                     }
                 }
             }
