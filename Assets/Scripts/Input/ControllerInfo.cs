@@ -371,6 +371,13 @@ namespace TiltBrush
             return null;
         }
 
+        internal bool DuplicateSelectionHeld()
+        {
+            const SketchCommands command = SketchCommands.DuplicateSelection;
+            if (GetCommandDown(command)) LastHeldInput = GetCommandHoldInput(command);
+            return LastHeldInput != null && GetCommandHeld(command);
+        }
+
         /// Returns true if the given command was held for longer than the threshold.
         /// To get the current progress, see GetCommandHoldProgress.
         public bool GetCommandHeld(SketchCommands rCommand)
