@@ -64,42 +64,89 @@ namespace com.google.apps.peltzer.client.model.core
         public static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
             float mergeDistance, float? distance, bool allowNoncoplanarFaces,
             ISet<(int start, int end)> collapsedCaps, out IReadOnlyCollection<int> affectedFaces)
+            => Extrude(new Selection(source, faceIds, distance.HasValue), motion, mergeDistance,
+                distance, allowNoncoplanarFaces, collapsedCaps, out affectedFaces);
+
+        // The selected mesh revision stays fixed for a drag. Only the normal-pull
+        // modifier changes which adjacent faces share a cap and its side walls.
+        public sealed class Selection
         {
-            affectedFaces = null;
-            collapsedCaps?.Clear();
-            var remaining = new HashSet<int>(faceIds);
-            var selected = distance.HasValue ? new HashSet<int>(remaining) : null;
-            var mesh = source.Clone();
-            var op = mesh.StartOperation();
-            var originals = new HashSet<int>();
-            while (remaining.Count > 0)
+            internal sealed class Region
             {
-                var region = new Queue<int>();
-                var regionFaces = new List<Face>();
-                var boundary = new Dictionary<(int,int), FaceProperties>();
-                int seed = remaining.First();
-                region.Enqueue(seed);
-                remaining.Remove(seed);
-                while (region.Count > 0)
+                internal readonly List<Face> Faces = new();
+                internal readonly Dictionary<(int, int), FaceProperties> Boundary = new();
+                internal HashSet<int> Ids;
+            }
+
+            internal readonly MMesh Source;
+            internal readonly List<Region> Regions = new();
+            private readonly Dictionary<int, Region> m_ByFace;
+            public bool AlongNormals => m_ByFace != null;
+
+            public Selection(MMesh source, IEnumerable<int> faceIds, bool alongNormals)
+            {
+                Source = source;
+                if (alongNormals) m_ByFace = new Dictionary<int, Region>();
+                var remaining = new HashSet<int>(faceIds);
+                var pending = new Queue<int>();
+                foreach (int seed in remaining.ToArray())
                 {
-                    var face = source.GetFace(region.Dequeue());
-                    regionFaces.Add(face);
-                    var ids = face.vertexIds;
-                    for (int i = 0; i < ids.Count; i++)
+                    if (!remaining.Remove(seed)) continue;
+                    var region = new Region();
+                    if (alongNormals) region.Ids = new HashSet<int>();
+                    Regions.Add(region);
+                    pending.Enqueue(seed);
+                    while (pending.Count > 0)
                     {
-                        int a = ids[i], b = ids[(i+1)%ids.Count];
-                        if (!boundary.Remove((b,a))) boundary[(a,b)] = face.properties;
-                        foreach (int id in source.reverseTable[a])
+                        var face = source.GetFace(pending.Dequeue());
+                        region.Faces.Add(face);
+                        if (alongNormals)
                         {
-                            if (!remaining.Contains(id)) continue;
-                            var neighbour = source.GetFace(id);
-                            if (!MeshMath.HasEdge(neighbour.vertexIds, b, a, directed: true) ||
-                                (!distance.HasValue && Vector3.Dot(face.normal,neighbour.normal) < 0.99999f)) continue;
-                            remaining.Remove(id);
-                            region.Enqueue(id);
+                            region.Ids.Add(face.id);
+                            m_ByFace.Add(face.id, region);
+                        }
+                        var ids = face.vertexIds;
+                        for (int i = 0; i < ids.Count; i++)
+                        {
+                            int a = ids[i], b = ids[(i+1)%ids.Count];
+                            if (!region.Boundary.Remove((b,a))) region.Boundary[(a,b)] = face.properties;
+                            foreach (int id in source.reverseTable[a])
+                            {
+                                if (!remaining.Contains(id)) continue;
+                                var neighbour = source.GetFace(id);
+                                if (!MeshMath.HasEdge(neighbour.vertexIds, b, a, directed: true) ||
+                                    (!alongNormals && Vector3.Dot(face.normal,neighbour.normal) < 0.99999f)) continue;
+                                remaining.Remove(id);
+                                pending.Enqueue(id);
+                            }
                         }
                     }
                 }
+            }
+
+            public bool TryGetNormalOffset(int faceId, int vertexId, float distance, out Vector3 offset)
+            {
+                offset = Vector3.zero;
+                return AlongNormals && m_ByFace.TryGetValue(faceId, out var region) &&
+                    FaceExtrusion.TryGetNormalOffset(Source, region.Ids, vertexId, distance, out offset);
+            }
+        }
+
+        public static MMesh Extrude(Selection selection, Matrix4x4 motion, float mergeDistance,
+            float? distance, bool allowNoncoplanarFaces, ISet<(int start, int end)> collapsedCaps,
+            out IReadOnlyCollection<int> affectedFaces)
+        {
+            affectedFaces = null;
+            collapsedCaps?.Clear();
+            if (selection.AlongNormals != distance.HasValue || selection.Regions.Count == 0) return null;
+            var source = selection.Source;
+            var mesh = source.Clone();
+            var op = mesh.StartOperation();
+            var originals = new HashSet<int>();
+            foreach (var region in selection.Regions)
+            {
+                var regionFaces = region.Faces;
+                var boundary = region.Boundary;
                 if (!distance.HasValue && boundary.Count == 0) return null;
                 var positions = new Dictionary<int, Vector3>();
                 foreach (var face in regionFaces)
@@ -110,7 +157,7 @@ namespace com.google.apps.peltzer.client.model.core
                         var position = motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id));
                         if (distance.HasValue)
                         {
-                            if (!TryGetNormalOffset(source, selected, id, distance.Value, out var offset)) return null;
+                            if (!TryGetNormalOffset(source, region.Ids, id, distance.Value, out var offset)) return null;
                             position += offset;
                         }
                         positions.Add(id, position);

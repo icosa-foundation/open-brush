@@ -31,33 +31,25 @@ namespace TiltBrush
             public HashSet<(int start, int end)> CollapsedCaps;
             public Matrix4x4 Taper;
             public float? NormalDistance;
-            private HashSet<int> m_CapFaces;
-            private Dictionary<int, Vector3> m_RejectedCap;
-
-            public void UpdateRejectedCap()
+            private FaceExtrusion.Selection m_Extrusion;
+            public FaceExtrusion.Selection Extrusion
             {
-                m_RejectedCap ??= new Dictionary<int, Vector3>();
-                m_RejectedCap.Clear();
-                if (NormalDistance.HasValue) m_CapFaces ??= new HashSet<int>(Faces);
-                foreach (int id in Vertices)
+                get
                 {
-                    if (!NormalDistance.HasValue)
-                    {
-                        m_RejectedCap.Add(id, MovedVertex(id));
-                        continue;
-                    }
-                    if (FaceExtrusion.TryGetNormalOffset(Hit.Mesh, m_CapFaces, id, NormalDistance.Value, out var offset))
-                        m_RejectedCap.Add(id, Frame.MultiplyPoint3x4(
-                            Taper.MultiplyPoint3x4(Hit.Mesh.VertexPositionInMeshCoords(id)) + offset));
+                    if (m_Extrusion == null || m_Extrusion.AlongNormals != NormalDistance.HasValue)
+                        m_Extrusion = new FaceExtrusion.Selection(Hit.Mesh, Faces, NormalDistance.HasValue);
+                    return m_Extrusion;
                 }
             }
 
             public Vector3 CapPoint(Face face, int id)
             {
-                if (m_RejectedCap.TryGetValue(id, out var point)) return point;
+                if (!NormalDistance.HasValue) return MovedVertex(id);
+                float distance = NormalDistance.Value;
                 // Incompatible planes have no shared corner. Show the gap between individual caps.
-                return Frame.MultiplyPoint3x4(Taper.MultiplyPoint3x4(Hit.Mesh.VertexPositionInMeshCoords(id)) +
-                    face.normal * NormalDistance.Value);
+                if (!Extrusion.TryGetNormalOffset(face.id, id, distance, out var offset))
+                    offset = face.normal * distance;
+                return Frame.MultiplyPoint3x4(Taper.MultiplyPoint3x4(Hit.Mesh.VertexPositionInMeshCoords(id)) + offset);
             }
 
             public IReadOnlyCollection<int> AffectedFaces;
@@ -228,14 +220,10 @@ namespace TiltBrush
                 m_PreviewWeld = WeldVertexId;
                 m_PreviewVertexSnap = m_VertexContact.HasValue;
                 m_PreviewValid = EvaluateSurface(motion, held);
-                if (held && !m_PreviewValid)
+                if (held && !m_PreviewValid && Mode == EditMode.Reshape)
                 {
                     foreach (var part in m_PreviewParts)
-                    {
-                        if (part.WasHidden) continue;
-                        if (Mode == EditMode.Reshape) part.UpdateRejectedSurface();
-                        else part.UpdateRejectedCap();
-                    }
+                        if (!part.WasHidden) part.UpdateRejectedSurface();
                 }
             }
             if (held)
@@ -333,7 +321,7 @@ namespace TiltBrush
                 {
                     if (preview && mergeDistance > 0) part.CollapsedCaps ??= new HashSet<(int, int)>();
                     var transform = part.NormalDistance.HasValue ? part.Taper : part.Motion.Transform;
-                    part.Candidate = FaceExtrusion.Extrude(part.Hit.Mesh, part.Faces, transform,
+                    part.Candidate = FaceExtrusion.Extrude(part.Extrusion, transform,
                         mergeDistance, part.NormalDistance, m_PreviewAllowNoncoplanar, part.CollapsedCaps,
                         out part.AffectedFaces);
                 }
