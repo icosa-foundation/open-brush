@@ -45,6 +45,9 @@ namespace TiltBrush
 
         [SerializeField] private Mesh m_CustomSymmetryMesh;
         [SerializeField] private Material m_CustomSymmetryMaterial;
+        private MeshRenderer m_SymmetryGuideMeshRenderer;
+        private MeshFilter m_SymmetryGuideMeshFilter;
+        private PreviewPolyhedron _previewPolyhedron;
 
         private class GuideBeam
         {
@@ -154,6 +157,9 @@ namespace TiltBrush
         {
             base.Awake();
 
+            m_SymmetryGuideMeshFilter = gameObject.AddComponent<MeshFilter>();
+            m_SymmetryGuideMeshRenderer = gameObject.AddComponent<MeshRenderer>();
+            m_SymmetryGuideMeshRenderer.enabled = false;
             m_AngVelDampThreshold = 50f;
 
             // The authored pair points along local Y. Reuse it, then create the other pairs
@@ -190,6 +196,7 @@ namespace TiltBrush
 
         public void SetAppearance()
         {
+            m_SymmetryGuideMeshRenderer.enabled = false;
             UpdateExtraPreviewVisibility();
             m_FrontBackMesh.enabled = false;
             m_LeftRightMesh.enabled = false;
@@ -249,6 +256,25 @@ namespace TiltBrush
                             m_SmallCubeMesh.enabled = true;
                             break;
                     }
+                    break;
+                case PointerManager.SymmetryMode.CustomSymmetryMode:
+                    if (_previewPolyhedron == null)
+                    {
+                        _previewPolyhedron = PreviewPolyhedron.m_Instance;
+                    }
+                    if (_previewPolyhedron == null)
+                    {
+                        break;
+                    }
+                    m_LeftRightMesh.enabled = false;
+                    m_SymmetryGuideMeshRenderer.enabled = true;
+                    m_SymmetryGuideMeshFilter.mesh =
+                        _previewPolyhedron.GetComponent<MeshFilter>().mesh;
+                    m_SymmetryGuideMeshFilter.transform.localScale = Vector3.one * 2.0f;
+                    m_SymmetryGuideMeshRenderer.material =
+                        _previewPolyhedron.SymmetryWidgetMaterial;
+                    m_GuideBeamDirections[0] = Vector3.right;
+                    m_GuideBeamDirections[1] = Vector3.forward;
                     break;
                 case PointerManager.SymmetryMode.ScriptedSymmetryMode:
                     m_SmallCubeMesh.enabled = true;
@@ -338,7 +364,9 @@ namespace TiltBrush
             // It's a bit obnoxious to do this when the user's grabbing it. Maybe we should
             // also not do this when the canvas is being manipulated?
             if (!m_UserInteracting && !m_IsSpinningFreely && !m_SnapDriftCancel
-                && PointerManager.m_Instance.CurrentSymmetryMode != PointerManager.SymmetryMode.MultiMirror)
+                && PointerManager.m_Instance.CurrentSymmetryMode != PointerManager.SymmetryMode.MultiMirror
+                && PointerManager.m_Instance.CurrentSymmetryMode != PointerManager.SymmetryMode.ScriptedSymmetryMode
+                && PointerManager.m_Instance.CurrentSymmetryMode != PointerManager.SymmetryMode.CustomSymmetryMode)
             {
                 // Doing the rotation in object space makes it easier to prove that the
                 // plane normal will never be affected.
@@ -461,6 +489,7 @@ namespace TiltBrush
             }
         }
 
+
         override public void Activate(bool bActive)
         {
             base.Activate(bActive);
@@ -562,7 +591,12 @@ namespace TiltBrush
                 Vector3.up * m_JumpToUserControllerYOffset;
             TrTransform xf_GS = TrTransform.TR(controllerPos + offset, transform.rotation);
 
-            // The transform we built was global space, but we need it in widget local for the command.
+            PlaceAt(xf_GS);
+        }
+
+        public void PlaceAt(TrTransform xf_GS)
+        {
+            // MoveWidgetCommand expects the transform in widget-parent space.
             TrTransform newXf = TrTransform.FromTransform(m_NonScaleChild.parent).inverse * xf_GS;
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(
                 new MoveWidgetCommand(this, newXf, CustomDimension, final: true),

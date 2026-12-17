@@ -19,6 +19,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Polyhydra.Core;
+using TiltBrush.MeshEditing;
 using System.Threading.Tasks;
 using Gsplat;
 using TiltBrushToolkit;
@@ -38,12 +40,20 @@ namespace TiltBrush
             {
                 Invalid,
                 LocalFile,
-                IcosaAssetId
+                IcosaAssetId,
+                Generated
             }
 
             private Type type;
             private string path;
-            private string id; // Only valid when the type is IcosaAssetId.
+            private string id; // Valid for IcosaAssetId and Generated locations.
+
+            public bool IsGenerated() => type == Type.Generated;
+
+            public static Location Generated(string id)
+            {
+                return new Location { type = Type.Generated, id = id };
+            }
 
             public static Location File(string relativePath)
             {
@@ -66,6 +76,9 @@ namespace TiltBrush
                     path = path,
                 };
             }
+
+            /// A filesystem path, without the legacy URI-fragment interpretation of File().
+            public static Location FilePath(string path) => new Location { type = Type.LocalFile, path = path };
 
             public static Location IcosaAsset(string assetId, string path)
             {
@@ -119,7 +132,7 @@ namespace TiltBrush
             {
                 get
                 {
-                    if (type == Type.IcosaAssetId) { return id; }
+                    if (type == Type.IcosaAssetId || type == Type.Generated) { return id; }
                     throw new Exception("Invalid Icosa asset id request");
                 }
             }
@@ -134,7 +147,7 @@ namespace TiltBrush
             public override string ToString()
             {
                 string str;
-                if (type == Type.IcosaAssetId)
+                if (type == Type.IcosaAssetId || type == Type.Generated)
                 {
                     str = $"{type}:{id}";
                 }
@@ -156,7 +169,8 @@ namespace TiltBrush
 
             public static bool operator ==(Location a, Location b)
             {
-                return a.type == b.type && a.path == b.path;
+                return a.type == b.type && a.path == b.path &&
+                    (a.type != Type.Generated || a.id == b.id);
             }
 
             public static bool operator !=(Location a, Location b)
@@ -188,6 +202,9 @@ namespace TiltBrush
         // It is the object that contains ObjModelScript.
         public Transform m_ModelParent;
         public Bounds m_MeshBounds;
+        // The legacy importers convert metres to canvas units; UnityGLTF retains metre units.
+        // This describes the loaded hierarchy, without changing existing model loading behavior.
+        public float UnitsPerMetre { get; internal set; } = App.METERS_TO_UNITS;
 
         // Data & properties associated with current the state:
         // - Unloaded
@@ -235,8 +252,40 @@ namespace TiltBrush
         // Store SVG scene info for SVG models (persists across instantiation)
         public SVGParser.SceneInfo SvgSceneInfo { get; private set; }
 
+        private PolyMesh m_EditablePolyMesh;
+        private PolyRecipe m_EditablePolyRecipe;
+
+        public bool IsNativeBlocksModel => BlocksReader.IsSupportedExtension(m_Location.Extension);
         public bool IsGsplatModel { get; private set; }
         private GsplatAsset m_OwnedGsplatAsset;
+        private readonly List<Material> m_OwnedGeneratedMaterials = new List<Material>();
+        private GeneratedMeshHandle m_GeneratedMesh;
+
+        // Each procedural model owns one reference, even when linked widgets share its mesh.
+        internal sealed class GeneratedMeshHandle
+        {
+            internal readonly Mesh Mesh;
+            private int m_References;
+
+            internal GeneratedMeshHandle(Mesh mesh) { Mesh = mesh; }
+            internal void Retain() { ++m_References; }
+            internal void Release()
+            {
+                if (--m_References == 0) { UObject.Destroy(Mesh); }
+            }
+        }
+
+        internal Mesh GeneratedMesh => m_GeneratedMesh?.Mesh;
+
+        internal void SetGeneratedMesh(GeneratedMeshHandle mesh)
+        {
+            if (ReferenceEquals(m_GeneratedMesh, mesh)) { return; }
+            mesh?.Retain();
+            m_GeneratedMesh?.Release();
+            m_GeneratedMesh = mesh;
+        }
+
+        internal void TakeGeneratedMaterialOwnership(Material material) => m_OwnedGeneratedMaterials.Add(material);
         // Models are catalog-cached and shared by widgets, so retain immutable source bytes here.
         // Each widget creates its own mutable RuntimeVoxDocument from this template.
         private byte[] m_EditableVoxSource;
@@ -257,6 +306,7 @@ namespace TiltBrush
         {
             get
             {
+                if (m_Location.IsGenerated()) { return "[Generated]"; }
                 if (m_Location.GetLocationType() == Location.Type.IcosaAssetId)
                 {
                     return AssetId;
@@ -339,6 +389,13 @@ namespace TiltBrush
         public Model(string relativePath)
         {
             m_Location = Location.File(relativePath);
+            Init();
+        }
+
+        // Generated model support ported from the 3D Shapes branch.
+        public Model(Location location)
+        {
+            m_Location = location;
             Init();
         }
 
@@ -673,10 +730,29 @@ namespace TiltBrush
 
         GameObject LoadPly(List<string> warningsOut)
         {
-
             try
             {
                 var reader = new PlyReader(m_Location.AbsolutePath);
+                var (gameObject, warnings, collector) = reader.Import();
+                warningsOut.AddRange(warnings);
+                m_ImportMaterialCollector = collector;
+                m_AllowExport = (m_ImportMaterialCollector != null);
+                return gameObject;
+            }
+            catch (Exception ex)
+            {
+                m_LoadError = new LoadError("Invalid data", ex.Message);
+                m_AllowExport = false;
+                Debug.LogException(ex);
+                return null;
+            }
+        }
+
+        GameObject LoadOff(List<string> warningsOut)
+        {
+            try
+            {
+                var reader = new OffReader(m_Location.AbsolutePath);
                 var (gameObject, warnings, collector) = reader.Import();
                 warningsOut.AddRange(warnings);
                 m_ImportMaterialCollector = collector;
@@ -837,6 +913,54 @@ namespace TiltBrush
                 m_ImportMaterialCollector = collector;
                 m_AllowExport = (m_ImportMaterialCollector != null);
                 SetEditableVoxSource(reader.CopySourceBytes());
+                return gameObject;
+            }
+            catch (Exception ex)
+            {
+                m_LoadError = new LoadError("Invalid data", ex.Message);
+                m_AllowExport = false;
+                Debug.LogException(ex);
+                return null;
+            }
+        }
+
+        GameObject LoadBlocks(List<string> warningsOut)
+        {
+            try
+            {
+                var reader = new BlocksReader(m_Location.AbsolutePath);
+                var (gameObject, warnings, collector, poly, recipe) = reader.Import();
+                warningsOut.AddRange(warnings);
+                m_ImportMaterialCollector = collector;
+                m_EditablePolyMesh = poly;
+                m_EditablePolyRecipe = recipe;
+                m_AllowExport = m_ImportMaterialCollector != null;
+                return gameObject;
+            }
+            catch (Exception ex)
+            {
+                m_LoadError = new LoadError("Invalid data", ex.Message);
+                m_AllowExport = false;
+                Debug.LogException(ex);
+                return null;
+            }
+        }
+
+        // New Obj loader for editable models
+        GameObject LoadObj(List<string> warningsOut, bool editable)
+        {
+            try
+            {
+                var reader = new ObjReader(m_Location.AbsolutePath);
+                var (gameObject, warnings, collector, poly, recipe) = reader.Import(editable);
+                warningsOut.AddRange(warnings);
+                m_ImportMaterialCollector = collector;
+                if (editable)
+                {
+                    m_EditablePolyMesh = poly;
+                    m_EditablePolyRecipe = recipe;
+                }
+                m_AllowExport = (m_ImportMaterialCollector != null);
                 return gameObject;
             }
             catch (Exception ex)
@@ -1056,7 +1180,7 @@ namespace TiltBrush
             else
             {
                 m_AllowExport = go != null;
-                _ = StartCreatePrefab(go);
+                _ = StartCreatePrefab(go, false);
             }
 
             AssignMaterialsToCollector(m_ImportMaterialCollector);
@@ -1068,13 +1192,92 @@ namespace TiltBrush
 
         public async Task LoadModelAsync()
         {
-            Task t = StartCreatePrefab(null);
+            Task t = StartCreatePrefab(null, false);
             await t;
         }
 
         public void LoadModel()
         {
-            _ = StartCreatePrefab(null);
+            _ = StartCreatePrefab(null, false);
+        }
+
+        public void LoadEditableModel()
+        {
+            _ = StartCreatePrefab(null, true);
+        }
+
+        public async Task LoadEditableModelAsync()
+        {
+            await StartCreatePrefab(null, true);
+        }
+
+        public bool TryGetEditableGeometry(out PolyMesh poly, out PolyRecipe recipe)
+        {
+            if (m_EditablePolyMesh == null)
+            {
+                poly = null;
+                recipe = default;
+                return false;
+            }
+
+            poly = m_EditablePolyMesh.Duplicate();
+            poly.ScalingFactor = m_EditablePolyMesh.ScalingFactor;
+            recipe = m_EditablePolyRecipe.Clone();
+            return true;
+        }
+
+        public EditableModelWidget CreateNativeBlocksWidget(
+            TrTransform spawnTransform, Quaternion? desiredEndForward = null,
+            bool forceTransform = true, float snapGrid = 0, float snapAngle = 0,
+            bool normalizeSize = false)
+        {
+            if (!IsNativeBlocksModel || m_EditablePolyMesh == null)
+            {
+                throw new InvalidOperationException(
+                    $"Native Blocks geometry has not been loaded for {m_Location}");
+            }
+
+            PolyMesh poly = m_EditablePolyMesh.Duplicate();
+            PolyRecipe recipe = m_EditablePolyRecipe.Clone();
+            recipe.Vertices = new List<Vector3>(m_EditablePolyRecipe.Vertices);
+            recipe.Faces = m_EditablePolyRecipe.Faces.Select(face => new List<int>(face)).ToList();
+            recipe.FaceRoles = new List<int>(m_EditablePolyRecipe.FaceRoles);
+            recipe.VertexRoles = new List<int>(m_EditablePolyRecipe.VertexRoles);
+            recipe.FaceTags = m_EditablePolyRecipe.FaceTags
+                .Select(tags => new HashSet<string>(tags)).ToList();
+            poly.FaceTags = recipe.FaceTags;
+
+            Debug.Log($"[BLOCKS_EDITABLE_IMPORT] Creating EditableModelWidget for {m_Location} " +
+                      $"with {poly.Vertices.Count} vertices and {poly.Faces.Count} faces.");
+
+            EditableModelWidget widget = EditableModelManager.m_Instance.GeneratePolyMesh(
+                poly, recipe, spawnTransform, desiredEndForward,
+                forceTransform, snapGrid, snapAngle);
+            if (normalizeSize)
+            {
+                widget.SetSignedWidgetSize(widget.InitSize_CS);
+            }
+            return widget;
+        }
+
+        public void LoadEditableModel(GameObject go)
+        {
+            if (go == null) { throw new ArgumentNullException(nameof(go)); }
+            InitializeGeneratedModel();
+            AdoptModelHierarchy(go, new List<string>());
+        }
+
+        private void InitializeGeneratedModel()
+        {
+            if (!m_Location.IsGenerated()) { return; }
+            m_AllowExport = true;
+            m_ImportMaterialCollector = new ImportMaterialCollector("generated", m_Location.ToString());
+        }
+
+        private void AdoptModelHierarchy(GameObject go, List<string> warnings)
+        {
+            CalcBoundsNonGltf(go);
+            EndCreatePrefab(go, warnings);
         }
 
         /// Either synchronously load a GameObject hierarchy and convert it to a "prefab"
@@ -1086,15 +1289,22 @@ namespace TiltBrush
         /// - Its transform is identity
         /// - Every visible mesh also has a BoxCollider
         /// - Every BoxCollider also has a visible mesh
-        private async Task StartCreatePrefab(GameObject go)
+        private async Task StartCreatePrefab(GameObject go, bool editable)
         {
-            if (m_Valid)
+            if (m_Valid && !m_Location.IsGenerated())
             {
                 // This case is handled properly but it seems wasteful.
                 Debug.LogWarning($"Replacing already-loaded {m_Location}: did you mean to?");
             }
 
             List<string> warnings = new List<string>();
+
+#if FBX_SUPPORTED
+            const bool nofbx = false;
+#else
+            const bool nofbx = true;
+#endif
+            InitializeGeneratedModel();
 
             // If we weren't provided a GameObject, construct one now.
             if (go == null)
@@ -1107,7 +1317,16 @@ namespace TiltBrush
                 bool isLocal = m_Location.GetLocationType() == Location.Type.LocalFile;
 
                 string ext = m_Location.Extension;
-                if (isLocal && ext == ".usd")
+                if (BlocksReader.IsSupportedExtension(ext))
+                {
+                    go = LoadBlocks(warnings);
+                    if (go != null)
+                    {
+                        CalcBoundsNonGltf(go);
+                        EndCreatePrefab(go, warnings);
+                    }
+                }
+                else if (isLocal && ext == ".usd")
                 {
                     // Experimental usd loading.
                     go = LoadUsd(warnings);
@@ -1118,6 +1337,12 @@ namespace TiltBrush
                 {
                     Task t = LoadGltf(warnings);
                     await t;
+                }
+                else if (ext == ".obj" && (editable || nofbx))
+                {
+                    go = LoadObj(warnings, editable);
+                    CalcBoundsNonGltf(go);
+                    EndCreatePrefab(go, warnings);
                 }
 #if FBX_SUPPORTED
                 // Allow users to force the old OBJ loader.
@@ -1164,6 +1389,12 @@ namespace TiltBrush
                     CalcBoundsNonGltf(go);
                     EndCreatePrefab(go, warnings);
                 }
+                else if (ext == ".off")
+                {
+                    go = LoadOff(warnings);
+                    CalcBoundsNonGltf(go);
+                    EndCreatePrefab(go, warnings);
+                }
                 else if (ext == ".svg")
                 {
                     go = LoadSvg(warnings, out SVGParser.SceneInfo sceneInfo);
@@ -1176,6 +1407,77 @@ namespace TiltBrush
                     m_LoadError = new LoadError("Unknown format", ext);
                 }
             }
+            else
+            {
+                CalcBoundsNonGltf(go);
+                EndCreatePrefab(go, warnings);
+            }
+
+            if (editable && m_Valid && m_EditablePolyMesh == null)
+            {
+                CreateEditableGeometryFromLoadedModel();
+            }
+        }
+
+        private void CreateEditableGeometryFromLoadedModel()
+        {
+            (m_EditablePolyMesh, m_EditablePolyRecipe) = CreateEditableGeometry(GetMeshes(), m_ModelParent);
+        }
+
+        internal static (PolyMesh poly, PolyRecipe recipe) CreateEditableGeometry(
+            IEnumerable<MeshFilter> meshes, Transform modelRoot)
+        {
+            var vertices = new List<Vector3>();
+            var faces = new List<List<int>>();
+            foreach (MeshFilter meshFilter in meshes)
+            {
+                Mesh mesh = meshFilter.sharedMesh;
+                if (mesh == null)
+                {
+                    continue;
+                }
+
+                int firstVertex = vertices.Count;
+                Matrix4x4 toModel =
+                    modelRoot.worldToLocalMatrix * meshFilter.transform.localToWorldMatrix;
+                vertices.AddRange(mesh.vertices.Select(toModel.MultiplyPoint3x4));
+                int[] triangles = mesh.triangles;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    faces.Add(new List<int>
+                    {
+                        firstVertex + triangles[i],
+                        firstVertex + triangles[i + 1],
+                        firstVertex + triangles[i + 2],
+                    });
+                }
+            }
+
+            if (vertices.Count == 0 || faces.Count == 0)
+            {
+                return (null, default);
+            }
+
+            var poly = new PolyMesh(vertices, faces);
+            poly.MergeCoplanarFaces(0.01f);
+            var recipe = new PolyRecipe
+            {
+                GeneratorType = GeneratorTypes.GeometryData,
+                Vertices = poly.Vertices
+                    .Select(vertex => vertex.Position).ToList(),
+                Faces = poly.ListFacesByVertexIndices().ToList(),
+                FaceRoles = Enumerable.Repeat(
+                    (int)Roles.New, poly.Faces.Count).ToList(),
+                VertexRoles = Enumerable.Repeat(
+                    (int)Roles.New, poly.Vertices.Count).ToList(),
+                FaceTags = poly.FaceTags?
+                    .Select(tags => new HashSet<string>(tags)).ToList(),
+                Operators = new List<PreviewPolyhedron.OpDefinition>(),
+                MaterialIndex = 0,
+                ColorMethod = ColorMethods.ByTags,
+                Colors = (Color[])PolyMesh.DefaultFaceColors.Clone(),
+            };
+            return (poly, recipe);
         }
 
         public void CalcBoundsGltf(GameObject go)
@@ -1356,13 +1658,16 @@ namespace TiltBrush
                 foreach (var mesh in m_ModelParent.GetComponentsInChildren<MeshFilter>()
                     .Select(x => x.sharedMesh))
                 {
-                    UObject.Destroy(mesh);
+                    if (mesh != GeneratedMesh) { UObject.Destroy(mesh); }
                 }
                 UObject.Destroy(m_ModelParent.gameObject);
                 m_ModelParent = null;
             }
+            SetGeneratedMesh(null);
             DestroyRuntimeGsplatAsset(m_OwnedGsplatAsset);
             m_OwnedGsplatAsset = null;
+            foreach (var material in m_OwnedGeneratedMaterials) { UObject.Destroy(material); }
+            m_OwnedGeneratedMaterials.Clear();
             SetEditableVoxSource(null);
             m_AppliedMeshSplits?.Clear();
         }
@@ -1459,6 +1764,8 @@ namespace TiltBrush
                     return Path.GetFileNameWithoutExtension(RelativePath);
                 case Model.Location.Type.IcosaAssetId:
                     return AssetId;
+                case Model.Location.Type.Generated:
+                    return HumanName;
             }
             return "Unknown";
         }

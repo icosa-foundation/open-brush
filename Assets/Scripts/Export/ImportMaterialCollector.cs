@@ -143,6 +143,11 @@ namespace TiltBrush
             {
                 color = unityMaterial.GetColor("_Color");
                 hasColor = true;
+                var litTransparent = Resources.Load<Material>("ShapeMaterials/LitTransparent");
+                var unlitTransparent = Resources.Load<Material>("ShapeMaterials/UnlitTransparent");
+                if ((litTransparent != null && unityMaterial.shader == litTransparent.shader) ||
+                    (unlitTransparent != null && unityMaterial.shader == unlitTransparent.shader))
+                    pbrInfo = TbtSettings.Instance.m_PbrBlendSingleSided;
             }
             if (!hasColor && unityMaterial.HasColor("_BaseColor"))
             {
@@ -159,8 +164,12 @@ namespace TiltBrush
             dynMat.BaseColorFactor = color;
             if (unityMaterial.HasProperty("_MetallicFactor"))
                 dynMat.MetallicFactor = unityMaterial.GetFloat("_MetallicFactor");
+            else if (unityMaterial.HasProperty("_Metallic"))
+                dynMat.MetallicFactor = unityMaterial.GetFloat("_Metallic");
             if (unityMaterial.HasProperty("_RoughnessFactor"))
                 dynMat.RoughnessFactor = unityMaterial.GetFloat("_RoughnessFactor");
+            else if (unityMaterial.HasProperty("_Glossiness"))
+                dynMat.RoughnessFactor = PbrMaterialValues.RoughnessFromSmoothness(unityMaterial.GetFloat("_Glossiness"));
 
             if (unityMaterial.HasProperty("_EmissionGain"))
             {
