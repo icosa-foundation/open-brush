@@ -520,7 +520,16 @@ namespace TiltBrush.Tests
                 yield return WaitForSound(false);
                 Assert.IsFalse(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media));
                 controller.MaxDistance = 30;
-                controller.Volume = 0.25f;
+                void SetVolume(float value) => WidgetPropertyCommand.Set(widget, "SoundVolume", value,
+                    w => w.SoundClipController.Volume, (w, v) => w.SoundClipController.Volume = v);
+                SetVolume(0.5f);
+                SetVolume(0.25f);
+                yield return WaitForSound(true);
+                SketchMemoryScript.m_Instance.StepBack();
+                Assert.AreEqual(0.375f, controller.Volume, "Undo should restore the value before the slider gesture.");
+                SketchMemoryScript.m_Instance.StepForward();
+                Assert.AreEqual(0.25f, controller.Volume);
+                Assert.AreEqual(revision, drawing.ContentRevision);
                 yield return WaitForSound(true);
                 // Change looping on a suspended Unity source so the short fixture cannot
                 // finish while waiting for the distance slider to settle.

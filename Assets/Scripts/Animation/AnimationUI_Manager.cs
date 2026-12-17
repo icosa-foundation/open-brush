@@ -71,7 +71,6 @@ namespace TiltBrush.FrameAnimation
         bool m_ImmHasWidgetCandidates;
         // Slider controls send values without an end event. Group nearby samples into
         // one edit, including linked widgets, and wait for actual grabs to end.
-        const double k_ImmMediaSettleSeconds = 0.15;
         readonly Dictionary<AnimationDrawingId, Media2dWidget> m_ImmMediaEdits = new();
         readonly Dictionary<int, ImmAnimationTrackSnapshot> m_ImmEditingSnapshots = new();
         double m_ImmMediaSettleTime;
@@ -474,9 +473,13 @@ namespace TiltBrush.FrameAnimation
             // Split changes the exposure table and owns the new drawing. On undo the
             // selected source drawing is untouched; selection transfers notify their canvases.
             if (command is SplitFrameCommand && command.ChildrenCount == 0) return true;
-            // Media pose setters also run on Undo/Redo. A plain move needs no paint rescan.
-            if (command is MoveWidgetCommand { HasChildren: false } move &&
-                (move.Widget is ImageWidget || move.Widget is SoundClipWidget)) return true;
+            // Property and pose setters also run on Undo/Redo. No paint rescan is needed.
+            if (command != null && !command.HasChildren)
+            {
+                var target = command is MoveWidgetCommand move ? move.Widget :
+                    (command as WidgetPropertyCommand.IChange)?.Driver;
+                if (target is ImageWidget || target is SoundClipWidget) return true;
+            }
             if (m_ImmTrackedIndex.HasValue && command is BrushStrokeCommand brush && command.ChildrenCount == 0 &&
                 m_Drawings.TryGet(brush.m_Stroke.Canvas, out var strokeOwner))
             {
@@ -798,20 +801,26 @@ namespace TiltBrush.FrameAnimation
             NotifyDrawingContentChanged(canvas);
         }
 
+        internal bool TryGetMediaDrawing(Media2dWidget widget, out FrameDrawing drawing)
+        {
+            drawing = null;
+            if (widget == null || widget.transform.parent == null) return false;
+            var canvas = widget.Canvas;
+            return canvas != null && m_Drawings.TryGet(canvas, out drawing);
+        }
+
         internal void NotifyImmMediaChanged(Media2dWidget widget, bool continuous)
         {
             // Media settings do not change paint geometry. Recheck rejected tracks too,
             // since restoring a compatible setting can bring the track back into IMM.
-            if (!m_UseImmPaintTrack || widget == null || widget.transform.parent == null) return;
-            var canvas = widget.Canvas;
-            if (canvas == null || !m_Drawings.TryGet(canvas, out var drawing) ||
+            if (!m_UseImmPaintTrack || !TryGetMediaDrawing(widget, out var drawing) ||
                 !m_ImmSourceDrawingIds.Contains(drawing.Id)) return;
 
             m_ImmHasWidgetCandidates = true;
             if (!GetChanging()) return; // The editable canvas is visible. Resume rechecks it.
             if (continuous)
             {
-                m_ImmMediaSettleTime = Time.unscaledTimeAsDouble + k_ImmMediaSettleSeconds;
+                m_ImmMediaSettleTime = Time.unscaledTimeAsDouble + Media2dWidget.EditSettleSeconds;
                 bool pending = m_ImmMediaEdits.ContainsKey(drawing.Id);
                 m_ImmMediaEdits[drawing.Id] = widget;
                 if (pending) return;

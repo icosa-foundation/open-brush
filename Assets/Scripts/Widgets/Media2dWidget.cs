@@ -44,6 +44,8 @@ namespace TiltBrush
         /// width / height
         public abstract float? AspectRatio { get; }
 
+        // Use the same gesture boundary for slider undo and IMM reprojection.
+        internal const double EditSettleSeconds = 0.15;
         internal bool IsMediaGrabbed => m_UserInteracting;
 
         internal void NotifyImmMediaChanged(bool continuous = false)
