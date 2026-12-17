@@ -4744,6 +4744,22 @@ MonoBehaviour:
     m_Localized: "Si cette option est d\u00e9sactiv\u00e9e, pincez un objet en surbrillance pour le saisir ou pincez dans le vide pour peindre."
     m_Metadata:
       m_Items: []
+  - m_Id: 206971550222082048
+    m_Localized: "Infos"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 206971762546139136
+    m_Localized: "Transformation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 206971911959830528
+    m_Localized: "Apparence"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 207037701752971264
+    m_Localized: "Inspecteur"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
