@@ -83,6 +83,7 @@ namespace TiltBrush.FrameAnimation
         Dictionary<FrameDrawing, ImmAnimationTrackSnapshot.StrokeChanges> m_ImmCrops;
         bool m_ImmInitializationFailed;
         string m_ImmReportedError;
+        readonly Dictionary<int, (int Index, int Frame, string Reason)> m_ImmFallbacks = new();
 
         [Header("Animation Performance Diagnostics")]
         [SerializeField] bool m_LogPerformanceStats;
@@ -3029,7 +3030,11 @@ namespace TiltBrush.FrameAnimation
             foreach (var span in track.Spans)
             {
                 if (snapshot.Frames[span.StartFrame] != 0 &&
-                    !TryGetImmPose(GetCanvasForDrawing(span.Value.DrawingId), out _)) return false;
+                    !TryGetImmPose(GetCanvasForDrawing(span.Value.DrawingId), out _))
+                {
+                    ReportImmFallback(track.Id, span.StartFrame, "Canvas needs a valid pose and uniform scale under the scene.");
+                    return false;
+                }
             }
             return true;
         }
@@ -3074,8 +3079,10 @@ namespace TiltBrush.FrameAnimation
                         id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                         GetImmStrokes, HasImmWidgetContent, out var snapshot, previous,
                         m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor,
-                        m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops, m_CachedTimelineLength, GetImmWidgets) ||
-                    !CanProjectImmPoses(track, snapshot)) continue;
+                        m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops, m_CachedTimelineLength,
+                        GetImmWidgets, ReportImmFallback) || !CanProjectImmPoses(track, snapshot)) continue;
+                if (m_ImmFallbacks.Remove(track.Id))
+                    Debug.Log($"[OB_IMM_ANIMATION] Track {index + 1} is eligible for IMM preview again.");
 
                 // While stopped, the canvas owns the entire gesture. On resume the full
                 // projection checks compatibility first, then applies only the final poses.
@@ -3256,6 +3263,18 @@ namespace TiltBrush.FrameAnimation
             ReportImmPlaybackError();
         }
 
+        // Track IDs survive reordering. Log changes once using the visible timeline
+        // numbers, without adding a scan or exposing media filenames in player logs.
+        private void ReportImmFallback(int trackId, int frame, string reason)
+        {
+            if (!m_SparseTimeline.TryGetTrackIndex(trackId, out int index)) return;
+            var current = (index, frame, reason);
+            if (m_ImmFallbacks.TryGetValue(trackId, out var previous) && previous == current) return;
+            m_ImmFallbacks[trackId] = current;
+            string location = frame < 0 ? "" : $" Frame {frame + 1}.";
+            Debug.Log($"[OB_IMM_ANIMATION] Track {index + 1} uses Open Brush playback.{location} {reason}");
+        }
+
         private void ReportImmPlaybackError()
         {
             string error = m_ImmPlayer.Error;
@@ -3381,6 +3400,7 @@ namespace TiltBrush.FrameAnimation
             ReleaseImmPlayer();
             m_ImmTrackedIndex = null;
             m_ImmSnapshots.Clear();
+            m_ImmFallbacks.Clear();
             m_ImmMediaChanges.Clear();
             m_ImmMediaEdits.Clear();
             m_ImmEditingSnapshots.Clear();

@@ -134,8 +134,12 @@ namespace TiltBrush.Tests
                 visible.Add(unsupported);
                 var hint = default(ImmAnimationTrackSnapshot.StrokeMembershipEdit)
                     .Advance(unsupported, id, before, drawing.ContentRevision, snip ? original : null);
+                (int Track, int Frame, string Reason) issue = default;
                 Assert.IsFalse(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
-                    _ => false, out _, previous, membership: hint));
+                    _ => false, out _, previous, membership: hint,
+                    reportFallback: (trackId, frame, reason) => issue = (trackId, frame, reason)));
+                Assert.AreEqual((track.Id, 0), (issue.Track, issue.Frame));
+                StringAssert.Contains(snip ? "stroke geometry" : "brush", issue.Reason);
                 Assert.AreEqual(1, previous.Drawings[0].Strokes.Length);
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }

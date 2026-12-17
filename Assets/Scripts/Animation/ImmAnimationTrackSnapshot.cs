@@ -226,11 +226,20 @@ namespace TiltBrush.FrameAnimation
             ImmAnimationTrackSnapshot previous = null, Action<FrameDrawing> verifyCachedGeometry = null,
             Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeChanges changes = null,
             IReadOnlyDictionary<FrameDrawing, StrokeChanges> crops = null, int timelineLength = 0,
-            Func<CanvasScript, IEnumerable<GrabWidget>> widgets = null)
+            Func<CanvasScript, IEnumerable<GrabWidget>> widgets = null,
+            Action<int, int, string> reportFallback = null)
         {
             snapshot = null;
-            if (track == null || !track.Visible || track.Deleted || track.Length == 0 ||
-                Math.Max(track.Length, timelineLength) > 1000000) return false; // IMM's maximum frame table size.
+            if (track == null || !track.Visible || track.Deleted || track.Length == 0) return false;
+
+            // Report the first blocking exposure during projection, without a second scan.
+            bool Fallback(int frame, string reason)
+            {
+                reportFallback?.Invoke(track.Id, frame, reason);
+                return false;
+            }
+            if (Math.Max(track.Length, timelineLength) > 1000000)
+                return Fallback(-1, "Timeline exceeds the IMM limit of one million frames.");
 
             // All layers in a document seek together. A shorter Open Brush track ends in
             // blanks, so it must neither repeat nor hold its final drawing to fill the gap.
@@ -256,24 +265,26 @@ namespace TiltBrush.FrameAnimation
                 }
                 // Camera paths animate the canvas pose. The manager supplies it every
                 // presentation tick, including between frames of a held drawing.
-                if (value.PathToken != null && value.PathToken is not CameraPathWidget) return false;
+                if (value.PathToken != null && value.PathToken is not CameraPathWidget)
+                    return Fallback(span.StartFrame, "Unsupported path type.");
 
                 long id = value.DrawingId.Value;
                 if (blankIds.Contains(id)) continue;
                 if (!byId.ContainsKey(id))
                 {
                     var drawing = resolve(value.DrawingId);
-                    if (drawing == null || drawing.Canvas == null) return false;
+                    if (drawing == null || drawing.Canvas == null)
+                        return Fallback(span.StartFrame, "Drawing has no attached canvas.");
                     bool hasMedia = hasWidgets(drawing.Canvas);
                     if (hasMedia)
                     {
-                        if (widgets == null) return false;
+                        if (widgets == null) return Fallback(span.StartFrame, "Widget data unavailable.");
                         media ??= new List<ImmAnimationMedia>();
                         int count = media.Count;
                         foreach (var widget in widgets(drawing.Canvas))
                             if (!ImmAnimationMedia.TryAdd(id, drawing.Canvas, widget, previous?.m_Media, media))
-                                return false;
-                        if (count == media.Count) return false;
+                                return Fallback(span.StartFrame, $"{widget?.GetType().Name ?? "Widget"} is unavailable or incompatible.");
+                        if (count == media.Count) return Fallback(span.StartFrame, "No compatible media.");
                     }
                     ImmLivePaintTrack.Drawing paint = default;
                     bool cached = previous != null && previous.m_Track.Id == track.Id &&
@@ -303,10 +314,14 @@ namespace TiltBrush.FrameAnimation
                               crops.TryGetValue(drawing, out var crop) && crop.Before == paint.Revision &&
                               crop.After == drawing.ContentRevision &&
                               TryProjectCrop(crop, previousOrder, order, paint, out current)) &&
-                            !TryProjectDrawing(id, drawing.ContentRevision, order, out current))
+                            !TryProjectDrawing(id, drawing.ContentRevision, order, out current, out var rejected))
                         {
                             if (cached) verifyCachedGeometry(drawing);
-                            return false;
+                            if (rejected == null) return Fallback(span.StartFrame, "Drawing exceeds IMM stroke or point limits.");
+                            if (s_Sections.ContainsKey(rejected.m_BrushGuid))
+                                return Fallback(span.StartFrame, "Unsupported stroke geometry.");
+                            var brush = BrushCatalog.m_Instance?.GetBrush(rejected.m_BrushGuid);
+                            return Fallback(span.StartFrame, $"Unsupported brush {brush?.DurableName ?? rejected.m_BrushGuid.ToString()}.");
                         }
                         if (!cached)
                         {
@@ -683,8 +698,13 @@ namespace TiltBrush.FrameAnimation
         // Projection uses authored control points. Callers loading a paint drawing can supply
         // its ordered strokes before creating any Canvas, brush GameObjects or Unity meshes.
         internal static bool TryProjectDrawing(long drawingId, long revision, Stroke[] source,
-            out ImmLivePaintTrack.Drawing result)
+            out ImmLivePaintTrack.Drawing result) =>
+            TryProjectDrawing(drawingId, revision, source, out result, out _);
+
+        private static bool TryProjectDrawing(long drawingId, long revision, Stroke[] source,
+            out ImmLivePaintTrack.Drawing result, out Stroke rejected)
         {
+            rejected = null;
             using var projection = FullProjectionMarker.Auto();
             result = default;
             if (source.Length > MaxStrokes) return false;
@@ -693,7 +713,11 @@ namespace TiltBrush.FrameAnimation
             int pointCount = 0;
             for (int i = 0; i < source.Length; ++i)
             {
-                if (!TryProjectStroke(source[i], out strokes[i], out float width)) return false;
+                if (!TryProjectStroke(source[i], out strokes[i], out float width))
+                {
+                    rejected = source[i];
+                    return false;
+                }
                 pointCount += strokes[i].Points.Length;
                 if (pointCount > MaxPoints) return false;
                 biggest = Mathf.Max(biggest, width);
