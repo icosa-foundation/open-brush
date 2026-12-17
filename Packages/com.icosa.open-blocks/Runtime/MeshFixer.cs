@@ -131,12 +131,43 @@ namespace com.google.apps.peltzer.client.model.core
                 new HashSet<int>(operation.modifiedFaces.Keys);
             if (!allowNoncoplanarFaces && !SplitWarpedFaces(mesh, affected, moved)) return false;
             foreach (int id in affected)
-                if (mesh.TryGetFace(id, out var face) && !ValidFace(face)) return false;
+                if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face)) return false;
             mesh.RecalcBounds();
             return MeshMath.PreservesClosedVolume(source, mesh);
+        }
 
-            bool ValidFace(Face face) => face.vertexIds.Count >= 3 && face.normal.sqrMagnitude >= 0.5f &&
-                face.GetTriangulation(mesh).Count == face.vertexIds.Count - 2;
+        internal static bool ValidFace(MMesh mesh, Face face, MMesh reshapeSource = null)
+        {
+            int count = face.vertexIds.Count;
+            if (count < 3 || !(face.normal.sqrMagnitude >= 0.5f)) return false;
+            // The recomputed normal already proves area for a single triangle.
+            if (count == 3) return reshapeSource == null ||
+                ValidTriangle(face.vertexIds[2], face.vertexIds[0], face.vertexIds[1]);
+
+            var triangles = face.GetTriangulation(mesh);
+            if (triangles.Count != count - 2) return false;
+            foreach (var tri in triangles)
+                if (!ValidTriangle(tri.vertId0, tri.vertId1, tri.vertId2)) return false;
+            return true;
+
+            bool ValidTriangle(int idA, int idB, int idC)
+            {
+                var a = mesh.VertexPositionInMeshCoords(idA);
+                var b = mesh.VertexPositionInMeshCoords(idB);
+                var c = mesh.VertexPositionInMeshCoords(idC);
+                var area = Vector3.Cross(b - a, c - a);
+                // A fallback fan can have the expected count but contain collapsed triangles.
+                if (!(area.sqrMagnitude > 0)) return false;
+                if (reshapeSource == null) return true;
+
+                // Reshape also rejects reversed walls and transform-roundoff slivers.
+                // Compare with the original triangle so small models still reshape.
+                var originalA = reshapeSource.VertexPositionInMeshCoords(idA);
+                var originalB = reshapeSource.VertexPositionInMeshCoords(idB);
+                var originalC = reshapeSource.VertexPositionInMeshCoords(idC);
+                float originalArea = Vector3.Cross(originalB - originalA, originalC - originalA).magnitude;
+                return Vector3.Dot(area, face.normal) > originalArea * 0.00001f;
+            }
         }
 
         private static HashSet<int> ChangedFaces(MMesh source, MMesh mesh)

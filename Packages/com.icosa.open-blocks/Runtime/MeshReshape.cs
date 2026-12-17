@@ -71,23 +71,7 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int id in affected)
             {
                 if (!result.TryGetFace(id, out var face)) continue;
-                if (face.normal.sqrMagnitude < 0.5f) return null;
-                var triangles = face.GetTriangulation(result);
-                if (triangles.Count != face.vertexIds.Count - 2) return null;
-                for (int i = 0; i < triangles.Count; ++i)
-                {
-                    var tri = triangles[i];
-                    var a = result.VertexPositionInMeshCoords(tri.vertId0);
-                    var b = result.VertexPositionInMeshCoords(tri.vertId1);
-                    var c = result.VertexPositionInMeshCoords(tri.vertId2);
-                    // A collapsed wall can retain a sliver of area after a world-to-mesh transform.
-                    // Scale the tolerance to this triangle's original area so small models still reshape.
-                    var originalA = source.VertexPositionInMeshCoords(tri.vertId0);
-                    var originalB = source.VertexPositionInMeshCoords(tri.vertId1);
-                    var originalC = source.VertexPositionInMeshCoords(tri.vertId2);
-                    float originalArea = Vector3.Cross(originalB - originalA, originalC - originalA).magnitude;
-                    if (Vector3.Dot(Vector3.Cross(b - a, c - a), face.normal) <= originalArea * 0.00001f) return null;
-                }
+                if (!MeshFixer.ValidFace(result, face, source)) return null;
             }
             result.RecalcBounds();
             if (!MeshMath.PreservesClosedVolume(source, result)) return null;
