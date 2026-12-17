@@ -1935,6 +1935,7 @@ namespace TiltBrush.FrameAnimation
 
         public void DetachAnimationPath(CameraPathWidget path)
         {
+            var affected = new HashSet<CanvasScript>();
             ApplySparseTimelineEdit(tracks =>
             {
                 foreach (var track in tracks)
@@ -1942,12 +1943,16 @@ namespace TiltBrush.FrameAnimation
                     foreach (var span in track.Frames.Spans.ToList())
                     {
                         if (span.Value.PathToken != path) continue;
+                        var canvas = GetCanvasForDrawing(span.Value.DrawingId);
+                        if (canvas != null) affected.Add(canvas);
                         TransformSparseRange(track.Frames, span.StartFrame, span.Duration,
                             value => new AnimationTimelineModel.FrameValue(value.DrawingId,
                                 value.Deleted, value.FrameExists, null, value.SpanIdentity));
                     }
                 }
             });
+            // Hidden drawings can also retain a pose from an earlier playhead visit.
+            foreach (var canvas in affected) RestoreCanvasBasePose(canvas);
         }
 
         internal CameraPathWidget AttachAnimationPath(CameraPathWidget pathwidget, int trackNum, int frameNum)
@@ -1957,19 +1962,22 @@ namespace TiltBrush.FrameAnimation
 
             pathwidget.SetPathAnimation(true);
 
-            (int, int) Loc = (trackNum, frameNum);
-            pathwidget.Path.timelineLocation = Loc;
+            pathwidget.Path.timelineLocation = (trackNum, frameNum);
 
-            CameraPathWidget previousPath = Timeline[Loc.Item1].Frames[Loc.Item2].AnimatedPath;
-            int i = GetFollowingFrameIndex(Loc.Item1, Loc.Item2).Item2 - Loc.Item2;
+            CameraPathWidget previousPath = Timeline[trackNum].Frames[frameNum].AnimatedPath;
+            int endFrame = GetFollowingFrameIndex(trackNum, frameNum).Item2;
             ApplySparseTimelineEdit(tracks =>
             {
                 TransformSparseRange(
-                    tracks[Loc.Item1].Frames, Loc.Item2, i,
+                    tracks[trackNum].Frames, frameNum, endFrame - frameNum,
                     value => new AnimationTimelineModel.FrameValue(
                         value.DrawingId, value.Deleted, value.FrameExists,
                         pathwidget, value.SpanIdentity));
             });
+            // Undo can restore a path while playback is stopped midway through a hold.
+            int current = FrameOn;
+            if (current >= frameNum && current < endFrame)
+                UpdateLayerTransform(Timeline[trackNum].Frames.Resolve(current));
             return previousPath;
         }
 
@@ -2706,7 +2714,6 @@ namespace TiltBrush.FrameAnimation
             App.Scene.ActiveCanvas = Timeline[trackNum].Frames[frameNum].Canvas;
             m_FrameOn = Math.Clamp((int)frameNum, 0, Timeline[trackNum].Frames.Count - 1);
             FocusFrame(frameNum);
-            UpdateLayerTransforms();
             UpdateNodes();
             UpdateTimelineNob();
         }
@@ -3392,7 +3399,13 @@ namespace TiltBrush.FrameAnimation
             Profiler.EndSample();
 
             m_PreviousShowingFrame = frameIndex;
-            if (!playbackUpdate) BindAuthoringCanvas(App.Scene.ActiveCanvas);
+            if (!playbackUpdate)
+            {
+                // Structural edits can change the duration under a stationary playhead.
+                // Playback evaluates the fractional pose separately on every tick.
+                if (frameIndex == FrameOn) UpdateLayerTransforms();
+                BindAuthoringCanvas(App.Scene.ActiveCanvas);
+            }
             UpdateUI(timelineInput, updateTimelineLayout: updateTimelineLayout && !playbackUpdate);
             if (!playbackUpdate) App.Scene.TriggerLayersUpdate();
             Profiler.EndSample();
@@ -4332,7 +4345,6 @@ namespace TiltBrush.FrameAnimation
             m_FrameOn = Mathf.Clamp(m_FrameOn, 0, Mathf.Max(0, timelineLength - 1));
 
             FocusFrame(FrameOn, true);
-            UpdateLayerTransforms();
 
             // Scrolling the timeline
             if (Value < 0.1f)
@@ -4411,6 +4423,42 @@ namespace TiltBrush.FrameAnimation
                 ? pose.basePose : current;
         }
 
+        private void RestoreCanvasBasePose(CanvasScript canvas)
+        {
+            // Preserve a manual change made since the last path evaluation.
+            if (m_AnimatedCanvasPoses.Remove(canvas, out var oldPose) &&
+                canvas.LocalPose == oldPose.appliedPose)
+                canvas.LocalPose = oldPose.basePose;
+        }
+
+        private void UpdateLayerTransform(FrameProjection.ProjectedSpan span)
+        {
+            var canvas = span.Frame.Canvas;
+            if (canvas == null) return;
+            var widget = span.Frame.AnimatedPath;
+            if (widget == null || widget.Path.NumPositionKnots == 0)
+            {
+                RestoreCanvasBasePose(canvas);
+                return;
+            }
+
+            var path = widget.Path;
+            var time = new PathT(GetSmoothAnimationTime(span) * (path.NumPositionKnots - 1));
+            var start = new PathT(0);
+            var pathTransform = widget.transform;
+            var position = pathTransform.position;
+            var rotation = pathTransform.rotation;
+            var worldToScene = App.Scene.Pose.inverse;
+            var first = worldToScene * TrTransform.TR(path.GetPosition(start), path.GetRotation(start));
+            var now = worldToScene * TrTransform.TR(path.GetPosition(time), path.GetRotation(time));
+            var basePose = GetCanvasBasePose(canvas);
+            canvas.LocalPose = (now * first.inverse) * basePose;
+            // The Transform setter can normalize the quaternion. Compare against
+            // the pose Unity stored so the next tick never compounds that motion.
+            m_AnimatedCanvasPoses[canvas] = (basePose, canvas.LocalPose);
+            pathTransform.SetPositionAndRotation(position, rotation);
+        }
+
         public void UpdateLayerTransforms()
         {
             int frameIndex = FrameOn;
@@ -4424,33 +4472,7 @@ namespace TiltBrush.FrameAnimation
                     if (frameIndex >= frames.Count) continue;
                     // Resolve the drawing, path and fractional hold time together. This also
                     // runs between frame changes when IMM is driving the playback clock.
-                    var span = frames.Resolve(frameIndex);
-                    var canvas = span.Frame.Canvas;
-                    if (canvas == null) continue;
-                    var widget = span.Frame.AnimatedPath;
-                    if (widget == null || widget.Path.NumPositionKnots == 0)
-                    {
-                        if (m_AnimatedCanvasPoses.Remove(canvas, out var oldPose) &&
-                            canvas.LocalPose == oldPose.appliedPose)
-                            canvas.LocalPose = oldPose.basePose;
-                        continue;
-                    }
-
-                    var path = widget.Path;
-                    var time = new PathT(GetSmoothAnimationTime(span) * (path.NumPositionKnots - 1));
-                    var start = new PathT(0);
-                    var pathTransform = widget.transform;
-                    var position = pathTransform.position;
-                    var rotation = pathTransform.rotation;
-                    var worldToScene = App.Scene.Pose.inverse;
-                    var first = worldToScene * TrTransform.TR(path.GetPosition(start), path.GetRotation(start));
-                    var now = worldToScene * TrTransform.TR(path.GetPosition(time), path.GetRotation(time));
-                    var basePose = GetCanvasBasePose(canvas);
-                    canvas.LocalPose = (now * first.inverse) * basePose;
-                    // The Transform setter can normalize the quaternion. Compare against
-                    // the pose Unity stored so the next tick never compounds that motion.
-                    m_AnimatedCanvasPoses[canvas] = (basePose, canvas.LocalPose);
-                    pathTransform.SetPositionAndRotation(position, rotation);
+                    UpdateLayerTransform(frames.Resolve(frameIndex));
                 }
             }
             finally

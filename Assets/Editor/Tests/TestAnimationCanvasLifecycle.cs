@@ -2180,6 +2180,14 @@ namespace TiltBrush.Tests
 
             manager.StopAnimation();
             manager.ConfigureDrawingRenderProxiesForTests(enabled: false);
+            var movingPose = drawingCanvas.LocalPose;
+            var basePose = manager.GetCanvasBasePose(drawingCanvas);
+            var memory = SketchMemoryScript.m_Instance;
+            memory.PerformAndRecordCommand(new HideWidgetCommand(createPath.Widget));
+            Assert.IsTrue(TrTransform.Approximately(basePose, drawingCanvas.LocalPose));
+            memory.StepBack();
+            Assert.IsTrue(TrTransform.Approximately(movingPose, drawingCanvas.LocalPose),
+                "Undo should restore the current path pose without a scrub.");
             var removal = manager.RemoveKeyFrame(0, 0);
             Assert.IsFalse(createPath.Widget.gameObject.activeSelf);
             WidgetManager.m_Instance.CameraPathsVisible = false;
