@@ -643,6 +643,8 @@ namespace TiltBrush.Tests
                 yield return WaitForSound(true);
                 SketchMemoryScript.m_Instance.StepBack();
                 Assert.AreEqual(0.375f, controller.Volume, "Undo should restore the value before the slider gesture.");
+                SetVolume(controller.Volume);
+                Assert.IsTrue(SketchMemoryScript.m_Instance.CanRedo(), "An unchanged slider value must preserve Redo.");
                 SketchMemoryScript.m_Instance.StepForward();
                 Assert.AreEqual(0.25f, controller.Volume);
                 Assert.AreEqual(revision, drawing.ContentRevision);

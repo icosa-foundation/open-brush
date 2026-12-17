@@ -10,22 +10,24 @@ namespace TiltBrush
         internal static void Set<TWidget, TValue>(TWidget driver, string property, TValue value,
             Func<TWidget, TValue> read, Action<TWidget, TValue> write) where TWidget : GrabWidget
         {
-            if (driver.SymmetryPeerGroup == null)
+            // Media attached to an editable drawing keeps Undo across IMM and
+            // canvas playback, even without symmetry peers.
+            if (driver.SymmetryPeerGroup == null && !IsDrawingMedia(driver))
             {
-                // The same drawing can move between IMM and canvas playback. Its history
-                // must work in either case, even when this widget has no symmetry peers.
-                if (driver is not (ImageWidget or SoundClipWidget) ||
-                    App.Scene?.animationUI_manager?.TryGetMediaDrawing(driver as Media2dWidget, out _) != true)
-                {
-                    write(driver, value);
-                    return;
-                }
-                if (EqualityComparer<TValue>.Default.Equals(read(driver), value)) return;
+                TValue before = read(driver);
+                write(driver, value);
+                if (!EqualityComparer<TValue>.Default.Equals(before, read(driver)))
+                    SketchMemoryScript.m_Instance.MarkUnrecordedChange();
+                return;
             }
-            else SymmetryPeerPreview.Hide();
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(
-                new Change<TWidget, TValue>(driver, property, value, read, write));
+            if (driver.SymmetryPeerGroup != null) SymmetryPeerPreview.Hide();
+            var command = new Change<TWidget, TValue>(driver, property, value, read, write);
+            if (command.HasChanges) SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
         }
+
+        private static bool IsDrawingMedia(GrabWidget driver) =>
+            driver is ImageWidget or SoundClipWidget &&
+            App.Scene?.animationUI_manager?.TryGetMediaDrawing(driver as Media2dWidget, out _) == true;
 
         internal interface IChange
         {
@@ -55,6 +57,9 @@ namespace TiltBrush
                 m_Write = write;
                 m_After = value;
             }
+
+            internal bool HasChanges => m_Before.Any(before =>
+                !EqualityComparer<TValue>.Default.Equals(before, m_After));
 
             public override bool NeedsSave => true;
             protected override void OnRedo()
