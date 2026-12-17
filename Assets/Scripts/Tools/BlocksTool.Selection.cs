@@ -44,28 +44,7 @@ namespace TiltBrush
             if (m_RegionMesh == hit.Mesh && m_RegionSeed == hit.Face) return m_RegionFaces;
             m_RegionMesh = hit.Mesh;
             m_RegionSeed = hit.Face;
-            m_RegionFaces.Clear();
-            m_RegionFaces.Add(hit.Face.id);
-            var pending = new Queue<Face>();
-            pending.Enqueue(hit.Face);
-            while (pending.Count > 0)
-            {
-                var loop = pending.Dequeue().vertexIds;
-                for (int i = 0; i < loop.Count; ++i)
-                {
-                    int start = loop[i], end = loop[(i + 1) % loop.Count];
-                    foreach (int id in hit.Mesh.reverseTable[end])
-                    {
-                        if (m_RegionFaces.Contains(id)) continue;
-                        var face = hit.Mesh.GetFace(id);
-                        if (Vector3.Dot(face.normal, hit.Face.normal) < 0.99999f) continue;
-                        int corner = face.vertexIds.IndexOf(end);
-                        if (face.vertexIds[(corner + 1) % face.vertexIds.Count] != start) continue;
-                        m_RegionFaces.Add(id);
-                        pending.Enqueue(face);
-                    }
-                }
-            }
+            MeshMath.FindCoplanarFaces(hit.Mesh, hit.Face, m_RegionFaces);
             return m_RegionFaces;
         }
 

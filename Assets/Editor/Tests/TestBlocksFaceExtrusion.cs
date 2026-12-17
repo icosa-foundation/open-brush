@@ -14,6 +14,28 @@ namespace TiltBrush
     internal class TestBlocksFaceExtrusion
     {
         [Test]
+        public void ConnectedFacesUseSeedPlaneDistanceAndUndirectedEdges()
+        {
+            var points = new[] {
+                Vector3.zero, Vector3.right, Vector3.up,
+                new Vector3(0, -.05f, .0005f), new Vector3(-2, 0, .002f),
+                new Vector3(-1, -1, 0), new Vector3(-2, -1, 0)
+            };
+            var vertices = Enumerable.Range(0, points.Length).ToDictionary(i => i, i => new Vertex(i, points[i]));
+            Face Triangle(int id, params int[] ids) =>
+                new Face(id, ids.ToList().AsReadOnly(), vertices, new FaceProperties(1));
+            var faces = new[] {
+                Triangle(0, 0, 1, 2), Triangle(1, 0, 1, 3), // opposite normal, within tolerance
+                Triangle(2, 0, 2, 4), // shallow fold outside the plane tolerance
+                Triangle(3, 0, 5, 6)  // only touches at a vertex
+            };
+            var mesh = new MMesh(1, Vector3.zero, Quaternion.identity, vertices, faces.ToDictionary(f => f.id));
+            var region = new HashSet<int>();
+            MeshMath.FindCoplanarFaces(mesh, faces[0], region);
+            CollectionAssert.AreEquivalent(new[] { 0, 1 }, region);
+        }
+
+        [Test]
         public void SnappedReshapeProjectsEachFaceAndAssignsSharedVerticesOnce()
         {
             var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 1);

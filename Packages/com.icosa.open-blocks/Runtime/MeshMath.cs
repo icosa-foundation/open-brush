@@ -21,6 +21,95 @@ namespace com.google.apps.peltzer.client.model.core
 {
     public static class MeshMath
     {
+        // Ported from Open Blocks Selector.FindCoplanarFaces and MeshUtil.
+        // All candidates must lie on the original plane, even across a long chain.
+        private const float MaxCoplanarDistance = 0.001f;
+
+        public static void FindCoplanarFaces(MMesh mesh, Face seed, HashSet<int> result)
+        {
+            result.Clear();
+            result.Add(seed.id);
+            if (!CalculateCommonPlane(mesh, seed.vertexIds, out var plane, out _)) return;
+
+            var normal = plane.normal.sqrMagnitude < Mathf.Epsilon ? seed.normal.normalized : plane.normal.normalized;
+            var pending = new Queue<Face>();
+            pending.Enqueue(seed);
+            while (pending.Count > 0)
+            {
+                var loop = pending.Dequeue().vertexIds;
+                for (int i = 0; i < loop.Count; i++)
+                {
+                    int start = loop[i], end = loop[(i + 1) % loop.Count];
+                    // Use the mesh's reverse table instead of building a second edge index.
+                    foreach (int id in mesh.reverseTable[end])
+                    {
+                        if (result.Contains(id)) continue;
+                        var face = mesh.GetFace(id);
+                        var ids = face.vertexIds;
+                        int corner = ids.IndexOf(end);
+                        if (ids[(corner + 1) % ids.Count] != start &&
+                            ids[(corner + ids.Count - 1) % ids.Count] != start) continue;
+                        if (!IsFaceCoplanarToPlane(mesh, face, plane, normal)) continue;
+                        result.Add(id);
+                        pending.Enqueue(face);
+                    }
+                }
+            }
+        }
+
+        private static bool CalculateCommonPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
+            out Plane commonPlane, out int indexOfThird)
+        {
+            commonPlane = new Plane();
+            indexOfThird = -1;
+
+            // We need at least 3 vertices to get a plane.
+            if (vertexIds.Count < 3) return false;
+
+            // We need three non-colinear vertices to define the face's plane.
+            // We will use vertices 0, 1 and search for another one that's not colinear with them.
+            Vector3 first = mesh.VertexPositionInMeshCoords(vertexIds[0]);
+            Vector3 second = mesh.VertexPositionInMeshCoords(vertexIds[1]);
+            for (int i = 2; i < vertexIds.Count; i++)
+            {
+                Vector3 third = mesh.VertexPositionInMeshCoords(vertexIds[i]);
+                if (!Math3d.AreColinear(first, second, third))
+                {
+                    // Found it. Vertices 0, 1 and i are non-colinear so we will use them to define a plane.
+                    commonPlane = new Plane(first, second, third);
+                    indexOfThird = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsFaceCoplanarToPlane(MMesh mesh, Face face, Plane plane, Vector3 normalizedPlaneNormal)
+        {
+            if (face.normal.sqrMagnitude > Mathf.Epsilon && normalizedPlaneNormal.sqrMagnitude > Mathf.Epsilon)
+            {
+                Vector3 normalizedFaceNormal = face.normal.normalized;
+                float alignment = Mathf.Abs(Vector3.Dot(normalizedFaceNormal, normalizedPlaneNormal));
+                if (alignment < 0.999f)
+                {
+                    return false;
+                }
+            }
+
+            var vertexIds = face.vertexIds;
+            for (int i = 0; i < vertexIds.Count; i++)
+            {
+                Vector3 vertexPosition = mesh.VertexPositionInMeshCoords(vertexIds[i]);
+                float distance = Mathf.Abs(plane.GetDistanceToPoint(vertexPosition));
+                if (distance > MaxCoplanarDistance)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         public static bool PreservesClosedVolume(MMesh source, MMesh candidate)
         {
             // Open surfaces are supported. Require a closed, consistently wound input before
