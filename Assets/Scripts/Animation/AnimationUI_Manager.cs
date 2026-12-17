@@ -381,8 +381,8 @@ namespace TiltBrush.FrameAnimation
             internal List<SymmetryMirror> CreatedMirrors;
             internal bool Applied = true;
             internal AnimationTimelineModel.Snapshot InactiveTimeline;
-            internal List<CanvasScript> CreatedCanvases;
-            internal List<CanvasScript> DisplacedCanvases;
+            internal List<AnimationDrawingId> CreatedDrawings;
+            internal List<AnimationDrawingId> DisplacedDrawings;
 
             public bool Succeeded => InactiveTimeline != null;
         }
@@ -4435,12 +4435,12 @@ namespace TiltBrush.FrameAnimation
             (int, int) location, CanvasScript createdCanvas, List<Stroke> createdStrokes,
             AnimationTimelineModel.Snapshot previousTimeline, List<SymmetryMirror> createdMirrors)
         {
-            HashSet<CanvasScript> previousCanvases = GetTimelineCanvases(previousTimeline);
-            HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
-            List<CanvasScript> createdCanvases = currentCanvases
-                .Where(canvas => !previousCanvases.Contains(canvas)).ToList();
-            List<CanvasScript> displacedCanvases = previousCanvases
-                .Where(canvas => !currentCanvases.Contains(canvas)).ToList();
+            // A drawing can acquire a canvas after the command runs, for example
+            // when an imported frame is first edited. Keep its identity until disposal.
+            EnsureSparseTimeline();
+            var created = m_SparseTimeline.DrawingIds.Except(previousTimeline.DrawingIds).ToList();
+            var displaced = previousTimeline.DrawingIds
+                .Where(id => !m_SparseTimeline.TryGetDrawingLocation(id, out _)).ToList();
 
             foreach (var mirror in createdMirrors) SymmetryMirrors.Register(mirror);
             return new KeyFrameOperation
@@ -4450,8 +4450,8 @@ namespace TiltBrush.FrameAnimation
                 CreatedStrokes = createdStrokes,
                 CreatedMirrors = createdMirrors,
                 InactiveTimeline = previousTimeline,
-                CreatedCanvases = createdCanvases,
-                DisplacedCanvases = displacedCanvases,
+                CreatedDrawings = created,
+                DisplacedDrawings = displaced,
             };
         }
 
@@ -4484,9 +4484,10 @@ namespace TiltBrush.FrameAnimation
             ReleaseTimelineSnapshot(operation.InactiveTimeline);
             operation.InactiveTimeline = null;
 
-            HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
-            DestroyTimelineCanvases((applied ? operation.DisplacedCanvases : operation.CreatedCanvases).Where(
-                canvas => !currentCanvases.Contains(canvas)));
+            EnsureSparseTimeline();
+            var removed = applied ? operation.DisplacedDrawings : operation.CreatedDrawings;
+            DestroyTimelineCanvases(removed.Where(id => !m_SparseTimeline.TryGetDrawingLocation(id, out _))
+                .Select(GetCanvasForDrawing));
         }
 
         public KeyFrameOperation SplitKeyFrame(int trackNum = -1, int frameNum = -1, int? splitFrame = null) =>

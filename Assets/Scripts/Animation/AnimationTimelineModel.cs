@@ -603,6 +603,8 @@ namespace TiltBrush.FrameAnimation
             return m_Tracks[trackIndex].TryResolve(frameIndex, out span);
         }
 
+        internal IEnumerable<AnimationDrawingId> DrawingIds => m_DrawingLocations.Keys;
+
         public bool TryGetDrawingLocation(AnimationDrawingId drawingId, out (int, int) location)
         {
             return m_DrawingLocations.TryGetValue(drawingId, out location);
