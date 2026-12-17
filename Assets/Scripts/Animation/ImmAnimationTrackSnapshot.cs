@@ -254,7 +254,9 @@ namespace TiltBrush.FrameAnimation
                     blankIds.Add(0);
                     continue;
                 }
-                if (value.PathToken != null) return false;
+                // Camera paths animate the canvas pose. The manager supplies it every
+                // presentation tick, including between frames of a held drawing.
+                if (value.PathToken != null && value.PathToken is not CameraPathWidget) return false;
 
                 long id = value.DrawingId.Value;
                 if (blankIds.Contains(id)) continue;
@@ -797,6 +799,18 @@ namespace TiltBrush.FrameAnimation
         // The IMM player reflects document Z on the way into Unity. Widths and positions
         // already share Open Brush canvas units; the host supplies this canvas's world transform.
         private static Vector3 ToImm(Vector3 v) => new Vector3(v.x, v.y, -v.z);
+
+        internal static ImmAuthoringTransform ToImmPose(Transform local, float scale)
+        {
+            var position = local.localPosition;
+            var rotation = local.localRotation;
+            return new ImmAuthoringTransform
+            {
+                Position = ToImm(position),
+                Rotation = new Quaternion(-rotation.x, -rotation.y, rotation.z, rotation.w),
+                Scale = scale
+            };
+        }
         private static bool Finite(Vector3 v) => !float.IsNaN(v.sqrMagnitude) && !float.IsInfinity(v.sqrMagnitude);
     }
 }

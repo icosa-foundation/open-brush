@@ -86,7 +86,7 @@ namespace TiltBrush.FrameAnimation
             properties.Opacity = image.Opacity;
             // Inverse of Quill.CreateImageWidgetFromQuillLayer. An IMM quad has height
             // two and its width follows the source aspect. Reflect Z as for paint points.
-            properties.Transform = ToImm(image.transform, image.GetSignedWidgetSize() * 0.5f);
+            properties.Transform = ImmAnimationTrackSnapshot.ToImmPose(image.transform, image.GetSignedWidgetSize() * 0.5f);
             if (!properties.Transform.IsFinite()) return false;
 
             var cached = current ?? previous?.Find(p => p.m_Source == texture && p.m_UpdateCount == texture.updateCount);
@@ -107,18 +107,6 @@ namespace TiltBrush.FrameAnimation
             }
             entry = new ImmAnimationMedia(drawing, image, texture, properties);
             return true;
-        }
-
-        private static ImmAuthoringTransform ToImm(Transform widget, float scale)
-        {
-            var position = widget.localPosition;
-            var rotation = widget.localRotation;
-            return new ImmAuthoringTransform
-            {
-                Position = new Vector3(position.x, position.y, -position.z),
-                Rotation = new Quaternion(-rotation.x, -rotation.y, rotation.z, rotation.w),
-                Scale = scale
-            };
         }
 
         private static bool TryProjectSound(long drawing, CanvasScript canvas, SoundClipWidget widget,
@@ -157,7 +145,7 @@ namespace TiltBrush.FrameAnimation
 
             var properties = ImmAuthoringLayerProperties.Default(current?.Properties.Name ?? $"Sound{media.Count}");
             // Speaker icon size is independent of its authored attenuation distances.
-            properties.Transform = ToImm(widget.transform, 1);
+            properties.Transform = ImmAnimationTrackSnapshot.ToImmPose(widget.transform, 1);
             if (!properties.Transform.IsFinite()) return false;
             properties.SoundAudio = audio;
             properties.SoundSourceDuration = clip.length;

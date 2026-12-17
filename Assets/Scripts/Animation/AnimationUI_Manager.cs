@@ -61,6 +61,7 @@ namespace TiltBrush.FrameAnimation
         bool m_ImmStructureDirty;
         Dictionary<int, ImmAnimationTrackSnapshot> m_ImmSnapshots = new();
         ImmLivePaintTrack.Layer[] m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
+        ImmAuthoringTransform[] m_ImmLayerPoses = Array.Empty<ImmAuthoringTransform>();
         ImmLivePaintTrack m_ImmPlayer;
         ImmPlayerManager m_ImmManager;
         NativeImmRenderer m_ImmRenderer;
@@ -2991,22 +2992,27 @@ namespace TiltBrush.FrameAnimation
 
         private bool IsImmCandidate(int index) => m_ImmPaintTrackIndex == -1 || index == m_ImmPaintTrackIndex;
 
-        // A single native document has one world transform. Leave a track on Open Brush
-        // if its authored drawings cannot share that transform with the other layers.
-        private bool CanShareImmTransform(AnimationTimelineModel.Track track,
-            ImmAnimationTrackSnapshot snapshot, ref Matrix4x4? shared)
+        // The document follows the scene. Each track follows its exposed canvas, so
+        // moving on a path never bakes a pose into the editable points or media.
+        private static bool TryGetImmPose(CanvasScript canvas, out ImmAuthoringTransform pose)
         {
-            Matrix4x4? candidate = shared;
+            pose = default;
+            if (canvas == null || canvas.transform.parent != App.Scene.transform) return false;
+            var local = canvas.transform;
+            var scale = local.localScale;
+            if (!Mathf.Approximately(scale.x, scale.y) || !Mathf.Approximately(scale.x, scale.z))
+                return false;
+            pose = ImmAnimationTrackSnapshot.ToImmPose(local, scale.x);
+            return pose.IsFinite();
+        }
+
+        private bool CanProjectImmPoses(AnimationTimelineModel.Track track, ImmAnimationTrackSnapshot snapshot)
+        {
             foreach (var span in track.Spans)
             {
-                if (snapshot.Frames[span.StartFrame] == 0) continue;
-                var canvas = GetCanvasForDrawing(span.Value.DrawingId);
-                if (canvas == null) return false;
-                var matrix = canvas.transform.localToWorldMatrix;
-                if (candidate.HasValue && candidate.Value != matrix) return false;
-                candidate = matrix;
+                if (snapshot.Frames[span.StartFrame] != 0 &&
+                    !TryGetImmPose(GetCanvasForDrawing(span.Value.DrawingId), out _)) return false;
             }
-            shared = candidate;
             return true;
         }
 
@@ -3020,7 +3026,6 @@ namespace TiltBrush.FrameAnimation
             if (m_VerifyImmGeometry) m_ImmEditingSnapshots.Clear();
             var snapshots = new Dictionary<int, ImmAnimationTrackSnapshot>();
             var layers = new List<ImmLivePaintTrack.Layer>();
-            Matrix4x4? shared = null;
             var tracks = m_SparseTimeline.Tracks;
             for (int index = 0; index < tracks.Count; ++index)
             {
@@ -3052,7 +3057,7 @@ namespace TiltBrush.FrameAnimation
                         GetImmStrokes, HasImmWidgetContent, out var snapshot, previous,
                         m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor,
                         m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops, m_CachedTimelineLength, GetImmWidgets) ||
-                    !CanShareImmTransform(track, snapshot, ref shared)) continue;
+                    !CanProjectImmPoses(track, snapshot)) continue;
 
                 // While stopped, the canvas owns the entire gesture. On resume the full
                 // projection checks compatibility first, then applies only the final poses.
@@ -3069,7 +3074,12 @@ namespace TiltBrush.FrameAnimation
             bool changed = !layers.SequenceEqual(m_ImmLayers);
             m_ImmSnapshots = snapshots;
             if (m_ImmMediaEdits.Count == 0) m_ImmEditingSnapshots.Clear();
-            if (changed) m_ImmLayers = layers.ToArray();
+            if (changed)
+            {
+                m_ImmLayers = layers.ToArray();
+                if (m_ImmLayerPoses.Length != m_ImmLayers.Length)
+                    m_ImmLayerPoses = new ImmAuthoringTransform[m_ImmLayers.Length];
+            }
             m_ImmTrackedIndex = m_ImmPaintTrackIndex;
             m_ImmStructureDirty = false;
             m_ImmRecolor = default;
@@ -3108,15 +3118,23 @@ namespace TiltBrush.FrameAnimation
 
         private bool TryGetImmPreview(int frame, bool nativePlayback, out Matrix4x4 documentToWorld)
         {
-            documentToWorld = Matrix4x4.identity;
+            documentToWorld = App.Scene.transform.localToWorldMatrix;
+            int layer = 0;
             m_ImmPreviewCanvases.Clear();
             if (frame < 0 || frame >= m_CachedTimelineLength) return false;
             var tracks = m_SparseTimeline.Tracks;
             for (int i = 0; i < tracks.Count; ++i)
             {
                 var track = tracks[i];
-                if (!m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) || snapshot.Frames[frame] == 0)
+                if (!m_ImmSnapshots.TryGetValue(track.Id, out var snapshot)) continue;
+                // Preserve SetTracks order across blanks and canvas-only tracks.
+                if (layer >= m_ImmLayers.Length || m_ImmLayers[layer] != snapshot.Layer) return false;
+                int slot = layer++;
+                if (snapshot.Frames[frame] == 0)
+                {
+                    m_ImmLayerPoses[slot] = ImmAuthoringTransform.Identity;
                     continue;
+                }
                 if (!track.TryResolve(frame, out var span)) return false;
                 var canvas = GetCanvasForDrawing(span.Value.DrawingId);
                 // On a native clock tick the incoming drawing is still inactive. Confirm
@@ -3124,16 +3142,17 @@ namespace TiltBrush.FrameAnimation
                 bool enteringFrame = nativePlayback && frame != m_PreviousShowingFrame;
                 if (canvas == null || (!enteringFrame && !canvas.gameObject.activeSelf &&
                     !m_ImmSuppressedCanvases.Contains(canvas))) return false;
-                // A transform may have changed since projection. Never display an incorrectly
-                // positioned layer or render one shared canvas twice.
-                var matrix = canvas.transform.localToWorldMatrix;
-                if (m_ImmPreviewCanvases.Count != 0 && documentToWorld != matrix) return false;
+                if (!TryGetImmPose(canvas, out m_ImmLayerPoses[slot]))
+                {
+                    // Re-evaluate eligibility if a canvas was reparented or distorted.
+                    m_ImmDrawingDirty = true;
+                    return false;
+                }
                 if (!m_ImmPreviewCanvases.Add(canvas)) return false;
-                documentToWorld = matrix;
             }
             // A completely blank exposure is still a valid native frame. Keep the clock
             // running across the gap instead of pausing, seeking and restarting the voices.
-            return nativePlayback || m_ImmPreviewCanvases.Count != 0;
+            return layer == m_ImmLayers.Length && (nativePlayback || m_ImmPreviewCanvases.Count != 0);
         }
 
         // LateUpdate coalesces notifications from one command (including Split, Undo and Redo)
@@ -3196,7 +3215,7 @@ namespace TiltBrush.FrameAnimation
             {
                 // Hide only canvases represented by this exact frame and presented revision.
                 // Native edits publish together. Open Brush still owns editing and Undo.
-                if (m_ImmPlayer.TryPresent(frame, documentToWorld))
+                if (m_ImmPlayer.TryPresent(frame, documentToWorld, m_ImmLayerPoses))
                 {
                     ApplyImmCanvasVisibility();
                     // SetCanvasActive suspends the original AudioSources before IMM starts.
@@ -3294,6 +3313,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmMediaEdits.Clear();
             m_ImmEditingSnapshots.Clear();
             m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
+            m_ImmLayerPoses = Array.Empty<ImmAuthoringTransform>();
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
             m_ImmStrokeChanges = null;
