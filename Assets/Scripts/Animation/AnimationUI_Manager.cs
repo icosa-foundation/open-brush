@@ -4017,7 +4017,7 @@ namespace TiltBrush.FrameAnimation
             IReadOnlyList<ImportPaintAnimationCommand.PaintTrack> source, (int Track, int Frame) previous)
         {
             int firstTrack = Timeline.Count;
-            int length = Math.Max(GetTimelineLength(), source.Max(track => track.Length));
+            int length = GetTimelineLength();
             var before = CreateTimelineSnapshot();
             var added = new List<AnimationTimelineModel.EditableTrack>();
             var canvases = new List<CanvasScript>();
@@ -4033,30 +4033,37 @@ namespace TiltBrush.FrameAnimation
                 {
                     var spans = new List<AnimationTimelineModel.Span>(track.Holds.Count);
                     int start = 0;
-                    if (track.CreateWidget != null)
-                    {
-                        var canvas = App.Scene.AddCanvas();
-                        canvases.Add(canvas);
-                        canvas.gameObject.name = track.Name;
-                        var widget = track.CreateWidget(canvas);
-                        if (widget == null)
-                        {
-                            // A missing media file must not leave an empty track or
-                            // prevent the other layers from opening.
-                            canvases.RemoveAt(canvases.Count - 1);
-                            UnityEngine.Object.Destroy(canvas.gameObject);
-                            continue;
-                        }
-                        // Registration in Awake can precede parenting. Index the widget on
-                        // its final canvas for occupancy, playback and sound suspension.
-                        NotifyWidgetAdded(widget);
-                        spans.Add(new AnimationTimelineModel.Span(0, length, NewDrawingFrameValue(canvas)));
-                        start = length;
-                    }
+                    bool missingMedia = false;
+                    bool createdMedia = false;
                     foreach (var hold in track.Holds)
                     {
                         AnimationTimelineModel.FrameValue value;
-                        if (hold.Strokes.Count == 0)
+                        if (hold.CreateWidget != null && !missingMedia)
+                        {
+                            var canvas = App.Scene.AddCanvas();
+                            canvases.Add(canvas);
+                            canvas.gameObject.name = track.Name;
+                            var widget = hold.CreateWidget(canvas);
+                            if (widget == null)
+                            {
+                                // Every exposure on a media track uses the same file.
+                                // Avoid retrying a missing asset at each key.
+                                canvases.RemoveAt(canvases.Count - 1);
+                                UnityEngine.Object.Destroy(canvas.gameObject);
+                                missingMedia = true;
+                                if (!createdMedia) break;
+                                value = NewEmptyFrameValue();
+                            }
+                            else
+                            {
+                                // Awake can precede parenting. Index the final canvas
+                                // for occupancy, playback and sound suspension.
+                                NotifyWidgetAdded(widget);
+                                value = NewDrawingFrameValue(canvas);
+                                createdMedia = true;
+                            }
+                        }
+                        else if (hold.Strokes == null || hold.Strokes.Count == 0)
                         {
                             value = NewEmptyFrameValue();
                         }
@@ -4081,12 +4088,11 @@ namespace TiltBrush.FrameAnimation
                                 strokes.Add(stroke);
                             }
                         }
-                        // A static paint layer spans the sketch. Animated layers keep
-                        // their authored lengths and receive a blank tail if needed.
-                        int duration = track.Holds.Count == 1 && hold.Duration == 1 ? length : hold.Duration;
-                        spans.Add(new AnimationTimelineModel.Span(start, duration, value));
-                        start += duration;
+                        spans.Add(new AnimationTimelineModel.Span(start, hold.Duration, value));
+                        start += hold.Duration;
                     }
+                    if (start == 0 || (missingMedia && !createdMedia)) continue;
+                    length = Math.Max(length, start);
                     if (track.Motion != null)
                     {
                         paths ??= new BaseCommand();
@@ -4100,6 +4106,12 @@ namespace TiltBrush.FrameAnimation
 
                 if (added.Count == 0)
                     throw new System.IO.InvalidDataException("No usable media was found.");
+
+                // Only successfully loaded tracks contribute to the cycle.
+                // Static media and paint span the sketch, animated tracks get a blank tail.
+                foreach (var track in added)
+                    if (track.Frames.Count == 1 && length > 1)
+                        track.Frames.InsertRepeat(1, length - 1, track.Frames[0]);
 
                 // All holds entered sketch memory in source order. Render only
                 // those that need a canvas now, using the ordinary Quill renderer.

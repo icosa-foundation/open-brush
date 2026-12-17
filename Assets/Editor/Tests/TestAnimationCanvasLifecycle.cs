@@ -1289,6 +1289,14 @@ namespace TiltBrush.Tests
                 hidden.Animation.Keys.Visibility.Clear();
                 hidden.Animation.Keys.Visibility.Add(new SQ.Keyframe<bool>(0, false, SQ.Interpolation.None));
                 root.Children.Add(hidden);
+                root.Animation.Timeline = true;
+                root.Animation.Duration = 6300; // Four frames at the sketch rate.
+                var overlay = new SQ.LayerPicture("Overlay") { ImportFilePath = path, PictureType = SQ.PictureType.TwoD };
+                overlay.Animation.Keys.Visibility.Clear();
+                overlay.Animation.Keys.Visibility.Add(new SQ.Keyframe<bool>(1575, true, SQ.Interpolation.None));
+                overlay.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(0, 1f, SQ.Interpolation.None));
+                overlay.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(4725, .5f, SQ.Interpolation.None));
+                root.Children.Add(overlay);
                 // Keep the fixture in temporary storage, outside the user's image library.
                 var cache = new Dictionary<string, ReferenceImage> { [Path.GetFullPath(path)] = new ReferenceImage(path) };
                 Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 0, null,
@@ -1296,7 +1304,17 @@ namespace TiltBrush.Tests
                 var canvas = manager.GetTimelineCanvas(1, 0);
                 var image = canvas.GetComponentsInChildren<ImageWidget>(true).Single();
                 Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 2));
-                Assert.AreEqual(2, manager.Timeline.Count, "A hidden picture must not add a track");
+                Assert.AreEqual(3, manager.Timeline.Count, "A hidden picture must not add a track");
+                Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 3));
+                Assert.IsFalse(manager.GetFrameFilled(2, 0));
+                var overlayCanvas = manager.GetTimelineCanvas(2, 1);
+                Assert.AreSame(overlayCanvas, manager.GetTimelineCanvas(2, 2));
+                var bright = overlayCanvas.GetComponentInChildren<ImageWidget>(true);
+                var dim = manager.GetTimelineCanvas(2, 3).GetComponentInChildren<ImageWidget>(true);
+                Assert.AreNotSame(bright, dim);
+                Assert.AreSame(bright.ReferenceImage, dim.ReferenceImage);
+                Assert.AreEqual(.5f, bright.Opacity);
+                Assert.AreEqual(.25f, dim.Opacity);
                 Assert.AreEqual(.25f, image.Opacity);
                 var expected = App.Scene.transform.TransformPoint(new Vector3(1, 2, -3));
                 Assert.Less(Vector3.Distance(expected, image.transform.position), .001f);
@@ -2227,8 +2245,8 @@ namespace TiltBrush.Tests
             var stroke = LoadFirstPerformanceStroke("Simple.tilt");
             stroke.SetParent(null);
             var track = new ImportPaintAnimationCommand.PaintTrack("Delayed paint");
-            track.Holds.Add((2, new List<Stroke>()));
-            track.Holds.Add((1, new List<Stroke> { stroke }));
+            track.AddBlank(2);
+            track.AddPaint(1, new List<Stroke> { stroke });
             Assert.IsTrue(memory.PerformAndRecordCommand(new ImportPaintAnimationCommand(
                 manager, new List<ImportPaintAnimationCommand.PaintTrack> { track })));
             yield return null;

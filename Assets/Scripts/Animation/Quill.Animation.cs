@@ -178,16 +178,23 @@ namespace TiltBrush
             }
         }
 
+        private static bool IsStillLayer(SQ.Layer layer) => layer switch
+        {
+            SQ.LayerPaint paint => paint.Drawings.Count == 1 && paint.Frames.Count <= 1,
+            SQ.LayerPicture picture => picture.PictureType == SQ.PictureType.TwoD,
+            _ => false
+        };
+
         // A closed, evenly timed Smoothstep cycle with fixed scale and handedness
         // maps to one path. Other timing and interpolation need additional data.
-        internal static int SmoothMotionDuration(SQ.LayerPaint paint, float timelineTicks, int playbackFps)
+        internal static int SmoothMotionDuration(SQ.Layer layer, float timelineTicks, int playbackFps)
         {
-            if (paint.Drawings.Count != 1 || paint.Frames.Count > 1 || playbackFps <= 0) return 0;
-            var keys = paint.Animation?.Keys;
+            if (!IsStillLayer(layer) || playbackFps <= 0) return 0;
+            var keys = layer.Animation?.Keys;
             var poses = keys?.Transform;
             if (poses == null || poses.Count < 3 || poses[0].Time != 0 || poses[1].Time <= 0 ||
                 poses[^1].Time != timelineTicks || !poses[0].Value.Equals(poses[^1].Value) ||
-                !(paint.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0) ||
+                !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0) ||
                 keys.Visibility?.Count > 1 || keys.Opacity?.Count > 1 ||
                 keys.Visibility?.Any(key => key.Time > 0) == true ||
                 keys.Opacity?.Any(key => key.Time > 0) == true) return 0;
@@ -203,10 +210,10 @@ namespace TiltBrush
             return ticks % kQuillTicksPerSecond == 0 && frames >= 2 && frames <= (1 << 24) ? (int)frames : 0;
         }
 
-        private static CameraPathMetadata CreateSmoothMotion(SQ.LayerPaint paint, Matrix4x4 parent)
+        private static CameraPathMetadata CreateSmoothMotion(SQ.Layer layer, Matrix4x4 parent)
         {
-            var keys = paint.Animation.Keys.Transform;
-            var pivot = ConvertSQTransformMatrix(paint.Pivot, includeFlip: true);
+            var keys = layer.Animation.Keys.Transform;
+            var pivot = ConvertSQTransformMatrix(layer.Pivot, includeFlip: true);
             var positions = new CameraPathPositionKnotMetadata[keys.Count];
             var rotations = new CameraPathRotationKnotMetadata[keys.Count];
             for (int i = 0; i < keys.Count; ++i)
@@ -276,8 +283,7 @@ namespace TiltBrush
                     keys?.Offset?.Any(k => k.Value < 0 || k.Time < 0) != true &&
                     keys?.Visibility?.Any(k => k.Time < 0) != true;
                 double parentFrames = Math.Ceiling((double)timelineTicks * manager.PlaybackFrameRate / kQuillTicksPerSecond);
-                bool hasStill = layer is SQ.LayerPaint single && single.Drawings.Count == 1 &&
-                    single.Frames.Count <= 1 && parentFrames >= 2 && parentFrames <= (1 << 24);
+                bool hasStill = IsStillLayer(layer) && parentFrames >= 2 && parentFrames <= (1 << 24);
                 if (!((samplePaint || hasStill) && changingVisibility) && !ConstantValue(keys?.Visibility, true)) return;
                 var opacities = StepKeys(hasCycle || hasStill ? keys?.Opacity : null);
                 var poses = StepKeys(hasCycle || hasStill ? keys?.Transform : null);
@@ -285,8 +291,7 @@ namespace TiltBrush
                 float localOpacity = opacities.Length == 0 ? ConstantValue(keys?.Opacity, layer.Opacity) : opacities[0].Value;
                 float opacity = parentOpacity * localOpacity;
                 if (opacities.Length == 0 && !(opacity > 0f)) return;
-                int motionFrames = layer is SQ.LayerPaint still
-                    ? SmoothMotionDuration(still, timelineTicks, manager.PlaybackFrameRate) : 0;
+                int motionFrames = SmoothMotionDuration(layer, timelineTicks, manager.PlaybackFrameRate);
                 var local = motionFrames > 0 ? keys.Transform[0].Value :
                     poses.Length == 0 ? ConstantValue(keys?.Transform, layer.Transform) : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
@@ -301,16 +306,34 @@ namespace TiltBrush
                 // validation. A 360 picture would change the sketch skybox outside this edit.
                 if (layer is SQ.LayerPicture picture && picture.PictureType == SQ.PictureType.TwoD)
                 {
-                    tracks.Add(new ImportPaintAnimationCommand.PaintTrack(picture.Name ?? "Picture",
-                        canvas => CreateImageWidgetFromQuillLayer(picture, world, canvas, imageCache,
-                            projectPath, imageDirectory, opacity)));
+                    var images = new ImportPaintAnimationCommand.PaintTrack(picture.Name ?? "Picture");
+                    if (motionFrames > 0) images.Motion = CreateSmoothMotion(picture, parent);
+                    var exposures = timedStill
+                        ? StillPaintHolds(0, (int)parentFrames, manager.PlaybackFrameRate, keys?.Visibility)
+                        : new[] { (Drawing: 0, Duration: Math.Max(1, motionFrames)) };
+                    foreach (var exposure in ApplyPaintSteps(
+                        exposures, manager.PlaybackFrameRate, local, localOpacity, poses, opacities))
+                    {
+                        float alpha = parentOpacity * exposure.Opacity;
+                        if (exposure.Drawing < 0 || !(alpha > 0f))
+                        {
+                            images.AddBlank(exposure.Duration);
+                            continue;
+                        }
+                        var transform = poses.Length == 0 ? world :
+                            parent * ConvertSQTransformMatrix(exposure.Pose, includeFlip: true);
+                        images.AddWidget(exposure.Duration, canvas => CreateImageWidgetFromQuillLayer(
+                            picture, transform, canvas, imageCache, projectPath, imageDirectory, alpha));
+                    }
+                    if (images.Holds.Any(h => h.CreateWidget != null)) tracks.Add(images);
                     return;
                 }
                 if (layer is SQ.LayerSound sound)
                 {
-                    tracks.Add(new ImportPaintAnimationCommand.PaintTrack(sound.Name ?? "Sound",
-                        canvas => CreateSoundWidgetFromQuillLayer(sound, world, canvas,
-                            projectPath, soundDirectory, opacity)));
+                    var sounds = new ImportPaintAnimationCommand.PaintTrack(sound.Name ?? "Sound");
+                    sounds.AddWidget(1, canvas => CreateSoundWidgetFromQuillLayer(
+                        sound, world, canvas, projectPath, soundDirectory, opacity));
+                    tracks.Add(sounds);
                     return;
                 }
                 if (!(layer is SQ.LayerPaint paint))
@@ -338,7 +361,7 @@ namespace TiltBrush
                     float holdOpacity = parentOpacity * hold.Opacity;
                     if (hold.Drawing < 0 || !(holdOpacity > 0f))
                     {
-                        track.Holds.Add((hold.Duration, new List<Stroke>()));
+                        track.AddBlank(hold.Duration);
                         continue;
                     }
                     var toLayer = poses.Length == 0 ? fixedPose :
@@ -359,9 +382,9 @@ namespace TiltBrush
                     if (motionFrames > 0 && strokes.Count > 0)
                     {
                         track.Motion = CreateSmoothMotion(paint, parent);
-                        track.Holds.Add((motionFrames, strokes));
+                        track.AddPaint(motionFrames, strokes);
                     }
-                    else track.Holds.Add((hold.Duration, strokes));
+                    else track.AddPaint(hold.Duration, strokes);
                 }
                 if (track.Holds.Count == 0) return;
                 speedChanged |= paint.Frames.Count > 1 && paint.Framerate != manager.PlaybackFrameRate;

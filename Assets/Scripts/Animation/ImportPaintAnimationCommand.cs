@@ -13,7 +13,6 @@
 // limitations under the License.
 
 using System.Collections.Generic;
-using System.Linq;
 
 namespace TiltBrush.FrameAnimation
 {
@@ -24,21 +23,17 @@ namespace TiltBrush.FrameAnimation
         internal sealed class PaintTrack
         {
             internal readonly string Name;
-            internal readonly List<(int Duration, List<Stroke> Strokes)> Holds = new();
-            internal int Length => Holds.Sum(hold => hold.Duration);
-            // A whole-cycle transform can move one held drawing without baking
-            // an independent copy of its strokes at every playback frame.
+            // Defer media access until every frame table is validated. Undo and
+            // Redo restore the resulting drawings without reopening the files.
+            internal readonly List<(int Duration, List<Stroke> Strokes,
+                System.Func<CanvasScript, GrabWidget> CreateWidget)> Holds = new();
             internal CameraPathMetadata Motion;
 
-            // A media track holds one widget over the whole cycle. Only the first
-            // execution invokes the factory. Redo restores the same canvas and widget.
-            internal readonly System.Func<CanvasScript, GrabWidget> CreateWidget;
-
-            internal PaintTrack(string name, System.Func<CanvasScript, GrabWidget> createWidget = null)
-            {
-                Name = name;
-                CreateWidget = createWidget;
-            }
+            internal PaintTrack(string name) => Name = name;
+            internal void AddBlank(int duration) => Holds.Add((duration, null, null));
+            internal void AddPaint(int duration, List<Stroke> strokes) => Holds.Add((duration, strokes, null));
+            internal void AddWidget(int duration, System.Func<CanvasScript, GrabWidget> create) =>
+                Holds.Add((duration, null, create));
         }
 
         private readonly AnimationUI_Manager m_Manager;
