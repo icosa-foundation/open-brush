@@ -649,14 +649,14 @@ namespace com.google.apps.peltzer.client.model.csg
             {
                 scale = 1.0f;
             }
+            var inverseRotation = Quaternion.Inverse(rotation);
             Dictionary<CsgVertex, int> vertexToId = new Dictionary<CsgVertex, int>();
             MMesh newMesh = new MMesh(id, Vector3.zero, Quaternion.identity,
               new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), MMesh.GROUP_NONE, remixIds);
             MMesh.GeometryOperation constructionOperation = newMesh.StartOperation();
             foreach (CsgPolygon poly in polys)
             {
-                List<int> vertexIds = new List<int>();
-                List<Vector3> normals = new List<Vector3>();
+                var vertexIds = new List<int>(poly.vertices.Count);
                 foreach (CsgVertex vertex in poly.vertices)
                 {
                     int vertId;
@@ -664,13 +664,12 @@ namespace com.google.apps.peltzer.client.model.csg
                     {
 
 
-                        Vertex meshVertex = constructionOperation.AddVertexMeshSpace(Quaternion.Inverse(rotation) *
+                        Vertex meshVertex = constructionOperation.AddVertexMeshSpace(inverseRotation *
                           ((vertex.loc / scale.Value - csgOffset.Value) - offset));
                         vertId = meshVertex.id;
                         vertexToId[vertex] = vertId;
                     }
                     vertexIds.Add(vertId);
-                    normals.Add(poly.plane.normal);
                 }
                 constructionOperation.AddFace(vertexIds, poly.faceProperties);
             }
@@ -693,13 +692,13 @@ namespace com.google.apps.peltzer.client.model.csg
             {
                 scale = 1.0f;
             }
-            Dictionary<int, CsgVertex> idToVert = new Dictionary<int, CsgVertex>();
+            var idToVert = new Dictionary<int, CsgVertex>(mesh.vertexCount);
             foreach (int vertexId in mesh.GetVertexIds())
             {
                 idToVert[vertexId] = ctx.CreateOrGetVertexAt((mesh.VertexPositionInModelCoords(vertexId) + offset.Value) * scale.Value);
             }
 
-            List<CsgPolygon> polys = new List<CsgPolygon>();
+            var polys = new List<CsgPolygon>(mesh.faceCount);
             foreach (Face face in mesh.GetFaces())
             {
                 GeneratePolygonsForFace(polys, idToVert, mesh, face);
