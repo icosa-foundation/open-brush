@@ -100,13 +100,16 @@ namespace TiltBrush
 
         public void Pause(bool paused)
         {
+            if (m_Paused == paused) { return; }
+            // A callback queued during suspension may be minutes old by the time we resume.
+            // Start a fresh observation window on both transitions.
+            Interlocked.Exchange(ref m_Notifications, 0);
             m_Paused = paused;
             if (paused)
             {
                 m_Discard = m_Busy;
                 m_Pending = MemoryOperation.Periodic;
                 Latest = null;
-                Interlocked.Exchange(ref m_Notifications, 0);
             }
             else
             {
