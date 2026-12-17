@@ -296,6 +296,7 @@ namespace TiltBrush
                 ActiveTool.m_Type != BaseTool.ToolType.RecolorTool &&
                 ActiveTool.m_Type != BaseTool.ToolType.TintColorTool &&
                 ActiveTool.m_Type != BaseTool.ToolType.ScriptedTool &&
+                ActiveTool.m_Type != BaseTool.ToolType.TexturePaintTool &&
                 ActiveTool.m_Type != BaseTool.ToolType.VoxelTool)
             {
                 EnableDefaultTool();
