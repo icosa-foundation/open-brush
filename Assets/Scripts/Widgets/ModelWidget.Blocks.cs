@@ -152,7 +152,8 @@ namespace TiltBrush
             => EditBlocksMesh(meshId, mesh => FaceSubdivision.SplitFace(mesh, faceId, first, second));
 
         internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Matrix4x4 motion)
-            => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion));
+            => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion,
+                null, Config.AllowNoncoplanarFaces));
 
         internal bool PaintBlocksFace(int meshId, int faceId, Color32 color, bool wholeMesh = false)
         {
@@ -198,7 +199,8 @@ namespace TiltBrush
             {
                 if (hit.Kind == BlocksTool.Element.Face) MeshDissolve.DeleteFaceAndMergeAdjacentFaces(mesh, hit.Face.id);
                 else if (hit.Kind == BlocksTool.Element.Vertex) MeshDissolve.DeleteVertexAndMergeAdjacentFaces(mesh, ids[hit.Index]);
-                else if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count])) return null;
+                else if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
+                    Config.AllowNoncoplanarFaces)) return null;
             }
             catch (Exception ex)
             {

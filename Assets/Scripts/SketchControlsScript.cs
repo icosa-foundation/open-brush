@@ -212,6 +212,7 @@ namespace TiltBrush
             OpenNavigationPopup = 14000,
             ToggleExplicitHandGrab = 15000,
             CombineBlocksSelection = 15001,
+            ToggleNoncoplanarFaces = 15002,
         }
 
         public enum ControlsType
@@ -5039,6 +5040,9 @@ namespace TiltBrush
                 case GlobalCommands.StraightEdgeMeterDisplay:
                     PointerManager.m_Instance.StraightEdgeGuide.FlipMeter();
                     break;
+                case GlobalCommands.ToggleNoncoplanarFaces:
+                    Config.AllowNoncoplanarFaces = !Config.AllowNoncoplanarFaces;
+                    break;
                 case GlobalCommands.ToggleExplicitHandGrab:
                     App.Instance.SetExplicitHandGrab(!App.Instance.UseExplicitHandGrab);
                     break;
@@ -5659,6 +5663,7 @@ namespace TiltBrush
             {
                 case GlobalCommands.StraightEdge: return PointerManager.m_Instance.StraightEdgeModeEnabled;
                 case GlobalCommands.StraightEdgeMeterDisplay: return PointerManager.m_Instance.StraightEdgeGuide.IsShowingMeter();
+                case GlobalCommands.ToggleNoncoplanarFaces: return Config.AllowNoncoplanarFaces;
                 case GlobalCommands.ToggleExplicitHandGrab: return App.Instance.UseExplicitHandGrab;
                 case GlobalCommands.SymmetryPlane: return PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.SinglePlane;
                 case GlobalCommands.MultiMirror: return PointerManager.m_Instance.MirrorModeEnabled;

@@ -27,10 +27,22 @@ namespace TiltBrush
             SetButtonSelected(false);
         }
 
+        public override void UpdateVisuals()
+        {
+            bool wasActive = m_ToggleActive;
+            base.UpdateVisuals();
+            if (m_ToggleButton && wasActive != m_ToggleActive)
+            {
+                SetTextLabel();
+            }
+        }
+
         [ContextMenu("Set Text Label")]
         private void SetTextLabel()
         {
-            GetComponentInChildren<TextMeshPro>().text = m_ButtonLabel;
+            GetComponentInChildren<TextMeshPro>().text = m_ToggleButton
+                ? $"{m_ButtonLabel}: {(m_ToggleActive ? "On" : "Off")}"
+                : m_ButtonLabel;
         }
 
         public override void SetButtonSelected(bool bSelected)

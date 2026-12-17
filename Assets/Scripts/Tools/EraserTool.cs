@@ -30,6 +30,7 @@ namespace TiltBrush
         private readonly BlocksResultPreview m_DissolvePreview = new();
         private BlocksTool.FaceHit m_DissolveHover;
         private bool m_ValidDissolve;
+        private bool m_DissolveAllowNoncoplanar;
 
         private void ClearDissolvePreview()
         {
@@ -39,10 +40,13 @@ namespace TiltBrush
 
         private void ShowDissolvePreview(BlocksTool.FaceHit hit)
         {
-            if (hit.Widget != m_DissolveHover.Widget || hit.Mesh != m_DissolveHover.Mesh ||
+            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
+            if (allowNoncoplanar != m_DissolveAllowNoncoplanar ||
+                hit.Widget != m_DissolveHover.Widget || hit.Mesh != m_DissolveHover.Mesh ||
                 hit.Face != m_DissolveHover.Face || hit.Kind != m_DissolveHover.Kind || hit.Index != m_DissolveHover.Index)
             {
                 ClearDissolvePreview();
+                m_DissolveAllowNoncoplanar = allowNoncoplanar;
                 m_DissolveHover = hit;
                 var result = ModelWidget.PreviewDissolve(hit);
                 m_ValidDissolve = result != null;

@@ -34,6 +34,7 @@ namespace TiltBrush
         private Dictionary<int, int> m_PreviewColors;
         private bool m_ProjectFaces;
         private bool m_PreviewProjectFaces;
+        private bool m_PreviewAllowNoncoplanar;
         private float? m_NormalPull;
         private float? m_PreviewNormalPull;
         private Matrix4x4 m_PreviewPose;
@@ -123,9 +124,12 @@ namespace TiltBrush
 
         private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)
         {
-            if (!motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld ||
+            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
+            if (allowNoncoplanar != m_PreviewAllowNoncoplanar ||
+                !motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
+                m_PreviewAllowNoncoplanar = allowNoncoplanar;
                 m_PreviewProjectFaces = m_ProjectFaces;
                 m_PreviewNormalPull = m_NormalPull;
                 m_PreviewPose = motion;
@@ -187,16 +191,19 @@ namespace TiltBrush
                     continue;
                 }
                 if (Mode != EditMode.Extrude)
-                    part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion, m_PreviewWeld);
+                    part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion,
+                        m_PreviewWeld, m_PreviewAllowNoncoplanar);
                 else if (m_PreviewNormalPull.HasValue)
                 {
                     float distance = m_PreviewNormalPull.Value;
                     var shift = m_Target.PullVector.normalized * distance;
                     var taper = part.Frame.inverse * Matrix4x4.Translate(-shift) * motion * part.Frame;
                     part.Candidate = FaceExtrusion.PullAlongNormals(part.Hit.Mesh, part.Faces, taper,
-                        m_Taper < 1 ? 0.01f : 0, distance / part.Frame.MultiplyVector(Vector3.right).magnitude);
+                        m_Taper < 1 ? 0.01f : 0, distance / part.Frame.MultiplyVector(Vector3.right).magnitude,
+                        m_PreviewAllowNoncoplanar);
                 }
-                else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, part.Motion.Transform, m_Taper < 1 ? 0.01f : 0);
+                else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, part.Motion.Transform,
+                    m_Taper < 1 ? 0.01f : 0, m_PreviewAllowNoncoplanar);
                 if (part.Candidate == null) return false;
             }
             // Accept all selected parts together. An invalid sample leaves the previous surfaces visible.
