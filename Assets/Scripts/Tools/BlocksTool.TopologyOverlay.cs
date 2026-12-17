@@ -79,25 +79,27 @@ namespace TiltBrush
                 return true;
             }
 
+            internal static void IndexEdges(MMesh mesh, Dictionary<int, int> indices, HashSet<Vector2Int> edges)
+            {
+                indices.Clear();
+                edges.Clear();
+                foreach (int id in mesh.GetVertexIds()) indices.Add(id, indices.Count);
+                foreach (var face in mesh.GetFaces())
+                {
+                    var loop = face.vertexIds;
+                    for (int i = 0; i < loop.Count; i++)
+                        edges.Add(Edge(indices[loop[i]], indices[loop[(i + 1) % loop.Count]]));
+                }
+            }
+
             private void UpdateGeometry(MMesh mesh, Matrix4x4 frame)
             {
                 if (m_Revision == mesh && m_Frame.Equals(frame)) return;
                 if (m_Revision != mesh && !SameTopology(mesh))
                 {
-                    m_Indices.Clear();
+                    IndexEdges(mesh, m_Indices, m_Edges);
                     m_Positions.Clear();
-                    m_Edges.Clear();
-                    foreach (int id in mesh.GetVertexIds())
-                    {
-                        m_Indices.Add(id, m_Positions.Count);
-                        m_Positions.Add(default);
-                    }
-                    foreach (var face in mesh.GetFaces())
-                    {
-                        var loop = face.vertexIds;
-                        for (int i = 0; i < loop.Count; ++i)
-                            m_Edges.Add(Edge(m_Indices[loop[i]], m_Indices[loop[(i + 1) % loop.Count]]));
-                    }
+                    for (int i = 0; i < m_Indices.Count; i++) m_Positions.Add(default);
                 }
                 foreach (var vertex in mesh.GetVertices())
                     m_Positions[m_Indices[vertex.id]] = frame.MultiplyPoint3x4(vertex.loc * App.METERS_TO_UNITS);

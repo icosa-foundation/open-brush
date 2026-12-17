@@ -79,18 +79,21 @@ namespace TiltBrush
             var wire = cached.mesh;
             if (wire == null)
             {
-                var vertices = source.GetVertices().ToList();
-                var indices = vertices.Select((v, i) => (v.id, i)).ToDictionary(v => v.id, v => v.i);
-                var edges = new HashSet<(int, int)>();
-                foreach (var f in source.GetFaces())
-                    for (int i = 0; i < f.vertexIds.Count; i++)
-                    {
-                        int a = indices[f.vertexIds[i]], b = indices[f.vertexIds[(i + 1) % f.vertexIds.Count]];
-                        edges.Add(a < b ? (a, b) : (b, a));
-                    }
+                var indices = new Dictionary<int, int>();
+                var edges = new HashSet<Vector2Int>();
+                TopologyOverlay.IndexEdges(source, indices, edges);
+                var vertices = new Vector3[indices.Count];
+                foreach (var vertex in source.GetVertices()) vertices[indices[vertex.id]] = vertex.loc;
+                var lines = new int[edges.Count * 2];
+                int index = 0;
+                foreach (var edge in edges)
+                {
+                    lines[index++] = edge.x;
+                    lines[index++] = edge.y;
+                }
                 wire = new Mesh { name = "Blocks wire preview", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-                wire.SetVertices(vertices.Select(v => v.loc).ToList());
-                wire.SetIndices(edges.SelectMany(e => new[] { e.Item1, e.Item2 }).ToArray(), MeshTopology.Lines, 0);
+                wire.SetVertices(vertices);
+                wire.SetIndices(lines, MeshTopology.Lines, 0);
                 wire.UploadMeshData(true);
             }
             if (wire != cached.mesh || cached.frame != Time.frameCount)
