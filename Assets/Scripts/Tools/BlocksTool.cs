@@ -591,7 +591,7 @@ namespace TiltBrush
 
         internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
             float toolRadius = -1, bool sample = false, bool includeShapes = true,
-            Dictionary<MMesh, BlocksSnapGeometry> index = null)
+            Dictionary<MMesh, BlocksSnapGeometry> index = null, bool reuseIndexOnly = false)
         {
             hit = default;
             float closest = float.PositiveInfinity;
@@ -610,8 +610,8 @@ namespace TiltBrush
                 var localRay = new Ray(inverse.MultiplyPoint3x4(ray.origin) / App.METERS_TO_UNITS,
                     inverse.MultiplyVector(ray.direction));
                 var warped = BlocksSnapGeometry.WarpedFaces(mesh);
-                var nearby = desktop ? null : NearbyFaces(index, mesh, localRay.origin, inverse,
-                    reach / App.METERS_TO_UNITS);
+                var nearby = desktop || (reuseIndexOnly && index?.ContainsKey(mesh) != true)
+                    ? null : NearbyFaces(index, mesh, localRay.origin, inverse, reach / App.METERS_TO_UNITS);
                 // Keep the direct path's value-type enumerator for small parts.
                 var all = mesh.GetFaces().GetEnumerator();
                 int next = 0;

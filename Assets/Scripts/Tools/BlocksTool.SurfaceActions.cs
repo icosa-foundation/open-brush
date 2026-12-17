@@ -66,7 +66,6 @@ namespace TiltBrush
                 var result = ResolveDissolve(hit, preview: false);
                 ClearDissolvePreview();
                 if (result == null || !hit.Widget.DissolveBlocksPart(hit, result)) return;
-                m_SnapGeometry.Remove(hit.Mesh);
             }
             else
             {
@@ -77,6 +76,7 @@ namespace TiltBrush
                 }
                 if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id, m_SurfaceStroke ??= new BlocksSurfaceStroke())) return;
             }
+            m_SnapGeometry.Remove(hit.Mesh);
             AudioManager.m_Instance.ShowHideWidget(false, hit.Point);
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
@@ -86,8 +86,11 @@ namespace TiltBrush
             if (down || !held) EndSurfaceStroke();
             bool sample = Mode == EditMode.Eyedropper;
             bool dissolve = Mode == EditMode.Erase && m_DeletePart;
+            // Hover and sampling revisit the same geometry. During a paint or erase
+            // stroke a part can be replaced every sample, so only reuse existing trees.
+            bool stroke = !sample && !dissolve && (down || held);
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
-                sample: sample, includeShapes: false, index: dissolve ? m_SnapGeometry : null))
+                sample: sample, includeShapes: false, index: m_SnapGeometry, reuseIndexOnly: stroke))
             {
                 if (dissolve)
                 {
@@ -145,7 +148,9 @@ namespace TiltBrush
             bool changed = hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, paint, m_PaintWhole,
                 m_SurfaceStroke ??= new BlocksSurfaceStroke());
             m_LastPaint = (hit.Widget, hit.Mesh, face, paint);
-            if (!changed || Time.unscaledTime < m_NextPaintFeedback) return;
+            if (!changed) return;
+            m_SnapGeometry.Remove(hit.Mesh);
+            if (Time.unscaledTime < m_NextPaintFeedback) return;
             // Open Blocks Painter limits feedback to twice a second during a sweep.
             m_NextPaintFeedback = Time.unscaledTime + 0.5f;
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
