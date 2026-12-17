@@ -185,6 +185,23 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
+        private static bool CanClipCorner(MMesh mesh, Face face, int previous, int corner, int next)
+        {
+            var a = mesh.VertexPositionInMeshCoords(previous);
+            var b = mesh.VertexPositionInMeshCoords(corner);
+            var c = mesh.VertexPositionInMeshCoords(next);
+            if (!Math3d.IsConvex(b, a, c, face.normal)) return false;
+
+            // A convex corner on a concave loop can still cover a different arm.
+            // As in the triangulator, reject points on the proposed diagonal too.
+            foreach (int id in face.vertexIds)
+            {
+                if (id == previous || id == corner || id == next) continue;
+                if (Math3d.TriangleContainsPoint(a, b, c, mesh.VertexPositionInMeshCoords(id))) return false;
+            }
+            return true;
+        }
+
         private static bool SplitFaceIfNeeded(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
         {
             var loop = face.vertexIds;
@@ -199,11 +216,12 @@ namespace com.google.apps.peltzer.client.model.core
                     index = i;
                     break;
                 }
-                if (index < 0) return false;
+                // A pre-existing warped polygon may still need repair after its
+                // last moved corner has been clipped. Continue with the remainder.
+                if (index < 0) index = 0;
                 int previous = loop[(index + loop.Count - 1) % loop.Count];
                 int next = loop[(index + 1) % loop.Count];
-                if (!Math3d.IsConvex(mesh.VertexPositionInMeshCoords(loop[index]),
-                    mesh.VertexPositionInMeshCoords(previous), mesh.VertexPositionInMeshCoords(next), face.normal))
+                if (!CanClipCorner(mesh, face, previous, loop[index], next))
                 {
                     var triangles = face.GetTriangulation(mesh);
                     if (triangles.Count != loop.Count - 2) return false;
