@@ -203,6 +203,38 @@ namespace TiltBrush
             }
         }
 
+        // Selection and timeline edits operate in the owning canvas, even when
+        // the renderer is hidden or the brush isn't part of a batch.
+        internal Bounds CanvasBounds
+        {
+            get
+            {
+                if (m_BatchSubset != null) return m_BatchSubset.m_Bounds;
+                var renderer = m_Object != null ? m_Object.GetComponent<Renderer>() : null;
+                if (renderer != null)
+                {
+                    var toCanvas = Canvas.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
+                    var local = renderer.localBounds;
+                    var min = local.min;
+                    var max = local.max;
+                    var bounds = new Bounds(toCanvas.MultiplyPoint3x4(min), Vector3.zero);
+                    for (int i = 1; i < 8; ++i)
+                    {
+                        var corner = new Vector3((i & 1) == 0 ? min.x : max.x,
+                            (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
+                        bounds.Encapsulate(toCanvas.MultiplyPoint3x4(corner));
+                    }
+                    return bounds;
+                }
+
+                // Brushes that only spawn child objects still have a path.
+                if (m_ControlPoints == null || m_ControlPoints.Length == 0) return default;
+                var path = new Bounds(m_ControlPoints[0].m_Pos, Vector3.zero);
+                foreach (var point in m_ControlPoints) path.Encapsulate(point.m_Pos);
+                return path;
+            }
+        }
+
         /// Could be a batch or an individual object
         public Transform StrokeTransform
         {
@@ -327,7 +359,7 @@ namespace TiltBrush
 
         public void RecreateAt(TrTransform xf_CS)
         {
-            TrTransform leftTransform = TrTransform.InvMul(TrTransform.T(m_BatchSubset.m_Bounds.center), xf_CS);
+            TrTransform leftTransform = TrTransform.InvMul(TrTransform.T(CanvasBounds.center), xf_CS);
             Recreate(leftTransform);
         }
 

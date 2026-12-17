@@ -59,9 +59,9 @@ namespace TiltBrush
 
             float offset = m_AlignBoundsType switch
             {
-                BoundsTypes.Min => anchorValue - stroke.m_BatchSubset.m_Bounds.min[m_Axis],
-                BoundsTypes.Center => anchorValue - stroke.m_BatchSubset.m_Bounds.center[m_Axis],
-                BoundsTypes.Max => anchorValue - stroke.m_BatchSubset.m_Bounds.max[m_Axis],
+                BoundsTypes.Min => anchorValue - stroke.CanvasBounds.min[m_Axis],
+                BoundsTypes.Center => anchorValue - stroke.CanvasBounds.center[m_Axis],
+                BoundsTypes.Max => anchorValue - stroke.CanvasBounds.max[m_Axis],
                 _ => throw new ArgumentOutOfRangeException(nameof(m_AlignBoundsType))
             };
 
@@ -118,9 +118,9 @@ namespace TiltBrush
             positionList.AddRange(SelectionManager.m_Instance
                 .SelectedStrokes.Select(s => m_AlignBoundsType switch
                 {
-                    BoundsTypes.Min => s.m_BatchSubset.m_Bounds.min[m_Axis],
-                    BoundsTypes.Center => s.m_BatchSubset.m_Bounds.center[m_Axis],
-                    BoundsTypes.Max => s.m_BatchSubset.m_Bounds.max[m_Axis],
+                    BoundsTypes.Min => s.CanvasBounds.min[m_Axis],
+                    BoundsTypes.Center => s.CanvasBounds.center[m_Axis],
+                    BoundsTypes.Max => s.CanvasBounds.max[m_Axis],
                     _ => throw new ArgumentOutOfRangeException(nameof(m_AlignBoundsType))
                 }
             ));

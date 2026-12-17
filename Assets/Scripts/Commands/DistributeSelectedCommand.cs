@@ -62,14 +62,14 @@ namespace TiltBrush
                     switch (m_BoundsType)
                     {
                         case BoundsTypes.Min:
-                            return (s.m_BatchSubset.m_Bounds.min[m_Axis], s);
+                            return (s.CanvasBounds.min[m_Axis], s);
                         case BoundsTypes.Max:
-                            return (s.m_BatchSubset.m_Bounds.max[m_Axis], s);
+                            return (s.CanvasBounds.max[m_Axis], s);
                         case BoundsTypes.Gaps:
                             // TODO
-                            return (s.m_BatchSubset.m_Bounds.center[m_Axis], (object)s);
+                            return (s.CanvasBounds.center[m_Axis], (object)s);
                         default: // Center
-                            return (s.m_BatchSubset.m_Bounds.center[m_Axis], (object)s);
+                            return (s.CanvasBounds.center[m_Axis], (object)s);
                     }
                 }));
 
@@ -95,7 +95,7 @@ namespace TiltBrush
                 {
                     Stroke stroke = o as Stroke;
                     float offset;
-                    var bounds = stroke!.m_BatchSubset.m_Bounds;
+                    var bounds = stroke!.CanvasBounds;
                     switch (m_BoundsType)
                     {
                         case BoundsTypes.Min:

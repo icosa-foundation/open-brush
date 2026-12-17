@@ -1761,6 +1761,14 @@ namespace TiltBrush.Tests
             Assert.IsEmpty(layer.strokes._Strokes);
             memory.StepBack();
             Assert.AreSame(brush.Stroke, layer.strokes._Strokes.Single());
+            var solitary = brush.Stroke;
+            var start = solitary.m_ControlPoints[0].m_Pos;
+            var center = solitary.CanvasBounds.center;
+            var target = App.Scene.Pose.inverse * (canvas.Pose * (center + Vector3.right));
+            ApiMethods.TranslateStrokesTo(-1, -1, target);
+            Assert.Less(Vector3.Distance(start + Vector3.right, solitary.m_ControlPoints[0].m_Pos), .001f);
+            memory.StepBack();
+            Assert.Less(Vector3.Distance(start, solitary.m_ControlPoints[0].m_Pos), .001f);
             yield return null;
         }
 

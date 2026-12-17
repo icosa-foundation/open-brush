@@ -154,7 +154,7 @@ namespace TiltBrush
             }
             foreach (var stroke in strokes)
             {
-                xforms.Add(TrTransform.T(strokeSnap(stroke.m_BatchSubset.m_Bounds.center)));
+                xforms.Add(TrTransform.T(strokeSnap(stroke.CanvasBounds.center)));
             }
             foreach (var widget in widgets)
             {

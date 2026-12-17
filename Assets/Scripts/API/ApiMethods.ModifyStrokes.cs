@@ -119,10 +119,20 @@ namespace TiltBrush
         public static void TranslateStrokesTo(int start, int end, Vector3 position)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            var target = App.Scene.Pose * position;
+            var edit = new BaseCommand();
+            var groups = new HashSet<SymmetryStrokeGroup>();
             foreach (var stroke in strokes)
             {
-                stroke.RecreateAt(TrTransform.T(position));
+                if (SymmetryPeerEditing.IsLinked(stroke) && !groups.Add(stroke.SymmetryPeerGroup)) continue;
+                var offset = stroke.Canvas.Pose.inverse * target - stroke.CanvasBounds.center;
+                if (offset == Vector3.zero) continue;
+                var points = (PointerManager.ControlPoint[])stroke.m_ControlPoints.Clone();
+                for (int i = 0; i < points.Length; ++i) points[i].m_Pos += offset;
+                var move = new ModifyStrokePointsCommand(stroke, points, edit);
+                if (SymmetryPeerEditing.IsLinked(stroke)) new RederiveSymmetryGroupCommand(stroke, move);
             }
+            if (edit.HasChildren) SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 
         [ApiEndpoint(
