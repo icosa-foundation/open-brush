@@ -394,9 +394,10 @@ namespace TiltBrush
                     var source = next.meshes[i];
                     if ((i < previous.meshes.Count && source == previous.meshes[i]) ||
                         (i < template.meshes.Count && source == template.meshes[i])) continue;
+                    // Empty slots preserve the file origin but have no display geometry.
+                    if (source.faceCount == 0) continue;
                     var mesh = new Mesh { name = $"Mesh {source.id}" };
                     replacements.Add(i, mesh);
-                    if (source.faceCount == 0) continue;
                     slotMap[i] = BlocksModelImporter.FillMesh(mesh, source, colors);
                 }
             }
@@ -461,7 +462,7 @@ namespace TiltBrush
                 part.transform.localPosition = (source.offset - origin) * App.METERS_TO_UNITS;
                 part.transform.localRotation = source.rotation;
                 var mesh = replacements.TryGetValue(i, out var replacement) ? replacement : part.OriginalMesh;
-                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                part.GetComponent<MeshFilter>().sharedMesh = visible ? mesh : null;
                 if (!visible || mesh == null) continue;
                 // Preserve renderer materials and ghost overrides. New parts inherit the
                 // source material layout when cloning or splitting an existing mesh.
