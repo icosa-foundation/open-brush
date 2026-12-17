@@ -175,8 +175,8 @@ namespace com.google.apps.peltzer.client.model.core
                     collapsedCaps.Add(a <= b ? (a, b) : (b, a));
                 }
             }
+            MeshFixer.RemoveUnusedOriginals(source, op, originals);
             op.Commit();
-            MeshFixer.RemoveUnusedVertices(mesh, originals);
             return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, op, op.addedVertices) ? mesh : null;
         }
 

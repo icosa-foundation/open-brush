@@ -85,10 +85,32 @@ namespace com.google.apps.peltzer.client.model.core
                     moved.Add(weldTo.Value);
                 }
             }
-            op.Commit(affected);
             // Collapsing A-B-A can strand B even when only A was moved.
-            if (weldVertices != null) RemoveUnusedVertices(mesh, weldVertices);
+            if (weldVertices != null) RemoveUnusedOriginals(source, op, weldVertices);
+            op.Commit(affected);
             return affected;
+        }
+
+        // Consume the candidate set before commit. A vertex survives if referenced
+        // by a new loop or any untouched source face. No preview adjacency is needed.
+        internal static void RemoveUnusedOriginals(MMesh source, MMesh.GeometryOperation op, HashSet<int> candidates)
+        {
+            foreach (var face in op.modifiedFaces.Values)
+            {
+                for (int i = 0; i < face.vertexIds.Count; ++i) candidates.Remove(face.vertexIds[i]);
+                if (candidates.Count == 0) return;
+            }
+            foreach (int id in candidates)
+            {
+                bool used = false;
+                foreach (int faceId in source.reverseTable[id])
+                {
+                    if (op.deletedFaces.Contains(faceId) || op.modifiedFaces.ContainsKey(faceId)) continue;
+                    used = true;
+                    break;
+                }
+                if (!used) op.DeleteVertex(id);
+            }
         }
 
         internal static void RemoveUnusedVertices(MMesh mesh, IEnumerable<int> candidates)
