@@ -74,6 +74,13 @@ namespace TiltBrush
                 MinDistance = minDistance,
                 MaxDistance = maxDistance,
             };
+            if (SoundClipController?.Initialized == true) OnSoundClipInitialized();
+        }
+
+        internal void NotifyAudioSettingChanged(bool continuous = false)
+        {
+            // Initialization applies the complete set of saved properties together.
+            if (m_InitialState == null) NotifyImmMediaChanged(continuous);
         }
 
         public void SetSoundClip(SoundClip soundClip)

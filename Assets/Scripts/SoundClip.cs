@@ -36,6 +36,7 @@ namespace TiltBrush
         {
             private Action m_OnSoundClipInitialized;
             private SoundClip m_SoundClip;
+            private readonly SoundClipWidget m_Widget;
             private bool m_SoundClipInitialized;
             private float m_MinDistance = 1f;
             private float m_MaxDistance = 500f;
@@ -72,25 +73,22 @@ namespace TiltBrush
                 {
                     if (m_Suspended.HasValue)
                     {
+                        if (m_Suspended.Value.playing == value) return;
                         m_Suspended = (value, m_Suspended.Value.time);
-                        return;
                     }
-                    if (m_SoundClipInitialized)
+                    else
                     {
-                        if (value == m_SoundClipAudioSource.isPlaying)
-                        {
-                            return;
-                        }
-                        if (value)
-                        {
-                            m_SoundClipAudioSource.Play();
-                        }
-                        else
-                        {
-                            m_SoundClipAudioSource.Pause();
-                        }
+                        if (!Initialized || m_SoundClipAudioSource.isPlaying == value) return;
+                        SetSourcePlaying(value);
                     }
+                    m_Widget.NotifyAudioSettingChanged();
                 }
+            }
+
+            private void SetSourcePlaying(bool playing)
+            {
+                if (playing) m_SoundClipAudioSource.Play();
+                else m_SoundClipAudioSource.Pause();
             }
 
             public float Volume
@@ -101,6 +99,7 @@ namespace TiltBrush
                 {
                     if (m_SoundClipInitialized)
                     {
+                        float before = Volume;
                         if (value <= 0.005f)
                         {
                             m_SoundClipAudioSource.volume = 0;
@@ -111,6 +110,7 @@ namespace TiltBrush
                             m_SoundClipAudioSource.mute = false;
                             m_SoundClipAudioSource.volume = value;
                         }
+                        if (Volume != before) m_Widget.NotifyAudioSettingChanged(continuous: true);
                     }
                 }
             }
@@ -156,14 +156,24 @@ namespace TiltBrush
             public bool Loop
             {
                 get => m_SoundClipInitialized && m_SoundClipAudioSource.loop;
-                set { if (m_SoundClipInitialized) m_SoundClipAudioSource.loop = value; }
+                set
+                {
+                    if (!Initialized || Loop == value) return;
+                    m_SoundClipAudioSource.loop = value;
+                    m_Widget.NotifyAudioSettingChanged();
+                }
             }
 
             /// 0 = 2D (flat), 1 = fully 3D spatial
             public float SpatialBlend
             {
                 get => m_SoundClipInitialized ? m_SoundClipAudioSource.spatialBlend : 0f;
-                set { if (m_SoundClipInitialized) m_SoundClipAudioSource.spatialBlend = value; }
+                set
+                {
+                    if (!Initialized || SpatialBlend == value) return;
+                    m_SoundClipAudioSource.spatialBlend = value;
+                    m_Widget.NotifyAudioSettingChanged();
+                }
             }
 
             /// Authored min distance in scene/canvas space.
@@ -172,8 +182,10 @@ namespace TiltBrush
                 get => m_MinDistance;
                 set
                 {
+                    bool changed = m_MinDistance != value;
                     m_MinDistance = value;
                     ApplyDistanceScale(m_DistanceScale);
+                    if (changed) m_Widget.NotifyAudioSettingChanged(continuous: true);
                 }
             }
 
@@ -183,8 +195,10 @@ namespace TiltBrush
                 get => m_MaxDistance;
                 set
                 {
+                    bool changed = m_MaxDistance != value;
                     m_MaxDistance = value;
                     ApplyDistanceScale(m_DistanceScale);
+                    if (changed) m_Widget.NotifyAudioSettingChanged(continuous: true);
                 }
             }
 
@@ -203,6 +217,7 @@ namespace TiltBrush
             public SoundClipController(SoundClip soundClip, SoundClipWidget widget)
             {
                 m_SoundClip = soundClip;
+                m_Widget = widget;
                 m_SoundClipAudioSource = widget.gameObject.GetComponent<AudioSource>();
                 if (m_SoundClipAudioSource != null)
                 {
@@ -224,7 +239,8 @@ namespace TiltBrush
                 if (!Initialized) return;
                 // Set the start position before Play creates a new voice on reactivation.
                 Time = state.time;
-                Playing = state.playing;
+                // Canvas handoff restores transport. It must not enqueue another edit.
+                if (m_SoundClipAudioSource.isPlaying != state.playing) SetSourcePlaying(state.playing);
             }
 
             public void Dispose()

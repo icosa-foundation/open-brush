@@ -119,6 +119,11 @@ namespace TiltBrush.FrameAnimation
             bool positional = state.spatialBlend == 1f;
             if (state.paused || (!positional && state.spatialBlend != 0f) ||
                 (positional && source.rolloffMode == AudioRolloffMode.Custom)) return false;
+            // A slider can temporarily cross the other distance. Do not submit an invalid
+            // sound layer, which would prevent the whole shared document from compiling.
+            if (!float.IsFinite(state.volume) || !float.IsFinite(state.minDistance) ||
+                !float.IsFinite(state.maxDistance) || state.minDistance < 0f ||
+                state.maxDistance < state.minDistance) return false;
             var clip = source.clip;
             var audio = previous?.Find(m => m.m_Source == clip)?.Properties.SoundAudio ??
                 media.Find(m => m.m_Source == clip)?.Properties.SoundAudio ?? ReadClip(clip);

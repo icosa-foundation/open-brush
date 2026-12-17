@@ -488,8 +488,50 @@ namespace TiltBrush.Tests
                 manager.StopAnimation();
                 Assert.AreEqual(0f, document.GetVolume());
                 Assert.IsTrue(source.isPlaying);
+                manager.ConfigurePlaybackDiagnosticsForTests(enabled: false, differential: true);
+                manager.SelectTimelineFrame(0, 0);
+                manager.TimelineSlideDown(true);
+                IEnumerator WaitForSound(bool expected)
+                {
+                    float until = Time.realtimeSinceStartup + 15f;
+                    do
+                    {
+                        camera.Render();
+                        yield return null;
+                    } while ((!manager.IsPresentedByImm(paint) || manager.IsPresentedByImm(canvas) != expected) &&
+                        Time.realtimeSinceStartup < until);
+                    Assert.IsTrue(manager.IsPresentedByImm(paint));
+                    Assert.AreEqual(expected, manager.IsPresentedByImm(canvas));
+                    Assert.AreEqual(!expected, canvas.gameObject.activeSelf);
+                }
+
+                yield return WaitForSound(true);
                 controller.SpatialBlend = 0.5f;
+                yield return WaitForSound(false);
+                controller.SpatialBlend = 1f;
+                yield return WaitForSound(true);
+                controller.Playing = false;
+                yield return WaitForSound(false);
+                Assert.IsFalse(source.isPlaying);
+                controller.Playing = true;
+                yield return WaitForSound(true);
+
+                controller.MinDistance = 15;
+                yield return WaitForSound(false);
                 Assert.IsFalse(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media));
+                controller.MaxDistance = 30;
+                controller.Volume = 0.25f;
+                yield return WaitForSound(true);
+                // Change looping on a suspended Unity source so the short fixture cannot
+                // finish while waiting for the distance slider to settle.
+                controller.Loop = false;
+                var edited = new List<ImmAnimationMedia>();
+                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, media, edited));
+                var settings = edited.Single().Properties.Sound;
+                Assert.AreEqual(0.25f, settings.Gain);
+                Assert.AreEqual(0, settings.Loop);
+                Assert.AreEqual(15, settings.DistanceMin);
+                Assert.AreEqual(30, settings.DistanceMax);
             }
             finally
             {
