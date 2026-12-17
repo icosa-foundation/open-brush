@@ -104,10 +104,7 @@ namespace TiltBrush
                 foreach (var p in Points) { sum += p; bounds.Encapsulate(p); }
                 Bounds = bounds;
                 Center = sum / Points.Length;
-                int drop = Mathf.Abs(Normal.x) > Mathf.Abs(Normal.y) ? 0 : 1;
-                if (Mathf.Abs(Normal.z) > Mathf.Abs(Normal[drop])) drop = 2;
-                m_X = (drop + 1) % 3;
-                m_Y = (drop + 2) % 3;
+                (m_X, m_Y) = FaceSubdivision.ProjectionAxes(Normal);
 
                 // A concave loop can put the vertex mean in empty space, causing
                 // both false mesh intersections and a center snap into a notch.
@@ -156,20 +153,11 @@ namespace TiltBrush
                 }
             }
 
-            internal bool Contains(Vector3 p) => Contains(p, m_X, m_Y);
+            internal bool Contains(Vector3 p) =>
+                FaceSubdivision.ContainsPoint(Points, p, m_X, m_Y, includeBoundary: true);
 
-            internal bool Contains(Vector3 p, int x, int y)
-            {
-                bool inside = false;
-                var a = Points[Points.Length - 1];
-                foreach (var b in Points)
-                {
-                    if ((a[y] > p[y]) != (b[y] > p[y]) && p[x] <
-                        (b[x] - a[x]) * (p[y] - a[y]) / (b[y] - a[y]) + a[x]) inside = !inside;
-                    a = b;
-                }
-                return inside;
-            }
+            internal bool CrossesPositiveXRay(Vector3 p) =>
+                FaceSubdivision.ContainsPoint(Points, p, 1, 2, includeBoundary: false);
         }
 
         private sealed class Node
@@ -311,7 +299,7 @@ namespace TiltBrush
                     float side = Vector3.Dot(point - face.Center, face.Normal);
                     // Flush contact should retain face snapping.
                     if (Mathf.Abs(side) <= tolerance && face.Contains(point)) return false;
-                    if (side * face.Normal.x < 0 && face.Contains(point, 1, 2)) inside = !inside;
+                    if (side * face.Normal.x < 0 && face.CrossesPositiveXRay(point)) inside = !inside;
                 }
                 return true;
             }

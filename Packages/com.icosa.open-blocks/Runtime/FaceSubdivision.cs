@@ -66,7 +66,7 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
-        private static (int x, int y) ProjectionAxes(Vector3 normal)
+        public static (int x, int y) ProjectionAxes(Vector3 normal)
         {
             int drop = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
             if (Mathf.Abs(normal.z) > Mathf.Abs(normal[drop])) drop = 2;
@@ -83,16 +83,36 @@ namespace com.google.apps.peltzer.client.model.core
             for (int i = 0; i < ids.Count; i++)
             {
                 var next = mesh.VertexPositionInMeshCoords(ids[i]);
-                // Include segments in either direction. Adjacent triangles of a
-                // warped face can use different projection axes at a shared edge.
-                float ax = previous[x] - point[x], ay = previous[y] - point[y];
-                float bx = next[x] - point[x], by = next[y] - point[y];
-                float side = ax * by - ay * bx;
-                if (side == 0 && ax * bx + ay * by <= 0) return true;
-                if ((ay > 0) != (by > 0) && (side > 0) == (by > ay)) inside = !inside;
+                if (CrossesBoundary(previous, next, point, x, y, ref inside)) return true;
                 previous = next;
             }
             return inside;
+        }
+
+        // Snap geometry already holds a dense loop. A ray testing solid volume
+        // needs a half-open polygon so two faces sharing a seam count only once.
+        public static bool ContainsPoint(Vector3[] loop, Vector3 point, int x, int y, bool includeBoundary)
+        {
+            if (loop.Length < 3) return false;
+            bool inside = false;
+            var previous = loop[loop.Length - 1];
+            foreach (var next in loop)
+            {
+                if (CrossesBoundary(previous, next, point, x, y, ref inside) && includeBoundary) return true;
+                previous = next;
+            }
+            return inside;
+        }
+
+        // Report exact contact separately from crossings of the positive X ray.
+        private static bool CrossesBoundary(Vector3 a, Vector3 b, Vector3 point, int x, int y, ref bool inside)
+        {
+            float ax = a[x] - point[x], ay = a[y] - point[y];
+            float bx = b[x] - point[x], by = b[y] - point[y];
+            float side = ax * by - ay * bx;
+            if (side == 0) return ax * bx + ay * by <= 0;
+            if ((ay > 0) != (by > 0) && (side > 0) == (by > ay)) inside = !inside;
+            return false;
         }
 
         // The point must be in the picked polygon. On a concave face use the interval
