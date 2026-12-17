@@ -67,6 +67,29 @@ namespace com.google.apps.peltzer.client.model.core
             return false;
         }
 
+        // A repeated corner is valid only where the source loop already
+        // traversed a bridge in both directions and the edited loop still does.
+        internal static bool HasNewPinch(ReadOnlyCollection<int> source, List<int> loop)
+        {
+            var seen = new HashSet<int>();
+            for (int i = 0; i < loop.Count; i++)
+            {
+                int id = loop[i];
+                if (seen.Add(id)) continue;
+                var edited = loop.AsReadOnly();
+                int exits = 0;
+                for (int j = 0; j < loop.Count; j++)
+                {
+                    if (loop[j] != id) continue;
+                    int next = loop[(j + 1) % loop.Count];
+                    if (HasEdge(source, id, next, directed: true) && HasEdge(source, next, id, directed: true) &&
+                        HasEdge(edited, next, id, directed: true)) continue;
+                    if (++exits > 1) return true;
+                }
+            }
+            return false;
+        }
+
         // The connected search uses a tolerance relative to its seed. Two nearby
         // planes can therefore include different faces at the far end of a patch.
         public static bool SameSelectionPlane(MMesh mesh, Face a, Face b)

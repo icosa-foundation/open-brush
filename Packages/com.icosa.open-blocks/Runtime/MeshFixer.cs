@@ -75,7 +75,7 @@ namespace com.google.apps.peltzer.client.model.core
                     weldVertices.UnionWith(loop);
                     RemoveDegenerateSegments(loop);
                     if (loop.Count < 3) op.DeleteFace(faceId);
-                    else if (new HashSet<int>(loop).Count != loop.Count) return null;
+                    else if (MeshMath.HasNewPinch(face.vertexIds, loop)) return null;
                     else op.ModifyFace(faceId, loop, face.properties);
                 }
                 foreach (int id in replacements.Keys) op.DeleteVertex(id);

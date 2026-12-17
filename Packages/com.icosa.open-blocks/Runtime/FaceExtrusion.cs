@@ -133,9 +133,11 @@ namespace com.google.apps.peltzer.client.model.core
                 foreach (var face in regionFaces)
                 {
                     var cap = new List<int>(face.vertexIds.Count);
+                    bool remapped = false;
                     foreach (int id in face.vertexIds)
                     {
                         int mapped = CapId(id);
+                        remapped |= mapped != id;
                         if (cap.Count == 0 || cap[cap.Count - 1] != mapped) cap.Add(mapped);
                     }
                     if (cap.Count > 1 && cap[0] == cap[cap.Count - 1]) cap.RemoveAt(cap.Count - 1);
@@ -148,7 +150,10 @@ namespace com.google.apps.peltzer.client.model.core
                             collapsed.Add((cap[0], cap[^1]));
                         }
                     }
-                    else if (cap.Distinct().Count() != cap.Count) return null;
+                    // A bridge around a hole visits both endpoints twice. The
+                    // reversed bridge edges already cancel from the wall boundary.
+                    // Only merging cap vertices can introduce a new pinch.
+                    else if (remapped && MeshMath.HasNewPinch(face.vertexIds, cap)) return null;
                     else
                     {
                         for (int i = 0; i < cap.Count; ++i) cap[i] = CapVertex(cap[i]);
