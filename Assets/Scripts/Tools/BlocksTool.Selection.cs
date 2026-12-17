@@ -88,6 +88,10 @@ namespace TiltBrush
             }
         }
 
+        private static bool RemovePickPressed(bool desktop) => desktop
+            ? Keyboard.current?.semicolonKey.wasPressedThisFrame == true
+            : InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.AltActivate);
+
         private void UpdateElements(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta)
         {
             if (Dragging)
@@ -99,9 +103,7 @@ namespace TiltBrush
             m_Selection.RemoveAll(hit => !Current(hit));
             RefreshSelectionFrames();
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit);
-            bool removeElement = desktop ? Keyboard.current?.semicolonKey.wasPressedThisFrame == true :
-                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.AltActivate);
-            if (!held && !m_Sweeping && found && removeElement)
+            if (!held && !m_Sweeping && found && RemovePickPressed(desktop))
                 m_Selection.RemoveAll(item => SameElement(item, hit));
             if (down && !found)
             {

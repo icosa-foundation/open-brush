@@ -153,7 +153,7 @@ namespace TiltBrush
         }
 
         // Only a deliberate sweep exposes handles. Direct grabs retain Blocks placement snapping.
-        private bool BeginMeshHandle(Vector3 point, bool down)
+        private Handle UpdateMeshHandleHover(Vector3 point, bool down)
         {
             var pivot = MeshPivot;
             m_MeshAxes = BlocksSnapPose.PartAxes(m_Selection[0].LocalToWorld);
@@ -165,11 +165,11 @@ namespace TiltBrush
             {
                 if (!down) m_MeshHandleDisplay.Draw(pivot, m_MeshAxes, MeshScaleAxes, hit, Handle.None,
                     m_MeshRingNormal, translationOnly: m_MovePivot);
-                return false;
+                return hit;
             }
             m_MeshHandles.Begin(hit, point, pivot, m_MeshAxes);
             m_MeshHandles.SetSnapReference(App.Scene.Pose.rotation);
-            return true;
+            return hit;
         }
 
         private Matrix4x4 MeshHandleMotion(Vector3 point, float pressure, bool releasing, out Quaternion turn)
@@ -233,8 +233,9 @@ namespace TiltBrush
             FaceHit hover = default;
             bool idle = !Dragging && m_StepTargets == null;
             if (idle) RefreshSelectionFrames();
-            bool handleHit = idle && !desktop && !m_Sweeping && m_Selection.Count > 0 &&
-                BeginMeshHandle(ray.origin, down);
+            var handle = idle && !desktop && !m_Sweeping && m_Selection.Count > 0
+                ? UpdateMeshHandleHover(ray.origin, down) : Handle.None;
+            bool handleHit = down && handle != Handle.None;
             if (handleHit) hover = m_Selection[0];
             else if (idle && down)
             {
@@ -242,7 +243,17 @@ namespace TiltBrush
                 m_MeshPivotLocal = null;
             }
             bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover));
-            if (!Dragging && m_StepTargets == null && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
+            if (idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None &&
+                found && m_Selection.Count > 0 && RemovePickPressed(desktop))
+            {
+                // A sweep picks a group as a unit. Remove that same unit, keeping
+                // ungrouped parts independent and leaving handle snap input alone.
+                int group = hover.Mesh.groupId;
+                if (m_Selection.RemoveAll(h => h.Widget == hover.Widget && (h.Mesh == hover.Mesh ||
+                        (group != MMesh.GROUP_NONE && h.Mesh.groupId == group))) > 0)
+                    m_MeshPivotLocal = null;
+            }
+            if (idle && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
             if (m_Sweeping)
             {
                 if (held && found && (m_Selection.Count == 0 || m_Selection[0].Widget == hover.Widget)) AddMeshGroup(hover);
