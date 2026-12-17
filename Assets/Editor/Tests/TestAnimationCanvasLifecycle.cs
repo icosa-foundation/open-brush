@@ -1337,7 +1337,7 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
-        public IEnumerator DuplicateOrdersEqualTimeStrokesBySketchMemoryAfterALayerMove()
+        public IEnumerator ImmAndDuplicateKeepSketchOrderAfterALayerMove()
         {
             var manager = App.Scene.animationUI_manager;
             manager.StartTimeline();
@@ -1349,12 +1349,14 @@ namespace TiltBrush.Tests
             // The moved stroke is first in sketch memory but last in the destination index.
             var first = AddPaintStroke(source, brush);
             AddPaintStroke(source, brush);
-            AddPaintStroke(destination, brush).m_Color = Color.green;
+            var second = AddPaintStroke(destination, brush);
+            second.m_Color = Color.green;
             first.SetParent(destination);
             manager.ConfigurePlaybackDiagnosticsForTests(true, false);
             try
             {
                 manager.ResetPlaybackDiagnosticsForTests();
+                CollectionAssert.AreEqual(new[] { first, second }, manager.GetImmStrokes(destination));
                 var copy = manager.DuplicateKeyFrame(0, 0);
                 Assert.IsTrue(copy.Succeeded);
                 CollectionAssert.AreEqual(new[] { Color.red, Color.green },
