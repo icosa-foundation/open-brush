@@ -2128,9 +2128,12 @@ namespace TiltBrush.FrameAnimation
                 ? GetActiveMotionPath() : null;
             if (active != null && !active.gameObject.activeSelf) active = null;
             if (active == m_VisibleMotionPath) return;
+            bool editingMotion = m_VisibleMotionPath != null && widgets != null &&
+                widgets.GetCurrentCameraPath()?.WidgetScript == m_VisibleMotionPath;
             if (m_VisibleMotionPath != null) m_VisibleMotionPath.Path.SetKnotsActive(false);
             m_VisibleMotionPath = active;
             if (active != null) active.Path.SetKnotsActive(true);
+            if (editingMotion) widgets.SetCurrentCameraPath(active);
         }
 
         public void DetachAnimationPath(CameraPathWidget path)

@@ -95,7 +95,8 @@ namespace TiltBrush
         override public void RestoreFromToss()
         {
             base.RestoreFromToss();
-            WidgetManager.m_Instance.SetCurrentCameraPath(this);
+            // Restoring a hold must not change the camera being previewed.
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.SetCurrentCameraPath(this);
             App.Switchboard.TriggerCameraPathCreated();
         }
 

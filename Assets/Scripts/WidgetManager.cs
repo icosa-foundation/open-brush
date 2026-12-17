@@ -564,6 +564,16 @@ namespace TiltBrush
 
         public void SetCurrentCameraPath(CameraPathWidget path)
         {
+            if (path == null)
+            {
+                FollowingPath = false;
+                if (m_CurrentCameraPath == null) return;
+                SetCurrentCameraPath_Internal(null);
+                App.Switchboard.TriggerCurrentCameraPathChanged();
+                return;
+            }
+            if (!path.gameObject.activeSelf || (path.Path.belongsToAnimation && !path.Path.KnotsActive)) return;
+
             // Early out if we're trying to set the path to the already current path.
             if (m_CurrentCameraPath != null && m_CurrentCameraPath.WidgetScript == path)
             {
@@ -590,20 +600,11 @@ namespace TiltBrush
                 return;
             }
 
-            if (m_CurrentCameraPath == null ||
-                m_CurrentCameraPath.WidgetScript == null ||
-                !IsWidgetObjectActive(m_CurrentCameraPath))
+            if (m_CurrentCameraPath != null &&
+                (m_CurrentCameraPath.WidgetScript == null || !IsWidgetObjectActive(m_CurrentCameraPath)))
             {
-                var prevPath = m_CurrentCameraPath;
-                for (int i = 0; i < m_CameraPathWidgets.Count; ++i)
-                {
-                    if (m_CameraPathWidgets[i] != prevPath &&
-                        IsWidgetObjectActive(m_CameraPathWidgets[i]))
-                    {
-                        SetCurrentCameraPath_Internal(m_CameraPathWidgets[i]);
-                        return;
-                    }
-                }
+                // A hidden drawing path is never a fallback for the camera preview.
+                SetCurrentCameraPath(CameraPathWidgets.FirstOrDefault()?.WidgetScript);
             }
         }
 
