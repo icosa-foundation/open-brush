@@ -4867,7 +4867,9 @@ namespace TiltBrush.FrameAnimation
             var canvas = span.Frame.Canvas;
             if (canvas == null) return;
             var widget = span.Frame.AnimatedPath;
-            if (widget == null || widget.Path.NumPositionKnots == 0)
+            // A path under construction (or after Undo) needs two knots before
+            // there is a segment to sample. Keep the drawing at its authored pose.
+            if (widget == null || widget.Path.NumPositionKnots < 2)
             {
                 RestoreCanvasBasePose(canvas);
                 return;

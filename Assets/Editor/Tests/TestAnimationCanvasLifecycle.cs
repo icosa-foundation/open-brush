@@ -3380,6 +3380,9 @@ namespace TiltBrush.Tests
             var motion = AnimationApiWrapper.path;
             Assert.AreSame(createPath.Widget, motion._CameraPathWidget);
             Assert.IsTrue(motion.isAnimationPath);
+            Assert.Throws<ArgumentOutOfRangeException>(() => motion.AsPath(0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => motion.AsPath(float.Epsilon));
+            Assert.Greater(motion.AsPath(0.25f).count, 0);
             Assert.AreEqual(-1, motion.index);
             CollectionAssert.DoesNotContain(SketchApiWrapper.cameraPaths._CameraPaths, createPath.Widget);
             var luaKnot = motion.positionKnots[0];

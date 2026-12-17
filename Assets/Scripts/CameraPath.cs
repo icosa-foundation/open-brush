@@ -1912,7 +1912,13 @@ namespace TiltBrush
 
         public List<TrTransform> AsTrList(float step)
         {
+            // Both Lua and HTTP sample on the main thread. Even a positive step
+            // can round away as the segment parameter grows and stall the loop.
+            if (!float.IsFinite(step) || step <= 0f || Segments.Count + step == Segments.Count)
+                throw new ArgumentOutOfRangeException(nameof(step), "The step must advance along the path.");
+
             var points = new List<TrTransform>();
+            if (NumPositionKnots < 2) return points;
             var widget = m_Widget.GetComponent<CameraPathWidget>();
             for (float t = 0; t < Segments.Count; t += step)
             {

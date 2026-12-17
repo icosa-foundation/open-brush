@@ -393,14 +393,15 @@ namespace TiltBrush
 
         [ApiEndpoint(
             "draw.camerapath",
-            "Draws along a camera path with the current brush settings",
-            "0"
+            "Draws along a camera path with the current brush settings and a positive step per segment",
+            "0,0.1"
         )]
-        public static void DrawCameraPath(int index, float step)
+        public static void DrawCameraPath(int index, float step = 0.1f)
         {
             CameraPathWidget widget = _GetActiveCameraPath(index);
-            CameraPath path = widget.Path;
-            var points = path.AsTrList(step);
+            if (widget == null) return;
+            var points = widget.Path.AsTrList(step);
+            if (points.Count == 0) return;
             DrawStrokes.DrawNestedTrList(
                 new List<List<TrTransform>> { points },
                 TrTransform.identity,
