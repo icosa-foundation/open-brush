@@ -1443,6 +1443,12 @@ namespace TiltBrush.Tests
             var offscreen = new LayerApiWrapper(last).strokes._Strokes.Single();
             Assert.AreSame(memory.GetMemoryList.Single(s => s.Canvas == last), offscreen);
             Assert.IsNull(untouched.Canvas, "Listing one drawing should leave the others unopened");
+            new LayerApiWrapper(last).SelectAll();
+            Assert.IsTrue(SelectionManager.m_Instance.IsStrokeSelected(offscreen));
+            Assert.AreSame(first, App.Scene.ActiveCanvas);
+            Assert.IsNull(untouched.Canvas, "Selecting one drawing should leave other holds unopened");
+            memory.StepBack();
+            Assert.AreSame(last, offscreen.Canvas);
             var stroke = new StrokeApiWrapper(offscreen);
             var originalCopy = offscreen.GetCopyForSaveThread();
             var group = new GroupApiWrapper(App.GroupManager.NewUnusedGroup(), last);

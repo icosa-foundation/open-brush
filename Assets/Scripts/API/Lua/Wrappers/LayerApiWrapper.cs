@@ -152,9 +152,19 @@ namespace TiltBrush
             set => transform = TrTransform.TRS(transform.translation, transform.rotation, value);
         }
 
-        [LuaDocsDescription("Selects all strokes and widgets on this layer")]
+        [LuaDocsDescription("Selects the strokes and unpinned widgets on this drawing")]
         [LuaDocsExample("myLayer:SelectAll()")]
-        public static void SelectAll() => SelectionManager.m_Instance.SelectAll(App.ActiveCanvas);
+        public void SelectAll() => SelectAll(this);
+
+        [LuaDocsDescription("Selects a layer's content, defaulting to the active drawing")]
+        [LuaDocsParameter("layer", "The layer to select from, or nil for the active drawing")]
+        [LuaDocsExample("Layer.SelectAll()")]
+        public static void SelectAll(LayerApiWrapper layer = null)
+        {
+            var canvas = layer == null ? App.ActiveCanvas : layer._CanvasScript;
+            if (canvas == null || App.Scene.animationUI_manager?.IsLiveStrokeCanvas(canvas) == false) return;
+            SelectionManager.m_Instance.SelectAll(canvas);
+        }
 
         [LuaDocsDescription("Move the pivot point of the layer to the average center of it's contents")]
         [LuaDocsExample(@"myLayer:CenterPivot()")]

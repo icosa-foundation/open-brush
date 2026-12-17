@@ -911,13 +911,9 @@ namespace TiltBrush
             }
         }
 
-        public List<Stroke> GetAllUnselectedActiveStrokes(CanvasScript layer)
-        {
-            return m_MemoryList.Where(
-                s => s.IsGeometryEnabled && s.Canvas == layer &&
-                    (s.m_Type != Stroke.Type.BatchedBrushStroke ||
-                    s.m_BatchSubset.m_VertLength > 0)).ToList();
-        }
+        // Selected strokes live on the selection canvas. Select All, Invert and
+        // Center Pivot can use the same per-drawing index as layer.strokes.
+        public List<Stroke> GetAllUnselectedActiveStrokes(CanvasScript layer) => GetAllActiveStrokes(layer);
 
         internal static bool IsLiveStroke(Stroke stroke) =>
             stroke.IsGeometryEnabled && App.Scene?.animationUI_manager?.IsLiveStrokeCanvas(stroke.Canvas) != false;
