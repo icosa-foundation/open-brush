@@ -4744,6 +4744,10 @@ MonoBehaviour:
     m_Localized: "Si cette option est d\u00e9sactiv\u00e9e, pincez un objet en surbrillance pour le saisir ou pincez dans le vide pour peindre."
     m_Metadata:
       m_Items: []
+  - m_Id: 150014201369985024
+    m_Localized: "Sculpter"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
