@@ -3389,6 +3389,7 @@ namespace TiltBrush.Tests
             Assert.IsFalse(copy.isAnimationPath);
             Assert.AreNotSame(motion.positionKnots[0]._Knot, copy.positionKnots[0]._Knot);
             manager.SelectTimelineFrame(0, 1);
+            WidgetManager.m_Instance.CameraPathsVisible = false;
             AnimationApiWrapper.SetPath(copy);
             var replacement = AnimationApiWrapper.path;
             Assert.IsTrue(replacement.isAnimationPath);
@@ -3401,7 +3402,9 @@ namespace TiltBrush.Tests
             Assert.IsNull(AnimationApiWrapper.path);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreSame(replacement._CameraPathWidget, AnimationApiWrapper.path._CameraPathWidget);
+            Assert.IsTrue(replacement._CameraPathWidget.Path.AllKnots.All(k => !k.gameObject.activeSelf));
             SketchMemoryScript.m_Instance.StepBack();
+            Assert.IsTrue(createPath.Widget.Path.AllKnots.All(k => !k.gameObject.activeSelf));
             manager.SelectTimelineFrame(0, 0);
             Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
             SketchMemoryScript.m_Instance.StepBack();

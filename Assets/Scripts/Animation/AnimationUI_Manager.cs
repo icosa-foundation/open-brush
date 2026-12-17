@@ -2138,6 +2138,8 @@ namespace TiltBrush.FrameAnimation
             moveTransform.transform.SetParent(m_AnimationPathCanvas.transform);
 
             pathwidget.SetPathAnimation(true);
+            // Loading, copying and Undo must all respect the current path tool visibility.
+            pathwidget.Path.SetKnotsActive(WidgetManager.m_Instance.CameraPathsVisible);
 
             pathwidget.Path.timelineLocation = (trackNum, frameNum);
 

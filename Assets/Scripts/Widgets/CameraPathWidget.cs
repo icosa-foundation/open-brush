@@ -759,10 +759,6 @@ namespace TiltBrush
             {
                 (int, int) Loc = cameraPath.timelineLoc;
                 App.Scene.animationUI_manager.AddAnimationPath(widget, Loc.Item1, Loc.Item2);
-                foreach (Transform child in widget.gameObject.transform)
-                {
-                    child.gameObject.SetActive(true);
-                }
             }
             return widget;
         }
