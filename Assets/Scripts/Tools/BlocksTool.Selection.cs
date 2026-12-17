@@ -13,6 +13,57 @@ namespace TiltBrush
     {
         private readonly List<FaceHit> m_Selection = new();
         private bool m_Sweeping;
+        // A controller sweep is provisional until trigger release. Keep its pick
+        // history out of the sketch command stack, including redo after removing a group.
+        private readonly List<(int index, List<FaceHit> picks)> m_SweepSteps = new();
+        private int m_SweepCursor;
+        private FaceHit m_SuppressedPick;
+
+        private void EndSweep()
+        {
+            m_Sweeping = false;
+            m_RemovingMeshes = false;
+            m_SweepSteps.Clear();
+            m_SweepCursor = 0;
+            m_SuppressedPick = default;
+        }
+
+        private void RecordSweepStep(int index, int count)
+        {
+            if (count == 0) return;
+            if (m_SweepCursor < m_SweepSteps.Count)
+                m_SweepSteps.RemoveRange(m_SweepCursor, m_SweepSteps.Count - m_SweepCursor);
+            m_SweepSteps.Add((index, m_Selection.GetRange(index, count)));
+            m_SweepCursor++;
+        }
+
+        private bool HandleSweepHistory(FaceHit hover)
+        {
+            bool undo = InputManager.Wand.GetCommandDown(InputManager.SketchCommands.Undo);
+            bool redo = InputManager.Wand.GetCommandDown(InputManager.SketchCommands.Redo);
+            if (undo || redo)
+            {
+                if (undo ? m_SweepCursor == 0 : m_SweepCursor == m_SweepSteps.Count) return true;
+                var step = m_SweepSteps[undo ? --m_SweepCursor : m_SweepCursor++];
+                if (undo == m_RemovingMeshes)
+                {
+                    if (step.picks.Any(pick => !Current(pick))) { CancelGesture(); return true; }
+                    m_Selection.InsertRange(step.index, step.picks);
+                }
+                else m_Selection.RemoveRange(step.index, step.picks.Count);
+                // Do not immediately reapply a pick still beneath the brush.
+                m_SuppressedPick = hover;
+                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Wand, 0.05f);
+                return true;
+            }
+
+            if (m_SuppressedPick.Face == null) return false;
+            if (hover.Face != null && (MeshMode ? SameMeshGroup(hover, m_SuppressedPick)
+                : SameElement(hover, m_SuppressedPick))) return true;
+            m_SuppressedPick = default;
+            return false;
+        }
+
         private int? m_SnapVertex;
         private bool m_SelectCoplanar;
         private MMesh m_RegionMesh;
@@ -100,7 +151,11 @@ namespace TiltBrush
                 UpdateElementDrag(ray, rotation, held, desktop, delta);
                 return;
             }
-            m_Selection.RemoveAll(hit => !Current(hit));
+            if (m_Selection.RemoveAll(hit => !Current(hit)) != 0 && m_Sweeping)
+            {
+                CancelGesture();
+                return;
+            }
             RefreshSelectionFrames();
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit);
             if (!held && !m_Sweeping && found && RemovePickPressed(desktop))
@@ -112,9 +167,15 @@ namespace TiltBrush
             }
             if (m_Sweeping)
             {
-                if (held && found && (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget) &&
-                    !m_Selection.Any(item => SameElement(item, hit))) AddElement(hit);
-                if (!held) m_Sweeping = false;
+                if (!held) EndSweep();
+                else if ((desktop || !HandleSweepHistory(hit)) && found &&
+                    (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget) &&
+                    !m_Selection.Any(item => SameElement(item, hit)))
+                {
+                    int first = m_Selection.Count;
+                    AddElement(hit);
+                    if (!desktop) RecordSweepStep(first, m_Selection.Count - first);
+                }
             }
             else if (down && found)
             {

@@ -126,19 +126,21 @@ namespace TiltBrush
         private bool MeshSelected(FaceHit hit) =>
             m_Selection.Any(item => item.Widget == hit.Widget && item.Mesh == hit.Mesh);
 
-        private void SweepMeshGroup(FaceHit hit)
+        private void SweepMeshGroup(FaceHit hit, bool record)
         {
             if (m_Selection.Count != 0 && m_Selection[0].Widget != hit.Widget) return;
             if (m_RemovingMeshes)
             {
-                if (!RemoveMeshGroup(hit)) return;
+                if (!RemoveMeshGroup(hit, record)) return;
             }
             else
             {
                 // Groups enter and leave this selection as units. Holding the tip
                 // still must not enumerate the entire group again on every frame.
                 if (MeshSelected(hit)) return;
+                int first = m_Selection.Count;
                 m_Selection.AddRange(MeshGroup(hit));
+                if (record) RecordSweepStep(first, m_Selection.Count - first);
             }
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
@@ -248,11 +250,20 @@ namespace TiltBrush
             return motion;
         }
 
-        private bool RemoveMeshGroup(FaceHit hit)
+        private static bool SameMeshGroup(FaceHit a, FaceHit b) =>
+            a.Widget == b.Widget && (a.Mesh == b.Mesh ||
+                (a.Mesh.groupId != MMesh.GROUP_NONE && a.Mesh.groupId == b.Mesh.groupId));
+
+        private bool RemoveMeshGroup(FaceHit hit, bool record = false)
         {
-            int group = hit.Mesh.groupId;
-            if (m_Selection.RemoveAll(h => h.Widget == hit.Widget && (h.Mesh == hit.Mesh ||
-                (group != MMesh.GROUP_NONE && h.Mesh.groupId == group))) == 0) return false;
+            // MeshGroup appends the entire group together. Remember its insertion
+            // point so undo also restores the original primary mesh and axes.
+            int first = m_Selection.FindIndex(item => SameMeshGroup(item, hit));
+            if (first < 0) return false;
+            int end = first + 1;
+            while (end < m_Selection.Count && SameMeshGroup(m_Selection[end], hit)) end++;
+            if (record) RecordSweepStep(first, end - first);
+            m_Selection.RemoveRange(first, end - first);
             m_MeshPivotLocal = null;
             return true;
         }
@@ -323,8 +334,9 @@ namespace TiltBrush
             }
             if (m_Sweeping)
             {
-                if ((down || held) && found) SweepMeshGroup(hover);
-                if (!held) m_Sweeping = false;
+                if ((down || held) && (desktop || !HandleSweepHistory(hover)) && found)
+                    SweepMeshGroup(hover, record: !desktop);
+                if (!held) EndSweep();
             }
             else if (!Dragging && down && found && (!selecting || handleHit))
             {

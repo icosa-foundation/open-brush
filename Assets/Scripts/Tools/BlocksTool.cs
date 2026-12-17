@@ -23,6 +23,11 @@ namespace TiltBrush
 
         public override void AssignControllerMaterials(InputManager.ControllerName controller)
         {
+            if (controller == InputManager.ControllerName.Wand && m_Sweeping)
+            {
+                InputManager.Wand.Geometry.ShowUndoRedo(m_SweepCursor > 0, m_SweepCursor < m_SweepSteps.Count);
+                return;
+            }
             if (controller != InputManager.ControllerName.Brush) return;
             var geometry = InputManager.Brush.Geometry;
             if (MeshMode && m_MeshHandles.Active != TransformHandles.Handle.None && !m_MovePivot)
@@ -201,7 +206,7 @@ namespace TiltBrush
             m_CutMouseDrag = Vector2.zero;
             m_Pull = 0;
             m_Taper = 1;
-            m_Sweeping = false;
+            EndSweep();
             m_MeshScale = 1;
             m_Mirror = Matrix4x4.identity;
             if (m_Outline != null) m_Outline.enabled = false;
