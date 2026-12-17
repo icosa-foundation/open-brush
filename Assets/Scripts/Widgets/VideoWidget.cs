@@ -187,7 +187,7 @@ namespace TiltBrush
             var video = VideoCatalog.Instance.GetVideoByPersistentPath(tiltVideo.FilePath);
             if (video == null)
             {
-                video = ReferenceVideo.CreateDummyVideo();
+                video = ReferenceVideo.CreateDummyVideo(tiltVideo.FilePath, tiltVideo.AspectRatio);
                 ControllerConsoleScript.m_Instance.AddNewLine(
                     $"Could not find video {App.VideoLibraryPath()}\\{tiltVideo.FilePath}.");
             }

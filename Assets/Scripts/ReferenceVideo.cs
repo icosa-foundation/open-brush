@@ -277,9 +277,9 @@ namespace TiltBrush
             }
         }
 
-        public static ReferenceVideo CreateDummyVideo()
+        public static ReferenceVideo CreateDummyVideo(string persistentPath = "", float aspect = 0f)
         {
-            return new ReferenceVideo();
+            return new ReferenceVideo(persistentPath, aspect);
         }
 
         private HashSet<Controller> m_Controllers = new HashSet<Controller>();
@@ -336,13 +336,15 @@ namespace TiltBrush
         }
 
         // Dummy ReferenceVideo - this is used when a video referenced in a sketch cannot be found.
-        private ReferenceVideo()
+        private ReferenceVideo(string persistentPath, float aspect)
         {
             IsInitialized = false;
             Width = 160;
             Height = 90;
-            Aspect = 16 / 9f;
-            PersistentPath = "";
+            // Preserve the saved reference for a future reload. Only the catalog
+            // resolves library paths, so a placeholder has no playable path.
+            Aspect = aspect > 0f && !float.IsInfinity(aspect) ? aspect : 16 / 9f;
+            PersistentPath = persistentPath ?? "";
             AbsolutePath = "";
             NetworkVideo = false;
             HumanName = "";

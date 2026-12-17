@@ -267,7 +267,7 @@ namespace TiltBrush
             var soundClip = SoundClipCatalog.Instance.GetSoundClipByPersistentPath(tiltSoundClip.FilePath);
             if (soundClip == null)
             {
-                soundClip = SoundClip.CreateDummySoundClip();
+                soundClip = SoundClip.CreateDummySoundClip(tiltSoundClip.FilePath, tiltSoundClip.AspectRatio);
                 ControllerConsoleScript.m_Instance.AddNewLine(
                     $"Could not find sound clip {App.SoundClipLibraryPath()}\\{tiltSoundClip.FilePath}.");
             }

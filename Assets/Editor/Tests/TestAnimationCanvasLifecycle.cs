@@ -3836,7 +3836,7 @@ namespace TiltBrush.Tests
 
                 var expectedSound = new TiltSoundClip
                 {
-                    FilePath = "ob-widget-frame-test-missing.wav", LayerId = 1, FrameId = 1, Transform = pose,
+                    FilePath = "ob-widget-frame-test-missing.wav", AspectRatio = 1, LayerId = 1, FrameId = 1, Transform = pose,
                     Paused = true, Time = 2.5f, Volume = .4f, Loop = false, SpatialBlend = .9f,
                     MinDistance = 2, MaxDistance = 24,
                 };
@@ -3844,19 +3844,21 @@ namespace TiltBrush.Tests
                 AssertPlacement(widgets.SoundClipWidgets.Single(), authored);
                 var sound = ReadWrittenMetadata(MetadataUtils.GetTiltSoundClip(mapping)).Single();
                 Assert.AreEqual((1, 1), (sound.LayerId, sound.FrameId));
+                Assert.AreEqual((expectedSound.FilePath, expectedSound.AspectRatio), (sound.FilePath, sound.AspectRatio));
                 AssertPose(sound.Transform);
                 Assert.AreEqual((true, 2.5f, .4f, false, .9f, 2f, 24f),
                     (sound.Paused, sound.Time, sound.Volume, sound.Loop, sound.SpatialBlend, sound.MinDistance, sound.MaxDistance));
 
                 var expectedVideo = new TiltVideo
                 {
-                    FilePath = "ob-widget-frame-test-missing.mp4", LayerId = 1, FrameId = 1, Transform = pose,
+                    FilePath = "ob-widget-frame-test-missing.mp4", AspectRatio = .75f, LayerId = 1, FrameId = 1, Transform = pose,
                     Paused = true, Time = 4.5f, Volume = .3f, Loop = false, TwoSided = true,
                 };
                 var videoWidget = VideoWidget.FromTiltVideo(ReadWrittenMetadata(expectedVideo));
                 AssertPlacement(videoWidget, authored);
                 var video = ReadWrittenMetadata(MetadataUtils.GetTiltVideos(mapping)).Single();
                 Assert.AreEqual((1, 1), (video.LayerId, video.FrameId));
+                Assert.AreEqual((expectedVideo.FilePath, expectedVideo.AspectRatio), (video.FilePath, video.AspectRatio));
                 AssertPose(video.Transform);
                 Assert.AreEqual((true, 4.5f, .3f, false, true),
                     (video.Paused, video.Time, video.Volume, video.Loop, video.TwoSided));

@@ -270,9 +270,9 @@ namespace TiltBrush
             }
         }
 
-        public static SoundClip CreateDummySoundClip()
+        public static SoundClip CreateDummySoundClip(string persistentPath = "", float aspect = 0f)
         {
-            return new SoundClip();
+            return new SoundClip(persistentPath, aspect);
         }
 
         private readonly HashSet<SoundClipController> m_Controllers = new();
@@ -303,13 +303,15 @@ namespace TiltBrush
         }
 
         // Dummy SoundClip - this is used when a clip referenced in a sketch cannot be found.
-        private SoundClip()
+        private SoundClip(string persistentPath, float aspect)
         {
             IsInitialized = false;
             Width = 160;
             Height = 90;
-            Aspect = 16 / 9f;
-            PersistentPath = "";
+            // Preserve the saved reference for a future reload. Only the catalog
+            // resolves library paths, so a placeholder has no playable path.
+            Aspect = aspect > 0f && !float.IsInfinity(aspect) ? aspect : 16 / 9f;
+            PersistentPath = persistentPath ?? "";
             AbsolutePath = "";
             HumanName = "";
         }
