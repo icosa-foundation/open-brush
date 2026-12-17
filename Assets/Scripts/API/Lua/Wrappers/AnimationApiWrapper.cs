@@ -85,6 +85,15 @@ namespace TiltBrush
         [LuaDocsDescription("Splits a hold at the playhead into two independently editable drawings")]
         public static void Split() => ApiMethods.SplitAnimationFrame();
 
+        [LuaDocsDescription("Copies a path onto the current drawing for its whole hold. The source stays independent.")]
+        [LuaDocsParameter("source", "A camera or drawing path with at least two position knots")]
+        [LuaDocsExample("Animation:SetPath(Sketch.cameraPaths[0])")]
+        public static void SetPath(CameraPathApiWrapper source) => ApiMethods.CopyAnimationPath(source?._CameraPathWidget);
+
+        [LuaDocsDescription("Removes motion from the current drawing for its whole hold")]
+        [LuaDocsExample("Animation:ClearPath()")]
+        public static void ClearPath() => ApiMethods.ClearAnimationPath();
+
         [LuaDocsDescription("Sets the total length of the current drawing in one edit. Uses blank frames before inserting time across tracks.")]
         [LuaDocsParameter("frames", "Total duration in frames, including the first frame")]
         [LuaDocsExample("Animation:SetHold(24)")]

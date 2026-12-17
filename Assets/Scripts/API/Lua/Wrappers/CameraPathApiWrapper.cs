@@ -160,10 +160,6 @@ namespace TiltBrush
 
         private static CameraPathWidget CreateFromKnots(CameraPathMetadata metadata, CanvasScript canvas)
         {
-            // A motion path belongs to its original hold. Loading that attachment
-            // on the copy would replace the original, possibly on another track.
-            metadata.belongsAnimation = false;
-            metadata.timelineLoc = default;
             var command = new CreateWidgetCommand(metadata, canvas);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
             return (CameraPathWidget)command.Widget;

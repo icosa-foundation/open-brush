@@ -132,6 +132,47 @@ namespace TiltBrush
             manager.SelectTimelineFrame(track, frames.Resolve(adjacent).StartFrame);
         }
 
+        [ApiEndpoint("animation.path",
+            "Copy a camera path onto the current drawing for its entire hold. Use the camera panel index, starting at 0, or -1 for the last path.",
+            "0")]
+        public static void SetAnimationPath(int index) => CopyAnimationPath(_GetActiveCameraPath(index));
+
+        internal static void CopyAnimationPath(CameraPathWidget source)
+        {
+            var manager = GetAnimationTimeline();
+            if (manager == null) return;
+            var (track, span) = manager.GetActiveHold();
+            if (track < 0 || span.Frame.Deleted || !manager.GetFrameFilled(track, span.StartFrame))
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Select a drawing before attaching a motion path.");
+                return;
+            }
+            if (source == null || !source.gameObject.activeSelf || source.Path.NumPositionKnots < 2 ||
+                (source.Path.belongsToAnimation && manager.GetAnimationPathLocation(source.Path).Item1 < 0))
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Choose a live path with at least two position knots.");
+                return;
+            }
+            var previous = span.Frame.AnimatedPath;
+            if (source == previous) return;
+
+            // Hide first so Undo removes the copy before restoring the old motion.
+            var edit = new BaseCommand();
+            if (previous != null) new HideWidgetCommand(previous, edit);
+            new CreateWidgetCommand(source.AsSerializable(), App.Scene.MainCanvas, edit, (track, span.StartFrame));
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
+        }
+
+        [ApiEndpoint("animation.path.clear", "Remove motion from the current drawing for its entire hold.")]
+        public static void ClearAnimationPath()
+        {
+            var manager = GetAnimationTimeline();
+            if (manager == null) return;
+            var (track, span) = manager.GetActiveHold();
+            if (track < 0 || span.Frame.Deleted || span.Frame.AnimatedPath == null) return;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(span.Frame.AnimatedPath));
+        }
+
         private static void EditAnimationFrame(System.Func<BaseCommand> createCommand, string unavailable)
         {
             // Validate the timeline before constructing a command. Each command

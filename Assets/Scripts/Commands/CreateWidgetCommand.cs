@@ -67,8 +67,14 @@ namespace TiltBrush
 
         // Scripted paths already have world-space knots. Reuse the normal widget
         // history without running a controller-relative spawn animation.
-        internal CreateWidgetCommand(CameraPathMetadata pathData, CanvasScript canvas)
+        internal CreateWidgetCommand(CameraPathMetadata pathData, CanvasScript canvas,
+            BaseCommand parent = null, (int, int)? animationPathLocation = null) : base(parent)
         {
+            // The snapshot describes the source path. Only attach the new widget
+            // at the explicit destination, never at the serialized source hold.
+            pathData.belongsAnimation = false;
+            pathData.timelineLoc = default;
+            m_AnimationPathLocation = animationPathLocation;
             m_PathData = pathData;
             m_Canvas = canvas;
         }
