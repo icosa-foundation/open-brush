@@ -219,10 +219,17 @@ namespace TiltBrush
         // the next gesture, keeping the original frame fixed once dragging starts.
         private void RefreshSelectionFrames()
         {
+            // Connected picks are contiguous. Read their shared transform once.
+            Transform previous = null;
+            Matrix4x4 frame = default;
             for (int i = 0; i < m_Selection.Count; i++)
             {
                 var hit = m_Selection[i];
-                var frame = hit.CurrentFrame;
+                if (!ReferenceEquals(previous, hit.Part))
+                {
+                    previous = hit.Part;
+                    frame = hit.CurrentFrame;
+                }
                 if (frame == hit.LocalToWorld) continue;
                 hit.Point = frame.MultiplyPoint3x4(hit.LocalToWorld.inverse.MultiplyPoint3x4(hit.Point));
                 hit.LocalToWorld = frame;
@@ -238,7 +245,13 @@ namespace TiltBrush
         {
             if (Dragging)
             {
-                if (m_Selection.Any(hit => !Current(hit))) { CancelGesture(); return; }
+                // BeginSurfacePreview groups the selection by immutable mesh revision.
+                foreach (var part in m_PreviewParts)
+                {
+                    if (Current(part.Hit) && part.SourceRenderer != null) continue;
+                    CancelGesture();
+                    return;
+                }
                 UpdateElementDrag(ray, rotation, held, desktop, delta);
                 return;
             }
