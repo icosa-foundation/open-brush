@@ -72,36 +72,49 @@ namespace TiltBrush
             manager.SelectTimelineFrame(index, frame);
         }
 
+        private static void EditAnimationFrame(System.Func<BaseCommand> createCommand, string unavailable)
+        {
+            // Validate the timeline before constructing a command. Each command
+            // captures the active drawing and owns its own availability checks.
+            if (GetAnimationTimeline() == null) return;
+            if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(createCommand()))
+                Debug.LogWarning($"[OB_ANIMATION_API] {unavailable}");
+        }
+
+        [ApiEndpoint("animation.add", "Open a blank frame after this hold, inserting one if the next frame is occupied.")]
+        public static void AddAnimationFrame()
+            => EditAnimationFrame(() => new AddFrameCommand(), "Select a track before adding a frame.");
+
+        [ApiEndpoint("animation.move", "Move the current drawing and its hold by one frame. Use -1 for earlier or 1 for later.", "1")]
+        public static void MoveAnimationFrame(int direction)
+        {
+            if (direction != -1 && direction != 1)
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Use -1 or 1 to move a drawing.");
+                return;
+            }
+            EditAnimationFrame(() => new MoveFrameCommand(direction > 0),
+                "Select a drawing with room to move in that direction.");
+        }
+
+        [ApiEndpoint("animation.delete", "Delete the current drawing and its hold. The main track's first drawing is protected.")]
+        public static void DeleteAnimationFrame()
+            => EditAnimationFrame(() => new DeleteFrameCommand(), "Select an unprotected drawing to delete.");
+
         [ApiEndpoint("animation.extend", "Hold the current drawing for one additional frame.")]
         public static void ExtendAnimationFrame()
-        {
-            if (GetAnimationTimeline() == null) return;
-            if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ExtendFrameCommand()))
-                Debug.LogWarning("[OB_ANIMATION_API] Select a drawing to extend.");
-        }
+            => EditAnimationFrame(() => new ExtendFrameCommand(), "Select a drawing to extend.");
 
         [ApiEndpoint("animation.reduce", "Shorten the current hold by one frame, keeping at least one frame.")]
         public static void ReduceAnimationFrame()
-        {
-            if (GetAnimationTimeline() == null) return;
-            if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ReduceFrameCommand()))
-                Debug.LogWarning("[OB_ANIMATION_API] Select a hold longer than one frame.");
-        }
+            => EditAnimationFrame(() => new ReduceFrameCommand(), "Select a hold longer than one frame.");
 
         [ApiEndpoint("animation.duplicate", "Duplicate the current drawing after its hold.")]
         public static void DuplicateAnimationFrame()
-        {
-            if (GetAnimationTimeline() == null) return;
-            if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new DuplicateFrameCommand()))
-                Debug.LogWarning("[OB_ANIMATION_API] Select a drawing to duplicate.");
-        }
+            => EditAnimationFrame(() => new DuplicateFrameCommand(), "Select a drawing to duplicate.");
 
         [ApiEndpoint("animation.split", "Split a held drawing at the current frame into two independently editable drawings.")]
         public static void SplitAnimationFrame()
-        {
-            if (GetAnimationTimeline() == null) return;
-            if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new SplitFrameCommand()))
-                Debug.LogWarning("[OB_ANIMATION_API] Select a frame inside a held drawing to split it.");
-        }
+            => EditAnimationFrame(() => new SplitFrameCommand(), "Select a frame inside a held drawing to split it.");
     }
 }

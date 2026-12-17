@@ -2110,10 +2110,10 @@ namespace TiltBrush.Tests
             var source = manager.GetOrCreateContentCanvas(0, 0);
             manager.SelectTimelineFrame(0, 0);
             memory.MemoryListAdd(AddPerformanceStroke(manager, source, "Simple.tilt"));
-            Assert.IsTrue(memory.PerformAndRecordCommand(new AddFrameCommand()));
+            ApiMethods.AddAnimationFrame();
             Assert.AreEqual(2, manager.GetTimelineLength());
             manager.SelectTimelineFrame(0, 0);
-            Assert.IsTrue(memory.PerformAndRecordCommand(new MoveFrameCommand(true)));
+            ApiMethods.MoveAnimationFrame(1);
             Assert.AreSame(source, manager.GetTimelineCanvas(0, 1));
             memory.StepBack();
             Assert.AreEqual(2, manager.GetTimelineLength());
@@ -2144,7 +2144,7 @@ namespace TiltBrush.Tests
             manager.SelectTimelineFrame(1, 1);
             memory.PerformAndRecordCommand(new SelectCommand(new[] { stroke }, null, TrTransform.identity, initial: true));
             Assert.AreSame(App.Scene.SelectionCanvas, stroke.Canvas);
-            Assert.IsTrue(memory.PerformAndRecordCommand(new DeleteFrameCommand()));
+            ApiMethods.DeleteAnimationFrame();
             Assert.IsFalse(SelectionManager.m_Instance.HasSelection);
             Assert.AreSame(drawing, stroke.Canvas);
             Assert.IsEmpty(SketchWriter.EnumerateAdjustedSnapshots(new[] { stroke }));
