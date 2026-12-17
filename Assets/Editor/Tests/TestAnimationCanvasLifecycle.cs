@@ -1284,8 +1284,12 @@ namespace TiltBrush.Tests
             var untouched = manager.GetStrokeSaveLocations(memory.GetMemoryList)
                 .Single(entry => entry.Location == (1, 5)).Stroke;
             Assert.IsNull(untouched.Canvas, "Saving an unopened drawing must not need its mesh");
+            ApiMethods.SelectAnimationFrame(3, 1);
             var last = manager.GetTimelineCanvas(1, 3);
             Assert.IsNotNull(last);
+            Assert.AreSame(last, App.Scene.ActiveCanvas);
+            ApiMethods.SelectAnimationFrame(1);
+            Assert.AreEqual(1, manager.FrameOn);
             Assert.AreSame(first, App.Scene.ActiveCanvas);
             Assert.AreSame(first, manager.GetTimelineCanvas(1, 1));
             Assert.AreNotSame(first, last);
@@ -1300,6 +1304,10 @@ namespace TiltBrush.Tests
             Assert.AreEqual(1, manager.GetTimelineLength());
             Assert.AreSame(original, App.Scene.ActiveCanvas);
             Assert.AreEqual(1, App.Scene.AnimationTracksSerialized().Tracks.Length);
+            LogAssert.Expect(LogType.Warning, "[OB_ANIMATION_API] No frame 0 on track 1.");
+            ApiMethods.SelectAnimationFrame(0, 1);
+            Assert.AreSame(original, App.Scene.ActiveCanvas);
+            Assert.IsTrue(memory.CanRedo());
             memory.StepForward();
             Assert.AreSame(first, manager.GetTimelineCanvas(1, 0));
             Assert.AreSame(last, manager.GetTimelineCanvas(1, 3));
