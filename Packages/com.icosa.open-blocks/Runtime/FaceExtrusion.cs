@@ -211,25 +211,7 @@ namespace com.google.apps.peltzer.client.model.core
             if (face.vertexIds.Count < 3 || face.normal.sqrMagnitude == 0)
                 throw new ArgumentException($"Face {faceId} has no extrusion direction.", nameof(faceId));
 
-            var candidate = source.Clone();
-            var operation = candidate.StartOperation();
-            var cap = new List<int>(face.vertexIds.Count);
-            var offset = face.normal * distance;
-            foreach (var vertexId in face.vertexIds)
-            {
-                var point = source.VertexPositionInMeshCoords(vertexId);
-                cap.Add(operation.AddVertexMeshSpace(point + offset).id);
-            }
-            operation.ModifyFace(faceId, cap, face.properties);
-            for (int i = 0; i < cap.Count; ++i)
-            {
-                int next = (i + 1) % cap.Count;
-                operation.AddFace(new List<int> { face.vertexIds[i], face.vertexIds[next], cap[next], cap[i] },
-                    face.properties);
-            }
-            operation.Commit();
-            candidate.RecalcBounds();
-            return candidate;
+            return PullFaces(source, new[] { faceId }, Matrix4x4.Translate(face.normal * distance));
         }
     }
 }
