@@ -138,7 +138,7 @@ namespace TiltBrush
             base.EnableTool(enable);
             CancelGesture();
             if (enable) EatInput();
-            else ClearWireMeshes();
+            else ReleaseGeometryCaches();
         }
 
         public override void HideTool(bool hide)
@@ -155,16 +155,28 @@ namespace TiltBrush
             m_DissolvePreview.Dispose();
             m_SurfaceTarget.Dispose();
             if (m_TrailMesh != null) Destroy(m_TrailMesh);
-            m_TopologyOverlay?.Dispose();
-            m_PreviewBatch?.Dispose();
             m_MeshHandleDisplay?.Dispose();
             ClearSurfacePreview();
-            ClearWireMeshes();
+            ReleaseGeometryCaches();
             if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
             if (m_BooleanTargetMaterial != null) Destroy(m_BooleanTargetMaterial);
             if (m_CubePreviewMaterial != null) Destroy(m_CubePreviewMaterial);
             if (m_Material != null) Destroy(m_Material);
             base.OnDestroy();
+        }
+
+        // Each panel tool has its own instance. Keep buffers across gestures, but do
+        // not pin the largest edited mesh and its GPU buffers in every inactive tool.
+        private void ReleaseGeometryCaches()
+        {
+            m_TopologyOverlay?.Dispose();
+            m_TopologyOverlay = null;
+            m_PreviewBatch?.Dispose();
+            m_PreviewBatch = null;
+            m_RegionMesh = null;
+            m_RegionSeed = null;
+            m_RegionFaces.Clear();
+            ClearWireMeshes();
         }
 
         private SketchMemoryScript m_History;
