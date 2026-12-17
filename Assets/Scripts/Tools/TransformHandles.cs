@@ -20,6 +20,20 @@ namespace TiltBrush
         internal const float Arrow = 1.4f;
         internal const float Cube = .68f;
         internal const float OuterRadius = 1.72f;
+        internal static Handle PickHandle(Vector3 point, Vector3 pivot, Quaternion orientation, int mask, Vector3 normal)
+        {
+            return OnOuterRing(point, pivot, normal) ? Handle.Uniform : Pick(point, pivot, orientation, mask);
+        }
+
+        internal static float ScaleRatio(float ratio, bool snap) =>
+            snap ? Mathf.Max(.1f, Mathf.Round(ratio * 10) / 10) : ratio;
+
+        internal static Vector3 ViewNormal(Vector3 pivot)
+        {
+            Camera camera = App.VrSdk.GetVrCamera();
+            return camera == null ? Vector3.zero : (camera.transform.position - pivot).normalized;
+        }
+
         internal static bool IsAxisScale(Handle h) => h >= Handle.ScaleX && h <= Handle.ScaleZ;
 
         // A zero normal means uniform scaling is unavailable.
@@ -134,14 +148,32 @@ namespace TiltBrush
                 ? Vector3.ProjectOnPlane(delta, m_Axis) : Vector3.Project(delta, m_Axis);
         }
 
-        internal Vector3 GridTranslation(Vector3 point, GrabWidget widget, TrTransform start, float gridSize)
+        internal TrTransform ConstrainedDelta(Vector3 point, GrabWidget target, TrTransform start, bool snap,
+            bool usePivot = false)
+        {
+            var settings = SelectionManager.m_Instance;
+            if (IsRing(Active))
+            {
+                float step = settings.SnappingAngle;
+                if (snap && step <= 0) step = 15;
+                if (!settings.RotationSnapEnabled(Index(Active))) step = 0;
+                return Delta(point, step, target.SnapReleaseAngle(step));
+            }
+            float grid = settings.SnappingGridSize;
+            if (snap && grid <= 0) grid = settings.ConfiguredSnappingGridSize;
+            return TrTransform.T(GridTranslation(point, target, start, grid, usePivot));
+        }
+
+        internal Vector3 GridTranslation(Vector3 point, GrabWidget widget, TrTransform start, float gridSize,
+            bool usePivot = false)
         {
             var delta = Translation(point);
             if (gridSize <= 0) return delta;
             // Snap the same widget anchor as a direct grab. Constrain both the
             // input and the correction so neither can move a locked axis.
-            var position = start.translation + delta;
-            var snapped = widget.SnapPositionToGrid_GS(position, start.rotation, gridSize);
+            var position = (usePivot ? Pivot : start.translation) + delta;
+            var snapped = usePivot ? SelectionManager.m_Instance.SnapToGrid_GS(position, gridSize)
+                : widget.SnapPositionToGrid_GS(position, start.rotation, gridSize);
             return delta + ConstrainTranslation(snapped - position);
         }
 

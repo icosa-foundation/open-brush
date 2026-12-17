@@ -20,11 +20,6 @@ namespace TiltBrush
         private Vector3 m_RingNormal;
         private float m_StartSize;
 
-        private Handle PickHandle(Vector3 point, Vector3 pivot, Quaternion orientation, int mask)
-        {
-            return OnOuterRing(point, pivot, m_RingNormal) ? Handle.Uniform : Pick(point, pivot, orientation, mask);
-        }
-
         private static Vector3 RingNormal(GrabWidget widget, Vector3 pivot)
         {
             if (!widget.AllowTwoHandGrab || widget.GetSignedWidgetSize() == 0 ||
@@ -35,8 +30,7 @@ namespace TiltBrush
             }
             Vector2 range = widget.GetWidgetSizeRange();
             if (range.y <= range.x) { return Vector3.zero; }
-            Camera camera = App.VrSdk.GetVrCamera();
-            return camera == null ? Vector3.zero : (camera.transform.position - pivot).normalized;
+            return ViewNormal(pivot);
         }
         private GrabWidget.Axis m_ResizeAxis;
         private Controller m_Controller;
@@ -50,7 +44,7 @@ namespace TiltBrush
             if (!Eligible(m_Target) || InputManager.Wand.GetControllerGrip()) { return; }
             var point = Point(Controller.Brush);
             var orientation = m_Target.HandleOrientation_GS;
-            var hit = PickHandle(point, Pivot, orientation, ScaleMask());
+            var hit = PickHandle(point, Pivot, orientation, ScaleMask(), m_RingNormal);
             if (hit == Handle.None) { return; }
             if (!InputManager.Brush.GetControllerGrip())
             {
@@ -142,8 +136,8 @@ namespace TiltBrush
             Quaternion orientation = next.HandleOrientation_GS;
             Vector3 pivot = Pivot;
             m_RingNormal = RingNormal(next, pivot);
-            m_Brush = allowBrush ? PickHandle(Point(Controller.Brush), pivot, orientation, mask) : Handle.None;
-            m_Wand = allowWand ? PickHandle(Point(Controller.Wand), pivot, orientation, mask) : Handle.None;
+            m_Brush = allowBrush ? PickHandle(Point(Controller.Brush), pivot, orientation, mask, m_RingNormal) : Handle.None;
+            m_Wand = allowWand ? PickHandle(Point(Controller.Wand), pivot, orientation, mask, m_RingNormal) : Handle.None;
 
             var input = InputManager.m_Instance;
             if (EditingPivot && !input.GetCommand(InputManager.SketchCommands.Activate)) { End(); }
@@ -223,23 +217,13 @@ namespace TiltBrush
             }
             else
             {
-                var settings = SelectionManager.m_Instance;
-                float step = settings.SnappingAngle;
-                float grid = settings.SnappingGridSize;
-                if (snap && step <= 0) { step = 15; }
-                if (snap && grid <= 0) { grid = settings.ConfiguredSnappingGridSize; }
-                if (IsRing(active) && !settings.RotationSnapEnabled(Index(active))) { step = 0; }
-                var delta = IsRing(active) ? m_Drag.Delta(point, step, grabbed.SnapReleaseAngle(step))
-                    : TrTransform.T(m_Drag.GridTranslation(point, grabbed, m_Start, grid));
+                var delta = m_Drag.ConstrainedDelta(point, grabbed, m_Start, snap);
                 grabbed.RecordAndSetPosRot(delta * m_Start);
                 pivot = delta * pivot;
             }
             m_Display.Draw(pivot, grabbed.GrabTransform_GS.rotation * m_HandleFrame, ScaleMask(),
                 active, Handle.None, m_RingNormal);
         }
-
-        private static float ScaleRatio(float ratio, bool snap) =>
-            snap ? Mathf.Max(.1f, Mathf.Round(ratio * 10) / 10) : ratio;
 
         public void End(GrabWidget grabbed = null)
         {
