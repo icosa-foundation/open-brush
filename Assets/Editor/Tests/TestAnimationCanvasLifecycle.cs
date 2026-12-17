@@ -1337,6 +1337,60 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator SquashStopsAtEachTrackEndAndCopiesUnmaterializedPaint()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1 }, new[] { 3, 1 }, new[] { 6 } },
+                new List<bool> { true, true, true });
+            var bottom = manager.GetOrCreateContentCanvas(0, 0);
+            var top = manager.GetOrCreateContentCanvas(1, 0);
+            var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
+            AddPaintStroke(bottom, brush);
+            var held = AddPaintStroke(top, brush);
+            held.m_Color = Color.green;
+            var last = new Stroke(held) { m_Color = Color.blue };
+            last.SetParent(null);
+            manager.SetUnmaterializedDrawing(1, 3, new[] { last }, TrTransform.identity);
+            manager.SelectTimelineFrame(1, 0);
+            AnimationUI_Manager.KeyFrameOperation squash;
+            manager.ConfigurePlaybackDiagnosticsForTests(true, false);
+            try
+            {
+                manager.ResetPlaybackDiagnosticsForTests();
+                squash = manager.SquashAnimationTrack(top, bottom);
+                Assert.IsTrue(squash.Succeeded);
+                Assert.AreEqual(1, manager.CapturePlaybackDiagnosticsForTests().GlobalStrokeScans);
+            }
+            finally
+            {
+                manager.ConfigurePlaybackDiagnosticsForTests(false, false);
+            }
+
+            Color[] Colors(int frame)
+            {
+                var combined = manager.GetTimelineCanvas(0, frame);
+                return SketchMemoryScript.m_Instance.GetMemoryList
+                    .Where(s => s.Canvas == combined).Select(s => s.m_Color).ToArray();
+            }
+
+            Assert.AreEqual(6, manager.GetTimelineLength());
+            Assert.AreEqual(4, manager.Timeline[0].Frames.Count);
+            CollectionAssert.AreEqual(new[] { Color.red, Color.green }, Colors(0));
+            Assert.AreSame(manager.GetTimelineCanvas(0, 1), manager.GetTimelineCanvas(0, 2));
+            CollectionAssert.AreEqual(new[] { Color.green }, Colors(2));
+            CollectionAssert.AreEqual(new[] { Color.blue }, Colors(3));
+
+            manager.RestoreKeyFrameOperation(squash, (1, 0));
+            Assert.AreEqual(1, manager.Timeline[0].Frames.Count);
+            Assert.AreSame(bottom, manager.GetTimelineCanvas(0, 0));
+            Assert.AreSame(last.Canvas, manager.GetTimelineCanvas(1, 3));
+            manager.DiscardKeyFrameOperationUndoState(squash, false);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator DuplicateAndSquashPreserveWidgetPeersAndSharedStrokeMirror()
         {
             var manager = App.Scene.animationUI_manager;

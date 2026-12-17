@@ -3689,38 +3689,70 @@ namespace TiltBrush.FrameAnimation
                 return default;
             }
             beforeCopy?.Invoke();
-            var previousTimeline = CreateTimelineSnapshot();
-            var createdMirrors = new List<SymmetryMirror>();
+            // A shorter track becomes blank at its own end, even midway through a
+            // hold on the other track. A third, longer track plays no part in this copy.
             var boundaries = m_SparseTimeline.Tracks[sourceTrack].Spans.Select(span => span.StartFrame)
                 .Concat(m_SparseTimeline.Tracks[destinationTrack].Spans.Select(span => span.StartFrame))
-                .Append(GetTimelineLength()).Distinct().OrderBy(frame => frame).ToList();
-            var replacements = new List<(int start, int duration, AnimationTimelineModel.FrameValue value)>();
+                .Append(Timeline[sourceTrack].Frames.Count)
+                .Append(Timeline[destinationTrack].Frames.Count)
+                .Distinct().OrderBy(frame => frame).ToList();
+            var strokes = new Dictionary<CanvasScript, List<Stroke>>();
+            CanvasScript ResolveInput(int track, int frame)
+            {
+                var frames = Timeline[track].Frames;
+                if (frame >= frames.Count) return null;
+                // Unmaterialized strokes have no Canvas until the drawing is attached.
+                var canvas = frames[frame].Canvas ?? GetOrCreateContentCanvas(track, frame);
+                if (!strokes.ContainsKey(canvas)) strokes.Add(canvas, new List<Stroke>());
+                return canvas;
+            }
+
+            var inputs = new List<(int Start, int Duration, CanvasScript Bottom, CanvasScript Top)>();
             for (int i = 0; i + 1 < boundaries.Count; i++)
             {
                 int frame = boundaries[i];
-                CanvasScript sourceCanvas = Timeline[sourceTrack].Frames[frame].Canvas;
-                CanvasScript destinationCanvas = Timeline[destinationTrack].Frames[frame].Canvas;
-                var destinationStrokes = SketchMemoryScript.m_Instance.GetMemoryList
-                    .Where(stroke => stroke.Canvas == destinationCanvas).ToList();
-                CanvasScript combined = ReplicateDrawingToNewCanvas(
-                    destinationCanvas, destinationStrokes, createdMirrors, out _);
-                var sourceStrokes = SketchMemoryScript.m_Instance.GetMemoryList
-                    .Where(stroke => stroke.Canvas == sourceCanvas).ToList();
-                CanvasScript sourceCopy = ReplicateDrawingToNewCanvas(
-                    sourceCanvas, sourceStrokes, createdMirrors, out _, combined);
-                foreach (var widget in sourceCopy.GetComponentsInChildren<GrabWidget>(true))
-                    widget.SetCanvas(combined);
-                DestroyTimelineCanvas(sourceCopy);
-                replacements.Add((frame, boundaries[i + 1] - frame, NewDrawingFrameValue(combined)));
+                var bottom = ResolveInput(destinationTrack, frame);
+                var top = ResolveInput(sourceTrack, frame);
+                inputs.Add((frame, boundaries[i + 1] - frame, bottom, top));
+            }
+
+            // Capture once before copying adds strokes to memory. Sketch order is
+            // significant even for strokes with identical timestamps.
+            AnimationPerformanceStats.RecordGlobalStrokeScan();
+            foreach (var stroke in SketchMemoryScript.m_Instance.GetMemoryList)
+            {
+                var canvas = stroke.Canvas;
+                if (canvas != null && strokes.TryGetValue(canvas, out var drawing)) drawing.Add(stroke);
+            }
+
+            var previousTimeline = CreateTimelineSnapshot();
+            var createdMirrors = new List<SymmetryMirror>();
+            var replacements = new List<(int start, int duration, AnimationTimelineModel.FrameValue value)>();
+            foreach (var input in inputs)
+            {
+                var first = input.Bottom ?? input.Top;
+                CanvasScript combined = ReplicateDrawingToNewCanvas(first, strokes[first], createdMirrors, out _);
+                if (input.Bottom != null && input.Top != null)
+                {
+                    CanvasScript sourceCopy = ReplicateDrawingToNewCanvas(
+                        input.Top, strokes[input.Top], createdMirrors, out _, combined);
+                    foreach (var widget in sourceCopy.GetComponentsInChildren<GrabWidget>(true))
+                        widget.SetCanvas(combined);
+                    DestroyTimelineCanvas(sourceCopy);
+                }
+                replacements.Add((input.Start, input.Duration, NewDrawingFrameValue(combined)));
             }
             ApplySparseTimelineEdit(tracks =>
             {
+                var frames = tracks[destinationTrack].Frames;
+                int padding = boundaries[boundaries.Count - 1] - frames.Count;
+                if (padding > 0) frames.InsertRepeat(frames.Count, padding, NewEmptyFrameValue());
                 foreach (var replacement in replacements)
                     AnimationTimelineOperations.ReplaceRange(tracks, destinationTrack,
                         replacement.start, replacement.duration, replacement.value);
                 tracks[sourceTrack].Deleted = true;
             });
-            SelectTimelineFrame(destinationTrack, FrameOn);
+            SelectTimelineFrame(destinationTrack, Math.Min(FrameOn, Timeline[destinationTrack].Frames.Count - 1));
             ResetTimeline();
             return CompleteKeyFrameOperation((destinationTrack, FrameOn), null, null, previousTimeline, createdMirrors);
         }
