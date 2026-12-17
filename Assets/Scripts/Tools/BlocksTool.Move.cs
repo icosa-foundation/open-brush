@@ -22,8 +22,6 @@ namespace TiltBrush
         private List<FaceHit> m_StepTargets;
         private bool m_GroupStep;
         private float m_StepReleaseTime;
-        private int m_ScaleRepeat;
-        private float m_NextScaleTime;
         private Matrix4x4 m_LastMeshMotion;
         private Quaternion m_LastMeshTurn;
 
@@ -432,19 +430,8 @@ namespace TiltBrush
                 // Scroll has no release event. Keep successive wheel steps in the same preview.
                 m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);
             }
-            // Repeat only a scale that started on these targets. Keep the entire hold
-            // in the same preview and cap acceleration for precise edits on large parts.
-            if (!desktop && step.y != 0)
-            {
-                m_ScaleRepeat = (int)step.y;
-                m_NextScaleTime = Time.unscaledTime + 0.5f;
-            }
-            else if (!desktop && m_ScaleRepeat != 0 && Time.unscaledTime >= m_NextScaleTime)
-            {
-                m_ScaleRepeat = Mathf.Clamp(m_ScaleRepeat + (int)Mathf.Sign(m_ScaleRepeat), -4, 4);
-                step.y = m_ScaleRepeat;
-                m_NextScaleTime = Time.unscaledTime + 0.2f;
-            }
+            // Arm repeats only after the initial step has passed the target checks.
+            if (!desktop) step.y = RepeatScaleStep((int)step.y, 4);
             if (step.y != 0)
             {
                 float nextScale = desktop

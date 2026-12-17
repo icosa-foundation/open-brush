@@ -141,6 +141,23 @@ namespace TiltBrush
             return Mathf.Clamp(Mathf.Pow(1.2f, steps), 0.05f, 20f);
         }
         private bool m_StickLatched;
+        private int m_ScaleRepeat;
+        private float m_NextScaleTime;
+
+        private int RepeatScaleStep(int step, int maxSteps)
+        {
+            if (step != 0)
+            {
+                m_ScaleRepeat = step;
+                m_NextScaleTime = Time.unscaledTime + 0.5f;
+                return step;
+            }
+            if (m_ScaleRepeat == 0 || Time.unscaledTime < m_NextScaleTime) return 0;
+            m_NextScaleTime = Time.unscaledTime + 0.2f;
+            m_ScaleRepeat = Mathf.Clamp(m_ScaleRepeat + (int)Mathf.Sign(m_ScaleRepeat), -maxSteps, maxSteps);
+            return m_ScaleRepeat;
+        }
+
         private CanvasScript m_PlacementCanvas;
         private Pose m_CubePose;
         private MMesh m_CubeSnapSource;
@@ -314,7 +331,11 @@ namespace TiltBrush
                 input.GetCommandDown(InputManager.SketchCommands.ToggleReshape);
             if (!InputBlocked() && !held && switchMode)
             {
-                if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
+                if (Mode == EditMode.Boolean)
+                {
+                    m_ScaleRepeat = 0;
+                    m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
+                }
                 else if (Mode == EditMode.Erase)
                 {
                     ClearDissolvePreview();
@@ -361,7 +382,7 @@ namespace TiltBrush
             }
             if (Mode == EditMode.Boolean)
             {
-                UpdateBoolean(ray, rotation, down, desktop);
+                UpdateBoolean(ray, rotation, down, held, desktop);
                 return;
             }
             if (MeshMode)

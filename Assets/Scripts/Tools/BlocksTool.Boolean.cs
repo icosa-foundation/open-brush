@@ -54,6 +54,7 @@ namespace TiltBrush
             var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset));
             m_Cutter = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
             m_CutterScaleSteps = 0;
+            m_ScaleRepeat = 0;
             ClearMoveSnap();
         }
 
@@ -63,12 +64,26 @@ namespace TiltBrush
                 "Move the cutter inside a Blocks mesh or shape on the active layer.");
         }
 
-        private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool desktop)
+        private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool held, bool desktop)
         {
             if (m_Cutter == null) SetBooleanShape(0);
             int previousScale = m_CutterScaleSteps;
             bool wasLocked = m_SnapLocked;
-            float cutterScale = StepScale(ref m_CutterScaleSteps, StickStep(desktop).y);
+            float step = StickStep(desktop).y;
+            if (!desktop)
+            {
+                // Commit the displayed size even if a repeat falls on trigger-down.
+                // Consume deflections while held so release cannot restart scaling.
+                if (down || held)
+                {
+                    m_ScaleRepeat = 0;
+                    step = 0;
+                }
+                else step = RepeatScaleStep((int)step, 1);
+            }
+            float cutterScale = StepScale(ref m_CutterScaleSteps, step);
+            if (!desktop && previousScale != m_CutterScaleSteps)
+                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
             var center = desktop && FindTarget(ray, true, false, out var surface) ? surface.Point :
                 ray.GetPoint((desktop ? 0.6f : 0.08f) * App.METERS_TO_UNITS);
             var size = m_Cutter.localBounds.size;
