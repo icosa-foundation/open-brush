@@ -163,8 +163,8 @@ namespace TiltBrush
                     source.ModelCoordsToMeshCoords(mesh.MeshCoordsToModelCoords(destination));
             }
 
-            public bool SameFeature(VertexContact other) =>
-                Mesh == other.Mesh && Kind == other.Kind && Id == other.Id && End == other.End;
+            public bool SameFeature(MMesh mesh, Element kind, int id, int end) =>
+                Mesh == mesh && Kind == kind && Id == id && End == end;
         }
 
         private VertexContact? m_VertexContact;
@@ -445,8 +445,17 @@ namespace TiltBrush
                 Vector2.right * Mathf.Sign(value.x);
         }
 
+        // A held contact gets a slightly larger release radius. An exact hit on
+        // another feature still wins, even on very densely spaced vertices.
+        private const float ContactRetention = 1.2f;
+
+        private static float ContactScore(float squaredDistance, in VertexContact? retained,
+            MMesh mesh, Element kind, int id, int end) =>
+            retained.HasValue && retained.Value.SameFeature(mesh, kind, id, end)
+                ? squaredDistance / (ContactRetention * ContactRetention) : squaredDistance;
+
         private void FindSurfaceContact(MMesh mesh, List<Face> nearby, int moving, Matrix4x4 frame,
-            Vector3 tip, Vector3 localTip, ref float edgeDistance, ref float faceDistance)
+            Vector3 tip, Vector3 localTip, in VertexContact? retained, ref float edgeDistance, ref float faceDistance)
         {
             var warped = BlocksSnapGeometry.WarpedFaces(mesh);
             var all = mesh.GetFaces().GetEnumerator();
@@ -469,7 +478,8 @@ namespace TiltBrush
                         var local = ClosestOnEdge(mesh.VertexPositionInMeshCoords(first),
                             mesh.VertexPositionInMeshCoords(last), localTip);
                         var point = frame.MultiplyPoint3x4(local);
-                        float distance = (point - tip).sqrMagnitude;
+                        float distance = ContactScore((point - tip).sqrMagnitude, retained,
+                            mesh, Element.Edge, first, last);
                         if (distance < edgeDistance)
                         {
                             edgeDistance = distance;
@@ -491,7 +501,8 @@ namespace TiltBrush
                     var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
                     var local = localTip - Vector3.Dot(localTip - first, face.normal) * face.normal;
                     var point = frame.MultiplyPoint3x4(local);
-                    float distance = (point - tip).sqrMagnitude;
+                    float distance = ContactScore((point - tip).sqrMagnitude, retained,
+                        mesh, Element.Face, polygon.id, polygon.id);
                     if (distance >= faceDistance || !FaceSubdivision.ContainsPoint(mesh, face, local)) continue;
                     faceDistance = distance;
                     m_VertexContact = new VertexContact(m_Target.Mesh, mesh,
@@ -500,14 +511,16 @@ namespace TiltBrush
             }
         }
 
-        private Vector3 SnapDraggedVertex(Matrix4x4 modelToWorld, Vector3 translation, Vector3 gridDelta, bool surfaces)
+        private Vector3 SnapDraggedVertex(Matrix4x4 modelToWorld, Vector3 translation, Vector3 gridDelta,
+            bool surfaces, VertexContact? retained)
         {
             int moving = m_Target.Face.vertexIds[m_Target.Index];
             var origin = m_Target.Vertex(moving);
             var tip = origin + translation;
             var inverse = modelToWorld.inverse;
             var modelTip = inverse.MultiplyPoint3x4(tip);
-            var region = TipRegion(modelTip, inverse, PickRadius);
+            float reach = retained?.Kind == Element.Vertex ? PickRadius * ContactRetention : PickRadius;
+            var region = TipRegion(modelTip, inverse, reach);
             var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
                 m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
             float best = PickRadius * PickRadius;
@@ -520,7 +533,7 @@ namespace TiltBrush
                 if (mesh.faceCount == 0 || !mesh.bounds.Intersects(region)) continue;
                 var frame = modelToWorld * mesh.GetTransform();
                 var localTip = mesh.ModelCoordsToMeshCoords(modelTip);
-                var nearby = NearbyFaces(m_SnapGeometry, mesh, localTip, frame.inverse, PickRadius);
+                var nearby = NearbyFaces(m_SnapGeometry, mesh, localTip, frame.inverse, reach);
                 if (nearby == null)
                 {
                     foreach (var vertex in mesh.GetVertices()) Consider(vertex.id, vertex.loc);
@@ -536,13 +549,13 @@ namespace TiltBrush
                 }
 
                 if (surfaces && nearby?.Count != 0 && m_VertexContact?.Kind != Element.Vertex)
-                    FindSurfaceContact(mesh, nearby, moving, frame, tip, localTip, ref edgeDistance, ref faceDistance);
+                    FindSurfaceContact(mesh, nearby, moving, frame, tip, localTip, retained, ref edgeDistance, ref faceDistance);
 
                 void Consider(int id, Vector3 position)
                 {
                     if (mesh == m_Target.Mesh && id == moving) return;
                     var candidate = frame.MultiplyPoint3x4(position);
-                    float distance = (candidate - tip).sqrMagnitude;
+                    float distance = ContactScore((candidate - tip).sqrMagnitude, retained, mesh, Element.Vertex, id, id);
                     if (distance >= best)
                     {
                         // A coincident point on an earlier part must not mask a
@@ -582,6 +595,7 @@ namespace TiltBrush
                 turn = Quaternion.identity;
             }
             m_NormalPull = null;
+            var retained = !desktop && m_PreviewValid ? m_VertexContact : null;
             m_VertexContact = null;
             bool snapping = !MeshMode && SnapHeld(desktop);
             m_ProjectFaces = Mode == EditMode.Reshape && snapping;
@@ -613,7 +627,7 @@ namespace TiltBrush
                         var axes = BlocksSnapPose.PartAxes(frame);
                         var snapped = axes * BlocksSnapPose.RoundPoint(Quaternion.Inverse(axes) * translation, grid);
                         translation = m_Selection.Count == 1 && m_Target.Kind == Element.Vertex
-                            ? SnapDraggedVertex(frame, translation, snapped, !desktop) : snapped;
+                            ? SnapDraggedVertex(frame, translation, snapped, !desktop, retained) : snapped;
                     }
                     else translation = Vector3.zero;
                 }
@@ -647,7 +661,7 @@ namespace TiltBrush
             if (!desktop && held && m_PreviewValid && m_VertexContact is { } contact)
             {
                 ShowPoint(contact.Point, weld: WeldVertexId.HasValue);
-                if (!previous.HasValue || !contact.SameFeature(previous.Value))
+                if (!previous.HasValue || !previous.Value.SameFeature(contact.Mesh, contact.Kind, contact.Id, contact.End))
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.025f);
             }
         }
