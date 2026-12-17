@@ -24,6 +24,7 @@ namespace TiltBrush
         internal class VideoState
         {
             public bool Paused;
+            public bool Loop = true;
             public float Volume;
             public float? Time;
         }
@@ -115,6 +116,7 @@ namespace TiltBrush
             if (VideoController != null)
             {
                 m_InitialState = GetPlaybackState();
+                ImageTexture = m_NoImageTexture;
                 VideoController.Dispose();
                 VideoController = null;
             }
@@ -127,58 +129,49 @@ namespace TiltBrush
             VideoController = null;
         }
 
-        internal VideoState GetPlaybackState()
-        {
-            if (VideoController == null && m_InitialState == null) return null;
-            if (VideoController?.Initialized != true && m_InitialState != null)
-            {
-                return new VideoState
-                {
-                    Paused = m_InitialState.Paused,
-                    Time = m_InitialState.Time,
-                    Volume = m_InitialState.Volume,
-                };
-            }
-            return new VideoState
-            {
-                Paused = !VideoController.Playing,
-                Time = VideoController.Time,
-                Volume = VideoController.Volume,
-            };
-        }
-
         private void Play()
         {
             if (m_Video == null || VideoController != null)
             {
                 return;
             }
-            // If instances of the video already exist, don't override with new state.
-            if (m_Video.HasInstances)
+            VideoController = m_Video.CreateController();
+            if (m_InitialState != null)
             {
+                VideoController.Volume = m_InitialState.Volume;
+                VideoController.Loop = m_InitialState.Loop;
+                if (m_InitialState.Time.HasValue) VideoController.Time = m_InitialState.Time.Value;
+                VideoController.Playing = !m_InitialState.Paused;
                 m_InitialState = null;
             }
-            VideoController = m_Video.CreateController();
             VideoController.OnVideoInitialized += OnVideoInitialized;
+        }
+
+        internal VideoState GetPlaybackState()
+        {
+            if (VideoController != null)
+            {
+                return new VideoState
+                {
+                    Paused = !VideoController.Playing,
+                    Loop = VideoController.Loop,
+                    Time = VideoController.Time,
+                    Volume = VideoController.Volume,
+                };
+            }
+            return m_InitialState == null ? null : new VideoState
+            {
+                Paused = m_InitialState.Paused,
+                Loop = m_InitialState.Loop,
+                Time = m_InitialState.Time,
+                Volume = m_InitialState.Volume,
+            };
         }
 
         private void OnVideoInitialized()
         {
             ImageTexture = VideoController.VideoTexture;
             UpdateScale();
-            if (m_InitialState != null)
-            {
-                VideoController.Volume = m_InitialState.Volume;
-                if (m_InitialState.Time.HasValue)
-                {
-                    VideoController.Time = m_InitialState.Time.Value;
-                }
-                if (m_InitialState.Paused)
-                {
-                    VideoController.Playing = false;
-                }
-                m_InitialState = null;
-            }
         }
 
         public static VideoWidget FromTiltVideo(TiltVideo tiltVideo)
@@ -195,11 +188,11 @@ namespace TiltBrush
                 ControllerConsoleScript.m_Instance.AddNewLine(
                     $"Could not find video {App.VideoLibraryPath()}\\{tiltVideo.FilePath}.");
             }
-            videoWidget.SetVideo(video);
             videoWidget.m_InitialState = new VideoState
             {
                 Volume = tiltVideo.Volume,
                 Paused = tiltVideo.Paused,
+                Loop = tiltVideo.Loop,
             };
             if (tiltVideo.Paused)
             {
@@ -207,6 +200,7 @@ namespace TiltBrush
             }
             // Apply saved local coordinates only after binding the authored frame.
             videoWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltVideo.LayerId, tiltVideo.FrameId));
+            videoWidget.SetVideo(video);
             videoWidget.SetSignedWidgetSize(tiltVideo.Transform.scale);
             videoWidget.Show(bShow: true, bPlayAudio: false);
             videoWidget.transform.localPosition = tiltVideo.Transform.translation;
@@ -243,8 +237,8 @@ namespace TiltBrush
             clone.transform.rotation = rotation;
             HierarchyUtils.RecursivelySetLayer(clone.transform, gameObject.layer);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(clone.GetTiltMeterCost(), up: true);
-            clone.TwoSided = TwoSided;
             clone.CloneInitialMaterials(this);
+            clone.TwoSided = TwoSided;
             clone.TrySetCanvasKeywordsFromObject(transform);
             return clone;
         }

@@ -416,6 +416,7 @@ namespace TiltBrush
                     video.Paused = playback.Paused;
                     video.Time = playback.Time.GetValueOrDefault();
                     video.Volume = playback.Volume;
+                    video.Loop = playback.Loop;
                 }
                 return video;
             }

@@ -3651,14 +3651,16 @@ namespace TiltBrush.Tests
                 var expectedVideo = new TiltVideo
                 {
                     FilePath = "ob-widget-frame-test-missing.mp4", LayerId = 1, FrameId = 1, Transform = pose,
-                    Paused = true, Time = 4.5f, Volume = .3f, TwoSided = true,
+                    Paused = true, Time = 4.5f, Volume = .3f, Loop = false, TwoSided = true,
                 };
                 var videoWidget = VideoWidget.FromTiltVideo(ReadWrittenMetadata(expectedVideo));
                 AssertPlacement(videoWidget, authored);
                 var video = ReadWrittenMetadata(MetadataUtils.GetTiltVideos(mapping)).Single();
                 Assert.AreEqual((1, 1), (video.LayerId, video.FrameId));
                 AssertPose(video.Transform);
-                Assert.AreEqual((true, 4.5f, .3f, true), (video.Paused, video.Time, video.Volume, video.TwoSided));
+                Assert.AreEqual((true, 4.5f, .3f, false, true),
+                    (video.Paused, video.Time, video.Volume, video.Loop, video.TwoSided));
+                Assert.IsTrue(Newtonsoft.Json.JsonConvert.DeserializeObject<TiltVideo>("{}").Loop);
             }
             finally
             {
