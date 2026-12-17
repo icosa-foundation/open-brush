@@ -128,20 +128,33 @@ namespace TiltBrush
             return $"Layer({_CanvasScript.name})";
         }
 
-        [LuaDocsDescription("Is the layer the active layer. Making another layer inactive will make the main layer the active layer again.")]
+        [LuaDocsDescription("Activates this layer at the playhead. Deactivating it returns to the main layer on the same frame.")]
         public bool active
         {
-            get => App.Scene.ActiveCanvas == _CanvasScript;
+            get
+            {
+                var current = App.Scene.ActiveCanvas;
+                if (current == _CanvasScript) return true;
+                var timeline = ApiMethods.CurrentAnimationTimeline;
+                var track = timeline?.GetLayerTrackId(_CanvasScript);
+                return track.HasValue && track == timeline.GetLayerTrackId(current);
+            }
             set
             {
-                if (value)
+                if (!value && !active) return;
+                // A saved layer can point at an earlier drawing on this track.
+                // Like ActivateLayerCommand, always select the drawing at the playhead.
+                var timeline = ApiMethods.CurrentAnimationTimeline;
+                if (timeline == null)
                 {
-                    App.Scene.ActiveCanvas = _CanvasScript;
+                    App.Scene.ActiveCanvas = value ? _CanvasScript : App.Scene.CurrentMainCanvas;
+                    return;
                 }
-                else if (active) // Only switch to the main layer if this layer already is the active layer
-                {
-                    App.Scene.ActiveCanvas = App.Scene.MainCanvas;
-                }
+                if (timeline.GetChanging()) return;
+                var target = value ? index : 0;
+                if (target < 0) return;
+                var canvas = App.Scene.GetCanvasFromLayerNum(target);
+                if (canvas != null) App.Scene.ActiveCanvas = canvas;
             }
         }
 

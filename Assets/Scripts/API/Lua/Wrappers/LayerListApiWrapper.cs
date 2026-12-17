@@ -76,7 +76,7 @@ namespace TiltBrush
         public LayerApiWrapper active
         {
             get => new(App.Scene.ActiveCanvas);
-            set => App.Scene.ActiveCanvas = value._CanvasScript;
+            set => value.active = true;
         }
 
     }

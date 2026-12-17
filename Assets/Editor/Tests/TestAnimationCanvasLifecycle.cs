@@ -2444,6 +2444,7 @@ namespace TiltBrush.Tests
                 "Materializing an inactive track must preserve the active track");
             CollectionAssert.AreEqual(new[] { layerDrawing }, App.Scene.m_LayerCanvases);
 
+            var savedLayers = SketchApiWrapper.layers;
             CanvasScript futureLayerDrawing = manager.GetOrCreateContentCanvas(1, 1);
             Assert.AreSame(mainDrawing, App.Scene.ActiveCanvas);
             Assert.AreSame(mainDrawing, App.Scene.CurrentMainCanvas);
@@ -2456,6 +2457,14 @@ namespace TiltBrush.Tests
             Assert.AreSame(futureMainDrawing, App.Scene.CurrentMainCanvas);
             CollectionAssert.AreEqual(new[] { futureLayerDrawing }, App.Scene.m_LayerCanvases);
             Assert.AreEqual((0, 1), manager.GetCanvasLocation(App.Scene.ActiveCanvas));
+
+            var savedLayer = savedLayers[1];
+            savedLayers.active = savedLayer;
+            Assert.AreSame(futureLayerDrawing, App.Scene.ActiveCanvas);
+            Assert.IsTrue(savedLayer.active);
+            savedLayer.active = false;
+            Assert.AreSame(futureMainDrawing, App.Scene.ActiveCanvas);
+            Assert.AreEqual(1, manager.FrameOn);
 
             // Repeat with the layer track active and another empty span at the playhead.
             manager.StartTimeline();
