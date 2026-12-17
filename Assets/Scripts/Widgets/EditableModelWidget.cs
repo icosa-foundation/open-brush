@@ -102,13 +102,8 @@ namespace TiltBrush
             transform.localScale = m_Size * m_AxisScale;
         }
 
-        internal override Axis HandleScaleAxis(int index) => GetScaleAxis((Axis)index, out _, out _);
-
-        internal override float HandleExtent(int index)
-        {
-            GetScaleAxis((Axis)index, out _, out float extent);
-            return extent;
-        }
+        internal override Axis HandleScaleAxis(int index, out float extent) =>
+            GetScaleAxis((Axis)index, out _, out extent);
 
         internal void SetHandleResizeGesture(Axis? axis)
         {

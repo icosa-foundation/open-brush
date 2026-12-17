@@ -155,55 +155,12 @@ namespace TiltBrush
         public override Axis GetScaleAxis(Vector3 handA, Vector3 handB, out Vector3 axisVec, out float extent)
         {
             Debug.Assert(m_LockedManipulationAxis != null);
-            Axis axis = m_LockedManipulationAxis ?? Axis.Invalid;
-
-            float parentScale = TrTransform.FromTransform(transform.parent).scale;
-            Vector3 delta = handB - handA;
-            Vector3 extents = DomeExtents;
-
-            switch (axis)
-            {
-                case Axis.X:
-                case Axis.Y:
-                case Axis.Z:
-                    Vector3 axisVec_OS = Vector3.zero;
-                    axisVec_OS[(int)axis] = 1;
-                    axisVec = transform.TransformDirection(axisVec_OS);
-                    extent = parentScale * extents[(int)axis];
-                    break;
-                case Axis.YZ:
-                    {
-                        Vector3 plane = transform.rotation * new Vector3(1, 0, 0);
-                        axisVec = (delta - Vector3.Dot(delta, plane) * plane).normalized;
-                        extent = parentScale * Mathf.Max(extents[1], extents[2]);
-                        break;
-                    }
-                case Axis.XZ:
-                    {
-                        Vector3 plane = transform.rotation * new Vector3(0, 1, 0);
-                        axisVec = (delta - Vector3.Dot(delta, plane) * plane).normalized;
-                        extent = parentScale * Mathf.Max(extents[0], extents[2]);
-                        break;
-                    }
-                case Axis.XY:
-                    {
-                        Vector3 plane = transform.rotation * new Vector3(0, 0, 1);
-                        axisVec = (delta - Vector3.Dot(delta, plane) * plane).normalized;
-                        extent = parentScale * Mathf.Max(extents[0], extents[1]);
-                        break;
-                    }
-                case Axis.Invalid:
-                    axisVec = default;
-                    extent = default;
-                    break;
-                default:
-                    throw new NotImplementedException(axis.ToString());
-            }
-
-            return axis;
+            return DimensionScaleAxis(m_LockedManipulationAxis ?? Axis.Invalid, DomeExtents, handB - handA,
+                out axisVec, out extent);
         }
 
-        internal override Axis HandleScaleAxis(int index) => (Axis)index;
+        internal override Axis HandleScaleAxis(int index, out float extent) =>
+            DimensionScaleAxis((Axis)index, DomeExtents, Vector3.zero, out _, out extent);
 
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {

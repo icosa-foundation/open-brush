@@ -121,27 +121,8 @@ namespace TiltBrush
             out Vector3 axisVec, out float extent)
         {
             Debug.Assert(m_LockedManipulationAxis != null);
-            Axis axis = m_LockedManipulationAxis ?? Axis.Invalid;
-            float parentScale = TrTransform.FromTransform(transform.parent).scale;
-
-            switch (axis)
-            {
-                case Axis.X:
-                case Axis.Y:
-                case Axis.Z:
-                    Vector3 axisVec_LS = Vector3.zero;
-                    axisVec_LS[(int)axis] = 1;
-                    axisVec = transform.TransformDirection(axisVec_LS);
-                    extent = parentScale * VolumeExtents[(int)axis];
-                    break;
-                case Axis.Invalid:
-                    axisVec = default;
-                    extent = default;
-                    break;
-                default:
-                    throw new NotImplementedException(axis.ToString());
-            }
-            return axis;
+            return DimensionScaleAxis(m_LockedManipulationAxis ?? Axis.Invalid, VolumeExtents, handB - handA,
+                out axisVec, out extent);
         }
 
         protected override void OnUpdate()
@@ -199,7 +180,8 @@ namespace TiltBrush
             }
         }
 
-        internal override Axis HandleScaleAxis(int index) => (Axis)index;
+        internal override Axis HandleScaleAxis(int index, out float extent) =>
+            DimensionScaleAxis((Axis)index, VolumeExtents, Vector3.zero, out _, out extent);
 
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {

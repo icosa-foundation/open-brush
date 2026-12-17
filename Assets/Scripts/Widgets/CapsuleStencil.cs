@@ -135,42 +135,8 @@ namespace TiltBrush
         {
             // Unexpected -- normally we're only called during a 2-handed manipulation
             Debug.Assert(m_LockedManipulationAxis != null);
-            Axis axis = m_LockedManipulationAxis ?? Axis.Invalid;
-
-            float parentScale = TrTransform.FromTransform(transform.parent).scale;
-
-            // Fill in axisVec, extent
-            switch (axis)
-            {
-                case Axis.Y:
-                    {
-                        Vector3 axisVec_LS = Vector3.zero;
-                        axisVec_LS[(int)axis] = 1;
-                        axisVec = transform.TransformDirection(axisVec_LS);
-                        extent = parentScale * Extents[(int)axis];
-                        break;
-                    }
-                case Axis.XZ:
-                    {
-                        // Flatten the vector between the controllers with respect to "up" and use that as the axis
-                        // to perform the non-uniform scale.
-                        Vector3 vHands = handB - handA;
-                        vHands -= transform.up * Vector3.Dot(transform.up, vHands);
-                        axisVec = vHands.normalized;
-                        // Make sure caller doesn't try to do anything funny with this axis, like
-                        // index into Extents[], create their own axis direction, etc
-                        extent = parentScale * Extents[0];
-                        break;
-                    }
-                case Axis.Invalid:
-                    axisVec = default(Vector3);
-                    extent = default(float);
-                    break;
-                default:
-                    throw new NotImplementedException(axis.ToString());
-            }
-
-            return axis;
+            return DimensionScaleAxis(m_LockedManipulationAxis ?? Axis.Invalid, Extents, handB - handA,
+                out axisVec, out extent);
         }
 
         /// Maintains the invariants:
@@ -220,7 +186,8 @@ namespace TiltBrush
             }
         }
 
-        internal override Axis HandleScaleAxis(int index) => index == 1 ? Axis.Y : Axis.XZ;
+        internal override Axis HandleScaleAxis(int index, out float extent) =>
+            DimensionScaleAxis(index == 1 ? Axis.Y : Axis.XZ, Extents, Vector3.zero, out _, out extent);
 
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {

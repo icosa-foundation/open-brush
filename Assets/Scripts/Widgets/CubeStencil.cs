@@ -131,30 +131,8 @@ namespace TiltBrush
         {
             // Unexpected -- normally we're only called during a 2-handed manipulation
             Debug.Assert(m_LockedManipulationAxis != null);
-            Axis axis = m_LockedManipulationAxis ?? Axis.Invalid;
-
-            float parentScale = TrTransform.FromTransform(transform.parent).scale;
-
-            // Fill in axisVec, extent
-            switch (axis)
-            {
-                case Axis.X:
-                case Axis.Y:
-                case Axis.Z:
-                    Vector3 axisVec_LS = Vector3.zero;
-                    axisVec_LS[(int)axis] = 1;
-                    axisVec = transform.TransformDirection(axisVec_LS);
-                    extent = parentScale * Extents[(int)axis];
-                    break;
-                case Axis.Invalid:
-                    axisVec = default(Vector3);
-                    extent = default(float);
-                    break;
-                default:
-                    throw new NotImplementedException(axis.ToString());
-            }
-
-            return axis;
+            return DimensionScaleAxis(m_LockedManipulationAxis ?? Axis.Invalid, Extents, handB - handA,
+                out axisVec, out extent);
         }
 
         CubeFace NormalToFaceMap(Vector3 norm)
@@ -184,7 +162,8 @@ namespace TiltBrush
             return CubeFace.Back;
         }
 
-        internal override Axis HandleScaleAxis(int index) => (Axis)index;
+        internal override Axis HandleScaleAxis(int index, out float extent) =>
+            DimensionScaleAxis((Axis)index, Extents, Vector3.zero, out _, out extent);
 
         public override void RecordAndApplyScaleToAxis(float deltaScale, Axis axis)
         {

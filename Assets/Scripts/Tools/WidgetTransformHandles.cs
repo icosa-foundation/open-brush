@@ -108,7 +108,7 @@ namespace TiltBrush
             int mask = 0;
             for (int i = 0; i < 3; ++i)
             {
-                if (m_Target.HandleScaleAxis(i) != GrabWidget.Axis.Invalid && m_Target.HandleExtent(i) > 0)
+                if (m_Target.HandleScaleAxis(i, out float extent) != GrabWidget.Axis.Invalid && extent > 0)
                 {
                     mask |= 1 << i;
                 }
@@ -181,8 +181,7 @@ namespace TiltBrush
             }
             else if (IsAxisScale(hit))
             {
-                m_ResizeAxis = grabbed.HandleScaleAxis(Index(hit));
-                m_InitialExtent = grabbed.HandleExtent(Index(hit));
+                m_ResizeAxis = grabbed.HandleScaleAxis(Index(hit), out m_InitialExtent);
                 (grabbed as EditableModelWidget)?.SetHandleResizeGesture(m_ResizeAxis);
             }
         }
@@ -211,9 +210,9 @@ namespace TiltBrush
             }
             else if (IsAxisScale(active))
             {
-                float extent = grabbed.HandleExtent(Index(active));
+                var axis = grabbed.HandleScaleAxis(Index(active), out float extent);
                 Vector2 limits = grabbed.GetAxisSizeRange();
-                if (extent > Mathf.Epsilon && m_ResizeAxis != GrabWidget.Axis.Invalid)
+                if (extent > Mathf.Epsilon && axis == m_ResizeAxis && axis != GrabWidget.Axis.Invalid)
                 {
                     float desired = Mathf.Clamp(m_InitialExtent * ScaleRatio(m_Drag.Scale(point), snap), limits.x, limits.y);
                     if (!Mathf.Approximately(extent, desired))

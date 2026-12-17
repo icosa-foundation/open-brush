@@ -1201,10 +1201,42 @@ namespace TiltBrush
             ? m_BoxCollider.transform.TransformPoint(m_BoxCollider.center) : GrabTransform_GS.position;
 
         // Opt in only for dimensions with an actual non-uniform resize command.
-        internal virtual Axis HandleScaleAxis(int index) => Axis.Invalid;
+        internal virtual Axis HandleScaleAxis(int index, out float extent)
+        {
+            extent = 0;
+            return Axis.Invalid;
+        }
 
-        internal virtual float HandleExtent(int index) => m_BoxCollider != null
-            ? Mathf.Abs(m_BoxCollider.size[index] * m_BoxCollider.transform.lossyScale[index]) : 0;
+        // Both handles and two-hand grabs resize the actual shape in global units.
+        // For coupled axes the hands define the direction within the resize plane.
+        protected Axis DimensionScaleAxis(Axis axis, Vector3 dimensions, Vector3 handDelta,
+            out Vector3 direction, out float extent)
+        {
+            if (axis == Axis.Invalid)
+            {
+                direction = Vector3.zero;
+                extent = 0;
+                return axis;
+            }
+            float scale = Mathf.Abs(TrTransform.FromTransform(transform.parent).scale);
+            if (axis <= Axis.Z)
+            {
+                var unit = Vector3.zero;
+                unit[(int)axis] = 1;
+                direction = transform.TransformDirection(unit);
+                extent = scale * dimensions[(int)axis];
+            }
+            else
+            {
+                // YZ, XZ and XY omit X, Y and Z respectively.
+                int normal = (int)axis - (int)Axis.YZ;
+                var unit = Vector3.zero;
+                unit[normal] = 1;
+                direction = Vector3.ProjectOnPlane(handDelta, transform.TransformDirection(unit)).normalized;
+                extent = scale * Mathf.Max(dimensions[(normal + 1) % 3], dimensions[(normal + 2) % 3]);
+            }
+            return axis;
+        }
 
         internal bool ConstrainedHandleActive { get; set; }
 
