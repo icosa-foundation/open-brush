@@ -145,8 +145,9 @@ namespace com.google.apps.peltzer.client.model.core
         // Open Blocks repairs edited faces before publishing a topology change.
         // Only split changed polygons so toggling the preference is not retroactive.
         internal static bool TryFinishTopology(MMesh source, MMesh mesh, bool allowNoncoplanarFaces,
-            MMesh.GeometryOperation operation = null, HashSet<int> moved = null)
+            out IReadOnlyCollection<int> changed, MMesh.GeometryOperation operation = null, HashSet<int> moved = null)
         {
+            changed = null;
             if (mesh.faceCount == 0) return false;
             // Subdivision and extrusion have a single edit log. Dissolve can span
             // several operations, so compare its final revision to the original.
@@ -156,7 +157,9 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int id in affected)
                 if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face)) return false;
             mesh.RecalcBounds();
-            return MeshMath.PreservesClosedVolume(source, mesh);
+            if (!MeshMath.PreservesClosedVolume(source, mesh)) return false;
+            changed = affected;
+            return true;
         }
 
         internal static bool ValidFace(MMesh mesh, Face face, MMesh reshapeSource = null)

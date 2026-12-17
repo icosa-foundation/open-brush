@@ -59,7 +59,13 @@ namespace com.google.apps.peltzer.client.model.core
         public static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
             float mergeDistance, float? distance, bool allowNoncoplanarFaces,
             ISet<(int start, int end)> collapsedCaps = null)
+            => Extrude(source, faceIds, motion, mergeDistance, distance, allowNoncoplanarFaces, collapsedCaps, out _);
+
+        public static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
+            float mergeDistance, float? distance, bool allowNoncoplanarFaces,
+            ISet<(int start, int end)> collapsedCaps, out IReadOnlyCollection<int> affectedFaces)
         {
+            affectedFaces = null;
             collapsedCaps?.Clear();
             var remaining = new HashSet<int>(faceIds);
             var selected = distance.HasValue ? new HashSet<int>(remaining) : null;
@@ -177,7 +183,8 @@ namespace com.google.apps.peltzer.client.model.core
             }
             MeshFixer.RemoveUnusedOriginals(source, op, originals);
             op.Commit();
-            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, op, op.addedVertices) ? mesh : null;
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces,
+                out affectedFaces, op, op.addedVertices) ? mesh : null;
         }
 
         private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,

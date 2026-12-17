@@ -164,7 +164,7 @@ namespace com.google.apps.peltzer.client.model.core
             var op = mesh.StartOperation();
             if (!Split(source, cuts, op)) return null;
             op.Commit();
-            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, op) ? mesh : null;
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out _, op) ? mesh : null;
         }
 
         // During a drag only split the affected loops. Do not clone the entire

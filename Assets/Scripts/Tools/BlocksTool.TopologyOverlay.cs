@@ -25,13 +25,13 @@ namespace TiltBrush
         }
 
         private bool DrawTopology(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover,
-            int? weldedVertex = null, bool rejected = false)
+            int? weldedVertex = null, bool rejected = false, IReadOnlyCollection<int> changed = null)
         {
             m_TopologyOverlay ??= new TopologyOverlay();
             var region = (Mode == EditMode.Extrude || Mode == EditMode.Reshape) &&
                 m_SelectCoplanar && hover.Face != null && hover.Kind == Element.Face
                 ? ConnectedRegion(part) : null;
-            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region, m_SnapGeometry, rejected);
+            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region, m_SnapGeometry, rejected, changed);
         }
 
         private class OverlayBatch
@@ -276,7 +276,8 @@ namespace TiltBrush
                 return (a + segment * t - tip).sqrMagnitude;
             }
 
-            private void FindNearby(Vector3 tip, Dictionary<MMesh, BlocksSnapGeometry> index)
+            private void FindNearby(Vector3 tip, Dictionary<MMesh, BlocksSnapGeometry> index,
+                MMesh source, IReadOnlyCollection<int> changed)
             {
                 // The larger sphere contains the entire reveal sphere until the tip crosses the margin.
                 const float margin = RevealRadius * 0.5f;
@@ -288,27 +289,25 @@ namespace TiltBrush
 
                 // Only reuse an index the picker already built. Drag previews can produce
                 // a new revision every frame. Never retain those in the picking cache.
-                if (index.ContainsKey(m_Revision))
+                var indexed = changed == null ? m_Revision : source;
+                if (index.ContainsKey(indexed))
                 {
                     var inverse = m_Frame.inverse;
                     var center = inverse.MultiplyPoint3x4(tip) / App.METERS_TO_UNITS;
-                    var faces = NearbyFaces(index, m_Revision, center, inverse,
+                    var faces = NearbyFaces(index, indexed, center, inverse,
                         (RevealRadius + margin) / App.METERS_TO_UNITS);
                     if (faces != null)
                     {
+                        // Resolve old candidates against the current loops, skipping deletions.
+                        // Include new faces and those moved into range from outside the query.
                         foreach (var face in faces)
                         {
-                            var loop = face.vertexIds;
-                            for (int i = 0; i < loop.Count; i++)
-                            {
-                                int a = m_Indices[loop[i]];
-                                int b = m_Indices[loop[(i + 1) % loop.Count]];
-                                if (((Vector3)m_Positions[a] - tip).sqrMagnitude <= rangeSquared)
-                                    m_NearbyVertices.Add(a);
-                                var edge = Edge(a, b);
-                                if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
-                            }
+                            if (changed == null) Include(face);
+                            else if (m_Revision.TryGetFace(face.id, out var current)) Include(current);
                         }
+                        if (changed != null)
+                            foreach (int id in changed)
+                                if (m_Revision.TryGetFace(id, out var edited)) Include(edited);
                         return;
                     }
                 }
@@ -316,6 +315,20 @@ namespace TiltBrush
                     if (((Vector3)m_Positions[i] - tip).sqrMagnitude <= rangeSquared) m_NearbyVertices.Add(i);
                 foreach (var edge in m_Edges)
                     if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
+
+                void Include(Face face)
+                {
+                    var loop = face.vertexIds;
+                    for (int i = 0; i < loop.Count; i++)
+                    {
+                        int a = m_Indices[loop[i]];
+                        int b = m_Indices[loop[(i + 1) % loop.Count]];
+                        if (((Vector3)m_Positions[a] - tip).sqrMagnitude <= rangeSquared)
+                            m_NearbyVertices.Add(a);
+                        var edge = Edge(a, b);
+                        if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
+                    }
+                }
             }
 
             private int Highlight(FaceHit hover, int? weldedVertex, HashSet<int> region)
@@ -350,11 +363,12 @@ namespace TiltBrush
             }
 
             public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex, EditMode mode,
-                HashSet<int> region, Dictionary<MMesh, BlocksSnapGeometry> index, bool rejected)
+                HashSet<int> region, Dictionary<MMesh, BlocksSnapGeometry> index, bool rejected,
+                IReadOnlyCollection<int> changed)
             {
                 if (revision.vertexCount == 0 || !Prepare()) return false;
                 UpdateGeometry(revision, part.LocalToWorld);
-                FindNearby(tip, index);
+                FindNearby(tip, index, part.Mesh, changed);
                 int hoveredDot = Highlight(hover, weldedVertex, region);
                 const float radiusSquared = RevealRadius * RevealRadius;
                 m_VisibleDots.Clear();

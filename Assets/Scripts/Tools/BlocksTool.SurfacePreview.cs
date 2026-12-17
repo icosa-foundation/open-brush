@@ -243,7 +243,10 @@ namespace TiltBrush
                         var hover = m_Target;
                         // An extrusion replaces the base loop with new cap vertices. A full taper can remove the cap.
                         if (Mode == EditMode.Extrude) revision.TryGetFace(m_Target.Face.id, out hover.Face);
-                        drewGrab = DrawTopology(m_Target, revision, tip, hover, part.AcceptedWeld) && hover.Face != null;
+                        // Invalid samples keep the previous accepted revision on screen.
+                        var changed = m_PreviewValid && part.Accepted != null ? part.AffectedFaces : null;
+                        drewGrab = DrawTopology(m_Target, revision, tip, hover, part.AcceptedWeld,
+                            changed: changed) && hover.Face != null;
                     }
                     if (!m_PreviewValid && part.RejectedSurface != null && !part.WasHidden)
                         m_RejectedPreview.DrawMesh(part.RejectedSurface, part.Frame,
@@ -321,7 +324,8 @@ namespace TiltBrush
                     if (preview && mergeDistance > 0) part.CollapsedCaps ??= new HashSet<(int, int)>();
                     var transform = part.NormalDistance.HasValue ? part.Taper : part.Motion.Transform;
                     part.Candidate = FaceExtrusion.Extrude(part.Hit.Mesh, part.Faces, transform,
-                        mergeDistance, part.NormalDistance, m_PreviewAllowNoncoplanar, part.CollapsedCaps);
+                        mergeDistance, part.NormalDistance, m_PreviewAllowNoncoplanar, part.CollapsedCaps,
+                        out part.AffectedFaces);
                 }
                 if (part.Candidate == null || part.Candidate.SerializationLimitError() != null) return false;
             }
