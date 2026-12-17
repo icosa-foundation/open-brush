@@ -61,7 +61,7 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (var (side, index) in sides)
                 for (int i = 1; i < side.vertexIds.Count; i++)
                     merged.Add(side.vertexIds[(index + i) % side.vertexIds.Count]);
-            if (new HashSet<int>(merged).Count != merged.Count) return false;
+            if (MeshMath.HasNewPinch(first.vertexIds, merged, second.vertexIds)) return false;
             if (allowNoncoplanarFaces || AreFacesCoplanar(mesh, first, second))
             {
                 var op = mesh.StartOperation();
@@ -147,7 +147,7 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool TryDeleteEdgeAndMakePlanar(
             MMesh mesh, int a, int b, Face face1, Face face2, ReadOnlyCollection<int> mergedFaceVertexIds)
         {
-            // DeleteEdge already rejected repeated IDs in the merged loop.
+            // Existing bridge endpoints can occur twice on the same plane.
             var fixedVertices = new List<int>(mergedFaceVertexIds.Count);
             foreach (int id in mergedFaceVertexIds)
                 if (id != a && id != b) fixedVertices.Add(id);
@@ -173,6 +173,10 @@ namespace com.google.apps.peltzer.client.model.core
             {
                 return false;
             }
+
+            // Removing just one occurrence disconnects the two sides of a bridge.
+            for (int i = vertexIndex + 1; i < face.vertexIds.Count; i++)
+                if (face.vertexIds[i] == vertexId) return false;
 
             int previousIndex = (vertexIndex - 1 + face.vertexIds.Count) % face.vertexIds.Count;
             int nextIndex = (vertexIndex + 1) % face.vertexIds.Count;

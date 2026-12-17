@@ -69,8 +69,12 @@ namespace com.google.apps.peltzer.client.model.core
 
         // A repeated corner is valid only where the source loop already
         // traversed a bridge in both directions and the edited loop still does.
-        internal static bool HasNewPinch(ReadOnlyCollection<int> source, List<int> loop)
+        internal static bool HasNewPinch(ReadOnlyCollection<int> source, List<int> loop,
+            ReadOnlyCollection<int> second = null)
         {
+            static bool Bridge(ReadOnlyCollection<int> ids, int a, int b) =>
+                HasEdge(ids, a, b, directed: true) && HasEdge(ids, b, a, directed: true);
+
             var seen = new HashSet<int>();
             for (int i = 0; i < loop.Count; i++)
             {
@@ -82,8 +86,8 @@ namespace com.google.apps.peltzer.client.model.core
                 {
                     if (loop[j] != id) continue;
                     int next = loop[(j + 1) % loop.Count];
-                    if (HasEdge(source, id, next, directed: true) && HasEdge(source, next, id, directed: true) &&
-                        HasEdge(edited, next, id, directed: true)) continue;
+                    if (HasEdge(edited, next, id, directed: true) &&
+                        (Bridge(source, id, next) || (second != null && Bridge(second, id, next)))) continue;
                     if (++exits > 1) return true;
                 }
             }
