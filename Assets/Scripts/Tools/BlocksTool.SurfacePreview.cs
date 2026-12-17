@@ -19,6 +19,10 @@ namespace TiltBrush
             public Dictionary<int, Vector3> FaceNormals;
             public Dictionary<Vector3, Vector3> FaceOffsets;
             private Vector3[] m_Directions;
+            private bool m_HasFaceOffset;
+
+            public bool HasGridMotion(Vector3 translation) => m_HasFaceOffset ||
+                (FaceNormals.Count < Vertices.Length && !translation.Equals(Vector3.zero));
 
             // Faces can cross a normal step without crossing an XYZ step.
             // Sample once per direction, even for a large coplanar patch.
@@ -28,6 +32,7 @@ namespace TiltBrush
                 m_Directions ??= FaceNormals.Values.Distinct().ToArray();
                 FaceOffsets ??= new Dictionary<Vector3, Vector3>(m_Directions.Length);
                 bool changed = false;
+                m_HasFaceOffset = false;
                 foreach (var normal in m_Directions)
                 {
                     var axis = Frame.MultiplyVector(normal);
@@ -35,6 +40,7 @@ namespace TiltBrush
                     float distance = scale > 0
                         ? MeshReshape.NormalDistance(worldDelta, axis / scale, worldGrid) / scale : 0;
                     var offset = normal * distance;
+                    m_HasFaceOffset |= distance != 0;
                     if (FaceOffsets.TryGetValue(normal, out var previous) && previous.Equals(offset)) continue;
                     FaceOffsets[normal] = offset;
                     changed = true;
@@ -207,6 +213,8 @@ namespace TiltBrush
         private readonly BlocksTargetPreview m_RejectedPreview = new();
         private Dictionary<int, int> m_PreviewColors;
         private bool m_ProjectFaces;
+        private bool m_GridStep;
+        private bool m_PreviewGridStep;
         private bool m_ProjectionChanged;
         private bool m_PreviewProjectFaces;
         private bool m_PreviewAllowNoncoplanar;
@@ -260,6 +268,7 @@ namespace TiltBrush
             }
             m_HasHeldSurface = false;
             m_PreviewProjectFaces = false;
+            m_PreviewGridStep = false;
             m_PreviewNormalPull = null;
             m_PreviewPose = Matrix4x4.identity;
             m_PreviewWeld = null;
@@ -291,11 +300,12 @@ namespace TiltBrush
             var snap = m_VertexContact?.Local;
             if ((m_ProjectFaces && m_ProjectionChanged) || allowNoncoplanar != m_PreviewAllowNoncoplanar ||
                 !motion.Equals(m_PreviewPose) || !System.Nullable.Equals(m_PreviewVertexSnap, snap) ||
-                m_PreviewWeld != WeldVertexId ||
+                m_PreviewWeld != WeldVertexId || m_PreviewGridStep != m_GridStep ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
                 m_PreviewAllowNoncoplanar = allowNoncoplanar;
                 m_PreviewProjectFaces = m_ProjectFaces;
+                m_PreviewGridStep = m_GridStep;
                 m_PreviewNormalPull = m_NormalPull;
                 m_PreviewPose = motion;
                 m_PreviewWeld = WeldVertexId;
@@ -395,7 +405,10 @@ namespace TiltBrush
                     continue;
                 }
                 var inverse = part.Frame.inverse;
-                part.Motion = new MeshReshape.Motion(inverse * motion * part.Frame,
+                var localMotion = m_PreviewProjectFaces || (m_PreviewGridStep && taper == 1)
+                    ? Matrix4x4.Translate(inverse.MultiplyVector(motion.GetColumn(3)))
+                    : inverse * motion * part.Frame;
+                part.Motion = new MeshReshape.Motion(localMotion,
                     m_PreviewProjectFaces ? part.FaceNormals : null, part.FaceOffsets);
                 part.NormalDistance = null;
                 if (m_PreviewNormalPull.HasValue)
@@ -410,13 +423,18 @@ namespace TiltBrush
             }
             // Projected faces can stay still on one part while another moves.
             // Keep rigid gestures together, but avoid repairing stationary parts.
+            Vector3 translation = motion.GetColumn(3);
+            // A deliberate canvas grid step can be smaller than the hand jitter
+            // threshold when the canvas is scaled down.
             if (!movedTogether.HasValue && !m_PreviewProjectFaces)
-                movedTogether = m_PreviewParts.Any(part => part.HasMoved());
+                movedTogether = m_PreviewGridStep ? taper != 1 || !translation.Equals(Vector3.zero)
+                    : m_PreviewParts.Any(part => part.HasMoved());
             // Expanding a finely subdivided cap must not collapse its short edges.
             float mergeDistance = taper < 1 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
-                if (!(movedTogether ?? part.HasMoved()))
+                bool moved = movedTogether ?? (m_PreviewGridStep ? part.HasGridMotion(translation) : part.HasMoved());
+                if (!moved)
                 {
                     part.Candidate = null;
                     continue;

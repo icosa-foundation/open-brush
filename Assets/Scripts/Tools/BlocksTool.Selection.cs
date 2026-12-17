@@ -599,10 +599,11 @@ namespace TiltBrush
             m_VertexContact = null;
             bool snapping = !MeshMode && SnapHeld(desktop);
             m_ProjectFaces = Mode == EditMode.Reshape && snapping;
+            float grid = snapping ? WorldGridSize : 0;
+            m_GridStep = grid > 0;
             if (snapping)
             {
                 turn = Quaternion.identity;
-                float grid = WorldGridSize;
                 if (Mode == EditMode.Extrude)
                 {
                     // Project before rounding. Rounding XYZ independently can move
@@ -631,6 +632,9 @@ namespace TiltBrush
                     }
                     else translation = Vector3.zero;
                 }
+                // Snapped motion is pure translation. Adding a small grid step to a
+                // distant controller pivot and subtracting it again loses precision.
+                return Matrix4x4.Translate(translation);
             }
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
             return Matrix4x4.TRS(pivot + translation, turn, Vector3.one) * Matrix4x4.Translate(-pivot);
