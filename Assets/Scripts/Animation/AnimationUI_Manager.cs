@@ -1708,9 +1708,14 @@ namespace TiltBrush.FrameAnimation
                 !m_SparseTimeline.Tracks[location.Item1].Deleted;
         }
 
-        internal void PrepareAllDrawingsForEditing()
+        // Only a whole-sketch query needs to open every stored drawing. Indexed
+        // API edits should leave unrelated Quill holds without meshes.
+        internal void PrepareDrawingsForEditing(IEnumerable<Stroke> requested = null)
         {
             if (!HasStoredPaint) return;
+            var missing = requested?.Where(s => s.m_Type == Stroke.Type.NotCreated && s.Canvas == null)
+                .ToHashSet();
+            if (missing?.Count == 0) return;
             EnsureSparseTimeline();
             try
             {
@@ -1720,7 +1725,8 @@ namespace TiltBrush.FrameAnimation
                     foreach (var span in track.Spans)
                     {
                         if (m_Drawings.TryGet(span.Value.DrawingId, out var drawing) &&
-                            drawing.HasUnmaterializedContent)
+                            drawing.HasUnmaterializedContent &&
+                            (missing == null || drawing.UnmaterializedStrokes.Any(missing.Contains)))
                             AttachStoredDrawing(drawing, track.Id, visible: false);
                     }
                 }

@@ -250,22 +250,11 @@ namespace TiltBrush
 
         public Stroke GetStrokeAtIndex(int index)
         {
-            // Supports Python-style negative indexing
-            try
-            {
-                if (index < 0)
-                {
-                    return m_Instance.m_MemoryList.ElementAt(m_Instance.m_MemoryList.Count - Mathf.Abs(index));
-                }
-                if (index >= 0)
-                {
-                    return m_Instance.m_MemoryList.ElementAt(index);
-                }
-            }
-            catch (IndexOutOfRangeException)
-            {
-            }
-            return null;
+            var stroke = GetNodeAtIndex(index)?.Value;
+            if (stroke == null) return null;
+            if (stroke.m_Type == Stroke.Type.NotCreated && stroke.Canvas == null)
+                App.Scene?.animationUI_manager?.PrepareDrawingsForEditing(new[] { stroke });
+            return IsLiveStroke(stroke) ? stroke : null;
         }
 
         public Stroke MostRecentStroke
@@ -937,7 +926,7 @@ namespace TiltBrush
         {
             // Sketch.strokes exposes mutable strokes and their owning layers.
             // Only the explicit whole-sketch query needs every drawing editable.
-            App.Scene?.animationUI_manager?.PrepareAllDrawingsForEditing();
+            App.Scene?.animationUI_manager?.PrepareDrawingsForEditing();
             return m_MemoryList.Where(
                 s => IsLiveStroke(s) &&
                     (s.m_Type != Stroke.Type.BatchedBrushStroke ||
@@ -1540,70 +1529,35 @@ namespace TiltBrush
         // -1 is most recent, -2 is next etc
         public static LinkedListNode<Stroke> GetNodeAtIndex(int index)
         {
-            LinkedListNode<Stroke> node;
-            if (index < 0)
+            var strokes = m_Instance.m_MemoryList;
+            if (index < 0) index += strokes.Count;
+            if ((uint)index >= (uint)strokes.Count) return null;
+            if (index < strokes.Count / 2)
             {
-                index = m_Instance.StrokeCount - index;
-                node = m_Instance.m_MemoryList.ElementAt(index).m_NodeByTime;
+                var node = strokes.First;
+                for (int i = 0; i < index; ++i) node = node.Next;
+                return node;
             }
-            else
-            {
-                node = m_Instance.m_MemoryList.ElementAt(index).m_NodeByTime;
-            }
-            return node;
+            var tail = strokes.Last;
+            for (int i = strokes.Count - 1; i > index; --i) tail = tail.Previous;
+            return tail;
         }
 
         public static List<Stroke> GetStrokesBetween(int start, int end)
         {
-            if (m_Instance.StrokeCount == 0) return new List<Stroke>();
+            int count = m_Instance.StrokeCount;
+            if (start < 0) start += count;
+            if (end < 0) end += count;
+            int first = Math.Max(0, Math.Min(start, end));
+            int last = Math.Min(count - 1, Math.Max(start, end));
+            if (first > last) return new List<Stroke>();
 
-            int index0, index1;
-            int lastStrokeIndex = m_Instance.StrokeCount - 1;
-            if (start < 0)
-            {
-                // Counting backwards so subtract from last index
-                start += lastStrokeIndex;
-            }
-            if (end < 0)
-            {
-                // Counting backwards so subtract from last index
-                end += lastStrokeIndex;
-            }
-
-            if (start <= end)
-            {
-                index0 = start;
-                index1 = end;
-            }
-            else
-            {
-                index0 = end;
-                index1 = start;
-            }
-
-            // Clamp
-            index0 = Mathf.Min(index0, lastStrokeIndex);
-            index1 = Mathf.Min(index1, lastStrokeIndex);
-            index0 = Mathf.Max(index0, 0);
-            index1 = Mathf.Max(index1, 0);
-
-            var result = new List<Stroke>();
-            int i = index0;
-            var node = GetNodeAtIndex(index0);
-
-            while (i <= index1)
-            {
-                result.Add(node.Value);
-                i++;
-                if (i > index1) break;
-                node = node.Next;
-                if (node == null)
-                {
-                    Debug.LogError($"Aborting early due to no next stroke in linked list");
-                    break;
-                }
-            }
-
+            var result = new List<Stroke>(last - first + 1);
+            var node = GetNodeAtIndex(first);
+            for (int i = first; i <= last; ++i, node = node.Next) result.Add(node.Value);
+            App.Scene?.animationUI_manager?.PrepareDrawingsForEditing(result);
+            // Filter after resolving indices. Hidden undo entries still own their slots.
+            result.RemoveAll(stroke => !IsLiveStroke(stroke));
             return result;
         }
 

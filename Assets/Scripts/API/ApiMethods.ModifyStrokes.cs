@@ -29,8 +29,7 @@ namespace TiltBrush
         public static void DeleteStroke(int index)
         {
             var stroke = SketchMemoryScript.m_Instance.GetStrokeAtIndex(index);
-            SketchMemoryScript.m_Instance.RemoveMemoryObject(stroke);
-            stroke.Uncreate();
+            if (stroke != null) StrokeApiWrapper.DeleteWithoutHistory(stroke);
         }
 
         [ApiEndpoint(
@@ -41,7 +40,7 @@ namespace TiltBrush
         public static void SelectStroke(int index)
         {
             var stroke = SketchMemoryScript.m_Instance.GetStrokeAtIndex(index);
-            SelectionManager.m_Instance.SelectStrokes(new List<Stroke> { stroke });
+            if (stroke != null) SelectionManager.m_Instance.SelectStrokes(new List<Stroke> { stroke });
         }
 
 #if UNITY_EDITOR || DEBUG
@@ -134,6 +133,7 @@ namespace TiltBrush
         public static void TranslateStrokesBy(int start, int end, Vector3 translation)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            if (strokes.Count == 0) return;
             TransformItemsCommand cmd = new TransformItemsCommand(strokes, null, TrTransform.T(translation), Vector3.zero);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
         }
@@ -146,6 +146,7 @@ namespace TiltBrush
         public static void RotateStrokesBy(int start, int end, float angle)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            if (strokes.Count == 0) return;
             var axis = ApiManager.Instance.BrushRotation * Vector3.forward;
             var rot = TrTransform.R(angle, axis);
             var pivot = ApiManager.Instance.BrushPosition;
@@ -159,6 +160,7 @@ namespace TiltBrush
         public static void ScaleStrokesBy(int start, int end, float scale)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            if (strokes.Count == 0) return;
             var pivot = ApiManager.Instance.BrushPosition;
             TransformItemsCommand cmd = new TransformItemsCommand(strokes, null, TrTransform.S(scale), pivot);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
@@ -281,7 +283,13 @@ namespace TiltBrush
         public static Stroke JoinStrokes(int from, int to)
         {
             var strokesToJoin = SketchMemoryScript.GetStrokesBetween(from, to);
+            if (strokesToJoin.Count < 2) return strokesToJoin.FirstOrDefault();
             var firstStroke = strokesToJoin[0];
+            if (strokesToJoin.Any(stroke => !SameDrawing(firstStroke, stroke)))
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Join needs strokes from the same drawing.");
+                return firstStroke;
+            }
             // As with joining two strokes: unlinked strokes, or copies of one linked group (whose
             // result leaves the group). Mixing groups or mirrors would break their links.
             var linkedGroups = strokesToJoin
@@ -356,6 +364,7 @@ namespace TiltBrush
         public static void AddPointToStroke(int index)
         {
             var stroke = SketchMemoryScript.m_Instance.GetStrokeAtIndex(index);
+            if (stroke == null || stroke.m_ControlPoints.Length == 0) return;
             var prevCP = stroke.m_ControlPoints[stroke.m_ControlPoints.Length - 1];
             Array.Resize(ref stroke.m_ControlPoints, stroke.m_ControlPoints.Length + 1);
 

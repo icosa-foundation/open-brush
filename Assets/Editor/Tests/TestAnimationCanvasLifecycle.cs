@@ -1403,6 +1403,13 @@ namespace TiltBrush.Tests
             Assert.AreEqual(2, manager.FrameOn);
             Assert.AreEqual(1, AnimationApiWrapper.holdDuration);
             Assert.IsNull(manager.Timeline[1].Frames[3].Canvas);
+            var indexed = manager.GetStrokeSaveLocations(memory.GetMemoryList)
+                .Single(entry => entry.Location == (1, 3)).Stroke;
+            int index = memory.GetMemoryList.ToList().IndexOf(indexed);
+            Assert.AreSame(indexed, memory.GetStrokeAtIndex(index - memory.StrokeCount));
+            Assert.IsNotNull(indexed.Canvas);
+            Assert.IsNull(untouched.Canvas);
+            Assert.AreEqual(2, manager.FrameOn);
             ApiMethods.StepAnimationKey(1);
             Assert.AreEqual(3, manager.FrameOn);
             Assert.IsNull(untouched.Canvas);
@@ -1637,6 +1644,12 @@ namespace TiltBrush.Tests
             var unrelated = AddPaintStroke(canvas, brush);
             var source = AddPaintStroke(canvas, brush);
             var destination = AddPaintStroke(canvas, brush);
+            var memory = SketchMemoryScript.m_Instance;
+            Assert.AreSame(memory.GetMemoryList.Last.Value, memory.GetStrokeAtIndex(-1));
+            CollectionAssert.AreEqual(memory.GetMemoryList.Skip(memory.StrokeCount - 2),
+                SketchMemoryScript.GetStrokesBetween(-2, -1));
+            Assert.IsNull(memory.GetStrokeAtIndex(memory.StrokeCount));
+            Assert.IsEmpty(SketchMemoryScript.GetStrokesBetween(memory.StrokeCount, memory.StrokeCount + 1));
             var result = new StrokeApiWrapper(source).Join(new StrokeApiWrapper(destination));
             Assert.AreSame(destination, result._Stroke);
             Assert.AreEqual(8, result.count);
