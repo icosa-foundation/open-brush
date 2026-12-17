@@ -2370,10 +2370,13 @@ namespace TiltBrush.FrameAnimation
             // A script can keep a layer list across edits. Resolve the original
             // drawing after a move, never a new drawing occupying its old slot.
             if (!m_Drawings.TryGet(id, out var source)) return null;
+            // A saved Lua list must not keep discarded stroke data alive after Undo history clears.
+            var original = new WeakReference<FrameDrawing>(source);
             return () =>
             {
+                if (this == null || !original.TryGetTarget(out var expected)) return null;
                 EnsureSparseTimeline();
-                if (!m_Drawings.TryGet(id, out var current) || current != source ||
+                if (!m_Drawings.TryGet(id, out var current) || current != expected ||
                     !m_SparseTimeline.TryGetDrawingLocation(id, out var location) ||
                     Timeline[location.Item1].Deleted) return null;
                 return GetTimelineCanvas(location.Item1, location.Item2);
