@@ -250,7 +250,7 @@ namespace TiltBrush
                 else if (MeshMode)
                 {
                     if (m_MovePivot) m_MovePivot = false;
-                    else if (!desktop && CanEditMeshPivot(ray.origin)) m_MovePivot = true;
+                    else if (CanEditMeshPivot(ray, desktop)) m_MovePivot = true;
                     else if (Mode == EditMode.Move) m_Clone = !m_Clone;
                 }
                 else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
