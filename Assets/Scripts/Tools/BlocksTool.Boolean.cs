@@ -186,7 +186,18 @@ namespace TiltBrush
                     else if (result == null) OutputWindowScript.Error("No valid Boolean result at this cutter position.");
                     else if (selected.Widget.EditBlocksMeshes(
                         source => source == selected.Document ? result : null, material))
+                    {
+                        // The cutter remains active between presses. Drop replaced
+                        // geometry now so the next sample can acquire a fresh lock.
+                        if (m_HasSnapPreview && !RefreshSnapReference()) ClearMoveSnap();
+                        else
+                        {
+                            var original = selected.Document.meshes;
+                            for (int i = 0; i < original.Count; i++)
+                                if (original[i] != result[i]) m_SnapGeometry.Remove(original[i]);
+                        }
                         InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+                    }
                 }
                 else if (m_BooleanResult != null)
                 {
