@@ -130,11 +130,29 @@ namespace com.google.apps.peltzer.client.model.core
             // Open surfaces are supported. Require a closed, consistently wound input before
             // treating a zero or reversed signed volume as evidence of a broken solid.
             if (!TryGetClosedVolume(source, out double before) || before == 0) return true;
-            return TryGetClosedVolume(candidate, out double after) && after / before > 1e-6;
+            return TryGetClosedVolume(candidate, out double after) && after / before > 1e-6 &&
+                HasSignificantVolume(candidate, after);
         }
 
         public static bool HasClosedVolume(MMesh mesh) =>
-            TryGetClosedVolume(mesh, out double volume) && volume != 0;
+            TryGetClosedVolume(mesh, out double volume) && HasSignificantVolume(mesh, volume);
+
+        private static bool HasSignificantVolume(MMesh mesh, double sixVolume)
+        {
+            // Open Blocks MeshValidator compares absolute volume with the cube of
+            // the longest side. Self-intersection alone does not invalidate a solid.
+            const double minRelativeVolume = 1e-12;
+            var size = mesh.localBounds.size;
+            double span = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+            return System.Math.Abs(sixVolume) > 6 * minRelativeVolume * span * span * span;
+        }
+
+        // Six times the signed volume of the tetrahedron formed with the origin.
+        // Promote before multiplying so nearly cancelling faces retain precision.
+        public static double SignedSixVolume(Vector3 a, Vector3 b, Vector3 c) =>
+            a.x * ((double)b.y * c.z - (double)b.z * c.y) +
+            a.y * ((double)b.z * c.x - (double)b.x * c.z) +
+            a.z * ((double)b.x * c.y - (double)b.y * c.x);
 
         private static bool TryGetClosedVolume(MMesh mesh, out double volume)
         {
@@ -155,7 +173,7 @@ namespace com.google.apps.peltzer.client.model.core
                     if (i == 0 || i == loop.Count - 1) continue;
                     var b = mesh.VertexPositionInMeshCoords(left) - center;
                     var c = mesh.VertexPositionInMeshCoords(right) - center;
-                    volume += Vector3.Dot(a, Vector3.Cross(b, c));
+                    volume += SignedSixVolume(a, b, c);
                 }
             }
             return unmatched.Count == 0;

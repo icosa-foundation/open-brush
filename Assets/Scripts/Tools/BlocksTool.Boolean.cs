@@ -233,7 +233,7 @@ namespace TiltBrush
                         var a = overlap.VertexPositionInMeshCoords(triangle.vertId0) - center;
                         var b = overlap.VertexPositionInMeshCoords(triangle.vertId1) - center;
                         var c = overlap.VertexPositionInMeshCoords(triangle.vertId2) - center;
-                        volume += Vector3.Dot(a, Vector3.Cross(b, c));
+                        volume += MeshMath.SignedSixVolume(a, b, c);
                     }
                 }
                 double radius = overlap.localBounds.extents.magnitude;
