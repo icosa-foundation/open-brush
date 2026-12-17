@@ -417,7 +417,7 @@ namespace TiltBrush
             if (Dragging && !desktop && !held && !down)
             {
                 if (SnapReferenceValid()) CommitMeshMotion(targets, m_LastMeshMotion, m_LastMeshTurn);
-                else CancelGesture();
+                else CancelMeshMotion();
                 return;
             }
             bool constrained = m_MeshHandles.Active != Handle.None && m_MeshHandles.Active != Handle.Center;
@@ -485,7 +485,7 @@ namespace TiltBrush
                 var from = motion * target.NativeMeshToWorld;
                 if (!UpdatePlacementSnap(target.Mesh, target.Widget, from, snapPressure, !held, desktop, out var correction))
                 {
-                    CancelGesture();
+                    CancelMeshMotion();
                     return;
                 }
                 motion = correction * motion;
@@ -555,7 +555,7 @@ namespace TiltBrush
                 RestoreMoveSurfaces();
                 var originals = ApplyMeshMotion(targets, motion, worldTurn,
                     clone: true, keepSelection: true, stamp: true);
-                if (originals == null) { CancelGesture(); return; }
+                if (originals == null) { CancelMeshMotion(); return; }
                 m_Selection.Clear();
                 m_Selection.AddRange(originals);
                 m_Target = m_Selection[0];
@@ -593,6 +593,21 @@ namespace TiltBrush
             return true;
         }
 
+        private void CancelMeshMotion()
+        {
+            // A rejected stamp or transform should leave an explicit selection
+            // ready for another attempt. Never restore stale document slots or
+            // turn an ordinary direct grab into a selection.
+            bool explicitSelection = m_MeshHandles.Active != Handle.None || m_StepTargets != null;
+            var picks = explicitSelection && m_Selection.Count != 0 && AllCurrent(m_Selection)
+                ? new List<FaceHit>(m_Selection) : null;
+            var pivot = m_MeshPivotLocal;
+            CancelGesture();
+            if (picks == null) return;
+            m_Selection.AddRange(picks);
+            m_MeshPivotLocal = pivot;
+        }
+
         private void CommitMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
             bool stepReleased = false, Vector3 stepPivot = default)
         {
@@ -605,6 +620,11 @@ namespace TiltBrush
             else if ((Dragging && Cloning) || !motion.isIdentity)
                 next = ApplyMeshMotion(targets, motion, worldTurn, Dragging && Cloning, keepSelection);
             else if (keepSelection) next = new List<FaceHit>(targets);
+            if (keepSelection && next == null)
+            {
+                CancelMeshMotion();
+                return;
+            }
             var newPivot = motion.MultiplyPoint3x4(pivot);
             CancelGesture();
             if (next != null && next.Count > 0)
