@@ -24,14 +24,15 @@ namespace com.google.apps.peltzer.client.model.core
     {
         private const float MergeDistance = 0.008f;
 
-        internal static HashSet<int> MoveAndJoin(MMesh mesh, HashSet<int> moved, MeshReshape.Motion motion, int? weldTo)
+        internal static HashSet<int> MoveAndJoin(MMesh source, MMesh mesh, HashSet<int> moved,
+            MeshReshape.Motion motion, int? weldTo)
         {
             var op = mesh.StartOperation();
             var affected = new HashSet<int>();
             var replacements = new Dictionary<int, int>();
             foreach (int id in moved)
             {
-                affected.UnionWith(mesh.reverseTable[id]);
+                affected.UnionWith(source.reverseTable[id]);
                 if (weldTo.HasValue)
                 {
                     replacements.Add(id, weldTo.Value);
@@ -43,7 +44,7 @@ namespace com.google.apps.peltzer.client.model.core
 
                 // As in JoinDuplicateVertices, keep the moved vertex. Do not weld
                 // unrelated surfaces or collapse existing fine detail on a tiny drag.
-                foreach (int faceId in mesh.reverseTable[id])
+                foreach (int faceId in source.reverseTable[id])
                 {
                     foreach (int other in mesh.GetFace(faceId).vertexIds)
                     {
@@ -64,7 +65,7 @@ namespace com.google.apps.peltzer.client.model.core
             if (replacements.Count > 0)
             {
                 weldVertices = new HashSet<int>();
-                foreach (int id in replacements.Keys) affected.UnionWith(mesh.reverseTable[id]);
+                foreach (int id in replacements.Keys) affected.UnionWith(source.reverseTable[id]);
                 foreach (int faceId in affected)
                 {
                     var face = mesh.GetFace(faceId);
@@ -84,7 +85,7 @@ namespace com.google.apps.peltzer.client.model.core
                     moved.Add(weldTo.Value);
                 }
             }
-            op.Commit();
+            op.Commit(affected);
             // Collapsing A-B-A can strand B even when only A was moved.
             if (weldVertices != null) RemoveUnusedVertices(mesh, weldVertices);
             return affected;

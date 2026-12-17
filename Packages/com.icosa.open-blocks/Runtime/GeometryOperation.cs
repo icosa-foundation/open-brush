@@ -424,7 +424,7 @@ namespace com.google.apps.peltzer.client.model.core
             /// Commits a geometry operation targeting this mesh.
             /// </summary>
             /// <returns></returns>
-            private void CommitOperation(bool recalculateNormals)
+            private void CommitOperation(bool recalculateNormals, HashSet<int> affectedFaces = null)
             {
                 // Update an existing adjacency index in place. A fresh revision can
                 // derive it from its final faces on first use, just like MMesh.Clone.
@@ -459,7 +459,7 @@ namespace com.google.apps.peltzer.client.model.core
 
                 if (modifiedFaces.Count > 0 || modifiedVertices.Count > 0)
                 {
-                    HashSet<int> faceIdsToRecalc = new HashSet<int>();
+                    var faceIdsToRecalc = affectedFaces ?? new HashSet<int>();
 
                     // Handle new and modified faces
                     foreach (KeyValuePair<int, Face> pair in modifiedFaces)
@@ -494,7 +494,7 @@ namespace com.google.apps.peltzer.client.model.core
                     {
                         targetMesh.verticesById[pair.Key] = pair.Value;
                         // Faces using new IDs were already queued above.
-                        if (!recalculateNormals || addedVertices.Contains(pair.Key)) continue;
+                        if (!recalculateNormals || affectedFaces != null || addedVertices.Contains(pair.Key)) continue;
                         HashSet<int> facesForVert;
                         if (targetMesh.reverseTable.TryGetValue(pair.Key, out facesForVert))
                         {
@@ -507,11 +507,8 @@ namespace com.google.apps.peltzer.client.model.core
 
                     foreach (int faceId in faceIdsToRecalc)
                     {
-                        Face face = targetMesh.facesById[faceId];
-                        if (recalculateNormals)
-                        {
+                        if (recalculateNormals && targetMesh.facesById.TryGetValue(faceId, out var face))
                             face.RecalculateNormal(targetMesh.verticesById);
-                        }
                     }
                 }
 
@@ -533,12 +530,15 @@ namespace com.google.apps.peltzer.client.model.core
             /// </summary>
             /// <exception cref="Exception">If in Unity Editor, this can throw an exception if the operation has already been
             /// committed.</exception>
-            public void Commit()
+            public void Commit() => Commit(null);
+
+            // Reshape already collects every face incident to a moved vertex from
+            // the source. Include new faces and ignore faces removed by a weld.
+            internal void Commit(HashSet<int> affectedFaces)
             {
                 if (!committed)
                 {
-
-                    CommitOperation(true /* recalculateNormals */);
+                    CommitOperation(true, affectedFaces);
                     return;
                 }
 #if UNITY_EDITOR

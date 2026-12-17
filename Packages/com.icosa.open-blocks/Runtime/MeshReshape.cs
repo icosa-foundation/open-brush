@@ -63,7 +63,7 @@ namespace com.google.apps.peltzer.client.model.core
             if (weldTo.HasValue && (vertices.Count != 1 || vertices[0] == weldTo.Value ||
                 !source.HasVertex(weldTo.Value))) return null;
             var moved = new HashSet<int>(vertices);
-            var affected = MeshFixer.MoveAndJoin(result, moved, motion, weldTo);
+            var affected = MeshFixer.MoveAndJoin(source, result, moved, motion, weldTo);
             if (affected == null || result.faceCount == 0) return null;
 
             // Keep the original polygon wherever a moved convex corner can be split off.
