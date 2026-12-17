@@ -694,13 +694,6 @@ namespace TiltBrush
             return false;
         }
 
-        internal bool DuplicateSelectionHeld(ControllerInfo controller)
-        {
-            const SketchCommands command = SketchCommands.DuplicateSelection;
-            if (GetCommandDown(command)) controller.LastHeldInput = controller.GetCommandHoldInput(command);
-            return controller.LastHeldInput != null && GetCommandHeld(command);
-        }
-
         public bool GetCommandHeld(SketchCommands rCommand)
         {
             // Here you can limit the given command to a specific scope, e.g. only allowing it on the Wand

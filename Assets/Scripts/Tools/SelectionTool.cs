@@ -107,7 +107,7 @@ namespace TiltBrush
                 {
                     bool voxelRegion = SelectionManager.m_Instance.SelectedWidgets.OfType<ModelWidget>()
                         .Any(widget => widget.HasVoxRegionSelection);
-                    if (!voxelRegion && InputManager.m_Instance.DuplicateSelectionHeld(InputManager.Brush))
+                    if (!voxelRegion && InputManager.Brush.DuplicateSelectionHeld())
                     {
                         SketchControlsScript.m_Instance.IssueGlobalCommand(
                             SketchControlsScript.GlobalCommands.Duplicate);

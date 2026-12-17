@@ -2169,7 +2169,7 @@ namespace TiltBrush
                 // Stamping uses the pose just applied by either grab path.
                 if (m_CurrentGrabWidget is SelectionWidget selectionWidget && !selectionWidget.HasVoxRegionSelection)
                 {
-                    if (InputManager.m_Instance.DuplicateSelectionHeld(controller))
+                    if (controller.DuplicateSelectionHeld())
                     {
                         SketchControlsScript.m_Instance.IssueGlobalCommand(
                             SketchControlsScript.GlobalCommands.Duplicate);
