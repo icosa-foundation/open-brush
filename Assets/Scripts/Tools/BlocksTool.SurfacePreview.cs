@@ -237,7 +237,16 @@ namespace TiltBrush
                         var revision = part.Accepted ?? m_Target.Mesh;
                         var hover = m_Target;
                         // An extrusion replaces the base loop with new cap vertices. A full taper can remove the cap.
-                        if (Mode == EditMode.Extrude) revision.TryGetFace(m_Target.Face.id, out hover.Face);
+                        if (Mode == EditMode.Extrude)
+                        {
+                            revision.TryGetFace(m_Target.Face.id, out hover.Face);
+                            // A shortened loop can be only the remainder of a split
+                            // cap. Let DrawSelected outline every piece, even for a
+                            // single grab that normally uses the hover overlay alone.
+                            if (m_PreviewValid && !m_PreviewAllowNoncoplanar && hover.Face != null &&
+                                hover.Face.vertexIds.Count < m_Target.Face.vertexIds.Count)
+                                hover.Face = null;
+                        }
                         // Invalid samples keep the previous accepted revision on screen.
                         var changed = m_PreviewValid && part.Accepted != null ? part.AffectedFaces : null;
                         drewGrab = DrawTopology(m_Target, revision, tip, hover, part.AcceptedWeld,
