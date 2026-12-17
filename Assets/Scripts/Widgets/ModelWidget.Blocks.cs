@@ -234,7 +234,10 @@ namespace TiltBrush
             materials.RemoveAll(material => !used.Contains(material.materialId));
         }
 
-        internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null)
+        // An edit can retain a selection by adding its new document indices to
+        // selectedSlots. Layer adoption remaps them to their final display slots.
+        internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null,
+            List<int> selectedSlots = null)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
@@ -282,7 +285,7 @@ namespace TiltBrush
             {
                 if (!destination.CanExtendBlocksModel(Canvas)) return false;
                 var frame = shape != null ? shape.BlocksLocalToWorld : BlocksDisplayFrame();
-                return destination.AbsorbBlocksDocument(after, frame, this);
+                return destination.AbsorbBlocksDocument(after, frame, this, selectedSlots);
             }
             // The first native import can become the layer model in place. Undo
             // restores its unedited catalog geometry. Shapes retain their recipe on undo.

@@ -109,24 +109,26 @@ namespace TiltBrush
             PlaceBlocksDocument(result, "Combined Blocks Model", canvas, pose, 1, combinedSelection: selected);
         }
 
-        private bool AbsorbBlocksDocument(PeltzerFile source, Matrix4x4 displayFrame, ModelWidget original)
+        private bool AbsorbBlocksDocument(PeltzerFile source, Matrix4x4 displayFrame, ModelWidget original,
+            List<int> selectedSlots)
         {
             // Imported parts are displayed relative to their mean offset. Use the
             // post-edit part transforms, including new clones and Boolean pieces.
             var origin = source.GetModelOrigin();
             var nativeToWorld = displayFrame * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
                 Matrix4x4.Translate(-origin);
-            var command = AppendBlocksCommand(source, nativeToWorld);
+            var command = AppendBlocksCommand(source, nativeToWorld, selectedSlots);
             if (command == null) return false;
             new HideWidgetCommand(original, command, propagate: false);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
             return true;
         }
 
-        private EditBlocksMeshCommand AppendBlocksCommand(PeltzerFile source, Matrix4x4 nativeToWorld)
+        private EditBlocksMeshCommand AppendBlocksCommand(PeltzerFile source, Matrix4x4 nativeToWorld,
+            List<int> selectedSlots = null)
         {
             var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
-            var after = MergeBlocksDocuments(EditableBlocksDocument, source, worldToNative * nativeToWorld);
+            var after = MergeBlocksDocuments(EditableBlocksDocument, source, worldToNative * nativeToWorld, selectedSlots);
             if (after == null)
             {
                 OutputWindowScript.Error("The layer would exceed the Blocks mesh or material limit.");
@@ -138,7 +140,7 @@ namespace TiltBrush
         // sourceToDisplay maps incoming native coordinates into the destination's
         // centred native frame. Keep existing mesh references intact for undo.
         internal static PeltzerFile MergeBlocksDocuments(PeltzerFile destination, PeltzerFile source,
-            Matrix4x4 sourceToDisplay)
+            Matrix4x4 sourceToDisplay, List<int> selectedSlots = null)
         {
             var meshes = new List<MMesh>(destination.meshes);
             if (meshes.Count + source.meshes.Count(m => m.faceCount > 0) > SerializationConsts.MAX_MESHES_PER_FILE)
@@ -153,8 +155,11 @@ namespace TiltBrush
             var mapMaterial = BlocksModelImporter.MaterialMap(source, result, reserved);
             int nextMesh = meshes.Count, nextGroup = 1;
 
-            foreach (var mesh in source.meshes)
+            var slots = selectedSlots == null ? null : new int[source.meshes.Count];
+            for (int i = 0; i < source.meshes.Count; i++)
             {
+                var mesh = source.meshes[i];
+                if (slots != null) slots[i] = mesh.faceCount == 0 ? -1 : meshes.Count;
                 if (mesh.faceCount == 0) continue;
                 while (meshIds.Contains(nextMesh)) ++nextMesh;
                 if (!groups.TryGetValue(mesh.groupId, out int group))
@@ -166,7 +171,13 @@ namespace TiltBrush
                 meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, mapMaterial, origin));
             }
             PruneUnusedBlocksMaterials(materials, meshes);
-            return materials.Count <= SerializationConsts.MAX_MATERIALS_PER_FILE ? result : null;
+            if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE) return null;
+            if (selectedSlots != null)
+            {
+                for (int i = 0; i < selectedSlots.Count; i++) selectedSlots[i] = slots[selectedSlots[i]];
+                selectedSlots.RemoveAll(index => index < 0);
+            }
+            return result;
         }
 
         private static MMesh CopyBlocksPart(MMesh mesh, int id, int group, Matrix4x4 frame,

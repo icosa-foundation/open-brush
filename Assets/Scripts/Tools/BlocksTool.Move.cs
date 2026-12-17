@@ -458,7 +458,6 @@ namespace TiltBrush
             var widget = targets[0].Widget;
             var canvas = widget.Canvas;
             var indices = keepSelection ? new List<int>(targets.Count) : null;
-            var owner = keepSelection ? ModelWidget.LayerBlocksModel(canvas) : null;
             bool changed = widget.EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
@@ -490,22 +489,12 @@ namespace TiltBrush
                     else meshes[index] = result;
                     indices?.Add(index);
                 }
-                if (keepSelection && owner != null && owner != widget)
-                {
-                    // Absorbing another model appends visible parts in document order,
-                    // skipping erased placeholders and assigning fresh mesh IDs.
-                    int slot = owner.EditableBlocksDocument.meshes.Count;
-                    var remap = new int[meshes.Count];
-                    for (int i = 0; i < meshes.Count; i++)
-                        if (meshes[i].faceCount > 0) remap[i] = slot++;
-                    for (int i = 0; i < indices.Count; i++) indices[i] = remap[indices[i]];
-                }
                 return meshes;
-            });
+            }, selectedSlots: indices);
             if (!keepSelection || !changed) return null;
 
             // The edit can replace the owning widget, the part transforms and the meshes.
-            owner = ModelWidget.LayerBlocksModel(canvas);
+            var owner = ModelWidget.LayerBlocksModel(canvas);
             if (owner == null) return null;
             var parts = new Dictionary<int, Transform>();
             foreach (var filter in owner.GetMeshes())
