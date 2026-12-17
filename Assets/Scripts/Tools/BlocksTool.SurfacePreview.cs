@@ -20,6 +20,13 @@ namespace TiltBrush
             public MeshReshape.Motion Motion;
             public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
                 Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
+            public bool HasMoved()
+            {
+                foreach (int id in Vertices)
+                    if ((MovedVertex(id) - Hit.Vertex(id)).sqrMagnitude > HandJitter * HandJitter) return true;
+                return false;
+            }
+
             public int[] Faces;
             public HashSet<(int start, int end)> CollapsedCaps;
             public Matrix4x4 Taper;
@@ -303,14 +310,18 @@ namespace TiltBrush
             }
             // A deliberate weld can join coincident vertices. For a snap to another
             // part, preserve the exact displacement even inside the hand jitter threshold.
-            bool moved = m_PreviewWeld.HasValue || (m_VertexContact is { } contact
-                ? !contact.point.Equals(m_Target.Vertex(m_Target.Face.vertexIds[m_Target.Index]))
-                : m_PreviewParts.Any(part => part.Vertices.Any(id =>
-                    (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > HandJitter * HandJitter)));
+            // Projected faces can stay still on one part while another moves.
+            // Keep rigid gestures together, but avoid repairing stationary parts.
+            bool? movedTogether = null;
+            if (m_VertexContact is { } contact)
+                movedTogether = m_PreviewWeld.HasValue ||
+                    !contact.point.Equals(m_Target.Vertex(m_Target.Face.vertexIds[m_Target.Index]));
+            else if (!m_PreviewProjectFaces)
+                movedTogether = m_PreviewParts.Any(part => part.HasMoved());
             float mergeDistance = m_TaperSteps != 0 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
-                if (!moved)
+                if (!(movedTogether ?? part.HasMoved()))
                 {
                     part.Candidate = null;
                     continue;
@@ -332,6 +343,7 @@ namespace TiltBrush
             foreach (var part in m_PreviewParts)
             {
                 part.Accepted = part.Candidate;
+                bool moved = part.Accepted != null;
                 part.AcceptedWeld = moved ? WeldVertexId : null;
                 if (!preview) continue;
                 if (moved)
