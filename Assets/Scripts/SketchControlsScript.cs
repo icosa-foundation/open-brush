@@ -2129,13 +2129,12 @@ namespace TiltBrush
                 m_CurrentGrabWidget.Activate(true);
                 m_CurrentGrabWidget.UserInteracting(true, m_GrabWidgetOneHandInfo.m_Name);
 
-                if (m_TransformHandles.Constrained)
+                bool constrained = m_TransformHandles.Constrained;
+                if (constrained)
                 {
                     if (!m_CurrentGrabWidget.Pinned) { m_TransformHandles.Drag(m_CurrentGrabWidget); }
-                    return;
                 }
-
-                if (!m_CurrentGrabWidget.Pinned)
+                else if (!m_CurrentGrabWidget.Pinned)
                 {
                     var info = InputManager.Controllers[(int)m_GrabWidgetOneHandInfo.m_Name];
                     var controllerXf = Coords.AsGlobal[info.Transform];
@@ -2148,7 +2147,7 @@ namespace TiltBrush
                 m_PanelManager.DoCollisionSimulationForWidgetPanels();
 
                 // Check for widget pinning.
-                if (m_CurrentGrabWidget.AllowPinning)
+                if (!constrained && m_CurrentGrabWidget.AllowPinning)
                 {
                     if (InputManager.Controllers[(int)m_GrabWidgetOneHandInfo.m_Name].GetCommandDown(
                         InputManager.SketchCommands.PinWidget))
@@ -2165,6 +2164,7 @@ namespace TiltBrush
                     }
                 }
 
+                // Stamping uses the pose just applied by either grab path.
                 if (m_CurrentGrabWidget is SelectionWidget selectionWidget && !selectionWidget.HasVoxRegionSelection)
                 {
                     if (InputManager.m_Instance.GetCommandDown(
@@ -2181,6 +2181,8 @@ namespace TiltBrush
                             SketchControlsScript.GlobalCommands.Duplicate);
                     }
                 }
+
+                if (constrained) return;
 
                 InputManager.ControllerName otherName =
                     (m_GrabWidgetOneHandInfo.m_Name == InputManager.ControllerName.Brush) ?
