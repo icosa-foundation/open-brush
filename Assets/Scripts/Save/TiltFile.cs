@@ -317,6 +317,11 @@ namespace TiltBrush
             {
                 return null;
             }
+            catch (DirectoryNotFoundException)
+            {
+                // A missing payload folder is equivalent to a missing ZIP entry.
+                return null;
+            }
         }
 
         public bool IsHeaderValid()
