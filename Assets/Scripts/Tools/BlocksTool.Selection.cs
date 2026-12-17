@@ -550,16 +550,13 @@ namespace TiltBrush
             bool wasValid = m_PreviewValid;
             var previous = wasValid ? m_VertexContact : null;
             var motion = DragMotion(ray, rotation, desktop, delta, out _);
+            float taper = 1;
             if (Mode == EditMode.Extrude)
             {
-                float taper = StepScale(ref m_TaperSteps, StickStep(desktop).y, allowCollapse: true);
-                if (taper != 1)
-                {
-                    motion *= Matrix4x4.TRS(m_TaperCenter, Quaternion.identity, Vector3.one * taper) *
-                        Matrix4x4.Translate(-m_TaperCenter);
-                }
+                taper = StepScale(ref m_TaperSteps, StickStep(desktop).y, allowCollapse: true);
+                if (taper != 1) motion *= ScaleCap(m_TaperCenter, taper);
             }
-            UpdateSurfacePreview(motion, held, desktop ? motion.MultiplyPoint3x4(m_Target.Point) : ray.origin);
+            UpdateSurfacePreview(motion, taper, held, desktop ? motion.MultiplyPoint3x4(m_Target.Point) : ray.origin);
             // Signal the transition only. The last accepted pose is still the
             // one that will be committed if the controller releases here.
             if (!desktop && held && wasValid && !m_PreviewValid) SignalRejectedEdit();

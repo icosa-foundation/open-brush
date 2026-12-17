@@ -231,7 +231,10 @@ namespace TiltBrush
             m_PreviewColors = null;
         }
 
-        private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)
+        private static Matrix4x4 ScaleCap(Vector3 center, float scale) =>
+            Matrix4x4.TRS(center * (1 - scale), Quaternion.identity, Vector3.one * scale);
+
+        private void UpdateSurfacePreview(Matrix4x4 motion, float taper, bool held, Vector3 tip)
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             (MMesh mesh, int id)? snap = m_VertexContact is { } contact
@@ -246,7 +249,7 @@ namespace TiltBrush
                 m_PreviewPose = motion;
                 m_PreviewWeld = WeldVertexId;
                 m_PreviewVertexSnap = snap;
-                m_PreviewValid = EvaluateSurface(motion, held);
+                m_PreviewValid = EvaluateSurface(motion, taper, held);
                 if (held && !m_PreviewValid && Mode == EditMode.Reshape)
                 {
                     foreach (var part in m_PreviewParts)
@@ -316,7 +319,7 @@ namespace TiltBrush
             });
         }
 
-        private bool EvaluateSurface(Matrix4x4 motion, bool preview)
+        private bool EvaluateSurface(Matrix4x4 motion, float taper, bool preview)
         {
             bool? movedTogether = null;
             foreach (var part in m_PreviewParts)
@@ -341,8 +344,10 @@ namespace TiltBrush
                 if (m_PreviewNormalPull.HasValue)
                 {
                     float distance = m_PreviewNormalPull.Value;
-                    var shift = m_Target.PullVector.normalized * distance;
-                    part.Taper = inverse * Matrix4x4.Translate(-shift) * motion * part.Frame;
+                    // The geometry code adds each plane offset itself. Avoid subtracting
+                    // the world pull back out of the pose on every snapped preview.
+                    part.Taper = taper == 1 ? Matrix4x4.identity
+                        : ScaleCap(inverse.MultiplyPoint3x4(m_TaperCenter), taper);
                     part.NormalDistance = distance / part.Frame.MultiplyVector(Vector3.right).magnitude;
                 }
             }
@@ -351,7 +356,7 @@ namespace TiltBrush
             if (!movedTogether.HasValue && !m_PreviewProjectFaces)
                 movedTogether = m_PreviewParts.Any(part => part.HasMoved());
             // Expanding a finely subdivided cap must not collapse its short edges.
-            float mergeDistance = m_TaperSteps < 0 ? 0.01f : 0;
+            float mergeDistance = taper < 1 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
                 if (!(movedTogether ?? part.HasMoved()))
