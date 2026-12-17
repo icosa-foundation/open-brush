@@ -59,6 +59,10 @@ namespace TiltBrush
         /// Used for the saving thread to serialize the sketch.
         private StrokeData m_CopyForSaveThread;
 
+        // Lua may hold several references to a stroke across edits and Undo.
+        // Control points can change in place, so array identity alone is insufficient.
+        [field: NonSerialized] internal uint DataRevision { get; private set; }
+
         /// The group this stroke is a part of. Cannot be null (as it is a struct).
         public new SketchGroupTag Group
         {
@@ -302,6 +306,7 @@ namespace TiltBrush
         public void InvalidateCopy()
         {
             m_CopyForSaveThread = null;
+            unchecked { DataRevision++; }
         }
 
         /// Releases all resources owned by the stroke; consider the stroke unusable after this.

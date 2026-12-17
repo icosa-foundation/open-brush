@@ -12,6 +12,7 @@ namespace TiltBrush
         public Stroke _Stroke;
 
         private PathApiWrapper m_Path;
+        private uint m_PathRevision;
 
         [LuaDocsDescription("The stroke's path. Each transform's scale represents pen pressure.")]
         public PathApiWrapper path
@@ -19,7 +20,7 @@ namespace TiltBrush
             get
             {
                 if (_Stroke == null) return new PathApiWrapper();
-                if (m_Path == null)
+                if (m_Path == null || m_PathRevision != _Stroke.DataRevision)
                 {
                     int count = _Stroke.m_ControlPoints.Length;
                     var path = new List<TrTransform>(count);
@@ -30,6 +31,7 @@ namespace TiltBrush
                         path.Add(tr);
                     }
                     m_Path = new PathApiWrapper(path);
+                    m_PathRevision = _Stroke.DataRevision;
                 }
                 return m_Path;
             }
