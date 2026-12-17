@@ -16,7 +16,8 @@ namespace TiltBrush
 {
     public static partial class ApiMethods
     {
-        [ApiEndpoint("load.quill", "Load Quill or IMM. For editable paint, motion, flat pictures and sound cues, stop playback, set loadAnimations to true and omit chapterIndex. Optional sampleAtSketchRate preserves cycle timing by skipping or repeating source frames. Models, non-flat pictures and unsupported channels are skipped.")]
+        [ApiEndpoint("load.quill", "Load Quill or IMM. For editable paint, motion, flat pictures and sound cues, stop playback, set loadAnimations to true and omit chapterIndex. Optional sampleAtSketchRate preserves cycle timing by skipping or repeating source frames. Models, non-flat pictures and unsupported channels are skipped. Leave optional arguments empty to use defaults, e.g. load.quill=path,0,true,,,true.",
+            UseDefaultsForEmptyArguments = true)]
         public static void LoadQuill(string path, int maxStrokes = 0, bool loadAnimations = false,
             string layerName = null, int chapterIndex = -1, bool sampleAtSketchRate = false)
         {

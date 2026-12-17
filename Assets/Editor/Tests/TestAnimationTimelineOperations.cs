@@ -57,6 +57,20 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void QuillHttpSamplingCanOmitLayerAndChapterWithoutShiftingArguments()
+        {
+            var method = typeof(ApiMethods).GetMethod(nameof(ApiMethods.LoadQuill));
+            var endpoint = (ApiEndpoint)System.Attribute.GetCustomAttribute(method, typeof(ApiEndpoint));
+            endpoint.parameterInfo = method.GetParameters();
+            CollectionAssert.AreEqual(new object[] { "demo.imm", 0, true, null, -1, true },
+                endpoint.DecodeParams("demo.imm,0,true,,,true"));
+            CollectionAssert.AreEqual(new object[] { "demo.imm", 0, true, "Ink", -1, false },
+                endpoint.DecodeParams("demo.imm,0,true,Ink"));
+            var legacy = new ApiEndpoint("legacy", "") { parameterInfo = endpoint.parameterInfo };
+            CollectionAssert.AreEqual(legacy.DecodeParams("demo.imm,0,true"), legacy.DecodeParams("demo.imm,,0,true"));
+        }
+
+        [Test]
         public void SamplingOnePaintCycleAtSketchRateKeepsElapsedTimeAndCueOffsets()
         {
             var paint = new SQ.LayerPaint("Ink") { Framerate = 24 };
