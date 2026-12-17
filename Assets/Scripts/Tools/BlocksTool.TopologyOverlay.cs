@@ -33,29 +33,37 @@ namespace TiltBrush
             return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region);
         }
 
-        // One active part. Sparse native vertex IDs map to compact GPU position indices.
-        private sealed class TopologyOverlay
+        private class OverlayBatch
         {
             private readonly Material m_Material = Resources.Load<Material>("Shaders/BlocksTopologyOverlay");
-            private readonly Dictionary<int, int> m_Indices = new();
-            private readonly List<Vector4> m_Positions = new();
-            private readonly HashSet<Vector2Int> m_Edges = new();
-            private readonly HashSet<Vector2Int> m_HoverEdges = new();
-            private readonly List<int> m_NearbyVertices = new();
-            private readonly List<Vector2Int> m_NearbyEdges = new();
-            private Vector3? m_NearbyCenter;
+            protected readonly List<Vector4> m_Positions = new();
             // A complemented first index marks the hovered element.
-            private readonly List<Vector2Int> m_VisibleEdges = new();
-            private readonly List<Vector2Int> m_VisibleDots = new();
+            protected readonly List<Vector2Int> m_VisibleEdges = new();
+            protected readonly List<Vector2Int> m_VisibleDots = new();
             private readonly MaterialPropertyBlock m_Properties = new();
             private Mesh m_Quad;
             private GraphicsBuffer m_PositionsBuffer, m_EdgeBuffer, m_DotBuffer;
-            private MMesh m_Revision;
-            private Matrix4x4 m_Frame;
-            private Bounds m_Bounds;
+            protected Bounds m_Bounds;
 
-            private static Vector2Int Edge(int a, int b) =>
+            protected static Vector2Int Edge(int a, int b) =>
                 a < b ? new Vector2Int(a, b) : new Vector2Int(b, a);
+
+            protected bool Prepare()
+            {
+                if (!SystemInfo.supportsInstancing || SystemInfo.maxComputeBufferInputsVertex < 2 ||
+                    !m_Material || !m_Material.shader.isSupported) return false;
+                if (m_Quad == null)
+                {
+                    m_Quad = new Mesh { name = "Blocks topology overlay quad" };
+                    m_Quad.vertices = new[] { new Vector3(-1, -1), new Vector3(1, -1),
+                        new Vector3(-1, 1), new Vector3(1, 1) };
+                    m_Quad.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+                    m_Quad.UploadMeshData(true);
+                }
+                return true;
+            }
+
+            protected void UploadPositions() => Upload(ref m_PositionsBuffer, m_Positions, 16);
 
             private static void Upload<T>(ref GraphicsBuffer buffer, List<T> data, int stride) where T : struct
             {
@@ -67,6 +75,58 @@ namespace TiltBrush
                 }
                 buffer.SetData(data, 0, 0, data.Count);
             }
+
+            protected void Render(int layer, Vector3 tip, float opacity)
+            {
+                m_Properties.SetBuffer("_Positions", m_PositionsBuffer);
+                m_Properties.SetVector("_Tip", tip);
+                m_Properties.SetFloat("_Radius", RevealRadius);
+                m_Properties.SetFloat("_ContextOpacity", opacity);
+                var render = new RenderParams(m_Material)
+                {
+                    worldBounds = m_Bounds,
+                    layer = layer,
+                    matProps = m_Properties,
+                    shadowCastingMode = ShadowCastingMode.Off,
+                    receiveShadows = false
+                };
+                Submit(render, m_VisibleEdges, ref m_EdgeBuffer, false);
+                Submit(render, m_VisibleDots, ref m_DotBuffer, true);
+            }
+
+            private void Submit(RenderParams render, List<Vector2Int> instances, ref GraphicsBuffer buffer, bool dots)
+            {
+                if (instances.Count == 0) return;
+                Upload(ref buffer, instances, 8);
+                m_Properties.SetBuffer("_Elements", buffer);
+                m_Properties.SetFloat("_Dots", dots ? 1 : 0);
+                Graphics.RenderMeshPrimitives(render, m_Quad, 0, instances.Count);
+            }
+
+            public void Dispose()
+            {
+                m_PositionsBuffer?.Dispose();
+                m_EdgeBuffer?.Dispose();
+                m_DotBuffer?.Dispose();
+                if (m_Quad != null)
+                {
+                    if (Application.isPlaying) Destroy(m_Quad);
+                    else DestroyImmediate(m_Quad);
+                }
+            }
+        }
+
+        // One active part. Sparse native vertex IDs map to compact GPU position indices.
+        private sealed class TopologyOverlay : OverlayBatch
+        {
+            private readonly Dictionary<int, int> m_Indices = new();
+            private readonly HashSet<Vector2Int> m_Edges = new();
+            private readonly HashSet<Vector2Int> m_HoverEdges = new();
+            private readonly List<int> m_NearbyVertices = new();
+            private readonly List<Vector2Int> m_NearbyEdges = new();
+            private Vector3? m_NearbyCenter;
+            private MMesh m_Revision;
+            private Matrix4x4 m_Frame;
 
             // Reshape clones share unchanged face loops. A weld or a planarity repair changes them.
             private bool SameTopology(MMesh mesh)
@@ -108,7 +168,7 @@ namespace TiltBrush
                 m_Bounds = new Bounds(m_Positions[0], Vector3.zero);
                 foreach (Vector3 p in m_Positions) m_Bounds.Encapsulate(p);
                 m_Bounds.Expand(RevealRadius);
-                Upload(ref m_PositionsBuffer, m_Positions, 16);
+                UploadPositions();
                 m_Revision = mesh;
                 m_Frame = frame;
                 m_NearbyCenter = null;
@@ -173,16 +233,7 @@ namespace TiltBrush
             public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex, EditMode mode,
                 HashSet<int> region)
             {
-                if (!SystemInfo.supportsInstancing || SystemInfo.maxComputeBufferInputsVertex < 2 ||
-                    !m_Material || !m_Material.shader.isSupported || revision.vertexCount == 0) return false;
-                if (m_Quad == null)
-                {
-                    m_Quad = new Mesh { name = "Blocks topology overlay quad" };
-                    m_Quad.vertices = new[] { new Vector3(-1, -1), new Vector3(1, -1),
-                        new Vector3(-1, 1), new Vector3(1, 1) };
-                    m_Quad.triangles = new[] { 0, 2, 1, 1, 2, 3 };
-                    m_Quad.UploadMeshData(true);
-                }
+                if (revision.vertexCount == 0 || !Prepare()) return false;
                 UpdateGeometry(revision, part.LocalToWorld);
                 FindNearby(tip);
                 int hoveredDot = Highlight(hover, weldedVertex, region);
@@ -203,43 +254,10 @@ namespace TiltBrush
                 foreach (var edge in m_HoverEdges)
                     if (m_Edges.Contains(edge) && !m_Positions[edge.x].Equals(m_Positions[edge.y]))
                         m_VisibleEdges.Add(new Vector2Int(~edge.x, edge.y));
-                m_Properties.SetBuffer("_Positions", m_PositionsBuffer);
-                m_Properties.SetVector("_Tip", tip);
-                m_Properties.SetFloat("_Radius", RevealRadius);
-                m_Properties.SetFloat("_ContextOpacity", mode == EditMode.SubdivideFace ? 0.4f : 0.85f);
-                var render = new RenderParams(m_Material)
-                {
-                    worldBounds = m_Bounds,
-                    layer = part.Part.gameObject.layer,
-                    matProps = m_Properties,
-                    shadowCastingMode = ShadowCastingMode.Off,
-                    receiveShadows = false
-                };
-                Submit(render, m_VisibleEdges, ref m_EdgeBuffer, false);
-                Submit(render, m_VisibleDots, ref m_DotBuffer, true);
+                Render(part.Part.gameObject.layer, tip, mode == EditMode.SubdivideFace ? 0.4f : 0.85f);
                 return true;
             }
 
-            private void Submit(RenderParams render, List<Vector2Int> instances, ref GraphicsBuffer buffer, bool dots)
-            {
-                if (instances.Count == 0) return;
-                Upload(ref buffer, instances, 8);
-                m_Properties.SetBuffer("_Elements", buffer);
-                m_Properties.SetFloat("_Dots", dots ? 1 : 0);
-                Graphics.RenderMeshPrimitives(render, m_Quad, 0, instances.Count);
-            }
-
-            public void Dispose()
-            {
-                m_PositionsBuffer?.Dispose();
-                m_EdgeBuffer?.Dispose();
-                m_DotBuffer?.Dispose();
-                if (m_Quad != null)
-                {
-                    if (Application.isPlaying) Destroy(m_Quad);
-                    else DestroyImmediate(m_Quad);
-                }
-            }
         }
     }
 }
