@@ -1274,6 +1274,10 @@ namespace TiltBrush.Tests
                 var image = canvas.GetComponentsInChildren<ImageWidget>(true).Single();
                 Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 2));
                 Assert.IsTrue(image.TwoSided);
+                Assert.IsTrue(manager.GetFrameFilled(1, 2));
+                manager.GetDrawingContentCountsForStats(canvas, out int strokes, out int widgets);
+                Assert.AreEqual(0, strokes);
+                Assert.AreEqual(1, widgets);
                 SketchMemoryScript.m_Instance.StepBack();
                 Assert.IsFalse(image.gameObject.activeInHierarchy);
                 SketchMemoryScript.m_Instance.StepForward();

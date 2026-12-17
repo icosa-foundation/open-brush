@@ -3945,7 +3945,8 @@ namespace TiltBrush.FrameAnimation
                         var canvas = App.Scene.AddCanvas();
                         canvases.Add(canvas);
                         canvas.gameObject.name = track.Name;
-                        if (track.CreateWidget(canvas) == null)
+                        var widget = track.CreateWidget(canvas);
+                        if (widget == null)
                         {
                             // A missing media file must not leave an empty track or
                             // prevent the other layers from opening.
@@ -3953,6 +3954,9 @@ namespace TiltBrush.FrameAnimation
                             UnityEngine.Object.Destroy(canvas.gameObject);
                             continue;
                         }
+                        // Registration in Awake can precede parenting. Index the widget on
+                        // its final canvas for occupancy, playback and sound suspension.
+                        NotifyWidgetAdded(widget);
                         spans.Add(new AnimationTimelineModel.Span(0, length, NewDrawingFrameValue(canvas)));
                         start = length;
                     }
