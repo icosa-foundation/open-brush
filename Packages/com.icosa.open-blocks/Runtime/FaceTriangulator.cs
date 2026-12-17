@@ -171,9 +171,10 @@ namespace com.google.apps.peltzer.client.model.render
                 bool ear = Math3d.IsConvex(b.loc, a.loc, c.loc, faceNormal);
                 for (int i = next[after]; ear && i != previous; i = next[i])
                 {
-                    // Patched holes can repeat the same point in the border.
+                    // Patched holes repeat exact points. Unity's approximate == can
+                    // also skip a distinct corner inside a very small ear.
                     var point = border[i].loc;
-                    if (point == a.loc || point == b.loc || point == c.loc) continue;
+                    if (point.Equals(a.loc) || point.Equals(b.loc) || point.Equals(c.loc)) continue;
                     if (Math3d.TriangleContainsPoint(a.loc, b.loc, c.loc, point)) ear = false;
                 }
                 if (ear)
