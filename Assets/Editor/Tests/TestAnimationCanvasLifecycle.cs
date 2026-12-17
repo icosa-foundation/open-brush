@@ -3377,6 +3377,11 @@ namespace TiltBrush.Tests
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(createPath);
             Assert.IsNotNull(createPath.Widget);
             manager.AddAnimationPath(createPath.Widget, 0, 0);
+            var motion = AnimationApiWrapper.path;
+            Assert.AreSame(createPath.Widget, motion._CameraPathWidget);
+            Assert.IsTrue(motion.isAnimationPath);
+            Assert.AreEqual(-1, motion.index);
+            CollectionAssert.DoesNotContain(SketchApiWrapper.cameraPaths._CameraPaths, createPath.Widget);
 
             manager.ConfigureDrawingRenderProxiesForTests(enabled: true);
             manager.ApplyPlaybackFrameForTests(0);
@@ -3393,6 +3398,7 @@ namespace TiltBrush.Tests
             manager.UpdateLayerTransforms();
             manager.SynchronizePlaybackProxyTransformsForTests();
             AssertTransformsMatch(drawingCanvas.transform, proxy.Root.transform);
+            Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
             Assert.Greater(Vector3.Distance(startPosition, proxy.Root.transform.position), 0.1f,
                 "The proxy must follow path motion within a held drawing span");
             Assert.AreEqual(1, manager.GetVisibleDrawingRenderProxyCountForTests());

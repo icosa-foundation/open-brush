@@ -25,7 +25,10 @@ namespace TiltBrush
             _CameraPathWidget = cameraPathWidget;
         }
 
-        [LuaDocsDescription("Returns the index of this Camera Path in Sketch.cameraPaths")]
+        [LuaDocsDescription("True when this path animates a drawing")]
+        public bool isAnimationPath => _CameraPathWidget != null && _CameraPathWidget.Path.belongsToAnimation;
+
+        [LuaDocsDescription("Index in Sketch.cameraPaths, or -1 for an animation path")]
         public int index
         {
             get
@@ -57,7 +60,7 @@ namespace TiltBrush
         [LuaDocsDescription("Gets or sets whether this Camera Path is active")]
         public bool active
         {
-            get => WidgetManager.m_Instance.GetCurrentCameraPath().WidgetScript == _CameraPathWidget;
+            get => WidgetManager.m_Instance.GetCurrentCameraPath()?.WidgetScript == _CameraPathWidget;
             set
             {
                 if (value)
@@ -77,6 +80,10 @@ namespace TiltBrush
             get => App.Scene.MainCanvas.AsCanvas[_CameraPathWidget.transform];
             set
             {
+                // Recreating a camera path replaces its widget. A hold owns that
+                // exact widget, so edit its knots without detaching the animation.
+                if (isAnimationPath)
+                    throw new ScriptRuntimeException("Edit the knots of an animation path instead of replacing its transform.");
                 value = _CameraPathWidget.Canvas.Pose * value;
                 App.Scene.ActiveCanvas.AsCanvas[_CameraPathWidget.transform] = value;
 

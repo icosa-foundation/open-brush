@@ -36,7 +36,7 @@ namespace TiltBrush
         // public static void drive() => ApiMethods.LoadDrive();
         // public static void exportSelected() => ApiMethods.SaveModel();
 
-        [LuaDocsDescription(@"Returns a list of active camera paths in the sketch")]
+        [LuaDocsDescription(@"Camera paths in panel order. Use Animation.path for the active hold")]
         public static CameraPathListApiWrapper cameraPaths => new(
             WidgetManager.m_Instance.ActiveCameraPathWidgets.Select(w => w.WidgetScript).ToList()
         );

@@ -644,9 +644,7 @@ namespace TiltBrush
 
         public CameraPathWidget GetNthActiveCameraPath(int nth)
         {
-            var activeCameraPathWidgets = m_CameraPathWidgets.Where(x =>
-                IsWidgetObjectActive(x) && !x.WidgetScript.Path.belongsToAnimation);
-            foreach (var cpw in activeCameraPathWidgets)
+            foreach (var cpw in CameraPathWidgets)
             {
                 if (nth == 0)
                 {
@@ -1969,8 +1967,10 @@ namespace TiltBrush
             m_VideoWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<SoundClipWidget>> ActiveSoundClipWidgets =>
             m_SoundClipWidgets.Where(IsActiveSketchWidget).ToList();
+        // Lua and HTTP camera indices follow the camera panel. Animation paths
+        // belong to holds and remain accessible even when their handles are hidden.
         public List<TypedWidgetData<CameraPathWidget>> ActiveCameraPathWidgets =>
-            m_CameraPathWidgets.Where(IsWidgetObjectActive).ToList();
+            CameraPathWidgets.ToList();
         public List<TypedWidgetData<StencilWidget>> ActiveStencilWidgets =>
             m_StencilWidgets.Where(IsActiveSketchWidget).ToList();
 

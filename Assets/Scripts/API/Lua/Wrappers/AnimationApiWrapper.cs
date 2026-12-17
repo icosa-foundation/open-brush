@@ -9,6 +9,19 @@ namespace TiltBrush
         [LuaDocsDescription("The zero-based playhead frame, or -1 when no sketch is open")]
         public static int frame => ApiMethods.CurrentAnimationTimeline?.FrameOn ?? -1;
 
+        [LuaDocsDescription("The motion path on the active hold, or nil if it has no path")]
+        public static CameraPathApiWrapper path
+        {
+            get
+            {
+                var manager = ApiMethods.CurrentAnimationTimeline;
+                if (manager == null) return null;
+                var (track, span) = manager.GetActiveHold();
+                var widget = span.Frame.AnimatedPath;
+                return track < 0 || span.Frame.Deleted || widget == null ? null : new CameraPathApiWrapper(widget);
+            }
+        }
+
         [LuaDocsDescription("The first frame of this hold, or -1 if no track is active")]
         public static int holdStart
         {

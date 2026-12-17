@@ -235,8 +235,9 @@ namespace TiltBrush
 
         private static CameraPathWidget _GetActiveCameraPath(int index)
         {
-            index = _NegativeIndexing(index, WidgetManager.m_Instance.ActiveCameraPathWidgets);
-            return WidgetManager.m_Instance.GetNthActiveCameraPath(index);
+            var paths = WidgetManager.m_Instance.ActiveCameraPathWidgets;
+            if (index < 0) index += paths.Count;
+            return index >= 0 && index < paths.Count ? paths[index].WidgetScript : null;
         }
 
         private static string _DownloadMediaFileFromUrl(string url, string relativeDestinationFolder)

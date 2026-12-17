@@ -33,6 +33,8 @@ namespace TiltBrush
         internal static void MoveWidgetWithoutHistory(GrabWidget widget, CanvasScript target)
         {
             if (widget.Canvas == target) return;
+            if (widget is CameraPathWidget path && path.Path.belongsToAnimation)
+                throw new MoonSharp.Interpreter.ScriptRuntimeException("An animation path belongs to its hold.");
             // Group:Add also uses this path. Keep linked copies on their mirror's
             // drawing, as we do when adding a linked stroke to a group.
             var group = widget.SymmetryPeerGroup;
