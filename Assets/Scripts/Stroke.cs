@@ -643,6 +643,7 @@ namespace TiltBrush
                     }
                     break;
                 case Type.NotCreated:
+                    if (hide && SketchMemoryScript.m_Instance.TryHideUndrawnScrubStroke(this)) { return; }
                     Debug.LogError("Unexpected: NotCreated stroke");
                     break;
             }

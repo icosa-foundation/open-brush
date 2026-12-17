@@ -65,14 +65,18 @@ namespace TiltBrush
 
             private ZipLibrary.ZipOutputStream m_zipstream = null;
 
-            public AtomicWriter(string path)
+            public AtomicWriter(string path) : this(path, DevOptions.I.PreferredTiltFormat)
+            {
+            }
+
+            internal AtomicWriter(string path, TiltFormat format)
             {
                 m_destination = path;
                 m_temporaryPath = path + "_part";
                 Destroy(m_temporaryPath);
 
                 bool useZip;
-                switch (DevOptions.I.PreferredTiltFormat)
+                switch (format)
                 {
                     case TiltFormat.Directory:
                         useZip = false;
@@ -168,8 +172,8 @@ namespace TiltBrush
                 }
                 else
                 {
-                    Directory.CreateDirectory(m_temporaryPath);
                     string fullPath = Path.Combine(m_temporaryPath, subfileName);
+                    Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
                     return new FileStream(fullPath, FileMode.Create, FileAccess.Write);
                 }
             }
@@ -263,6 +267,46 @@ namespace TiltBrush
         public TiltFile(string fullpath)
         {
             m_Fullpath = fullpath;
+        }
+
+        internal void CopySubfilesTo(AtomicWriter writer, string excludedSubfile)
+        {
+            if (Directory.Exists(m_Fullpath))
+            {
+                foreach (string path in Directory.EnumerateFiles(m_Fullpath, "*", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetRelativePath(m_Fullpath, path).Replace(Path.DirectorySeparatorChar, '/');
+                    if (name == excludedSubfile) { continue; }
+                    using var source = File.OpenRead(path);
+                    using var destination = writer.GetWriteStream(name);
+                    source.CopyTo(destination);
+                }
+                return;
+            }
+
+            using var zip = new ZipLibrary.ZipFile(m_Fullpath);
+            foreach (ZipLibrary.ZipEntry entry in zip)
+            {
+#if USE_DOTNETZIP
+                if (entry.IsDirectory || entry.FileName == excludedSubfile) { continue; }
+                string name = entry.FileName;
+#else
+                if (!entry.IsFile || entry.Name == excludedSubfile) { continue; }
+                string name = entry.Name;
+#endif
+                if (name.Contains('\\') || name.Contains(':') ||
+                    Array.Exists(name.Split('/'), part => part.Length == 0 || part == "." || part == ".."))
+                {
+                    throw new InvalidDataException($"Invalid .tilt subfile name: {name}");
+                }
+#if USE_DOTNETZIP
+                using var source = entry.OpenReader();
+#else
+                using var source = zip.GetInputStream(entry);
+#endif
+                using var destination = writer.GetWriteStream(name);
+                source.CopyTo(destination);
+            }
         }
 
         private static TiltZipHeader ReadTiltZipHeader(Stream s)
