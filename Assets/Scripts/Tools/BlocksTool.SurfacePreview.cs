@@ -144,6 +144,7 @@ namespace TiltBrush
 
         private void ClearSurfacePreview()
         {
+            m_VertexContact = null;
             if (m_PreviewParts.Count == 0) return;
             foreach (var part in m_PreviewParts)
             {
@@ -159,14 +160,14 @@ namespace TiltBrush
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             if (allowNoncoplanar != m_PreviewAllowNoncoplanar ||
-                !motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld ||
+                !motion.Equals(m_PreviewPose) || WeldVertexId != m_PreviewWeld ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
                 m_PreviewAllowNoncoplanar = allowNoncoplanar;
                 m_PreviewProjectFaces = m_ProjectFaces;
                 m_PreviewNormalPull = m_NormalPull;
                 m_PreviewPose = motion;
-                m_PreviewWeld = m_SnapVertex;
+                m_PreviewWeld = WeldVertexId;
                 m_PreviewValid = EvaluateSurface(motion, held);
                 if (held && !m_PreviewValid && Mode == EditMode.Reshape)
                 {
@@ -252,7 +253,7 @@ namespace TiltBrush
             foreach (var part in m_PreviewParts)
             {
                 part.Accepted = part.Candidate;
-                part.AcceptedWeld = moved ? m_SnapVertex : null;
+                part.AcceptedWeld = moved ? WeldVertexId : null;
                 if (!preview) continue;
                 if (moved)
                 {

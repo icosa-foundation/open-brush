@@ -118,7 +118,11 @@ namespace TiltBrush
             return false;
         }
 
-        private int? m_SnapVertex;
+        private (MMesh mesh, int id, Vector3 point)? m_VertexContact;
+
+        // Vertex IDs are local to a mesh. A contact on another part only aligns the grab.
+        private int? WeldVertexId => m_VertexContact is { } contact && contact.mesh == m_Target.Mesh
+            ? contact.id : (int?)null;
         private bool m_SelectCoplanar;
         private MMesh m_RegionMesh;
         private Face m_RegionSeed;
@@ -326,8 +330,7 @@ namespace TiltBrush
                     if (!mesh.reverseTable.TryGetValue(id, out var faces) || faces.Count == 0) return;
                     best = distance;
                     snapped = candidate - origin;
-                    // Cross-part contacts align only. Weld IDs belong to one mesh.
-                    m_SnapVertex = mesh == m_Target.Mesh ? id : (int?)null;
+                    m_VertexContact = (mesh, id, candidate);
                 }
             }
             return snapped;
@@ -353,7 +356,7 @@ namespace TiltBrush
                 turn = Quaternion.identity;
             }
             m_NormalPull = null;
-            m_SnapVertex = null;
+            m_VertexContact = null;
             bool snapping = !MeshMode && SnapHeld(desktop);
             m_ProjectFaces = Mode == EditMode.Reshape && snapping;
             if (snapping)
@@ -387,6 +390,7 @@ namespace TiltBrush
                 CommitSurfacePreview();
                 return;
             }
+            var previous = m_PreviewValid ? m_VertexContact : null;
             var motion = DragMotion(ray, rotation, desktop, delta);
             if (Mode == EditMode.Extrude)
             {
@@ -401,6 +405,12 @@ namespace TiltBrush
                 }
             }
             UpdateSurfacePreview(motion, held, desktop ? motion.MultiplyPoint3x4(m_Target.Point) : ray.origin);
+            if (!desktop && held && m_PreviewValid && m_VertexContact is { } contact)
+            {
+                ShowPoint(contact.point);
+                if (!previous.HasValue || previous.Value.mesh != contact.mesh || previous.Value.id != contact.id)
+                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.025f);
+            }
         }
 
         private void DrawSelected(Matrix4x4 motion, bool dragging)
