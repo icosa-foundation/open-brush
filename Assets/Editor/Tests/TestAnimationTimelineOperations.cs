@@ -249,6 +249,19 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void EmbeddedPicturesRequireCompleteRgbOrRgbaPixels()
+        {
+            var data = new SQ.PictureData { Width = 2, Height = 1, Pixels = new byte[6] };
+            Assert.AreEqual(UnityEngine.TextureFormat.RGB24, Quill.PicturePixelFormat(data));
+            data.Pixels = new byte[8];
+            Assert.AreEqual(UnityEngine.TextureFormat.RGBA32, Quill.PicturePixelFormat(data));
+            data.Pixels = new byte[7];
+            Assert.Throws<System.IO.InvalidDataException>(() => Quill.PicturePixelFormat(data));
+            data.Width = data.Height = int.MaxValue;
+            Assert.Throws<System.IO.InvalidDataException>(() => Quill.PicturePixelFormat(data));
+        }
+
+        [Test]
         public void EmbeddedPicturesOnlyShareKnownSources()
         {
             var picture = new SQ.LayerPicture("Backdrop");

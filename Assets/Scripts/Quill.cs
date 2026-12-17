@@ -445,12 +445,6 @@ namespace TiltBrush
                 return null;
             }
 
-            int picW = picture.Data?.Width ?? 0;
-            int picH = picture.Data?.Height ?? 0;
-            int picChannels = picture.Data?.HasAlpha == true ? 4 : 3;
-            int actualBytes = picture.Data?.Pixels?.Length ?? 0;
-            int expectedRawBytes = picW * picH * picChannels;
-
             if (picture.PictureType == SQ.PictureType.ThreeSixty_Equirect_Mono ||
                 picture.PictureType == SQ.PictureType.ThreeSixty_Equirect_Stereo)
             {
@@ -585,25 +579,7 @@ namespace TiltBrush
 
                 try
                 {
-                    int pixelCount = data.Width * data.Height;
-                    int channels = data.Pixels.Length / pixelCount;
-                    bool hasAlpha = channels >= 4;
-                    var tex = new Texture2D(data.Width, data.Height, TextureFormat.RGBA32, false);
-                    var colors = new Color32[pixelCount];
-                    int src = 0;
-                    for (int i = 0; i < colors.Length; i++)
-                    {
-                        colors[i] = new Color32(
-                            data.Pixels[src],
-                            data.Pixels[src + 1],
-                            data.Pixels[src + 2],
-                            hasAlpha ? data.Pixels[src + 3] : (byte)255);
-                        src += channels;
-                    }
-                    tex.SetPixels32(colors);
-                    tex.Apply();
-                    File.WriteAllBytes(destPath, tex.EncodeToPNG());
-                    UnityEngine.Object.Destroy(tex);
+                    File.WriteAllBytes(destPath, EncodePicturePng(data));
                     return Path.GetRelativePath(bgRoot, destPath);
                 }
                 catch (Exception e)
@@ -684,6 +660,37 @@ namespace TiltBrush
             return refImage;
         }
 
+        internal static TextureFormat PicturePixelFormat(SQ.PictureData data)
+        {
+            long count = (long)data.Width * data.Height;
+            if (data.Width > 0 && data.Height > 0 && count <= int.MaxValue && data.Pixels != null)
+            {
+                if (data.Pixels.Length == count * 4) return TextureFormat.RGBA32;
+                if (data.Pixels.Length == count * 3) return TextureFormat.RGB24;
+            }
+            throw new InvalidDataException($"Expected packed RGB or RGBA pixels for {data.Width}x{data.Height}.");
+        }
+
+        private static byte[] EncodePicturePng(SQ.PictureData data)
+        {
+            // Both readers already provide packed rows in texture order.
+            // Avoid a second full-size Color32 array, especially for panoramas.
+            var format = PicturePixelFormat(data);
+            var texture = new Texture2D(data.Width, data.Height, format, false);
+            try
+            {
+                texture.LoadRawTextureData(data.Pixels);
+                texture.Apply();
+                byte[] png = texture.EncodeToPNG();
+                if (png == null || png.Length == 0) throw new InvalidDataException("Picture encoding failed.");
+                return png;
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(texture);
+            }
+        }
+
         internal static string EmbeddedPictureCacheKey(SQ.LayerPicture picture)
         {
             // Quill can repeat a file at several offsets. Conversely, the IMM
@@ -712,16 +719,6 @@ namespace TiltBrush
                 return null;
             }
 
-            long pixelCount = (long)data.Width * data.Height;
-            if (pixelCount > int.MaxValue)
-            {
-                Debug.LogWarning($"Quill picture layer too large: {picture.Name}");
-                return null;
-            }
-            int channels = (int)(data.Pixels.Length / pixelCount);
-            bool hasAlpha = channels >= 4;
-            byte[] pixelBytes = data.Pixels;
-
             string homeDir = ReferenceImageCatalog.m_Instance.HomeDirectory;
             string targetDir = string.IsNullOrEmpty(quillImageDirectory) ? homeDir : quillImageDirectory;
             string rawFileName = !string.IsNullOrEmpty(picture.ImportFilePath)
@@ -733,24 +730,7 @@ namespace TiltBrush
 
             try
             {
-                var tex = new Texture2D(data.Width, data.Height, TextureFormat.RGBA32, false);
-                var colors = new Color32[data.Width * data.Height];
-                int srcIndex = 0;
-                for (int i = 0; i < colors.Length; i++)
-                {
-                    colors[i] = new Color32(
-                        pixelBytes[srcIndex],
-                        pixelBytes[srcIndex + 1],
-                        pixelBytes[srcIndex + 2],
-                        hasAlpha ? pixelBytes[srcIndex + 3] : (byte)255);
-                    srcIndex += channels;
-                }
-                tex.SetPixels32(colors);
-                tex.Apply();
-
-                byte[] png = tex.EncodeToPNG();
-                UnityEngine.Object.Destroy(tex);
-
+                byte[] png = EncodePicturePng(data);
                 Directory.CreateDirectory(targetDir);
                 File.WriteAllBytes(destPath, png);
             }
