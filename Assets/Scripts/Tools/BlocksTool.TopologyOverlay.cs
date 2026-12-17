@@ -276,9 +276,10 @@ namespace TiltBrush
                     for (int i = 0; i < m_Indices.Count; i++) m_Positions.Add(default);
                 }
                 foreach (var vertex in mesh.GetVertices())
-                    m_Positions[m_Indices[vertex.id]] = frame.MultiplyPoint3x4(vertex.loc * App.METERS_TO_UNITS);
-                m_Bounds = new Bounds(m_Positions[0], Vector3.zero);
-                foreach (Vector3 p in m_Positions) m_Bounds.Encapsulate(p);
+                    m_Positions[m_Indices[vertex.id]] = frame.MultiplyPoint3x4(vertex.loc);
+                // Each accepted revision already has local bounds. Transform them
+                // conservatively instead of scanning the entire position buffer again.
+                m_Bounds = TransformBounds(mesh.localBounds, frame);
                 m_Bounds.Expand(RevealRadius);
                 UploadPositions();
                 m_Revision = mesh;
@@ -313,9 +314,8 @@ namespace TiltBrush
                 if (index.ContainsKey(indexed))
                 {
                     var inverse = m_Frame.inverse;
-                    var center = inverse.MultiplyPoint3x4(tip) / App.METERS_TO_UNITS;
-                    var faces = NearbyFaces(index, indexed, center, inverse,
-                        (RevealRadius + margin) / App.METERS_TO_UNITS);
+                    var center = inverse.MultiplyPoint3x4(tip);
+                    var faces = NearbyFaces(index, indexed, center, inverse, RevealRadius + margin);
                     if (faces != null)
                     {
                         // Resolve old candidates against the current loops, skipping deletions.
@@ -387,7 +387,7 @@ namespace TiltBrush
                 IReadOnlyCollection<int> changed)
             {
                 if (revision.vertexCount == 0 || !Prepare()) return false;
-                UpdateGeometry(revision, part.LocalToWorld);
+                UpdateGeometry(revision, part.NativeMeshToWorld);
                 FindNearby(tip, index, part.Mesh, changed);
                 int hoveredDot = Highlight(hover, weldedVertex, region);
                 const float radiusSquared = RevealRadius * RevealRadius;
