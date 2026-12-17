@@ -39,6 +39,7 @@ namespace TiltBrush
         private PeltzerMaterial m_CutterMaterial;
         private PeltzerFile m_CutterMaterialSource;
         private List<MMesh> m_BooleanResult;
+        private bool m_PaintUnchanged;
         private readonly BlocksResultPreview m_BooleanPreview = new();
         private Material m_BooleanTargetMaterial;
 
@@ -149,7 +150,8 @@ namespace TiltBrush
                         var overlap = BooleanOverlap(candidate.Part, cutter);
                         if (overlap == null) continue;
                         m_OverlapIndex = i;
-                        m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, overlap);
+                        m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, overlap,
+                            out m_PaintUnchanged);
                         if (!down && m_BooleanResult != null)
                             m_BooleanPreview.Build(candidate.Widget, candidate.Document, m_BooleanResult, m_CutterMaterial,
                                 operation == Operation.SPLIT);
@@ -163,8 +165,12 @@ namespace TiltBrush
                     bool overlaps = m_OverlapIndex >= 0;
                     var result = m_BooleanResult;
                     var material = m_CutterMaterial;
+                    bool unchanged = m_PaintUnchanged;
                     ClearBooleanPreview();
                     if (!overlaps) ShowCutterHint();
+                    else if (unchanged)
+                        OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                            "Move the cutter across a surface with a different color.");
                     else if (result == null) OutputWindowScript.Error("No valid Boolean result at this cutter position.");
                     else if (selected.Widget.EditBlocksMeshes(
                         source => source == selected.Document ? result : null, material))
@@ -244,13 +250,16 @@ namespace TiltBrush
         private void ResetBooleanCheck()
         {
             m_BooleanResult = null;
+            m_PaintUnchanged = false;
             m_CheckedCandidates.Clear();
             m_OverlapIndex = -1;
         }
 
         private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter,
-            Operation operation, List<MMesh> confirmedOverlap)
+            Operation operation, List<MMesh> confirmedOverlap, out bool paintUnchanged)
         {
+            paintUnchanged = false;
+            bool painted = false;
             var meshes = new List<MMesh>(source.meshes);
             var origin = source.GetModelOrigin();
             int nextId = meshes.Max(m => m.id) + 1;
@@ -276,6 +285,12 @@ namespace TiltBrush
                     Operation.UNION => CsgOperations.DoCsgOperation(target, union, operation),
                     _ => CsgOperations.DoCsgOperation(target, cutter, operation)
                 };
+                if (operation == Operation.PAINT_INTERSECT)
+                {
+                    if (pieces.Count != 1 || pieces[0].faceCount == 0) return null;
+                    if (pieces[0] == target) continue;
+                    painted = true;
+                }
                 if (operation == Operation.UNION)
                 {
                     if (pieces.Count != 1) return null;
@@ -297,7 +312,8 @@ namespace TiltBrush
                     else meshes.Add(result);
                 }
             }
-            return meshes;
+            paintUnchanged = operation == Operation.PAINT_INTERSECT && !painted;
+            return paintUnchanged ? null : meshes;
         }
     }
 }

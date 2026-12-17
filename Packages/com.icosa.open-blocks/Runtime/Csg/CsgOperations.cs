@@ -79,8 +79,8 @@ namespace com.google.apps.peltzer.client.model.csg
                         meshes.Add(targetClone);
                         return meshes;
                     case CsgOperation.PAINT_INTERSECT:
-                        // Nothing is painted; retain the surface being edited.
-                        meshes.Add(brush.Clone());
+                        // Preserve the original revision when paint changes no surface.
+                        meshes.Add(brush);
                         return meshes;
 
                 }
@@ -131,6 +131,11 @@ namespace com.google.apps.peltzer.client.model.csg
                     break;
                 case CsgOperation.PAINT_INTERSECT:
                     result = CsgPaintIntersect(ctx, leftObj, rightObj);
+                    if (result == null)
+                    {
+                        meshes.Add(brush);
+                        return meshes;
+                    }
                     break;
             }
 
@@ -231,30 +236,19 @@ namespace com.google.apps.peltzer.client.model.csg
 
             FaceProperties? paintProperties = DetermineDominantFaceProperties(rightObj);
 
-            List<CsgPolygon> recolored = SelectPolygons(
-              leftObj,
-              invert: false,
-              overwriteFaceProperties: paintProperties,
-              PolygonStatus.INSIDE,
-              PolygonStatus.SAME,
-              PolygonStatus.OPPOSITE);
-            List<CsgPolygon> untouched = SelectPolygons(
-              leftObj,
-              invert: false,
-              overwriteFaceProperties: null,
-              PolygonStatus.OUTSIDE);
-
-            recolored.AddRange(untouched);
-
-            // Include any polygons that remain unclassified to preserve original geometry.
-            List<CsgPolygon> unknown = SelectPolygons(
-              leftObj,
-              invert: false,
-              overwriteFaceProperties: null,
-              PolygonStatus.UNKNOWN);
-            recolored.AddRange(unknown);
-
-            return recolored;
+            if (!paintProperties.HasValue) return null;
+            // Keep the surface intact, including unclassified polygons. Returning the
+            // original mesh on a miss avoids baking the cutter's temporary splits.
+            bool changed = false;
+            foreach (var polygon in leftObj.polygons)
+            {
+                if (polygon.status != PolygonStatus.INSIDE && polygon.status != PolygonStatus.SAME &&
+                    polygon.status != PolygonStatus.OPPOSITE) continue;
+                if (polygon.faceProperties.materialId == paintProperties.Value.materialId) continue;
+                polygon.faceProperties = paintProperties.Value;
+                changed = true;
+            }
+            return changed ? leftObj.polygons : null;
         }
 
         private static List<CsgPolygon> MergeCoplanarPolygonsFavoringSecond(
