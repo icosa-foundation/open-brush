@@ -111,17 +111,23 @@ namespace com.google.apps.peltzer.client.model.core
         public static List<Cut> Plane(MMesh mesh, Plane plane, IReadOnlyList<Face> candidates)
         {
             var cuts = new List<Cut>();
-            var hits = new List<Endpoint>();
-            Vector3 axis = default;
-            System.Comparison<Endpoint> alongCut = (x, y) => Vector3.Dot(x.Position - y.Position, axis).CompareTo(0f);
+            // Project each hit once. Comparing rounded pairwise differences can
+            // give inconsistent ordering for nearly coincident crossings.
+            var hits = new List<(double along, Endpoint hit)>();
             var all = mesh.GetFaces().GetEnumerator();
             int next = 0;
             while (candidates == null ? all.MoveNext() : next < candidates.Count)
             {
                 var face = candidates == null ? all.Current : candidates[next++];
-                axis = Vector3.Cross(plane.normal, face.normal).normalized;
+                var axis = Vector3.Cross(plane.normal, face.normal).normalized;
                 if (axis == Vector3.zero) continue;
                 hits.Clear();
+                void AddHit(Endpoint hit)
+                {
+                    var p = hit.Position;
+                    hits.Add(((double)p.x * axis.x + (double)p.y * axis.y + (double)p.z * axis.z, hit));
+                }
+
                 var ids = face.vertexIds;
                 for (int i = 0; i < ids.Count; i++)
                 {
@@ -129,7 +135,7 @@ namespace com.google.apps.peltzer.client.model.core
                     var start = mesh.VertexPositionInMeshCoords(a);
                     var end = mesh.VertexPositionInMeshCoords(b);
                     float da = plane.GetDistanceToPoint(start), db = plane.GetDistanceToPoint(end);
-                    if (Mathf.Abs(da) < 1e-6f) hits.Add(new Endpoint { Start = a, End = a, Position = start });
+                    if (Mathf.Abs(da) < 1e-6f) AddHit(new Endpoint { Start = a, End = a, Position = start });
                     else if (Mathf.Abs(db) >= 1e-6f && (da > 0) != (db > 0))
                     {
                         // Adjacent polygons traverse this edge in opposite directions.
@@ -137,15 +143,19 @@ namespace com.google.apps.peltzer.client.model.core
                         // at the exact threshold on a narrow edge.
                         var position = a < b ? Vector3.Lerp(start, end, da / (da - db))
                                              : Vector3.Lerp(end, start, db / (db - da));
-                        hits.Add(FaceSubdivision.OnSegment(a, b, start, end, position));
+                        AddHit(FaceSubdivision.OnSegment(a, b, start, end, position));
                     }
                 }
                 if (hits.Count < 2) continue;
-                hits.Sort(alongCut);
+                hits.Sort((x, y) =>
+                {
+                    int order = x.along.CompareTo(y.along);
+                    return order != 0 ? order : Key(x.hit.Start, x.hit.End).CompareTo(Key(y.hit.Start, y.hit.End));
+                });
                 for (int i = 1; i < hits.Count; i++)
                 {
-                    var a = hits[i - 1];
-                    var b = hits[i];
+                    var a = hits[i - 1].hit;
+                    var b = hits[i].hit;
                     // Keep the actual plane intersections. Re-intersecting a projected
                     // line on a warped face can move a shared endpoint off the plane.
                     if (FaceSubdivision.IsInteriorCut(mesh, face, a, b))
