@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.export;
+using com.google.apps.peltzer.client.model.render;
 using com.google.apps.peltzer.client.serialization;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -120,6 +121,7 @@ namespace TiltBrush
                     parts.localScale = new Vector3(-1, 1, 1);
                 }
                 bool imported = false;
+                var buffers = new MeshBuffers();
                 for (int i = 0; i < document.meshes.Count; ++i)
                 {
                     var source = document.meshes[i];
@@ -134,7 +136,7 @@ namespace TiltBrush
                     var partInfo = part.AddComponent<BlocksMeshPart>();
                     partInfo.DocumentIndex = i;
                     partInfo.OriginalMesh = mesh;
-                    var slots = FillMesh(mesh, source, colors);
+                    var slots = FillMesh(mesh, source, colors, buffers: buffers);
                     partInfo.MaterialSlots = slots;
                     part.AddComponent<MeshRenderer>().sharedMaterials = slots.Select(i => materials[i]).ToArray();
                     var collider = part.AddComponent<BoxCollider>();
@@ -170,33 +172,70 @@ namespace TiltBrush
             return fallback;
         }
 
-        // Each polygon owns its render vertices so adjacent faces can have distinct colors and normals.
-        internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, int> colors, int[] slots = null)
+        // Unity copies the uploaded data. One builder can serve every part of a
+        // document or every sample of a gesture without sharing state across tools.
+        internal sealed class MeshBuffers
         {
-            var positions = new List<Vector3>();
-            var normals = new List<Vector3>();
-            var vertexColors = new List<Color32>();
-            var triangles = new[] { new List<int>(), new List<int>(), new List<int>() };
-            var indices = new Dictionary<int, int>();
+            internal readonly List<Vector3> Positions = new();
+            internal readonly List<Vector3> Normals = new();
+            internal readonly List<Color32> Colors = new();
+            internal readonly List<int>[] Triangles = { new(), new(), new() };
+            internal readonly Dictionary<int, int> Indices = new();
+            internal readonly List<Vertex> Border = new();
+            internal readonly List<Triangle> FaceTriangles = new();
+        }
+
+        // Each polygon owns its render vertices so adjacent faces can have distinct colors and normals.
+        internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, int> colors, int[] slots = null,
+            MeshBuffers buffers = null)
+        {
+            buffers ??= new MeshBuffers();
+            var positions = buffers.Positions;
+            var normals = buffers.Normals;
+            var vertexColors = buffers.Colors;
+            var triangles = buffers.Triangles;
+            var indices = buffers.Indices;
+            var border = buffers.Border;
+            border.Clear();
+            positions.Clear();
+            normals.Clear();
+            vertexColors.Clear();
+            foreach (var list in triangles) list.Clear();
             foreach (var face in source.GetFaces())
             {
                 int id = face.properties.materialId;
-                int slot = MaterialSlot(id);
+                var output = triangles[MaterialSlot(id)];
                 int rgb = FaceRgb(id, colors.GetValueOrDefault(id, 0xffffff));
                 var color = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+                int start = positions.Count;
+                var loop = face.vertexIds;
                 indices.Clear();
-                foreach (int vertex in face.vertexIds)
+                for (int i = 0; i < loop.Count; ++i)
                 {
-                    indices[vertex] = positions.Count;
-                    positions.Add(source.VertexPositionInMeshCoords(vertex) * App.METERS_TO_UNITS);
+                    var vertex = source.GetVertex(loop[i]);
+                    if (loop.Count != 3)
+                    {
+                        indices[loop[i]] = positions.Count;
+                        border.Add(vertex);
+                    }
+                    positions.Add(vertex.loc * App.METERS_TO_UNITS);
                     normals.Add(face.normal);
                     vertexColors.Add(color);
                 }
-                foreach (var triangle in face.GetTriangulation(source))
+                if (loop.Count == 3)
                 {
-                    triangles[slot].Add(indices[triangle.vertId0]);
-                    triangles[slot].Add(indices[triangle.vertId1]);
-                    triangles[slot].Add(indices[triangle.vertId2]);
+                    output.Add(start + 2);
+                    output.Add(start);
+                    output.Add(start + 1);
+                    continue;
+                }
+                FaceTriangulator.Triangulate(border, buffers.FaceTriangles);
+                border.Clear();
+                foreach (var triangle in buffers.FaceTriangles)
+                {
+                    output.Add(indices[triangle.vertId0]);
+                    output.Add(indices[triangle.vertId1]);
+                    output.Add(indices[triangle.vertId2]);
                 }
             }
 

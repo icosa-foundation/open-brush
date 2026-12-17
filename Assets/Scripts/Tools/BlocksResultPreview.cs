@@ -16,6 +16,7 @@ namespace TiltBrush
         private readonly List<(Renderer renderer, bool wasHidden)> m_Sources = new();
         private readonly List<(Mesh mesh, Matrix4x4 pose, Material[] materials, bool split)> m_Pieces = new();
         private readonly List<Mesh> m_DisplayMeshes = new();
+        private BlocksModelImporter.MeshBuffers m_Buffers;
         private Material m_SplitTint;
         private int m_Layer;
 
@@ -75,7 +76,8 @@ namespace TiltBrush
             mesh.Clear();
             try
             {
-                var slots = BlocksModelImporter.FillMesh(mesh, part, colors);
+                var slots = BlocksModelImporter.FillMesh(mesh, part, colors,
+                    buffers: m_Buffers ??= new BlocksModelImporter.MeshBuffers());
                 var pose = part.GetTransform() * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS);
                 m_Pieces.Add((mesh, pose, slots.Select(BlocksModelImporter.SlotMaterial).ToArray(),
                     split));
@@ -122,6 +124,7 @@ namespace TiltBrush
             ResetPieces();
             foreach (var mesh in m_DisplayMeshes) Object.Destroy(mesh);
             m_DisplayMeshes.Clear();
+            m_Buffers = null;
         }
 
         internal void Dispose()

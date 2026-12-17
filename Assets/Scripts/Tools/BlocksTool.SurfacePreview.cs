@@ -10,6 +10,8 @@ namespace TiltBrush
 {
     public partial class BlocksTool
     {
+        private BlocksModelImporter.MeshBuffers m_SurfaceBuffers;
+
         private sealed class PreviewPart
         {
             public FaceHit Hit;
@@ -337,7 +339,8 @@ namespace TiltBrush
                         part.Surface.MarkDynamic();
                     }
                     part.Surface.Clear();
-                    BlocksModelImporter.FillMesh(part.Surface, part.Accepted, m_PreviewColors, part.Slots);
+                    BlocksModelImporter.FillMesh(part.Surface, part.Accepted, m_PreviewColors, part.Slots,
+                        m_SurfaceBuffers ??= new BlocksModelImporter.MeshBuffers());
                 }
                 part.SourceRenderer.forceRenderingOff = moved || part.WasHidden;
             }

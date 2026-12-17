@@ -118,10 +118,19 @@ namespace com.google.apps.peltzer.client.model.render
         {
             if (border.Count < 3) return new List<Triangle>();
             var triangles = new List<Triangle>(border.Count - 2);
+            Triangulate(border, triangles);
+            return triangles;
+        }
+
+        // Callers building an entire mesh can reuse the two lists across faces.
+        public static void Triangulate(List<Vertex> border, List<Triangle> triangles)
+        {
+            triangles.Clear();
+            if (border.Count < 3) return;
             if (border.Count == 3)
             {
                 triangles.Add(new Triangle(border[2].id, border[0].id, border[1].id));
-                return triangles;
+                return;
             }
 
             Vector3 faceNormal = MeshMath.CalculateNormal(border);
@@ -139,7 +148,7 @@ namespace com.google.apps.peltzer.client.model.render
                 {
                     triangles.Add(new Triangle(d.id, a.id, b.id));
                     triangles.Add(new Triangle(d.id, b.id, c.id));
-                    return triangles;
+                    return;
                 }
             }
 
@@ -183,7 +192,6 @@ namespace com.google.apps.peltzer.client.model.render
                     triangles.Add(new Triangle(border[0].id, border[i - 1].id, border[i].id));
                 break;
             }
-            return triangles;
         }
     }
 }

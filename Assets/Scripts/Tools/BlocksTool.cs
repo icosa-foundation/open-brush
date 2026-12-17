@@ -188,6 +188,7 @@ namespace TiltBrush
             m_RegionFaces.Clear();
             m_RejectedPreview.Dispose();
             m_SurfaceTarget.Dispose();
+            m_SurfaceBuffers = null;
             m_DissolvePreview.Dispose();
             ClearWireMeshes();
         }
