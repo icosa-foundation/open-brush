@@ -388,7 +388,7 @@ namespace TiltBrush
             // A sketch may start on a blank exposure with all its paint on later
             // frames. Those strokes have no geometry until opened for editing.
             m_HasVisibleObjects = App.Scene?.animationUI_manager?.HasStoredPaint == true ||
-                m_MemoryList.Any(obj => obj.IsGeometryEnabled);
+                m_MemoryList.Any(IsLiveStroke);
 
             // This may be unnecessary to do every frame.  We may, instead, want to do it after
             // specific operations.
@@ -934,10 +934,16 @@ namespace TiltBrush
                     s.m_BatchSubset.m_VertLength > 0)).ToList();
         }
 
+        private static bool IsLiveStroke(Stroke stroke) =>
+            stroke.IsGeometryEnabled && App.Scene?.animationUI_manager?.IsLiveStrokeCanvas(stroke.Canvas) != false;
+
         public List<Stroke> GetAllActiveStrokes()
         {
+            // Sketch.strokes exposes mutable strokes and their owning layers.
+            // Only the explicit whole-sketch query needs every drawing editable.
+            App.Scene?.animationUI_manager?.PrepareAllDrawingsForEditing();
             return m_MemoryList.Where(
-                s => s.IsGeometryEnabled &&
+                s => IsLiveStroke(s) &&
                     (s.m_Type != Stroke.Type.BatchedBrushStroke ||
                     s.m_BatchSubset.m_VertLength > 0)).ToList();
         }

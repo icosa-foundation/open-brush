@@ -1684,6 +1684,40 @@ namespace TiltBrush.FrameAnimation
             return drawing;
         }
 
+        internal bool IsLiveStrokeCanvas(CanvasScript canvas)
+        {
+            // Selection and newly created strokes can live outside the drawing
+            // repository. Only filter canvases that the timeline actually owns.
+            if (!m_Drawings.TryGetDrawingId(canvas, out var id)) return true;
+            EnsureSparseTimeline();
+            return m_SparseTimeline.TryGetDrawingLocation(id, out var location) &&
+                !m_SparseTimeline.Tracks[location.Item1].Deleted;
+        }
+
+        internal void PrepareAllDrawingsForEditing()
+        {
+            if (!HasStoredPaint) return;
+            EnsureSparseTimeline();
+            try
+            {
+                foreach (var track in m_SparseTimeline.Tracks)
+                {
+                    if (track.Deleted) continue;
+                    foreach (var span in track.Spans)
+                    {
+                        if (m_Drawings.TryGet(span.Value.DrawingId, out var drawing) &&
+                            drawing.HasUnmaterializedContent)
+                            AttachStoredDrawing(drawing, track.Id, visible: false);
+                    }
+                }
+            }
+            finally
+            {
+                RebuildFrameCoordinateAdapter();
+            }
+            if (!GetChanging()) FocusFrame(FrameOn);
+        }
+
         private CanvasScript AttachStoredDrawing(FrameDrawing drawing, int trackId, bool visible)
         {
             var contentCanvas = App.Scene.AddCanvas();

@@ -1797,6 +1797,16 @@ namespace TiltBrush.Tests
             yield return null;
             Assert.IsTrue(memory.HasVisibleObjects());
             Assert.IsNull(stroke.Canvas);
+
+            var active = App.Scene.ActiveCanvas;
+            CollectionAssert.Contains(memory.GetAllActiveStrokes(), stroke);
+            Assert.AreSame(stroke.Canvas, manager.GetTimelineCanvas(1, 2));
+            Assert.IsFalse(stroke.Canvas.gameObject.activeSelf);
+            Assert.AreSame(active, App.Scene.ActiveCanvas);
+            memory.StepBack();
+            yield return null;
+            Assert.IsFalse(memory.HasVisibleObjects());
+            CollectionAssert.DoesNotContain(memory.GetAllActiveStrokes(), stroke);
         }
 
         [UnityTest]
