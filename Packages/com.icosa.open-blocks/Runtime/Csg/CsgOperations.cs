@@ -454,8 +454,7 @@ namespace com.google.apps.peltzer.client.model.csg
         // Public for testing.
         public static void ClassifyPolygonUsingRaycast(CsgPolygon poly, CsgObject wrt)
         {
-            float closestPolyDist;
-            CsgPolygon closest = FindClosestPolygonUsingRaycast(poly, wrt, out closestPolyDist);
+            var closest = FindClosestPolygonUsingRaycast(poly, wrt, out float closestPolyDist, out var direction);
 
             if (closest == null)
             {
@@ -464,15 +463,14 @@ namespace com.google.apps.peltzer.client.model.csg
                 return;
             }
 
-            float dot = Vector3.Dot(poly.plane.normal, closest.plane.normal);
-            if (Mathf.Abs(closestPolyDist) < CsgMath.EPSILON)
-            {
-                poly.status = dot < 0 ? PolygonStatus.OPPOSITE : PolygonStatus.SAME;
-            }
-            else
-            {
-                poly.status = dot < 0 ? PolygonStatus.OUTSIDE : PolygonStatus.INSIDE;
-            }
+            // A ray through a boundary is retried at a different angle. Use the
+            // successful direction for entry/exit, but compare the original face
+            // normals when the polygons themselves coincide.
+            bool coincident = Mathf.Abs(closestPolyDist) < CsgMath.EPSILON;
+            float dot = Vector3.Dot(coincident ? poly.plane.normal : direction, closest.plane.normal);
+            poly.status = coincident
+                ? (dot < 0 ? PolygonStatus.OPPOSITE : PolygonStatus.SAME)
+                : (dot < 0 ? PolygonStatus.OUTSIDE : PolygonStatus.INSIDE);
         }
 
         /// <summary>
@@ -480,17 +478,18 @@ namespace com.google.apps.peltzer.client.model.csg
         ///   Extracted for reuse in paint operations.
         /// </summary>
         private static CsgPolygon FindClosestPolygonUsingRaycast(
-          CsgPolygon poly, CsgObject wrt, out float closestPolyDist)
+          CsgPolygon poly, CsgObject wrt, out float closestPolyDist, out Vector3 rayNormal)
         {
             Vector3 rayStart = poly.baryCenter;
-            Vector3 rayNormal = poly.plane.normal;
+            rayNormal = poly.plane.normal;
             CsgPolygon closest = null;
             closestPolyDist = float.MaxValue;
 
             // Deterministic source of ray perturbations. UnityEngine.Random would make CSG results
             // differ from run to run (and pollute the global random state).
-            System.Random perturbationRandom = new System.Random(12345);
+            System.Random perturbationRandom = null;
 
+            const int maxAttempts = 5;
             bool done;
             int count = 0;
             do
@@ -552,9 +551,10 @@ namespace com.google.apps.peltzer.client.model.csg
                         }
                     }
                 }
-                if (!done)
+                if (!done && count + 1 < maxAttempts)
                 {
                     // Perturb the normal and try again.
+                    perturbationRandom ??= new System.Random(12345);
                     rayNormal += new Vector3(
                       (float)(perturbationRandom.NextDouble() * 0.2 - 0.1),
                       (float)(perturbationRandom.NextDouble() * 0.2 - 0.1),
@@ -562,7 +562,7 @@ namespace com.google.apps.peltzer.client.model.csg
                     rayNormal = rayNormal.normalized;
                 }
                 count++;
-            } while (!done && count < 5);
+            } while (!done && count < maxAttempts);
 
             return closest;
         }
