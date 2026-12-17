@@ -525,50 +525,72 @@ namespace TiltBrush
             if (SelectionManager.m_Instance.IsWidgetSelected(this)) SelectionManager.m_Instance.UpdateSelectionWidget();
         }
 
+        private static void ReadBlocksPayloads(SceneFileInfo file, string[] paths, byte[][] bytes)
+        {
+            var templates = paths.Length > 1 ? new Dictionary<Hash128, int>() : null;
+            using var buffer = new MemoryStream();
+            for (int i = 0; i < paths.Length; i++)
+            {
+                string path = paths[i];
+                const string prefix = "blocks/widgets/";
+                if (file == null || path == null || !path.StartsWith(prefix, StringComparison.Ordinal) ||
+                    !path.EndsWith(".blocks", StringComparison.OrdinalIgnoreCase)) continue;
+                string leaf = path.Substring(prefix.Length);
+                if (leaf.Length == ".blocks".Length || leaf.Contains("..") ||
+                    leaf.IndexOfAny(new[] { '/', '\\', ':', '\0' }) >= 0) continue;
+                try
+                {
+                    using var input = file.GetReadStream(path);
+                    if (input == null) continue;
+                    buffer.SetLength(0);
+                    input.CopyTo(buffer);
+                    if (templates != null && buffer.Length > 0)
+                    {
+                        var data = buffer.GetBuffer();
+                        int length = (int)buffer.Length;
+                        var key = Hash128.Compute(data, 0, length);
+                        if (templates.TryGetValue(key, out int earlier) &&
+                            data.AsSpan(0, length).SequenceEqual(bytes[earlier]))
+                        {
+                            bytes[i] = bytes[earlier];
+                            continue;
+                        }
+                        templates[key] = i;
+                    }
+                    bytes[i] = buffer.ToArray();
+                }
+                catch (IOException ex)
+                {
+                    Debug.LogWarning($"[BlocksLoad] Cannot read {path}: {ex.Message}");
+                }
+            }
+        }
+
         private static bool CreateEmbeddedBlocksWidgets(TiltModels75 entry, SceneFileInfo file)
         {
             string[] paths = entry.EditableBlocksPaths;
             var bytes = new byte[paths.Length][];
-            var models = new List<Model>(paths.Length);
+            var models = new Dictionary<byte[], Model>();
             try
             {
-                // Read every available payload first. If any part of a group fails to load, the
-                // missing-model record can carry the original bytes through a subsequent save.
-                for (int i = 0; i < paths.Length; i++)
-                {
-                    string path = paths[i];
-                    const string prefix = "blocks/widgets/";
-                    if (file == null || path == null || !path.StartsWith(prefix, StringComparison.Ordinal) ||
-                        !path.EndsWith(".blocks", StringComparison.OrdinalIgnoreCase)) continue;
-                    string leaf = path.Substring(prefix.Length);
-                    if (leaf.Length == ".blocks".Length || leaf.Contains("..") ||
-                        leaf.IndexOfAny(new[] { '/', '\\', ':', '\0' }) >= 0) continue;
-                    try
-                    {
-                        using var input = file.GetReadStream(path);
-                        if (input == null) continue;
-                        using var buffer = new MemoryStream();
-                        input.CopyTo(buffer);
-                        bytes[i] = buffer.ToArray();
-                    }
-                    catch (IOException ex)
-                    {
-                        Debug.LogWarning($"[BlocksLoad] Cannot read {path}: {ex.Message}");
-                    }
-                }
+                // Preserve available payloads for a resave if any member fails to load.
+                ReadBlocksPayloads(file, paths, bytes);
                 if (entry.RawTransforms?.Length != paths.Length || entry.EditableVoxPaths != null ||
                     paths.Length == 0 || bytes.Any(data => data == null) ||
                     entry.Subtrees?.Any(subtree => !string.IsNullOrEmpty(subtree)) == true)
                     throw new InvalidDataException("Incomplete embedded Blocks widget index.");
 
-                foreach (byte[] data in bytes)
+                // Match normal widget duplication. Only the immutable template is
+                // shared. Each placement keeps its own pose and editable revision.
+                foreach (var data in bytes)
                 {
+                    if (models.ContainsKey(data)) continue;
                     var model = new Model(entry.FilePath ?? $"EmbeddedBlocks_{Guid.NewGuid():N}.blocks");
-                    models.Add(model);
+                    models.Add(data, model);
                     model.LoadBlocks(data, new List<string>());
                 }
-                for (int i = 0; i < models.Count; i++)
-                    CreateEmbeddedWidget(models[i], entry, i, blocks: true);
+                for (int i = 0; i < bytes.Length; i++)
+                    CreateEmbeddedWidget(models[bytes[i]], entry, i, blocks: true);
                 return true;
             }
             catch (Exception ex)
@@ -579,7 +601,7 @@ namespace TiltBrush
             }
             finally
             {
-                foreach (var model in models) model.ReleaseFromCatalog();
+                foreach (var model in models.Values) model.ReleaseFromCatalog();
             }
         }
 
