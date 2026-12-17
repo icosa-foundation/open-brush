@@ -1483,6 +1483,16 @@ namespace TiltBrush
             return App.ActiveCanvas.transform.localToWorldMatrix.MultiplyPoint3x4(roundedCanvasPos);
         }
 
+        internal bool RotationSnapEnabled(int axis) => axis switch
+        {
+            0 => m_EnableSnapRotationX,
+            1 => m_EnableSnapRotationY,
+            2 => m_EnableSnapRotationZ,
+            _ => false
+        };
+
+        internal static float QuantizeDegrees(float angle, float step) => Mathf.Round(angle / step) * step;
+
         public Quaternion QuantizeAngle(Quaternion rotation)
         {
             return QuantizeAngle(rotation, SnappingAngle, useEnabledAxes: true);
@@ -1492,13 +1502,12 @@ namespace TiltBrush
             Quaternion rotation, float snapAngle, bool useEnabledAxes)
         {
             if (snapAngle == 0) return rotation;
-            float round(float val) { return Mathf.Round(val / snapAngle) * snapAngle; }
 
             Vector3 euler = rotation.eulerAngles;
             euler = new Vector3(
-                !useEnabledAxes || m_EnableSnapRotationX ? round(euler.x) : euler.x,
-                !useEnabledAxes || m_EnableSnapRotationY ? round(euler.y) : euler.y,
-                !useEnabledAxes || m_EnableSnapRotationZ ? round(euler.z) : euler.z
+                !useEnabledAxes || RotationSnapEnabled(0) ? QuantizeDegrees(euler.x, snapAngle) : euler.x,
+                !useEnabledAxes || RotationSnapEnabled(1) ? QuantizeDegrees(euler.y, snapAngle) : euler.y,
+                !useEnabledAxes || RotationSnapEnabled(2) ? QuantizeDegrees(euler.z, snapAngle) : euler.z
             );
             return Quaternion.Euler(euler);
         }

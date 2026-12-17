@@ -1488,14 +1488,15 @@ namespace TiltBrush
             return snapped * Quaternion.Inverse(frame);
         }
 
+        internal float SnapReleaseAngle(float step) => step * (m_ValidSnapRotationStickyAngle / 90f);
+
         private Quaternion GetConfiguredSnapRotation_GS(Quaternion rotation_GS)
         {
             var rot_CS = App.Scene.Pose.rotation.TrueInverse() * rotation_GS;
             Quaternion nearestSnapRotation_CS = SelectionManager.m_Instance.QuantizeAngle(rot_CS);
 
             float snapAngle = SelectionManager.m_Instance.SnappingAngle;
-            float stickiness = m_ValidSnapRotationStickyAngle / 90f;
-            float stickyAngle = snapAngle * stickiness;
+            float stickyAngle = SnapReleaseAngle(snapAngle);
             if (nearestSnapRotation_CS != m_PrevSnapRotation)
             {
                 float a = Quaternion.Angle(rotation_GS, App.Scene.Pose.rotation * m_PrevSnapRotation);

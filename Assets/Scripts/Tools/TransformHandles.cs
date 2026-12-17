@@ -88,6 +88,8 @@ namespace TiltBrush
         private Vector3 m_Radial;
         private float m_Angle;
         private float m_StartTwist;
+        private float m_SnapStep;
+        private float m_SnappedTwist;
         private Quaternion m_Orientation;
 
         internal void Begin(Handle handle, Vector3 point, Vector3 pivot, Quaternion orientation)
@@ -99,6 +101,7 @@ namespace TiltBrush
             m_Radial = Vector3.ProjectOnPlane(point - pivot, m_Axis);
             m_Angle = 0;
             m_StartTwist = 0;
+            m_SnapStep = 0;
             m_Orientation = orientation;
         }
 
@@ -152,7 +155,7 @@ namespace TiltBrush
         internal float Scale(Vector3 point) =>
             Mathf.Max(.01f, 1 - Vector3.Dot(point - m_StartPoint, m_Axis) / (Cube * Radius));
 
-        internal TrTransform Delta(Vector3 point, float snapDegrees)
+        internal TrTransform Delta(Vector3 point, float snapDegrees, float releaseAngle)
         {
             if (!IsRing(Active)) { return TrTransform.T(Translation(point)); }
             Vector3 radial = Vector3.ProjectOnPlane(point - Pivot, m_Axis);
@@ -163,9 +166,18 @@ namespace TiltBrush
                 m_Angle += Vector3.SignedAngle(m_Radial, radial, m_Axis);
             }
             m_Radial = radial;
-            float angle = snapDegrees > 0
-                ? Mathf.Round((m_StartTwist + m_Angle) / snapDegrees) * snapDegrees - m_StartTwist
-                : m_Angle;
+            float angle = m_Angle;
+            if (snapDegrees > 0)
+            {
+                // Keep an unwrapped twist so multiple turns never switch Euler axes.
+                float twist = m_StartTwist + m_Angle;
+                if (m_SnapStep != snapDegrees || Mathf.Abs(twist - m_SnappedTwist) > releaseAngle)
+                {
+                    m_SnappedTwist = SelectionManager.QuantizeDegrees(twist, snapDegrees);
+                }
+                angle = m_SnappedTwist - m_StartTwist;
+            }
+            m_SnapStep = snapDegrees;
             var rotation = Quaternion.AngleAxis(angle, m_Axis);
             return TrTransform.TR(Pivot - rotation * Pivot, rotation);
         }

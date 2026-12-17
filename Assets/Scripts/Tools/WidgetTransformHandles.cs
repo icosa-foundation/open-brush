@@ -229,7 +229,8 @@ namespace TiltBrush
                 float grid = settings.SnappingGridSize;
                 if (snap && step <= 0) { step = 15; }
                 if (snap && grid <= 0) { grid = settings.ConfiguredSnappingGridSize; }
-                var delta = IsRing(active) ? m_Drag.Delta(point, step)
+                if (IsRing(active) && !settings.RotationSnapEnabled(Index(active))) { step = 0; }
+                var delta = IsRing(active) ? m_Drag.Delta(point, step, grabbed.SnapReleaseAngle(step))
                     : TrTransform.T(m_Drag.GridTranslation(point, grabbed, m_Start, grid));
                 grabbed.RecordAndSetPosRot(delta * m_Start);
                 pivot = delta * pivot;
