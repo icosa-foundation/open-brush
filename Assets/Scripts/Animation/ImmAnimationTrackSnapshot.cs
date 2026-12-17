@@ -160,18 +160,19 @@ namespace TiltBrush.FrameAnimation
             Drawings = new ImmLivePaintTrack.Drawing[byId.Count];
             byId.Values.CopyTo(Drawings, 0);
             m_Media = media;
-            if (!TryReuseMediaLayer(previous))
+            if (!TryReuseLayer(previous))
                 Layer = ImmAnimationMedia.CreateLayer(track.Id, Drawings, Frames, media);
         }
 
-        // Media must be rechecked even when stroke revisions match. Keep the layer identity
-        // when the result is unchanged, since SetTracks pauses the shared audio clock.
+        // Undo can request geometry verification on every track. Keep each unchanged
+        // layer, including paint-only tracks, since SetTracks pauses the audio clock.
+        // Media must still be rechecked even when stroke revisions match.
         // On resume we also have a player and can apply the final pose of a paused
         // edit. Reject paint or timing changes before touching any native slot.
-        internal bool TryReuseMediaLayer(ImmAnimationTrackSnapshot previous, ImmLivePaintTrack player = null)
+        internal bool TryReuseLayer(ImmAnimationTrackSnapshot previous, ImmLivePaintTrack player = null)
         {
-            if (m_Media == null || previous?.m_Media == null || m_Track.Id != previous.m_Track.Id ||
-                m_Media.Count != previous.m_Media.Count || m_ById.Count != previous.m_ById.Count)
+            if (previous == null || m_Track.Id != previous.m_Track.Id ||
+                m_Media?.Count != previous.m_Media?.Count || m_ById.Count != previous.m_ById.Count)
                 return false;
             foreach (var pair in m_ById)
             {
@@ -181,7 +182,7 @@ namespace TiltBrush.FrameAnimation
             }
             if (Frames != previous.Frames && !Frames.SequenceEqual(previous.Frames)) return false;
             var layer = previous.Layer;
-            for (int i = 0; i < m_Media.Count; ++i)
+            for (int i = 0; i < (m_Media?.Count ?? 0); ++i)
             {
                 var before = previous.m_Media[i];
                 var after = m_Media[i];

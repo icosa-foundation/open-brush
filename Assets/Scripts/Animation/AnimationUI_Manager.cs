@@ -3106,7 +3106,7 @@ namespace TiltBrush.FrameAnimation
                 // If any slot fails, retain the fresh layer and SetTracks below replaces it.
                 if (m_ImmPlayer != null && previous != null && previous.Layer != snapshot.Layer &&
                     layers.Count < m_ImmLayers.Length && m_ImmLayers[layers.Count] == previous.Layer &&
-                    snapshot.TryReuseMediaLayer(previous, m_ImmPlayer))
+                    snapshot.TryReuseLayer(previous, m_ImmPlayer))
                     m_ImmLayers[layers.Count] = snapshot.Layer;
                 snapshots.Add(track.Id, snapshot);
                 layers.Add(snapshot.Layer);

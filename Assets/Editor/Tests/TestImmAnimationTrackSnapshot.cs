@@ -246,6 +246,10 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
                     _ => false, out var previous));
 
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var verified, previous, verifyCachedGeometry: _ => Assert.Fail("Paint changed.")));
+                Assert.AreSame(previous.Layer, verified.Layer, "Unchanged paint should not restart shared playback.");
+
                 long before = drawing.ContentRevision;
                 visible.RemoveAt(1);
                 drawing.MarkContentChanged();
@@ -254,6 +258,7 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
                     _ => false, out var current, previous, membership: hint));
                 Assert.AreSame(previous.Frames, current.Frames, "Removing a stroke kept the same exposure.");
+                Assert.AreNotSame(previous.Layer, current.Layer, "The edited layer must still reach IMM.");
                 Assert.Less(current.Drawings[0].BiggestStroke, previous.Drawings[0].BiggestStroke);
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(retained, out _, out float expected));
                 Assert.AreEqual(expected, current.Drawings[0].BiggestStroke);
