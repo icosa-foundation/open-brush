@@ -52,13 +52,6 @@ namespace TiltBrush
             return m_DissolveResult;
         }
 
-        private void OnDisable() => ClearDissolvePreview();
-
-        private void OnApplicationFocus(bool focused)
-        {
-            if (!focused) ClearDissolvePreview();
-        }
-
         private void UpdateErase(FaceHit hit, bool down, bool held)
         {
             m_Material.color = Color.cyan;
