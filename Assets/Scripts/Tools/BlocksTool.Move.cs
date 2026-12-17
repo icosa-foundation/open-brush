@@ -256,11 +256,12 @@ namespace TiltBrush
             {
                 float ratio = uniform ? m_MeshHandles.UniformRatio(point, m_MeshRingNormal) : m_MeshHandles.Scale(point);
                 ratio = Mathf.Clamp(TransformHandles.ScaleRatio(ratio, snap), 0.05f, 20f);
+                if (ratio == 1f) return Matrix4x4.identity;
+                if (uniform) return ScaleAroundPivot(pivot, ratio);
                 Vector3 scale = Vector3.one;
-                if (uniform) scale *= ratio;
-                else scale[TransformHandles.Index(handle)] = ratio;
+                scale[TransformHandles.Index(handle)] = ratio;
                 var basis = Matrix4x4.TRS(pivot, m_MeshAxes, Vector3.one);
-                motion = ratio == 1f ? Matrix4x4.identity : basis * Matrix4x4.Scale(scale) * basis.inverse;
+                motion = basis * Matrix4x4.Scale(scale) * basis.inverse;
             }
             else
             {
@@ -472,9 +473,12 @@ namespace TiltBrush
                 if (Dragging) motion = DragMotion(ray, rotation, desktop, delta, out worldTurn);
                 if (m_MeshScale != 1f || m_MirrorSigns != Vector3.one)
                 {
-                    var scale = Matrix4x4.Scale(Vector3.one * m_MeshScale);
-                    if (m_MirrorSigns != Vector3.one) scale *= m_Mirror;
-                    motion *= Matrix4x4.Translate(stepPivot) * scale * Matrix4x4.Translate(-stepPivot);
+                    if (m_MirrorSigns == Vector3.one) motion *= ScaleAroundPivot(stepPivot, m_MeshScale);
+                    else
+                    {
+                        var scale = Matrix4x4.Scale(Vector3.one * m_MeshScale) * m_Mirror;
+                        motion *= Matrix4x4.Translate(stepPivot) * scale * Matrix4x4.Translate(-stepPivot);
+                    }
                 }
             }
             if (constrained)
@@ -692,12 +696,16 @@ namespace TiltBrush
                 var meshIds = clone ? BlocksModelImporter.MeshIds(doc) : null;
                 var groupIds = clone ? BlocksModelImporter.GroupIds(doc) : null;
                 var groups = clone ? new Dictionary<int, int>() : null;
+                Vector3 translation = motion.GetColumn(3);
+                bool translateOnly = motion.Equals(Matrix4x4.Translate(translation));
+                bool rotate = !worldTurn.Equals(Quaternion.identity);
                 foreach (var h in targets)
                 {
                     if (!h.Matches(doc)) return null;
                     var frame = h.NativeMeshToWorld;
                     var inverse = frame.inverse;
-                    var local = inverse * motion * frame;
+                    var local = translateOnly ? Matrix4x4.Translate(inverse.MultiplyVector(translation))
+                        : inverse * motion * frame;
                     var mesh = h.Mesh;
                     var offset = clone ? origin : mesh.offset;
                     int group = mesh.groupId;
@@ -711,9 +719,14 @@ namespace TiltBrush
                     // Offset remains fixed for the importer's origin convention.
                     // Conjugate through the full frame so mirrored widgets and paired OBJ
                     // coordinates rotate about the same axes as their visible geometry.
-                    var localTurn = (inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
-                    local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
-                    var result = mesh.CloneTransformed(local, clone ? meshIds.Next() : mesh.id, group, offset, mesh.rotation * localTurn);
+                    var rotation = mesh.rotation;
+                    if (rotate)
+                    {
+                        var localTurn = (inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
+                        local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
+                        rotation *= localTurn;
+                    }
+                    var result = mesh.CloneTransformed(local, clone ? meshIds.Next() : mesh.id, group, offset, rotation);
                     int index = clone && !stamp ? meshes.Count : h.DocumentIndex;
                     if (clone) meshes.Add(result);
                     else meshes[index] = result;

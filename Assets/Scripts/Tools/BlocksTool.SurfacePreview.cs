@@ -291,9 +291,6 @@ namespace TiltBrush
             m_PreviewColors = null;
         }
 
-        private static Matrix4x4 ScaleCap(Vector3 center, float scale) =>
-            Matrix4x4.TRS(center * (1 - scale), Quaternion.identity, Vector3.one * scale);
-
         private void UpdateSurfacePreview(Matrix4x4 motion, float taper, bool held, Vector3 tip)
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
@@ -417,7 +414,7 @@ namespace TiltBrush
                     // The geometry code adds each plane offset itself. Avoid subtracting
                     // the world pull back out of the pose on every snapped preview.
                     part.Taper = taper == 1 ? Matrix4x4.identity
-                        : ScaleCap(inverse.MultiplyPoint3x4(m_TaperCenter), taper);
+                        : ScaleAroundPivot(inverse.MultiplyPoint3x4(m_TaperCenter), taper);
                     part.NormalDistance = distance / part.Frame.MultiplyVector(Vector3.right).magnitude;
                 }
             }

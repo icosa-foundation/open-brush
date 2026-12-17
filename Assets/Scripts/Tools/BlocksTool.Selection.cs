@@ -632,10 +632,10 @@ namespace TiltBrush
                     }
                     else translation = Vector3.zero;
                 }
-                // Snapped motion is pure translation. Adding a small grid step to a
-                // distant controller pivot and subtracting it again loses precision.
-                return Matrix4x4.Translate(translation);
             }
+            // Adding a small delta to a distant controller pivot and subtracting
+            // it again loses precision when there is no rotation.
+            if (turn.Equals(Quaternion.identity)) return Matrix4x4.Translate(translation);
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
             return Matrix4x4.TRS(pivot + translation, turn, Vector3.one) * Matrix4x4.Translate(-pivot);
         }
@@ -656,7 +656,7 @@ namespace TiltBrush
             if (Mode == EditMode.Extrude)
             {
                 taper = StepScale(ref m_TaperSteps, StickStep(desktop).y, allowCollapse: true);
-                if (taper != 1) motion *= ScaleCap(m_TaperCenter, taper);
+                if (taper != 1) motion *= ScaleAroundPivot(m_TaperCenter, taper);
             }
             UpdateSurfacePreview(motion, taper, held, desktop ? motion.MultiplyPoint3x4(m_Target.Point) : ray.origin);
             // Signal the transition only. The last accepted pose is still the

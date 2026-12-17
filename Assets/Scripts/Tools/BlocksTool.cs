@@ -140,6 +140,9 @@ namespace TiltBrush
             if (steps < -limit) return 0;
             return Mathf.Clamp(Mathf.Pow(1.2f, steps), 0.05f, 20f);
         }
+        private static Matrix4x4 ScaleAroundPivot(Vector3 center, float scale) =>
+            Matrix4x4.TRS(center * (1 - scale), Quaternion.identity, Vector3.one * scale);
+
         private bool m_StickLatched;
         private int m_ScaleRepeat;
         private float m_NextScaleTime;
