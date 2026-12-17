@@ -405,6 +405,11 @@ namespace TiltBrush
 
         private int m_DuplicateFrame = -2;
 
+        // Controller materials can update before the tool samples this frame.
+        internal float DuplicateHoldProgress => m_DuplicateFrame >= Time.frameCount - 1 &&
+            m_LastHeldInput == GetCommandHoldInput(SketchCommands.DuplicateSelection)
+            ? GetCommandHoldProgress() : 0;
+
         // Hover and grab can both poll the same hand in one frame. Only a new
         // press on this controller can start a hold, even if a previous grab
         // stopped polling before the button was released.

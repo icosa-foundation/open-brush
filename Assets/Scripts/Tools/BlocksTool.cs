@@ -22,6 +22,13 @@ namespace TiltBrush
         internal event Action ModeChanged;
         private Texture2D m_ModeIcon;
 
+        private bool CanStamp => MeshMode && m_MeshHandles.Active != TransformHandles.Handle.None && !m_MovePivot;
+
+        public override float GetSizeRatio(InputManager.ControllerName controller, VrInput input) =>
+            controller == InputManager.ControllerName.Brush && CanStamp
+                ? InputManager.Brush.DuplicateHoldProgress
+                : base.GetSizeRatio(controller, input);
+
         public override void AssignControllerMaterials(InputManager.ControllerName controller)
         {
             if (controller == InputManager.ControllerName.Wand && m_Sweeping)
@@ -31,7 +38,7 @@ namespace TiltBrush
             }
             if (controller != InputManager.ControllerName.Brush) return;
             var geometry = InputManager.Brush.Geometry;
-            if (MeshMode && m_MeshHandles.Active != TransformHandles.Handle.None && !m_MovePivot)
+            if (CanStamp)
             {
                 geometry.ShowDuplicateOption();
                 return;

@@ -68,13 +68,12 @@ namespace TiltBrush
         {
             if (SketchControlsScript.m_Instance.IsUserInteractingWithSelectionWidget())
             {
-                return InputManager.Controllers[(int)controller].GetCommandHoldProgress();
+                return InputManager.Controllers[(int)controller].DuplicateHoldProgress;
             }
             if (controller == InputManager.ControllerName.Brush &&
                 SketchControlsScript.m_Instance.IsUserIntersectingWithSelectionWidget())
             {
-                return InputManager.Brush.GetLastHeldInput() == null ? 0 :
-                    InputManager.Brush.GetCommandHoldProgress();
+                return InputManager.Brush.DuplicateHoldProgress;
             }
             return base.GetSizeRatio(controller, input);
         }
