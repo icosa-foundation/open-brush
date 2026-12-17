@@ -72,22 +72,15 @@ namespace com.google.apps.peltzer.client.model.core
             bool allowNoncoplanarFaces, out IReadOnlyCollection<int> affectedFaces)
         {
             affectedFaces = null;
-            var result = source.Clone();
             if (weldTo.HasValue && (vertices.Count != 1 || vertices[0] == weldTo.Value ||
                 !source.HasVertex(weldTo.Value))) return null;
+            var result = source.Clone();
             var moved = new HashSet<int>(vertices);
             var affected = MeshFixer.MoveAndJoin(source, result, moved, motion, weldTo);
             if (affected == null || result.faceCount == 0) return null;
 
-            // Keep the original polygon wherever a moved convex corner can be split off.
-            if (!allowNoncoplanarFaces && !MeshFixer.SplitWarpedFaces(result, affected, moved)) return null;
-            foreach (int id in affected)
-            {
-                if (!result.TryGetFace(id, out var face)) continue;
-                if (!MeshFixer.ValidFace(result, face, source)) return null;
-            }
-            result.RecalcBounds();
-            if (!MeshMath.PreservesClosedVolume(source, result, affected)) return null;
+            if (!MeshFixer.RepairAndValidate(source, result, affected, moved, allowNoncoplanarFaces,
+                reshape: true, completePatch: true)) return null;
             affectedFaces = affected;
             return result;
         }

@@ -104,7 +104,6 @@ namespace com.google.apps.peltzer.client.model.core
                     else if (MeshMath.HasNewPinch(face.vertexIds, loop)) return null;
                     else op.ModifyFace(faceId, loop, face.properties);
                 }
-                if (CreatesDuplicateFace(source, op)) return null;
                 foreach (int id in replacements.Keys) op.DeleteVertex(id);
                 if (weldTo.HasValue)
                 {
@@ -128,41 +127,45 @@ namespace com.google.apps.peltzer.client.model.core
 
         // Collapsing one shell onto itself can leave two coincident polygons
         // while the other shells keep the total signed volume positive.
-        private static bool CreatesDuplicateFace(MMesh source, MMesh.GeometryOperation op)
+        private static bool CreatesDuplicateFace(MMesh source, MMesh mesh, HashSet<int> affected)
         {
             var changed = new Dictionary<int, List<Face>>();
             var incident = source.reverseTable;
-            foreach (var face in op.modifiedFaces.Values)
+            int Degree(int id) => incident.TryGetValue(id, out var faces) ? faces.Count : 0;
+            foreach (int faceId in affected)
             {
+                if (!mesh.TryGetFace(faceId, out var face)) continue;
                 // Equal loops choose the same low-valence corner in either winding.
-                // The old adjacency covers untouched faces. A changed loop may
-                // have acquired this corner during the weld, so index those too.
+                // New corners have no source adjacency, so index changed loops too.
                 var ids = face.vertexIds;
                 int anchor = ids[0];
+                int degree = Degree(anchor);
                 for (int i = 1; i < ids.Count; i++)
                 {
                     int id = ids[i];
-                    int degree = incident[id].Count;
-                    if (degree < incident[anchor].Count || (degree == incident[anchor].Count && id < anchor))
-                        anchor = id;
+                    int count = Degree(id);
+                    if (count > degree || (count == degree && id >= anchor)) continue;
+                    anchor = id;
+                    degree = count;
                 }
-                foreach (int id in incident[anchor])
+                if (incident.TryGetValue(anchor, out var neighbours))
                 {
-                    if (op.deletedFaces.Contains(id) || op.modifiedFaces.ContainsKey(id)) continue;
-                    if (SameBoundary(ids, source.GetFace(id).vertexIds)) return true;
+                    foreach (int id in neighbours)
+                        if (!affected.Contains(id) && mesh.TryGetFace(id, out var other) && NewPair(face, other))
+                            return true;
                 }
                 if (!changed.TryGetValue(anchor, out var previous))
                     changed.Add(anchor, previous = new List<Face>());
                 foreach (var other in previous)
-                {
-                    if (!SameBoundary(ids, other.vertexIds)) continue;
-                    // Preserve intentionally double-sided input.
-                    if (!SameBoundary(source.GetFace(face.id).vertexIds, source.GetFace(other.id).vertexIds))
-                        return true;
-                }
+                    if (NewPair(face, other)) return true;
                 previous.Add(face);
             }
             return false;
+
+            // Preserve intentionally double-sided input.
+            bool NewPair(Face a, Face b) => SameBoundary(a.vertexIds, b.vertexIds) &&
+                (!source.TryGetFace(a.id, out var first) || !source.TryGetFace(b.id, out var second) ||
+                    !SameBoundary(first.vertexIds, second.vertexIds));
         }
 
         private static bool SameBoundary(ReadOnlyCollection<int> a, ReadOnlyCollection<int> b)
@@ -235,15 +238,23 @@ namespace com.google.apps.peltzer.client.model.core
             if (operation != null)
                 foreach (int id in operation.modifiedVertices.Keys)
                     if (!operation.addedVertices.Contains(id)) affected.UnionWith(source.reverseTable[id]);
-            if (!allowNoncoplanarFaces && !SplitWarpedFaces(mesh, affected, moved)) return false;
-            foreach (int id in affected)
-                if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face)) return false;
-            mesh.RecalcBounds();
-            // Only single-operation edits have a complete set of removed loops.
             if (operation != null) affected.UnionWith(operation.deletedFaces);
-            if (!MeshMath.PreservesClosedVolume(source, mesh, operation == null ? null : affected)) return false;
+            if (!RepairAndValidate(source, mesh, affected, moved, allowNoncoplanarFaces,
+                reshape: false, completePatch: operation != null)) return false;
             changed = affected;
             return true;
+        }
+
+        internal static bool RepairAndValidate(MMesh source, MMesh mesh, HashSet<int> affected, HashSet<int> moved,
+            bool allowNoncoplanarFaces, bool reshape, bool completePatch)
+        {
+            bool collapsed = mesh.vertexCount < source.vertexCount || mesh.faceCount < source.faceCount;
+            if (!allowNoncoplanarFaces && !SplitWarpedFaces(mesh, affected, moved)) return false;
+            foreach (int id in affected)
+                if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face, reshape ? source : null)) return false;
+            if (collapsed && CreatesDuplicateFace(source, mesh, affected)) return false;
+            mesh.RecalcBounds();
+            return MeshMath.PreservesClosedVolume(source, mesh, completePatch ? affected : null);
         }
 
         internal static bool ValidFace(MMesh mesh, Face face, MMesh reshapeSource = null)
