@@ -648,7 +648,7 @@ namespace TiltBrush
                 {
                     if (!h.Matches(doc)) return null;
                     int index = h.DocumentIndex;
-                    result[index] = h.Mesh.CloneWithNewIdAndGroup(h.Mesh.id, id);
+                    result[index] = h.Mesh.WithGroup(id);
                     indices?.Add(index);
                 }
                 return result;

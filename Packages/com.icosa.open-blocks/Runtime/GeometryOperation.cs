@@ -437,6 +437,8 @@ namespace com.google.apps.peltzer.client.model.core
           }
 #endif
                 committed = true;
+                // Moving a vertex can replace incident faces with new normals.
+                targetMesh.EnsureWritableFaces();
                 if (modifiedVertices.Count != 0 || deletedVertices.Count != 0)
                     targetMesh.EnsureWritableVertices();
                 targetMesh.m_ClosedSixVolume = null;

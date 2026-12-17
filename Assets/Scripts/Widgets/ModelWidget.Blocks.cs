@@ -378,17 +378,35 @@ namespace TiltBrush
             return BlocksModelImporter.TryRepaint(mesh, before, after, next);
         }
 
+        private bool OnlyGroupsChanged(PeltzerFile before, PeltzerFile after)
+        {
+            if (before == after || before.materials != after.materials || before.meshes.Count != after.meshes.Count)
+                return false;
+            // Undo to an import must release any owned replacements.
+            if (after == Model.BlocksSource && m_BlocksMeshes.Count != 0) return false;
+            bool changed = false;
+            for (int i = 0; i < before.meshes.Count; i++)
+            {
+                var a = before.meshes[i];
+                var b = after.meshes[i];
+                if (a == b) continue;
+                if (a.id != b.id || !a.SharesRenderData(b)) return false;
+                changed = true;
+            }
+            return changed;
+        }
+
         internal void SetBlocksDocument(PeltzerFile document, bool snapshotOnly = false)
         {
-            if (TryRepaintOwnedMesh(EditableBlocksDocument, document))
+            var template = Model.BlocksSource;
+            var previous = EditableBlocksDocument ?? template;
+            var next = document ?? template;
+            if (TryRepaintOwnedMesh(EditableBlocksDocument, document) || OnlyGroupsChanged(previous, next))
             {
                 EditableBlocksDocument = document;
                 BlocksSnapshotOnly = snapshotOnly;
                 return;
             }
-            var template = Model.BlocksSource;
-            var previous = EditableBlocksDocument ?? template;
-            var next = document ?? template;
             var parts = m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true).ToList();
             var replacements = new Dictionary<int, Mesh>();
             var slotMap = new Dictionary<int, int[]>();

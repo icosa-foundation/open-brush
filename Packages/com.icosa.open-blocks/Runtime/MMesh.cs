@@ -82,6 +82,17 @@ namespace com.google.apps.peltzer.client.model.core
             m_SharedVertices = false;
         }
         private Dictionary<int, Face> facesById;
+        private bool m_SharedFaces;
+
+        private void EnsureWritableFaces()
+        {
+            if (!m_SharedFaces) return;
+            facesById = new Dictionary<int, Face>(facesById);
+            m_SharedFaces = false;
+        }
+
+        public bool SharesRenderData(MMesh other) => SharesVertexPositions(other) &&
+            facesById == other.facesById && _offset.Equals(other._offset) && _rotation.Equals(other._rotation);
 
         // Only position-independent facts belong here. A clone shares the record
         // until an edit changes its vertex IDs or face loops.
@@ -277,16 +288,20 @@ namespace com.google.apps.peltzer.client.model.core
         public MMesh CloneWithNewIdAndGroup(int newId, int newGroupId) =>
             CopyRevision(newId, newGroupId, shareVertices: false);
 
-        private MMesh CopyRevision(int newId, int newGroupId, bool shareVertices)
+        // Group edits change no geometry. A later paint gets its own face
+        // dictionary and a geometry operation detaches before writing normals.
+        public MMesh WithGroup(int newGroupId) => groupId == newGroupId ? this :
+            CopyRevision(id, newGroupId, shareVertices: true, shareFaces: true);
+
+        private MMesh CopyRevision(int newId, int newGroupId, bool shareVertices, bool shareFaces = false)
         {
-            // Paint replaces face records only. Either side may later receive a
-            // geometry operation, so both must detach before changing vertices.
             if (shareVertices) m_SharedVertices = true;
+            if (shareFaces) m_SharedFaces = true;
             return new MMesh(newId,
               _offset,
               _rotation,
               shareVertices ? verticesById : new Dictionary<int, Vertex>(verticesById),
-              new Dictionary<int, Face>(facesById),
+              shareFaces ? facesById : new Dictionary<int, Face>(facesById),
               bounds,
               localBounds,
               /* reverseTable */ null,
@@ -294,6 +309,7 @@ namespace com.google.apps.peltzer.client.model.core
               remixIds == null ? null : new HashSet<string>(remixIds))
             {
                 m_SharedVertices = shareVertices,
+                m_SharedFaces = shareFaces,
                 m_Topology = Topology,
                 m_ClosedSixVolume = this.m_ClosedSixVolume
             };
