@@ -44,33 +44,15 @@ namespace TiltBrush
             var modelToWorld = Matrix4x4.TRS(origin, rotation, Vector3.one * (canvas.Pose.scale * units));
             var worldToModel = modelToWorld.inverse;
             var result = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
-            var customColors = new Dictionary<int, int>();
-            var usedMaterials = new HashSet<int>();
+            var reserved = BlocksModelImporter.ReservedMaterialIds(result);
             int nextGroup = 1;
             foreach (ModelWidget widget in selected)
             {
                 var shape = widget as EditableModelWidget;
                 var source = shape != null ? shape.GetBlocksTopology() : widget.EditableBlocksDocument ?? widget.Model.BlocksSource;
                 var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = MMesh.GROUP_NONE };
-                var materials = new Dictionary<int, int>();
+                var mapMaterial = BlocksModelImporter.MaterialMap(source, result, reserved);
                 int firstMesh = result.meshes.Count;
-
-                int MapMaterial(Face face)
-                {
-                    int oldId = face.properties.materialId;
-                    if (materials.TryGetValue(oldId, out int id)) return id;
-                    var color = BlocksModelImporter.FaceColor(source, face);
-                    int rgb = (color.r << 16) | (color.g << 8) | color.b;
-                    if (BlocksModelImporter.IsNativeMaterial(oldId)) id = oldId;
-                    else if (!customColors.TryGetValue(rgb, out id))
-                    {
-                        id = 32 + customColors.Count;
-                        customColors.Add(rgb, id);
-                    }
-                    if (usedMaterials.Add(id)) result.materials.Add(new PeltzerMaterial(id, rgb));
-                    materials.Add(oldId, id);
-                    return id;
-                }
 
                 void AddPart(MMesh mesh, Matrix4x4 partToWorld)
                 {
@@ -81,7 +63,7 @@ namespace TiltBrush
                         group = nextGroup++;
                         groups.Add(mesh.groupId, group);
                     }
-                    result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, group, frame, MapMaterial));
+                    result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, group, frame, mapMaterial));
                 }
 
                 if (shape != null) AddPart(source.meshes[0], shape.BlocksLocalToWorld);
@@ -167,19 +149,9 @@ namespace TiltBrush
             var meshIds = new HashSet<int>(meshes.Select(m => m.id));
             var groupIds = new HashSet<int>(meshes.Select(m => m.groupId));
             var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = MMesh.GROUP_NONE };
-            var mapped = new Dictionary<int, int>();
+            var reserved = BlocksModelImporter.ReservedMaterialIds(destination);
+            var mapMaterial = BlocksModelImporter.MaterialMap(source, result, reserved);
             int nextMesh = meshes.Count, nextGroup = 1;
-
-            int MapMaterial(Face face)
-            {
-                int old = face.properties.materialId;
-                if (mapped.TryGetValue(old, out int id)) return id;
-                var material = BlocksModelImporter.IsNativeMaterial(old)
-                    ? source.materials.Find(m => m.materialId == old) ?? new PeltzerMaterial(old)
-                    : BlocksModelImporter.PaintMaterial(result, BlocksModelImporter.FaceColor(source, face));
-                if (!materials.Exists(m => m.materialId == material.materialId)) materials.Add(material);
-                return mapped[old] = material.materialId;
-            }
 
             foreach (var mesh in source.meshes)
             {
@@ -191,7 +163,7 @@ namespace TiltBrush
                     groups.Add(mesh.groupId, group = nextGroup++);
                 }
                 var frame = sourceToDisplay * mesh.GetTransform();
-                meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, MapMaterial, origin));
+                meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, mapMaterial, origin));
                 if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE) return null;
             }
             return result;

@@ -39,7 +39,36 @@ namespace TiltBrush
             return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         }
 
-        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color)
+        internal static HashSet<int> ReservedMaterialIds(PeltzerFile document)
+        {
+            var ids = new HashSet<int>(document.materials.Select(m => m.materialId));
+            foreach (var mesh in document.meshes)
+                foreach (var face in mesh.GetFaces()) ids.Add(face.properties.materialId);
+            return ids;
+        }
+
+        // Each imported model has its own material IDs. Reuse native slots by ID
+        // and custom paint by RGB, reserving missing entries referenced by faces.
+        internal static Func<Face, int> MaterialMap(PeltzerFile source, PeltzerFile destination,
+            HashSet<int> reserved)
+        {
+            var mapped = new Dictionary<int, int>();
+            return face =>
+            {
+                int old = face.properties.materialId;
+                if (mapped.TryGetValue(old, out int id)) return id;
+                var material = IsNativeMaterial(old)
+                    ? source.materials.Find(m => m.materialId == old) ?? new PeltzerMaterial(old, FaceRgb(old, 0xffffff))
+                    : PaintMaterial(destination, FaceColor(source, face), reserved);
+                id = material.materialId;
+                if (!destination.materials.Exists(m => m.materialId == id)) destination.materials.Add(material);
+                reserved.Add(id);
+                mapped.Add(old, id);
+                return id;
+            };
+        }
+
+        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color, HashSet<int> reserved = null)
         {
             int rgb = (color.r << 16) | (color.g << 8) | color.b;
             int id = Array.IndexOf(Palette, rgb);
@@ -48,11 +77,9 @@ namespace TiltBrush
             // colors in the native file's material table, which travels with the sketch.
             var existing = document.materials.Find(m => m.materialId >= 32 && m.color == rgb);
             if (existing != null) return existing;
-            var used = new HashSet<int>(document.materials.Select(m => m.materialId));
-            foreach (var mesh in document.meshes)
-                foreach (var face in mesh.GetFaces()) used.Add(face.properties.materialId);
+            reserved ??= ReservedMaterialIds(document);
             id = 32;
-            while (used.Contains(id)) ++id;
+            while (reserved.Contains(id)) ++id;
             return new PeltzerMaterial(id, rgb);
         }
 
