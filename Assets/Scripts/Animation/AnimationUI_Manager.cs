@@ -37,7 +37,7 @@ namespace TiltBrush.FrameAnimation
         int m_Fps = 8;
         float m_FrameOn;
         double m_PlaybackStartSeconds;
-        bool m_FirstPlaybackSample;
+        long m_PlaybackLoop;
         float m_FrameOffset = 1.22f;
         int m_TrackScrollOffset;
         int m_previousTrackScrollOffset = 0;
@@ -4911,7 +4911,7 @@ namespace TiltBrush.FrameAnimation
         {
             if (Timeline == null || GetTimelineLength() == 0) return;
             m_PlaybackStartSeconds = Time.unscaledTimeAsDouble;
-            m_FirstPlaybackSample = true;
+            m_PlaybackLoop = -1;
             CommitAuthoringDrawing();
             ApplyFullFrameVisibility(FrameOn, includeEmptyCanvases: false);
             if (!m_Scrolling && m_ImmHasWidgetCandidates) m_ImmDrawingDirty = true;
@@ -5130,7 +5130,8 @@ namespace TiltBrush.FrameAnimation
                     // Reduce to one loop before converting to float, so long sessions
                     // retain sub-frame precision for path motion.
                     double elapsed = Time.unscaledTimeAsDouble - m_PlaybackStartSeconds;
-                    AdvancePlayback((float)(Math.Max(0d, elapsed) * m_Fps % length));
+                    double frames = Math.Max(0d, elapsed) * m_Fps;
+                    AdvancePlayback((float)(frames % length), loop: (long)(frames / length));
                 }
             }
 
@@ -5138,7 +5139,7 @@ namespace TiltBrush.FrameAnimation
             Profiler.EndSample();
         }
 
-        // Sample only on frame changes. IMM owns its projected voices, while
+        // Sample on frame changes and loop boundaries. IMM owns its projected voices, while
         // fallback canvases must start the same cues on each pass through a hold.
         private void TriggerCanvasCues(int previousFrame)
         {
@@ -5158,10 +5159,14 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
-        private void AdvancePlayback(float frame, bool nativePlayback = false)
+        private void AdvancePlayback(float frame, bool nativePlayback = false, long loop = 0)
         {
-            int previousFrame = m_FirstPlaybackSample ? -1 : m_PreviousShowingFrame;
-            m_FirstPlaybackSample = false;
+            // The same integer frame can be sampled on successive passes, e.g.
+            // a one-frame loop or after a stall. IMM supplies loop-local time
+            // and resets the host clock, so detect its wrap before truncating.
+            bool newPass = m_PlaybackLoop < 0 || (nativePlayback ? frame < m_FrameOn : loop != m_PlaybackLoop);
+            int previousFrame = newPass ? -1 : m_PreviousShowingFrame;
+            m_PlaybackLoop = loop;
             m_FrameOn = frame;
             if (nativePlayback)
             {
