@@ -765,6 +765,28 @@ namespace TiltBrush.Tests
                 yield return WaitForPresentation(true);
                 Assert.IsTrue(document.GetLayersManaged().Single(l => l.Id == id).IsVisible);
 
+                // Inserting time at the end of the paint hold also lengthens the blank
+                // on the picture track. Both native frame tables must be ready together.
+                void AssertFrameCounts(int count)
+                {
+                    Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                    var counts = document.GetLayersManaged()
+                        .Where(layer => layer.Type == ImmPlayer.ImmDocument.LayerType.Paint)
+                        .Select(layer => layer.PaintNumFrames);
+                    CollectionAssert.AreEqual(new[] { count, count }, counts);
+                }
+
+                var insert = manager.ExtendKeyFrame(0, 0);
+                Assert.IsTrue(insert.Succeeded);
+                manager.SelectTimelineFrame(0, 3);
+                yield return WaitForPresentation(false);
+                AssertFrameCounts(4);
+                Assert.IsFalse(document.GetLayersManaged().Single(l => l.Id == id).IsVisible);
+                manager.UndoFrameLengthOperation(insert, (0, 0));
+                yield return WaitForPresentation(true);
+                AssertFrameCounts(3);
+                Assert.IsTrue(document.GetLayersManaged().Single(l => l.Id == id).IsVisible);
+
                 // Editing sidedness changes compatibility without adding or removing the widget.
                 foreach (bool twoSided in new[] { false, true })
                 {
