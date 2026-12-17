@@ -2206,8 +2206,14 @@ namespace TiltBrush.Tests
                 new List<IReadOnlyList<int>> { new[] { 3 }, new[] { 3 } }, new[] { true, true });
             var drawing = manager.GetOrCreateContentCanvas(1, 1);
             AddPaintStroke(drawing, new Guid(Quill.BRUSH_QUILL_CYLINDER));
-            ApiMethods.SelectAnimationFrame(1, 1);
-            ApiMethods.ExtendAnimationFrame();
+            var lua = new MoonSharp.Interpreter.Script();
+            LuaManager.Instance.RegisterApiClasses(lua);
+            lua.DoString(@"
+                Animation:SelectFrame(1, 1)
+                assert(Animation.activeTrack == 1 and Animation.frame == 1)
+                assert(Animation.frameCount == 3 and not Animation.playing)
+                Animation:Extend()
+            ");
             Assert.AreEqual(4, manager.GetFrameLength(1, 0));
             Assert.AreEqual(2, manager.FrameOn);
             memory.StepBack();

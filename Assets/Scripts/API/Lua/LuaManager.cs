@@ -1021,6 +1021,7 @@ namespace TiltBrush
 
         public void RegisterApiClasses(Script script)
         {
+            RegisterApiClass(script, "Animation", typeof(AnimationApiWrapper));
             RegisterApiClass(script, "App", typeof(AppApiWrapper));
             RegisterApiClass(script, "Bounds", typeof(BoundsApiWrapper));
             RegisterApiClass(script, "Brush", typeof(BrushApiWrapper));

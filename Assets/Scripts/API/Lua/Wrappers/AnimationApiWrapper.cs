@@ -1,0 +1,69 @@
+using MoonSharp.Interpreter;
+
+namespace TiltBrush
+{
+    [LuaDocsDescription("The sketch timeline. Stop playback before selecting or editing frames.")]
+    [MoonSharpUserData]
+    public static class AnimationApiWrapper
+    {
+        [LuaDocsDescription("The zero-based playhead frame, or -1 when no sketch is open")]
+        public static int frame => ApiMethods.CurrentAnimationTimeline?.FrameOn ?? -1;
+
+        [LuaDocsDescription("The total number of frames, including holds")]
+        public static int frameCount => ApiMethods.CurrentAnimationTimeline?.GetTimelineLength() ?? 0;
+
+        [LuaDocsDescription("The playback rate in frames per second")]
+        public static int framesPerSecond => ApiMethods.CurrentAnimationTimeline?.PlaybackFrameRate ?? 0;
+
+        [LuaDocsDescription("The active track in Sketch.layers order, or -1 if none is active")]
+        public static int activeTrack
+        {
+            get
+            {
+                var manager = ApiMethods.CurrentAnimationTimeline;
+                if (manager == null) return -1;
+                return manager.GetSerializableTimelineLocation(manager.GetActiveFrameLocation()).Item1;
+            }
+        }
+
+        [LuaDocsDescription("True while the timeline is playing")]
+        public static bool playing => ApiMethods.CurrentAnimationTimeline?.IsPlaying ?? false;
+
+        [LuaDocsDescription("True while moving the playhead with the timeline scrubber")]
+        public static bool scrubbing => ApiMethods.CurrentAnimationTimeline?.IsScrubbing ?? false;
+
+        [LuaDocsDescription("Selects a frame for editing")]
+        [LuaDocsExample("Animation:SelectFrame(3, 1)")]
+        [LuaDocsParameter("frame", "Zero-based frame number")]
+        [LuaDocsParameter("track", "Optional zero-based track in Sketch.layers order. Defaults to the active track.")]
+        public static void SelectFrame(int frame, int track = -1) => ApiMethods.SelectAnimationFrame(frame, track);
+
+        [LuaDocsDescription("Starts playback from the beginning")]
+        public static void Play() => ApiMethods.PlayAnimation();
+
+        [LuaDocsDescription("Stops playback at the current frame")]
+        public static void Stop() => ApiMethods.StopAnimation();
+
+        [LuaDocsDescription("Opens a blank frame after the current hold")]
+        public static void Add() => ApiMethods.AddAnimationFrame();
+
+        [LuaDocsDescription("Copies the drawing after the current hold")]
+        public static void Duplicate() => ApiMethods.DuplicateAnimationFrame();
+
+        [LuaDocsDescription("Splits a hold at the playhead into two independently editable drawings")]
+        public static void Split() => ApiMethods.SplitAnimationFrame();
+
+        [LuaDocsDescription("Extends the current hold by one frame")]
+        public static void Extend() => ApiMethods.ExtendAnimationFrame();
+
+        [LuaDocsDescription("Shortens the current hold by one frame, keeping at least one")]
+        public static void Reduce() => ApiMethods.ReduceAnimationFrame();
+
+        [LuaDocsDescription("Moves the drawing and its hold by one frame")]
+        [LuaDocsParameter("direction", "Use -1 for earlier or 1 for later")]
+        public static void Move(int direction) => ApiMethods.MoveAnimationFrame(direction);
+
+        [LuaDocsDescription("Deletes the drawing and its hold. The first drawing on the main track is protected.")]
+        public static void Delete() => ApiMethods.DeleteAnimationFrame();
+    }
+}

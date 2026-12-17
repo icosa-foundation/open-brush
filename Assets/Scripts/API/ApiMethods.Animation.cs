@@ -51,10 +51,20 @@ namespace TiltBrush
             };
         }
 
+        internal static AnimationUI_Manager CurrentAnimationTimeline
+        {
+            get
+            {
+                var manager = App.Scene?.animationUI_manager;
+                return manager != null && manager.Timeline != null && manager.GetTimelineLength() > 0
+                    ? manager : null;
+            }
+        }
+
         private static AnimationUI_Manager GetAnimationTimeline(bool editing = true)
         {
-            var manager = App.Scene?.animationUI_manager;
-            if (manager == null || manager.Timeline == null || manager.GetTimelineLength() == 0)
+            var manager = CurrentAnimationTimeline;
+            if (manager == null)
             {
                 Debug.LogWarning("[OB_ANIMATION_API] Open a sketch before using the timeline.");
                 return null;
