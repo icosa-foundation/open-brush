@@ -30,7 +30,11 @@ namespace TiltBrush
             : base((CameraPathPositionKnot)knotDesc.knot, false, parent)
         {
             m_Path = path;
-            m_EndXf_CS = App.Scene.Pose.inverse * endXf_GS;
+            // An attached path has its own parent pose. Undo stores the knot
+            // locally, so express the new pose in that same space.
+            var parentPose = path.belongsToAnimation
+                ? TrTransform.FromTransform(Knot.transform.parent) : App.Scene.Pose;
+            m_EndXf_CS = parentPose.inverse * endXf_GS;
             m_KnotIndex = knotDesc.positionKnotIndex.Value;
             m_StartTangentMagnitude = Knot.TangentMagnitude;
             m_Final = final;
@@ -62,7 +66,7 @@ namespace TiltBrush
             }
             Knot.RefreshVisuals();
             m_Path.RefreshFromPathKnotMovement(m_KnotIndex);
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         protected override void OnUndo()
@@ -73,7 +77,7 @@ namespace TiltBrush
             Knot.TangentMagnitude = m_StartTangentMagnitude;
             Knot.RefreshVisuals();
             m_Path.RefreshFromPathKnotMovement(m_KnotIndex);
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         public override bool Merge(BaseCommand other)

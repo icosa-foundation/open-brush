@@ -30,7 +30,8 @@ namespace TiltBrush
             : base(knotDesc.knot, mergesWithCreateCommand, parent)
         {
             m_Path = path;
-            m_EndRotation_CS = Quaternion.Inverse(App.Scene.Pose.rotation) * rot_GS;
+            var parentRotation = path.belongsToAnimation ? Knot.transform.parent.rotation : App.Scene.Pose.rotation;
+            m_EndRotation_CS = Quaternion.Inverse(parentRotation) * rot_GS;
             m_EndT = knotDesc.pathT.Value;
             m_Final = final;
 
@@ -54,7 +55,7 @@ namespace TiltBrush
                 // when calculating rotation as we walk the path.
                 m_Path.RefreshRotationKnotPolarities();
             }
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         protected override void OnUndo()
@@ -69,7 +70,7 @@ namespace TiltBrush
             {
                 m_Path.RefreshRotationKnotPolarities();
             }
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         public override bool Merge(BaseCommand other)

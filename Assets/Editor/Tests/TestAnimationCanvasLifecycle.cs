@@ -3382,6 +3382,15 @@ namespace TiltBrush.Tests
             Assert.IsTrue(motion.isAnimationPath);
             Assert.AreEqual(-1, motion.index);
             CollectionAssert.DoesNotContain(SketchApiWrapper.cameraPaths._CameraPaths, createPath.Widget);
+            var luaKnot = motion.positionKnots[0];
+            var start = luaKnot.position;
+            bool pathsVisible = WidgetManager.m_Instance.CameraPathsVisible;
+            luaKnot.position = start + Vector3.up;
+            Assert.Less(Vector3.Distance(start + Vector3.up, luaKnot.position), 0.0001f);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.Less(Vector3.Distance(start, luaKnot.position), 0.0001f);
+            Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
+            Assert.AreEqual(pathsVisible, WidgetManager.m_Instance.CameraPathsVisible);
 
             manager.ConfigureDrawingRenderProxiesForTests(enabled: true);
             manager.ApplyPlaybackFrameForTests(0);
