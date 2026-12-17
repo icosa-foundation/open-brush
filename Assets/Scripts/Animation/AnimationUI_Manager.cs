@@ -68,6 +68,7 @@ namespace TiltBrush.FrameAnimation
         HashSet<CanvasScript> m_ImmPreviewCanvases = new();
         readonly HashSet<AnimationDrawingId> m_ImmSourceDrawingIds = new();
         bool m_ImmDrawingDirty;
+        bool m_ImmHasWidgetCandidates;
         bool m_VerifyImmGeometry;
         ImmAnimationTrackSnapshot.Recolor m_ImmRecolor;
         ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
@@ -2921,6 +2922,7 @@ namespace TiltBrush.FrameAnimation
         {
             EnsureDrawingContentIndex();
             m_ImmSourceDrawingIds.Clear();
+            m_ImmHasWidgetCandidates = false;
             var snapshots = new Dictionary<int, ImmAnimationTrackSnapshot>();
             var layers = new List<ImmLivePaintTrack.Layer>();
             Matrix4x4? shared = null;
@@ -3085,9 +3087,15 @@ namespace TiltBrush.FrameAnimation
                 : Enumerable.Empty<Stroke>();
         }
 
-        private bool HasImmWidgetContent(CanvasScript canvas) =>
-            m_CanvasWidgets.TryGetValue(canvas, out var widgets) && widgets.Any(widget =>
+        private bool HasImmWidgetContent(CanvasScript canvas)
+        {
+            bool found = m_CanvasWidgets.TryGetValue(canvas, out var widgets) && widgets.Any(widget =>
                 widget != null && widget.transform.IsChildOf(canvas.transform));
+            // Moving a widget, changing opacity or completing an asynchronous image load
+            // can change projection without changing canvas membership. Recheck on resume.
+            m_ImmHasWidgetCandidates |= found && ImmAnimationPicture.Supported;
+            return found;
+        }
 
         private IEnumerable<GrabWidget> GetImmWidgets(CanvasScript canvas) =>
             m_CanvasWidgets[canvas].Where(widget => widget != null && widget.transform.IsChildOf(canvas.transform))
@@ -3145,6 +3153,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmStrokeChanges = null;
             m_ImmCrops = null;
             m_ImmSourceDrawingIds.Clear();
+            m_ImmHasWidgetCandidates = false;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
             m_ImmInitializationFailed = false;
@@ -4140,6 +4149,7 @@ namespace TiltBrush.FrameAnimation
         public void TimelineSlideDown(bool down)
         {
             if (m_Scrolling == down) return;
+            if (down && !m_Playing && m_ImmHasWidgetCandidates) m_ImmDrawingDirty = true;
             m_Scrolling = down;
             if (!down && !m_Playing)
             {
@@ -4181,6 +4191,7 @@ namespace TiltBrush.FrameAnimation
             m_Start = DateTimeOffset.Now.ToUnixTimeMilliseconds();
             CommitAuthoringDrawing();
             ApplyFullFrameVisibility(FrameOn, includeEmptyCanvases: false);
+            if (!m_Scrolling && m_ImmHasWidgetCandidates) m_ImmDrawingDirty = true;
             m_Playing = true;
         }
 
