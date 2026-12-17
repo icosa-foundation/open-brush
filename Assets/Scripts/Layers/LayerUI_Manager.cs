@@ -171,6 +171,11 @@ namespace TiltBrush.Layers
 
         public void HandleCopySelectionToCurrentLayer()
         {
+            if (App.Instance.RamWarnings != null)
+            {
+                RamDuplicateRequest.TryDuplicate(stamp: true, toLayer: true);
+                return;
+            }
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(
                 new DuplicateSelectionCommand(SelectionManager.m_Instance.SelectionTransform)
             );

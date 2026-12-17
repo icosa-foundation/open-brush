@@ -427,6 +427,28 @@ namespace TiltBrush
         public bool RequestingAudioReactiveMode => m_RequestingAudioReactiveMode;
         public bool RamLoggingActive = false;
         internal MemoryMonitor RamMonitor { get; private set; }
+        internal RamWarningState RamWarnings { get; private set; }
+        internal RamDuplicateRequest PendingDuplicate { get; private set; }
+        internal bool CanDuplicateNow => m_CurrentAppState == AppState.Standard &&
+            m_DesiredAppState == AppState.Standard;
+        internal void CancelPendingDuplicate()
+        {
+            if (PendingDuplicate == null) { return; }
+            SetPendingDuplicate(null);
+            if (PanelManager.m_Instance != null && PanelManager.m_Instance.MemoryWarningActive())
+            {
+                PanelManager.m_Instance.ToggleMemoryWarningMode();
+            }
+        }
+        internal void SetPendingDuplicate(RamDuplicateRequest request)
+        {
+            if (PendingDuplicate == request) { return; }
+            PendingDuplicate = request;
+            Switchboard.TriggerMemoryExceededChanged();
+        }
+        internal bool CheckVertexLimit => RamWarnings == null || UserConfig.Flags.MemoryWarningVertCount > 0 ||
+            (RamMonitor.Latest != null && RamMonitor.Latest.Sample.System?.LowMemory == null &&
+             RamMonitor.Latest.Sample.BudgetFraction == null);
         private InitNoHeadsetMode m_NoHeadsetInitScript;
 
         public static bool OsCanReachLocalhost
@@ -708,6 +730,10 @@ namespace TiltBrush
             if (!UserConfig.Flags.DisableRamSampling)
             {
                 RamMonitor = new MemoryMonitor();
+                if (UserConfig.Flags.UseRamWarnings == true)
+                {
+                    RamWarnings = new RamWarningState(UserConfig.Flags.RamSaveReserveMiB);
+                }
                 RamMonitor.Changed += OnMemorySample;
             }
             // Use of ControllerConsoleScript must wait until Start()
@@ -884,17 +910,70 @@ namespace TiltBrush
 
         void OnMemorySample(MemorySnapshot snapshot)
         {
+            if (RamWarnings != null)
+            {
+                var previous = RamWarnings.Severity;
+                RamWarnings.Observe(snapshot.Sample, snapshot.Notification, MemorySample.Now);
+                if (previous != RamWarnings.Severity) { Switchboard.TriggerMemoryExceededChanged(); }
+            }
             if (RamLoggingActive)
             {
                 Debug.Log($"[OBRamWarning] {Application.platform} {SystemInfo.deviceModel} {RamLogger.Trace(snapshot)}");
             }
         }
 
-        void OnApplicationPause(bool paused) => RamMonitor?.Pause(paused);
+        void OnApplicationPause(bool paused)
+        {
+            RamMonitor?.Pause(paused);
+            if (paused) { CancelPendingDuplicate(); }
+        }
+
+        void UpdateRamWarning()
+        {
+            if (PendingDuplicate != null)
+            {
+                if (m_DesiredAppState != AppState.Standard || !PanelManager.m_Instance.MemoryWarningActive())
+                {
+                    CancelPendingDuplicate();
+                }
+                else if (RamWarnings.Pending && RamWarnings.Severity == MemorySeverity.Critical)
+                {
+                    SetPendingDuplicate(null);
+                }
+                else { return; }
+            }
+            if (m_CurrentAppState != m_DesiredAppState) { return; }
+            if (m_CurrentAppState == AppState.Standard && !RamWarnings.Active &&
+                !SketchMemoryScript.m_Instance.MemoryExceeded && PanelManager.m_Instance.MemoryWarningActive())
+            {
+                PanelManager.m_Instance.ToggleMemoryWarningMode();
+                return;
+            }
+            if (m_CurrentAppState == AppState.MemoryExceeded)
+            {
+                if (RamWarnings.Active) { RamWarnings.Presented(); }
+                else if (!SketchMemoryScript.m_Instance.MemoryExceeded) { SetDesiredState(AppState.Standard); }
+                return;
+            }
+            if (m_CurrentAppState != AppState.Standard || !RamWarnings.Pending || !RamWarnings.Confirmed ||
+                RamMonitor.Latest == null ||
+                MemorySample.Now - RamMonitor.Latest.Sample.Time > RamWarningState.FreshSeconds) { return; }
+            var panels = PanelManager.m_Instance;
+            if (panels.StandardActive())
+            {
+                SetDesiredState(AppState.MemoryExceeded);
+                RamWarnings.Presented();
+            }
+            else if (panels.MemoryWarningActive())
+            {
+                RamWarnings.Presented();
+            }
+        }
 
         void Update()
         {
             RamMonitor?.Tick();
+            if (RamWarnings != null) { UpdateRamWarning(); }
 #if UNITY_EDITOR
             // All changes to Scene transform must go through Coords.cs
             if (m_SceneTransform.hasChanged)
@@ -1462,7 +1541,10 @@ namespace TiltBrush
                     break;
                 case AppState.MemoryExceeded:
                     SketchSurfacePanel.m_Instance.EnableDefaultTool();
-                    PanelManager.m_Instance.ToggleMemoryWarningMode();
+                    if (PanelManager.m_Instance.MemoryWarningActive())
+                    {
+                        PanelManager.m_Instance.ToggleMemoryWarningMode();
+                    }
                     PointerManager.m_Instance.RequestPointerRendering(
                         SketchSurfacePanel.m_Instance.ShouldShowPointer());
                     break;

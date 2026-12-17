@@ -306,11 +306,11 @@ namespace TiltBrush
             ++m_UnrecordedChangesRevision;
         }
 
-        public bool WillVertCountPutUsOverTheMemoryLimit(int numVerts)
+        public bool WillVertCountPutUsOverTheMemoryLimit(long numVerts)
         {
             if (!m_MemoryExceeded && !m_MemoryWarningAccepted)
             {
-                int vertCount = numVerts +
+                long vertCount = numVerts +
                     App.Scene.AllCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
                     WidgetManager.m_Instance.WidgetsVertCount;
                 return vertCount > m_MemoryWarningVertCount;
@@ -397,7 +397,7 @@ namespace TiltBrush
 
             // This may be unnecessary to do every frame.  We may, instead, want to do it after
             // specific operations.
-            CheckSketchForOverMemoryLimit();
+            if (App.Instance.CheckVertexLimit) { CheckSketchForOverMemoryLimit(); }
 
             if (m_DeleteStrokes.Count > 0 || m_RepaintStrokeParent != null)
             {
@@ -975,6 +975,7 @@ namespace TiltBrush
 
         public void ClearMemory()
         {
+            App.Instance?.CancelPendingDuplicate();
             App.Instance?.RamMonitor?.Request(MemoryOperation.Clear);
             if (m_ScenePlayback != null)
             {

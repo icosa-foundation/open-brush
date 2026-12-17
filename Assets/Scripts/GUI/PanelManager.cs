@@ -2077,6 +2077,7 @@ namespace TiltBrush
         {
             if (m_PanelsMode == PanelMode.MemoryWarning)
             {
+                App.Instance?.SetPendingDuplicate(null);
                 ToggleMode(m_MemoryWarningPanels, PanelMode.MemoryWarning, PanelMode.MemoryWarning,
                     PanelMode.MemoryWarningToStandard);
             }

@@ -13,6 +13,9 @@
 // limitations under the License.
 
 using UnityEngine;
+using UnityEngine.Localization.PropertyVariants;
+using UnityEngine.Localization.PropertyVariants.TrackedProperties;
+using UnityEngine.Localization.Settings;
 
 namespace TiltBrush
 {
@@ -21,6 +24,7 @@ namespace TiltBrush
     {
         [SerializeField] private GameObject m_ExceededMessage;
         [SerializeField] private GameObject m_WarningMessage;
+        private string m_MessageKey;
 
         override protected void Awake()
         {
@@ -39,10 +43,53 @@ namespace TiltBrush
 
         void OnMemoryStateChanged()
         {
+            var ram = App.Instance?.RamWarnings;
+            if (ram != null)
+            {
+                bool duplicate = App.Instance.PendingDuplicate != null;
+                if (!duplicate && !ram.Active && SketchMemoryScript.m_Instance?.MemoryExceeded != true)
+                {
+                    return;
+                }
+                var message = duplicate ? m_WarningMessage : m_ExceededMessage;
+                string key = duplicate ? "RAM_DUPLICATE" :
+                    ram.Severity == MemorySeverity.Critical ? "RAM_CRITICAL" :
+                    ram.Active ? "RAM_WARNING" : "RAM_GEOMETRY";
+                if (m_MessageKey != key)
+                {
+                    m_MessageKey = key;
+                    SetMessage(message, "Warning", $"{key}_TITLE");
+                    SetMessage(message, "Text", $"{key}_BODY");
+                }
+                m_ExceededMessage.SetActive(!duplicate);
+                m_WarningMessage.SetActive(duplicate);
+                return;
+            }
             bool memExceeded = (SketchMemoryScript.m_Instance != null) ?
                 SketchMemoryScript.m_Instance.MemoryExceeded : false;
             m_ExceededMessage.SetActive(memExceeded);
             m_WarningMessage.SetActive(!memExceeded);
+        }
+
+        // Reuse the prefab's tracked text and locale-change handling.
+        static void SetMessage(GameObject message, string child, string key)
+        {
+            var localizer = message.transform.Find(child).GetComponent<GameObjectLocalizer>();
+            foreach (var target in localizer.TrackedObjects)
+            {
+                foreach (var property in target.TrackedProperties)
+                {
+                    if (property is LocalizedStringProperty text)
+                    {
+                        text.LocalizedString.SetReference("Strings", key);
+                    }
+                }
+            }
+            // A hidden localizer only refreshes on enable if the locale itself changed.
+            if (LocalizationSettings.SelectedLocale != null)
+            {
+                localizer.ApplyLocaleVariant(LocalizationSettings.SelectedLocale);
+            }
         }
     }
 

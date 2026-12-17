@@ -690,6 +690,7 @@ namespace TiltBrush
         /// will duplicate geometry on separate layers.
         public bool Load(SceneFileInfo fileInfo, bool bAdditive, int targetLayer, out List<Stroke> strokes)
         {
+            App.Instance?.CancelPendingDuplicate();
             App.Instance?.RamMonitor?.Request(bAdditive ? MemoryOperation.Import : MemoryOperation.Load);
             m_LastThumbnailBytes = null;
             if (!fileInfo.IsHeaderValid())

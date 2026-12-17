@@ -5167,6 +5167,12 @@ namespace TiltBrush
                     break;
                 case GlobalCommands.Duplicate:
                     {
+                        if (App.Instance.RamWarnings != null)
+                        {
+                            RamDuplicateRequest.TryDuplicate(IsUserInteractingWithSelectionWidget());
+                            EatToolScaleInput();
+                            break;
+                        }
                         int selectedVerts = SelectionManager.m_Instance.NumVertsInSelection;
 
                         // TODO - this code has never taken imported models etc into account
@@ -5387,6 +5393,16 @@ namespace TiltBrush
                     }
                     break;
                 case GlobalCommands.MemoryWarning:
+                    if (App.Instance.RamWarnings != null)
+                    {
+                        var request = App.Instance.PendingDuplicate;
+                        if (request != null)
+                        {
+                            m_PanelManager.ToggleMemoryWarningMode();
+                            if (iParam1 > 0) { request.Continue(); }
+                        }
+                        break;
+                    }
                     if (iParam1 > 0)
                     {
                         SketchMemoryScript.m_Instance.MemoryWarningAccepted = true;

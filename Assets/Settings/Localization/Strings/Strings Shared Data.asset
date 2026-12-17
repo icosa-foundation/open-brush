@@ -15,6 +15,50 @@ MonoBehaviour:
   m_TableCollectionName: Strings
   m_TableCollectionNameGuidString: c84355079ab3f3e4f8f3812258805f86
   m_Entries:
+  - m_Id: 8945201967452000
+    m_Key: RAM_METER_USAGE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452001
+    m_Key: RAM_METER_PRESSURE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452002
+    m_Key: RAM_METER_UNKNOWN
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452003
+    m_Key: RAM_WARNING_TITLE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452004
+    m_Key: RAM_WARNING_BODY
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452005
+    m_Key: RAM_CRITICAL_TITLE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452006
+    m_Key: RAM_CRITICAL_BODY
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452007
+    m_Key: RAM_GEOMETRY_TITLE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452008
+    m_Key: RAM_GEOMETRY_BODY
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452009
+    m_Key: RAM_DUPLICATE_TITLE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452010
+    m_Key: RAM_DUPLICATE_BODY
+    m_Metadata:
+      m_Items: []
   - m_Id: 82310000000000008
     m_Key: VIEWER_FEATURED_SKETCHES
     m_Metadata:
