@@ -392,13 +392,16 @@ namespace TiltBrush
             }
             if (step.x > 0)
             {
-                var axes = targets[0].Widget.transform.rotation;
-                var direction = Quaternion.Inverse(axes) * ray.direction;
-                float x = Mathf.Abs(direction.x), y = Mathf.Abs(direction.y), z = Mathf.Abs(direction.z);
-                var sign = z >= x && z >= y ? new Vector3(-1, 1, 1) :
-                    x >= y ? new Vector3(1, 1, -1) : new Vector3(1, -1, 1);
-                m_Mirror = Matrix4x4.Rotate(axes) * Matrix4x4.Scale(sign) *
-                    Matrix4x4.Rotate(Quaternion.Inverse(axes)) * m_Mirror;
+                // Open Blocks Flipper.GetFlipAxis picks the closest positive
+                // model direction, with forward taking precedence on a tie.
+                // Remove translation before reflecting about the chosen pivot.
+                var axes = targets[0].NativeModelToWorld;
+                axes.SetColumn(3, new Vector4(0, 0, 0, 1));
+                var inverse = axes.inverse;
+                var direction = inverse.MultiplyVector(ray.direction);
+                var sign = direction.z >= direction.x && direction.z >= direction.y ? new Vector3(-1, 1, 1) :
+                    direction.x >= direction.y ? new Vector3(1, 1, -1) : new Vector3(1, -1, 1);
+                m_Mirror = axes * Matrix4x4.Scale(sign) * inverse * m_Mirror;
             }
             var worldTurn = Dragging && !desktop ? rotation * Quaternion.Inverse(m_StartRotation) : Quaternion.identity;
             var motion = Matrix4x4.identity;
