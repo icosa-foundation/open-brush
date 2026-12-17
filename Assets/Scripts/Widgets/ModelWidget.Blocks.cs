@@ -276,7 +276,10 @@ namespace TiltBrush
             try
             {
                 if (hit.Kind == BlocksTool.Element.Face) MeshDissolve.DeleteFaceAndMergeAdjacentFaces(mesh, hit.Face.id);
-                else if (hit.Kind == BlocksTool.Element.Vertex) MeshDissolve.DeleteVertexAndMergeAdjacentFaces(mesh, ids[hit.Index]);
+                else if (hit.Kind == BlocksTool.Element.Vertex)
+                {
+                    if (!MeshDissolve.TryDeleteVertex(mesh, ids[hit.Index])) return null;
+                }
                 else if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
                     allowNoncoplanar)) return null;
                 return MeshDissolve.TryFinish(source, mesh, allowNoncoplanar) &&

@@ -254,87 +254,74 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static void DeleteVertexAndMergeAdjacentFaces(MMesh mesh, int vertexId)
         {
-            MMesh.GeometryOperation deleteVertexOperation = mesh.StartOperation();
+            AssertOrThrow.True(TryDeleteVertex(mesh, vertexId),
+                $"Cannot dissolve vertex {vertexId} into a single polygon.");
+        }
 
-            Dictionary<int, int> startVertToFace = new Dictionary<int, int>();
-            Dictionary<int, List<int>> faceToRetainedVerts = new Dictionary<int, List<int>>();
+        public static bool TryDeleteVertex(MMesh mesh, int vertexId)
+        {
+            if (!mesh.reverseTable.TryGetValue(vertexId, out var incident) || incident.Count == 0) return false;
 
-            int nextFaceId = -1;
-            foreach (int faceId in mesh.reverseTable[vertexId])
+            // Each incident face contributes a directed path, from the vertex after
+            // the removed corner to the one before it. Reject branches and bad winding.
+            var paths = new Dictionary<int, (Face face, int corner)>(incident.Count);
+            var ends = new HashSet<int>();
+            int start = 0;
+            foreach (int faceId in incident)
             {
-                if (nextFaceId == -1)
-                {
-                    nextFaceId = faceId;
-                }
-
-                Face face = mesh.GetFace(faceId);
-                for (int i = 0; i < face.vertexIds.Count; i++)
-                {
-                    if (face.vertexIds[i] != vertexId)
-                    {
-                        continue;
-                    }
-
-                    List<int> retainedVerts = new List<int>();
-                    int startIndex = (i + 1) % face.vertexIds.Count;
-                    startVertToFace[face.vertexIds[startIndex]] = faceId;
-                    int count = 0;
-                    while (count < face.vertexIds.Count)
-                    {
-                        if (face.vertexIds[startIndex] != vertexId)
-                        {
-                            retainedVerts.Add(face.vertexIds[startIndex]);
-                        }
-                        startIndex = (startIndex + 1) % face.vertexIds.Count;
-                        count++;
-                    }
-                    faceToRetainedVerts[faceId] = retainedVerts;
-                }
+                var face = mesh.GetFace(faceId);
+                var ids = face.vertexIds;
+                int corner = ids.IndexOf(vertexId);
+                if (corner < 0 || ids.Count < 3) return false;
+                int from = ids[(corner + 1) % ids.Count];
+                int to = ids[(corner + ids.Count - 1) % ids.Count];
+                if (from == vertexId || to == vertexId || from == to ||
+                    !paths.TryAdd(from, (face, corner)) || !ends.Add(to)) return false;
+                if (paths.Count == 1) start = from;
             }
 
-            List<int> newFaceVertexIds = new List<int>();
-            HashSet<int> faces = new HashSet<int>(mesh.reverseTable[vertexId]);
-            int infiniteLoopFailsafeLimit = faces.Count * 2;
-            int failSafeCount = 0;
-
-            while (faces.Count > 0 && failSafeCount <= infiniteLoopFailsafeLimit)
+            // A boundary fan has exactly one unmatched start. A closed ring can
+            // start anywhere. Multiple fans touching only at this vertex cannot merge.
+            bool open = false;
+            foreach (int from in paths.Keys)
             {
-                List<int> retainedVerts = faceToRetainedVerts[nextFaceId];
-
-                faces.Remove(nextFaceId);
-                deleteVertexOperation.DeleteFace(nextFaceId);
-
-                if (retainedVerts.Count == 0)
-                {
-                    foreach (int faceId in faces)
-                    {
-                        nextFaceId = faceId;
-                        break;
-                    }
-                }
-                else
-                {
-                    // The last endpoint is the first vertex of the next face,
-                    // including the closing edge back to the first face.
-                    for (int i = 0; i + 1 < retainedVerts.Count; i++)
-                        newFaceVertexIds.Add(retainedVerts[i]);
-                    AssertOrThrow.True(startVertToFace.TryGetValue(retainedVerts[^1], out nextFaceId),
-                        $"DeleteVertexAndMergeAdjacentFaces failed for vertex {vertexId}: broken face ring at vertex "
-                        + retainedVerts[^1]);
-                }
-
-                failSafeCount++;
+                if (ends.Contains(from)) continue;
+                if (open) return false;
+                start = from;
+                open = true;
             }
 
-            AssertOrThrow.True(failSafeCount <= infiniteLoopFailsafeLimit,
-                $"DeleteVertexAndMergeAdjacentFaces failed for vertex {vertexId}: infinite loop detected.");
-
-            deleteVertexOperation.DeleteVertex(vertexId);
-            if (nextFaceId != -1 && newFaceVertexIds.Count > 0)
+            var first = paths[start].face;
+            var loop = new List<int>();
+            var seen = new HashSet<int>();
+            int current = start;
+            while (paths.Remove(current, out var path))
             {
-                deleteVertexOperation.AddFace(newFaceVertexIds, mesh.GetFace(nextFaceId).properties);
+                var ids = path.face.vertexIds;
+                for (int i = 1; i < ids.Count - 1; ++i)
+                {
+                    int id = ids[(path.corner + i) % ids.Count];
+                    if (id == vertexId || !seen.Add(id)) return false;
+                    loop.Add(id);
+                }
+                current = ids[(path.corner + ids.Count - 1) % ids.Count];
             }
-            deleteVertexOperation.Commit();
+            if (paths.Count != 0) return false;
+            if (open)
+            {
+                if (!seen.Add(current)) return false;
+                loop.Add(current);
+            }
+            else if (current != start) return false;
+            if (loop.Count < 3) return false;
+
+            var op = mesh.StartOperation();
+            foreach (int faceId in incident)
+                if (faceId != first.id) op.DeleteFace(faceId);
+            op.ModifyFace(first.id, loop, first.properties);
+            op.DeleteVertex(vertexId);
+            op.Commit();
+            return true;
         }
 
         private static List<int> ReplaceDeletedFaceVerticesWithMergedVertex(
