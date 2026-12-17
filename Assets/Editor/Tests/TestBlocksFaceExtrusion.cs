@@ -126,6 +126,25 @@ namespace TiltBrush
         }
 
         [Test]
+        public void DissolvingOneOpenIslandRemovesItsCollapsedVertices()
+        {
+            var points = new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.right + Vector3.up,
+                Vector3.forward, Vector3.forward + Vector3.right, Vector3.forward + Vector3.up };
+            var vertices = Enumerable.Range(0, points.Length).ToDictionary(i => i, i => new Vertex(i, points[i]));
+            Face Triangle(int id, int a, int b, int c) => new Face(id,
+                new List<int> { a, b, c }.AsReadOnly(), vertices, new FaceProperties(1));
+            var faces = new Dictionary<int, Face>
+            {
+                { 0, Triangle(0, 0, 1, 2) }, { 1, Triangle(1, 2, 1, 3) }, { 2, Triangle(2, 4, 5, 6) }
+            };
+            var mesh = new MMesh(1, Vector3.zero, Quaternion.identity, vertices, faces);
+            MeshDissolve.DeleteFaceAndMergeAdjacentFaces(mesh, 0);
+            Assert.AreEqual(1, mesh.faceCount);
+            Assert.AreEqual(3, mesh.vertexCount);
+            CollectionAssert.AreEquivalent(mesh.GetFace(2).vertexIds, mesh.GetVertexIds());
+        }
+
+        [Test]
         public void WeldingAcrossACornerRemovesTheStrandedVertex()
         {
             var vertices = Enumerable.Range(0, 6).ToDictionary(i => i, i =>

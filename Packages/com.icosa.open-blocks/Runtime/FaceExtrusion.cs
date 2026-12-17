@@ -144,10 +144,7 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
             op.Commit();
-            var cleanup = mesh.StartOperation();
-            foreach (int id in originals)
-                if (mesh.reverseTable[id].Count == 0) cleanup.DeleteVertex(id);
-            cleanup.Commit();
+            MeshFixer.RemoveUnusedVertices(mesh, originals);
             mesh.RecalcBounds();
             return MeshMath.PreservesClosedVolume(source, mesh) ? mesh : null;
         }

@@ -85,15 +85,21 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
             op.Commit();
-            if (weldVertices != null)
-            {
-                // Collapsing A-B-A can strand B even when only A was moved.
-                var cleanup = mesh.StartOperation();
-                foreach (int id in weldVertices)
-                    if (mesh.reverseTable[id].Count == 0) cleanup.DeleteVertex(id);
-                cleanup.Commit();
-            }
+            // Collapsing A-B-A can strand B even when only A was moved.
+            if (weldVertices != null) RemoveUnusedVertices(mesh, weldVertices);
             return affected;
+        }
+
+        internal static void RemoveUnusedVertices(MMesh mesh, IEnumerable<int> candidates)
+        {
+            MMesh.GeometryOperation cleanup = null;
+            foreach (int id in candidates)
+            {
+                if (mesh.reverseTable.TryGetValue(id, out var faces) && faces.Count != 0) continue;
+                cleanup ??= mesh.StartOperation();
+                cleanup.DeleteVertex(id);
+            }
+            cleanup?.Commit();
         }
 
         // Remove cyclic A-A and A-B-A runs, including any exposed by a previous removal.

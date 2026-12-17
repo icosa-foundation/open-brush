@@ -47,10 +47,7 @@ namespace com.google.apps.peltzer.client.model.core
                 var op = mesh.StartOperation();
                 op.ModifyFace(first.id, retained, first.properties);
                 op.Commit();
-                var cleanup = mesh.StartOperation();
-                if (mesh.reverseTable[a].Count == 0) cleanup.DeleteVertex(a);
-                if (mesh.reverseTable[b].Count == 0) cleanup.DeleteVertex(b);
-                cleanup.Commit();
+                MeshFixer.RemoveUnusedVertices(mesh, new[] { a, b });
                 return true;
             }
             if (first.vertexIds[i0] == second.vertexIds[i1]) return false;
@@ -222,6 +219,7 @@ namespace com.google.apps.peltzer.client.model.core
                 affectedFaceIds.UnionWith(mesh.reverseTable[vertexId]);
             }
             affectedFaceIds.Remove(faceToDelete.id);
+            var cleanup = new HashSet<int> { mergedVertex.id };
 
             foreach (int adjacentFaceId in affectedFaceIds)
             {
@@ -235,6 +233,10 @@ namespace com.google.apps.peltzer.client.model.core
                 {
                     deleteFaceOperation.AddFace(replacementVertexIds, adjacentFace.properties);
                 }
+                else
+                {
+                    cleanup.UnionWith(replacementVertexIds);
+                }
             }
 
             foreach (int vertexId in faceToDelete.vertexIds)
@@ -244,6 +246,7 @@ namespace com.google.apps.peltzer.client.model.core
 
             deleteFaceOperation.DeleteFace(faceToDelete.id);
             deleteFaceOperation.Commit();
+            MeshFixer.RemoveUnusedVertices(mesh, cleanup);
         }
 
         public static void DeleteVertexAndMergeAdjacentFaces(MMesh mesh, int vertexId)
