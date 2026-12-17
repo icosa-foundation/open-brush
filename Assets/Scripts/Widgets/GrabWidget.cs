@@ -371,6 +371,9 @@ namespace TiltBrush
             }
             set
             {
+                // Grabs, API moves and MoveWidgetCommand Undo/Redo all set this pose.
+                bool movedMedia = (this is ImageWidget || this is SoundClipWidget) &&
+                    (transform.localPosition != value.translation || transform.localRotation != value.rotation);
                 if (m_NonScaleChild != null)
                 {
                     m_NonScaleChild.PositionRotationInParentSpace = value;
@@ -384,6 +387,7 @@ namespace TiltBrush
                 {
                     SetSignedWidgetSize(value.scale);
                 }
+                if (movedMedia) ((Media2dWidget)this).NotifyImmMediaChanged(continuous: true);
             }
         }
 

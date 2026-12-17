@@ -575,19 +575,52 @@ namespace TiltBrush.Tests
                 yield return WaitForPresentation(true);
                 Assert.AreSame(original, layers.GetValue(manager), "Unchanged media should keep playing.");
 
-                manager.TimelineSlideDown(false);
-                image.transform.localPosition += Vector3.right;
-                manager.TimelineSlideDown(true);
-                yield return WaitForPresentation(true);
-                Assert.AreNotSame(original, layers.GetValue(manager), "Moving an image must update the layer.");
+                // Wait for a new presentation, not the previous frame left on screen
+                // until the next LateUpdate. Keep the scrub active throughout the edits.
+                IEnumerator WaitForEdit(object before)
+                {
+                    float until = Time.realtimeSinceStartup + 15f;
+                    while (ReferenceEquals(before, layers.GetValue(manager)) && Time.realtimeSinceStartup < until)
+                    {
+                        camera.Render();
+                        yield return null;
+                    }
+                    Assert.AreNotSame(before, layers.GetValue(manager));
+                    yield return WaitForPresentation(true);
+                }
+
+                var pose = image.LocalTransform;
+                var moved = pose;
+                moved.translation += Vector3.right;
+                moved.rotation = Quaternion.Euler(0, 30, 0);
+                moved.scale *= 1.25f;
+                var memory = SketchMemoryScript.m_Instance;
+                memory.PerformAndRecordCommand(new MoveWidgetCommand(image, moved, image.CustomDimension, final: true));
+                yield return WaitForEdit(original);
+                var afterMove = layers.GetValue(manager);
+                memory.StepBack();
+                yield return WaitForEdit(afterMove);
+                Assert.AreEqual(pose.translation, image.LocalTransform.translation);
+                var afterUndo = layers.GetValue(manager);
+                memory.StepForward();
+                yield return WaitForEdit(afterUndo);
+                Assert.AreEqual(moved.translation, image.LocalTransform.translation);
+
+                var beforeOpacity = layers.GetValue(manager);
+                image.Opacity = 0.8f;
+                yield return null;
+                image.Opacity = 0.6f;
+                yield return null;
+                image.Opacity = 0.4f;
+                yield return WaitForEdit(beforeOpacity);
+                var current = (ImmPlayer.ImmDocument)player.GetType().GetField("_document", flags).GetValue(player);
+                var updated = current.GetLayersManaged().Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture);
+                Assert.That(updated.Opacity, Is.EqualTo(0.4f).Within(0.001f));
 
                 // Editing sidedness changes compatibility without adding or removing the widget.
                 foreach (bool twoSided in new[] { false, true })
                 {
-                    manager.TimelineSlideDown(false);
-                    Assert.IsTrue(canvas.gameObject.activeSelf);
                     image.TwoSided = twoSided;
-                    manager.TimelineSlideDown(true);
                     yield return WaitForPresentation(twoSided);
                     Assert.AreEqual(!twoSided, canvas.gameObject.activeSelf);
                 }

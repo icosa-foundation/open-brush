@@ -177,7 +177,7 @@ namespace TiltBrush
             }
             UpdateDistanceVisualization();
             // Project only after the saved pause, loop, gain and distance settings are applied.
-            App.Scene?.animationUI_manager?.NotifySoundClipReady(this);
+            NotifyImmMediaChanged();
         }
 
         public static List<SoundClipWidget> FromModelWidget(ModelWidget modelWidget)

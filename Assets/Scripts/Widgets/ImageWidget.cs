@@ -50,9 +50,11 @@ namespace TiltBrush
             get { return m_UseLegacyTint; }
             set
             {
+                bool changed = m_UseLegacyTint != value;
                 m_UseLegacyTint = value;
                 float tintValue = m_UseLegacyTint ? 1.0f : 0.0f;
                 m_ImageQuad.material.SetFloat("_LegacyReferenceImageTint", tintValue);
+                if (changed) NotifyImmMediaChanged();
             }
         }
 
@@ -62,6 +64,7 @@ namespace TiltBrush
             get { return m_Opacity; }
             set
             {
+                float before = m_Opacity;
                 m_Opacity = Mathf.Clamp01(value);
                 if (m_ImageQuad != null && m_ImageQuad.material != null)
                 {
@@ -69,6 +72,7 @@ namespace TiltBrush
                     color.a = m_Opacity;
                     m_ImageQuad.material.color = color;
                 }
+                if (before != m_Opacity) NotifyImmMediaChanged(continuous: true);
             }
         }
 
@@ -251,8 +255,10 @@ namespace TiltBrush
 
         public void SetExtrusion(float depth, Color color)
         {
+            bool changedCompatibility = (ExtrusionDepth == 0f) != (depth == 0f);
             ExtrusionDepth = depth;
             ExtrusionColor = color;
+            if (changedCompatibility) NotifyImmMediaChanged();
             var extruder = gameObject.GetComponentInChildren<SpriteExtruder>();
             var importer = new RuntimeSVGImporter();
             var imageMeshRenderer = m_Mesh.GetComponent<MeshRenderer>();

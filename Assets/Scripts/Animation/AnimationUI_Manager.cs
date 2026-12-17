@@ -69,6 +69,12 @@ namespace TiltBrush.FrameAnimation
         readonly HashSet<AnimationDrawingId> m_ImmSourceDrawingIds = new();
         bool m_ImmDrawingDirty;
         bool m_ImmHasWidgetCandidates;
+        // Slider controls send values without an end event. Group nearby samples into
+        // one edit, including linked widgets, and wait for actual grabs to end.
+        const double k_ImmMediaSettleSeconds = 0.15;
+        readonly Dictionary<AnimationDrawingId, Media2dWidget> m_ImmMediaEdits = new();
+        readonly Dictionary<int, ImmAnimationTrackSnapshot> m_ImmEditingSnapshots = new();
+        double m_ImmMediaSettleTime;
         bool m_VerifyImmGeometry;
         ImmAnimationTrackSnapshot.Recolor m_ImmRecolor;
         ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
@@ -468,6 +474,9 @@ namespace TiltBrush.FrameAnimation
             // Split changes the exposure table and owns the new drawing. On undo the
             // selected source drawing is untouched; selection transfers notify their canvases.
             if (command is SplitFrameCommand && command.ChildrenCount == 0) return true;
+            // Media pose setters also run on Undo/Redo. A plain move needs no paint rescan.
+            if (command is MoveWidgetCommand { HasChildren: false } move &&
+                (move.Widget is ImageWidget || move.Widget is SoundClipWidget)) return true;
             if (m_ImmTrackedIndex.HasValue && command is BrushStrokeCommand brush && command.ChildrenCount == 0 &&
                 m_Drawings.TryGet(brush.m_Stroke.Canvas, out var strokeOwner))
             {
@@ -789,15 +798,38 @@ namespace TiltBrush.FrameAnimation
             NotifyDrawingContentChanged(canvas);
         }
 
-        internal void NotifySoundClipReady(SoundClipWidget widget)
+        internal void NotifyImmMediaChanged(Media2dWidget widget, bool continuous)
         {
-            // A track rejected while decoding may now be playable. Recheck only watched
-            // drawings, without recording an edit or invalidating their paint geometry.
+            // Media settings do not change paint geometry. Recheck rejected tracks too,
+            // since restoring a compatible setting can bring the track back into IMM.
             if (!m_UseImmPaintTrack || widget == null || widget.transform.parent == null) return;
             var canvas = widget.Canvas;
-            if (canvas != null && m_Drawings.TryGet(canvas, out var drawing) &&
-                m_ImmSourceDrawingIds.Contains(drawing.Id))
-                m_ImmDrawingDirty = true;
+            if (canvas == null || !m_Drawings.TryGet(canvas, out var drawing) ||
+                !m_ImmSourceDrawingIds.Contains(drawing.Id)) return;
+
+            m_ImmHasWidgetCandidates = true;
+            if (!GetChanging()) return; // The editable canvas is visible. Resume rechecks it.
+            if (continuous)
+            {
+                m_ImmMediaSettleTime = Time.unscaledTimeAsDouble + k_ImmMediaSettleSeconds;
+                bool pending = m_ImmMediaEdits.ContainsKey(drawing.Id);
+                m_ImmMediaEdits[drawing.Id] = widget;
+                if (pending) return;
+            }
+            m_ImmDrawingDirty = true;
+        }
+
+        private void FinishImmMediaEdits()
+        {
+            if (m_ImmMediaEdits.Count == 0) return;
+            if (GetChanging())
+            {
+                if (Time.unscaledTimeAsDouble < m_ImmMediaSettleTime) return;
+                foreach (var widget in m_ImmMediaEdits.Values)
+                    if (widget != null && widget.IsMediaGrabbed) return;
+            }
+            m_ImmMediaEdits.Clear();
+            m_ImmDrawingDirty = true;
         }
 
         public void NotifyWidgetRemoved(GrabWidget widget)
@@ -2944,10 +2976,24 @@ namespace TiltBrush.FrameAnimation
                 if (!IsImmCandidate(index) || !track.Visible || track.Deleted) continue;
                 // Watch rejected tracks too. Removing their last incompatible stroke or
                 // widget can make them eligible without changing the timeline structure.
+                bool editing = false;
                 foreach (var span in track.Spans)
+                {
                     m_ImmSourceDrawingIds.Add(span.Value.DrawingId);
+                    if (m_ImmMediaEdits.Count != 0 && m_ImmMediaEdits.ContainsKey(span.Value.DrawingId))
+                        editing = true;
+                }
 
                 m_ImmSnapshots.TryGetValue(track.Id, out var previous);
+                if (editing)
+                {
+                    // Let the canvas show every intermediate value. Retain the immutable
+                    // pixels and PCM so a pose or gain edit need not decode them again.
+                    if (previous != null) m_ImmEditingSnapshots[track.Id] = previous;
+                    m_ImmHasWidgetCandidates = true;
+                    continue;
+                }
+                if (previous == null) m_ImmEditingSnapshots.TryGetValue(track.Id, out previous);
                 if (!ImmAnimationTrackSnapshot.TryCreate(track,
                         id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                         GetImmStrokes, HasImmWidgetContent, out var snapshot, previous,
@@ -2962,6 +3008,7 @@ namespace TiltBrush.FrameAnimation
             // Compare in timeline order so reordering layers still changes the projection.
             bool changed = !layers.SequenceEqual(m_ImmLayers);
             m_ImmSnapshots = snapshots;
+            if (m_ImmMediaEdits.Count == 0) m_ImmEditingSnapshots.Clear();
             if (changed) m_ImmLayers = layers.ToArray();
             m_ImmTrackedIndex = m_ImmPaintTrackIndex;
             m_ImmStructureDirty = false;
@@ -3039,6 +3086,7 @@ namespace TiltBrush.FrameAnimation
             }
 
             EnsureSparseTimeline();
+            FinishImmMediaEdits();
             if (m_ImmStructureDirty || m_ImmTrackedIndex != m_ImmPaintTrackIndex ||
                 (m_ImmDrawingDirty && (GetChanging() || !IsEditingImmSelection())))
                 RefreshImmSnapshots();
@@ -3180,6 +3228,8 @@ namespace TiltBrush.FrameAnimation
             ReleaseImmPlayer();
             m_ImmTrackedIndex = null;
             m_ImmSnapshots.Clear();
+            m_ImmMediaEdits.Clear();
+            m_ImmEditingSnapshots.Clear();
             m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
             m_ImmRecolor = default;
             m_ImmStrokeMembership = default;
