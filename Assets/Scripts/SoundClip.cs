@@ -39,6 +39,7 @@ namespace TiltBrush
             private readonly SoundClipWidget m_Widget;
             private bool m_SoundClipInitialized;
             private bool m_Playing = true;
+            private bool m_CueEnabled = true;
             private float m_Volume = 1f;
             private bool m_Loop = true;
             private float m_SpatialBlend;
@@ -76,12 +77,17 @@ namespace TiltBrush
                 remove { m_OnSoundClipInitialized -= value; }
             }
 
+            // Completing a one-shot cue does not disarm it for the next loop.
+            // Ordinary sound widgets retain their actual transport state.
+            internal bool PlaybackRequested => m_Widget != null && m_Widget.IsAnimationCue ? m_CueEnabled : Playing;
+
             public bool Playing
             {
                 get => Initialized && !m_CanvasSuspended ? m_SoundClipAudioSource.isPlaying : m_Playing;
                 set
                 {
-                    bool changed = Playing != value;
+                    bool changed = Playing != value || (m_CueEnabled != value && m_Widget != null && m_Widget.IsAnimationCue);
+                    m_CueEnabled = value;
                     m_Playing = value;
                     if (!changed || !Initialized) return;
                     if (!m_CanvasSuspended) SetSourcePlaying(value);
@@ -216,6 +222,26 @@ namespace TiltBrush
                 {
                     m_SoundClipInitialized = m_SoundClipAudioSource.clip != null;
                 }
+            }
+
+            // Called on entry to a timed hold. Do not mark the sketch dirty or
+            // restart a clip the user explicitly paused.
+            internal void TriggerAnimationCue(float elapsed)
+            {
+                if (m_Widget == null || !m_Widget.IsAnimationCue || !m_CueEnabled || m_CanvasSuspended) return;
+                if (Initialized && Length > 0f && elapsed >= Length)
+                {
+                    if (!Loop)
+                    {
+                        m_Playing = false;
+                        m_SoundClipAudioSource.Stop();
+                        return;
+                    }
+                    elapsed %= Length;
+                }
+                m_Playing = true;
+                Time = elapsed;
+                if (Initialized && !m_SoundClipAudioSource.isPlaying) SetSourcePlaying(true);
             }
 
             internal void SuspendForCanvas()

@@ -37,6 +37,7 @@ namespace TiltBrush.FrameAnimation
         int m_Fps = 8;
         float m_FrameOn;
         double m_PlaybackStartSeconds;
+        bool m_FirstPlaybackSample;
         float m_FrameOffset = 1.22f;
         int m_TrackScrollOffset;
         int m_previousTrackScrollOffset = 0;
@@ -4854,6 +4855,7 @@ namespace TiltBrush.FrameAnimation
         {
             if (Timeline == null || GetTimelineLength() == 0) return;
             m_PlaybackStartSeconds = Time.unscaledTimeAsDouble;
+            m_FirstPlaybackSample = true;
             CommitAuthoringDrawing();
             ApplyFullFrameVisibility(FrameOn, includeEmptyCanvases: false);
             if (!m_Scrolling && m_ImmHasWidgetCandidates) m_ImmDrawingDirty = true;
@@ -5077,8 +5079,30 @@ namespace TiltBrush.FrameAnimation
             Profiler.EndSample();
         }
 
+        // Sample only on frame changes. IMM owns its projected voices, while
+        // fallback canvases must start the same cues on each pass through a hold.
+        private void TriggerCanvasCues(int previousFrame)
+        {
+            if (m_CanvasWidgets.Count == 0) return;
+            int frame = FrameOn;
+            foreach (var track in m_SparseTimeline.Tracks)
+            {
+                if (track.Deleted || !track.Visible || !track.TryResolve(frame, out var span) ||
+                    span.StartFrame <= previousFrame || span.Value.Deleted || span.Value.DrawingId.IsEmpty) continue;
+                var canvas = GetCanvasForDrawing(span.Value.DrawingId);
+                if (canvas == null || IsPresentedByImm(canvas) ||
+                    !m_CanvasWidgets.TryGetValue(canvas, out var widgets)) continue;
+                foreach (var widget in widgets)
+                    if (widget is SoundClipWidget sound && sound != null &&
+                        sound.IsAnimationCue && sound.isActiveAndEnabled)
+                        sound.SoundClipController?.TriggerAnimationCue((m_FrameOn - span.StartFrame) / m_Fps);
+            }
+        }
+
         private void AdvancePlayback(float frame, bool nativePlayback = false)
         {
+            int previousFrame = m_FirstPlaybackSample ? -1 : m_PreviousShowingFrame;
+            m_FirstPlaybackSample = false;
             m_FrameOn = frame;
             if (nativePlayback)
             {
@@ -5087,6 +5111,7 @@ namespace TiltBrush.FrameAnimation
             }
             if (AnimationSetDiff.ShouldApplyFrame(m_PreviousShowingFrame, FrameOn))
                 FocusFrame(FrameOn, forceFullVisibilityRefresh: false, playbackUpdate: true);
+            if (previousFrame != FrameOn) TriggerCanvasCues(FrameOn < previousFrame ? -1 : previousFrame);
             if (!nativePlayback) UpdateLayerTransforms();
             m_PlaybackProxies?.SynchronizeVisibleTransforms();
         }

@@ -529,7 +529,11 @@ namespace TiltBrush
                         {
                             var widget = CreateSoundWidgetFromQuillLayer(
                                 sound, world, canvas, projectPath, soundDirectory, opacity, clip);
-                            if (widget != null) clip = widget.SoundClip;
+                            if (widget != null)
+                            {
+                                widget.IsAnimationCue = timedSound;
+                                clip = widget.SoundClip;
+                            }
                             return widget;
                         });
                     }

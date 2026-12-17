@@ -271,6 +271,7 @@ namespace TiltBrush
                     WidgetLink = links?.Get(widget),
                     LayerId = layerId,
                     FrameId = frameId,
+                    IsAnimationCue = widget.IsAnimationCue,
                     Paused = audioState.paused,
                     Time = audioState.time,
                     Volume = audioState.volume,

@@ -3945,6 +3945,19 @@ namespace TiltBrush.Tests
                 }
 
                 controller.Playing = true;
+                controller.Time = 3;
+                controller.TriggerAnimationCue(0f);
+                Assert.That(controller.Time, Is.EqualTo(3f).Within(0.2f), "Ordinary sound keeps its position");
+                widget.IsAnimationCue = true;
+                source.Stop();
+                Assert.IsFalse(widget.GetAudioSaveState().paused, "Natural completion keeps a cue enabled");
+                controller.TriggerAnimationCue(0.5f);
+                Assert.IsTrue(source.isPlaying);
+                Assert.That(controller.Time, Is.EqualTo(0.5f).Within(0.2f));
+                controller.Playing = false;
+                controller.TriggerAnimationCue(0f);
+                Assert.IsFalse(source.isPlaying, "An explicitly paused cue stays paused");
+                controller.Playing = true;
                 controller.Time = 2;
                 widget.Hide();
                 var cleared = widget.GetAudioSaveState();

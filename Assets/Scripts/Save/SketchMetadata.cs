@@ -868,6 +868,8 @@ namespace TiltBrush
         public float SpatialBlend { get; set; }
         public float MinDistance { get; set; } = 1f;
         public float MaxDistance { get; set; } = 500f;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IsAnimationCue { get; set; }
         // Group ID for widget. 0 for ungrouped items.
         public uint GroupId { get; set; }
         public int LayerId { get; set; }

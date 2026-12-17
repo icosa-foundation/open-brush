@@ -38,6 +38,7 @@ namespace TiltBrush
         [SerializeField] private Color m_MaxDistanceColor = new Color(1f, 0.6f, 0f, 0.05f);
 
         private SoundClip m_SoundClip;
+        internal bool IsAnimationCue { get; set; }
         private SoundClipState m_InitialState;
         private GameObject m_MinDistanceSphere;
         private GameObject m_MaxDistanceSphere;
@@ -259,6 +260,7 @@ namespace TiltBrush
         {
             SoundClipWidget soundClipWidget = Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab);
             soundClipWidget.m_LoadingFromSketch = true;
+            soundClipWidget.IsAnimationCue = tiltSoundClip.IsAnimationCue;
             soundClipWidget.transform.parent = App.Instance.m_CanvasTransform;
             soundClipWidget.transform.localScale = Vector3.one;
             // Resolve the authored frame before loading audio or applying the local pose.
@@ -308,6 +310,7 @@ namespace TiltBrush
         {
             SoundClipWidget clone = Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab) as SoundClipWidget;
             clone.m_PreviousCanvas = m_PreviousCanvas;
+            clone.IsAnimationCue = IsAnimationCue;
             clone.m_LoadingFromSketch = true; // prevents intro animation
             clone.transform.parent = transform.parent;
             var state = GetAudioSaveState();
@@ -505,7 +508,7 @@ namespace TiltBrush
         {
             if (SoundClipController != null)
             {
-                return (!SoundClipController.Playing, SoundClipController.Time,
+                return (!SoundClipController.PlaybackRequested, SoundClipController.Time,
                     SoundClipController.Volume, SoundClipController.Loop,
                     SoundClipController.SpatialBlend, SoundClipController.MinDistance,
                     SoundClipController.MaxDistance);
