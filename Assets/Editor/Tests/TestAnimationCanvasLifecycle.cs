@@ -1292,6 +1292,7 @@ namespace TiltBrush.Tests
                 root.Animation.Timeline = true;
                 root.Animation.Duration = 6300; // Four frames at the sketch rate.
                 var overlay = new SQ.LayerPicture("Overlay") { ImportFilePath = path, PictureType = SQ.PictureType.TwoD };
+                overlay.Visible = false; // The IMM snapshot precedes the first visible key.
                 overlay.Animation.Keys.Visibility.Clear();
                 overlay.Animation.Keys.Visibility.Add(new SQ.Keyframe<bool>(1575, true, SQ.Interpolation.None));
                 overlay.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(0, 1f, SQ.Interpolation.None));
@@ -1300,7 +1301,7 @@ namespace TiltBrush.Tests
                 // Keep the fixture in temporary storage, outside the user's image library.
                 var cache = new Dictionary<string, ReferenceImage> { [Path.GetFullPath(path)] = new ReferenceImage(path) };
                 Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 0, null,
-                    Application.temporaryCachePath, cache, null, null);
+                    Application.temporaryCachePath, cache, null, null, fromImm: true);
                 var canvas = manager.GetTimelineCanvas(1, 0);
                 var image = canvas.GetComponentsInChildren<ImageWidget>(true).Single();
                 Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 2));

@@ -318,7 +318,8 @@ namespace TiltBrush
         // Keep every source frame editable even when the playback rates differ.
         internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 parentWorld,
             int maxStrokes, string layerName, string projectPath,
-            Dictionary<string, ReferenceImage> imageCache, string imageDirectory, string soundDirectory)
+            Dictionary<string, ReferenceImage> imageCache, string imageDirectory, string soundDirectory,
+            bool fromImm = false)
         {
             var manager = App.Scene.animationUI_manager;
             if (manager == null || manager.GetTimelineLength() == 0 || manager.GetChanging())
@@ -357,7 +358,7 @@ namespace TiltBrush
             void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include, float timelineTicks,
                 (CameraPathMetadata Path, int Frames) inherited = default)
             {
-                if (layer == null || !layer.Visible) return;
+                if (layer == null || (!layer.Visible && !fromImm)) return;
                 include |= string.Equals(layer.Name, layerName, StringComparison.OrdinalIgnoreCase);
                 if (!include && !LayerContainsName(layer, layerName)) return;
 
@@ -378,6 +379,11 @@ namespace TiltBrush
                 bool hasStill = timedParent && IsStillLayer(layer);
                 bool timedSound = timedParent && changingVisibility && layer is SQ.LayerSound;
                 bool sampleVisibility = timedSound || (changingVisibility && (samplePaint || hasStill));
+                // The IMM reader captures GetVisible() at one instant. A layer
+                // can be hidden then and still have a later visible exposure.
+                // Keep a hidden snapshot hidden if we cannot evaluate its keys.
+                if (!layer.Visible && !sampleVisibility) return;
+                if (sampleVisibility && !keys.Visibility.Any(key => key.Value)) return;
                 if (!sampleVisibility)
                 {
                     if (changingVisibility) Omit(layer, "visibility keys");

@@ -160,7 +160,7 @@ namespace TiltBrush
                 if (loadAnimations)
                 {
                     ImportPaintAnimation(sequence.RootLayer, globalCorrection, maxStrokes, layerName,
-                        path, imageCache, quillImageDirectory, quillSoundDirectory);
+                        path, imageCache, quillImageDirectory, quillSoundDirectory, fromImm: kind == "imm");
                     return;
                 }
 
