@@ -2162,15 +2162,29 @@ namespace TiltBrush.FrameAnimation
 
         public CameraPathWidget CreateAnimationPath()
         {
-            var (track, frame) = GetCanvasLocation(App.Scene.ActiveCanvas);
-            if (!GetFrameFilled(track, frame)) return null;
+            var (track, span) = GetActiveHold();
+            if (track < 0 || span.Frame.Deleted || !GetFrameFilled(track, span.StartFrame)) return null;
 
-            var widget = WidgetManager.m_Instance.CreatePathWidget();
-            widget.SetPathAnimation(true);
+            var widget = ReplaceAnimationPath(track, span, null);
             WidgetManager.m_Instance.SetCurrentCameraPath(widget);
-            AddAnimationPath(widget, track, frame);
             ResetTimeline();
             return widget;
+        }
+
+        internal CameraPathWidget ReplaceAnimationPath(int track, FrameProjection.ProjectedSpan span,
+            CameraPathMetadata snapshot)
+        {
+            // Hide first so one Undo removes the new path before restoring the old motion.
+            // Both the path tool and scripts attach at the start of the entire hold.
+            var edit = new BaseCommand();
+            var previous = span.Frame.AnimatedPath;
+            if (previous != null) new HideWidgetCommand(previous, edit);
+            var location = (track, span.StartFrame);
+            var create = snapshot == null
+                ? new CreateWidgetCommand(edit, location)
+                : new CreateWidgetCommand(snapshot, App.Scene.MainCanvas, edit, location);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
+            return (CameraPathWidget)create.Widget;
         }
 
         public void AddAnimationPath(CameraPathWidget pathwidget, int trackNum, int frameNum)

@@ -153,14 +153,8 @@ namespace TiltBrush
                 Debug.LogWarning("[OB_ANIMATION_API] Choose a live path with at least two position knots.");
                 return;
             }
-            var previous = span.Frame.AnimatedPath;
-            if (source == previous) return;
-
-            // Hide first so Undo removes the copy before restoring the old motion.
-            var edit = new BaseCommand();
-            if (previous != null) new HideWidgetCommand(previous, edit);
-            new CreateWidgetCommand(source.AsSerializable(), App.Scene.MainCanvas, edit, (track, span.StartFrame));
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
+            if (source != span.Frame.AnimatedPath)
+                manager.ReplaceAnimationPath(track, span, source.AsSerializable());
         }
 
         [ApiEndpoint("animation.path.clear", "Remove motion from the current drawing for its entire hold.")]

@@ -3405,6 +3405,15 @@ namespace TiltBrush.Tests
             Assert.IsTrue(replacement._CameraPathWidget.Path.AllKnots.All(k => !k.gameObject.activeSelf));
             SketchMemoryScript.m_Instance.StepBack();
             Assert.IsTrue(createPath.Widget.Path.AllKnots.All(k => !k.gameObject.activeSelf));
+            var toolPath = manager.CreateAnimationPath();
+            Assert.AreSame(toolPath, manager.Timeline[0].Frames[0].AnimatedPath);
+            Assert.IsFalse(createPath.Widget.gameObject.activeSelf);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
+            Assert.IsFalse(toolPath.gameObject.activeSelf);
+            SketchMemoryScript.m_Instance.StepForward();
+            Assert.AreSame(toolPath, AnimationApiWrapper.path._CameraPathWidget);
+            SketchMemoryScript.m_Instance.StepBack();
             manager.SelectTimelineFrame(0, 0);
             Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
             SketchMemoryScript.m_Instance.StepBack();

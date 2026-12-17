@@ -65,6 +65,12 @@ namespace TiltBrush
             m_SnapAngle = snapAngle;
         }
 
+        internal CreateWidgetCommand(BaseCommand parent, (int, int) animationPathLocation)
+            : this(WidgetManager.m_Instance.CameraPathWidgetPrefab, TrTransform.identity, parent: parent)
+        {
+            m_AnimationPathLocation = animationPathLocation;
+        }
+
         // Scripted paths already have world-space knots. Reuse the normal widget
         // history without running a controller-relative spawn animation.
         internal CreateWidgetCommand(CameraPathMetadata pathData, CanvasScript canvas,
