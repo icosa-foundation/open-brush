@@ -66,13 +66,17 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
+        private static (int x, int y) ProjectionAxes(Vector3 normal)
+        {
+            int drop = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
+            if (Mathf.Abs(normal.z) > Mathf.Abs(normal[drop])) drop = 2;
+            return ((drop + 1) % 3, (drop + 2) % 3);
+        }
+
         // Cast a 2D crossing ray in the face plane. This also handles concave polygons.
         public static bool ContainsPoint(MMesh mesh, Face face, Vector3 point)
         {
-            var normal = face.normal;
-            int drop = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
-            if (Mathf.Abs(normal.z) > Mathf.Abs(normal[drop])) drop = 2;
-            int x = (drop + 1) % 3, y = (drop + 2) % 3;
+            var (x, y) = ProjectionAxes(face.normal);
             bool inside = false;
             var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[face.vertexIds.Count - 1]);
             foreach (int id in face.vertexIds)
@@ -122,10 +126,10 @@ namespace com.google.apps.peltzer.client.model.core
                 if (along > 0 && along < after) { after = along; second = hit; }
             }
             if (float.IsInfinity(before) || float.IsInfinity(after)) return false;
-            return IsInteriorCut(face, first, second);
+            return IsInteriorCut(mesh, face, first, second);
         }
 
-        internal static bool IsInteriorCut(Face face, Endpoint first, Endpoint second)
+        internal static bool IsInteriorCut(MMesh mesh, Face face, Endpoint first, Endpoint second)
         {
             var ids = face.vertexIds;
             if (first.Start == first.End && (first.Start == second.Start || first.Start == second.End)) return false;
@@ -135,7 +139,43 @@ namespace com.google.apps.peltzer.client.model.core
                 int distance = Mathf.Abs(ids.IndexOf(first.Start) - ids.IndexOf(second.Start));
                 if (distance == 1 || distance == ids.Count - 1) return false;
             }
-            return true;
+            // A loop cut or a reused corner can move a chord off the line used
+            // to find it. Its midpoint alone can miss a narrow concave notch.
+            var (x, y) = ProjectionAxes(face.normal);
+            Vector2 Project(Vector3 p) => new Vector2(p[x], p[y]);
+
+            var start = Project(first.Position);
+            var end = Project(second.Position);
+            var chord = end - start;
+            if (chord.sqrMagnitude == 0) return false;
+            var midpoint = (start + end) * 0.5f;
+            bool inside = false;
+            int previous = ids[ids.Count - 1];
+            var a = Project(mesh.VertexPositionInMeshCoords(previous));
+            float sideA = Cross(chord, a - start);
+            foreach (int id in ids)
+            {
+                var b = Project(mesh.VertexPositionInMeshCoords(id));
+                float sideB = Cross(chord, b - start);
+                if (sideB == 0 && Vector2.Dot(b - start, b - end) < 0) return false;
+                if ((sideA > 0) != (sideB > 0))
+                {
+                    var edge = b - a;
+                    // Count crossings on the ray from the midpoint towards the end.
+                    // Any other boundary crossing within the chord invalidates it.
+                    if ((Cross(edge, midpoint - a) > 0) == (sideB > sideA)) inside = !inside;
+                    if (!OnEdge(first, previous, id) && !OnEdge(second, previous, id) &&
+                        (Cross(edge, start - a) > 0) != (Cross(edge, end - a) > 0)) return false;
+                }
+                previous = id;
+                a = b;
+                sideA = sideB;
+            }
+            return inside;
+
+            static float Cross(Vector2 u, Vector2 v) => u.x * v.y - u.y * v.x;
+            static bool OnEdge(Endpoint point, int a, int b) =>
+                (point.Start == a || point.Start == b) && (point.End == a || point.End == b);
         }
 
         public static MMesh SplitFace(MMesh source, int faceId, Endpoint first, Endpoint second,

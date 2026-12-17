@@ -57,8 +57,7 @@ namespace com.google.apps.peltzer.client.model.core
             {
                 var first = ResolveCorner(entry);
                 var second = ResolveCorner(exit);
-                if (!FaceSubdivision.IsInteriorCut(target, first, second) ||
-                    !FaceSubdivision.ContainsPoint(mesh, target, (first.Position + second.Position) * 0.5f))
+                if (!FaceSubdivision.IsInteriorCut(mesh, target, first, second))
                     return false;
                 cuts.Add(new Cut(target.id, first, second));
                 return true;
@@ -147,10 +146,9 @@ namespace com.google.apps.peltzer.client.model.core
                 {
                     var a = hits[i - 1];
                     var b = hits[i];
-                    if (!FaceSubdivision.IsInteriorCut(face, a, b)) continue;
                     // Keep the actual plane intersections. Re-intersecting a projected
                     // line on a warped face can move a shared endpoint off the plane.
-                    if (FaceSubdivision.ContainsPoint(mesh, face, (a.Position + b.Position) * 0.5f))
+                    if (FaceSubdivision.IsInteriorCut(mesh, face, a, b))
                         cuts.Add(new Cut(face.id, a, b));
                 }
             }
