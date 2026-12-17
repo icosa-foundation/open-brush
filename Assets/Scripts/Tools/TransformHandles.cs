@@ -89,7 +89,6 @@ namespace TiltBrush
         private float m_Angle;
         private float m_StartTwist;
         private Quaternion m_Orientation;
-        private Vector3 m_GridOrigin;
 
         internal void Begin(Handle handle, Vector3 point, Vector3 pivot, Quaternion orientation)
         {
@@ -101,13 +100,11 @@ namespace TiltBrush
             m_Angle = 0;
             m_StartTwist = 0;
             m_Orientation = orientation;
-            m_GridOrigin = pivot;
         }
 
         // Use the scene as the zero reference, even when the object starts between steps.
-        internal void SetSnapReference(Vector3 origin, Quaternion rotation)
+        internal void SetSnapReference(Quaternion rotation)
         {
-            m_GridOrigin = origin;
             if (!IsRing(Active)) { return; }
             // Swing-twist decomposition around the dragged local axis preserves the
             // other two degrees of freedom. At a singularity fall back to relative steps.
@@ -124,23 +121,25 @@ namespace TiltBrush
 
         internal Vector3 Translation(Vector3 point)
         {
-            Vector3 delta = point - m_StartPoint;
+            return ConstrainTranslation(point - m_StartPoint);
+        }
+
+        private Vector3 ConstrainTranslation(Vector3 delta)
+        {
             if (Active == Handle.Center) { return delta; }
             return Active >= Handle.PlaneYZ && Active <= Handle.PlaneXY
                 ? Vector3.ProjectOnPlane(delta, m_Axis) : Vector3.Project(delta, m_Axis);
         }
 
-        internal Vector3 GridTranslation(Vector3 point, float spacing)
+        internal Vector3 GridTranslation(Vector3 point, GrabWidget widget, TrTransform start, float gridSize)
         {
-            if (spacing <= 0) { return Translation(point); }
-            Vector3 offset = Pivot - m_GridOrigin;
-            Vector3 local = Quaternion.Inverse(m_Orientation) * (offset + point - m_StartPoint);
-            for (int i = 0; i < 3; ++i)
-            {
-                local[i] = Mathf.Round(local[i] / spacing) * spacing;
-            }
-            // Project after rounding so locked coordinates never jump to the grid.
-            return Translation(m_StartPoint + m_Orientation * local - offset);
+            var delta = Translation(point);
+            if (gridSize <= 0) return delta;
+            // Snap the same widget anchor as a direct grab. Constrain both the
+            // input and the correction so neither can move a locked axis.
+            var position = start.translation + delta;
+            var snapped = widget.SnapPositionToGrid_GS(position, start.rotation, gridSize);
+            return delta + ConstrainTranslation(snapped - position);
         }
 
         internal float UniformRatio(Vector3 point, Vector3 normal)

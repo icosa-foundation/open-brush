@@ -170,7 +170,7 @@ namespace TiltBrush
             m_Controller = hand;
             m_Start = start;
             m_Drag.Begin(hit, Point(hand), Pivot, m_Target.GrabTransform_GS.rotation);
-            m_Drag.SetSnapReference(App.Scene.Pose.translation, App.Scene.Pose.rotation);
+            m_Drag.SetSnapReference(App.Scene.Pose.rotation);
             grabbed.ConstrainedHandleActive = true;
             if (hit == Handle.Uniform)
             {
@@ -227,7 +227,7 @@ namespace TiltBrush
                 if (snap && step <= 0) { step = 15; }
                 if (snap && grid <= 0) { grid = settings.ConfiguredSnappingGridSize; }
                 var delta = IsRing(active) ? m_Drag.Delta(point, step)
-                    : TrTransform.T(m_Drag.GridTranslation(point, grid * Mathf.Abs(App.Scene.Pose.scale)));
+                    : TrTransform.T(m_Drag.GridTranslation(point, grabbed, m_Start, grid));
                 grabbed.RecordAndSetPosRot(delta * m_Start);
                 pivot = delta * pivot;
             }
