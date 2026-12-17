@@ -93,8 +93,9 @@ namespace TiltBrush
 
         private bool HandleSweepHistory(FaceHit hover)
         {
-            bool undo = InputManager.Wand.GetCommandDown(InputManager.SketchCommands.Undo);
-            bool redo = InputManager.Wand.GetCommandDown(InputManager.SketchCommands.Redo);
+            var wand = InputManager.Wand;
+            bool undo = wand.IsTrackedObjectValid && wand.GetCommandDown(InputManager.SketchCommands.Undo);
+            bool redo = wand.IsTrackedObjectValid && wand.GetCommandDown(InputManager.SketchCommands.Redo);
             if (undo || redo)
             {
                 // Releasing the sweep before the wand button must not transfer
@@ -354,7 +355,8 @@ namespace TiltBrush
 
         private static bool SnapHeld(bool desktop) => desktop
             ? Keyboard.current?.shiftKey.isPressed == true
-            : InputManager.Wand.GetCommand(InputManager.SketchCommands.Activate);
+            : InputManager.Wand.IsTrackedObjectValid &&
+                InputManager.Wand.GetCommand(InputManager.SketchCommands.Activate);
 
         // One step per deflection, re-armed on return to the centre.
         private static Vector2 ReadStick()
