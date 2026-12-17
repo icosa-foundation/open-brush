@@ -2273,7 +2273,8 @@ namespace TiltBrush.Tests
                     Assert.That(hidden.time, Is.EqualTo(3f).Within(0.2f));
                     manager.SelectTimelineFrame(0, 0);
                     Assert.AreEqual(playing, source.isPlaying);
-                    Assert.That(source.time, Is.EqualTo(hidden.time).Within(0.2f));
+                    Assert.That(source.timeSamples, Is.EqualTo(hidden.time * clip.frequency).Within(clip.frequency * 0.2f));
+                    Assert.That(widget.GetAudioSaveState().time, Is.EqualTo(hidden.time).Within(0.2f));
                 }
             }
             finally
@@ -2281,7 +2282,6 @@ namespace TiltBrush.Tests
                 source.Stop();
                 source.clip = null;
                 UnityEngine.Object.Destroy(clip);
-                UnityEngine.Object.Destroy(widget.gameObject);
             }
             yield return null;
         }

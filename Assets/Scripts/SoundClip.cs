@@ -129,8 +129,16 @@ namespace TiltBrush
 
             public float Time
             {
-                get => m_Suspended?.time ?? (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null
-                    ? m_SoundClipAudioSource.time : 0f);
+                get
+                {
+                    if (m_Suspended.HasValue) return m_Suspended.Value.time;
+                    if (!Initialized || m_SoundClipAudioSource.clip == null) return 0f;
+                    // After reactivating a paused canvas Unity can report time == 0 even
+                    // though the source retains the correct start sample for its next Play.
+                    return m_SoundClipAudioSource.isPlaying
+                        ? m_SoundClipAudioSource.time
+                        : (float)m_SoundClipAudioSource.timeSamples / m_SoundClipAudioSource.clip.frequency;
+                }
                 set
                 {
                     if (m_SoundClipInitialized && m_SoundClipAudioSource.clip != null)
@@ -214,8 +222,9 @@ namespace TiltBrush
                 var state = m_Suspended.Value;
                 m_Suspended = null;
                 if (!Initialized) return;
-                Playing = state.playing;
+                // Set the start position before Play creates a new voice on reactivation.
                 Time = state.time;
+                Playing = state.playing;
             }
 
             public void Dispose()
