@@ -101,7 +101,7 @@ namespace com.google.apps.peltzer.client.model.core
 
         // Open Blocks MeshUtil.AreVerticesCoplanar. Skip the three vertices that
         // define the plane, particularly for small faces far from the origin.
-        internal static bool AreVerticesCoplanar(MMesh mesh, ReadOnlyCollection<int> vertexIds)
+        public static bool AreVerticesCoplanar(MMesh mesh, ReadOnlyCollection<int> vertexIds)
         {
             if (vertexIds.Count <= 3) return true;
             return CalculateCommonPlane(mesh, vertexIds, out var plane, out int third) &&

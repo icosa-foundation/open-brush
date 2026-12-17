@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using com.google.apps.peltzer.client.model.core;
 using UnityEngine;
 
@@ -13,6 +14,47 @@ namespace TiltBrush
     // in mesh coordinates so moving either widget doesn't require rebuilding its index.
     internal sealed class BlocksSnapGeometry
     {
+        // Documents use immutable mesh revisions. Cache just the warped polygons,
+        // and let their triangulations expire with the preview or undo revision.
+        private static readonly ConditionalWeakTable<MMesh, Dictionary<int, Face[]>> s_WarpedFaces = new();
+
+        internal static Dictionary<int, Face[]> WarpedFaces(MMesh mesh) =>
+            s_WarpedFaces.GetValue(mesh, BuildWarpedFaces);
+
+        private static Dictionary<int, Face[]> BuildWarpedFaces(MMesh mesh)
+        {
+            var surfaces = new Dictionary<int, Face[]>();
+            foreach (var polygon in mesh.GetFaces())
+            {
+                if (MeshMath.AreVerticesCoplanar(mesh, polygon.vertexIds)) continue;
+                var triangles = polygon.GetTriangulation(mesh);
+                var faces = new Face[triangles.Count];
+                for (int i = 0; i < triangles.Count; ++i)
+                {
+                    var t = triangles[i];
+                    var normal = MeshMath.CalculateNormal(mesh.VertexPositionInMeshCoords(t.vertId0),
+                        mesh.VertexPositionInMeshCoords(t.vertId1), mesh.VertexPositionInMeshCoords(t.vertId2));
+                    faces[i] = new Face(polygon.id, Array.AsReadOnly(new[] { t.vertId0, t.vertId1, t.vertId2 }),
+                        normal, polygon.properties);
+                }
+                if (faces.Length > 0) surfaces.Add(polygon.id, faces);
+            }
+            return surfaces;
+        }
+
+        private static IEnumerable<Face> SurfaceFaces(MMesh mesh)
+        {
+            var warped = WarpedFaces(mesh);
+            foreach (var polygon in mesh.GetFaces())
+            {
+                if (warped.TryGetValue(polygon.id, out var triangles))
+                {
+                    foreach (var triangle in triangles) yield return triangle;
+                }
+                else yield return polygon;
+            }
+        }
+
         internal sealed class Polygon
         {
             internal readonly Vector3[] Points;
@@ -91,7 +133,7 @@ namespace TiltBrush
         internal BlocksSnapGeometry(MMesh mesh)
         {
             Mesh = mesh;
-            Faces = mesh.GetFaces().Where(f => f.vertexIds.Count >= 3 && f.normal.sqrMagnitude > 0)
+            Faces = SurfaceFaces(mesh).Where(f => f.vertexIds.Count >= 3 && f.normal.sqrMagnitude > 0)
                 .Select(f => new Polygon(mesh, f)).ToArray();
             if (Faces.Length > 0) m_Root = Build(0, Faces.Length);
         }

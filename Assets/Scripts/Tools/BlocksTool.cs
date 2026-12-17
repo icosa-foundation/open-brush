@@ -432,49 +432,58 @@ namespace TiltBrush
                     }
                     else if (filter.TryGetComponent(out BlocksMeshPart part)) mesh = document.meshes[part.DocumentIndex];
                     else continue;
-                    foreach (var face in mesh.GetFaces())
+                    var warped = BlocksSnapGeometry.WarpedFaces(mesh);
+                    foreach (var polygon in mesh.GetFaces())
                     {
-                        if (face.vertexIds.Count < 3) continue;
+                        if (polygon.vertexIds.Count < 3) continue;
                         var candidate = new FaceHit
                         {
-                            Widget = widget, Mesh = mesh, Face = face, Part = transform, LocalToWorld = frame
+                            Widget = widget, Mesh = mesh, Face = polygon, Part = transform, LocalToWorld = frame
                         };
-                        var normal = face.normal;
-                        var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
-                        if (!desktop)
+                        // Keep picking and editing on native edges, never the render diagonals.
+                        if (!desktop && reshape) PickBoundary(candidate, ray.origin, ref hit, ref closest);
+                        if (!desktop && hit.Kind != Element.Face) continue;
+                        Face[] surfaces = null;
+                        if (warped.Count != 0) warped.TryGetValue(polygon.id, out surfaces);
+                        for (int i = 0; i < (surfaces?.Length ?? 1); ++i)
                         {
-                            if (reshape) PickBoundary(candidate, ray.origin, ref hit, ref closest);
-                            if (hit.Kind != Element.Face) continue;
-                            float depth = Vector3.Dot(localRay.origin - first, normal);
-                            float worldDepth = depth * App.METERS_TO_UNITS * scale;
-                            float frontReach = toolRadius >= 0 ? toolRadius : reshape ? TipRadius : TipRadius + FaceDepth;
-                            float backReach = toolRadius >= 0 ? toolRadius : FaceDepth;
-                            if (worldDepth < -backReach || worldDepth > frontReach ||
-                                Mathf.Abs(worldDepth) >= closest) continue;
-                            var projection = localRay.origin - depth * normal;
-                            if (!FaceSubdivision.ContainsPoint(mesh, face, projection))
+                            var face = surfaces == null ? polygon : surfaces[i];
+                            if (face.normal == Vector3.zero) continue;
+                            var normal = face.normal;
+                            var first = mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
+                            if (!desktop)
                             {
-                                if (toolRadius < 0) continue;
-                                projection = ClosestBoundaryPoint(mesh, face, projection);
+                                float depth = Vector3.Dot(localRay.origin - first, normal);
+                                float worldDepth = depth * App.METERS_TO_UNITS * scale;
+                                float frontReach = toolRadius >= 0 ? toolRadius : reshape ? TipRadius : TipRadius + FaceDepth;
+                                float backReach = toolRadius >= 0 ? toolRadius : FaceDepth;
+                                if (worldDepth < -backReach || worldDepth > frontReach ||
+                                    Mathf.Abs(worldDepth) >= closest) continue;
+                                var projection = localRay.origin - depth * normal;
+                                if (!FaceSubdivision.ContainsPoint(mesh, face, projection))
+                                {
+                                    if (toolRadius < 0) continue;
+                                    projection = ClosestBoundaryPoint(mesh, face, projection);
+                                }
+                                candidate.Point = frame.MultiplyPoint3x4(projection * App.METERS_TO_UNITS);
+                                float distanceToFace = Vector3.Distance(candidate.Point, ray.origin);
+                                if (distanceToFace >= closest || (toolRadius >= 0 && distanceToFace > toolRadius)) continue;
+                                hit = candidate;
+                                closest = distanceToFace;
+                                continue;
                             }
-                            candidate.Point = frame.MultiplyPoint3x4(projection * App.METERS_TO_UNITS);
-                            float distanceToFace = Vector3.Distance(candidate.Point, ray.origin);
-                            if (distanceToFace >= closest || (toolRadius >= 0 && distanceToFace > toolRadius)) continue;
+                            float facing = Vector3.Dot(normal, localRay.direction);
+                            if (facing >= -0.000001f) continue;
+                            float along = Vector3.Dot(normal, first - localRay.origin) / facing;
+                            if (along < 0) continue;
+                            var point = localRay.GetPoint(along);
+                            var worldPoint = frame.MultiplyPoint3x4(point * App.METERS_TO_UNITS);
+                            float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
+                            if (distance >= closest || !FaceSubdivision.ContainsPoint(mesh, face, point)) continue;
+                            closest = distance;
+                            candidate.Point = worldPoint;
                             hit = candidate;
-                            closest = distanceToFace;
-                            continue;
                         }
-                        float facing = Vector3.Dot(normal, localRay.direction);
-                        if (facing >= -0.000001f) continue;
-                        float along = Vector3.Dot(normal, first - localRay.origin) / facing;
-                        if (along < 0) continue;
-                        var point = localRay.GetPoint(along);
-                        var worldPoint = frame.MultiplyPoint3x4(point * App.METERS_TO_UNITS);
-                        float distance = Vector3.Dot(worldPoint - ray.origin, ray.direction);
-                        if (distance >= closest || !FaceSubdivision.ContainsPoint(mesh, face, point)) continue;
-                        closest = distance;
-                        candidate.Point = worldPoint;
-                        hit = candidate;
                     }
                 }
             }
