@@ -25,6 +25,8 @@ namespace TiltBrush.FrameAnimation
         private readonly Dictionary<CanvasScript, FrameDrawing> m_ByCanvas = new();
 
         public int Count => m_ById.Count;
+        // The reverse index only contains drawings with an attached canvas.
+        internal bool MayHaveUnmaterializedDrawings => m_ById.Count > m_ByCanvas.Count;
         public IEnumerable<FrameDrawing> Drawings => m_ById.Values;
         public IEnumerable<CanvasScript> Canvases => m_ById.Values.Select(drawing => drawing.Canvas)
             .Where(canvas => canvas != null);

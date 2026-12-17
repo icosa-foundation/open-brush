@@ -60,6 +60,7 @@ namespace TiltBrush.FrameAnimation
         [SerializeField, Min(-1)] int m_ImmPaintTrackIndex = -1;
         int? m_ImmTrackedIndex;
         bool m_ImmStructureDirty;
+        bool m_ImmFramePresented;
         Dictionary<int, ImmAnimationTrackSnapshot> m_ImmSnapshots = new();
         ImmLivePaintTrack.Layer[] m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
         ImmAuthoringTransform[] m_ImmLayerPoses = Array.Empty<ImmAuthoringTransform>();
@@ -3009,7 +3010,7 @@ namespace TiltBrush.FrameAnimation
         {
             m_ImmStructureDirty = true;
             // A native drawing can be visible before it has a canvas to suppress.
-            if (m_ImmPlayer == null || !GetChanging()) return;
+            if (!m_ImmFramePresented) return;
 
             // A camera can render before LateUpdate projects the new timeline. Retire
             // removed, hidden or reordered native layers immediately. An unrelated
@@ -3218,6 +3219,12 @@ namespace TiltBrush.FrameAnimation
             // either the canvas or the IMM preview renders the edited path.
             if (!m_Playing && m_EditedPaths.Count != 0)
                 EvaluateLayerTransforms(editedOnly: true);
+            UpdateImmPlayback();
+            if (GetChanging()) RestoreVisibleDrawingCanvases();
+        }
+
+        private void UpdateImmPlayback()
+        {
             if (!ImmPlaybackEnabled || Timeline == null)
             {
                 if (m_ImmTrackedIndex.HasValue) DisposeImmTrack();
@@ -3277,6 +3284,7 @@ namespace TiltBrush.FrameAnimation
                 // Native edits publish together. Open Brush still owns editing and Undo.
                 if (m_ImmPlayer.TryPresent(frame, documentToWorld, m_ImmLayerPoses))
                 {
+                    m_ImmFramePresented = true;
                     ApplyImmCanvasVisibility();
                     // SetCanvasActive suspends the original AudioSources before IMM starts.
                     if (m_Playing) m_ImmPlayer.PlayAudio();
@@ -3375,6 +3383,7 @@ namespace TiltBrush.FrameAnimation
 
         private void RestoreImmCanvas()
         {
+            m_ImmFramePresented = false;
             m_ImmPreviewCanvases.Clear();
             if (m_ImmSuppressedCanvases.Count != 0) ApplyImmCanvasVisibility();
         }
@@ -4401,7 +4410,7 @@ namespace TiltBrush.FrameAnimation
             if (!down && !m_Playing)
             {
                 HideImmTrack();
-                AttachSelectedDrawingForEditing();
+                RestoreVisibleDrawingCanvases();
                 GetComponent<TiltBrush.Layers.AnimationLayerUI_Manager>().ResetUI();
             }
         }
@@ -4443,18 +4452,24 @@ namespace TiltBrush.FrameAnimation
             m_Playing = true;
         }
 
-        // Playback can pass a drawing whose strokes are still in memory without a
-        // canvas. Attach only the selected exposure when control returns to editing.
-        private void AttachSelectedDrawingForEditing()
+        // A candidate layer can still be preparing, or fail to present. Only
+        // bypass Unity geometry for a frame that IMM actually took over.
+        private void RestoreVisibleDrawingCanvases()
         {
-            if (GetChanging() || Timeline == null || GetTimelineLength() == 0) return;
-            int track = GetCanvasLocation(App.Scene.ActiveCanvas).Item1;
+            if (!m_Drawings.MayHaveUnmaterializedDrawings || Timeline == null || GetTimelineLength() == 0)
+                return;
             int frame = FrameOn;
-            if (!IsTimelineLocationValid(track, frame)) return;
-            var target = Timeline[track].Frames[frame];
-            if (target.Canvas == null && m_Drawings.TryGet(target.DrawingId, out var drawing) &&
-                drawing.HasUnmaterializedContent)
-                App.Scene.ActiveCanvas = ResolveEditingCanvas(track, frame);
+            for (int i = 0; i < Timeline.Count; i++)
+            {
+                var track = Timeline[i];
+                if (!track.Visible || track.Deleted || frame >= track.Frames.Count) continue;
+                var target = track.Frames[frame];
+                if (target.Deleted || target.Canvas != null || target.DrawingId.IsEmpty) continue;
+                if (m_ImmFramePresented && m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&
+                    frame < snapshot.Frames.Length && snapshot.Frames[frame] == target.DrawingId.Value) continue;
+                if (m_Drawings.TryGet(target.DrawingId, out var drawing) && drawing.HasUnmaterializedContent)
+                    GetOrCreateContentCanvas(i, frame);
+            }
         }
 
         public void StopAnimation()
@@ -4462,7 +4477,7 @@ namespace TiltBrush.FrameAnimation
             m_Playing = false;
             HideImmTrack();
             RestoreCanvasPlaybackRendering();
-            AttachSelectedDrawingForEditing();
+            if (!m_Scrolling) RestoreVisibleDrawingCanvases();
             // Differential and proxy playback skip empty canvases. Restore the
             // editable placeholders once, even when no drawing changed at stop.
             if (m_EmptyCanvases.Count > 0 && Timeline != null && GetTimelineLength() > 0)

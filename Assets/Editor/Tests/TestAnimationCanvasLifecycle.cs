@@ -1558,6 +1558,38 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator ScrubbingShowsVisibleSourcePaintWhenImmCannotPresent()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1, 2 }, new[] { 3 } }, new[] { true, false });
+            manager.GetOrCreateContentCanvas(0, 0);
+            var visible = LoadFirstPerformanceStroke("Simple.tilt");
+            var hidden = LoadFirstPerformanceStroke("Simple.tilt");
+            visible.SetParent(null);
+            hidden.SetParent(null);
+            manager.SetUnmaterializedDrawing(0, 1, new[] { visible }, TrTransform.identity);
+            manager.SetUnmaterializedDrawing(1, 0, new[] { hidden }, TrTransform.identity);
+            manager.SelectTimelineFrame(0, 0);
+            manager.TimelineSlideDown(true);
+            try
+            {
+                manager.ApplyPlaybackFrameForTests(2);
+                yield return null;
+                Assert.IsNotNull(visible.Canvas);
+                Assert.IsTrue(visible.Canvas.gameObject.activeSelf);
+                Assert.AreSame(visible.Canvas, App.Scene.ActiveCanvas);
+                Assert.IsNull(hidden.Canvas);
+            }
+            finally
+            {
+                manager.TimelineSlideDown(false);
+            }
+            Assert.IsNull(hidden.Canvas);
+        }
+
+        [UnityTest]
         public IEnumerator PlaybackAttachesOnlyTheDrawingSelectedAtStop()
         {
             var manager = App.Scene.animationUI_manager;
