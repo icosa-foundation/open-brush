@@ -423,8 +423,17 @@ namespace TiltBrush
                     if (mesh == m_Target.Mesh && id == moving) return;
                     var candidate = frame.MultiplyPoint3x4(position);
                     float distance = (candidate - tip).sqrMagnitude;
-                    if (distance >= best) return;
-                    if (!mesh.reverseTable.TryGetValue(id, out var faces) || faces.Count == 0) return;
+                    if (distance >= best)
+                    {
+                        // A coincident point on an earlier part must not mask a
+                        // weld on the grabbed mesh. Never weld across parts.
+                        if (distance != best || mesh != m_Target.Mesh ||
+                            m_VertexContact is not { } previous || previous.mesh == mesh ||
+                            !previous.point.Equals(candidate)) return;
+                    }
+                    // Indexed hits come from a face. Avoid materializing a full
+                    // reverse table on a dense part just to confirm membership.
+                    if (nearby == null && (!mesh.reverseTable.TryGetValue(id, out var faces) || faces.Count == 0)) return;
                     best = distance;
                     snapped = candidate - origin;
                     m_VertexContact = (mesh, id, candidate);
