@@ -17,6 +17,8 @@ namespace TiltBrush
         private TrTransform m_Start;
         private Quaternion m_HandleFrame;
         private float m_InitialExtent;
+        private Vector3 m_StartExtents;
+        private Vector3 m_PivotToCenter;
         private Vector3 m_RingNormal;
         private float m_StartSize;
 
@@ -176,8 +178,43 @@ namespace TiltBrush
             else if (IsAxisScale(hit))
             {
                 m_ResizeAxis = grabbed.HandleScaleAxis(Index(hit), out m_InitialExtent);
+                if (m_LocalPivot.HasValue)
+                {
+                    m_PivotToCenter = Quaternion.Inverse(orientation) * (grabbed.HandleCenter - m_Drag.Pivot);
+                    m_StartExtents = HandleExtents(grabbed);
+                }
                 (grabbed as EditableModelWidget)?.SetHandleResizeGesture(m_ResizeAxis);
             }
+        }
+
+        private static Vector3 HandleExtents(GrabWidget widget)
+        {
+            var extents = Vector3.zero;
+            for (int i = 0; i < 3; i++)
+                if (widget.HandleScaleAxis(i, out float size) != GrabWidget.Axis.Invalid) extents[i] = size;
+            return extents;
+        }
+
+        private void AnchorResize(GrabWidget widget)
+        {
+            // Read back the actual dimensions. A radius handle can change multiple
+            // axes, and a stencil can clamp the requested size.
+            var extents = HandleExtents(widget);
+            var offset = m_PivotToCenter;
+            for (int i = 0; i < 3; i++)
+                if (m_StartExtents[i] > Mathf.Epsilon && extents[i] > Mathf.Epsilon)
+                    offset[i] *= extents[i] / m_StartExtents[i];
+
+            var center = m_Drag.Pivot + m_Start.rotation * m_HandleFrame * offset;
+            var correction = center - widget.HandleCenter;
+            if (correction != Vector3.zero)
+            {
+                var pose = widget.GetGrabbedTrTransform();
+                pose.translation += correction;
+                widget.RecordAndSetPosRot(pose);
+            }
+            // Non-uniform dimensions are stored separately from the widget transform.
+            m_LocalPivot = widget.GrabTransform_GS.InverseTransformPoint(m_Drag.Pivot);
         }
 
         public void Drag(GrabWidget grabbed)
@@ -212,6 +249,7 @@ namespace TiltBrush
                     if (!Mathf.Approximately(extent, desired))
                     {
                         grabbed.RecordAndApplyScaleToAxis(desired / extent, m_ResizeAxis);
+                        if (m_LocalPivot.HasValue) AnchorResize(grabbed);
                     }
                 }
             }
