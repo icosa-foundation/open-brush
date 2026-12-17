@@ -25,6 +25,50 @@ namespace TiltBrush
 {
     public static partial class Quill
     {
+        // Whole-project animation has its own reader and one history entry.
+        // Converting an existing native widget always uses the evaluated frame.
+        internal static void LoadAnimation(string path, int maxStrokes, string layerName, int chapterIndex)
+        {
+            LastLoadedBackgroundColor = null;
+            LastLoaded360SkyboxName = null;
+            if (chapterIndex >= 0)
+            {
+                Debug.LogWarning("[OB_QUILL_ANIMATION] Omit the chapter index to import all paint frames.");
+                return;
+            }
+            bool fromImm = File.Exists(path);
+            if (!fromImm && !Directory.Exists(path))
+            {
+                Debug.LogError($"[OB_QUILL_ANIMATION] Project not found: {path}");
+                return;
+            }
+
+            var sequence = fromImm ? ReadImmAnimation(path) : SQ.QuillSequenceReader.Read(path);
+            var recorder = new QuillStatsRecorder();
+            s_QuillStatsRecorder = recorder;
+            try
+            {
+                if (sequence?.RootLayer == null)
+                {
+                    Debug.LogError("[OB_QUILL_ANIMATION] Failed to read the project hierarchy.");
+                    return;
+                }
+                var bg = sequence.BackgroundColor;
+                LastLoadedBackgroundColor = new Color(bg.R, bg.G, bg.B).gamma;
+                // Match the default project scale in Quill.Load. No native
+                // reference widget is being replaced by this import.
+                var globalCorrection = Matrix4x4.Scale(Vector3.one * 2f);
+                ImportPaintAnimation(sequence.RootLayer, globalCorrection, maxStrokes, layerName,
+                    path, new Dictionary<string, ReferenceImage>(StringComparer.OrdinalIgnoreCase),
+                    GetQuillImageDirectory(path), GetQuillSoundDirectory(path), fromImm);
+            }
+            finally
+            {
+                QuillDiagnostics.LastLoad = recorder.ToStats(path, fromImm ? "imm" : "quill");
+                s_QuillStatsRecorder = null;
+            }
+        }
+
         // Only the explicit whole-cycle import needs the authoring hierarchy.
         // The flattened reader omits sounds, and native widget conversion needs
         // the evaluated frame at its own playhead.

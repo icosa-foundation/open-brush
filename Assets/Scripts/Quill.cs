@@ -84,16 +84,16 @@ namespace TiltBrush
             bool flattenHierarchy = true, bool layersCanTransform = false,
             int chapterIndex = -1)
         {
+            if (loadAnimations)
+            {
+                LoadAnimation(path, maxStrokes, layerName, chapterIndex);
+                return;
+            }
+
             // Clear any environment state cached by a previous load so a failure part-way through
             // this one can't leave the previous project's background or skybox behind.
             LastLoadedBackgroundColor = null;
             LastLoaded360SkyboxName = null;
-            if (loadAnimations && chapterIndex >= 0)
-            {
-                // Both chapter readers collapse a paint table to a single drawing.
-                Debug.LogWarning("[OB_QUILL_ANIMATION] Omit the chapter index to import all paint frames.");
-                return;
-            }
 
             string kind;
             SQ.Sequence sequence = null;
@@ -105,11 +105,6 @@ namespace TiltBrush
                 {
                     ApplyQuillChapterFilter(sequence, chapterIndex, path);
                 }
-            }
-            else if (loadAnimations && File.Exists(path))
-            {
-                kind = "imm";
-                sequence = ReadImmAnimation(path);
             }
             else if (File.Exists(path))
             {
@@ -154,15 +149,6 @@ namespace TiltBrush
                 // where the scene is hard to see even at max zoom.
                 // 1x is a bit too small - so I went with an arbitrary 2x scale
                 Matrix4x4 globalCorrection = Matrix4x4.Scale(Vector3.one * 2f);
-
-                // Only explicit whole-file imports use the paint table. Converting the
-                // current native frame must keep the normal LoadQuillCommand path.
-                if (loadAnimations)
-                {
-                    ImportPaintAnimation(sequence.RootLayer, globalCorrection, maxStrokes, layerName,
-                        path, imageCache, quillImageDirectory, quillSoundDirectory, fromImm: kind == "imm");
-                    return;
-                }
 
                 // The RootLayer itself can have a transform
                 Matrix4x4 rootWorldNoFlip = globalCorrection * ConvertSQTransformMatrix(sequence.RootLayer.Transform, includeFlip: false);
