@@ -45,6 +45,7 @@ namespace TiltBrush
 
         [SerializeField] protected float m_OpenDelay = 0.0f;
         [SerializeField] protected bool m_Persistent = false;
+        internal bool IsPersistent => m_Persistent;
         [SerializeField] protected bool m_AudioOnOpen = true;
         [SerializeField] protected bool m_BlockUndoRedo = false;
         [SerializeField] protected bool m_IsLongPressPopUp;

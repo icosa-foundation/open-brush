@@ -2018,8 +2018,26 @@ namespace TiltBrush
             }
         }
 
+        public static string TutorialProfilePath
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return UnityEditor.SessionState.GetString("OpenBrush.TutorialProfile", "");
+#else
+                return "";
+#endif
+            }
+        }
+
         void InitUserPath()
         {
+            if (!string.IsNullOrEmpty(TutorialProfilePath))
+            {
+                m_UserPath = TutorialProfilePath;
+                return;
+            }
+
             switch (Application.platform)
             {
                 case RuntimePlatform.WindowsPlayer:

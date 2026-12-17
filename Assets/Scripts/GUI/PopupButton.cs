@@ -27,20 +27,24 @@ namespace TiltBrush
         public SketchControlsScript.GlobalCommands command;
         public UnityEvent m_OnConfirm;
 
+        public override bool TryGetPopupRequest(bool longPress, out PopupRequest request)
+        {
+            BasePanel panel = m_Manager ? m_Manager.GetPanelForPopUps() : null;
+            request = new PopupRequest
+            {
+                Panel = panel, Button = transform, Command = command,
+                CommandParam = -1, CommandParam2 = -1,
+                Offset = m_PopupOffset, CenterOnButton = m_CenterPopupOnButton,
+                Text = m_PopupText, OnConfirm = HandleConfirm
+            };
+            return panel != null;
+        }
+
         protected override void OnButtonPressed()
         {
-            if (!m_Manager) return;
-
-            BasePanel panel = m_Manager.GetPanelForPopUps();
-            if (panel != null)
+            if (TryGetPopupRequest(false, out var request))
             {
-                panel.CreatePopUp(command, -1, -1, m_PopupOffset, m_PopupText, HandleConfirm);
-                if (m_CenterPopupOnButton)
-                {
-                    panel.PositionPopUp(transform.position +
-                        transform.forward * panel.PopUpOffset +
-                        panel.transform.TransformVector(m_PopupOffset));
-                }
+                request.Panel.OpenPopup(request);
                 ResetState();
             }
         }

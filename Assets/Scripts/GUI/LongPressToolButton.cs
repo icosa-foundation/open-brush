@@ -21,6 +21,12 @@ namespace TiltBrush
         [SerializeField] private BaseTool.ToolType m_Tool;
         [SerializeField] private bool m_EatGazeInputOnPress = false;
 
+        public override bool TryGetPopupRequest(bool longPress, out PopupRequest request)
+        {
+            request = default;
+            return longPress && base.TryGetPopupRequest(true, out request);
+        }
+
         override protected void Awake()
         {
             base.Awake();

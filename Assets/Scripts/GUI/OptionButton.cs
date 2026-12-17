@@ -52,6 +52,26 @@ namespace TiltBrush
             }
         }
 
+        public override bool TryGetPopupRequest(bool longPress, out PopupRequest request)
+        {
+            request = default;
+            return m_RequiresPopup && TryCreatePopupRequest(m_CenterPopupOnButton,
+                m_CommandParam2, out request);
+        }
+
+        protected bool TryCreatePopupRequest(bool centerOnButton, int commandParam2,
+            out PopupRequest request)
+        {
+            BasePanel panel = m_Manager ? m_Manager.GetPanelForPopUps() : null;
+            request = new PopupRequest
+            {
+                Panel = panel, Button = transform, Command = m_Command,
+                CommandParam = m_CommandParam, CommandParam2 = commandParam2,
+                Offset = m_PopupOffset, CenterOnButton = centerOnButton, Text = PopupText
+            };
+            return panel != null;
+        }
+
         public string PopupText
         {
             get
@@ -173,21 +193,10 @@ namespace TiltBrush
         {
             if (m_RequiresPopup)
             {
-                if (m_Manager)
+                if (TryGetPopupRequest(false, out var request))
                 {
-                    BasePanel panel = m_Manager.GetPanelForPopUps();
-                    if (panel != null)
-                    {
-                        panel.CreatePopUp(m_Command, m_CommandParam, m_CommandParam2, m_PopupOffset,
-                            PopupText);
-                        if (m_CenterPopupOnButton)
-                        {
-                            panel.PositionPopUp(transform.position +
-                                transform.forward * panel.PopUpOffset +
-                                panel.transform.TransformVector(m_PopupOffset));
-                        }
-                        ResetState();
-                    }
+                    request.Panel.OpenPopup(request);
+                    ResetState();
                 }
             }
             else
