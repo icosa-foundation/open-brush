@@ -57,15 +57,16 @@ namespace TiltBrush
             m_Material.color = Color.cyan;
             if (m_DeletePart)
             {
-                if (!down)
-                {
-                    if (!held && ResolveDissolve(hit, preview: true) == null)
-                        m_Material.color = Color.red;
-                    return;
-                }
+                if (!down) return;
                 var result = ResolveDissolve(hit, preview: false);
                 ClearDissolvePreview();
-                if (result == null || !hit.Widget.DissolveBlocksPart(hit, result)) return;
+                if (result == null)
+                {
+                    OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                        "This part can’t be removed. Try a different vertex, edge or face.");
+                    return;
+                }
+                if (!hit.Widget.DissolveBlocksPart(hit, result)) return;
             }
             else
             {
@@ -103,10 +104,24 @@ namespace TiltBrush
                 return;
             }
 
+            if (dissolve && !held && !down)
+            {
+                bool rejected = ResolveDissolve(hit, preview: true) == null;
+                if (DrawNearbyTopology(ray, desktop, hit, rejected))
+                {
+                    if (m_Outline != null) m_Outline.enabled = false;
+                }
+                else
+                {
+                    ShowElement(hit, Matrix4x4.identity);
+                    m_Material.color = rejected ? Color.red : Color.cyan;
+                }
+                return;
+            }
+
             ShowElement(hit, Matrix4x4.identity);
             if (Mode == EditMode.Erase)
             {
-                if (dissolve && !held && !down) DrawNearbyTopology(ray, desktop, hit);
                 UpdateErase(hit, down, held);
                 return;
             }

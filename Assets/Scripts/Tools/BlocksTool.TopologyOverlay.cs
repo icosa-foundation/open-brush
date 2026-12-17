@@ -13,7 +13,7 @@ namespace TiltBrush
         private const float RevealRadius = 0.045f * App.METERS_TO_UNITS;
         private TopologyOverlay m_TopologyOverlay;
 
-        private bool DrawNearbyTopology(Ray ray, bool desktop, FaceHit hit)
+        private bool DrawNearbyTopology(Ray ray, bool desktop, FaceHit hit, bool rejected = false)
         {
             var nearby = hit;
             if (nearby.Face == null && (desktop ||
@@ -21,16 +21,17 @@ namespace TiltBrush
                     index: m_SnapGeometry))) return false;
             // A cut highlights its proposed path. The surrounding polygon edges provide context.
             return DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin,
-                Mode == EditMode.SubdivideFace ? default : hit);
+                Mode == EditMode.SubdivideFace ? default : hit, rejected: rejected);
         }
 
-        private bool DrawTopology(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex = null)
+        private bool DrawTopology(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover,
+            int? weldedVertex = null, bool rejected = false)
         {
             m_TopologyOverlay ??= new TopologyOverlay();
             var region = (Mode == EditMode.Extrude || Mode == EditMode.Reshape) &&
                 m_SelectCoplanar && hover.Face != null && hover.Kind == Element.Face
                 ? ConnectedRegion(part) : null;
-            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region, m_SnapGeometry);
+            return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region, m_SnapGeometry, rejected);
         }
 
         private class OverlayBatch
@@ -349,7 +350,7 @@ namespace TiltBrush
             }
 
             public bool Draw(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex, EditMode mode,
-                HashSet<int> region, Dictionary<MMesh, BlocksSnapGeometry> index)
+                HashSet<int> region, Dictionary<MMesh, BlocksSnapGeometry> index, bool rejected)
             {
                 if (revision.vertexCount == 0 || !Prepare()) return false;
                 UpdateGeometry(revision, part.LocalToWorld);
@@ -372,7 +373,7 @@ namespace TiltBrush
                 foreach (var edge in m_HoverEdges)
                     if (m_Edges.Contains(edge) && !m_Positions[edge.x].Equals(m_Positions[edge.y]))
                         m_VisibleEdges.Add(new Vector2Int(~edge.x, edge.y));
-                Render(part.Part.gameObject.layer, tip, mode == EditMode.SubdivideFace ? 0.4f : 0.85f);
+                Render(part.Part.gameObject.layer, tip, mode == EditMode.SubdivideFace ? 0.4f : 0.85f, rejected);
                 return true;
             }
 
