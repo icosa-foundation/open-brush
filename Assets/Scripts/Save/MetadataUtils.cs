@@ -382,7 +382,7 @@ namespace TiltBrush
                 return null;
             }
             Dictionary<StencilType, List<Guides.State>> guides =
-                new Dictionary<StencilType, List<Guides.State>>();
+              new Dictionary<StencilType, List<Guides.State>>();
             foreach (var stencil in stencils)
             {
                 if (!guides.ContainsKey(stencil.Type))
@@ -659,9 +659,12 @@ namespace TiltBrush
             data.SchemaVersion = 2;
         }
 
+        // SchemaVersion 3: OpenBrush
+        // This is effectively a no-op - it just fills in the fallback brush Guids with the brush ones.
         static void UpgradeSchema_2to3(SketchMetadata data)
         {
             Debug.Assert(data.SchemaVersion == 2);
+            data.FallbackBrushIndex = data.BrushIndex.ToArray();
             data.SchemaVersion = 3;
         }
     }
