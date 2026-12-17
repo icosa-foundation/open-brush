@@ -706,6 +706,10 @@ namespace TiltBrush
                 }
 
                 GeometryPool geo = subMeshPools[subMeshIndex];
+                // Blocks reserves an opaque slot even on glass-only and gem-only parts.
+                // Empty submeshes have vertices but no triangles to export.
+                if (geo.NumTriIndices == 0) continue;
+
                 // TODO(b/140634751): lingering sanity-checking; we can probably remove this for M24
                 if (geo.Layout.bUseColors)
                 {
