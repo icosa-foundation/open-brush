@@ -1751,7 +1751,19 @@ namespace TiltBrush.Tests
             CollectionAssert.AreEquivalent(new[] { 0, 2 }, peers.Select(w => w.SymmetryPointerIndex));
             Assert.AreNotSame(mirror, group.Mirror);
             Assert.AreSame(copy, group.Mirror.Canvas);
-            Assert.AreSame(group.Mirror, memory.GetMemoryList.Single(s => s.Canvas == copy).SymmetryPeerGroup.Mirror);
+            var original = memory.GetMemoryList.Single(s => s.Canvas == copy);
+            Assert.AreSame(group.Mirror, original.SymmetryPeerGroup.Mirror);
+            copy.LocalPose = TrTransform.TRS(new Vector3(1, 2, 3), Quaternion.Euler(0, 45, 0), 1.5f);
+            Vector3 FirstVertex(Stroke s)
+            {
+                var subset = s.m_BatchSubset;
+                var geometry = subset.m_ParentBatch.Geometry;
+                geometry.EnsureGeometryResident();
+                return s.Canvas.LocalPose * geometry.m_Vertices[subset.m_StartVertIndex];
+            }
+            Vector3 vertex = FirstVertex(original);
+            Vector3 point = copy.LocalPose * original.m_ControlPoints[0].m_Pos;
+            Vector3 widgetPosition = peers[0].transform.position;
             Assert.IsTrue(memory.PerformAndRecordCommand(new SquashLayerCommand(copy, manager.GetTimelineCanvas(0, 1))));
             var combined = manager.GetTimelineCanvas(0, 1);
             var combinedPeers = combined.GetComponentsInChildren<GrabWidget>(true);
@@ -1760,7 +1772,12 @@ namespace TiltBrush.Tests
             Assert.AreSame(combined, combinedGroup.Mirror.Canvas);
             Assert.IsTrue(combinedPeers.All(w => w.SymmetryPeerGroup == combinedGroup));
             CollectionAssert.AreEquivalent(new[] { 0, 2 }, combinedPeers.Select(w => w.SymmetryPointerIndex));
-            Assert.AreSame(combinedGroup.Mirror, memory.GetMemoryList.Single(s => s.Canvas == combined).SymmetryPeerGroup.Mirror);
+            var merged = memory.GetMemoryList.Single(s => s.Canvas == combined);
+            Assert.AreSame(combinedGroup.Mirror, merged.SymmetryPeerGroup.Mirror);
+            Assert.Less(Vector3.Distance(vertex, FirstVertex(merged)), 0.001f);
+            Assert.Less(Vector3.Distance(point, combined.LocalPose * merged.m_ControlPoints[0].m_Pos), 0.001f);
+            var peer = combinedPeers.Single(w => w.SymmetryPointerIndex == peers[0].SymmetryPointerIndex);
+            Assert.Less(Vector3.Distance(widgetPosition, peer.transform.position), 0.001f);
             Assert.AreSame(group, peers[0].SymmetryPeerGroup);
             memory.StepBack();
             Assert.AreSame(copy, manager.GetTimelineCanvas(1, 1));
