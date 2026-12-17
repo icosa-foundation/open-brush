@@ -1403,6 +1403,16 @@ namespace TiltBrush.Tests
             float size = stroke.brushSize;
             stroke.brushSize = size * 2;
             Assert.AreEqual(size * 2, stroke.brushSize);
+            var points = stroke.path._Path.ToList();
+            var endTime = stroke._Stroke.m_ControlPoints[^1].m_TimestampMs;
+            var point = points[1];
+            point.scale = 0.5f;
+            points.Insert(1, point);
+            stroke.path = new PathApiWrapper(points);
+            Assert.AreEqual(0.5f, stroke[1].scale);
+            Assert.AreEqual(points.Count, stroke._Stroke.m_ControlPointsToDrop.Length);
+            Assert.AreEqual(points.Count, stroke._Stroke.m_OverrideColors.Count);
+            Assert.AreEqual(endTime, stroke._Stroke.m_ControlPoints[^1].m_TimestampMs);
             Assert.AreSame(last, stroke._Stroke.Canvas);
             Assert.IsTrue(stroke._Stroke.IsGeometryEnabled);
             Assert.Greater(editedDrawing.ContentRevision, beforeEdit);

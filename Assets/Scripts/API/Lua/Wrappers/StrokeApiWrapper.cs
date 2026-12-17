@@ -13,7 +13,7 @@ namespace TiltBrush
 
         private PathApiWrapper m_Path;
 
-        [LuaDocsDescription("The control points of this stroke from a Path")]
+        [LuaDocsDescription("The stroke's path. Each transform's scale represents pen pressure.")]
         public PathApiWrapper path
         {
             get
@@ -21,12 +21,12 @@ namespace TiltBrush
                 if (_Stroke == null) return new PathApiWrapper();
                 if (m_Path == null)
                 {
-                    int count = _Stroke.m_ControlPoints.Count();
+                    int count = _Stroke.m_ControlPoints.Length;
                     var path = new List<TrTransform>(count);
                     for (int i = 0; i < count; i++)
                     {
                         var cp = _Stroke.m_ControlPoints[i];
-                        var tr = TrTransform.TR(cp.m_Pos, cp.m_Orient);
+                        var tr = TrTransform.TRS(cp.m_Pos, cp.m_Orient, cp.m_Pressure);
                         path.Add(tr);
                     }
                     m_Path = new PathApiWrapper(path);
@@ -35,21 +35,45 @@ namespace TiltBrush
             }
             set
             {
-                var startTime = _Stroke.m_ControlPoints[0].m_TimestampMs;
-                var endTime = _Stroke.m_ControlPoints[^1].m_TimestampMs;
-                _Stroke.m_ControlPoints = new PointerManager.ControlPoint[value._Path.Count];
-                for (var i = 0; i < value._Path.Count; i++)
+                var original = _Stroke.m_ControlPoints;
+                if (value == null || value.count == 0 || original.Length == 0)
+                    throw new ScriptRuntimeException("A stroke path needs at least one control point.");
+
+                // A Path carries position, orientation and pressure. Preserve the
+                // original timestamps and colour samples at matching path positions.
+                var points = new PointerManager.ControlPoint[value.count];
+                var colors = _Stroke.m_OverrideColors;
+                bool resizeColors = colors != null && points.Length != original.Length;
+                var resized = resizeColors ? new List<Color32?>(points.Length) : colors;
+                for (int i = 0; i < points.Length; ++i)
                 {
-                    var tr = value[i]._TrTransform;
-                    _Stroke.m_ControlPoints[i] = new PointerManager.ControlPoint
+                    var tr = value._Path[i];
+                    double sample = (double)i * (original.Length - 1) / System.Math.Max(1, points.Length - 1);
+                    int left = (int)sample;
+                    int right = System.Math.Min(left + 1, original.Length - 1);
+                    double t = sample - left;
+                    points[i] = new PointerManager.ControlPoint
                     {
                         m_Pos = tr.translation,
                         m_Orient = tr.rotation,
                         m_Pressure = tr.scale,
-                        m_TimestampMs = (uint)Mathf.RoundToInt(Mathf.Lerp(startTime, endTime, i))
+                        m_TimestampMs = (uint)System.Math.Round(
+                            (1 - t) * original[left].m_TimestampMs + t * original[right].m_TimestampMs)
                     };
+                    if (!resizeColors) continue;
+                    Color32? a = left < colors.Count ? colors[left] : null;
+                    Color32? b = right < colors.Count ? colors[right] : null;
+                    resized.Add(a.HasValue && b.HasValue
+                        ? Color32.Lerp(a.Value, b.Value, (float)t)
+                        : t < 0.5 ? a : b);
                 }
-                _Stroke.Recreate();
+                EditStroke(() =>
+                {
+                    _Stroke.m_ControlPoints = points;
+                    _Stroke.m_ControlPointsToDrop = new bool[points.Length];
+                    _Stroke.m_OverrideColors = resized;
+                    m_Path = null;
+                }, geometry: true);
             }
         }
 
