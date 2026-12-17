@@ -98,6 +98,16 @@ namespace TiltBrush
             if (manager != null && manager.IsPlaying) manager.StopAnimation();
         }
 
+        [ApiEndpoint("animation.imm",
+            "Enable or disable IMM preview for the current timeline while stopped. Incompatible tracks continue using Open Brush.",
+            "true")]
+        public static void SetAnimationImmPlayback(bool enabled) =>
+            GetAnimationTimeline()?.SetImmPlaybackOverride(enabled);
+
+        [ApiEndpoint("animation.imm.reset", "Restore configured IMM preview while stopped.")]
+        public static void ResetAnimationImmPlayback() =>
+            GetAnimationTimeline()?.SetImmPlaybackOverride(null);
+
         [ApiEndpoint("animation.frame",
             "Select a zero-based frame for editing. Optionally specify a zero-based track, counting the main layer as 0. Omit the track to stay on the active layer.",
             "3,1")]

@@ -60,8 +60,22 @@ namespace TiltBrush.FrameAnimation
         [Header("IMM Paint Playback")]
         [Tooltip("Enable IMM preview for compatible tracks even if the user config flag is off.")]
         [SerializeField] bool m_UseImmPaintTrack;
-        internal bool ImmPlaybackEnabled => m_UseImmPaintTrack ||
-            (App.Instance != null && App.UserConfig?.Flags.UseImmAnimationPlayback == true);
+        bool? m_ImmPlaybackOverride;
+        internal bool ImmPlaybackEnabled => m_ImmPlaybackOverride ?? (m_UseImmPaintTrack ||
+            (App.Instance != null && App.UserConfig?.Flags.UseImmAnimationPlayback == true));
+
+        // This is a preview preference for the current timeline. The editable
+        // drawings, their history and the user's saved configuration stay intact.
+        internal void SetImmPlaybackOverride(bool? enabled)
+        {
+            if (GetChanging()) return;
+            bool previous = ImmPlaybackEnabled;
+            m_ImmPlaybackOverride = enabled;
+            if (previous == ImmPlaybackEnabled) return;
+            if (previous) DisposeImmTrack();
+            else m_ImmStructureDirty = true;
+        }
+
         [Tooltip("Preview all compatible tracks (-1), or isolate a zero-based track index for diagnostics.")]
         [SerializeField, Min(-1)] int m_ImmPaintTrackIndex = -1;
         int? m_ImmTrackedIndex;
@@ -1881,6 +1895,7 @@ namespace TiltBrush.FrameAnimation
         {
             CommitAuthoringDrawing();
             DisposePlaybackProxies();
+            m_ImmPlaybackOverride = null;
             DestroyPreviousTimelineCanvases();
             foreach (var drawing in m_Drawings.Drawings) drawing.RemoveUnmaterializedStrokesFromMemory();
             InvalidateTimelineStructure();

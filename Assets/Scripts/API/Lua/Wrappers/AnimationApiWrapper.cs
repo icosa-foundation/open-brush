@@ -51,8 +51,15 @@ namespace TiltBrush
             }
         }
 
-        [LuaDocsDescription("Whether IMM animation playback has been enabled")]
-        public static bool immEnabled => ApiMethods.CurrentAnimationTimeline?.ImmPlaybackEnabled ?? false;
+        [LuaDocsDescription("Enable or disable IMM preview for this timeline while stopped. Unsupported tracks keep using Open Brush.")]
+        public static bool immEnabled
+        {
+            get => ApiMethods.CurrentAnimationTimeline?.ImmPlaybackEnabled ?? false;
+            set => ApiMethods.SetAnimationImmPlayback(value);
+        }
+
+        [LuaDocsDescription("Restore configured IMM preview while stopped")]
+        public static void ResetImmPlayback() => ApiMethods.ResetAnimationImmPlayback();
 
         [LuaDocsDescription("Whether IMM presented the current timeline frame. Other tracks can still use Open Brush playback.")]
         public static bool immFramePresented => ApiMethods.CurrentAnimationTimeline?.ImmFramePresented ?? false;

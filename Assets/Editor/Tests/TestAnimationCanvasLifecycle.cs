@@ -1489,6 +1489,13 @@ namespace TiltBrush.Tests
             Assert.AreEqual(2, (int)status["tracks"][1]["duration"]);
             Assert.IsFalse((bool)status["immFramePresented"]);
             Assert.IsFalse((bool)status["tracks"][1]["immPresented"]);
+            bool configured = manager.ImmPlaybackEnabled;
+            AnimationApiWrapper.immEnabled = !configured;
+            Assert.AreEqual(!configured, manager.ImmPlaybackEnabled);
+            Assert.AreEqual(!configured, (bool)Newtonsoft.Json.Linq.JObject.FromObject(
+                ApiMethods.CaptureAnimationStatus(manager))["immEnabled"]);
+            AnimationApiWrapper.ResetImmPlayback();
+            Assert.AreEqual(configured, manager.ImmPlaybackEnabled);
             Assert.IsNull(untouched.Canvas);
             ApiMethods.SelectAnimationFrame(1, 1);
             Assert.AreEqual(0, AnimationApiWrapper.holdStart);
