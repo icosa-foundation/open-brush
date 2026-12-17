@@ -101,6 +101,8 @@ namespace TiltBrush
             internal int Index;
 
             internal Matrix4x4 LocalToWorld;
+            internal Matrix4x4 CurrentFrame => Widget is EditableModelWidget shape
+                ? shape.BlocksLocalToWorld : Part.localToWorldMatrix;
             internal Matrix4x4 NativeMeshToWorld =>
                 LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
             internal Matrix4x4 NativeModelToWorld => NativeMeshToWorld * Mesh.GetTransform().inverse;
@@ -561,7 +563,7 @@ namespace TiltBrush
                 target.DocumentIndex = slot;
                 target.Mesh = document.meshes[slot];
                 target.Part = m_Filter.transform;
-                target.LocalToWorld = shape != null ? shape.BlocksLocalToWorld : target.Part.localToWorldMatrix;
+                target.LocalToWorld = target.CurrentFrame;
                 return true;
             }
         }

@@ -13,12 +13,8 @@ namespace TiltBrush
     {
         private struct SnapTarget
         {
-            internal ModelWidget Widget;
-            internal Transform Part;
-            internal MMesh Mesh;
+            internal FaceHit Hit;
             internal BlocksSnapGeometry.Match Match;
-            internal Matrix4x4 Frame => (Widget is EditableModelWidget shape ?
-                shape.BlocksLocalToWorld : Part.localToWorldMatrix) * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
         }
 
         private readonly Dictionary<MMesh, BlocksSnapGeometry> m_SnapGeometry = new();
@@ -51,20 +47,17 @@ namespace TiltBrush
                 var match = BlocksSnapGeometry.Get(m_SnapGeometry, hit.Mesh).Detect(
                     BlocksSnapGeometry.Get(m_SnapGeometry, source), from, hit.NativeMeshToWorld);
                 if (!match.PreferredOver(best.Match)) continue;
-                best = new SnapTarget { Widget = hit.Widget, Part = hit.Part, Mesh = hit.Mesh, Match = match };
+                best = new SnapTarget { Hit = hit, Match = match };
             }
             return best;
         }
 
-        private bool SnapReferenceExists()
+        private bool RefreshSnapReference()
         {
             if (m_SnapTarget.Match.Kind == Space.Universal) return true;
-            var widget = m_SnapTarget.Widget;
-            if (m_SnapTarget.Part == null || !m_SnapTarget.Part.gameObject.activeInHierarchy ||
-                !CanTarget(widget, App.Scene.ActiveCanvas, sample: true)) return false;
-            var doc = widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-            return doc != null && doc.meshes.Contains(m_SnapTarget.Mesh);
+            if (!Current(m_SnapTarget.Hit, sample: true)) return false;
+            m_SnapTarget.Hit.LocalToWorld = m_SnapTarget.Hit.CurrentFrame;
+            return true;
         }
 
         private static float MoveSnapPressure(bool desktop)
@@ -94,14 +87,14 @@ namespace TiltBrush
             }
             bool engage = phase == BlocksSnapPose.Phase.Locked;
             if (!engage || !m_HasSnapPreview) m_SnapTarget = DetectMoveSnap(source, sourceWidget, from);
-            else if (!SnapReferenceExists()) return false;
+            else if (!RefreshSnapReference()) return false;
             m_HasSnapPreview = true;
 
             var canvas = App.Scene.ActiveCanvas;
             bool universal = m_SnapTarget.Match.Kind == Space.Universal;
-            var to = universal ? canvas.transform.localToWorldMatrix : m_SnapTarget.Frame;
+            var to = universal ? canvas.transform.localToWorldMatrix : m_SnapTarget.Hit.NativeMeshToWorld;
             var axes = universal ? canvas.transform.rotation : BlocksSnapPose.PartAxes(to);
-            var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Mesh.localBounds.center);
+            var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Hit.Mesh.localBounds.center);
             var grid = SelectionManager.m_Instance.SnappingGridSize * canvas.Pose.scale;
             var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid);
             DrawMoveSnapGuides(snap, to, origin, axes, from);
@@ -141,7 +134,7 @@ namespace TiltBrush
                 PreparePreviewLines(4, false);
                 bool mesh = match.Kind == Space.Mesh;
                 var pivot = mesh ? origin : snap.To;
-                float length = mesh ? TransformBounds(m_SnapTarget.Mesh.localBounds, to).extents.magnitude :
+                float length = mesh ? TransformBounds(m_SnapTarget.Hit.Mesh.localBounds, to).extents.magnitude :
                     0.06f * App.METERS_TO_UNITS;
                 for (int i = 0; i < 3; i++)
                 {

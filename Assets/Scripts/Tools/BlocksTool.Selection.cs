@@ -204,9 +204,12 @@ namespace TiltBrush
             return (a0 == b0 && a1 == b1) || (a0 == b1 && a1 == b0);
         }
 
-        private static bool Current(FaceHit hit)
+        private static bool Current(FaceHit hit) => Current(hit, sample: false);
+
+        private static bool Current(FaceHit hit, bool sample)
         {
-            if (hit.Part == null || !CanTarget(hit.Widget, App.Scene.ActiveCanvas)) return false;
+            if (hit.Part == null || !hit.Part.gameObject.activeInHierarchy ||
+                !CanTarget(hit.Widget, App.Scene.ActiveCanvas, sample)) return false;
             var doc = hit.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
                 hit.Widget.EditableBlocksDocument ?? hit.Widget.Model?.BlocksSource;
             return hit.Matches(doc);
@@ -219,8 +222,7 @@ namespace TiltBrush
             for (int i = 0; i < m_Selection.Count; i++)
             {
                 var hit = m_Selection[i];
-                var frame = hit.Widget is EditableModelWidget shape
-                    ? shape.BlocksLocalToWorld : hit.Part.localToWorldMatrix;
+                var frame = hit.CurrentFrame;
                 if (frame == hit.LocalToWorld) continue;
                 hit.Point = frame.MultiplyPoint3x4(hit.LocalToWorld.inverse.MultiplyPoint3x4(hit.Point));
                 hit.LocalToWorld = frame;
