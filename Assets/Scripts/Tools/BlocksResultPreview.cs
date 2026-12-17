@@ -15,6 +15,7 @@ namespace TiltBrush
     {
         private readonly List<(Renderer renderer, bool wasHidden)> m_Sources = new();
         private readonly List<(Mesh mesh, Matrix4x4 pose, Material[] materials, bool split)> m_Pieces = new();
+        private readonly List<Mesh> m_DisplayMeshes = new();
         private Material m_SplitTint;
         private int m_Layer;
 
@@ -23,7 +24,7 @@ namespace TiltBrush
         internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
             PeltzerMaterial paint = null, bool distinguishSplit = false)
         {
-            Clear();
+            ResetPieces();
             var colors = source.materials.ToDictionary(m => m.materialId, m => m.color);
             if (paint != null) colors[paint.materialId] = paint.color;
             foreach (var filter in widget.GetMeshes())
@@ -43,7 +44,16 @@ namespace TiltBrush
             {
                 var part = result[i];
                 if (part.faceCount == 0 || (i < source.meshes.Count && part == source.meshes[i])) continue;
-                var mesh = new Mesh { name = "Blocks edit preview" };
+                // Refill a display mesh when the cutter moves. The previous
+                // frame's immutable native revision is never modified.
+                if (m_Pieces.Count == m_DisplayMeshes.Count)
+                {
+                    var created = new Mesh { name = "Blocks edit preview" };
+                    created.MarkDynamic();
+                    m_DisplayMeshes.Add(created);
+                }
+                var mesh = m_DisplayMeshes[m_Pieces.Count];
+                mesh.Clear();
                 try
                 {
                     var slots = BlocksModelImporter.FillMesh(mesh, part, colors);
@@ -53,7 +63,6 @@ namespace TiltBrush
                 }
                 catch
                 {
-                    Object.Destroy(mesh);
                     Clear();
                     throw;
                 }
@@ -82,13 +91,19 @@ namespace TiltBrush
             }
         }
 
-        internal void Clear()
+        private void ResetPieces()
         {
             foreach (var source in m_Sources)
                 if (source.renderer != null) source.renderer.forceRenderingOff = source.wasHidden;
             m_Sources.Clear();
-            foreach (var piece in m_Pieces) Object.Destroy(piece.mesh);
             m_Pieces.Clear();
+        }
+
+        internal void Clear()
+        {
+            ResetPieces();
+            foreach (var mesh in m_DisplayMeshes) Object.Destroy(mesh);
+            m_DisplayMeshes.Clear();
         }
 
         internal void Dispose()

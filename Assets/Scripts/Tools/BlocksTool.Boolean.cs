@@ -37,6 +37,7 @@ namespace TiltBrush
         private Operation m_CheckedOperation;
         private Color32 m_CheckedColor;
         private PeltzerMaterial m_CutterMaterial;
+        private PeltzerFile m_CutterMaterialSource;
         private List<MMesh> m_BooleanResult;
         private readonly BlocksResultPreview m_BooleanPreview = new();
         private Material m_BooleanTargetMaterial;
@@ -131,7 +132,8 @@ namespace TiltBrush
                 Color32 color = App.BrushColor.CurrentColor;
                 if (NeedsBooleanCheck(operation, color, down))
                 {
-                    ClearBooleanPreview();
+                    ResetBooleanCheck();
+                    if (!color.Equals(m_CheckedColor)) m_CutterMaterialSource = null;
                     m_CheckedOperation = operation;
                     m_CheckedColor = color;
                     m_NextOverlapCheck = Time.unscaledTime + 0.1f;
@@ -146,7 +148,13 @@ namespace TiltBrush
                         {
                             cutterDocument = candidate.Document;
                             cutterFrame = candidate.CutterInModel;
-                            m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color);
+                            // Resolving a new paint ID can visit every face. Moving the
+                            // cutter alone changes neither color nor document revision.
+                            if (m_CutterMaterialSource != cutterDocument)
+                            {
+                                m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color);
+                                m_CutterMaterialSource = cutterDocument;
+                            }
                             cutter = m_Cutter.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
                                 Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
                         }
@@ -159,6 +167,7 @@ namespace TiltBrush
                                 operation == Operation.SPLIT);
                         break;
                     }
+                    if (m_BooleanResult == null) m_BooleanPreview.Clear();
                 }
                 var selected = m_BooleanCandidates[Math.Max(0, m_OverlapIndex)];
                 if (down)
@@ -236,6 +245,13 @@ namespace TiltBrush
         private void ClearBooleanPreview()
         {
             m_BooleanPreview.Clear();
+            m_CutterMaterialSource = null;
+            m_CutterMaterial = null;
+            ResetBooleanCheck();
+        }
+
+        private void ResetBooleanCheck()
+        {
             m_BooleanResult = null;
             m_CheckedCandidates.Clear();
             m_OverlapIndex = -1;
