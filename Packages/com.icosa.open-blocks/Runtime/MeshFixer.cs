@@ -42,6 +42,9 @@ namespace com.google.apps.peltzer.client.model.core
                 }
                 var original = mesh.VertexPositionInMeshCoords(id);
                 var position = motion.Apply(id, original);
+                // A selected face can project to zero while another face on the
+                // same mesh moves. Leave its untouched neighbours out of repair.
+                if (position.Equals(original)) continue;
                 op.ModifyVertexMeshSpace(id, position);
                 // Alignment to a reference feature must not consume a different
                 // local corner just because the model is displayed at large scale.
@@ -114,6 +117,10 @@ namespace com.google.apps.peltzer.client.model.core
             // Only faces referencing a replaced ID need loop repair. Other
             // moved faces still need fresh normals and validation, but rewriting
             // their loops can reject a pre-existing bridge elsewhere in the grab.
+            // Keep stationary selected vertices protected during the weld search,
+            // then use only actual movers to choose which warped corner to clip.
+            if (!weldTo.HasValue && moved.Count != op.modifiedVertices.Count)
+                moved.IntersectWith(op.modifiedVertices.Keys);
             foreach (int id in op.modifiedVertices.Keys) affected.UnionWith(source.reverseTable[id]);
             op.Commit(affected);
             return affected;
