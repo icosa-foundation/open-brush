@@ -211,7 +211,7 @@ namespace TiltBrush
                 return;
             }
             RefreshSelectionFrames();
-            bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit);
+            bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry);
             if (!held && !m_Sweeping && found && RemovePickPressed(desktop))
                 m_Selection.RemoveAll(item => SameElement(item, hit));
             if (down && !found)

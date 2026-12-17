@@ -68,6 +68,7 @@ namespace TiltBrush
                 var result = ResolveDissolve(hit, preview: false);
                 ClearDissolvePreview();
                 if (result == null || !hit.Widget.DissolveBlocksPart(hit, result)) return;
+                m_SnapGeometry.Remove(hit.Mesh);
             }
             else
             {
@@ -88,7 +89,7 @@ namespace TiltBrush
             bool sample = Mode == EditMode.Eyedropper;
             bool dissolve = Mode == EditMode.Erase && m_DeletePart;
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
-                sample: sample, includeShapes: false))
+                sample: sample, includeShapes: false, index: dissolve ? m_SnapGeometry : null))
             {
                 if (dissolve)
                 {

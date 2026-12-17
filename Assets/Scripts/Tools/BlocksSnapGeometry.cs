@@ -64,11 +64,16 @@ namespace TiltBrush
             private Vector3? m_Tangent;
             private readonly int m_RenderDiagonals;
 
-            internal Polygon(MMesh mesh, Face face)
+            internal readonly int Order;
+            internal readonly Face NativeFace;
+
+            internal Polygon(MMesh mesh, Face face, int order)
             {
+                Order = order;
                 Points = face.vertexIds.Select(mesh.VertexPositionInMeshCoords).ToArray();
                 Normal = face.normal.normalized;
                 var polygon = mesh.GetFace(face.id);
+                NativeFace = polygon;
                 if (polygon != face)
                 {
                     // Only warped polygons are represented by triangle proxies.
@@ -167,8 +172,50 @@ namespace TiltBrush
         {
             Mesh = mesh;
             Faces = SurfaceFaces(mesh).Where(f => f.vertexIds.Count >= 3 && f.normal.sqrMagnitude > 0)
-                .Select(f => new Polygon(mesh, f)).ToArray();
+                .Select((face, order) => new Polygon(mesh, face, order)).ToArray();
             if (Faces.Length > 0) m_Root = Build(0, Faces.Length);
+        }
+
+        internal static BlocksSnapGeometry Get(Dictionary<MMesh, BlocksSnapGeometry> cache, MMesh mesh)
+        {
+            if (!cache.TryGetValue(mesh, out var geometry))
+                cache.Add(mesh, geometry = new BlocksSnapGeometry(mesh));
+            return geometry;
+        }
+
+        private readonly List<Polygon> m_Nearby = new();
+        private readonly List<Face> m_Picks = new();
+
+        // Return native polygons, in the same order as the linear picker. Equal
+        // distance hits on shared edges must not depend on the spatial tree layout.
+        internal List<Face> NearbyFaces(Bounds region)
+        {
+            m_Nearby.Clear();
+            m_Picks.Clear();
+            if (m_Root == null) return m_Picks;
+            Collect(m_Root, region);
+            m_Nearby.Sort((a, b) => a.Order.CompareTo(b.Order));
+            Face previous = null;
+            foreach (var polygon in m_Nearby)
+            {
+                if (polygon.NativeFace == previous) continue;
+                previous = polygon.NativeFace;
+                m_Picks.Add(previous);
+            }
+            return m_Picks;
+        }
+
+        private void Collect(Node node, Bounds region)
+        {
+            if (!node.Box.Intersects(region)) return;
+            if (node.Left != null)
+            {
+                Collect(node.Left, region);
+                Collect(node.Right, region);
+                return;
+            }
+            for (int i = node.Start; i < node.End; i++)
+                if (Faces[i].Bounds.Intersects(region)) m_Nearby.Add(Faces[i]);
         }
 
         private Node Build(int start, int end)

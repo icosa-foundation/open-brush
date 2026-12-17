@@ -29,12 +29,6 @@ namespace TiltBrush
         private bool m_HasSnapPreview;
         private Material m_SnapPreviewMaterial;
 
-        private BlocksSnapGeometry Geometry(MMesh mesh)
-        {
-            if (!m_SnapGeometry.TryGetValue(mesh, out var geo)) m_SnapGeometry.Add(mesh, geo = new BlocksSnapGeometry(mesh));
-            return geo;
-        }
-
         private void ClearMoveSnap()
         {
             m_SnapTarget = default;
@@ -72,7 +66,8 @@ namespace TiltBrush
                     }
                     if (mesh.faceCount == 0 || (!Cloning && widget == sourceWidget && mesh == source)) continue;
                     var candidate = new SnapTarget { Widget = widget, Part = filter.transform, Mesh = mesh };
-                    var match = Geometry(mesh).Detect(Geometry(source), from, candidate.Frame);
+                    var match = BlocksSnapGeometry.Get(m_SnapGeometry, mesh).Detect(
+                        BlocksSnapGeometry.Get(m_SnapGeometry, source), from, candidate.Frame);
                     if (!match.PreferredOver(best.Match)) continue;
                     candidate.Match = match;
                     best = candidate;

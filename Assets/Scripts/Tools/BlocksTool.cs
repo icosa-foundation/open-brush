@@ -431,7 +431,8 @@ namespace TiltBrush
         private bool IsCurrentTarget() => Current(m_Target);
 
         internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
-            float toolRadius = -1, bool sample = false, bool includeShapes = true)
+            float toolRadius = -1, bool sample = false, bool includeShapes = true,
+            Dictionary<MMesh, BlocksSnapGeometry> index = null)
         {
             hit = default;
             float closest = float.PositiveInfinity;
@@ -456,6 +457,7 @@ namespace TiltBrush
                     if (scale < Mathf.Epsilon) continue;
                     var bounds = filter.GetComponent<Renderer>().bounds;
                     float reach = toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth;
+                    if (reshape) reach = Mathf.Max(reach, PickRadius);
                     if (desktop ? !bounds.IntersectRay(ray) : bounds.SqrDistance(ray.origin) > reach * reach) continue;
                     localRay.origin /= App.METERS_TO_UNITS;
                     MMesh mesh;
@@ -468,8 +470,26 @@ namespace TiltBrush
                     else if (filter.TryGetComponent(out BlocksMeshPart part)) mesh = document.meshes[part.DocumentIndex];
                     else continue;
                     var warped = BlocksSnapGeometry.WarpedFaces(mesh);
-                    foreach (var polygon in mesh.GetFaces())
+                    // Only build an index for repeated controller queries on larger
+                    // meshes. Transform the entire tip sphere through the inverse
+                    // frame so reflected or stretched parts keep the same reach.
+                    List<Face> nearby = null;
+                    if (!desktop && index != null && mesh.faceCount > 64)
                     {
+                        var extents = new Vector3(((Vector3)inverse.GetRow(0)).magnitude,
+                            ((Vector3)inverse.GetRow(1)).magnitude, ((Vector3)inverse.GetRow(2)).magnitude);
+                        extents *= reach / App.METERS_TO_UNITS;
+                        extents += Vector3.one * MeshMath.MaxCoplanarDistance;
+                        var region = new Bounds(localRay.origin, extents * 2);
+                        if (!region.Contains(mesh.localBounds.min) || !region.Contains(mesh.localBounds.max))
+                            nearby = BlocksSnapGeometry.Get(index, mesh).NearbyFaces(region);
+                    }
+                    // Keep the direct path's value-type enumerator for small parts.
+                    var all = mesh.GetFaces().GetEnumerator();
+                    int next = 0;
+                    while (nearby == null ? all.MoveNext() : next < nearby.Count)
+                    {
+                        var polygon = nearby == null ? all.Current : nearby[next++];
                         if (polygon.vertexIds.Count < 3) continue;
                         var candidate = new FaceHit
                         {

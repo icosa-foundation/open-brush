@@ -317,7 +317,8 @@ namespace TiltBrush
                 m_MeshPivotLocal = null;
             }
             bool selecting = Mode == EditMode.Select;
-            bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover, includeShapes: !selecting));
+            bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover,
+                includeShapes: !selecting, index: m_SnapGeometry));
             if (idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found)
             {
                 if (m_Selection.Count > 0 && RemovePickPressed(desktop)) RemoveMeshGroup(hover);
