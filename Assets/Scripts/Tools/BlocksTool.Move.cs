@@ -328,11 +328,10 @@ namespace TiltBrush
             bool selecting = Mode == EditMode.Select;
             bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover,
                 includeShapes: !selecting, index: m_SnapGeometry));
-            if (idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found)
-            {
-                if (m_Selection.Count > 0 && RemovePickPressed(desktop)) RemoveMeshGroup(hover);
-                else if (selecting) PreviewMeshGroup(hover);
-            }
+            bool overMesh = idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found;
+            if (RemovePickReleased(desktop, overMesh && m_Selection.Count > 0 ? hover : default))
+                RemoveMeshGroup(hover);
+            else if (overMesh && selecting) PreviewMeshGroup(hover);
 
             if (idle && down && !handleHit && (selecting || !found))
             {

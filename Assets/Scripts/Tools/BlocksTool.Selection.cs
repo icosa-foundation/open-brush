@@ -264,9 +264,28 @@ namespace TiltBrush
             return false;
         }
 
-        private static bool RemovePickPressed(bool desktop) => desktop
-            ? Keyboard.current?.semicolonKey.wasPressedThisFrame == true
-            : InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.AltActivate);
+        private FaceHit m_PendingRemoval;
+
+        private bool RemovePickReleased(bool desktop, FaceHit hover)
+        {
+            if (desktop) return hover.Face != null && Keyboard.current?.semicolonKey.wasPressedThisFrame == true;
+
+            // The wand trigger also requests snap. A press that becomes a drag
+            // must not first remove the hovered element from a multi-selection.
+            var wand = InputManager.Wand;
+            if (hover.Face == null || !wand.IsTrackedObjectValid)
+            {
+                m_PendingRemoval = default;
+                return false;
+            }
+            const InputManager.SketchCommands command = InputManager.SketchCommands.AltActivate;
+            if (wand.GetCommandDown(command)) m_PendingRemoval = hover;
+            if (m_PendingRemoval.Face == null) return false;
+            bool same = MeshMode ? SameMeshGroup(hover, m_PendingRemoval) : SameElement(hover, m_PendingRemoval);
+            bool released = wand.GetCommandUp(command);
+            if (!same || released || !wand.GetCommand(command)) m_PendingRemoval = default;
+            return same && released;
+        }
 
         private void UpdateElements(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta)
         {
@@ -288,7 +307,7 @@ namespace TiltBrush
                 return;
             }
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry);
-            if (!held && !m_Sweeping && found && RemovePickPressed(desktop))
+            if (!down && !held && !m_Sweeping && RemovePickReleased(desktop, found ? hit : default))
                 m_Selection.RemoveAll(item => SameElement(item, hit));
             if (down && !found)
             {

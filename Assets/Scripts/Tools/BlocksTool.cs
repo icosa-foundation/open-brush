@@ -253,6 +253,7 @@ namespace TiltBrush
                 m_Selection.Clear();
             }
             ClearMoveSnap();
+            m_PendingRemoval = default;
             m_Target = default;
             m_PlacementCanvas = null;
             m_CutMouseDrag = Vector2.zero;
@@ -334,6 +335,7 @@ namespace TiltBrush
             }
             // The stick can return to neutral between drags or while pointing at empty space.
             if (!desktop && m_StickLatched && ReadStick().sqrMagnitude < 0.09f) m_StickLatched = false;
+            if (down || held) m_PendingRemoval = default;
             TrimWireMeshes();
             if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper || Mode == EditMode.Erase)
             {
