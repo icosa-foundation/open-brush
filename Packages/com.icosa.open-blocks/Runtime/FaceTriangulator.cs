@@ -155,8 +155,10 @@ namespace com.google.apps.peltzer.client.model.render
             // The border stays immutable. Splice ears from one ring of indices
             // without allocating a linked-list node per corner on every preview.
             int remaining = border.Count;
-            var next = new int[remaining];
+            // Native faces fit in 1 KiB. CSG can supply larger intermediate loops.
+            Span<int> next = remaining <= 256 ? stackalloc int[remaining] : new int[remaining];
             for (int i = 1; i < remaining; i++) next[i - 1] = i;
+            next[remaining - 1] = 0;
             int previous = remaining - 1;
             int skipped = 0;
             while (remaining > 2)
