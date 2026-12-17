@@ -1628,6 +1628,28 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator LuaJoinOnlyConsumesTheRequestedPair()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            var canvas = App.Scene.ActiveCanvas;
+            var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
+            var unrelated = AddPaintStroke(canvas, brush);
+            var source = AddPaintStroke(canvas, brush);
+            var destination = AddPaintStroke(canvas, brush);
+            var result = new StrokeApiWrapper(source).Join(new StrokeApiWrapper(destination));
+            Assert.AreSame(destination, result._Stroke);
+            Assert.AreEqual(8, result.count);
+            Assert.IsFalse(source.IsGeometryEnabled);
+            Assert.IsTrue(unrelated.IsGeometryEnabled);
+            Assert.IsNotNull(unrelated.m_NodeByTime.List);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.IsTrue(source.IsGeometryEnabled);
+            Assert.AreEqual(4, result.count);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator UnbatchedStrokeRecordsAnAlreadyAppliedAttachment()
         {
             var manager = App.Scene.animationUI_manager;

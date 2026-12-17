@@ -26,7 +26,6 @@ namespace TiltBrush
 
         internal (Stroke Modified, Stroke Other) UnlinkedTargets =>
             m_GroupA == null && m_GroupB == null ? (m_StrokeA, m_StrokeB) : default;
-        private JoinStrokeType m_JoinType;
 
         private readonly bool[] m_InitialDrops;
         private List<PointerManager.ControlPoint> m_InitialCP;
@@ -161,8 +160,15 @@ namespace TiltBrush
                 Mathf.Abs(x.scale - y.scale) <= 1e-3f * Mathf.Max(1f, Mathf.Abs(x.scale));
         }
 
+        // Script joins append in the requested order. Linked pairs still use the
+        // interactive join tool's counterpart matching and orientation.
+        internal static JoinStrokeCommand Append(Stroke destination, Stroke source) =>
+            ValidateSymmetryJoin(destination, source)
+                ? new JoinStrokeCommand(destination, source)
+                : new JoinStrokeCommand(destination, source, null, keepGroupA: false, append: true);
+
         private JoinStrokeCommand(
-            Stroke strokeA, Stroke strokeB, BaseCommand parent, bool keepGroupA) : base(parent)
+            Stroke strokeA, Stroke strokeB, BaseCommand parent, bool keepGroupA, bool append = false) : base(parent)
         {
             m_KeepGroupA = keepGroupA;
             m_StrokeA = strokeA;
@@ -171,44 +177,49 @@ namespace TiltBrush
             m_GroupB = strokeB.SymmetryPeerGroup;
             m_PointerA = strokeA.SymmetryPointerIndex;
             m_PointerB = strokeB.SymmetryPointerIndex;
-            m_JoinType = JoinStrokeType.FirstFirst;
             m_InitialCP = strokeA.m_ControlPoints.ToList();
             m_InitialDrops = (bool[])strokeA.m_ControlPointsToDrop?.Clone();
             m_InitialColors = strokeA.m_OverrideColors?.ToList();
             m_InitialColorMode = strokeA.m_ColorOverrideMode;
 
-            float prevDistance = (m_StrokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
-            float distanceTest;
-
-            int lastIndexA = m_StrokeA.m_ControlPoints.Length - 1;
-            int lastIndexB = strokeB.m_ControlPoints.Length - 1;
-
-            distanceTest = (m_StrokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
-            if (distanceTest < prevDistance)
-            {
-                m_JoinType = JoinStrokeType.FirstLast;
-                prevDistance = distanceTest;
-            }
-
-            distanceTest = (m_StrokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
-            if (distanceTest < prevDistance)
-            {
-                m_JoinType = JoinStrokeType.LastFirst;
-                prevDistance = distanceTest;
-            }
-
-            distanceTest = (m_StrokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
-            if (distanceTest < prevDistance)
-            {
-                m_JoinType = JoinStrokeType.LastLast;
-            }
-
+            var join = append ? JoinStrokeType.LastFirst : ClosestEnds(strokeA, strokeB);
             var joined = BuildJoinedStrokeData(strokeA, strokeB,
-                prepend: m_JoinType == JoinStrokeType.FirstFirst || m_JoinType == JoinStrokeType.FirstLast,
-                reverse: m_JoinType == JoinStrokeType.FirstFirst || m_JoinType == JoinStrokeType.LastLast);
+                prepend: join == JoinStrokeType.FirstFirst || join == JoinStrokeType.FirstLast,
+                reverse: join == JoinStrokeType.FirstFirst || join == JoinStrokeType.LastLast);
             m_NewCP = joined.Points;
             m_NewColors = joined.Colors;
             m_NewColorMode = joined.Mode;
+        }
+
+        private static JoinStrokeType ClosestEnds(Stroke strokeA, Stroke strokeB)
+        {
+            var join = JoinStrokeType.FirstFirst;
+            float prevDistance = (strokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
+            float distanceTest;
+
+            int lastIndexA = strokeA.m_ControlPoints.Length - 1;
+            int lastIndexB = strokeB.m_ControlPoints.Length - 1;
+
+            distanceTest = (strokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
+            if (distanceTest < prevDistance)
+            {
+                join = JoinStrokeType.FirstLast;
+                prevDistance = distanceTest;
+            }
+
+            distanceTest = (strokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
+            if (distanceTest < prevDistance)
+            {
+                join = JoinStrokeType.LastFirst;
+                prevDistance = distanceTest;
+            }
+
+            distanceTest = (strokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
+            if (distanceTest < prevDistance)
+            {
+                join = JoinStrokeType.LastLast;
+            }
+            return join;
         }
 
         internal static (List<PointerManager.ControlPoint> Points, List<Color32?> Colors, ColorOverrideMode Mode)

@@ -275,19 +275,19 @@ namespace TiltBrush
         [LuaDocsParameter("to", "End stroke index")]
         public static void SelectRange(int from, int to) => ApiMethods.SelectStrokes(from, to);
 
-        [LuaDocsDescription("Joins joins multiple strokes into one stroke")]
-        [LuaDocsExample("newStroke = Stroke:Join(0, 10)")]
+        [LuaDocsDescription("Joins multiple strokes into one stroke")]
+        [LuaDocsExample("newStroke = myStroke:JoinRange(0, 10)")]
         [LuaDocsParameter("from", "Start stroke index (0 is the first stroke that was drawn")]
         [LuaDocsParameter("to", "End stroke index")]
         public StrokeApiWrapper JoinRange(int from, int to) => new(ApiMethods.JoinStrokes(from, to));
 
         [LuaDocsDescription("Joins a stroke with the previous stroke")]
-        [LuaDocsExample("newStroke = myStroke:JoinPrevious()")]
-        public StrokeApiWrapper JoinToPrevious() => new(ApiMethods.JoinStroke());
+        [LuaDocsExample("newStroke = myStroke:JoinToPrevious()")]
+        public StrokeApiWrapper JoinToPrevious() => new(ApiMethods.JoinPreviousStroke(_Stroke));
 
-        [LuaDocsDescription("Joins a stroke with the previous stroke")]
-        [LuaDocsExample("newStroke = myStroke:JoinPrevious()")]
-        [LuaDocsParameter("stroke2", "The stroke to join to this one")]
+        [LuaDocsDescription("Appends this stroke to another stroke in the same drawing.")]
+        [LuaDocsExample("newStroke = myStroke:Join(otherStroke)")]
+        [LuaDocsParameter("stroke2", "The destination stroke")]
         public StrokeApiWrapper Join(StrokeApiWrapper stroke2) => new(ApiMethods.JoinStrokes(_Stroke, stroke2._Stroke));
 
         [LuaDocsDescription("Imports the file with the specified name from the user's Sketches folder and merges it's strokes into the current sketch")]

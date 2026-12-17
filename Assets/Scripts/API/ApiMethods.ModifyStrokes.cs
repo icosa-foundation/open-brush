@@ -236,33 +236,40 @@ namespace TiltBrush
         [ApiEndpoint("stroke.join", "Joins a stroke with the previous one")]
         public static Stroke JoinStroke()
         {
-            var stroke1 = SketchMemoryScript.m_Instance.GetStrokeAtIndex(0);
-            var stroke2 = SketchMemoryScript.m_Instance.GetStrokeAtIndex(-1);
-            return JoinStrokes(stroke1, stroke2);
+            return JoinPreviousStroke(SketchMemoryScript.m_Instance.GetStrokeAtIndex(-1));
+        }
+
+        private static bool SameDrawing(Stroke a, Stroke b) =>
+            a.Canvas == b.Canvas && (a.Canvas != App.Scene.SelectionCanvas || a.m_PreviousCanvas == b.m_PreviousCanvas);
+
+        internal static Stroke JoinPreviousStroke(Stroke stroke)
+        {
+            for (var node = stroke?.m_NodeByTime?.Previous; node != null; node = node.Previous)
+            {
+                if (node.Value.IsGeometryEnabled && SameDrawing(node.Value, stroke))
+                    return JoinStrokes(node.Value, stroke);
+            }
+            return stroke;
         }
 
         public static Stroke JoinStrokes(Stroke stroke1, Stroke stroke2)
         {
-            switch (JoinStrokeCommand.ClassifySymmetryJoin(stroke2, stroke1))
+            if (stroke1 == null || stroke2 == null || stroke1 == stroke2 ||
+                !stroke1.IsGeometryEnabled || !stroke2.IsGeometryEnabled) return stroke2;
+            // Control points are local to their drawing. Selection can temporarily
+            // put strokes from different frames under the same selection canvas.
+            if (!SameDrawing(stroke1, stroke2))
             {
-                case JoinStrokeCommand.SymmetryJoin.Refused:
-                    ControllerConsoleScript.m_Instance.AddNewLine(
-                        "These strokes cannot be joined: their linked mirrors or copy placements do not match");
-                    return stroke2;
-                case JoinStrokeCommand.SymmetryJoin.PeerGroups:
-                    // Every pair of copies joins, as the join tool does.
-                    SketchMemoryScript.m_Instance.PerformAndRecordCommand(
-                        new JoinStrokeCommand(stroke2, stroke1));
-                    return stroke2;
+                Debug.LogWarning("[OB_ANIMATION_API] Join needs strokes from the same drawing.");
+                return stroke2;
             }
-            stroke1.LeaveSymmetryGroup();
-            stroke2.LeaveSymmetryGroup();
-            MergeJoinedStrokeColors(new[] { stroke2, stroke1 }, stroke2);
-            stroke2.m_ControlPoints = stroke2.m_ControlPoints.Concat(stroke1.m_ControlPoints).ToArray();
-            stroke2.Uncreate();
-            stroke2.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke2.m_ControlPoints.Length).ToArray();
-            stroke2.Recreate(null, stroke2.Canvas);
-            DeleteStroke(0);
+            if (!JoinStrokeCommand.CanJoin(stroke2, stroke1))
+            {
+                ControllerConsoleScript.m_Instance.AddNewLine(
+                    "These strokes cannot be joined because their linked mirrors or copy placements do not match");
+                return stroke2;
+            }
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(JoinStrokeCommand.Append(stroke2, stroke1));
             return stroke2;
         }
 
