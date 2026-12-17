@@ -565,7 +565,7 @@ namespace TiltBrush
             if (!desktop && held && wasValid && !m_PreviewValid) SignalRejectedEdit();
             if (!desktop && held && m_PreviewValid && m_VertexContact is { } contact)
             {
-                ShowPoint(contact.point);
+                ShowPoint(contact.point, weld: WeldVertexId.HasValue);
                 if (!previous.HasValue || previous.Value.mesh != contact.mesh || previous.Value.id != contact.id)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.025f);
             }

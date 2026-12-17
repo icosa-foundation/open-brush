@@ -52,11 +52,23 @@ namespace TiltBrush
             }
         }
 
-        private void ShowPoint(Vector3 center)
+        private void ShowPoint(Vector3 center, bool weld = false)
         {
             var camera = App.VrSdk.GetVrCamera().transform;
             float radius = TipRadius;
             BeginOutline(4, true);
+            if (weld)
+            {
+                // Two triangles meeting at the vertex distinguish a topology
+                // change from the ordinary diamond used for alignment.
+                var right = camera.right * radius;
+                var up = camera.up * (0.75f * radius);
+                m_Outline.SetPosition(0, center - right + up);
+                m_Outline.SetPosition(1, center - right - up);
+                m_Outline.SetPosition(2, center + right + up);
+                m_Outline.SetPosition(3, center + right - up);
+                return;
+            }
             m_Outline.SetPosition(0, center + camera.up * radius);
             m_Outline.SetPosition(1, center + camera.right * radius);
             m_Outline.SetPosition(2, center - camera.up * radius);
