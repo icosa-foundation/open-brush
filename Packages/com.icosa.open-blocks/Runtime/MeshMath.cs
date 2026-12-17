@@ -255,11 +255,7 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static Vector3 CalculateNormal(Vector3 v1, Vector3 v2, Vector3 v3)
         {
-            // Note: we scale the vectors by 1000 before calculating the cross product because the vectors might be really
-            // tiny, so the cross product and normalization might run into floating point errors causing the result
-            // to be zero (bug). Pre-scaling the vectors by 1000 is mathematically equivalent, as we're normalizing
-            // anyway.
-            return Vector3.Cross((v1 - v2) * 1000f, (v1 - v3) * 1000f).normalized;
+            return Math3d.Normalize(Vector3.Cross(v2 - v1, v3 - v1));
         }
     }
 }

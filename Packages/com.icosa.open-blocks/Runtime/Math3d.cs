@@ -38,7 +38,9 @@ namespace com.google.apps.peltzer.client.model.util
 
         public static bool IsConvex(Vector3 check, Vector3 prev, Vector3 next, Vector3 faceNormal)
         {
-            return Vector3.Dot(MeshMath.CalculateNormal(prev, check, next), faceNormal) > 0;
+            // Only the sign matters. Unity's normalized vector can round a small
+            // but nonzero ear to zero and force an incorrect fan on a concavity.
+            return Vector3.Dot(Vector3.Cross(check - prev, next - prev), faceNormal) > 0;
         }
 
         public static bool AreColinear(Vector3 a, Vector3 b, Vector3 c)
