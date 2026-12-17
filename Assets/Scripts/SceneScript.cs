@@ -311,6 +311,29 @@ namespace TiltBrush
             {
                 strokes.AddRange(ownedStrokes.Where(stroke => !strokes.Contains(stroke)));
             }
+            DestroyCanvasContents(layer, strokes);
+        }
+
+        internal void DestroyCanvases(HashSet<CanvasScript> layers)
+        {
+            if (layers.Count == 0) return;
+            if (layers.Count == 1)
+            {
+                DestroyCanvas(layers.First());
+                return;
+            }
+
+            // Dropping Redo after an animation import can release hundreds of drawings.
+            // Snapshot their strokes in one pass before removal mutates the memory list.
+            foreach (var layer in layers) animationUI_manager?.NotifyCanvasWillBeDestroyed(layer);
+            AnimationPerformanceStats.RecordGlobalStrokeScan();
+            var byCanvas = SketchMemoryScript.m_Instance.GetMemoryList
+                .Where(stroke => layers.Contains(stroke.Canvas)).ToLookup(stroke => stroke.Canvas);
+            foreach (var layer in layers) DestroyCanvasContents(layer, byCanvas[layer]);
+        }
+
+        private void DestroyCanvasContents(CanvasScript layer, IEnumerable<Stroke> strokes)
+        {
             foreach (Stroke stroke in strokes)
             {
                 if (stroke.m_Type != Stroke.Type.NotCreated && stroke.IsGeometryEnabled)

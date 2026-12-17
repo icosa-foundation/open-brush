@@ -1353,16 +1353,31 @@ namespace TiltBrush.FrameAnimation
             return m_Drawings.TryGetDrawingId(canvas, out drawingId);
         }
 
-        private void DestroyTimelineCanvas(
-            CanvasScript canvas, IEnumerable<Stroke> createdStrokes = null, bool force = false)
+        private void DestroyTimelineCanvas(CanvasScript canvas)
         {
-            if (canvas == null || canvas == App.Scene.MainCanvas) return;
+            if (TryDetachTimelineCanvas(canvas, false)) App.Scene.DestroyCanvas(canvas);
+        }
+
+        private void DestroyTimelineCanvases(IEnumerable<CanvasScript> candidates, bool force = false)
+        {
+            var detached = new HashSet<CanvasScript>();
+            foreach (var canvas in candidates)
+            {
+                if (!detached.Contains(canvas) && TryDetachTimelineCanvas(canvas, force))
+                    detached.Add(canvas);
+            }
+            if (detached.Count > 0) App.Scene.DestroyCanvases(detached);
+        }
+
+        private bool TryDetachTimelineCanvas(CanvasScript canvas, bool force)
+        {
+            if (canvas == null || canvas == App.Scene.MainCanvas) return false;
             bool isDrawing = m_Drawings.TryGetDrawingId(
                 canvas, out AnimationDrawingId drawingId);
             if (!force && !isDrawing && App.Scene != null && App.Scene.ActiveCanvas == canvas)
             {
                 m_PendingEmptyCanvasDestruction.Add(canvas);
-                return;
+                return false;
             }
             m_PendingEmptyCanvasDestruction.Remove(canvas);
             if (isDrawing)
@@ -1374,7 +1389,7 @@ namespace TiltBrush.FrameAnimation
                     m_DrawingReferences.IsRetained(drawingId)))
                 {
                     m_PendingDrawingDestruction.Add(drawingId);
-                    return;
+                    return false;
                 }
                 m_PendingDrawingDestruction.Remove(drawingId);
                 m_PendingDrawingDemotion.Remove(drawingId);
@@ -1395,8 +1410,7 @@ namespace TiltBrush.FrameAnimation
                 m_EmptyCanvasByTrackId.Remove(trackId);
             }
 
-            if (createdStrokes == null) App.Scene.DestroyCanvas(canvas);
-            else App.Scene.DestroyCanvas(canvas, createdStrokes);
+            return true;
         }
 
         private CanvasScript GetOrCreateEmptyCanvas(int trackIndex, CanvasScript preferredCanvas = null)
@@ -1804,10 +1818,7 @@ namespace TiltBrush.FrameAnimation
             previousCanvases.Remove(App.Scene?.SelectionCanvas);
             // ResetLayers may already have scheduled these canvases for destruction this frame.
             previousCanvases.ExceptWith(m_CanvasesBeingDestroyed);
-            foreach (CanvasScript canvas in previousCanvases)
-            {
-                DestroyTimelineCanvas(canvas, force: true);
-            }
+            DestroyTimelineCanvases(previousCanvases, force: true);
         }
 
         private void HideFrame(int hidingFrame, int frameOn)
@@ -3642,11 +3653,8 @@ namespace TiltBrush.FrameAnimation
                 }
             });
             HashSet<CanvasScript> retainedCanvases = GetDrawingCanvases(Timeline);
-            foreach (CanvasScript canvas in previousCanvases.Where(
-                canvas => !retainedCanvases.Contains(canvas)))
-            {
-                DestroyTimelineCanvas(canvas);
-            }
+            previousCanvases.ExceptWith(retainedCanvases);
+            DestroyTimelineCanvases(previousCanvases);
         }
 
         public void FillTimeline()
@@ -3872,7 +3880,7 @@ namespace TiltBrush.FrameAnimation
                 RestoreTimelineSnapshot(before);
                 ReleaseTimelineSnapshot(before);
                 SelectTimelineFrame(previous.Track, previous.Frame);
-                foreach (var canvas in canvases) DestroyTimelineCanvas(canvas);
+                DestroyTimelineCanvases(canvases);
                 foreach (var track in added) m_TrackNames.Remove(track.Id);
                 ResetTimeline();
                 throw;
@@ -4364,13 +4372,7 @@ namespace TiltBrush.FrameAnimation
             ReleaseTimelineSnapshot(operation.PreviousTimeline);
             SelectTimelineFrame(operation.Location.Item1, operation.Location.Item2);
 
-            foreach (CanvasScript canvas in operation.CreatedCanvases)
-            {
-                if (canvas != null)
-                {
-                    DestroyTimelineCanvas(canvas);
-                }
-            }
+            DestroyTimelineCanvases(operation.CreatedCanvases);
             ResetTimeline();
         }
 
@@ -4386,13 +4388,8 @@ namespace TiltBrush.FrameAnimation
             }
 
             HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
-            foreach (CanvasScript canvas in operation.DisplacedCanvases)
-            {
-                if (canvas != null && !currentCanvases.Contains(canvas))
-                {
-                    DestroyTimelineCanvas(canvas);
-                }
-            }
+            DestroyTimelineCanvases(operation.DisplacedCanvases.Where(
+                canvas => !currentCanvases.Contains(canvas)));
         }
 
         private FrameLengthOperation CompleteFrameLengthOperation(
@@ -4420,13 +4417,7 @@ namespace TiltBrush.FrameAnimation
             ReleaseTimelineSnapshot(operation.PreviousTimeline);
             SelectTimelineFrame(selection.Item1, selection.Item2);
 
-            foreach (CanvasScript canvas in operation.CreatedCanvases)
-            {
-                if (canvas != null)
-                {
-                    DestroyTimelineCanvas(canvas);
-                }
-            }
+            DestroyTimelineCanvases(operation.CreatedCanvases);
             ResetTimeline();
         }
 
@@ -4436,13 +4427,8 @@ namespace TiltBrush.FrameAnimation
             ReleaseTimelineSnapshot(operation.PreviousTimeline);
 
             HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
-            foreach (CanvasScript canvas in operation.DisplacedCanvases)
-            {
-                if (canvas != null && !currentCanvases.Contains(canvas))
-                {
-                    DestroyTimelineCanvas(canvas);
-                }
-            }
+            DestroyTimelineCanvases(operation.DisplacedCanvases.Where(
+                canvas => !currentCanvases.Contains(canvas)));
         }
 
         private KeyFrameOperation CompleteKeyFrameOperation(
@@ -4499,13 +4485,8 @@ namespace TiltBrush.FrameAnimation
             operation.InactiveTimeline = null;
 
             HashSet<CanvasScript> currentCanvases = GetDrawingCanvases(Timeline);
-            foreach (CanvasScript canvas in applied ? operation.DisplacedCanvases : operation.CreatedCanvases)
-            {
-                if (canvas != null && !currentCanvases.Contains(canvas))
-                {
-                    DestroyTimelineCanvas(canvas);
-                }
-            }
+            DestroyTimelineCanvases((applied ? operation.DisplacedCanvases : operation.CreatedCanvases).Where(
+                canvas => !currentCanvases.Contains(canvas)));
         }
 
         public KeyFrameOperation SplitKeyFrame(int trackNum = -1, int frameNum = -1, int? splitFrame = null) =>
