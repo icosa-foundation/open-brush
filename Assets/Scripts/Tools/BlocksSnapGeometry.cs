@@ -312,11 +312,17 @@ namespace TiltBrush
             internal Space Kind;
             internal Polygon SourceFace, TargetFace;
             internal float Score;
+            internal float Facing;
 
-            // Mesh intersections outrank face proximity across all widgets.
-            // Keep the earlier target for ties instead of switching on every pass.
-            internal bool PreferredOver(Match other) =>
-                Kind > other.Kind || (Kind == other.Kind && Kind != Space.Universal && Score < other.Score);
+            // At a shared edge the separation can be zero for both faces,
+            // regardless of angle. Prefer less rotation, then keep the earlier hit.
+            internal bool PreferredOver(Match other)
+            {
+                if (Kind != other.Kind) return Kind > other.Kind;
+                if (Kind == Space.Universal) return false;
+                if (Score != other.Score) return Score < other.Score;
+                return Kind == Space.Face && Facing > other.Facing;
+            }
         }
 
         // Frame matrices map native metres into world units (including the widget's signed size).
@@ -362,9 +368,13 @@ namespace TiltBrush
                     if (facing <= 0.0001f) continue;
                     float d = Vector3.Dot(p - other.Center, other.Normal);
                     float separation = Mathf.Abs(d) * (1 + 1 / facing);
-                    if (separation >= reach || separation * unit >= best.Score ||
-                        !other.Contains(p - d * other.Normal)) continue;
-                    best = new Match { Kind = Space.Face, Score = separation * unit, SourceFace = held, TargetFace = other };
+                    if (separation >= reach) continue;
+                    var candidate = new Match
+                    {
+                        Kind = Space.Face, Score = separation * unit, Facing = facing,
+                        SourceFace = held, TargetFace = other
+                    };
+                    if (candidate.PreferredOver(best) && other.Contains(p - d * other.Normal)) best = candidate;
                 }
             }
         }
