@@ -1558,6 +1558,47 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator PlaybackAttachesOnlyTheDrawingSelectedAtStop()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1, 1, 2 } }, new[] { true });
+            var first = manager.GetOrCreateContentCanvas(0, 0);
+            var skipped = LoadFirstPerformanceStroke("Simple.tilt");
+            var selected = LoadFirstPerformanceStroke("Simple.tilt");
+            skipped.SetParent(null);
+            selected.SetParent(null);
+            manager.SetUnmaterializedDrawing(0, 1, new[] { skipped }, TrTransform.identity);
+            manager.SetUnmaterializedDrawing(0, 2, new[] { selected }, TrTransform.identity);
+            manager.SelectTimelineFrame(0, 0);
+
+            try
+            {
+                manager.ConfigurePlaybackDiagnosticsForTests(false, differential: false);
+                manager.ConfigureDrawingRenderProxiesForTests(true);
+                manager.StartAnimation();
+                manager.ApplyPlaybackFrameForTests(1);
+                manager.ApplyPlaybackFrameForTests(3);
+                Assert.IsNull(selected.Canvas);
+                manager.StopAnimation();
+
+                Assert.IsNull(skipped.Canvas);
+                Assert.IsNotNull(selected.Canvas);
+                Assert.AreSame(selected.Canvas, App.Scene.ActiveCanvas);
+                Assert.AreSame(selected.Canvas, manager.GetTimelineCanvas(0, 2));
+                Assert.AreSame(first, manager.GetTimelineCanvas(0, 0));
+                Assert.IsTrue(selected.Canvas.gameObject.activeSelf);
+            }
+            finally
+            {
+                manager.ConfigureDrawingRenderProxiesForTests(false);
+                manager.ConfigurePlaybackDiagnosticsForTests(false, differential: true);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SplitInsideUnmaterializedHoldLeavesNextDrawingAlone()
         {
             var manager = App.Scene.animationUI_manager;

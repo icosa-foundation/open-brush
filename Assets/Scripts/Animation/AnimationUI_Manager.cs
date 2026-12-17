@@ -1797,10 +1797,11 @@ namespace TiltBrush.FrameAnimation
             {
                 m_PerformanceStats?.RecordHideFrameVisit();
                 if (hidingFrame >= track.Frames.Count) { continue; }
-                if (frameOn < track.Frames.Count && track.Frames[hidingFrame].Canvas.Equals(track.Frames[frameOn].Canvas)) continue;
+                var canvas = track.Frames[hidingFrame].Canvas;
+                if (canvas == null || (frameOn < track.Frames.Count && canvas == track.Frames[frameOn].Canvas)) continue;
 
                 m_PerformanceStats?.RecordCanvasVisibilityRequest();
-                App.Scene.HideCanvas(track.Frames[hidingFrame].Canvas);
+                App.Scene.HideCanvas(canvas);
             }
         }
 
@@ -1812,6 +1813,7 @@ namespace TiltBrush.FrameAnimation
             {
                 if (frameIndex >= Timeline[i].Frames.Count) { continue; }
                 Frame thisFrame = Timeline[i].Frames[frameIndex];
+                if (thisFrame.Canvas == null) continue;
                 if (Timeline[i].Visible && !thisFrame.Deleted && !Timeline[i].Deleted)
                 {
                     m_PerformanceStats?.RecordCanvasVisibilityRequest();
@@ -2934,7 +2936,7 @@ namespace TiltBrush.FrameAnimation
                 if (!track.Visible || track.Deleted ||
                     !track.TryResolve(frameIndex, out AnimationTimelineModel.Span span) ||
                     span.Value.Deleted || span.Value.DrawingId.IsEmpty ||
-                    !m_Drawings.TryGet(span.Value.DrawingId, out FrameDrawing drawing))
+                    !m_Drawings.TryGet(span.Value.DrawingId, out FrameDrawing drawing) || drawing.Canvas == null)
                 {
                     continue;
                 }
@@ -4390,6 +4392,7 @@ namespace TiltBrush.FrameAnimation
             if (!down && !m_Playing)
             {
                 HideImmTrack();
+                AttachSelectedDrawingForEditing();
                 GetComponent<TiltBrush.Layers.AnimationLayerUI_Manager>().ResetUI();
             }
         }
@@ -4431,11 +4434,26 @@ namespace TiltBrush.FrameAnimation
             m_Playing = true;
         }
 
+        // Playback can pass a drawing whose strokes are still in memory without a
+        // canvas. Attach only the selected exposure when control returns to editing.
+        private void AttachSelectedDrawingForEditing()
+        {
+            if (GetChanging() || Timeline == null || GetTimelineLength() == 0) return;
+            int track = GetCanvasLocation(App.Scene.ActiveCanvas).Item1;
+            int frame = FrameOn;
+            if (!IsTimelineLocationValid(track, frame)) return;
+            var target = Timeline[track].Frames[frame];
+            if (target.Canvas == null && m_Drawings.TryGet(target.DrawingId, out var drawing) &&
+                drawing.HasUnmaterializedContent)
+                App.Scene.ActiveCanvas = ResolveEditingCanvas(track, frame);
+        }
+
         public void StopAnimation()
         {
             m_Playing = false;
             HideImmTrack();
             RestoreCanvasPlaybackRendering();
+            AttachSelectedDrawingForEditing();
             // Differential and proxy playback skip empty canvases. Restore the
             // editable placeholders once, even when no drawing changed at stop.
             if (m_EmptyCanvases.Count > 0 && Timeline != null && GetTimelineLength() > 0)
