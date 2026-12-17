@@ -137,6 +137,7 @@ namespace TiltBrush
         private float? m_PreviewNormalPull;
         private Matrix4x4 m_PreviewPose;
         private int? m_PreviewWeld;
+        private bool m_PreviewVertexSnap;
         private bool m_PreviewValid;
         private bool m_HasHeldSurface;
         private Vector3 m_TaperCenter;
@@ -185,6 +186,7 @@ namespace TiltBrush
             m_PreviewNormalPull = null;
             m_PreviewPose = Matrix4x4.identity;
             m_PreviewWeld = null;
+            m_PreviewVertexSnap = false;
             m_PreviewValid = true;
         }
 
@@ -207,6 +209,7 @@ namespace TiltBrush
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             if (allowNoncoplanar != m_PreviewAllowNoncoplanar ||
                 !motion.Equals(m_PreviewPose) || WeldVertexId != m_PreviewWeld ||
+                m_PreviewVertexSnap != m_VertexContact.HasValue ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
                 m_PreviewAllowNoncoplanar = allowNoncoplanar;
@@ -214,6 +217,7 @@ namespace TiltBrush
                 m_PreviewNormalPull = m_NormalPull;
                 m_PreviewPose = motion;
                 m_PreviewWeld = WeldVertexId;
+                m_PreviewVertexSnap = m_VertexContact.HasValue;
                 m_PreviewValid = EvaluateSurface(motion, held);
                 if (held && !m_PreviewValid)
                 {
@@ -293,8 +297,12 @@ namespace TiltBrush
                     part.NormalDistance = distance / part.Frame.MultiplyVector(Vector3.right).magnitude;
                 }
             }
-            bool moved = m_PreviewParts.Any(part => part.Vertices.Any(id =>
-                (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > tolerance * tolerance));
+            // A deliberate weld can join coincident vertices. For a snap to another
+            // part, preserve the exact displacement even inside the hand jitter threshold.
+            bool moved = m_PreviewWeld.HasValue || (m_VertexContact is { } contact
+                ? !contact.point.Equals(m_Target.Vertex(m_Target.Face.vertexIds[m_Target.Index]))
+                : m_PreviewParts.Any(part => part.Vertices.Any(id =>
+                    (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > tolerance * tolerance)));
             float mergeDistance = m_TaperSteps != 0 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
