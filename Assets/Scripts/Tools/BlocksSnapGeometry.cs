@@ -191,7 +191,7 @@ namespace TiltBrush
         internal static void AfterPaint(Dictionary<MMesh, BlocksSnapGeometry> cache, MMesh before, MMesh after)
         {
             cache.Remove(before, out var previous);
-            if (!before.SharesTopology(after)) return;
+            if (!before.SharesTopology(after) || !before.SharesVertexPositions(after)) return;
             if (previous != null) cache[after] = new BlocksSnapGeometry(after, previous);
             // Warped triangles are geometric picking proxies. The hit always
             // resolves its material from the current document's native face.

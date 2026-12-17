@@ -24,7 +24,7 @@ namespace com.google.apps.peltzer.client.model.core
     public class Vertex
     {
         private readonly int _id;
-        private Vector3 _loc;
+        private readonly Vector3 _loc;
 
         // Read-only getters.
         public int id { get { return _id; } }

@@ -364,10 +364,7 @@ namespace TiltBrush
             if (before.id != after.id || before.groupId != after.groupId ||
                 after == Model.BlocksSource.meshes.ElementAtOrDefault(slot) ||
                 !before.offset.Equals(after.offset) || !before.rotation.Equals(after.rotation) ||
-                !before.SharesTopology(after)) return false;
-            // A vertex drag can preserve topology while changing positions or normals.
-            foreach (var vertex in after.GetVertices())
-                if (before.GetVertex(vertex.id) != vertex) return false;
+                !before.SharesTopology(after) || !before.SharesVertexPositions(after)) return false;
             return BlocksModelImporter.TryRepaint(mesh, before, after, next);
         }
 

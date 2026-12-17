@@ -71,6 +71,16 @@ namespace com.google.apps.peltzer.client.model.core
         public Quaternion _rotation = Quaternion.identity;
 
         private Dictionary<int, Vertex> verticesById;
+        private bool m_SharedVertices;
+
+        public bool SharesVertexPositions(MMesh other) => other != null && verticesById == other.verticesById;
+
+        private void EnsureWritableVertices()
+        {
+            if (!m_SharedVertices) return;
+            verticesById = new Dictionary<int, Vertex>(verticesById);
+            m_SharedVertices = false;
+        }
         private Dictionary<int, Face> facesById;
 
         // Only position-independent facts belong here. A clone shares the record
@@ -253,14 +263,18 @@ namespace com.google.apps.peltzer.client.model.core
         ///   This preserves the remixId.
         /// </summary>
         /// <returns>The copy.</returns>
-        public MMesh CloneWithNewIdAndGroup(int newId, int newGroupId)
+        public MMesh CloneWithNewIdAndGroup(int newId, int newGroupId) =>
+            CopyRevision(newId, newGroupId, shareVertices: false);
+
+        private MMesh CopyRevision(int newId, int newGroupId, bool shareVertices)
         {
-            // Each revision owns its dictionaries and lazy adjacency. Geometry operations
-            // replace immutable faces and vertices, so unchanged records can be shared.
+            // Paint replaces face records only. Either side may later receive a
+            // geometry operation, so both must detach before changing vertices.
+            if (shareVertices) m_SharedVertices = true;
             return new MMesh(newId,
               _offset,
               _rotation,
-              new Dictionary<int, Vertex>(verticesById),
+              shareVertices ? verticesById : new Dictionary<int, Vertex>(verticesById),
               new Dictionary<int, Face>(facesById),
               bounds,
               localBounds,
@@ -268,6 +282,7 @@ namespace com.google.apps.peltzer.client.model.core
               newGroupId,
               remixIds == null ? null : new HashSet<string>(remixIds))
             {
+                m_SharedVertices = shareVertices,
                 m_Topology = Topology,
                 m_ClosedSixVolume = this.m_ClosedSixVolume
             };
@@ -285,7 +300,7 @@ namespace com.google.apps.peltzer.client.model.core
             void PaintFace(Face face)
             {
                 if (face.properties.materialId == materialId) return;
-                painted ??= Clone();
+                painted ??= CopyRevision(id, groupId, shareVertices: true);
                 painted.facesById[face.id] = new Face(face.id, face.vertexIds, face.normal,
                     new FaceProperties(materialId));
             }
