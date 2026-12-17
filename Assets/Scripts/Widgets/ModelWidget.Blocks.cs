@@ -240,19 +240,8 @@ namespace TiltBrush
                 material, stroke);
         }
 
-        internal bool EraseBlocksMesh(int meshId, BlocksSurfaceStroke stroke = null)
-        {
-            var document = EditableBlocksDocument ?? Model.BlocksSource;
-            if (document.meshes.Count(m => m.faceCount > 0) == 1)
-            {
-                BlocksSurfaceStroke.Record(new HideWidgetCommand(this), stroke);
-                return true;
-            }
-            // The import origin is the mean of all native mesh offsets. Retain the empty
-            // mesh's ID and offset so surviving parts keep their placement after reopening.
-            return EditBlocksMesh(meshId, mesh => new MMesh(mesh.id, mesh.offset, mesh.rotation,
-                new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds), stroke: stroke);
-        }
+        internal bool EraseBlocksMesh(int meshId, BlocksSurfaceStroke stroke = null) =>
+            EditBlocksMesh(meshId, mesh => mesh.faceCount == 0 ? null : mesh.EmptyCopy(), stroke: stroke);
 
         internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) => EditBlocksMesh(hit.Mesh.id,
             source => source == hit.Mesh ? result : null);

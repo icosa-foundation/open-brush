@@ -232,6 +232,11 @@ namespace com.google.apps.peltzer.client.model.core
         /// <returns>The copy.</returns>
         public MMesh Clone() => CloneWithNewIdAndGroup(id, groupId);
 
+        // The import origin averages all mesh offsets. Preserve the slot and pose
+        // when removing geometry so the surviving parts stay put after reload.
+        public MMesh EmptyCopy() => new MMesh(id, offset, rotation, new Dictionary<int, Vertex>(),
+            new Dictionary<int, Face>(), groupId, remixIds);
+
         /// <summary>
         ///   Deep copy of Mesh while updating the id.
         ///   This preserves the remixId.

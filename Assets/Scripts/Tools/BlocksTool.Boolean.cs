@@ -289,8 +289,7 @@ namespace TiltBrush
                     if (index != targets[targets.Count - 1].index) pieces.Clear();
                 }
                 if (pieces.Count == 0)
-                    meshes[index] = new MMesh(target.id, target.offset, target.rotation, new Dictionary<int, Vertex>(),
-                        new Dictionary<int, Face>(), target.groupId, target.remixIds);
+                    meshes[index] = target.EmptyCopy();
                 for (int i = 0; i < pieces.Count; i++)
                 {
                     var piece = pieces[i];
