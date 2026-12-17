@@ -395,7 +395,6 @@ namespace TiltBrush
             {
                 if (!Dragging) DrawNearbyTopology(ray, desktop, default);
                 if (m_Material != null) m_Material.color = Color.cyan;
-                if (!held) CancelGesture();
                 if (!desktop) ShowPoint(ray.origin);
                 else if (m_Outline != null) m_Outline.enabled = false;
                 return;
@@ -444,7 +443,6 @@ namespace TiltBrush
                     inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS, inverse.MultiplyVector(direction),
                     out var first, out var second))
                 {
-                    if (!held) CancelGesture();
                     if (m_Outline != null) m_Outline.enabled = false;
                     return;
                 }
