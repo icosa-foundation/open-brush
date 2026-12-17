@@ -1001,12 +1001,8 @@ namespace com.google.apps.peltzer.client.model.core
                 remixIds = null;
             }
 
-            RecalcBounds();
-            /// bug - orphan vertices from Zandria models were causing reverseTable lookup failures.  Fixing
-            /// by cleaning up orphan vertices on import.
-            /// This is done from face data directly (rather than via the reverse table) so that deserialization
-            /// doesn't have to materialize the reverse table - a considerable memory saving for meshes that are
-            /// only ever displayed (e.g. Poly menu previews). The table is lazily rebuilt if the mesh is edited.
+            // Some imports contain orphan vertices. Remove them before computing
+            // bounds, without materializing the reverse table for catalog previews.
             HashSet<int> usedVerts = new HashSet<int>();
             foreach (Face face in facesById.Values)
             {
@@ -1031,6 +1027,7 @@ namespace com.google.apps.peltzer.client.model.core
                     verticesById.Remove(vertId);
                 }
             }
+            RecalcBounds();
         }
 
         // Test method.
