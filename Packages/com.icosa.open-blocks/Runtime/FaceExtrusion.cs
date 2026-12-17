@@ -108,7 +108,8 @@ namespace com.google.apps.peltzer.client.model.core
                     }
                 }
                 originals.UnionWith(positions.Keys);
-                var merged = MergeCapVertices(regionFaces, positions, mergeDistance);
+                var merged = mergeDistance > 0 ? MergeCapVertices(regionFaces, positions, mergeDistance) : null;
+                int CapId(int id) => merged == null ? id : merged[id];
                 var capIds = new Dictionary<int, int>();
                 int CapVertex(int id)
                 {
@@ -121,23 +122,27 @@ namespace com.google.apps.peltzer.client.model.core
                 }
                 foreach (var face in regionFaces)
                 {
-                    var cap = new List<int>();
+                    var cap = new List<int>(face.vertexIds.Count);
                     foreach (int id in face.vertexIds)
                     {
-                        int mapped = merged[id];
+                        int mapped = CapId(id);
                         if (cap.Count == 0 || cap[cap.Count - 1] != mapped) cap.Add(mapped);
                     }
                     if (cap.Count > 1 && cap[0] == cap[cap.Count - 1]) cap.RemoveAt(cap.Count - 1);
                     if (cap.Count < 3) op.DeleteFace(face.id);
                     else if (cap.Distinct().Count() != cap.Count) return null;
-                    else op.ModifyFace(face.id, cap.Select(CapVertex).ToList(), face.properties);
+                    else
+                    {
+                        for (int i = 0; i < cap.Count; ++i) cap[i] = CapVertex(cap[i]);
+                        op.ModifyFace(face.id, cap, face.properties);
+                    }
                 }
                 foreach (var wall in boundary)
                 {
                     var (a,b) = wall.Key;
                     var p = source.VertexPositionInMeshCoords(a);
                     var q = source.VertexPositionInMeshCoords(b);
-                    int capA = merged[a], capB = merged[b];
+                    int capA = CapId(a), capB = CapId(b);
                     var r = positions[capB];
                     var s = positions[capA];
                     var n = Vector3.Cross(q-p,r-p);
@@ -160,7 +165,6 @@ namespace com.google.apps.peltzer.client.model.core
             float distance)
         {
             var parent = positions.Keys.ToDictionary(id => id, id => id);
-            if (distance <= 0) return parent;
 
             int Find(int id)
             {
@@ -198,7 +202,8 @@ namespace com.google.apps.peltzer.client.model.core
                     if (moved) break;
                 }
             } while (moved);
-            return positions.Keys.ToDictionary(id => id, Find);
+            foreach (int id in positions.Keys) parent[id] = Find(id);
+            return parent;
         }
 
         /// <summary>
