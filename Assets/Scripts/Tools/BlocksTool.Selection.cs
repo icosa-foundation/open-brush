@@ -285,6 +285,54 @@ namespace TiltBrush
                 Vector2.right * Mathf.Sign(value.x);
         }
 
+        private Vector3 SnapDraggedVertex(Matrix4x4 modelToWorld, Vector3 translation, Vector3 gridDelta)
+        {
+            int moving = m_Target.Face.vertexIds[m_Target.Index];
+            var origin = m_Target.Vertex(moving);
+            var tip = origin + translation;
+            var inverse = modelToWorld.inverse;
+            var modelTip = inverse.MultiplyPoint3x4(tip);
+            var region = TipRegion(modelTip, inverse, PickRadius);
+            var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
+                m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
+            float best = PickRadius * PickRadius;
+            var snapped = gridDelta;
+            foreach (var mesh in document.meshes)
+            {
+                if (mesh.faceCount == 0 || !mesh.bounds.Intersects(region)) continue;
+                var frame = modelToWorld * mesh.GetTransform();
+                var nearby = NearbyFaces(m_SnapGeometry, mesh, mesh.ModelCoordsToMeshCoords(modelTip),
+                    frame.inverse, PickRadius);
+                if (nearby == null)
+                {
+                    foreach (var vertex in mesh.GetVertices()) Consider(vertex.id, vertex.loc);
+                }
+                else
+                {
+                    foreach (var face in nearby)
+                    {
+                        var ids = face.vertexIds;
+                        for (int i = 0; i < ids.Count; i++)
+                            Consider(ids[i], mesh.VertexPositionInMeshCoords(ids[i]));
+                    }
+                }
+
+                void Consider(int id, Vector3 position)
+                {
+                    if (mesh == m_Target.Mesh && id == moving) return;
+                    var candidate = frame.MultiplyPoint3x4(position);
+                    float distance = (candidate - tip).sqrMagnitude;
+                    if (distance >= best) return;
+                    if (!mesh.reverseTable.TryGetValue(id, out var faces) || faces.Count == 0) return;
+                    best = distance;
+                    snapped = candidate - origin;
+                    // Cross-part contacts align only. Weld IDs belong to one mesh.
+                    m_SnapVertex = mesh == m_Target.Mesh ? id : (int?)null;
+                }
+            }
+            return snapped;
+        }
+
         private Matrix4x4 DragMotion(Ray ray, Quaternion rotation, bool desktop, Vector2 delta)
         {
             Vector3 translation = ray.origin - m_StartPosition;
@@ -318,24 +366,7 @@ namespace TiltBrush
                 Vector3 snapped = frame.MultiplyVector(move);
                 if (Mode == EditMode.Reshape && m_Selection.Count == 1 && m_Target.Kind == Element.Vertex)
                 {
-                    int id = m_Target.Face.vertexIds[m_Target.Index];
-                    Vector3 origin = m_Target.Vertex(id);
-                    float best = PickRadius * PickRadius;
-                    var doc = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                        m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
-                    foreach (var mesh in doc.meshes)
-                    {
-                        foreach (var vertex in mesh.GetVertices())
-                        {
-                            if (mesh == m_Target.Mesh && vertex.id == id) continue;
-                            var candidate = frame.MultiplyPoint3x4(mesh.MeshCoordsToModelCoords(vertex.loc)) - origin;
-                            float distance = (candidate - translation).sqrMagnitude;
-                            if (distance >= best) continue;
-                            best = distance;
-                            snapped = candidate;
-                            m_SnapVertex = mesh == m_Target.Mesh ? vertex.id : (int?)null;
-                        }
-                    }
+                    snapped = SnapDraggedVertex(frame, translation, snapped);
                 }
                 translation = snapped;
                 if (Mode == EditMode.Extrude && m_Selection.Count > 1)

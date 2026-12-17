@@ -517,6 +517,27 @@ namespace TiltBrush
             }
         }
 
+        private static Bounds TipRegion(Vector3 center, Matrix4x4 inverse, float radius)
+        {
+            // A sphere becomes an ellipsoid under a non-uniform inverse transform.
+            // Its axis extents are the lengths of the three linear rows.
+            var extents = new Vector3(((Vector3)inverse.GetRow(0)).magnitude,
+                ((Vector3)inverse.GetRow(1)).magnitude, ((Vector3)inverse.GetRow(2)).magnitude);
+            return new Bounds(center, 2 * radius * extents);
+        }
+
+        // Null means scan directly. Building the index only pays for repeated,
+        // localized controller queries on larger meshes.
+        private static List<Face> NearbyFaces(Dictionary<MMesh, BlocksSnapGeometry> index,
+            MMesh mesh, Vector3 center, Matrix4x4 inverse, float radius)
+        {
+            if (index == null || mesh.faceCount <= 64) return null;
+            var region = TipRegion(center, inverse, radius);
+            region.Expand(2 * MeshMath.MaxCoplanarDistance);
+            if (region.Contains(mesh.localBounds.min) && region.Contains(mesh.localBounds.max)) return null;
+            return BlocksSnapGeometry.Get(index, mesh).NearbyFaces(region);
+        }
+
         internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
             float toolRadius = -1, bool sample = false, bool includeShapes = true,
             Dictionary<MMesh, BlocksSnapGeometry> index = null)
@@ -538,20 +559,8 @@ namespace TiltBrush
                 var localRay = new Ray(inverse.MultiplyPoint3x4(ray.origin) / App.METERS_TO_UNITS,
                     inverse.MultiplyVector(ray.direction));
                 var warped = BlocksSnapGeometry.WarpedFaces(mesh);
-                // Only build an index for repeated controller queries on larger
-                // meshes. Transform the entire tip sphere through the inverse
-                // frame so reflected or stretched parts keep the same reach.
-                List<Face> nearby = null;
-                if (!desktop && index != null && mesh.faceCount > 64)
-                {
-                    var extents = new Vector3(((Vector3)inverse.GetRow(0)).magnitude,
-                        ((Vector3)inverse.GetRow(1)).magnitude, ((Vector3)inverse.GetRow(2)).magnitude);
-                    extents *= reach / App.METERS_TO_UNITS;
-                    extents += Vector3.one * MeshMath.MaxCoplanarDistance;
-                    var region = new Bounds(localRay.origin, extents * 2);
-                    if (!region.Contains(mesh.localBounds.min) || !region.Contains(mesh.localBounds.max))
-                        nearby = BlocksSnapGeometry.Get(index, mesh).NearbyFaces(region);
-                }
+                var nearby = desktop ? null : NearbyFaces(index, mesh, localRay.origin, inverse,
+                    reach / App.METERS_TO_UNITS);
                 // Keep the direct path's value-type enumerator for small parts.
                 var all = mesh.GetFaces().GetEnumerator();
                 int next = 0;
