@@ -1506,6 +1506,15 @@ namespace TiltBrush.Tests
             Assert.AreEqual(!configured, manager.ImmPlaybackEnabled);
             Assert.AreEqual(!configured, (bool)Newtonsoft.Json.Linq.JObject.FromObject(
                 ApiMethods.CaptureAnimationStatus(manager))["immEnabled"]);
+            AnimationApiWrapper.immEnabled = true;
+            typeof(AnimationUI_Manager).GetField("m_ImmInitializationError",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(manager, "IMM player initialization failed.");
+            Assert.AreEqual("IMM player initialization failed.", AnimationApiWrapper.immPlaybackError);
+            Assert.AreEqual(AnimationApiWrapper.immPlaybackError, (string)Newtonsoft.Json.Linq.JObject.FromObject(
+                ApiMethods.CaptureAnimationStatus(manager))["immPlaybackError"]);
+            AnimationApiWrapper.immEnabled = true;
+            Assert.IsNull(AnimationApiWrapper.immPlaybackError);
             AnimationApiWrapper.ResetImmPlayback();
             Assert.AreEqual(configured, manager.ImmPlaybackEnabled);
             Assert.IsNull(untouched.Canvas);

@@ -71,9 +71,12 @@ namespace TiltBrush.FrameAnimation
             if (GetChanging()) return;
             bool previous = ImmPlaybackEnabled;
             m_ImmPlaybackOverride = enabled;
-            if (previous == ImmPlaybackEnabled) return;
+            bool current = ImmPlaybackEnabled;
+            // Explicitly enabling a failed player retries it. Leave a working
+            // document intact when a script repeats the same preference.
+            if (previous == current && ImmPlaybackError == null) return;
             if (previous) DisposeImmTrack();
-            else m_ImmStructureDirty = true;
+            if (current) m_ImmStructureDirty = true;
         }
 
         [Tooltip("Preview all compatible tracks (-1), or isolate a zero-based track index for diagnostics.")]
@@ -105,7 +108,11 @@ namespace TiltBrush.FrameAnimation
         ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
         ImmAnimationTrackSnapshot.StrokeChanges m_ImmStrokeChanges;
         Dictionary<FrameDrawing, ImmAnimationTrackSnapshot.StrokeChanges> m_ImmCrops;
-        bool m_ImmInitializationFailed;
+        string m_ImmInitializationError;
+        // Native exceptions can contain local filenames. Keep their details in
+        // the player log and expose only the failing stage to scripts and HTTP.
+        internal string ImmPlaybackError => !ImmPlaybackEnabled ? null :
+            m_ImmInitializationError ?? (m_ImmPlayer?.Error != null ? "IMM playback failed." : null);
         string m_ImmReportedError;
         readonly Dictionary<int, (int Index, int Frame, string Reason)> m_ImmFallbacks = new();
 
@@ -3281,16 +3288,29 @@ namespace TiltBrush.FrameAnimation
             m_AuthoringBaselineRevision = 0;
         }
 
-        internal static bool TryRetainForAnimation(out ImmPlayerManager manager, out NativeImmRenderer renderer)
+        internal static bool TryRetainForAnimation(out ImmPlayerManager manager, out NativeImmRenderer renderer) =>
+            TryRetainForAnimation(out manager, out renderer, out _);
+
+        private static bool TryRetainForAnimation(out ImmPlayerManager manager, out NativeImmRenderer renderer,
+            out string error)
         {
             manager = null;
             renderer = null;
+            error = null;
             if (!(UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset))
+            {
+                error = "IMM playback requires the Universal Render Pipeline.";
                 return false;
+            }
+            // The camera can arrive later during startup. Retry automatically.
             var camera = App.VrSdk?.GetVrCamera();
             if (camera == null) return false;
             var player = ImmPlayerManager.Instance;
-            if (!player.IsInitialized && !player.Initialize()) return false;
+            if (!player.IsInitialized && !player.Initialize())
+            {
+                error = "IMM player initialization failed.";
+                return false;
+            }
             renderer = NativeImmRenderer.Retain(camera, player);
             manager = player;
             return true;
@@ -3537,19 +3557,18 @@ namespace TiltBrush.FrameAnimation
             }
             if (m_ImmPlayer == null)
             {
-                if (m_ImmInitializationFailed || App.VrSdk?.GetVrCamera() == null) return;
+                if (m_ImmInitializationError != null) return;
                 try
                 {
-                    m_ImmInitializationFailed = !TryRetainForAnimation(
-                        out m_ImmManager, out m_ImmRenderer);
-                    if (m_ImmInitializationFailed) return;
+                    if (!TryRetainForAnimation(out m_ImmManager, out m_ImmRenderer,
+                        out m_ImmInitializationError)) return;
                     m_ImmPlayer = new ImmLivePaintTrack(m_ImmManager, m_Fps);
                     m_ImmManager.BeforeGlobalWork += PrepareImmFrame;
                     m_ImmPlayer.SetTracks(m_ImmLayers);
                 }
                 catch (Exception error)
                 {
-                    m_ImmInitializationFailed = true;
+                    m_ImmInitializationError = "IMM playback initialization failed.";
                     ReleaseImmPlayer();
                     Debug.LogWarning($"[OB_IMM_ANIMATION] Could not initialize track playback: {error.Message}");
                     return;
@@ -3729,7 +3748,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmHasWidgetCandidates = false;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
-            m_ImmInitializationFailed = false;
+            m_ImmInitializationError = null;
         }
 
         private void DisposePlaybackProxies()

@@ -104,6 +104,9 @@ namespace TiltBrush
         [LuaDocsDescription("Whether IMM presented the current timeline frame. Other tracks can still use Open Brush playback.")]
         public static bool immFramePresented => ApiMethods.CurrentAnimationTimeline?.ImmFramePresented ?? false;
 
+        [LuaDocsDescription("IMM player failure, or nil. Set Animation.immEnabled = true while stopped to retry.")]
+        public static string immPlaybackError => ApiMethods.CurrentAnimationTimeline?.ImmPlaybackError;
+
         [LuaDocsDescription("True while the timeline is playing")]
         public static bool playing => ApiMethods.CurrentAnimationTimeline?.IsPlaying ?? false;
 

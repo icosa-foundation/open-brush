@@ -53,6 +53,7 @@ namespace TiltBrush
                 scrubbing = manager.IsScrubbing,
                 immEnabled = manager.ImmPlaybackEnabled,
                 immFramePresented = manager.ImmFramePresented,
+                immPlaybackError = manager.ImmPlaybackError,
                 activeTrack = indexes.IndexOf(manager.GetActiveFrameLocation().Track),
                 tracks
             };
@@ -99,7 +100,7 @@ namespace TiltBrush
         }
 
         [ApiEndpoint("animation.imm",
-            "Enable or disable IMM preview for the current timeline while stopped. Incompatible tracks continue using Open Brush.",
+            "Enable or disable IMM preview while stopped. Enable again to retry a failed player. Incompatible tracks continue using Open Brush.",
             "true")]
         public static void SetAnimationImmPlayback(bool enabled) =>
             GetAnimationTimeline()?.SetImmPlaybackOverride(enabled);
