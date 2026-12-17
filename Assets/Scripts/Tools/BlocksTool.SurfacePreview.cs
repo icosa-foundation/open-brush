@@ -140,33 +140,11 @@ namespace TiltBrush
             m_PreviewPose = Matrix4x4.identity;
             m_PreviewWeld = null;
             m_PreviewValid = true;
-            SketchMemoryScript.m_Instance.CommandUndo += CancelSurfaceDrag;
-            SketchMemoryScript.m_Instance.CommandRedo += CancelSurfaceDrag;
-        }
-
-        private void CancelSurfaceDrag(BaseCommand command) => CancelGesture();
-
-        private void OnApplicationFocus(bool focused)
-        {
-            if (!focused) CancelPendingPreview();
-        }
-
-        private void OnDisable() => CancelPendingPreview();
-
-        private void CancelPendingPreview()
-        {
-            if (InputBlocked() || m_CheckedCandidates.Count != 0 || m_DissolveHover.Face != null)
-                CancelGesture();
         }
 
         private void ClearSurfacePreview()
         {
             if (m_PreviewParts.Count == 0) return;
-            if (SketchMemoryScript.m_Instance != null)
-            {
-                SketchMemoryScript.m_Instance.CommandUndo -= CancelSurfaceDrag;
-                SketchMemoryScript.m_Instance.CommandRedo -= CancelSurfaceDrag;
-            }
             foreach (var part in m_PreviewParts)
             {
                 if (part.SourceRenderer != null) part.SourceRenderer.forceRenderingOff = part.WasHidden;

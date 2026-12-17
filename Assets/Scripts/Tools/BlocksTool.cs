@@ -120,6 +120,34 @@ namespace TiltBrush
             base.OnDestroy();
         }
 
+        private SketchMemoryScript m_History;
+
+        private void OnDisable()
+        {
+            if (m_History != null)
+            {
+                m_History.CommandUndo -= OnHistoryChanged;
+                m_History.CommandRedo -= OnHistoryChanged;
+                m_History = null;
+            }
+            CancelGesture();
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) InterruptGesture();
+        }
+
+        private void OnHistoryChanged(BaseCommand command) => InterruptGesture();
+
+        private void InterruptGesture()
+        {
+            // Undo may replace a widget's renderers or the entire layer document.
+            // A held paint or erase trigger must not immediately redo the edit.
+            CancelGesture(keepMeshes: MeshMode && m_Selection.All(Current));
+            EatInput();
+        }
+
         private void CancelGesture(bool keepMeshes = false)
         {
             keepMeshes = keepMeshes && !InputBlocked() && m_Selection.Count > 0 &&
@@ -206,6 +234,12 @@ namespace TiltBrush
 
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
+            if (m_History == null && SketchMemoryScript.m_Instance != null)
+            {
+                m_History = SketchMemoryScript.m_Instance;
+                m_History.CommandUndo += OnHistoryChanged;
+                m_History.CommandRedo += OnHistoryChanged;
+            }
             TrimWireMeshes();
             if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper || Mode == EditMode.Erase)
             {
