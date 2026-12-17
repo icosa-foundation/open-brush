@@ -159,11 +159,10 @@ namespace com.google.apps.peltzer.client.model.core
             var ids = face.vertexIds;
             if (first.Start == first.End && (first.Start == second.Start || first.Start == second.End)) return false;
             if (second.Start == second.End && (second.Start == first.Start || second.Start == first.End)) return false;
-            if (first.Start == first.End && second.Start == second.End)
-            {
-                int distance = Mathf.Abs(ids.IndexOf(first.Start) - ids.IndexOf(second.Start));
-                if (distance == 1 || distance == ids.Count - 1) return false;
-            }
+            // A bridged loop can visit either endpoint more than once. Reject a
+            // cut along an existing edge at any occurrence of the two corners.
+            if (first.Start == first.End && second.Start == second.End &&
+                MeshMath.HasEdge(ids, first.Start, second.Start)) return false;
             // A loop cut or a reused corner can move a chord off the line used
             // to find it. Its midpoint alone can miss a narrow concave notch.
             var (x, y) = ProjectionAxes(face.normal);
