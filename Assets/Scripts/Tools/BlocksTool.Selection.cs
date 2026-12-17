@@ -509,6 +509,16 @@ namespace TiltBrush
             }
         }
 
+        private static bool IsExtrudedCap(MMesh original, Face face)
+        {
+            // A split cap can acquire new face IDs. Every cap corner is new,
+            // while even a triangulated side wall retains a base vertex.
+            var ids = face.vertexIds;
+            for (int i = 0; i < ids.Count; i++)
+                if (original.HasVertex(ids[i])) return false;
+            return true;
+        }
+
         private void DrawSelected(bool dragging)
         {
             if (m_Selection.Count == 0)
@@ -565,11 +575,13 @@ namespace TiltBrush
                             else Segment(hit.Vertex(start), hit.Vertex(end));
                         }
                     }
-                    IReadOnlyCollection<int> faces = Mode == EditMode.Extrude ? part.Faces :
+                    bool repairedCaps = Mode == EditMode.Extrude && part.Accepted != null && !m_PreviewAllowNoncoplanar;
+                    IReadOnlyCollection<int> faces = Mode == EditMode.Extrude && !repairedCaps ? part.Faces :
                         part.Accepted == null ? part.OriginalFaces : part.AffectedFaces;
                     foreach (int id in faces)
                     {
                         if (!hit.Mesh.TryGetFace(id, out hit.Face)) continue;
+                        if (repairedCaps && !IsExtrudedCap(part.Hit.Mesh, hit.Face)) continue;
                         if (gpu) m_PreviewBatch.AddSelection(hit);
                         else Draw(hit.Face.vertexIds.Select(hit.Vertex), true);
                     }
