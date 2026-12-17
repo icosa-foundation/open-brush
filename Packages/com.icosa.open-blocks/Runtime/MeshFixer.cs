@@ -43,6 +43,9 @@ namespace com.google.apps.peltzer.client.model.core
                 var original = mesh.VertexPositionInMeshCoords(id);
                 var position = motion.Apply(id, original);
                 op.ModifyVertexMeshSpace(id, position);
+                // Alignment to a reference feature must not consume a different
+                // local corner just because the model is displayed at large scale.
+                if (motion.AlignOnly) continue;
 
                 // As in JoinDuplicateVertices, keep the moved vertex. Do not weld
                 // unrelated surfaces or collapse existing fine detail on a tiny drag.

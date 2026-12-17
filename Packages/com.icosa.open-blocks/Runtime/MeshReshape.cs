@@ -28,14 +28,16 @@ namespace com.google.apps.peltzer.client.model.core
         public readonly struct Motion
         {
             public readonly Matrix4x4 Transform;
+            internal readonly bool AlignOnly;
             private readonly IReadOnlyDictionary<int, Vector3> m_Normals;
 
             private readonly IReadOnlyDictionary<Vector3, Vector3> m_Offsets;
 
             public Motion(Matrix4x4 transform, IReadOnlyDictionary<int, Vector3> normals = null,
-                IReadOnlyDictionary<Vector3, Vector3> offsets = null)
+                IReadOnlyDictionary<Vector3, Vector3> offsets = null, bool alignOnly = false)
             {
                 Transform = transform;
+                AlignOnly = alignOnly;
                 m_Normals = normals;
                 m_Offsets = offsets;
             }

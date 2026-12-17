@@ -164,7 +164,7 @@ namespace TiltBrush
         private float? m_PreviewNormalPull;
         private Matrix4x4 m_PreviewPose;
         private int? m_PreviewWeld;
-        private (MMesh mesh, int id)? m_PreviewVertexSnap;
+        private Vector3? m_PreviewVertexSnap;
         private bool m_PreviewValid;
         private bool m_HasHeldSurface;
         private Vector3 m_TaperCenter;
@@ -237,10 +237,10 @@ namespace TiltBrush
         private void UpdateSurfacePreview(Matrix4x4 motion, float taper, bool held, Vector3 tip)
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
-            (MMesh mesh, int id)? snap = m_VertexContact is { } contact
-                ? (contact.mesh, contact.id) : null;
+            var snap = m_VertexContact?.Local;
             if ((m_ProjectFaces && m_ProjectionChanged) || allowNoncoplanar != m_PreviewAllowNoncoplanar ||
-                !motion.Equals(m_PreviewPose) || m_PreviewVertexSnap != snap ||
+                !motion.Equals(m_PreviewPose) || !System.Nullable.Equals(m_PreviewVertexSnap, snap) ||
+                m_PreviewWeld != WeldVertexId ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
                 m_PreviewAllowNoncoplanar = allowNoncoplanar;
@@ -324,17 +324,16 @@ namespace TiltBrush
             bool? movedTogether = null;
             foreach (var part in m_PreviewParts)
             {
-                if (m_PreviewVertexSnap is { } snap)
+                if (m_PreviewVertexSnap is { } point)
                 {
                     // Only a single grabbed vertex can snap. Map it straight to the
                     // destination, avoiding a round trip through world coordinates.
                     var mesh = part.Hit.Mesh;
-                    var point = mesh == snap.mesh ? mesh.VertexPositionInMeshCoords(snap.id)
-                        : mesh.ModelCoordsToMeshCoords(snap.mesh.VertexPositionInModelCoords(snap.id));
                     // Allow coincident welds and preserve precise snaps below hand jitter.
                     movedTogether = m_PreviewWeld.HasValue ||
                         !point.Equals(mesh.VertexPositionInMeshCoords(part.Vertices[0]));
-                    part.Motion = new MeshReshape.Motion(Matrix4x4.TRS(point, Quaternion.identity, Vector3.zero));
+                    part.Motion = new MeshReshape.Motion(Matrix4x4.TRS(point, Quaternion.identity, Vector3.zero),
+                        alignOnly: !m_PreviewWeld.HasValue);
                     continue;
                 }
                 var inverse = part.Frame.inverse;
