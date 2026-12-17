@@ -955,6 +955,26 @@ namespace TiltBrush.Tests
             memory.StepForward();
             Assert.AreEqual(Color.blue, copiedStroke.m_Color);
             Assert.AreSame(duplicate, copiedStroke.Canvas);
+            yield return ScrubToDrawing(0, original);
+
+            // Clearing the second drawing needs a new blank and retirement of
+            // the old handle. The untouched hold must survive both swaps.
+            int DrawingCount() => document.GetLayersManaged().Single(info => info.Id == layer).PaintNumDrawings;
+            ulong beforeErase = ReadFrame(2);
+            Assert.IsTrue(memory.PerformAndRecordCommand(new DeleteStrokeCommand(copiedStroke)));
+            yield return ScrubToDrawing(0, original);
+            ulong blank = ReadFrame(2);
+            Assert.AreNotEqual(beforeErase, blank);
+            Assert.AreNotEqual(a, blank);
+            Assert.AreEqual(blank, ReadFrame(3));
+            Assert.AreEqual(a, ReadFrame(0));
+            Assert.AreEqual(2, DrawingCount());
+            memory.StepBack();
+            yield return ScrubToDrawing(2, duplicate);
+            Assert.AreNotEqual(blank, ReadFrame(2));
+            Assert.AreEqual(a, ReadFrame(1));
+            Assert.AreEqual(2, DrawingCount());
+            Assert.IsTrue(copiedStroke.IsGeometryEnabled);
         }
 
         private static Stroke AuthorBatchedStroke(Stroke sample, CanvasScript canvas,
