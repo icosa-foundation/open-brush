@@ -27,18 +27,21 @@ namespace TiltBrush
         public readonly int? LastVertices;
         public readonly bool LegacyExceeded;
         public readonly MemorySignal Notification;
+        public readonly double? NotificationTime;
+        public readonly double PublishTime = MemorySample.Now;
         public readonly MemoryAssessment Assessment;
         public readonly App.AppState State = App.CurrentState;
 
         public MemorySnapshot(MemorySample sample, MemoryOperation operation, double durationMs,
-            MemorySignal notification, int dispatchFrame)
+            MemorySignal notification, double? notificationTime, int dispatchFrame)
         {
             Sample = sample;
             Operation = operation;
             DurationMs = durationMs;
             DispatchFrame = dispatchFrame;
             Notification = notification;
-            Assessment = new MemoryAssessment(sample, notification, MemorySample.Now);
+            NotificationTime = notificationTime;
+            Assessment = new MemoryAssessment(sample, notification, PublishTime);
             var sketch = SketchMemoryScript.m_Instance;
             if (sketch != null)
             {
@@ -69,8 +72,10 @@ namespace TiltBrush
         double m_NextSample;
         double m_Earliest;
         MemoryOperation m_Pending = MemoryOperation.Startup;
-        int m_Notifications;
-        int m_CurrentNotifications;
+        volatile MemorySignal m_PendingSignal;
+        double m_PendingSignalTime;
+        MemorySignal m_CurrentSignal;
+        double? m_CurrentSignalTime;
 
         public MemorySnapshot Latest { get; private set; }
         public event Action<MemorySnapshot> Changed;
@@ -85,14 +90,26 @@ namespace TiltBrush
             Application.memoryUsageChanged += OnUsageChanged;
         }
 
-        void OnLowMemory() => Interlocked.Exchange(ref m_Notifications, (int)MemorySignal.LowMemoryOrCritical);
+        void QueueSignal(MemorySignal signal)
+        {
+            // Keep the first timestamp at the highest severity in this burst.
+            // The worker releases this lock before calling the OS.
+            lock (m_Gate)
+            {
+                if (signal <= m_PendingSignal) { return; }
+                m_PendingSignalTime = MemorySample.Now;
+                m_PendingSignal = signal;
+            }
+        }
+
+        void OnLowMemory() => QueueSignal(MemorySignal.LowMemoryOrCritical);
 
         void OnUsageChanged(in ApplicationMemoryUsageChange change)
         {
             if (change.memoryUsage == ApplicationMemoryUsage.Critical) { OnLowMemory(); }
             else if (change.memoryUsage == ApplicationMemoryUsage.High)
             {
-                Interlocked.CompareExchange(ref m_Notifications, (int)MemorySignal.High, 0);
+                QueueSignal(MemorySignal.High);
             }
         }
 
@@ -103,7 +120,7 @@ namespace TiltBrush
             if (m_Paused == paused) { return; }
             // A callback queued during suspension may be minutes old by the time we resume.
             // Start a fresh observation window on both transitions.
-            Interlocked.Exchange(ref m_Notifications, 0);
+            lock (m_Gate) { m_PendingSignal = MemorySignal.None; }
             m_Paused = paused;
             if (paused)
             {
@@ -134,9 +151,16 @@ namespace TiltBrush
 
             double now = MemorySample.Now;
             if (now < m_Earliest) { return; }
-            m_CurrentNotifications = Interlocked.Exchange(ref m_Notifications, 0);
-            if (m_CurrentNotifications != 0) { Request(MemoryOperation.Notification); }
-            if (m_Pending == MemoryOperation.Periodic && now < m_NextSample) { return; }
+            if (m_Pending == MemoryOperation.Periodic && now < m_NextSample &&
+                m_PendingSignal == MemorySignal.None) { return; }
+
+            lock (m_Gate)
+            {
+                m_CurrentSignal = m_PendingSignal;
+                m_CurrentSignalTime = m_CurrentSignal == MemorySignal.None ? (double?)null : m_PendingSignalTime;
+                m_PendingSignal = MemorySignal.None;
+            }
+            if (m_CurrentSignal != MemorySignal.None) { Request(MemoryOperation.Notification); }
 
             m_Operation = m_Pending;
             m_DispatchFrame = Time.frameCount;
@@ -161,7 +185,7 @@ namespace TiltBrush
         {
             using var publish = s_Publish.Auto();
             Latest = new MemorySnapshot(result, m_Operation, m_DurationMs,
-                (MemorySignal)m_CurrentNotifications, m_DispatchFrame);
+                m_CurrentSignal, m_CurrentSignalTime, m_DispatchFrame);
             Changed?.Invoke(Latest);
         }
 

@@ -31,10 +31,14 @@ namespace TiltBrush
             double now = MemorySample.Now;
             string systemAge = system == null ? "n/a" : $"{now - system.Time:F3}";
             string fraction = sample.BudgetFraction?.ToString("P1") ?? "n/a";
+            string callbackDelay = snapshot.NotificationTime is double received
+                ? $"{(snapshot.PublishTime - received) * 1000:F2}" : "n/a";
             return $"t={sample.Time:F3} source={sample.Source} state={snapshot.State} operation={snapshot.Operation} " +
                 $"dispatchFrame={snapshot.DispatchFrame} publishFrame={snapshot.PublishFrame} " +
                 $"lastVertices={snapshot.LastVertices} legacyExceeded={snapshot.LegacyExceeded} " +
-                $"callback={snapshot.Notification} candidateSeverity={snapshot.Assessment.Severity} " +
+                $"callback={snapshot.Notification} callbackTimeSec={snapshot.NotificationTime?.ToString("F3") ?? "n/a"} " +
+                $"callbackToPublishMs={callbackDelay} " +
+                $"candidateSeverity={snapshot.Assessment.Severity} " +
                 $"reasons=[{snapshot.Assessment.Reasons}] queryMs={snapshot.DurationMs:F2} " +
                 $"sampleAgeSec={now - sample.Time:F3} systemAgeSec={systemAge} " +
                 $"MiB {sample.Metric}={MiB(sample.Footprint)} privateCommit={MiB(sample.PrivateCommit)} " +
