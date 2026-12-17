@@ -14,6 +14,7 @@
 
 #undef MMESH_PARANOID_INTEGRITY_CHECK
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using UnityEngine;
 
 using System;
@@ -513,6 +514,9 @@ namespace com.google.apps.peltzer.client.model.core
         {
             return facesById.Values;
         }
+
+        internal Vector3 CalculateLoopNormal(ReadOnlyCollection<int> loop) =>
+            MeshMath.CalculateNormal(loop, verticesById);
 
         /// <summary>
         /// Gets the face with the supplied id.

@@ -15,6 +15,7 @@
 // Adapted from Open Blocks MeshFixer and MeshUtil. Batch the cleanup into one
 // operation so a drag never publishes a partially repaired revision.
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using com.google.apps.peltzer.client.model.util;
 using UnityEngine;
 
@@ -234,17 +235,19 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        private static bool CanClipCorner(MMesh mesh, Face face, int previous, int corner, int next)
+        private static bool CanClipCorner(MMesh mesh, ReadOnlyCollection<int> loop, Vector3 normal,
+            int previous, int corner, int next)
         {
             var a = mesh.VertexPositionInMeshCoords(previous);
             var b = mesh.VertexPositionInMeshCoords(corner);
             var c = mesh.VertexPositionInMeshCoords(next);
-            if (!Math3d.IsConvex(b, a, c, face.normal)) return false;
+            if (!Math3d.IsConvex(b, a, c, normal)) return false;
 
             // A convex corner on a concave loop can still cover a different arm.
             // As in the triangulator, reject points on the proposed diagonal too.
-            foreach (int id in face.vertexIds)
+            for (int i = 0; i < loop.Count; i++)
             {
+                int id = loop[i];
                 if (id == previous || id == corner || id == next) continue;
                 if (Math3d.TriangleContainsPoint(a, b, c, mesh.VertexPositionInMeshCoords(id))) return false;
             }
@@ -254,6 +257,7 @@ namespace com.google.apps.peltzer.client.model.core
         private static bool SplitFaceIfNeeded(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
         {
             var loop = face.vertexIds;
+            List<int> remainder = null;
             while (!MeshMath.AreVerticesCoplanar(mesh, loop))
             {
                 // Open Blocks MeshUtil.SplitFaceAtConvexVertex keeps the original
@@ -270,9 +274,11 @@ namespace com.google.apps.peltzer.client.model.core
                 if (index < 0) index = 0;
                 int previous = loop[(index + loop.Count - 1) % loop.Count];
                 int next = loop[(index + 1) % loop.Count];
-                if (!CanClipCorner(mesh, face, previous, loop[index], next))
+                var normal = remainder == null ? face.normal : mesh.CalculateLoopNormal(loop);
+                if (!CanClipCorner(mesh, loop, normal, previous, loop[index], next))
                 {
-                    var triangles = face.GetTriangulation(mesh);
+                    var polygon = remainder == null ? face : new Face(face.id, loop, normal, face.properties);
+                    var triangles = polygon.GetTriangulation(mesh);
                     if (triangles.Count != loop.Count - 2) return false;
                     for (int i = 0; i < triangles.Count; ++i)
                     {
@@ -284,12 +290,16 @@ namespace com.google.apps.peltzer.client.model.core
                     return true;
                 }
                 op.AddFace(new List<int> { previous, loop[index], next }, face.properties);
-                var remainder = new List<int>(loop);
+                // Keep one private working loop. Publish only the final remainder
+                // so an immutable face never refers to an intermediate edit.
+                if (remainder == null)
+                {
+                    remainder = new List<int>(loop);
+                    loop = remainder.AsReadOnly();
+                }
                 remainder.RemoveAt(index);
-                loop = remainder.AsReadOnly();
-                face = new Face(face.id, loop, MeshMath.CalculateNormal(remainder.ConvertAll(mesh.GetVertex)), face.properties);
-                op.ModifyFace(face);
             }
+            if (remainder != null) op.ModifyFace(face.id, loop, face.properties);
             return true;
         }
     }
