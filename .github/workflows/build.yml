@@ -1517,7 +1517,7 @@ jobs:
           mv build_android_quest/*/com.Icosa.OpenBrush*.symbols.zip releases/symbols.zip
 
           cd releases
-          unzip symbols.zip
+          pwsh -NoProfile -Command 'Expand-Archive -LiteralPath symbols.zip -DestinationPath . -ErrorAction Stop'
           curl -fsSL --retry 3 'https://www.oculus.com/download_app/?id=1076686279105243' -o ovr-platform-util.exe
 
           if [ "$PRERELEASE" == "false" ]
