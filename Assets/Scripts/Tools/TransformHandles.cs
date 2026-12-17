@@ -97,46 +97,6 @@ namespace TiltBrush
             return hit;
         }
 
-        // A desktop ray has no tip depth. Project onto the actual ring or square,
-        // and onto a camera-facing plane containing each shaft for translation
-        // and scale. Pick uses the same geometry and priorities as VR.
-        internal static Handle PickRay(Ray ray, Vector3 pivot, Quaternion orientation, int scaleMask,
-            Vector3 view, bool translationOnly, out Vector3 point, out Plane dragPlane)
-        {
-            point = default;
-            dragPlane = new Plane(view, pivot);
-            if (!dragPlane.Raycast(ray, out float depth)) return Handle.None;
-            point = ray.GetPoint(depth);
-            if ((point - pivot).sqrMagnitude < Radius * Radius * .23f * .23f) return Handle.Center;
-            if (!translationOnly && OnOuterRing(point, pivot, view)) return Handle.Uniform;
-
-            float nearest = float.PositiveInfinity;
-            Handle best = Handle.None;
-            for (int i = 0; i < 3; i++)
-            {
-                var axis = orientation * Axis(i);
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    bool shaft = pass == 0;
-                    var normal = shaft ? Vector3.ProjectOnPlane(view, axis).normalized : axis;
-                    // Nearly edge-on planes amplify a pixel of movement into a large jump.
-                    if (Mathf.Abs(Vector3.Dot(normal, ray.direction)) < .08f) continue;
-                    var plane = new Plane(normal, pivot);
-                    if (!plane.Raycast(ray, out depth) || depth >= nearest) continue;
-                    var p = ray.GetPoint(depth);
-                    var hit = Pick(p, pivot, orientation, scaleMask, translationOnly);
-                    if (hit == Handle.None || hit == Handle.Center || Index(hit) != i) continue;
-                    bool onShaft = (hit >= Handle.MoveX && hit <= Handle.MoveZ) || IsAxisScale(hit);
-                    if (shaft != onShaft) continue;
-                    nearest = depth;
-                    best = hit;
-                    dragPlane = plane;
-                    point = p;
-                }
-            }
-            return best;
-        }
-
         internal Handle Active { get; private set; }
         internal Vector3 Pivot { get; private set; }
         private Vector3 m_StartPoint;

@@ -60,7 +60,7 @@ namespace TiltBrush
                 _ => null
             };
             if (label != null) OutputWindowScript.m_Instance?.CreateInfoCardAtController(
-                InputManager.ControllerName.Brush, label, alsoConsole: !InputManager.m_Instance.AllowVrControllers);
+                InputManager.ControllerName.Brush, label, alsoConsole: false);
         }
 
         private bool MeshMode => Mode == EditMode.Move || Mode == EditMode.Select;
@@ -250,7 +250,7 @@ namespace TiltBrush
                 else if (MeshMode)
                 {
                     if (m_MovePivot) m_MovePivot = false;
-                    else if (CanEditMeshPivot(ray, desktop)) m_MovePivot = true;
+                    else if (!desktop && CanEditMeshPivot(ray.origin)) m_MovePivot = true;
                     else if (Mode == EditMode.Move) m_Clone = !m_Clone;
                 }
                 else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
