@@ -3389,6 +3389,10 @@ namespace TiltBrush.Tests
                     drawingPose.translation, drawingPose.rotation, drawingPose.scale * 2);
                 Assert.Less(Vector3.Distance(sampleBefore, createPath.Widget.Path.GetPosition(sampleTime)), 0.0001f,
                     "Scaling the active drawing should not bend its independent motion path.");
+                var snapshot = createPath.Widget.CopyForCanvas(drawingCanvas);
+                var firstKnot = createPath.Widget.Path.PositionKnots[0];
+                Assert.AreEqual(firstKnot.TangentMagnitude * createPath.Widget.Canvas.Pose.scale,
+                    snapshot.PathKnots[0].TangentMagnitude * drawingCanvas.Pose.scale, 0.0001f);
             }
             finally
             {

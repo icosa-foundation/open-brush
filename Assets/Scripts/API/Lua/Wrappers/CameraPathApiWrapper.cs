@@ -238,7 +238,8 @@ namespace TiltBrush
         [LuaDocsReturnValue("An independent camera path")]
         public CameraPathApiWrapper Duplicate()
         {
-            var copy = CreateFromKnots(_CameraPathWidget.AsSerializable(), App.Scene.MainCanvas);
+            var canvas = App.Scene.MainCanvas;
+            var copy = CreateFromKnots(_CameraPathWidget.CopyForCanvas(canvas), canvas);
             return new CameraPathApiWrapper(copy);
         }
 

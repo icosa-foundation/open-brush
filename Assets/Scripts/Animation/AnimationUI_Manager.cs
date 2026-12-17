@@ -50,7 +50,7 @@ namespace TiltBrush.FrameAnimation
         int m_PreviousShowingFrame = -1;
         int m_PreviousCanvasBatches;
         CanvasScript m_LastCanvas;
-        GameObject m_AnimationPathCanvas;
+        internal CanvasScript AnimationPathCanvas { get; private set; }
         bool m_AnimationMode = true;
         float m_SliderFrameSize = 0.12f; // Visual size of frame on timeline
         float m_TimelineOffset;
@@ -1910,11 +1910,11 @@ namespace TiltBrush.FrameAnimation
             timelineFrameObjects = new List<GameObject>();
             ResetTimeline();
 
-            if (m_AnimationPathCanvas == null)
+            if (AnimationPathCanvas == null)
             {
-                m_AnimationPathCanvas = new GameObject("AnimationPaths");
-                m_AnimationPathCanvas.transform.SetParent(App.Scene.transform, worldPositionStays: false);
-                m_AnimationPathCanvas.AddComponent<CanvasScript>();
+                var paths = new GameObject("AnimationPaths");
+                paths.transform.SetParent(App.Scene.transform, worldPositionStays: false);
+                AnimationPathCanvas = paths.AddComponent<CanvasScript>();
             }
         }
 
@@ -2135,7 +2135,7 @@ namespace TiltBrush.FrameAnimation
         internal CameraPathWidget AttachAnimationPath(CameraPathWidget pathwidget, int trackNum, int frameNum)
         {
             GameObject moveTransform = pathwidget.gameObject;
-            moveTransform.transform.SetParent(m_AnimationPathCanvas.transform);
+            moveTransform.transform.SetParent(AnimationPathCanvas.transform);
 
             pathwidget.SetPathAnimation(true);
             // Loading, copying and Undo must all respect the current path tool visibility.
@@ -2172,7 +2172,7 @@ namespace TiltBrush.FrameAnimation
         }
 
         internal CameraPathWidget ReplaceAnimationPath(int track, FrameProjection.ProjectedSpan span,
-            CameraPathMetadata snapshot)
+            CameraPathWidget source)
         {
             // Hide first so one Undo removes the new path before restoring the old motion.
             // Both the path tool and scripts attach at the start of the entire hold.
@@ -2180,9 +2180,9 @@ namespace TiltBrush.FrameAnimation
             var previous = span.Frame.AnimatedPath;
             if (previous != null) new HideWidgetCommand(previous, edit);
             var location = (track, span.StartFrame);
-            var create = snapshot == null
+            var create = source == null
                 ? new CreateWidgetCommand(edit, location)
-                : new CreateWidgetCommand(snapshot, App.Scene.MainCanvas, edit, location);
+                : new CreateWidgetCommand(source.CopyForCanvas(AnimationPathCanvas), AnimationPathCanvas, edit, location);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
             return (CameraPathWidget)create.Widget;
         }

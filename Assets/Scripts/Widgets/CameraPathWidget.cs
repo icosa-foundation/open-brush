@@ -633,12 +633,30 @@ namespace TiltBrush
             return m_Path.SerializeToCameraPathMetadata();
         }
 
-        static public CameraPathWidget CreateEmpty()
+        internal CameraPathMetadata CopyForCanvas(CanvasScript destination)
+        {
+            var snapshot = AsSerializable();
+            // Positions already use room coordinates. Tangent lengths and camera
+            // speeds are in canvas units and must follow the same physical curve.
+            float ratio = Mathf.Abs(Canvas.Pose.scale / destination.Pose.scale);
+            if (ratio != 1f)
+            {
+                foreach (var position in snapshot.PathKnots) position.TangentMagnitude *= ratio;
+                for (int i = 0; i < snapshot.SpeedKnots.Length; ++i)
+                {
+                    var knot = m_Path.SpeedKnots[i];
+                    snapshot.SpeedKnots[i].Speed = knot.ToSpeedValue(knot.CameraSpeed * ratio);
+                }
+            }
+            return snapshot;
+        }
+
+        static public CameraPathWidget CreateEmpty(CanvasScript canvas = null)
         {
             // Create a new widget.
             CameraPathWidget widget = Instantiate<CameraPathWidget>(
                 WidgetManager.m_Instance.CameraPathWidgetPrefab);
-            widget.transform.parent = App.Scene.MainCanvas.transform;
+            widget.transform.parent = (canvas != null ? canvas : App.Scene.MainCanvas).transform;
 
             // The scale of path widgets is arbitrary.  However, the scale should be one at creation
             // time so the knots added below have appropriate mesh scales.
@@ -649,10 +667,10 @@ namespace TiltBrush
             return widget;
         }
 
-        static public CameraPathWidget CreateFromSaveData(CameraPathMetadata cameraPath)
+        static public CameraPathWidget CreateFromSaveData(CameraPathMetadata cameraPath, CanvasScript canvas = null)
         {
-
-            CameraPathWidget widget = CreateEmpty();
+            if (cameraPath.belongsAnimation) canvas = App.Scene.animationUI_manager?.AnimationPathCanvas;
+            CameraPathWidget widget = CreateEmpty(canvas);
 
             // Add the path knots and set their tangent speed.
             for (int i = 0; i < cameraPath.PathKnots.Length; ++i)

@@ -154,7 +154,7 @@ namespace TiltBrush
                 return;
             }
             if (source != span.Frame.AnimatedPath)
-                manager.ReplaceAnimationPath(track, span, source.AsSerializable());
+                manager.ReplaceAnimationPath(track, span, source);
         }
 
         [ApiEndpoint("animation.path.clear", "Remove motion from the current drawing for its entire hold.")]

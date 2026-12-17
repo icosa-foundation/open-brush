@@ -140,9 +140,8 @@ namespace TiltBrush
             }
             else if (m_PathData != null)
             {
-                var created = CameraPathWidget.CreateFromSaveData(m_PathData);
+                var created = CameraPathWidget.CreateFromSaveData(m_PathData, m_Canvas);
                 m_PathData = null;
-                if (created.Canvas != m_Canvas) created.SetCanvas(m_Canvas);
                 created.Path.RefreshEntirePath();
                 m_Widget = created;
                 m_TiltMeterCost = created.GetTiltMeterCost();
