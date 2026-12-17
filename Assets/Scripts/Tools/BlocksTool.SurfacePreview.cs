@@ -14,6 +14,10 @@ namespace TiltBrush
         {
             public FaceHit Hit;
             public int[] Vertices;
+            public Dictionary<int, Vector3> FaceNormals;
+            public MeshReshape.Motion Motion;
+            public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
+                Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
             public int[] Faces;
             public Matrix4x4 Frame;
             public Renderer SourceRenderer;
@@ -28,6 +32,8 @@ namespace TiltBrush
 
         private readonly List<PreviewPart> m_PreviewParts = new();
         private Dictionary<int, int> m_PreviewColors;
+        private bool m_ProjectFaces;
+        private bool m_PreviewProjectFaces;
         private float? m_NormalPull;
         private float? m_PreviewNormalPull;
         private Matrix4x4 m_PreviewPose;
@@ -51,6 +57,10 @@ namespace TiltBrush
                 {
                     Hit = hit,
                     Vertices = group.SelectMany(ElementIds).Distinct().ToArray(),
+                    FaceNormals = Mode == EditMode.Reshape
+                        ? MeshReshape.FaceNormals(group.Where(h => h.Kind == Element.Face).Select(h => h.Face))
+                        : null,
+                    Motion = new MeshReshape.Motion(Matrix4x4.identity),
                     Faces = Mode == EditMode.Extrude ? group.Select(h => h.Face.id).ToArray() : null,
                     Frame = hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS),
                     SourceRenderer = renderer,
@@ -72,6 +82,7 @@ namespace TiltBrush
                 m_TaperCenter = sum / count;
             }
             m_HasHeldSurface = false;
+            m_PreviewProjectFaces = false;
             m_PreviewNormalPull = null;
             m_PreviewPose = Matrix4x4.identity;
             m_PreviewWeld = null;
@@ -112,8 +123,10 @@ namespace TiltBrush
 
         private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)
         {
-            if (!motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld || m_NormalPull != m_PreviewNormalPull)
+            if (!motion.Equals(m_PreviewPose) || m_SnapVertex != m_PreviewWeld ||
+                m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
+                m_PreviewProjectFaces = m_ProjectFaces;
                 m_PreviewNormalPull = m_NormalPull;
                 m_PreviewPose = motion;
                 m_PreviewWeld = m_SnapVertex;
@@ -161,11 +174,11 @@ namespace TiltBrush
         private bool EvaluateSurface(Matrix4x4 motion, bool preview)
         {
             const float tolerance = 0.001f * App.METERS_TO_UNITS;
+            foreach (var part in m_PreviewParts)
+                part.Motion = new MeshReshape.Motion(part.Frame.inverse * motion * part.Frame,
+                    m_PreviewProjectFaces ? part.FaceNormals : null);
             bool moved = m_PreviewParts.Any(part => part.Vertices.Any(id =>
-            {
-                var point = part.Hit.Vertex(id);
-                return (motion.MultiplyPoint3x4(point) - point).sqrMagnitude > tolerance * tolerance;
-            }));
+                (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > tolerance * tolerance));
             foreach (var part in m_PreviewParts)
             {
                 if (!moved)
@@ -173,9 +186,8 @@ namespace TiltBrush
                     part.Candidate = null;
                     continue;
                 }
-                var local = part.Frame.inverse * motion * part.Frame;
                 if (Mode != EditMode.Extrude)
-                    part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, local, m_PreviewWeld);
+                    part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion, m_PreviewWeld);
                 else if (m_PreviewNormalPull.HasValue)
                 {
                     float distance = m_PreviewNormalPull.Value;
@@ -184,7 +196,7 @@ namespace TiltBrush
                     part.Candidate = FaceExtrusion.PullAlongNormals(part.Hit.Mesh, part.Faces, taper,
                         m_Taper < 1 ? 0.01f : 0, distance / part.Frame.MultiplyVector(Vector3.right).magnitude);
                 }
-                else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, local, m_Taper < 1 ? 0.01f : 0);
+                else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, part.Motion.Transform, m_Taper < 1 ? 0.01f : 0);
                 if (part.Candidate == null) return false;
             }
             // Accept all selected parts together. An invalid sample leaves the previous surfaces visible.

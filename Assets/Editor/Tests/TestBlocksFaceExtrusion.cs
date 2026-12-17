@@ -14,6 +14,26 @@ namespace TiltBrush
     internal class TestBlocksFaceExtrusion
     {
         [Test]
+        public void SnappedReshapeProjectsEachFaceAndAssignsSharedVerticesOnce()
+        {
+            var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 1);
+            var first = box.GetFaces().First();
+            var other = box.GetFaces().First(f => Vector3.Dot(first.normal, f.normal) == 0);
+            var normals = MeshReshape.FaceNormals(new[] { first, other });
+            var delta = first.normal * .1f + other.normal * .2f;
+            var motion = new MeshReshape.Motion(Matrix4x4.Translate(delta), normals);
+            var result = MeshReshape.MoveVertices(box, normals.Keys.ToArray(), motion, null);
+            Assert.NotNull(result);
+            foreach (int id in normals.Keys)
+            {
+                var offset = first.vertexIds.Contains(id) ? first.normal * .1f : other.normal * .2f;
+                var expected = box.VertexPositionInMeshCoords(id) + offset;
+                Assert.Less(Vector3.Distance(expected, result.VertexPositionInMeshCoords(id)), 1e-5f);
+            }
+            Assert.AreEqual(delta, motion.Apply(-1, Vector3.zero));
+        }
+
+        [Test]
         public void SnappedAdjacentCapsMoveAlongTheirOwnNormalsAndStayClosed()
         {
             var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 1);

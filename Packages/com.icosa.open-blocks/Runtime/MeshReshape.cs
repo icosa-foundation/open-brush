@@ -8,6 +8,36 @@ namespace com.google.apps.peltzer.client.model.core
 {
     public static class MeshReshape
     {
+        // Open Blocks Reshaper assigns a shared vertex to the first selected face.
+        // Loose edge and vertex selections still follow the full grid delta.
+        public static Dictionary<int, Vector3> FaceNormals(IEnumerable<Face> faces)
+        {
+            var normals = new Dictionary<int, Vector3>();
+            foreach (var face in faces)
+                foreach (int id in face.vertexIds)
+                    normals.TryAdd(id, face.normal);
+            return normals;
+        }
+
+        public readonly struct Motion
+        {
+            public readonly Matrix4x4 Transform;
+            private readonly IReadOnlyDictionary<int, Vector3> m_Normals;
+
+            public Motion(Matrix4x4 transform, IReadOnlyDictionary<int, Vector3> normals = null)
+            {
+                Transform = transform;
+                m_Normals = normals;
+            }
+
+            public Vector3 Apply(int id, Vector3 position)
+            {
+                if (m_Normals != null && m_Normals.TryGetValue(id, out var normal))
+                    return position + Vector3.Project(Transform.GetColumn(3), normal);
+                return Transform.MultiplyPoint3x4(position);
+            }
+        }
+
         public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Vector3 delta)
             => MoveVertices(source, vertices, Matrix4x4.Translate(delta));
 
@@ -16,6 +46,9 @@ namespace com.google.apps.peltzer.client.model.core
             => MoveVertices(source, vertices, motion, null);
 
         public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Matrix4x4 motion, int? weldTo)
+            => MoveVertices(source, vertices, new Motion(motion), weldTo);
+
+        public static MMesh MoveVertices(MMesh source, IReadOnlyList<int> vertices, Motion motion, int? weldTo)
         {
             var result = source.Clone();
             if (weldTo.HasValue && (vertices.Count != 1 || vertices[0] == weldTo.Value ||

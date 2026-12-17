@@ -24,7 +24,7 @@ namespace com.google.apps.peltzer.client.model.core
     {
         private const float MergeDistance = 0.008f;
 
-        internal static HashSet<int> MoveAndJoin(MMesh mesh, HashSet<int> moved, Matrix4x4 motion, int? weldTo)
+        internal static HashSet<int> MoveAndJoin(MMesh mesh, HashSet<int> moved, MeshReshape.Motion motion, int? weldTo)
         {
             var op = mesh.StartOperation();
             var affected = new HashSet<int>();
@@ -38,7 +38,7 @@ namespace com.google.apps.peltzer.client.model.core
                     continue;
                 }
                 var original = mesh.VertexPositionInMeshCoords(id);
-                var position = motion.MultiplyPoint3x4(original);
+                var position = motion.Apply(id, original);
                 op.ModifyVertexMeshSpace(id, position);
 
                 // As in JoinDuplicateVertices, keep the moved vertex. Do not weld

@@ -193,7 +193,9 @@ namespace TiltBrush
             }
             m_NormalPull = null;
             m_SnapVertex = null;
-            if (Mode != EditMode.Move && SnapHeld(desktop))
+            bool snapping = Mode != EditMode.Move && SnapHeld(desktop);
+            m_ProjectFaces = Mode == EditMode.Reshape && snapping;
+            if (snapping)
             {
                 turn = Quaternion.identity;
                 var frame = m_Target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
@@ -229,7 +231,7 @@ namespace TiltBrush
                     m_NormalPull = snapped.magnitude * Mathf.Sign(Vector3.Dot(snapped, m_Target.PullVector));
                     translation = m_Target.PullVector.normalized * m_NormalPull.Value;
                 }
-                else if (m_Target.Kind == Element.Face) translation = Vector3.Project(translation, m_Target.PullVector);
+                else if (!m_ProjectFaces && m_Target.Kind == Element.Face) translation = Vector3.Project(translation, m_Target.PullVector);
             }
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;
             return Matrix4x4.TRS(pivot + translation, turn, Vector3.one) * Matrix4x4.Translate(-pivot);
@@ -278,9 +280,10 @@ namespace TiltBrush
                 var vertices = new HashSet<int>(group.SelectMany(ElementIds));
                 if (dragging && Mode == EditMode.Reshape)
                 {
+                    var part = m_PreviewParts.Find(item => item.Hit.Mesh == h.Mesh);
                     foreach (int face in vertices.SelectMany(id => h.Mesh.reverseTable[id]).Distinct())
                         Draw(h.Mesh.GetFace(face).vertexIds.Select(id => vertices.Contains(id) ?
-                            motion.MultiplyPoint3x4(h.Vertex(id)) : h.Vertex(id)), true);
+                            part.MovedVertex(id) : h.Vertex(id)), true);
                 }
                 else foreach (var item in group)
                 {
