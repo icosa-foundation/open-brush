@@ -12,6 +12,7 @@ namespace TiltBrush
     public partial class BlocksTool
     {
         private bool m_Clone;
+        private bool Cloning => Mode == EditMode.Move && m_Clone;
         private float m_MeshScale = 1;
         private Matrix4x4 m_Mirror = Matrix4x4.identity;
         private readonly Dictionary<MMesh, (Mesh mesh, int frame)> m_Wires = new();
@@ -226,6 +227,15 @@ namespace TiltBrush
             return motion;
         }
 
+        private bool RemoveMeshGroup(FaceHit hit)
+        {
+            int group = hit.Mesh.groupId;
+            if (m_Selection.RemoveAll(h => h.Widget == hit.Widget && (h.Mesh == hit.Mesh ||
+                (group != MMesh.GROUP_NONE && h.Mesh.groupId == group))) == 0) return false;
+            m_MeshPivotLocal = null;
+            return true;
+        }
+
         private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
             float snapPressure)
         {
@@ -242,24 +252,29 @@ namespace TiltBrush
                 m_MovePivot = false;
                 m_MeshPivotLocal = null;
             }
-            bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover));
+            bool selecting = Mode == EditMode.Select;
+            bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover, includeShapes: !selecting));
             if (idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None &&
                 found && m_Selection.Count > 0 && RemovePickPressed(desktop))
-            {
-                // A sweep picks a group as a unit. Remove that same unit, keeping
-                // ungrouped parts independent and leaving handle snap input alone.
-                int group = hover.Mesh.groupId;
-                if (m_Selection.RemoveAll(h => h.Widget == hover.Widget && (h.Mesh == hover.Mesh ||
-                        (group != MMesh.GROUP_NONE && h.Mesh.groupId == group))) > 0)
-                    m_MeshPivotLocal = null;
-            }
+                RemoveMeshGroup(hover);
+
             if (idle && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
+            if (idle && selecting && down && found && !handleHit)
+            {
+                // Select toggles a group on contact. Only handles start a transform.
+                if (m_Selection.Count > 0 && m_Selection[0].Widget != hover.Widget) m_Selection.Clear();
+                if (!RemoveMeshGroup(hover))
+                {
+                    AddMeshGroup(hover);
+                    m_Sweeping = true;
+                }
+            }
             if (m_Sweeping)
             {
                 if (held && found && (m_Selection.Count == 0 || m_Selection[0].Widget == hover.Widget)) AddMeshGroup(hover);
                 if (!held) m_Sweeping = false;
             }
-            else if (!Dragging && down && found)
+            else if (!Dragging && down && found && (!selecting || handleHit))
             {
                 if (!m_Selection.Any(h => h.Widget == hover.Widget && h.Mesh == hover.Mesh))
                 {
@@ -299,7 +314,7 @@ namespace TiltBrush
                 return;
             }
             bool constrained = m_MeshHandles.Active != Handle.None && m_MeshHandles.Active != Handle.Center;
-            var step = constrained ? Vector2.zero : StickStep(desktop);
+            var step = constrained || (selecting && m_Selection.Count == 0) ? Vector2.zero : StickStep(desktop);
             if (m_Sweeping || (m_StepTargets != null && ((step.x < 0) != m_GroupStep))) step = Vector2.zero;
             if (!Dragging && !m_Sweeping && (step.x > 0 || step.y != 0 || (step.x < 0 && targets.Count > 1)))
             {
@@ -383,13 +398,15 @@ namespace TiltBrush
             if ((Dragging && !held) || stepReleased)
             {
                 RestoreMoveSurfaces();
-                bool keepSelection = m_MeshHandles.Active != Handle.None;
+                bool onHandle = m_MeshHandles.Active != Handle.None;
+                bool keepSelection = onHandle || (selecting && m_Selection.Count > 0);
+                var pivot = onHandle ? m_MeshHandles.Pivot : keepSelection ? MeshPivot : points.center;
                 List<FaceHit> next = null;
-                if (m_GroupStep) SetMeshGroup(targets);
-                else if ((Dragging && m_Clone) || !motion.isIdentity)
-                    next = ApplyMeshMotion(targets, motion, worldTurn, Dragging && m_Clone, keepSelection);
+                if (m_GroupStep) next = SetMeshGroup(targets, keepSelection);
+                else if ((Dragging && Cloning) || !motion.isIdentity)
+                    next = ApplyMeshMotion(targets, motion, worldTurn, Dragging && Cloning, keepSelection);
                 else if (keepSelection) next = new List<FaceHit>(targets);
-                var newPivot = motion.MultiplyPoint3x4(m_MeshHandles.Pivot);
+                var newPivot = motion.MultiplyPoint3x4(pivot);
                 CancelGesture();
                 if (next != null && next.Count > 0)
                 {
@@ -410,7 +427,7 @@ namespace TiltBrush
                     }
                 else DrawGroupBounds(points, 0, 1);
             }
-            else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && m_Clone);
+            else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && Cloning);
             foreach (var h in targets)
                 DrawWire(h.Mesh, motion * h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
         }
@@ -438,16 +455,24 @@ namespace TiltBrush
         private static bool WillUngroup(List<FaceHit> targets) => targets[0].Mesh.groupId != MMesh.GROUP_NONE &&
             targets.All(h => h.Mesh.groupId == targets[0].Mesh.groupId);
 
-        private static void SetMeshGroup(List<FaceHit> targets)
+        private static List<FaceHit> SetMeshGroup(List<FaceHit> targets, bool keepSelection)
         {
-            targets[0].Widget.EditBlocksMeshes(doc =>
+            var canvas = targets[0].Widget.Canvas;
+            var indices = keepSelection ? new List<int>(targets.Count) : null;
+            bool changed = targets[0].Widget.EditBlocksMeshes(doc =>
             {
                 bool ungroup = WillUngroup(targets);
                 int id = ungroup ? MMesh.GROUP_NONE : doc.meshes.Max(m => m.groupId) + 1;
                 var result = new List<MMesh>(doc.meshes);
-                foreach (var h in targets) result[result.IndexOf(h.Mesh)] = h.Mesh.CloneWithNewIdAndGroup(h.Mesh.id, id);
+                foreach (var h in targets)
+                {
+                    int index = result.IndexOf(h.Mesh);
+                    result[index] = h.Mesh.CloneWithNewIdAndGroup(h.Mesh.id, id);
+                    indices?.Add(index);
+                }
                 return result;
-            });
+            }, selectedSlots: indices);
+            return changed && keepSelection ? ResolveMeshSelection(canvas, indices) : null;
         }
 
         // Bake motion into native vertices. Keeping the mean mesh offset fixed preserves
@@ -491,15 +516,18 @@ namespace TiltBrush
                 }
                 return meshes;
             }, selectedSlots: indices);
-            if (!keepSelection || !changed) return null;
+            return changed && keepSelection ? ResolveMeshSelection(canvas, indices) : null;
+        }
 
+        private static List<FaceHit> ResolveMeshSelection(CanvasScript canvas, List<int> indices)
+        {
             // The edit can replace the owning widget, the part transforms and the meshes.
             var owner = ModelWidget.LayerBlocksModel(canvas);
             if (owner == null) return null;
             var parts = new Dictionary<int, Transform>();
             foreach (var filter in owner.GetMeshes())
                 if (filter.TryGetComponent(out BlocksMeshPart part)) parts[part.DocumentIndex] = filter.transform;
-            var selection = new List<FaceHit>(targets.Count);
+            var selection = new List<FaceHit>(indices.Count);
             foreach (int index in indices)
             {
                 if (!parts.TryGetValue(index, out var partTransform)) return null;

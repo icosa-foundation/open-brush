@@ -153,7 +153,7 @@ namespace TiltBrush
             if (desktop)
             {
                 var keyboard = Keyboard.current;
-                if (Mode == EditMode.Move && keyboard != null)
+                if (MeshMode && keyboard != null)
                 {
                     if (keyboard.leftBracketKey.wasPressedThisFrame) return Vector2.left;
                     if (keyboard.rightBracketKey.wasPressedThisFrame) return Vector2.right;
@@ -191,7 +191,7 @@ namespace TiltBrush
             }
             m_NormalPull = null;
             m_SnapVertex = null;
-            bool snapping = Mode != EditMode.Move && SnapHeld(desktop);
+            bool snapping = !MeshMode && SnapHeld(desktop);
             m_ProjectFaces = Mode == EditMode.Reshape && snapping;
             if (snapping)
             {

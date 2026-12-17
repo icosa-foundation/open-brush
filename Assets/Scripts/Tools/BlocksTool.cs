@@ -13,7 +13,7 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper, Erase }
+        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper, Erase, Select }
         internal enum Element { Face, Edge, Vertex }
         private enum CutMode { Face, Loop, Plane }
         private CutMode m_CutMode;
@@ -28,6 +28,7 @@ namespace TiltBrush
                 EditMode.Erase => m_DeletePart ? "Delete part" : "Erase mesh",
                 EditMode.Paint => m_PaintWhole ? "Paint mesh" : "Paint face",
                 EditMode.Eyedropper => "Pick face color",
+                EditMode.Select => m_MovePivot ? "Move pivot" : "Select meshes",
                 EditMode.Move => m_MovePivot ? "Move pivot" : m_Clone ? "Clone" : "Move",
                 EditMode.SubdivideFace => $"{m_CutMode} Cut",
                 EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar ? "Connected faces" : "Individual elements",
@@ -37,10 +38,12 @@ namespace TiltBrush
                 InputManager.ControllerName.Brush, label, alsoConsole: false);
         }
 
+        private bool MeshMode => Mode == EditMode.Move || Mode == EditMode.Select;
+
         internal void SelectMode(EditMode mode)
         {
             if (Mode == mode) return;
-            CancelGesture();
+            CancelGesture(keepMeshes: MeshMode && (mode == EditMode.Move || mode == EditMode.Select));
             Mode = mode;
             ModeChanged?.Invoke();
         }
@@ -96,7 +99,7 @@ namespace TiltBrush
         public override void HideTool(bool hide)
         {
             base.HideTool(hide);
-            if (hide) CancelGesture();
+            if (hide) CancelGesture(keepMeshes: MeshMode);
         }
 
         protected override void OnDestroy()
@@ -117,8 +120,10 @@ namespace TiltBrush
             base.OnDestroy();
         }
 
-        private void CancelGesture()
+        private void CancelGesture(bool keepMeshes = false)
         {
+            keepMeshes = keepMeshes && !InputBlocked() && m_Selection.Count > 0 &&
+                !(m_Selection[0].Widget is EditableModelWidget);
             ClearDissolvePreview();
             ClearBooleanPreview();
             ClearSurfacePreview();
@@ -126,7 +131,11 @@ namespace TiltBrush
             if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
             m_MovePivot = false;
-            m_MeshPivotLocal = null;
+            if (!keepMeshes)
+            {
+                m_MeshPivotLocal = null;
+                m_Selection.Clear();
+            }
             ClearMoveSnap();
             m_Target = default;
             m_Placing = false;
@@ -134,7 +143,6 @@ namespace TiltBrush
             m_Pull = 0;
             m_Taper = 1;
             m_Sweeping = false;
-            m_Selection.Clear();
             m_MeshScale = 1;
             m_Mirror = Matrix4x4.identity;
             if (m_Outline != null) m_Outline.enabled = false;
@@ -147,7 +155,7 @@ namespace TiltBrush
                 SketchControlsScript.m_Instance.IsViewOnly ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
             {
-                CancelGesture();
+                CancelGesture(keepMeshes: MeshMode && (ToolHidden() || IsEatingInput) && !ExitRequested());
                 return;
             }
             bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
@@ -183,11 +191,11 @@ namespace TiltBrush
                     m_DeletePart = !m_DeletePart;
                 }
                 else if (Mode == EditMode.Paint) m_PaintWhole = !m_PaintWhole;
-                else if (Mode == EditMode.Move)
+                else if (MeshMode)
                 {
                     if (m_MovePivot) m_MovePivot = false;
                     else if (!desktop && CanEditMeshPivot(ray.origin)) m_MovePivot = true;
-                    else m_Clone = !m_Clone;
+                    else if (Mode == EditMode.Move) m_Clone = !m_Clone;
                 }
                 else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
                 else if (Mode == EditMode.Extrude || Mode == EditMode.Reshape) ToggleCoplanarSelection();
@@ -209,7 +217,7 @@ namespace TiltBrush
                 UpdateBoolean(ray, rotation, down, desktop);
                 return;
             }
-            if (Mode == EditMode.Move)
+            if (MeshMode)
             {
                 UpdateMeshMove(ray, rotation, down, held, desktop, mouseDelta, MoveSnapPressure(desktop));
                 return;

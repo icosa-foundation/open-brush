@@ -70,7 +70,7 @@ namespace TiltBrush
                         if (doc == null || !filter.TryGetComponent(out BlocksMeshPart part)) continue;
                         mesh = doc.meshes[part.DocumentIndex];
                     }
-                    if (mesh.faceCount == 0 || (!m_Clone && widget == sourceWidget && mesh == source)) continue;
+                    if (mesh.faceCount == 0 || (!Cloning && widget == sourceWidget && mesh == source)) continue;
                     var candidate = new SnapTarget { Widget = widget, Part = filter.transform, Mesh = mesh };
                     var match = Geometry(mesh).Detect(Geometry(source), from, candidate.Frame);
                     if (!match.PreferredOver(best.Match)) continue;
