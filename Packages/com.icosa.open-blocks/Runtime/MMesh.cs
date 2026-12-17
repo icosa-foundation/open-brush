@@ -262,8 +262,27 @@ namespace com.google.apps.peltzer.client.model.core
               newGroupId,
               remixIds == null ? null : new HashSet<string>(remixIds))
             {
-                m_Topology = Topology
+                m_Topology = Topology,
+                m_ClosedSixVolume = this.m_ClosedSixVolume
             };
+        }
+
+        // Return null for an unchanged paint sample. A material change preserves
+        // normals, topology and volume, including on warped faces.
+        public MMesh Paint(int materialId, int? faceId = null)
+        {
+            MMesh painted = null;
+            if (faceId.HasValue) PaintFace(GetFace(faceId.Value));
+            else foreach (var face in facesById.Values) PaintFace(face);
+            return painted;
+
+            void PaintFace(Face face)
+            {
+                if (face.properties.materialId == materialId) return;
+                painted ??= Clone();
+                painted.facesById[face.id] = new Face(face.id, face.vertexIds, face.normal,
+                    new FaceProperties(materialId));
+            }
         }
 
         /// <summary>

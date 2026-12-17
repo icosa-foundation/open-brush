@@ -236,18 +236,8 @@ namespace TiltBrush
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
             var material = BlocksModelImporter.PaintMaterial(source, color);
-            return EditBlocksMesh(meshId, mesh =>
-            {
-                IEnumerable<Face> targets = wholeMesh ? mesh.GetFaces() : new[] { mesh.GetFace(faceId) };
-                var changed = targets.Where(face => face.properties.materialId != material.materialId).ToList();
-                if (changed.Count == 0) return null;
-                var painted = mesh.Clone();
-                var op = painted.StartOperation();
-                foreach (var face in changed)
-                    op.ModifyFace(face.id, face.vertexIds, new FaceProperties(material.materialId));
-                op.Commit();
-                return painted;
-            }, material, stroke);
+            return EditBlocksMesh(meshId, mesh => mesh.Paint(material.materialId, wholeMesh ? null : faceId),
+                material, stroke);
         }
 
         internal bool EraseBlocksMesh(int meshId, BlocksSurfaceStroke stroke = null)
