@@ -62,6 +62,15 @@ namespace com.google.apps.peltzer.client.model.export
             return sum / meshes.Count;
         }
 
+        // Standalone Open Blocks computes invalid bounds for a mesh with no vertices.
+        // Keep the original slots in the editable revision and embedded sketch payload.
+        public PeltzerFile ForStandaloneExport()
+        {
+            if (!meshes.Exists(mesh => mesh.faceCount == 0)) return this;
+            return new PeltzerFile(metadata, zoomFactor, materials,
+                meshes.FindAll(mesh => mesh.faceCount > 0));
+        }
+
         // Use the same inclusive bounds as ReadCount. During a committed edit,
         // unchanged parts are shared with the already validated previous revision.
         public string SerializationLimitError(PeltzerFile previous = null)

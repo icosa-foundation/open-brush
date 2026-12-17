@@ -110,6 +110,9 @@ namespace TiltBrush
             if (document == null || !string.IsNullOrEmpty(widget.Subtree))
                 return "error: Choose a whole native Blocks model.";
 
+            document = document.ForStandaloneExport();
+            if (document.meshes.Count == 0) return "error: No Blocks geometry to export.";
+
             string temporaryPath = null;
             try
             {
