@@ -132,19 +132,36 @@ namespace TiltBrush
         {
             m_SelectCoplanar = !m_SelectCoplanar;
             if (!m_SelectCoplanar) return;
-            foreach (var hit in m_Selection.Where(hit => hit.Kind == Element.Face).ToArray())
-                AddElement(hit);
+            var selected = SelectedFaces();
+            // Expand only the original seeds. Newly appended faces may have slightly different planes.
+            int count = m_Selection.Count;
+            for (int i = 0; i < count; i++)
+                if (m_Selection[i].Kind == Element.Face) ExpandConnected(m_Selection[i], selected);
         }
 
+        private HashSet<(ModelWidget, MMesh, int)> SelectedFaces()
+        {
+            var selected = new HashSet<(ModelWidget, MMesh, int)>();
+            foreach (var item in m_Selection)
+                if (item.Kind == Element.Face) selected.Add((item.Widget, item.Mesh, item.Face.id));
+            return selected;
+        }
+
+        // Both sweep and direct grab have already checked that the seed is new.
         private void AddElement(FaceHit hit)
         {
-            if (!m_Selection.Any(item => SameElement(item, hit))) m_Selection.Add(hit);
-            if (!m_SelectCoplanar || hit.Kind != Element.Face) return;
+            m_Selection.Add(hit);
+            if (m_SelectCoplanar && hit.Kind == Element.Face) ExpandConnected(hit, SelectedFaces());
+        }
+
+        private void ExpandConnected(FaceHit hit, HashSet<(ModelWidget, MMesh, int)> selected)
+        {
             foreach (int id in ConnectedRegion(hit))
             {
+                if (!selected.Add((hit.Widget, hit.Mesh, id))) continue;
                 var neighbor = hit;
                 neighbor.Face = hit.Mesh.GetFace(id);
-                if (!m_Selection.Any(item => SameElement(item, neighbor))) m_Selection.Add(neighbor);
+                m_Selection.Add(neighbor);
             }
         }
 
@@ -169,8 +186,12 @@ namespace TiltBrush
         {
             if (a.Mesh != b.Mesh || a.Widget != b.Widget || a.Kind != b.Kind) return false;
             if (a.Kind == Element.Face) return a.Face.id == b.Face.id;
-            var ids = ElementIds(a);
-            return ElementIds(b).All(ids.Contains);
+            var left = a.Face.vertexIds;
+            var right = b.Face.vertexIds;
+            int a0 = left[a.Index], b0 = right[b.Index];
+            if (a.Kind == Element.Vertex) return a0 == b0;
+            int a1 = left[(a.Index + 1) % left.Count], b1 = right[(b.Index + 1) % right.Count];
+            return (a0 == b0 && a1 == b1) || (a0 == b1 && a1 == b0);
         }
 
         private static bool Current(FaceHit hit)
