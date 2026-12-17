@@ -23,10 +23,7 @@ namespace TiltBrush.FrameAnimation
         public AddFrameCommand()
         {
             m_Manager = App.Scene.animationUI_manager;
-            m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
-            var (track, _) = m_TimelineLocation;
-            if (track >= 0 && m_Manager.GetTimelineCanvas(track, m_Manager.FrameOn) == App.Scene.ActiveCanvas)
-                m_TimelineLocation = (track, m_Manager.FrameOn);
+            m_TimelineLocation = m_Manager.GetActiveFrameLocation();
         }
 
         public override bool NeedsSave => m_Operation.Insertion?.ChangesTimeline ?? true;

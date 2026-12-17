@@ -1803,6 +1803,17 @@ namespace TiltBrush.FrameAnimation
             return contentCanvas;
         }
 
+        // A canvas identifies the start of a hold for serialization. Editing
+        // commands must restore the artist's exact frame within that hold.
+        internal (int Track, int Frame) GetActiveFrameLocation()
+        {
+            var canvas = App.Scene.ActiveCanvas;
+            var location = GetCanvasLocation(canvas);
+            if (location.Item1 < 0) return location;
+            var playhead = (location.Item1, FrameOn);
+            return LocationStillMatches(canvas, playhead) ? playhead : location;
+        }
+
         private bool LocationStillMatches(CanvasScript canvas, (int, int) location)
         {
             return location.Item1 >= 0 && location.Item1 < Timeline.Count &&

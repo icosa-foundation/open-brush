@@ -29,7 +29,7 @@ namespace TiltBrush.FrameAnimation
         public SplitFrameCommand()
         {
             m_Manager = App.Scene.animationUI_manager;
-            m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
+            m_TimelineLocation = m_Manager.GetActiveFrameLocation();
             m_SplitFrame = m_Manager.FrameOn;
             if (SelectionManager.m_Instance.HasSelection)
             {

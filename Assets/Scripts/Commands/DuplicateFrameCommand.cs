@@ -29,7 +29,7 @@ namespace TiltBrush.FrameAnimation
         public DuplicateFrameCommand()
         {
             m_Manager = App.Scene.animationUI_manager;
-            m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
+            m_TimelineLocation = m_Manager.GetActiveFrameLocation();
             if (SelectionManager.m_Instance.HasSelection)
             {
                 m_DeselectCommand = SelectionManager.m_Instance.CreateEndSelectionCommand();
