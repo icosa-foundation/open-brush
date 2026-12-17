@@ -83,6 +83,25 @@ namespace TiltBrush
         }
 
         [Test]
+        public void TaperRechecksShortEdgesAfterEachMidpointMerge()
+        {
+            var points = new[] { Vector3.zero, new Vector3(0.8f, 0, 0), new Vector3(1.6f, 0, 0),
+                new Vector3(1.6f, 1, 0), Vector3.up };
+            var vertices = Enumerable.Range(0, points.Length).ToDictionary(i => i, i => new Vertex(i, points[i]));
+            var face = new Face(0, new List<int> { 0, 1, 2, 3, 4 }.AsReadOnly(), vertices, new FaceProperties(1));
+            var mesh = new MMesh(1, Vector3.zero, Quaternion.identity, vertices, new Dictionary<int, Face> { { 0, face } });
+            var motion = Matrix4x4.Translate(Vector3.forward) * Matrix4x4.Scale(Vector3.one * 0.01f);
+            var result = FaceExtrusion.PullFaces(mesh, new[] { 0 }, motion, 0.01f);
+            // The first two edges start at 0.008. Merging the first leaves the
+            // second at 0.012. The right edge is exactly at the threshold.
+            Assert.AreEqual(4, result.GetFace(0).vertexIds.Count);
+            Assert.AreEqual(9, result.vertexCount);
+            var collapsedWall = result.GetFaces().Single(f => f.vertexIds.Contains(0) && f.vertexIds.Contains(1));
+            Assert.AreEqual(3, collapsedWall.vertexIds.Count);
+            Assert.IsTrue(result.GetVertices().Any(v => v.loc == new Vector3(0.004f, 0, 1)));
+        }
+
+        [Test]
         public void LoopCutReusesNarrowSharedCornerAndContinuesAcrossBothQuads()
         {
             var points = new[] { Vector3.zero, Vector3.right, new Vector3(0.01f, 1, 0),

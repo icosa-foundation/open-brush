@@ -183,6 +183,7 @@ namespace TiltBrush
                     m_PreviewProjectFaces ? part.FaceNormals : null);
             bool moved = m_PreviewParts.Any(part => part.Vertices.Any(id =>
                 (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > tolerance * tolerance));
+            float mergeDistance = m_Taper != 1 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
                 if (!moved)
@@ -199,11 +200,11 @@ namespace TiltBrush
                     var shift = m_Target.PullVector.normalized * distance;
                     var taper = part.Frame.inverse * Matrix4x4.Translate(-shift) * motion * part.Frame;
                     part.Candidate = FaceExtrusion.PullAlongNormals(part.Hit.Mesh, part.Faces, taper,
-                        m_Taper < 1 ? 0.01f : 0, distance / part.Frame.MultiplyVector(Vector3.right).magnitude,
+                        mergeDistance, distance / part.Frame.MultiplyVector(Vector3.right).magnitude,
                         m_PreviewAllowNoncoplanar);
                 }
                 else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, part.Motion.Transform,
-                    m_Taper < 1 ? 0.01f : 0, m_PreviewAllowNoncoplanar);
+                    mergeDistance, m_PreviewAllowNoncoplanar);
                 if (part.Candidate == null) return false;
             }
             // Accept all selected parts together. An invalid sample leaves the previous surfaces visible.

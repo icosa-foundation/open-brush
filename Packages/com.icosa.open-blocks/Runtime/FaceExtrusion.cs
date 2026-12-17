@@ -167,20 +167,33 @@ namespace com.google.apps.peltzer.client.model.core
                 return id;
             }
 
+            // Match ExtrusionOperation.Merge: a midpoint can lengthen or shorten
+            // either neighboring edge. Recheck in face order after each move.
             float threshold = distance * distance;
-            foreach (var face in faces)
+            bool moved;
+            do
             {
-                var loop = face.vertexIds;
-                for (int i = 0; i < loop.Count; ++i)
+                moved = false;
+                foreach (var face in faces)
                 {
-                    int a = loop[i], b = loop[(i + 1) % loop.Count];
-                    if ((positions[a] - positions[b]).sqrMagnitude <= threshold) parent[Find(b)] = Find(a);
+                    var loop = face.vertexIds;
+                    for (int i = 0; i < loop.Count; ++i)
+                    {
+                        int a = Find(loop[i]), b = Find(loop[(i + 1) % loop.Count]);
+                        if (a == b) continue;
+                        float separation = (positions[a] - positions[b]).sqrMagnitude;
+                        if (separation >= threshold) continue;
+                        parent[b] = a;
+                        // Coincident vertices (including full taper) need no rescan.
+                        if (separation == 0) continue;
+                        positions[a] = (positions[a] + positions[b]) * 0.5f;
+                        moved = true;
+                        break;
+                    }
+                    if (moved) break;
                 }
-            }
-            var roots = positions.Keys.ToDictionary(id => id, Find);
-            foreach (var cluster in roots.GroupBy(pair => pair.Value))
-                positions[cluster.Key] = cluster.Aggregate(Vector3.zero, (sum, pair) => sum + positions[pair.Key]) / cluster.Count();
-            return roots;
+            } while (moved);
+            return positions.Keys.ToDictionary(id => id, Find);
         }
 
         /// <summary>
