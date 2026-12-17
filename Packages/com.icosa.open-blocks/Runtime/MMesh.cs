@@ -152,6 +152,17 @@ namespace com.google.apps.peltzer.client.model.core
             set { _reverseTable = value; }
         }
 
+        // Walking every spoke of a fan from its pole would scan the entire fan
+        // for every edge. Iterate the smaller set and probe the other endpoint.
+        // A face containing both vertices can still have them on a diagonal.
+        internal (HashSet<int> candidates, HashSet<int> other) EdgeFaceCandidates(int a, int b)
+        {
+            var table = reverseTable;
+            var left = table[a];
+            var right = table[b];
+            return left.Count <= right.Count ? (left, right) : (right, left);
+        }
+
         /// <summary>
         /// Bounds of this mesh in model coordinates. NOT in mesh coordinates.
         /// </summary>

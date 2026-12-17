@@ -27,8 +27,10 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false)
         {
             var sides = new List<(Face face, int index)>();
-            foreach (int id in mesh.reverseTable[a])
+            var (candidates, other) = mesh.EdgeFaceCandidates(a, b);
+            foreach (int id in candidates)
             {
+                if (!other.Contains(id)) continue;
                 var face = mesh.GetFace(id);
                 for (int i = 0; i < face.vertexIds.Count; i++)
                 {

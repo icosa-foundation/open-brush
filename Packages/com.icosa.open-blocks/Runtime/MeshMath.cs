@@ -43,9 +43,10 @@ namespace com.google.apps.peltzer.client.model.core
                 {
                     int start = loop[i], end = loop[(i + 1) % loop.Count];
                     // Use the mesh's reverse table instead of building a second edge index.
-                    foreach (int id in mesh.reverseTable[end])
+                    var (candidates, other) = mesh.EdgeFaceCandidates(end, start);
+                    foreach (int id in candidates)
                     {
-                        if (result.Contains(id) || !mesh.reverseTable[start].Contains(id)) continue;
+                        if (result.Contains(id) || !other.Contains(id)) continue;
                         var face = mesh.GetFace(id);
                         if (!HasEdge(face.vertexIds, start, end)) continue;
                         if (!IsFaceCoplanarToPlane(mesh, face, plane, normal)) continue;

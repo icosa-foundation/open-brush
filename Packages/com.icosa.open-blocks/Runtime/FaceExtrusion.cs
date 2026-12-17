@@ -110,9 +110,10 @@ namespace com.google.apps.peltzer.client.model.core
                         {
                             int a = ids[i], b = ids[(i+1)%ids.Count];
                             if (!region.Boundary.Remove((b,a))) region.Boundary[(a,b)] = face.properties;
-                            foreach (int id in source.reverseTable[a])
+                            var (candidates, other) = source.EdgeFaceCandidates(a, b);
+                            foreach (int id in candidates)
                             {
-                                if (!remaining.Contains(id)) continue;
+                                if (!remaining.Contains(id) || !other.Contains(id)) continue;
                                 var neighbour = source.GetFace(id);
                                 if (!MeshMath.HasEdge(neighbour.vertexIds, b, a, directed: true) ||
                                     (!alongNormals && Vector3.Dot(face.normal,neighbour.normal) < 0.99999f)) continue;

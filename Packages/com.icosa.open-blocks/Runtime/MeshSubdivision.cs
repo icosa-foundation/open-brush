@@ -71,9 +71,10 @@ namespace com.google.apps.peltzer.client.model.core
                     int index = -1;
                     int incident = 0;
                     var edge = Key(entry.Start, entry.End);
-                    foreach (int id in mesh.reverseTable[entry.Start])
+                    var (candidates, other) = mesh.EdgeFaceCandidates(entry.Start, entry.End);
+                    foreach (int id in candidates)
                     {
-                        if (!mesh.reverseTable[entry.End].Contains(id)) continue;
+                        if (!other.Contains(id)) continue;
                         var candidate = mesh.GetFace(id);
                         var loop = candidate.vertexIds;
                         for (int i = 0; i < loop.Count; i++)
@@ -196,8 +197,9 @@ namespace com.google.apps.peltzer.client.model.core
                     vertices[key] = vertex = (id, p.Position);
                     // Insert the new vertex into every face sharing the edge, including
                     // neighbors outside the cut, so no T-junction is left behind.
-                    foreach (int neighbor in source.reverseTable[p.Start])
-                        if (source.reverseTable[p.End].Contains(neighbor)) affected.Add(neighbor);
+                    var (candidates, other) = source.EdgeFaceCandidates(p.Start, p.End);
+                    foreach (int neighbor in candidates)
+                        if (other.Contains(neighbor)) affected.Add(neighbor);
                 }
                 return vertex.id;
             }
