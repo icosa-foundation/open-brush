@@ -26,12 +26,14 @@ namespace TiltBrush.FrameAnimation
         private readonly UnityEngine.Object m_Source;
         private readonly uint m_UpdateCount;
         internal readonly long Drawing;
+        internal readonly GrabWidget Widget;
         internal readonly ImmAuthoringLayerProperties Properties;
 
-        private ImmAnimationMedia(long drawing, UnityEngine.Object source,
+        private ImmAnimationMedia(long drawing, GrabWidget widget, UnityEngine.Object source,
             ImmAuthoringLayerProperties properties)
         {
             Drawing = drawing;
+            Widget = widget;
             m_Source = source;
             if (source is Texture2D texture) m_UpdateCount = texture.updateCount;
             Properties = properties;
@@ -48,8 +50,23 @@ namespace TiltBrush.FrameAnimation
         internal static bool TryAdd(long drawing, CanvasScript canvas, GrabWidget widget,
             List<ImmAnimationMedia> previous, List<ImmAnimationMedia> media)
         {
+            if (!TryProject(drawing, canvas, widget, previous, media, null, out var entry)) return false;
+            media.Add(entry);
+            return true;
+        }
+
+        // Reuse the same compatibility rules for live edits. A changed source must take
+        // the normal rebuild path, never decode a texture or PCM during a drag.
+        internal bool TryRefresh(CanvasScript canvas, out ImmAnimationMedia entry) =>
+            TryProject(Drawing, canvas, Widget, null, null, this, out entry);
+
+        private static bool TryProject(long drawing, CanvasScript canvas, GrabWidget widget,
+            List<ImmAnimationMedia> previous, List<ImmAnimationMedia> media,
+            ImmAnimationMedia current, out ImmAnimationMedia entry)
+        {
+            entry = null;
             if (widget is SoundClipWidget sound)
-                return TryAddSound(drawing, canvas, sound, previous, media);
+                return TryProjectSound(drawing, canvas, sound, previous, media, current, out entry);
 
             // IMM flat pictures are two-sided. Models have no rendered IMM equivalent yet.
             // A partial projection would hide the rest of the canvas, including audio.
@@ -62,7 +79,9 @@ namespace TiltBrush.FrameAnimation
                 !Mathf.Approximately(image.ReferenceImage.ImageAspect, (float)texture.width / texture.height))
                 return false;
 
-            var properties = ImmAuthoringLayerProperties.Default($"Image{media.Count}");
+            if (current != null && (current.m_Source != texture || current.m_UpdateCount != texture.updateCount))
+                return false;
+            var properties = ImmAuthoringLayerProperties.Default(current?.Properties.Name ?? $"Image{media.Count}");
             properties.PictureType = ExportPictureType.Image2D;
             properties.Opacity = image.Opacity;
             // Inverse of Quill.CreateImageWidgetFromQuillLayer. An IMM quad has height
@@ -70,7 +89,7 @@ namespace TiltBrush.FrameAnimation
             properties.Transform = ToImm(image.transform, image.GetSignedWidgetSize() * 0.5f);
             if (!properties.Transform.IsFinite()) return false;
 
-            var cached = previous?.Find(p => p.m_Source == texture && p.m_UpdateCount == texture.updateCount);
+            var cached = current ?? previous?.Find(p => p.m_Source == texture && p.m_UpdateCount == texture.updateCount);
             if (cached != null)
                 properties.PictureImage = cached.Properties.PictureImage;
             else
@@ -86,7 +105,7 @@ namespace TiltBrush.FrameAnimation
                 if (!encoded.Succeeded) return false;
                 properties.PictureImage = encoded.Value;
             }
-            media.Add(new ImmAnimationMedia(drawing, texture, properties));
+            entry = new ImmAnimationMedia(drawing, image, texture, properties);
             return true;
         }
 
@@ -102,9 +121,11 @@ namespace TiltBrush.FrameAnimation
             };
         }
 
-        private static bool TryAddSound(long drawing, CanvasScript canvas, SoundClipWidget widget,
-            List<ImmAnimationMedia> previous, List<ImmAnimationMedia> media)
+        private static bool TryProjectSound(long drawing, CanvasScript canvas, SoundClipWidget widget,
+            List<ImmAnimationMedia> previous, List<ImmAnimationMedia> media,
+            ImmAnimationMedia current, out ImmAnimationMedia entry)
         {
+            entry = null;
             var controller = widget.SoundClipController;
             if (widget.transform.parent != canvas.transform || controller == null || !controller.Initialized)
                 return false;
@@ -125,11 +146,12 @@ namespace TiltBrush.FrameAnimation
                 !float.IsFinite(state.maxDistance) || state.minDistance < 0f ||
                 state.maxDistance < state.minDistance) return false;
             var clip = source.clip;
-            var audio = previous?.Find(m => m.m_Source == clip)?.Properties.SoundAudio ??
+            if (current != null && current.m_Source != clip) return false;
+            var audio = current?.Properties.SoundAudio ?? previous?.Find(m => m.m_Source == clip)?.Properties.SoundAudio ??
                 media.Find(m => m.m_Source == clip)?.Properties.SoundAudio ?? ReadClip(clip);
             if (audio == null) return false;
 
-            var properties = ImmAuthoringLayerProperties.Default($"Sound{media.Count}");
+            var properties = ImmAuthoringLayerProperties.Default(current?.Properties.Name ?? $"Sound{media.Count}");
             // Speaker icon size is independent of its authored attenuation distances.
             properties.Transform = ToImm(widget.transform, 1);
             if (!properties.Transform.IsFinite()) return false;
@@ -147,7 +169,7 @@ namespace TiltBrush.FrameAnimation
                 DistanceMin = state.minDistance,
                 DistanceMax = state.maxDistance
             };
-            media.Add(new ImmAnimationMedia(drawing, clip, properties));
+            entry = new ImmAnimationMedia(drawing, widget, clip, properties);
             return true;
         }
 

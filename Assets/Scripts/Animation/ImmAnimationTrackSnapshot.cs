@@ -129,7 +129,25 @@ namespace TiltBrush.FrameAnimation
         public long[] Frames { get; }
         public ImmLivePaintTrack.Drawing[] Drawings { get; }
 
-        public ImmLivePaintTrack.Layer Layer { get; }
+        public ImmLivePaintTrack.Layer Layer { get; private set; }
+
+        internal bool TryUpdateMedia(ImmLivePaintTrack player, FrameDrawing drawing, Media2dWidget widget)
+        {
+            if (m_Media == null) return false;
+            for (int i = 0; i < m_Media.Count; ++i)
+            {
+                var entry = m_Media[i];
+                // Two widgets can use the same image or audio asset on one drawing.
+                if (entry.Widget != widget || entry.Drawing != drawing.Id.Value) continue;
+                if (!entry.TryRefresh(drawing.Canvas, out var next) ||
+                    !player.TryUpdateMedia(Layer, i, entry.Drawing, next.Properties, out var updated))
+                    return false;
+                Layer = updated;
+                m_Media[i] = next;
+                return true;
+            }
+            return false;
+        }
 
         private ImmAnimationTrackSnapshot(AnimationTimelineModel.Track track, long[] frames,
             Dictionary<long, ImmLivePaintTrack.Drawing> byId, Dictionary<long, Stroke[]> strokeOrder,

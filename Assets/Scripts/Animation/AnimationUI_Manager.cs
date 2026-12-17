@@ -71,6 +71,7 @@ namespace TiltBrush.FrameAnimation
         bool m_ImmHasWidgetCandidates;
         // Slider controls send values without an end event. Group nearby samples into
         // one edit, including linked widgets, and wait for actual grabs to end.
+        readonly HashSet<Media2dWidget> m_ImmMediaChanges = new();
         readonly Dictionary<AnimationDrawingId, double> m_ImmMediaEdits = new();
         readonly Dictionary<int, ImmAnimationTrackSnapshot> m_ImmEditingSnapshots = new();
         bool m_VerifyImmGeometry;
@@ -817,13 +818,39 @@ namespace TiltBrush.FrameAnimation
 
             m_ImmHasWidgetCandidates = true;
             if (!GetChanging()) return; // The editable canvas is visible. Resume rechecks it.
-            if (continuous)
+            if (continuous) m_ImmMediaChanges.Add(widget);
+            else m_ImmDrawingDirty = true;
+        }
+
+        private void FlushImmMediaChanges()
+        {
+            // A move command can set size, position and rotation separately. Project the
+            // final widget state once, before the native tick or LateUpdate handoff.
+            if (m_ImmMediaChanges.Count == 0) return;
+            foreach (var widget in m_ImmMediaChanges)
             {
+                if (!TryGetMediaDrawing(widget, out var drawing) ||
+                    !m_ImmSourceDrawingIds.Contains(drawing.Id)) continue;
                 bool pending = m_ImmMediaEdits.ContainsKey(drawing.Id);
+                if (!pending && TryUpdateImmMedia(drawing, widget)) continue;
+                // Unsupported edits (including gain changes) stay on the canvas until
+                // the gesture settles. A failed native write also comes through here.
                 m_ImmMediaEdits[drawing.Id] = Time.unscaledTimeAsDouble + Media2dWidget.EditSettleSeconds;
-                if (pending) return;
+                if (!pending) m_ImmDrawingDirty = true;
             }
-            m_ImmDrawingDirty = true;
+            m_ImmMediaChanges.Clear();
+        }
+
+        private bool TryUpdateImmMedia(FrameDrawing drawing, Media2dWidget widget)
+        {
+            if (m_ImmPlayer == null || m_ImmStructureDirty || m_SparseTimelineDirty ||
+                !m_SparseTimeline.TryGetDrawingLocation(drawing.Id, out (int, int) location) ||
+                !m_ImmSnapshots.TryGetValue(m_SparseTimeline.Tracks[location.Item1].Id, out var snapshot))
+                return false;
+            int index = Array.IndexOf(m_ImmLayers, snapshot.Layer);
+            if (index < 0 || !snapshot.TryUpdateMedia(m_ImmPlayer, drawing, widget)) return false;
+            m_ImmLayers[index] = snapshot.Layer;
+            return true;
         }
 
         private void FinishImmMediaEdits()
@@ -3059,6 +3086,7 @@ namespace TiltBrush.FrameAnimation
 
         private void PrepareImmFrame()
         {
+            FlushImmMediaChanges();
             bool preview = GetChanging();
             bool changed = m_ImmDrawingDirty;
             if ((!changed && !preview) || !m_UseImmPaintTrack || m_ImmPlayer == null || Timeline == null ||
@@ -3112,6 +3140,7 @@ namespace TiltBrush.FrameAnimation
             }
 
             EnsureSparseTimeline();
+            FlushImmMediaChanges();
             FinishImmMediaEdits();
             if (m_ImmStructureDirty || m_ImmTrackedIndex != m_ImmPaintTrackIndex ||
                 (m_ImmDrawingDirty && (GetChanging() || !IsEditingImmSelection())))
@@ -3254,6 +3283,7 @@ namespace TiltBrush.FrameAnimation
             ReleaseImmPlayer();
             m_ImmTrackedIndex = null;
             m_ImmSnapshots.Clear();
+            m_ImmMediaChanges.Clear();
             m_ImmMediaEdits.Clear();
             m_ImmEditingSnapshots.Clear();
             m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
