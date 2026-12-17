@@ -122,6 +122,7 @@ namespace TiltBrush
             // store off the sound clip state so that if the widget gets shown again it will reset to that.
             if (SoundClipController != null)
             {
+                // Pending edits are already on the controller, even before its clip is ready.
                 var state = GetAudioSaveState();
                 m_InitialState = new SoundClipState
                 {
@@ -259,6 +260,8 @@ namespace TiltBrush
             soundClipWidget.m_LoadingFromSketch = true;
             soundClipWidget.transform.parent = App.Instance.m_CanvasTransform;
             soundClipWidget.transform.localScale = Vector3.one;
+            // Resolve the authored frame before loading audio or applying the local pose.
+            soundClipWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltSoundClip.LayerId, tiltSoundClip.FrameId));
 
             var soundClip = SoundClipCatalog.Instance.GetSoundClipByPersistentPath(tiltSoundClip.FilePath);
             if (soundClip == null)
@@ -280,8 +283,6 @@ namespace TiltBrush
             {
                 soundClipWidget.m_InitialState.Time = tiltSoundClip.Time;
             }
-            // Saved pose and size are local to this authored frame.
-            soundClipWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltSoundClip.LayerId, tiltSoundClip.FrameId));
             soundClipWidget.SetSoundClip(soundClip);
             soundClipWidget.SetSignedWidgetSize(tiltSoundClip.Transform.scale);
             soundClipWidget.Show(bShow: true, bPlayAudio: false);
@@ -487,8 +488,7 @@ namespace TiltBrush
             return Path.GetFileNameWithoutExtension(m_SoundClip.AbsolutePath);
         }
 
-        /// Returns audio settings for GLTF export, reading from the controller when initialized
-        /// and falling back to m_InitialState or defaults otherwise.
+        /// Returns audio settings for GLTF export, including pending controller edits.
         public (bool paused, float volume, bool loop, float spatialBlend,
             float minDistance, float maxDistance) GetAudioExportSettings()
         {
