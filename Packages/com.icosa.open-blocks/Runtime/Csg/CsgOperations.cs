@@ -386,6 +386,8 @@ namespace com.google.apps.peltzer.client.model.csg
                 }
             }
 
+            // Reuse the work stack across disconnected regions of this object.
+            var pending = new Stack<CsgVertex>();
             // Classify polys.
             foreach (CsgPolygon poly in obj.polygons)
             {
@@ -397,7 +399,7 @@ namespace com.google.apps.peltzer.client.model.csg
                         VertexStatus newStatus = poly.status == PolygonStatus.INSIDE ? VertexStatus.INSIDE : VertexStatus.OUTSIDE;
                         foreach (CsgVertex vertex in poly.vertices)
                         {
-                            PropagateVertexStatus(vertex, newStatus);
+                            PropagateVertexStatus(vertex, newStatus, pending);
                         }
                     }
                 }
@@ -429,28 +431,21 @@ namespace com.google.apps.peltzer.client.model.csg
         }
 
         // Fig 8.1: Propagate vertex status.  Iterative to avoid stack overflow on large meshes.
-        private static void PropagateVertexStatus(CsgVertex vertex, VertexStatus newStatus)
+        private static void PropagateVertexStatus(CsgVertex vertex, VertexStatus newStatus, Stack<CsgVertex> pending)
         {
-            if (vertex.status != VertexStatus.UNKNOWN)
-            {
-                return;
-            }
-            Stack<CsgVertex> pending = new Stack<CsgVertex>();
+            if (vertex.status != VertexStatus.UNKNOWN) return;
+
+            // Mark on discovery so a vertex shared by several faces can only
+            // enter the stack once. Boundary vertices still stop propagation.
+            vertex.status = newStatus;
             pending.Push(vertex);
             while (pending.Count > 0)
             {
-                CsgVertex current = pending.Pop();
-                if (current.status != VertexStatus.UNKNOWN)
+                foreach (var neighbor in pending.Pop().neighbors)
                 {
-                    continue;
-                }
-                current.status = newStatus;
-                foreach (CsgVertex neighbor in current.neighbors)
-                {
-                    if (neighbor.status == VertexStatus.UNKNOWN)
-                    {
-                        pending.Push(neighbor);
-                    }
+                    if (neighbor.status != VertexStatus.UNKNOWN) continue;
+                    neighbor.status = newStatus;
+                    pending.Push(neighbor);
                 }
             }
         }
