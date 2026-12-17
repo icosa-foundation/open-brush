@@ -176,12 +176,35 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        public static bool PreservesClosedVolume(MMesh source, MMesh candidate)
+        public static bool PreservesClosedVolume(MMesh source, MMesh candidate) =>
+            PreservesClosedVolume(source, candidate, null);
+
+        internal static bool PreservesClosedVolume(MMesh source, MMesh candidate, HashSet<int> affected)
         {
             // Open surfaces are supported. Require a closed, consistently wound input before
             // treating a zero or reversed signed volume as evidence of a broken solid.
             double before = source.ClosedSixVolume;
             if (before == 0) return true;
+
+            // With identical loops only incident faces change. Use the very
+            // same origin as the cached source sum so unchanged terms cancel.
+            // Never carry a delta forward into the next committed revision.
+            if (affected != null && affected.Count * 2 < source.faceCount && source.SharesTopology(candidate))
+            {
+                var center = source.localBounds.center;
+                double estimate = before;
+                foreach (int id in affected)
+                {
+                    estimate -= FaceSixVolume(source, source.GetFace(id), center);
+                    estimate += FaceSixVolume(candidate, candidate.GetFace(id), center);
+                }
+
+                // Only fast-accept well-separated values. For thin solids,
+                // reversals or near-cancellation use the full centered sum below.
+                double span = Mathf.Max(source.localBounds.size.magnitude, candidate.localBounds.size.magnitude);
+                if (estimate / before > 1e-5 && System.Math.Abs(estimate) > 1e-6 * span * span * span)
+                    return true;
+            }
             double after = candidate.ClosedSixVolume;
             return after / before > 1e-6 && HasSignificantVolume(candidate, after);
         }

@@ -74,7 +74,7 @@ namespace com.google.apps.peltzer.client.model.core
                 if (!MeshFixer.ValidFace(result, face, source)) return null;
             }
             result.RecalcBounds();
-            if (!MeshMath.PreservesClosedVolume(source, result)) return null;
+            if (!MeshMath.PreservesClosedVolume(source, result, affected)) return null;
             affectedFaces = affected;
             return result;
         }
