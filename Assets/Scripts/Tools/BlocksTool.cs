@@ -101,6 +101,7 @@ namespace TiltBrush
             m_BooleanPreview.Dispose();
             m_RejectedPreview.Dispose();
             m_TopologyOverlay?.Dispose();
+            m_MeshHandleDisplay?.Dispose();
             ClearSurfacePreview();
             ClearWireMeshes();
             if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
@@ -115,6 +116,7 @@ namespace TiltBrush
             ClearBooleanPreview();
             ClearSurfacePreview();
             ClearMovePreview();
+            m_MeshHandles.End();
             ClearMoveSnap();
             m_Target = default;
             m_Placing = false;

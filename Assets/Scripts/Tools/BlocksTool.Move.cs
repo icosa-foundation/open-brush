@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using UnityEngine;
+using Handle = TiltBrush.TransformHandles.Handle;
 
 namespace TiltBrush
 {
@@ -102,12 +103,79 @@ namespace TiltBrush
                 if (!m_Selection.Any(s => s.Mesh == item.Mesh)) m_Selection.Add(item);
         }
 
+        private readonly TransformHandles m_MeshHandles = new();
+        private TransformHandleDisplay m_MeshHandleDisplay;
+        private Vector3 m_MeshRingNormal;
+        private Quaternion m_MeshAxes;
+        private const int MeshScaleAxes = 7;
+
+        private static Bounds MoveBounds(List<FaceHit> targets, Matrix4x4 frame)
+        {
+            var units = Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+            var bounds = TransformBounds(targets[0].Mesh.localBounds, frame * targets[0].LocalToWorld * units);
+            for (int i = 1; i < targets.Count; i++)
+                bounds.Encapsulate(TransformBounds(targets[i].Mesh.localBounds, frame * targets[i].LocalToWorld * units));
+            return bounds;
+        }
+
+        // Only a deliberate sweep exposes handles. Direct grabs retain Blocks placement snapping.
+        private bool BeginMeshHandle(Vector3 point, bool down)
+        {
+            var pivot = MoveBounds(m_Selection, Matrix4x4.identity).center;
+            m_MeshAxes = m_Selection[0].Part.rotation;
+            m_MeshRingNormal = TransformHandles.ViewNormal(pivot);
+            var hit = TransformHandles.PickHandle(point, pivot, m_MeshAxes, MeshScaleAxes, m_MeshRingNormal);
+            m_MeshHandleDisplay ??= new TransformHandleDisplay();
+            if (!down || hit == Handle.None)
+            {
+                if (!down) m_MeshHandleDisplay.Draw(pivot, m_MeshAxes, MeshScaleAxes, hit, Handle.None, m_MeshRingNormal);
+                return false;
+            }
+            m_MeshHandles.Begin(hit, point, pivot, m_MeshAxes);
+            m_MeshHandles.SetSnapReference(App.Scene.Pose.rotation);
+            return true;
+        }
+
+        private Matrix4x4 MeshHandleMotion(Vector3 point, float pressure, bool releasing, out Quaternion turn)
+        {
+            var handle = m_MeshHandles.Active;
+            var pivot = m_MeshHandles.Pivot;
+            m_SnapLocked = BlocksSnapPose.GetPhase(pressure, m_SnapLocked, releasing) == BlocksSnapPose.Phase.Locked;
+            turn = Quaternion.identity;
+            Matrix4x4 motion;
+            bool uniform = handle == Handle.Uniform;
+            if (uniform || TransformHandles.IsAxisScale(handle))
+            {
+                float ratio = uniform ? m_MeshHandles.UniformRatio(point, m_MeshRingNormal) : m_MeshHandles.Scale(point);
+                ratio = Mathf.Clamp(TransformHandles.ScaleRatio(ratio, m_SnapLocked), 0.05f, 20f);
+                Vector3 scale = Vector3.one;
+                if (uniform) scale *= ratio;
+                else scale[TransformHandles.Index(handle)] = ratio;
+                var basis = Matrix4x4.TRS(pivot, m_MeshAxes, Vector3.one);
+                motion = ratio == 1f ? Matrix4x4.identity : basis * Matrix4x4.Scale(scale) * basis.inverse;
+            }
+            else
+            {
+                var delta = m_MeshHandles.ConstrainedDelta(point, m_Target.Widget,
+                    TrTransform.TR(pivot, m_MeshAxes), m_SnapLocked, usePivot: true);
+                turn = delta.rotation;
+                motion = delta.ToMatrix4x4();
+            }
+            m_MeshHandleDisplay.Draw(motion.MultiplyPoint3x4(pivot), turn * m_MeshAxes, MeshScaleAxes,
+                handle, Handle.None, m_MeshRingNormal);
+            return motion;
+        }
+
         private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
             float snapPressure)
         {
             if ((m_StepTargets ?? m_Selection).Any(h => !Current(h))) { CancelGesture(); return; }
             FaceHit hover = default;
-            bool found = !Dragging && m_StepTargets == null && FindTarget(ray, desktop, false, out hover);
+            bool idle = !Dragging && m_StepTargets == null;
+            bool handleHit = idle && !desktop && !m_Sweeping && m_Selection.Count > 0 &&
+                BeginMeshHandle(ray.origin, down);
+            if (handleHit) hover = m_Selection[0];
+            bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover));
             if (!Dragging && m_StepTargets == null && down && !found) { m_Selection.Clear(); m_Sweeping = true; }
             if (m_Sweeping)
             {
@@ -133,7 +201,8 @@ namespace TiltBrush
             else if (m_Outline != null) m_Outline.enabled = false;
             if (targets == null || targets.Count == 0) { PreparePreviewLines(0, true); return; }
 
-            var step = StickStep(desktop);
+            bool constrained = m_MeshHandles.Active != Handle.None && m_MeshHandles.Active != Handle.Center;
+            var step = constrained ? Vector2.zero : StickStep(desktop);
             if (m_Sweeping || (m_StepTargets != null && ((step.x < 0) != m_GroupStep))) step = Vector2.zero;
             if (!Dragging && !m_Sweeping && (step.x > 0 || step.y != 0 || (step.x < 0 && targets.Count > 1)))
             {
@@ -142,11 +211,7 @@ namespace TiltBrush
                 // Scroll has no release event. Keep successive wheel steps in the same preview.
                 m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);
             }
-            var points = TransformBounds(targets[0].Mesh.localBounds,
-                targets[0].LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
-            for (int i = 1; i < targets.Count; i++)
-                points.Encapsulate(TransformBounds(targets[i].Mesh.localBounds,
-                    targets[i].LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS)));
+            var points = MoveBounds(targets, Matrix4x4.identity);
             m_MeshScale = Mathf.Clamp(m_MeshScale * Mathf.Pow(1.2f, step.y), 0.05f, 20);
             if (step.x > 0)
             {
@@ -158,11 +223,17 @@ namespace TiltBrush
                 m_Mirror = Matrix4x4.Rotate(axes) * Matrix4x4.Scale(sign) *
                     Matrix4x4.Rotate(Quaternion.Inverse(axes)) * m_Mirror;
             }
-            var motion = Dragging ? DragMotion(ray, rotation, desktop, delta) : Matrix4x4.identity;
-            motion *= Matrix4x4.Translate(points.center) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
-                m_Mirror * Matrix4x4.Translate(-points.center);
             var worldTurn = Dragging && !desktop ? rotation * Quaternion.Inverse(m_StartRotation) : Quaternion.identity;
-            if (Dragging && targets.Count == 1)
+            var motion = Matrix4x4.identity;
+            if (!constrained)
+            {
+                if (Dragging) motion = DragMotion(ray, rotation, desktop, delta);
+                motion *= Matrix4x4.Translate(points.center) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
+                    m_Mirror * Matrix4x4.Translate(-points.center);
+            }
+            if (constrained)
+                motion = MeshHandleMotion(ray.origin, snapPressure, !held, out worldTurn);
+            else if (Dragging && targets.Count == 1)
             {
                 var target = targets[0];
                 var from = motion * target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
@@ -192,9 +263,7 @@ namespace TiltBrush
                     // canvases and groups with different part sizes snap as a unit.
                     var frame = canvas.worldToLocalMatrix * snappedMotion;
                     var units = Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-                    var bounds = TransformBounds(targets[0].Mesh.localBounds, frame * targets[0].LocalToWorld * units);
-                    for (int i = 1; i < targets.Count; i++)
-                        bounds.Encapsulate(TransformBounds(targets[i].Mesh.localBounds, frame * targets[i].LocalToWorld * units));
+                    var bounds = MoveBounds(targets, frame);
                     var offset = BlocksSnapPose.GridOffset(bounds, SelectionManager.m_Instance.ConfiguredSnappingGridSize);
                     snappedMotion = Matrix4x4.Translate(canvas.TransformVector(offset)) * snappedMotion;
                     if (m_SnapLocked)
@@ -210,6 +279,9 @@ namespace TiltBrush
                 }
                 else m_GroupSnapTurn = Quaternion.identity;
             }
+            if (m_MeshHandles.Active == Handle.Center)
+                m_MeshHandleDisplay.Draw(motion.MultiplyPoint3x4(m_MeshHandles.Pivot), worldTurn * m_MeshAxes,
+                    MeshScaleAxes, Handle.Center, Handle.None, m_MeshRingNormal);
             bool stepReleased = m_StepTargets != null && step == Vector2.zero && (desktop
                 ? Time.unscaledTime >= m_StepReleaseTime && !MoveStepKeyHeld()
                 : !m_StickLatched);
