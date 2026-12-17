@@ -374,7 +374,8 @@ namespace TiltBrush
                     worldXf,
                     targetLayer,
                     quillProjectPath,
-                    quillSoundDirectory);
+                    quillSoundDirectory,
+                    layerOpacity);
                 if (widget != null)
                 {
                     createdWidgets.Add(widget);
@@ -850,7 +851,8 @@ namespace TiltBrush
             Matrix4x4 worldXf,
             CanvasScript targetLayer,
             string quillProjectPath,
-            string quillSoundDirectory)
+            string quillSoundDirectory,
+            float opacity)
         {
             if (sound == null)
             {
@@ -902,8 +904,10 @@ namespace TiltBrush
                 float spatialBlend = sound.SoundType == SharpQuill.SoundType.Flat ? 0f : 1f;
                 float minDist = sound.Attenuation?.Minimum ?? 1f;
                 float maxDist = sound.Attenuation?.Maximum ?? 500f;
+                // IMM multiplies source gain by the layer's inherited opacity.
+                // Flattening removes the parent groups, so bake that factor once.
                 soundWidget.SetAudioProperties(
-                    sound.Gain, sound.Loop, spatialBlend, minDist, maxDist);
+                    sound.Gain * opacity, sound.Loop, spatialBlend, minDist, maxDist);
                 soundWidget.SetSoundClip(soundClip);
                 soundWidget.SetSignedWidgetSize(worldXfTr.scale);
                 soundWidget.Show(bShow: true, bPlayAudio: false);

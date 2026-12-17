@@ -135,7 +135,8 @@ namespace TiltBrush
                 if (layer is SQ.LayerSound sound)
                 {
                     tracks.Add(new ImportPaintAnimationCommand.PaintTrack(sound.Name ?? "Sound",
-                        canvas => CreateSoundWidgetFromQuillLayer(sound, world, canvas, projectPath, soundDirectory)));
+                        canvas => CreateSoundWidgetFromQuillLayer(sound, world, canvas,
+                            projectPath, soundDirectory, opacity)));
                     return;
                 }
                 if (!(layer is SQ.LayerPaint paint))
