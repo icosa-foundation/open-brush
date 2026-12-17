@@ -209,8 +209,7 @@ namespace TiltBrush
                 }
                 if (SymmetryPeerEditing.IsLinked(stroke) && !groups.Add(stroke.SymmetryPeerGroup)) continue;
                 var points = stroke.m_ControlPoints.Take(length).ToArray();
-                var trim = new ModifyStrokePointsCommand(stroke, points, Enumerable.Range(0, length).ToArray(), edit);
-                if (SymmetryPeerEditing.IsLinked(stroke)) new RederiveSymmetryGroupCommand(stroke, trim);
+                EditPoints(stroke, points, Enumerable.Range(0, length).ToArray(), edit);
             }
 
             // A fully trimmed stroke leaves the selection through normal Undo.
@@ -226,14 +225,17 @@ namespace TiltBrush
         )]
         public static void PerlinNoiseSelection(string axis, Vector3 scale)
         {
-            Enum.TryParse(axis.ToUpper(), out Axis _axis);
-            Func<Vector3, Vector3> quantize = pos => _PerlinNoiseToPosition(pos, scale, _axis);
-            _ModifyStrokeControlPoints(quantize);
+            if (!Enum.TryParse(axis, true, out Axis direction) || scale.x == 0 || scale.y == 0 || scale.z == 0)
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Perlin needs a valid axis and nonzero scale components.");
+                return;
+            }
+            _ModifyStrokeControlPoints(pos => _PerlinNoiseToPosition(pos, scale, direction));
         }
 
         [ApiEndpoint(
             "stroke.points.quantize",
-            "Snaps all the points in selected strokes to a grid (buggy)",
+            "Snaps selected stroke points to a grid. A zero grid spacing leaves that axis unchanged.",
             "2,2,2"
         )]
         public static void QuantizeSelection(Vector3 grid)
@@ -369,8 +371,7 @@ namespace TiltBrush
             point.m_Pos = brush.translation;
             point.m_Orient = brush.rotation;
             var sources = Enumerable.Range(0, points.Length).Append(points.Length - 1).ToArray();
-            var edit = new ModifyStrokePointsCommand(stroke, points.Append(point).ToArray(), sources, null);
-            if (SymmetryPeerEditing.IsLinked(stroke)) new RederiveSymmetryGroupCommand(stroke, edit);
+            var edit = EditPoints(stroke, points.Append(point).ToArray(), sources, null);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 

@@ -87,30 +87,43 @@ namespace TiltBrush
 
         private static Vector3 _QuantizePosition(Vector3 pos, Vector3 grid)
         {
-            float round(float val, float res) { return Mathf.Round(val / res) * res; }
+            float round(float val, float res) { return res == 0f ? val : Mathf.Round(val / res) * res; }
             return new Vector3(round(pos.x, grid.x), round(pos.y, grid.y), round(pos.z, grid.z));
         }
 
-        private static void _ModifyStrokeControlPoints(Func<Vector3, Vector3> func)
+        private static ModifyStrokePointsCommand EditPoints(Stroke stroke, PointerManager.ControlPoint[] points,
+            IReadOnlyList<int> sources, BaseCommand parent)
         {
-            foreach (Stroke stroke in SelectionManager.m_Instance.SelectedStrokes)
+            var command = new ModifyStrokePointsCommand(stroke, points, sources, parent);
+            if (SymmetryPeerEditing.IsLinked(stroke)) new RederiveSymmetryGroupCommand(stroke, command);
+            return command;
+        }
+
+        private static void _ModifyStrokeControlPoints(Func<Vector3, Vector3> transform)
+        {
+            var edit = new BaseCommand();
+            var groups = new HashSet<SymmetryStrokeGroup>();
+            foreach (var stroke in SelectionManager.m_Instance.SelectedStrokes)
             {
-                int cpCount = stroke.m_ControlPoints.Length;
-                var newCPs = new List<PointerManager.ControlPoint>(cpCount);
-                for (var i = 0; i < cpCount; i++)
+                if (SymmetryPeerEditing.IsLinked(stroke) && !groups.Add(stroke.SymmetryPeerGroup)) continue;
+                var points = new List<PointerManager.ControlPoint>(stroke.m_ControlPoints.Length);
+                var sources = new List<int>(stroke.m_ControlPoints.Length);
+                bool changed = false;
+                for (int i = 0; i < stroke.m_ControlPoints.Length; ++i)
                 {
                     var cp = stroke.m_ControlPoints[i];
-                    cp.m_Pos = func(cp.m_Pos);
-                    // Only add a control point if it's pos is different to it's predecessor
-                    if (i == 0 || (i > 0 && cp.m_Pos != stroke.m_ControlPoints[i - 1].m_Pos))
-                    {
-                        newCPs.Add(cp);
-                    }
+                    var position = transform(cp.m_Pos);
+                    changed |= position != cp.m_Pos;
+                    // Compare with the previous transformed position. Snapping can
+                    // merge points, so carry the surviving indices through to tint data.
+                    if (points.Count > 0 && points[^1].m_Pos == position) continue;
+                    cp.m_Pos = position;
+                    points.Add(cp);
+                    sources.Add(i);
                 }
-                stroke.m_ControlPoints = newCPs.ToArray();
-                stroke.Uncreate();
-                stroke.Recreate(null, stroke.Canvas);
+                if (changed) EditPoints(stroke, points.ToArray(), sources, edit);
             }
+            if (edit.HasChildren) SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 
         private static Vector3 _PerlinNoiseToPosition(Vector3 pos, Vector3 scale, Axis axis)
