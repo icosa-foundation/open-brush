@@ -156,6 +156,39 @@ namespace TiltBrush
             yield return (visible ? drawing : -1, duration - start);
         }
 
+        // A non-timeline group masks its descendants without restarting their
+        // clocks. Intersect sparse holds only after sampling the child's keys.
+        internal static IEnumerable<(int Drawing, int Duration)> ApplyGroupVisibility(
+            IEnumerable<(int Drawing, int Duration)> holds, int fps, List<SQ.Keyframe<bool>> visibility)
+        {
+            using var windows = StillPaintHolds(0, int.MaxValue, fps, visibility).GetEnumerator();
+            int remaining = 0, drawing = -1, duration = 0;
+            foreach (var hold in holds)
+            {
+                int left = hold.Duration;
+                while (left > 0)
+                {
+                    if (remaining == 0)
+                    {
+                        if (!windows.MoveNext()) throw new InvalidDataException("Group timeline is too long.");
+                        remaining = windows.Current.Duration;
+                    }
+                    int next = windows.Current.Drawing < 0 ? -1 : hold.Drawing;
+                    if (duration > 0 && drawing != next)
+                    {
+                        yield return (drawing, duration);
+                        duration = 0;
+                    }
+                    drawing = next;
+                    int count = Math.Min(left, remaining);
+                    duration += count;
+                    remaining -= count;
+                    left -= count;
+                }
+            }
+            if (duration > 0) yield return (drawing, duration);
+        }
+
         internal static IEnumerable<(int Drawing, int Duration, SQ.Transform Pose, float Opacity)> ApplyPaintSteps(
             IEnumerable<(int Drawing, int Duration)> holds, int fps, SQ.Transform pose, float opacity,
             SQ.Keyframe<SQ.Transform>[] poses, SQ.Keyframe<float>[] opacities)
@@ -356,7 +389,8 @@ namespace TiltBrush
             }
 
             void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include, float timelineTicks,
-                (CameraPathMetadata Path, int Frames) inherited = default)
+                (CameraPathMetadata Path, int Frames) inherited = default,
+                List<SQ.Keyframe<bool>>[] groupMasks = null)
             {
                 if (layer == null || (!layer.Visible && !fromImm)) return;
                 include |= string.Equals(layer.Name, layerName, StringComparison.OrdinalIgnoreCase);
@@ -378,7 +412,9 @@ namespace TiltBrush
                 bool timedParent = parentFrames >= 2 && parentFrames <= (1 << 24);
                 bool hasStill = timedParent && IsStillLayer(layer);
                 bool timedSound = timedParent && changingVisibility && layer is SQ.LayerSound;
-                bool sampleVisibility = timedSound || (changingVisibility && (samplePaint || hasStill));
+                bool timedGroup = timedParent && changingVisibility && layer is SQ.LayerGroup &&
+                    layer.Animation.Timeline == false;
+                bool sampleVisibility = timedSound || timedGroup || (changingVisibility && (samplePaint || hasStill));
                 // The IMM reader captures GetVisible() at one instant. A layer
                 // can be hidden then and still have a later visible exposure.
                 // Keep a hidden snapshot hidden if we cannot evaluate its keys.
@@ -418,13 +454,29 @@ namespace TiltBrush
                 }
                 if (keys?.Action?.Count > 0) Omit(layer, "actions");
                 if (hasOffset && !samplePaint) Omit(layer, "time offsets");
+                // Nested timelines have their own clock. A moving hold and a
+                // playing sound also need continuity across hidden intervals.
+                if (groupMasks != null && (motion != null || layer is SQ.LayerSound ||
+                    (layer is SQ.LayerGroup && layer.Animation?.Timeline == true)))
+                {
+                    Omit(layer, "group visibility keys");
+                    // Fall back to frame zero. Never make an initially hidden
+                    // sound audible for the full sketch.
+                    if (groupMasks.Any(mask => StillPaintHolds(
+                        0, 1, manager.PlaybackFrameRate, mask).First().Drawing < 0)) return;
+                    groupMasks = null;
+                }
                 if (layer is SQ.LayerGroup group)
                 {
                     if (group.Animation?.Timeline == true) timelineTicks = group.Animation.Duration;
+                    if (timedGroup)
+                        groupMasks = groupMasks == null ? new[] { keys.Visibility } :
+                            groupMasks.Append(keys.Visibility).ToArray();
                     foreach (var child in group.Children)
-                        Visit(child, world, opacity, include, timelineTicks, (motion, motionFrames));
+                        Visit(child, world, opacity, include, timelineTicks, (motion, motionFrames), groupMasks);
                     return;
                 }
+                timedStill |= hasStill && groupMasks != null;
                 // Defer file access and widget creation until all paint tables have passed
                 // validation. A 360 picture would change the sketch skybox outside this edit.
                 if (layer is SQ.LayerPicture picture && picture.PictureType == SQ.PictureType.TwoD)
@@ -434,6 +486,9 @@ namespace TiltBrush
                     var exposures = timedStill
                         ? StillPaintHolds(0, (int)parentFrames, manager.PlaybackFrameRate, keys?.Visibility)
                         : new[] { (Drawing: 0, Duration: Math.Max(1, motionFrames)) };
+                    if (groupMasks != null)
+                        foreach (var mask in groupMasks)
+                            exposures = ApplyGroupVisibility(exposures, manager.PlaybackFrameRate, mask);
                     foreach (var exposure in ApplyPaintSteps(
                         exposures, manager.PlaybackFrameRate, local, localOpacity, poses, opacities))
                     {
@@ -493,7 +548,7 @@ namespace TiltBrush
                     throw new InvalidDataException($"Layer {track.Name} has drawings but no frame table.");
                 var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
                     paint.Frames, paint.Drawings.Count, sampleOrder: samplePaint ? SamplePaintFrames(paint) : null);
-                int stepRate = timedStill ? manager.PlaybackFrameRate : paint.Framerate;
+                int stepRate = timedStill || paint.Framerate <= 0 ? manager.PlaybackFrameRate : paint.Framerate;
                 if (timedStill)
                 {
                     // Enumerate the original hold first so a malformed drawing index
@@ -501,6 +556,9 @@ namespace TiltBrush
                     holds = holds.SelectMany(h => StillPaintHolds(
                         h.Drawing, (int)parentFrames, stepRate, keys?.Visibility));
                 }
+                if (groupMasks != null)
+                    foreach (var mask in groupMasks)
+                        holds = ApplyGroupVisibility(holds, stepRate, mask);
                 var fixedPose = toScene * world;
                 foreach (var hold in ApplyPaintSteps(holds, stepRate, local, localOpacity, poses, opacities))
                 {

@@ -212,6 +212,23 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void HiddenGroupsDoNotRestartChildPaintOrSplitUnchangedHolds()
+        {
+            var frames = new[] { (0, 3), (1, 2), (2, 3) };
+            var group = new List<SQ.Keyframe<bool>>
+            {
+                new(0, true, SQ.Interpolation.None),
+                new(1575, true, SQ.Interpolation.None),
+                new(3150, false, SQ.Interpolation.None),
+                new(9450, true, SQ.Interpolation.None)
+            };
+            var masked = Quill.ApplyGroupVisibility(frames, 8, group);
+            CollectionAssert.AreEqual(new[] { (0, 2), (-1, 4), (2, 2) }, masked);
+            var outer = new List<SQ.Keyframe<bool>> { new(11025, true, SQ.Interpolation.None) };
+            CollectionAssert.AreEqual(new[] { (-1, 7), (2, 1) }, Quill.ApplyGroupVisibility(masked, 8, outer));
+        }
+
+        [Test]
         public void SingleDrawingUsesSparseParentVisibilityAtSketchRate()
         {
             var keys = new List<SQ.Keyframe<bool>>
