@@ -136,16 +136,23 @@ namespace TiltBrush
                 {
                     if (m_Tangent.HasValue) return m_Tangent.Value;
                     // Blocks uses the edge perpendicular to the most other edges as the face axis.
-                    int best = -1;
-                    Vector3 result = Vector3.zero;
+                    System.Span<Vector3> directions = Points.Length <= 256
+                        ? stackalloc Vector3[Points.Length] : new Vector3[Points.Length];
+                    int used = 0;
                     for (int i = 0; i < Points.Length; i++)
                     {
                         if (!IsBoundary(i)) continue;
-                        var axis = Edge(i).normalized;
-                        if (axis == Vector3.zero) continue;
+                        var direction = Edge(i).normalized;
+                        if (direction != Vector3.zero) directions[used++] = direction;
+                    }
+                    int best = -1;
+                    Vector3 result = Vector3.zero;
+                    for (int i = 0; i < used; i++)
+                    {
+                        var axis = directions[i];
                         int count = 0;
-                        for (int j = 0; j < Points.Length; j++)
-                            if (IsBoundary(j) && Mathf.Abs(Vector3.Dot(axis, Edge(j).normalized)) < 0.001f) count++;
+                        for (int j = 0; j < used; j++)
+                            if (Mathf.Abs(Vector3.Dot(axis, directions[j])) < 0.001f) count++;
                         if (count > best) { best = count; result = axis; }
                     }
                     m_Tangent = result;

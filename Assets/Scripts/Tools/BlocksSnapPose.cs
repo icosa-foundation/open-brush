@@ -145,6 +145,11 @@ namespace TiltBrush
 
             var flush = Align(center, projection, turn);
             var aligned = flush.Correction * from;
+            // A locked face is solved every frame. Transform the reference loop
+            // once, even when matching two many-sided caps.
+            System.Span<Vector3> target = dst.Points.Length <= 256
+                ? stackalloc Vector3[dst.Points.Length] : new Vector3[dst.Points.Length];
+            for (int j = 0; j < target.Length; j++) target[j] = to.MultiplyPoint3x4(dst.Points[j]);
             float closest = PointReach;
             Vector3 a = default, b = default, c = default, d = default;
             for (int i = 0; i < src.Points.Length; i++)
@@ -157,8 +162,8 @@ namespace TiltBrush
                 for (int j = 0; j < dst.Points.Length; j++)
                 {
                     if (!dst.IsBoundary(j)) continue;
-                    var u = to.MultiplyPoint3x4(dst.Points[j]);
-                    var v = to.MultiplyPoint3x4(dst.Points[(j + 1) % dst.Points.Length]);
+                    var u = target[j];
+                    var v = target[(j + 1) % target.Length];
                     var edge = v - u;
                     // A short crossing edge can be entirely inside PointReach. Only
                     // refine the face alignment when closer to parallel than perpendicular.
