@@ -43,6 +43,30 @@ namespace TiltBrush
             return null;
         }
 
+        // Layer commands preserve each incoming widget's pose, group and materials.
+        // Keep one owner, treating additional models like duplicates until first edit.
+        internal static List<ModelWidget> PrepareBlocksLayerMove(IEnumerable<GrabWidget> incoming, CanvasScript target)
+        {
+            List<ModelWidget> displaced = null;
+            ModelWidget owner = null;
+            foreach (var item in incoming)
+            {
+                if (item is not ModelWidget model || model.EditableBlocksDocument == null ||
+                    model.BlocksSnapshotOnly || !model.Showing) continue;
+                owner ??= LayerBlocksModel(target) ?? model;
+                if (model == owner) continue;
+                model.BlocksSnapshotOnly = true;
+                (displaced ??= new List<ModelWidget>()).Add(model);
+            }
+            return displaced;
+        }
+
+        internal static void RestoreBlocksLayerOwners(List<ModelWidget> displaced)
+        {
+            if (displaced == null) return;
+            foreach (var model in displaced) model.BlocksSnapshotOnly = false;
+        }
+
         private bool CanExtendBlocksModel(CanvasScript canvas)
         {
             if (BlocksTool.CanTarget(this, canvas)) return true;

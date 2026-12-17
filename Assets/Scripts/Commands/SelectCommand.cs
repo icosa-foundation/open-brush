@@ -35,6 +35,7 @@ namespace TiltBrush
     {
         private List<Stroke> m_Strokes;
         private List<GrabWidget> m_Widgets;
+        private List<ModelWidget> m_DisplacedBlocksOwners;
         private readonly Dictionary<GrabWidget, TrTransform> m_WidgetJoins =
             new Dictionary<GrabWidget, TrTransform>();
         private readonly Dictionary<GrabWidget, CanvasScript> m_WidgetCanvases =
@@ -323,6 +324,8 @@ namespace TiltBrush
                 }
                 if (m_Widgets != null)
                 {
+                    if (m_TargetCanvas != null)
+                        m_DisplacedBlocksOwners = ModelWidget.PrepareBlocksLayerMove(m_Widgets, m_TargetCanvas);
                     SelectionManager.m_Instance.DeselectWidgets(m_Widgets, m_TargetCanvas);
                 }
             }
@@ -371,6 +374,7 @@ namespace TiltBrush
                 {
                     SelectionManager.m_Instance.SelectWidgets(m_Widgets);
                     SelectionManager.m_Instance.RestoreWidgetSelectionJoins(m_WidgetJoins, m_WidgetCanvases);
+                    ModelWidget.RestoreBlocksLayerOwners(m_DisplacedBlocksOwners);
                 }
             }
             else
