@@ -818,7 +818,7 @@ namespace TiltBrush
                             .ToList();
                         App.Scene.animationUI_manager.ConfigureAnimationTracks(
                             spanDurations, trackVisibility,
-                            hasSparseMetadata ? "sparseTimelineLoad" : "legacyTimelineLoad");
+                            hasSparseMetadata ? "sparseTimelineLoad" : "legacyTimelineLoad", alignTracks: true);
                         if (hasSparseMetadata)
                         {
                             for (int trackIndex = 0; trackIndex < jsonData.AnimationTracks.Tracks.Length; trackIndex++)

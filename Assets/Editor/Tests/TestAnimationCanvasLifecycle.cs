@@ -1148,6 +1148,38 @@ namespace TiltBrush.Tests
         private static readonly bool[] EmptySharingModes = { true, false };
 
         [UnityTest]
+        public IEnumerator StopOnShortTrackEditsBlankTailInsteadOfPreviousDrawing()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1 }, new[] { 4 }, new[] { 2 } },
+                new[] { true, true, false }, alignTracks: true);
+            var first = manager.GetOrCreateContentCanvas(0, 0);
+            manager.SelectTimelineFrame(0, 0);
+            var blank = manager.GetTimelineCanvas(0, 3);
+            Assert.AreNotSame(first, blank);
+            Assert.AreSame(blank, manager.GetTimelineCanvas(0, 1));
+            Assert.IsFalse(blank.gameObject.activeSelf);
+
+            manager.StartAnimation();
+            manager.ApplyPlaybackFrameForTests(3);
+            manager.StopAnimation();
+
+            Assert.AreSame(blank, App.Scene.ActiveCanvas);
+            Assert.AreSame(blank, App.Scene.CurrentMainCanvas);
+            Assert.IsTrue(blank.gameObject.activeSelf);
+            Assert.IsFalse(manager.GetTimelineCanvas(2, 3).gameObject.activeSelf);
+            AuthorBatchedStroke(LoadFirstPerformanceStroke("Simple.tilt"), blank);
+            Assert.AreSame(first, manager.GetTimelineCanvas(0, 0));
+            Assert.AreSame(blank, manager.GetTimelineCanvas(0, 3));
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreSame(first, manager.GetTimelineCanvas(0, 0));
+            Assert.AreNotSame(first, App.Scene.ActiveCanvas);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator AddFrameReusesFollowingExposureAndRestoresOriginalPlayhead()
         {
             var manager = App.Scene.animationUI_manager;

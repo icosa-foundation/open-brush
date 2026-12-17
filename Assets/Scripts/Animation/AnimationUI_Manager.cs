@@ -2059,7 +2059,7 @@ namespace TiltBrush.FrameAnimation
         public void ConfigureAnimationTracks(
             IReadOnlyList<IReadOnlyList<int>> spanDurations,
             IReadOnlyList<bool> trackVisibility,
-            string performanceOperation = "sparseTimelineLoad")
+            string performanceOperation = "sparseTimelineLoad", bool alignTracks = false)
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
                 AnimationPerformanceStats.MeasureOperation(performanceOperation);
@@ -2095,6 +2095,10 @@ namespace TiltBrush.FrameAnimation
                             Math.Max(1, serializedDuration), NewEmptyFrameValue());
                     }
                 }
+                // A loaded track can end before the playhead. Give its missing tail one
+                // blank exposure so editing there never targets the previous drawing.
+                if (alignTracks && tracks.Count > 0)
+                    PadSparseTracks(tracks, tracks.Max(track => track.Frames.Count));
             });
             if (spanDurations.Count > 0 && spanDurations[0].Count > 0)
             {
@@ -2823,13 +2827,8 @@ namespace TiltBrush.FrameAnimation
                 }
 
                 CanvasScript canvas = GetCanvasForDrawing(span.Value.DrawingId);
-                if (canvas == null && includeEmptyCanvases)
-                {
-                    canvas = !m_ShareEmptyCanvases &&
-                        frameIndex < Timeline[trackIndex].Frames.Count
-                        ? Timeline[trackIndex].Frames[frameIndex].Canvas
-                        : GetOrCreateEmptyCanvas(trackIndex);
-                }
+                if (span.Value.DrawingId.IsEmpty && includeEmptyCanvases)
+                    canvas = Timeline[trackIndex].Frames[frameIndex].Canvas;
                 if (!span.Value.Deleted && canvas != null)
                 {
                     visibleCanvases.Add(canvas);
@@ -4437,6 +4436,14 @@ namespace TiltBrush.FrameAnimation
             m_Playing = false;
             HideImmTrack();
             RestoreCanvasPlaybackRendering();
+            // Differential and proxy playback skip empty canvases. Restore the
+            // editable placeholders once, even when no drawing changed at stop.
+            if (m_EmptyCanvases.Count > 0 && Timeline != null && GetTimelineLength() > 0)
+            {
+                var visible = GetVisibleCanvasesAtFrame(FrameOn, includeEmptyCanvases: true);
+                foreach (var canvas in m_EmptyCanvases)
+                    SetCanvasActive(canvas, visible.Contains(canvas));
+            }
             BindAuthoringCanvas(App.Scene?.ActiveCanvas);
             App.Scene.TriggerLayersUpdate();
         }
