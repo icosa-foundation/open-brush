@@ -246,6 +246,30 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void ResizeHoldUsesAvailableTimeBeforeInsertingAcrossTracks()
+        {
+            var model = CreateModel(
+                new[] { Drawing(1), Empty(1), Empty(2), Drawing(2) },
+                new[] { Drawing(3), Drawing(4), Drawing(4), Drawing(5) });
+            long nextEmpty = 30;
+            model.ApplyEdit(tracks => AnimationTimelineOperations.ExtendSpan(
+                tracks, 0, 0, 1, () => Empty(nextEmpty++), IsFilled, amount: 5));
+            Assert.AreEqual(7, model.Length);
+            Assert.AreEqual(new AnimationDrawingId(1), ResolveDrawing(model, 0, 5));
+            Assert.AreEqual(new AnimationDrawingId(2), ResolveDrawing(model, 0, 6));
+            Assert.AreEqual(new AnimationDrawingId(4), ResolveDrawing(model, 1, 5));
+            Assert.AreEqual(new AnimationDrawingId(5), ResolveDrawing(model, 1, 6));
+
+            model.ApplyEdit(tracks => AnimationTimelineOperations.ReduceSpan(
+                tracks, 0, 0, 6, () => Empty(nextEmpty++), IsFilled, amount: 4));
+            Assert.AreEqual(new AnimationDrawingId(1), ResolveDrawing(model, 0, 1));
+            Assert.IsTrue(ResolveDrawing(model, 0, 2).IsEmpty);
+            Assert.IsTrue(ResolveDrawing(model, 0, 5).IsEmpty);
+            Assert.AreEqual(new AnimationDrawingId(2), ResolveDrawing(model, 0, 6));
+            Assert.AreEqual(new AnimationDrawingId(5), ResolveDrawing(model, 1, 6));
+        }
+
+        [Test]
         public void DuplicateRangeUsesEmptyCellsThenInsertsAtCollision()
         {
             AnimationTimelineModel model = CreateModel(

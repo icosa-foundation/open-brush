@@ -235,18 +235,22 @@ namespace TiltBrush.FrameAnimation
             IReadOnlyList<AnimationTimelineModel.EditableTrack> tracks,
             int trackIndex, int startFrame, int duration,
             Func<AnimationTimelineModel.FrameValue> createEmpty,
-            Func<AnimationTimelineModel.FrameValue, bool> isFilled)
+            Func<AnimationTimelineModel.FrameValue, bool> isFilled, int amount = 1)
         {
             ValidateSpan(tracks, trackIndex, startFrame, duration);
+            if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
             int insertIndex = startFrame + duration;
-            AnimationTimelineModel.SparseFrameList targetFrames = tracks[trackIndex].Frames;
-            bool insertAcrossTracks = insertIndex >= targetFrames.Count ||
-                isFilled(targetFrames[insertIndex]);
-            if (!insertAcrossTracks)
+            var targetFrames = tracks[trackIndex].Frames;
+            int available = CountAvailableFrames(targetFrames, insertIndex, amount, isFilled);
+            int insertCount = amount - available;
+            if (insertCount > int.MaxValue - tracks.Max(track => track.Frames.Count))
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            if (available > 0)
             {
-                targetFrames[insertIndex] = targetFrames[startFrame];
-                return;
+                targetFrames.ReplaceRange(insertIndex, available, targetFrames[startFrame]);
+                insertIndex += available;
             }
+            if (insertCount == 0) return;
 
             for (int currentTrack = 0; currentTrack < tracks.Count; currentTrack++)
             {
@@ -262,7 +266,7 @@ namespace TiltBrush.FrameAnimation
                 AnimationTimelineModel.FrameValue addingValue = currentTrack == trackIndex
                     ? frames[startFrame]
                     : frames[insertIndex - 1];
-                frames.Insert(insertIndex, addingValue);
+                frames.InsertRepeat(insertIndex, insertCount, addingValue);
             }
         }
 
@@ -270,11 +274,12 @@ namespace TiltBrush.FrameAnimation
             IReadOnlyList<AnimationTimelineModel.EditableTrack> tracks,
             int trackIndex, int startFrame, int duration,
             Func<AnimationTimelineModel.FrameValue> createEmpty,
-            Func<AnimationTimelineModel.FrameValue, bool> isFilled)
+            Func<AnimationTimelineModel.FrameValue, bool> isFilled, int amount = 1)
         {
             ValidateSpan(tracks, trackIndex, startFrame, duration);
-            if (duration <= 1) return false;
-            tracks[trackIndex].Frames[startFrame + duration - 1] = createEmpty();
+            if (amount <= 0 || amount >= duration) return false;
+            // Vacate a single blank interval without pulling later drawings earlier.
+            tracks[trackIndex].Frames.ReplaceRange(startFrame + duration - amount, amount, createEmpty());
             NormalizeLength(tracks, isFilled, createEmpty);
             return true;
         }
@@ -322,6 +327,28 @@ namespace TiltBrush.FrameAnimation
             return replacements;
         }
 
+        private static int CountAvailableFrames(AnimationTimelineModel.SparseFrameList frames,
+            int destinationFrame, int duration, Func<AnimationTimelineModel.FrameValue, bool> isFilled)
+        {
+            if (destinationFrame == frames.Count) return 0;
+            if (duration == 1) return isFilled(frames[destinationFrame]) ? 0 : 1;
+            int replaceCount = 0;
+            int replaceLimit = Math.Min(duration, frames.Count - destinationFrame);
+            foreach (AnimationTimelineModel.Span span in frames.Spans)
+            {
+                if (span.EndFrameExclusive <= destinationFrame) continue;
+                if (span.StartFrame >= destinationFrame + replaceLimit) break;
+                if (isFilled(span.Value)) break;
+                int overlapStart = Math.Max(destinationFrame, span.StartFrame);
+                int overlapEnd = Math.Min(
+                    destinationFrame + replaceLimit, span.EndFrameExclusive);
+                if (overlapStart != destinationFrame + replaceCount) break;
+                replaceCount += overlapEnd - overlapStart;
+                if (replaceCount == replaceLimit) break;
+            }
+            return replaceCount;
+        }
+
         public static void DuplicateRange(
             IReadOnlyList<AnimationTimelineModel.EditableTrack> tracks,
             int trackIndex, int destinationFrame, int duration,
@@ -341,20 +368,7 @@ namespace TiltBrush.FrameAnimation
                 throw new ArgumentOutOfRangeException(nameof(destinationFrame));
             }
 
-            int replaceCount = 0;
-            int replaceLimit = Math.Min(duration, frames.Count - destinationFrame);
-            foreach (AnimationTimelineModel.Span span in frames.Spans)
-            {
-                if (span.EndFrameExclusive <= destinationFrame) continue;
-                if (span.StartFrame >= destinationFrame + replaceLimit) break;
-                if (isFilled(span.Value)) break;
-                int overlapStart = Math.Max(destinationFrame, span.StartFrame);
-                int overlapEnd = Math.Min(
-                    destinationFrame + replaceLimit, span.EndFrameExclusive);
-                if (overlapStart != destinationFrame + replaceCount) break;
-                replaceCount += overlapEnd - overlapStart;
-                if (replaceCount == replaceLimit) break;
-            }
+            int replaceCount = CountAvailableFrames(frames, destinationFrame, duration, isFilled);
             if (replaceCount > 0)
             {
                 frames.ReplaceRange(destinationFrame, replaceCount, value);
