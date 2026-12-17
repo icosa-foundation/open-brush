@@ -31,12 +31,17 @@ namespace TiltBrush
                 int index = indexes[i];
                 var track = manager.Timeline[index];
                 var span = frame < track.Frames.Count ? track.Frames.Resolve(frame) : default;
+                var fallback = manager.LastImmFallback(index);
                 tracks[i] = new
                 {
                     name = manager.GetTrackLayerSerialized(index).Name,
                     visible = track.Visible,
                     start = span.StartFrame,
-                    duration = span.Duration
+                    duration = span.Duration,
+                    immPresented = track.Visible && span.Duration > 0 &&
+                        manager.IsImmDrawingPresented(track.Id, frame, span.Frame.DrawingId),
+                    lastImmFallback = fallback.Reason,
+                    lastImmFallbackFrame = fallback.Frame
                 };
             }
             return new
@@ -46,6 +51,8 @@ namespace TiltBrush
                 framesPerSecond = manager.PlaybackFrameRate,
                 playing = manager.IsPlaying,
                 scrubbing = manager.IsScrubbing,
+                immEnabled = manager.ImmPlaybackEnabled,
+                immFramePresented = manager.ImmFramePresented,
                 activeTrack = indexes.IndexOf(manager.GetActiveFrameLocation().Track),
                 tracks
             };

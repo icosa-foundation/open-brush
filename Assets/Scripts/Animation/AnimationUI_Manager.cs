@@ -60,13 +60,16 @@ namespace TiltBrush.FrameAnimation
         [Header("IMM Paint Playback")]
         [Tooltip("Enable IMM preview for compatible tracks even if the user config flag is off.")]
         [SerializeField] bool m_UseImmPaintTrack;
-        private bool ImmPlaybackEnabled => m_UseImmPaintTrack ||
+        internal bool ImmPlaybackEnabled => m_UseImmPaintTrack ||
             (App.Instance != null && App.UserConfig?.Flags.UseImmAnimationPlayback == true);
         [Tooltip("Preview all compatible tracks (-1), or isolate a zero-based track index for diagnostics.")]
         [SerializeField, Min(-1)] int m_ImmPaintTrackIndex = -1;
         int? m_ImmTrackedIndex;
         bool m_ImmStructureDirty;
-        bool m_ImmFramePresented;
+        int m_ImmPresentedFrame = -1;
+        ImmLivePaintTrack.Layer[] m_PresentedImmLayers;
+        internal bool ImmFramePresented => m_ImmPresentedFrame >= 0 &&
+            m_PresentedImmLayers == m_ImmLayers && m_ImmPresentedFrame == FrameOn;
         Dictionary<int, ImmAnimationTrackSnapshot> m_ImmSnapshots = new();
         ImmLivePaintTrack.Layer[] m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
         ImmAuthoringTransform[] m_ImmLayerPoses = Array.Empty<ImmAuthoringTransform>();
@@ -2669,6 +2672,21 @@ namespace TiltBrush.FrameAnimation
 
         internal bool IsPresentedByImm(CanvasScript canvas) => m_ImmSuppressedCanvases.Contains(canvas);
 
+        // A submitted snapshot may still be preparing. Match the actual presented
+        // frame and drawing, including deferred paint with no canvas to suppress.
+        internal bool IsImmDrawingPresented(int trackId, int frame, AnimationDrawingId drawing) =>
+            frame >= 0 && frame == m_ImmPresentedFrame && m_PresentedImmLayers == m_ImmLayers && !drawing.IsEmpty &&
+            m_ImmSnapshots.TryGetValue(trackId, out var snapshot) &&
+            frame < snapshot.Frames.Length && snapshot.Frames[frame] == drawing.Value;
+
+        internal (string Reason, int? Frame) LastImmFallback(int index)
+        {
+            var track = Timeline[index];
+            if (!ImmPlaybackEnabled || !IsImmCandidate(index) || !track.Visible || track.Deleted ||
+                !m_ImmFallbacks.TryGetValue(track.Id, out var fallback)) return default;
+            return (fallback.Reason, fallback.Frame < 0 ? (int?)null : fallback.Frame);
+        }
+
         public void SetTrackVisibility(int trackIndex, bool visible)
         {
             EnsureSparseTimeline();
@@ -3267,7 +3285,7 @@ namespace TiltBrush.FrameAnimation
         {
             m_ImmStructureDirty = true;
             // A native drawing can be visible before it has a canvas to suppress.
-            if (!m_ImmFramePresented) return;
+            if (m_ImmPresentedFrame < 0) return;
 
             // A camera can render before LateUpdate projects the new timeline. Retire
             // removed, hidden or reordered native layers immediately. An unrelated
@@ -3544,7 +3562,8 @@ namespace TiltBrush.FrameAnimation
                 // Native edits publish together. Open Brush still owns editing and Undo.
                 if (m_ImmPlayer.TryPresent(frame, documentToWorld, m_ImmLayerPoses))
                 {
-                    m_ImmFramePresented = true;
+                    m_ImmPresentedFrame = frame;
+                    m_PresentedImmLayers = m_ImmLayers;
                     ApplyImmCanvasVisibility();
                     // SetCanvasActive suspends the original AudioSources before IMM starts.
                     if (m_Playing) m_ImmPlayer.PlayAudio();
@@ -3652,7 +3671,8 @@ namespace TiltBrush.FrameAnimation
 
         private void RestoreImmCanvas()
         {
-            m_ImmFramePresented = false;
+            m_ImmPresentedFrame = -1;
+            m_PresentedImmLayers = null;
             m_ImmPreviewCanvases.Clear();
             if (m_ImmSuppressedCanvases.Count != 0) ApplyImmCanvasVisibility();
         }
@@ -4879,7 +4899,9 @@ namespace TiltBrush.FrameAnimation
                     if (!track.Visible || track.Deleted || frame >= track.Frames.Count) continue;
                     var target = track.Frames[frame];
                     if (target.Deleted || target.Canvas != null || target.DrawingId.IsEmpty) continue;
-                    if (m_ImmFramePresented && m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&
+                    // While the native clock advances, avoid opening a canvas
+                    // between the timeline update and the next presentation.
+                    if (m_ImmPresentedFrame >= 0 && m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&
                         frame < snapshot.Frames.Length && snapshot.Frames[frame] == target.DrawingId.Value) continue;
                     if (!m_Drawings.TryGet(target.DrawingId, out var drawing) || !drawing.HasUnmaterializedContent)
                         continue;

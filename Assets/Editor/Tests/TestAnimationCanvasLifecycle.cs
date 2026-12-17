@@ -250,6 +250,12 @@ namespace TiltBrush.Tests
                     Assert.IsTrue(manager.IsPresentedByImm(canvas));
                     Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
                     Assert.IsFalse(manager.IsPresentedByImm(fallback));
+                    var status = Newtonsoft.Json.Linq.JObject.FromObject(ApiMethods.CaptureAnimationStatus(manager));
+                    Assert.IsTrue((bool)status["immEnabled"]);
+                    Assert.IsTrue((bool)status["immFramePresented"]);
+                    Assert.IsTrue((bool)status["tracks"][manager.GetCanvasLocation(canvas).Item1]["immPresented"]);
+                    Assert.IsFalse((bool)status["tracks"][2]["immPresented"]);
+                    Assert.IsNotEmpty((string)status["tracks"][2]["lastImmFallback"]);
                     CollectionAssert.AreEqual(new[] { frames, frames }, document.GetLayersManaged()
                         .Where(layer => layer.Type == ImmPlayer.ImmDocument.LayerType.Paint)
                         .Select(layer => layer.PaintNumFrames));
@@ -1481,6 +1487,8 @@ namespace TiltBrush.Tests
             Assert.AreEqual(1, (int)status["activeTrack"]);
             Assert.AreEqual("Ink", (string)status["tracks"][1]["name"]);
             Assert.AreEqual(2, (int)status["tracks"][1]["duration"]);
+            Assert.IsFalse((bool)status["immFramePresented"]);
+            Assert.IsFalse((bool)status["tracks"][1]["immPresented"]);
             Assert.IsNull(untouched.Canvas);
             ApiMethods.SelectAnimationFrame(1, 1);
             Assert.AreEqual(0, AnimationApiWrapper.holdStart);
