@@ -462,7 +462,7 @@ namespace TiltBrush.Tests
                 source.Play();
                 controller.OnInitialization();
                 var media = new List<ImmAnimationMedia>();
-                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media),
+                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media, out _),
                     $"playing={controller.Playing}, parent={widget.transform.parent == canvas.transform}, mixer={source.outputAudioMixerGroup}, rolloff={source.rolloffMode}, load={clip.loadType}");
                 var layer = media.Single().Properties;
                 Assert.AreEqual(new Vector3(1, 2, -3), layer.Transform.Position);
@@ -617,7 +617,8 @@ namespace TiltBrush.Tests
 
                 controller.MinDistance = 15;
                 yield return WaitForSound(false);
-                Assert.IsFalse(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media));
+                Assert.IsFalse(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media, out var reason));
+                StringAssert.Contains("distance range", reason);
                 controller.MaxDistance = 30;
                 void SetVolume(float value) => WidgetPropertyCommand.Set(widget, "SoundVolume", value,
                     w => w.SoundClipController.Volume, (w, v) => w.SoundClipController.Volume = v);
@@ -639,7 +640,7 @@ namespace TiltBrush.Tests
                 Assert.IsFalse(source.mute);
                 controller.Loop = false;
                 var edited = new List<ImmAnimationMedia>();
-                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, media, edited));
+                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, media, edited, out _));
                 var settings = edited.Single().Properties.Sound;
                 Assert.AreEqual(0.25f, settings.Gain);
                 Assert.AreEqual(0, settings.Loop);
@@ -684,7 +685,7 @@ namespace TiltBrush.Tests
                 yield return null;
                 Assert.IsTrue(image.IsImageValid());
                 var pictures = new List<ImmAnimationMedia>();
-                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, image, null, pictures));
+                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, image, null, pictures, out _));
                 var pixels = pictures.Single().Properties.PictureImage.CopyData();
                 CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255 }, pixels.Take(4));
                 CollectionAssert.AreEqual(new byte[] { 255, 255, 0, 255 }, pixels.Skip(pixels.Length - 4));
@@ -871,6 +872,11 @@ namespace TiltBrush.Tests
                 foreach (bool twoSided in new[] { false, true })
                 {
                     image.TwoSided = twoSided;
+                    if (!twoSided)
+                    {
+                        Assert.IsFalse(ImmAnimationMedia.TryAdd(1, canvas, image, null, pictures, out var reason));
+                        StringAssert.Contains("single-sided", reason);
+                    }
                     yield return WaitForPresentation(twoSided);
                     Assert.AreEqual(!twoSided, canvas.gameObject.activeSelf);
                 }

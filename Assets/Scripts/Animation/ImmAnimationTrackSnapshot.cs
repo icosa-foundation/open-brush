@@ -282,8 +282,8 @@ namespace TiltBrush.FrameAnimation
                         media ??= new List<ImmAnimationMedia>();
                         int count = media.Count;
                         foreach (var widget in widgets(drawing.Canvas))
-                            if (!ImmAnimationMedia.TryAdd(id, drawing.Canvas, widget, previous?.m_Media, media))
-                                return Fallback(span.StartFrame, $"{widget?.GetType().Name ?? "Widget"} is unavailable or incompatible.");
+                            if (!ImmAnimationMedia.TryAdd(id, drawing.Canvas, widget, previous?.m_Media, media, out var reason))
+                                return Fallback(span.StartFrame, reason);
                         if (count == media.Count) return Fallback(span.StartFrame, "No compatible media.");
                     }
                     ImmLivePaintTrack.Drawing paint = default;
