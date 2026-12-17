@@ -71,9 +71,8 @@ namespace TiltBrush.FrameAnimation
         bool m_ImmHasWidgetCandidates;
         // Slider controls send values without an end event. Group nearby samples into
         // one edit, including linked widgets, and wait for actual grabs to end.
-        readonly Dictionary<AnimationDrawingId, Media2dWidget> m_ImmMediaEdits = new();
+        readonly Dictionary<AnimationDrawingId, double> m_ImmMediaEdits = new();
         readonly Dictionary<int, ImmAnimationTrackSnapshot> m_ImmEditingSnapshots = new();
-        double m_ImmMediaSettleTime;
         bool m_VerifyImmGeometry;
         ImmAnimationTrackSnapshot.Recolor m_ImmRecolor;
         ImmAnimationTrackSnapshot.StrokeMembershipEdit m_ImmStrokeMembership;
@@ -820,9 +819,8 @@ namespace TiltBrush.FrameAnimation
             if (!GetChanging()) return; // The editable canvas is visible. Resume rechecks it.
             if (continuous)
             {
-                m_ImmMediaSettleTime = Time.unscaledTimeAsDouble + Media2dWidget.EditSettleSeconds;
                 bool pending = m_ImmMediaEdits.ContainsKey(drawing.Id);
-                m_ImmMediaEdits[drawing.Id] = widget;
+                m_ImmMediaEdits[drawing.Id] = Time.unscaledTimeAsDouble + Media2dWidget.EditSettleSeconds;
                 if (pending) return;
             }
             m_ImmDrawingDirty = true;
@@ -831,14 +829,29 @@ namespace TiltBrush.FrameAnimation
         private void FinishImmMediaEdits()
         {
             if (m_ImmMediaEdits.Count == 0) return;
-            if (GetChanging())
+            // Each drawing settles independently. Holding a speaker on one track must
+            // not keep a second track on its canvas after its slider has been released.
+            List<AnimationDrawingId> finished = null;
+            bool preview = GetChanging();
+            double now = Time.unscaledTimeAsDouble;
+            foreach (var edit in m_ImmMediaEdits)
             {
-                if (Time.unscaledTimeAsDouble < m_ImmMediaSettleTime) return;
-                foreach (var widget in m_ImmMediaEdits.Values)
-                    if (widget != null && widget.IsMediaGrabbed) return;
+                if (preview && (now < edit.Value || HasGrabbedMedia(edit.Key))) continue;
+                (finished ??= new List<AnimationDrawingId>()).Add(edit.Key);
             }
-            m_ImmMediaEdits.Clear();
+            if (finished == null) return;
+            foreach (var id in finished) m_ImmMediaEdits.Remove(id);
             m_ImmDrawingDirty = true;
+        }
+
+        private bool HasGrabbedMedia(AnimationDrawingId id)
+        {
+            if (!m_Drawings.TryGet(id, out var drawing) || drawing.Canvas == null ||
+                !m_CanvasWidgets.TryGetValue(drawing.Canvas, out var widgets)) return false;
+            foreach (var widget in widgets)
+                if (widget != null && widget is Media2dWidget media &&
+                    media.isActiveAndEnabled && media.IsMediaGrabbed) return true;
+            return false;
         }
 
         public void NotifyWidgetRemoved(GrabWidget widget)
@@ -2975,6 +2988,9 @@ namespace TiltBrush.FrameAnimation
             EnsureDrawingContentIndex();
             m_ImmSourceDrawingIds.Clear();
             m_ImmHasWidgetCandidates = false;
+            // A deferred track cannot take part in this geometry verification. Discard
+            // its cached snapshot so a compound Undo cannot bring stale paint back.
+            if (m_VerifyImmGeometry) m_ImmEditingSnapshots.Clear();
             var snapshots = new Dictionary<int, ImmAnimationTrackSnapshot>();
             var layers = new List<ImmLivePaintTrack.Layer>();
             Matrix4x4? shared = null;
@@ -2998,11 +3014,12 @@ namespace TiltBrush.FrameAnimation
                 {
                     // Let the canvas show every intermediate value. Retain the immutable
                     // pixels and PCM so a pose or gain edit need not decode them again.
-                    if (previous != null) m_ImmEditingSnapshots[track.Id] = previous;
+                    if (previous != null && !m_VerifyImmGeometry) m_ImmEditingSnapshots[track.Id] = previous;
                     m_ImmHasWidgetCandidates = true;
                     continue;
                 }
-                if (previous == null) m_ImmEditingSnapshots.TryGetValue(track.Id, out previous);
+                if (previous == null && m_ImmEditingSnapshots.TryGetValue(track.Id, out previous))
+                    m_ImmEditingSnapshots.Remove(track.Id);
                 if (!ImmAnimationTrackSnapshot.TryCreate(track,
                         id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                         GetImmStrokes, HasImmWidgetContent, out var snapshot, previous,
