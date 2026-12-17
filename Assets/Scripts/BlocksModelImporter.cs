@@ -240,7 +240,7 @@ namespace TiltBrush
 
         // Each polygon owns its render vertices so adjacent faces can have distinct colors and normals.
         internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, int> colors, int[] slots = null,
-            MeshBuffers buffers = null)
+            MeshBuffers buffers = null, HashSet<int> faceIds = null, bool exclude = false)
         {
             buffers ??= new MeshBuffers();
             var positions = buffers.Positions;
@@ -254,8 +254,23 @@ namespace TiltBrush
             normals.Clear();
             vertexColors.Clear();
             foreach (var list in triangles) list.Clear();
-            foreach (var face in source.GetFaces())
+            // A local preview can upload just the changed IDs without walking
+            // the full mesh. Deleted faces disappear from the patch on a weld.
+            var all = source.GetFaces().GetEnumerator();
+            var selected = faceIds?.GetEnumerator() ?? default;
+            bool subset = faceIds != null && !exclude;
+            while (subset ? selected.MoveNext() : all.MoveNext())
             {
+                Face face;
+                if (subset)
+                {
+                    if (!source.TryGetFace(selected.Current, out face)) continue;
+                }
+                else
+                {
+                    face = all.Current;
+                    if (exclude && faceIds?.Contains(face.id) == true) continue;
+                }
                 int id = face.properties.materialId;
                 var output = triangles[MaterialSlot(id)];
                 var color = VertexColor(id, colors.GetValueOrDefault(id, 0xffffff));
@@ -291,6 +306,11 @@ namespace TiltBrush
                 }
             }
 
+            if (subset && positions.Count == 0)
+            {
+                mesh.Clear();
+                return slots;
+            }
             if (!triangles.Any(t => t.Count > 0)) throw new InvalidDataException($"Mesh {source.id} contains no triangles.");
             // Paint can turn a glass or gem face opaque. Keep the renderer's slot indices stable.
             slots ??= Enumerable.Range(0, triangles.Length).Where(i => i == 0 || triangles[i].Count > 0).ToArray();

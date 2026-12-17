@@ -94,6 +94,56 @@ namespace TiltBrush
             public Renderer SourceRenderer;
             public bool WasHidden;
             public Mesh Surface;
+            public Mesh Stationary;
+            public bool DrawStationary;
+            private HashSet<int> m_Patch;
+            private HashSet<int> m_Upload;
+
+            public void UploadSurface(Dictionary<int, int> colors, BlocksModelImporter.MeshBuffers buffers)
+            {
+                if (Surface == null)
+                {
+                    Surface = new Mesh { name = "Blocks surface preview" };
+                    Surface.MarkDynamic();
+                    // An extra draw only pays for localized edits. Keep transparent
+                    // materials together so their sorting and slot order never change.
+                    if (Slots.Length == 1 && Slots[0] == 0 && Hit.Mesh.faceCount >= 256 &&
+                        Vertices.Length * 2 < Hit.Mesh.vertexCount)
+                    {
+                        var patch = Faces == null ? OriginalFaces : new HashSet<int>(Faces);
+                        if (patch.Count * 4 <= Hit.Mesh.faceCount) m_Patch = patch;
+                    }
+                }
+                Surface.Clear();
+                DrawStationary = m_Patch != null;
+                if (DrawStationary)
+                {
+                    // A weld may also rewrite faces incident to a stationary corner.
+                    // Use a full upload for that sample, retaining the original split
+                    // for subsequent samples from the same immutable source.
+                    foreach (int id in AffectedFaces)
+                    {
+                        if (m_Patch.Contains(id) || !Hit.Mesh.HasFace(id)) continue;
+                        DrawStationary = false;
+                        break;
+                    }
+                }
+                if (DrawStationary)
+                {
+                    if (Stationary == null)
+                    {
+                        Stationary = new Mesh { name = "Blocks stationary preview" };
+                        BlocksModelImporter.FillMesh(Stationary, Hit.Mesh, colors, Slots, buffers, m_Patch, exclude: true);
+                    }
+                    m_Upload ??= new HashSet<int>();
+                    m_Upload.Clear();
+                    m_Upload.UnionWith(m_Patch);
+                    m_Upload.UnionWith(AffectedFaces);
+                }
+                BlocksModelImporter.FillMesh(Surface, Accepted, colors, Slots, buffers,
+                    DrawStationary ? m_Upload : null);
+            }
+
             public Material[] Materials;
             public int[] Slots;
             public MMesh Candidate;
@@ -225,6 +275,7 @@ namespace TiltBrush
             {
                 if (part.SourceRenderer != null) part.SourceRenderer.forceRenderingOff = part.WasHidden;
                 if (part.Surface != null) Destroy(part.Surface);
+                if (part.Stationary != null) Destroy(part.Stationary);
                 if (part.RejectedSurface != null) Destroy(part.RejectedSurface);
             }
             m_PreviewParts.Clear();
@@ -286,6 +337,12 @@ namespace TiltBrush
                         m_RejectedPreview.DrawMesh(part.RejectedSurface, part.Frame,
                             part.SourceRenderer.gameObject.layer, new Color(1, 0.05f, 0.02f, 0.48f));
                     if (part.Accepted == null || part.WasHidden) continue;
+                    if (part.DrawStationary)
+                    {
+                        Graphics.DrawMesh(part.Stationary, part.Hit.LocalToWorld, part.Materials[0],
+                            part.SourceRenderer.gameObject.layer);
+                        if (part.Surface.vertexCount == 0) continue;
+                    }
                     for (int slot = 0; slot < part.Slots.Length; ++slot)
                         Graphics.DrawMesh(part.Surface, part.Hit.LocalToWorld, part.Materials[slot],
                             part.SourceRenderer.gameObject.layer, null, slot);
@@ -384,17 +441,8 @@ namespace TiltBrush
                 bool moved = part.Accepted != null;
                 part.AcceptedWeld = moved ? WeldVertexId : null;
                 if (!preview) continue;
-                if (moved)
-                {
-                    if (part.Surface == null)
-                    {
-                        part.Surface = new Mesh { name = "Blocks surface preview" };
-                        part.Surface.MarkDynamic();
-                    }
-                    part.Surface.Clear();
-                    BlocksModelImporter.FillMesh(part.Surface, part.Accepted, m_PreviewColors, part.Slots,
-                        m_SurfaceBuffers ??= new BlocksModelImporter.MeshBuffers());
-                }
+                if (moved && !part.WasHidden)
+                    part.UploadSurface(m_PreviewColors, m_SurfaceBuffers ??= new BlocksModelImporter.MeshBuffers());
                 part.SourceRenderer.forceRenderingOff = moved || part.WasHidden;
             }
             return true;
