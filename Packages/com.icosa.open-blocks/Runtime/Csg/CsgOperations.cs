@@ -607,48 +607,27 @@ namespace com.google.apps.peltzer.client.model.csg
         // Public for testing.
         public static void SplitObject(CsgContext ctx, CsgObject toSplit, CsgObject splitBy)
         {
-            bool splitPoly;
-            int count = 0;
-            HashSet<CsgPolygon> alreadySplit = new HashSet<CsgPolygon>();
-            do
+            int splits = 0;
+            int index = 0;
+            while (index < toSplit.polygons.Count)
             {
-                splitPoly = false;
-                // Guard against infinite loops caused by degenerate splits being retried forever.
-                // Note this is a cap on the total number of successful splits: complex meshes
-                // (e.g. spheres) legitimately need hundreds, so keep it well above typical usage.
-                count++;
-                if (count > MAX_SPLIT_ITERATIONS)
+                var polygon = toSplit.polygons[index];
+                if (polygon.bounds.Intersects(splitBy.bounds))
                 {
-                    throw new System.InvalidOperationException($"Polygon splitting exceeded {MAX_SPLIT_ITERATIONS} iterations.");
-                }
-                foreach (CsgPolygon toSplitPoly in toSplit.polygons)
-                {
-                    if (alreadySplit.Contains(toSplitPoly))
+                    foreach (var cutter in splitBy.polygons)
                     {
-                        continue;
-                    }
-                    alreadySplit.Add(toSplitPoly);
-                    if (toSplitPoly.bounds.Intersects(splitBy.bounds))
-                    {
-                        foreach (CsgPolygon splitByPoly in splitBy.polygons)
-                        {
-                            if (toSplitPoly.bounds.Intersects(splitByPoly.bounds)
-                                && !Coplanar(toSplitPoly.plane, splitByPoly.plane))
-                            {
-                                splitPoly = PolygonSplitter.SplitPolys(ctx, toSplit, toSplitPoly, splitByPoly);
-                                if (splitPoly)
-                                {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if (splitPoly)
-                    {
+                        if (!polygon.bounds.Intersects(cutter.bounds) || Coplanar(polygon.plane, cutter.plane))
+                            continue;
+                        if (!PolygonSplitter.SplitPolys(ctx, toSplit, polygon, cutter)) continue;
+                        if (++splits >= MAX_SPLIT_ITERATIONS)
+                            throw new System.InvalidOperationException($"Polygon splitting exceeded {MAX_SPLIT_ITERATIONS} iterations.");
                         break;
                     }
                 }
-            } while (splitPoly);
+                // SafeReplacePolys removes the current polygon and appends its pieces.
+                // The next unvisited polygon then occupies this same slot.
+                if (ReferenceEquals(toSplit.polygons[index], polygon)) ++index;
+            }
         }
 
         private static bool Coplanar(Plane plane1, Plane plane2)
