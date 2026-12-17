@@ -22,6 +22,37 @@ namespace TiltBrush
         [SerializeField] private TMPro.TextMeshPro m_Text;
         private MemorySnapshot m_Displayed;
 
+        // Operation boundaries are independent of the coalesced OS samples. In particular,
+        // a save can finish before the next sample, or overlap an autosave write.
+        internal sealed class OperationTrace
+        {
+            private static int s_NextId;
+            private readonly int m_Id = ++s_NextId;
+            private readonly double m_Start = MemorySample.Now;
+            private readonly MemoryOperation m_Operation;
+
+            internal OperationTrace(MemoryOperation operation, string detail)
+            {
+                m_Operation = operation;
+                Mark("Begin", detail);
+            }
+
+            internal void Mark(string phase, string detail = null)
+            {
+                if (App.Instance == null || !App.Instance.RamLoggingActive) { return; }
+                double now = MemorySample.Now;
+                Debug.Log($"[OBRamWarning] t={now:F3} frame={Time.frameCount} event={m_Operation} " +
+                    $"id={m_Id} phase={phase} elapsedMs={(now - m_Start) * 1000:F2} {detail}");
+            }
+        }
+
+        internal static OperationTrace BeginOperation(MemoryOperation operation, string detail = null)
+        {
+            var app = App.Instance;
+            return app != null && app.RamLoggingActive && app.RamMonitor != null
+                ? new OperationTrace(operation, detail) : null;
+        }
+
         static string MiB(long? bytes) => bytes.HasValue ? $"{bytes.Value / 1048576.0:F1}" : "n/a";
 
         internal static string Trace(MemorySnapshot snapshot)
