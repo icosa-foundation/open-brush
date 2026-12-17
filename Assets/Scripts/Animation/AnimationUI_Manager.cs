@@ -3052,13 +3052,24 @@ namespace TiltBrush.FrameAnimation
                 }
             }
 
+            // IMM just evaluated this tick. Use its audio clock for every track, including
+            // canvas fallbacks. Keep the wall clock aligned for loss of native playback.
+            if (m_Playing && m_ImmPlayer.TryGetPlaybackFrame(out float audioFrame))
+            {
+                m_Start = DateTimeOffset.Now.ToUnixTimeMilliseconds() - (long)(audioFrame * 1000 / m_Fps);
+                AdvancePlayback(audioFrame);
+            }
             int frame = FrameOn;
             if (GetChanging() && TryGetImmPreview(frame, out var documentToWorld))
             {
                 // Hide only canvases represented by this exact frame and presented revision.
                 // Native edits publish together. Open Brush still owns editing and Undo.
                 if (m_ImmPlayer.TryPresent(frame, documentToWorld))
+                {
                     ApplyImmCanvasVisibility();
+                    // SetCanvasActive suspends the original AudioSources before IMM starts.
+                    if (m_Playing) m_ImmPlayer.PlayAudio();
+                }
                 else
                 {
                     RestoreImmCanvas();
@@ -3093,7 +3104,7 @@ namespace TiltBrush.FrameAnimation
                 widget != null && widget.transform.IsChildOf(canvas.transform));
             // Moving a widget, changing opacity or completing an asynchronous image load
             // can change projection without changing canvas membership. Recheck on resume.
-            m_ImmHasWidgetCandidates |= found && ImmAnimationPicture.Supported;
+            m_ImmHasWidgetCandidates |= found;
             return found;
         }
 
@@ -4314,26 +4325,24 @@ namespace TiltBrush.FrameAnimation
                 m_PreviousCanvasBatches = currentBatchPools;
             }
 
-            if (m_Playing)
+            if (m_Playing && !(m_UseImmPaintTrack && m_ImmPlayer != null && m_ImmPlayer.TryGetPlaybackFrame(out _)))
             {
                 m_Time = DateTimeOffset.Now.ToUnixTimeMilliseconds();
                 m_Current = m_Time - m_Start;
-                m_FrameOn = m_Current / (1000f / m_Fps);
-
-                m_FrameOn %= GetTimelineLength();
-                if (AnimationSetDiff.ShouldApplyFrame(m_PreviousShowingFrame, FrameOn))
-                {
-                    FocusFrame(
-                        FrameOn, forceFullVisibilityRefresh: false, playbackUpdate: true);
-                }
-
-                // Update layer animation transforms
-                UpdateLayerTransforms();
-                m_PlaybackProxies?.SynchronizeVisibleTransforms();
+                AdvancePlayback(m_Current / (1000f / m_Fps) % GetTimelineLength());
             }
 
             m_PerformanceStats.UpdateAndMaybeLog();
             Profiler.EndSample();
+        }
+
+        private void AdvancePlayback(float frame)
+        {
+            m_FrameOn = frame;
+            if (AnimationSetDiff.ShouldApplyFrame(m_PreviousShowingFrame, FrameOn))
+                FocusFrame(FrameOn, forceFullVisibilityRefresh: false, playbackUpdate: true);
+            UpdateLayerTransforms();
+            m_PlaybackProxies?.SynchronizeVisibleTransforms();
         }
     }
 } // namespace TiltBrush.FrameAnimation

@@ -1,0 +1,175 @@
+// Copyright 2026 The Open Brush Authors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+using System;
+using System.Collections.Generic;
+using ImmPlayer.Authoring;
+using ImmPlayer.Exporter;
+using UnityEngine;
+
+namespace TiltBrush.FrameAnimation
+{
+    // The canvas owns the editable widget. IMM receives immutable media for its drawing.
+    internal sealed class ImmAnimationMedia
+    {
+        private readonly UnityEngine.Object m_Source;
+        private readonly uint m_UpdateCount;
+        internal readonly long Drawing;
+        internal readonly ImmAuthoringLayerProperties Properties;
+
+        private ImmAnimationMedia(long drawing, UnityEngine.Object source,
+            ImmAuthoringLayerProperties properties)
+        {
+            Drawing = drawing;
+            m_Source = source;
+            if (source is Texture2D texture) m_UpdateCount = texture.updateCount;
+            Properties = properties;
+        }
+
+        internal static ImmLivePaintTrack.Layer CreateLayer(int id, ImmLivePaintTrack.Drawing[] drawings,
+            long[] frames, List<ImmAnimationMedia> media)
+        {
+            if (media == null) return new ImmLivePaintTrack.Layer(id, drawings, frames);
+            var entries = media.ConvertAll(p => (p.Drawing, p.Properties)).ToArray();
+            return new ImmLivePaintTrack.Layer(id, drawings, frames, entries);
+        }
+
+        internal static bool TryAdd(long drawing, CanvasScript canvas, GrabWidget widget,
+            List<ImmAnimationMedia> previous, List<ImmAnimationMedia> media)
+        {
+            if (widget is SoundClipWidget sound)
+                return TryAddSound(drawing, canvas, sound, previous, media);
+
+            // IMM flat pictures are two-sided. Models have no rendered IMM equivalent yet.
+            // A partial projection would hide the rest of the canvas, including audio.
+            if (widget is not ImageWidget image || !image.IsImageValid() || image.transform.parent != canvas.transform ||
+                !image.Showing || image.UseLegacyTint || !image.TwoSided || image.ExtrusionDepth != 0 ||
+                image.ImageTexture is not Texture2D texture || !texture.isReadable ||
+                texture != image.ReferenceImage.FullSize ||
+                (texture.format != TextureFormat.RGBA32 && texture.format != TextureFormat.ARGB32 &&
+                    texture.format != TextureFormat.RGB24) ||
+                !Mathf.Approximately(image.ReferenceImage.ImageAspect, (float)texture.width / texture.height))
+                return false;
+
+            var properties = ImmAuthoringLayerProperties.Default($"Image{media.Count}");
+            properties.PictureType = ExportPictureType.Image2D;
+            properties.Opacity = image.Opacity;
+            // Inverse of Quill.CreateImageWidgetFromQuillLayer. An IMM quad has height
+            // two and its width follows the source aspect. Reflect Z as for paint points.
+            properties.Transform = ToImm(image.transform, image.GetSignedWidgetSize() * 0.5f);
+            if (!properties.Transform.IsFinite()) return false;
+
+            var cached = previous?.Find(p => p.m_Source == texture && p.m_UpdateCount == texture.updateCount);
+            if (cached != null)
+                properties.PictureImage = cached.Properties.PictureImage;
+            else
+            {
+                bool alpha = texture.format != TextureFormat.RGB24;
+                // Cached reference images may be ARGB. Color32 always exposes RGBA bytes.
+                var pixels = texture.format == TextureFormat.ARGB32
+                    ? System.Runtime.InteropServices.MemoryMarshal.AsBytes(texture.GetPixels32().AsSpan()).ToArray()
+                    : texture.GetPixelData<byte>(0).ToArray();
+                var encoded = ImmAuthoringImage.Create(texture.width, texture.height, alpha ? 4 : 3,
+                    alpha ? ImmAuthoringImageEncoding.Rgba8 : ImmAuthoringImageEncoding.Rgb8,
+                    pixels);
+                if (!encoded.Succeeded) return false;
+                properties.PictureImage = encoded.Value;
+            }
+            media.Add(new ImmAnimationMedia(drawing, texture, properties));
+            return true;
+        }
+
+        private static ImmAuthoringTransform ToImm(Transform widget, float scale)
+        {
+            var position = widget.localPosition;
+            var rotation = widget.localRotation;
+            return new ImmAuthoringTransform
+            {
+                Position = new Vector3(position.x, position.y, -position.z),
+                Rotation = new Quaternion(-rotation.x, -rotation.y, rotation.z, rotation.w),
+                Scale = scale
+            };
+        }
+
+        private static bool TryAddSound(long drawing, CanvasScript canvas, SoundClipWidget widget,
+            List<ImmAnimationMedia> previous, List<ImmAnimationMedia> media)
+        {
+            var controller = widget.SoundClipController;
+            if (widget.transform.parent != canvas.transform || controller == null || !controller.Initialized)
+                return false;
+            var source = controller.m_SoundClipAudioSource;
+            if (source == null || source.clip == null || source.mute || !source.enabled ||
+                source.pitch != 1f || source.panStereo != 0f || source.outputAudioMixerGroup != null)
+                return false;
+
+            // A paused or partially spatialized source cannot be reproduced by a playing
+            // flat/positional layer. Preserve the complete canvas in those cases.
+            var state = widget.GetAudioSaveState();
+            bool positional = state.spatialBlend == 1f;
+            if (state.paused || (!positional && state.spatialBlend != 0f) ||
+                (positional && source.rolloffMode == AudioRolloffMode.Custom)) return false;
+            var clip = source.clip;
+            var audio = previous?.Find(m => m.m_Source == clip)?.Properties.SoundAudio ??
+                media.Find(m => m.m_Source == clip)?.Properties.SoundAudio ?? ReadClip(clip);
+            if (audio == null) return false;
+
+            var properties = ImmAuthoringLayerProperties.Default($"Sound{media.Count}");
+            // Speaker icon size is independent of its authored attenuation distances.
+            properties.Transform = ToImm(widget.transform, 1);
+            if (!properties.Transform.IsFinite()) return false;
+            properties.SoundAudio = audio;
+            properties.SoundSourceDuration = clip.length;
+            properties.SoundInitiallyPlaying = true;
+            properties.Sound = new ExportSoundProperties
+            {
+                SpatialType = positional ? ExportSoundSpatialType.Positional : ExportSoundSpatialType.Flat,
+                Gain = state.volume,
+                Loop = state.loop ? 1 : 0,
+                Attenuation = !positional ? ExportSoundAttenuationType.None :
+                    source.rolloffMode == AudioRolloffMode.Linear ? ExportSoundAttenuationType.Linear :
+                    ExportSoundAttenuationType.Logarithmic,
+                DistanceMin = state.minDistance,
+                DistanceMax = state.maxDistance
+            };
+            media.Add(new ImmAnimationMedia(drawing, clip, properties));
+            return true;
+        }
+
+        private static ImmAuthoringAudio ReadClip(AudioClip clip)
+        {
+            if (clip.loadState != AudioDataLoadState.Loaded || clip.loadType != AudioClipLoadType.DecompressOnLoad ||
+                (clip.channels != 1 && clip.channels != 2) || clip.samples <= 0 ||
+                clip.samples > int.MaxValue / (2 * clip.channels)) return null;
+            // GetData offsets are sample frames, while the buffer is interleaved.
+            int channels = clip.channels;
+            int block = Math.Min(8192, clip.samples);
+            var samples = new float[block * channels];
+            var pcm = new byte[clip.samples * channels * 2];
+            int write = 0;
+            for (int start = 0; start < clip.samples; start += block)
+            {
+                if (!clip.GetData(samples, start)) return null;
+                int count = Math.Min(block, clip.samples - start) * channels;
+                for (int i = 0; i < count; ++i)
+                {
+                    int value = Mathf.Clamp(Mathf.RoundToInt(samples[i] * 32768f), -32768, 32767);
+                    pcm[write++] = (byte)value;
+                    pcm[write++] = (byte)(value >> 8);
+                }
+            }
+            var result = ImmAuthoringAudio.CreatePcm16(clip.frequency, channels, pcm);
+            return result.Succeeded ? result.Value : null;
+        }
+    }
+}

@@ -332,8 +332,149 @@ namespace TiltBrush.Tests
             }
         }
 
+        private static ImageWidget AddImmPicture(AnimationUI_Manager manager, CanvasScript canvas, string path)
+        {
+            var texture = new Texture2D(4, 2, TextureFormat.RGBA32, false);
+            texture.SetPixels(new[] { Color.red, Color.red, Color.green, Color.green,
+                Color.blue, Color.blue, new Color(1, 1, 0), new Color(1, 1, 0) });
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            UnityEngine.Object.Destroy(texture);
+            var source = new ReferenceImage(path);
+            var image = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.ImageWidgetPrefab);
+            image.LoadingFromSketch = true;
+            image.transform.SetParent(canvas.transform, false);
+            source.SynchronousLoad();
+            image.ReferenceImage = source;
+            image.SetSignedWidgetSize(1);
+            image.Show(bShow: true, bPlayAudio: false);
+            image.TwoSided = true;
+            image.UseLegacyTint = false;
+            manager.NotifyWidgetAdded(image);
+            return image;
+        }
+
         [UnityTest]
-        public IEnumerator ImmPictureFollowsHeldDrawingOrStaysOnCanvasWithOlderPlayer()
+        public IEnumerator ImmSoundSharesPlaybackClockAndHandsAudioBackToCanvas()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The live IMM preview needs a graphics device.");
+
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 16 }, new[] { 8, 8 } },
+                new List<bool> { true, true });
+            var paint = manager.GetOrCreateContentCanvas(0, 0);
+            var canvas = manager.GetOrCreateContentCanvas(1, 0);
+            AddPaintStroke(paint, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var widget = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab);
+            widget.transform.SetParent(canvas.transform, false);
+            widget.gameObject.SetActive(true);
+            var source = widget.GetComponent<AudioSource>();
+            var clip = AudioClip.Create("IMM exposure", 12000, 1, 24000, false);
+            var path = Path.Combine(Application.temporaryCachePath, $"ImmMixed-{Guid.NewGuid():N}.png");
+            var camera = App.VrSdk.GetVrCamera();
+            var previous = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(256, 256, 24);
+            try
+            {
+                AddImmPicture(manager, canvas, path);
+                yield return null;
+                var samples = new float[clip.samples];
+                samples[0] = 0.5f;
+                samples[samples.Length - 1] = -0.5f;
+                Assert.IsTrue(clip.SetData(samples, 0));
+                source.clip = clip;
+                source.playOnAwake = false;
+                var controller = new SoundClip.SoundClipController(null, widget);
+                typeof(SoundClipWidget).GetProperty(nameof(SoundClipWidget.SoundClipController)).SetValue(widget, controller);
+                manager.NotifyWidgetAdded(widget);
+                manager.SelectTimelineFrame(0, 0);
+                widget.transform.localPosition = new Vector3(1, 2, 3);
+                controller.Loop = true;
+                controller.Volume = 0.375f;
+                controller.SpatialBlend = 1;
+                controller.MinDistance = 2;
+                controller.MaxDistance = 12;
+                controller.Playing = true;
+                var media = new List<ImmAnimationMedia>();
+                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media),
+                    $"playing={controller.Playing}, parent={widget.transform.parent == canvas.transform}, mixer={source.outputAudioMixerGroup}, rolloff={source.rolloffMode}, load={clip.loadType}");
+                var layer = media.Single().Properties;
+                Assert.AreEqual(new Vector3(1, 2, -3), layer.Transform.Position);
+                Assert.AreEqual(0.375f, layer.Sound.Gain);
+                Assert.AreEqual(1, layer.Sound.Loop);
+                Assert.AreEqual(2, layer.Sound.DistanceMin);
+                Assert.AreEqual(12, layer.Sound.DistanceMax);
+                var pcm = layer.SoundAudio.CopyData();
+                Assert.AreEqual(24000, pcm.Length);
+                Assert.AreEqual(16384, BitConverter.ToInt16(pcm, 0));
+                Assert.AreEqual(-16384, BitConverter.ToInt16(pcm, pcm.Length - 2));
+
+                var options = new SerializedObject(manager);
+                options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
+                options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+                options.ApplyModifiedPropertiesWithoutUndo();
+                camera.targetTexture = target;
+                manager.TimelineSlideDown(true);
+                float deadline = Time.realtimeSinceStartup + 15;
+                while (!manager.IsPresentedByImm(canvas) && Time.realtimeSinceStartup < deadline)
+                {
+                    camera.Render();
+                    yield return null;
+                }
+                Assert.IsTrue(manager.IsPresentedByImm(canvas));
+                Assert.IsFalse(source.isPlaying);
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var player = (ImmPlayer.Authoring.ImmLivePaintTrack)typeof(AnimationUI_Manager)
+                    .GetField("m_ImmPlayer", flags).GetValue(manager);
+                var document = (ImmPlayer.ImmDocument)player.GetType().GetField("_document", flags).GetValue(player);
+                Assert.IsTrue(document.HasAudio());
+                Assert.IsTrue(manager.IsPresentedByImm(paint));
+                Assert.AreEqual(1, document.GetLayersManaged().Count(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture));
+                Assert.AreEqual(0f, document.GetVolume());
+                manager.TimelineSlideDown(false);
+                Assert.IsTrue(source.isPlaying);
+                manager.StartAnimation();
+                bool held = false, blank = false, looped = false;
+                deadline = Time.realtimeSinceStartup + 8;
+                while (!looped && Time.realtimeSinceStartup < deadline)
+                {
+                    camera.Render();
+                    yield return null;
+                    if (!player.TryGetPlaybackFrame(out float frame)) continue;
+                    Assert.IsFalse(source.isPlaying);
+                    Assert.AreEqual(1f, document.GetVolume());
+                    var layers = document.GetLayersManaged();
+                    var sound = layers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Sound);
+                    var picture = layers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture);
+                    Assert.AreEqual(picture.IsVisible, sound.IsVisible);
+                    if (frame >= 1 && frame < 7 && sound.IsVisible) held = true;
+                    if (held && frame >= 9 && !sound.IsVisible) blank = true;
+                    if (blank && frame < 7 && sound.IsVisible) looped = true;
+                }
+                Assert.IsTrue(looped, $"held={held}, blank={blank}, playhead={manager.FrameOn}, time={document.GetPlayTime()}, error={player.Error}");
+                manager.StopAnimation();
+                Assert.AreEqual(0f, document.GetVolume());
+                Assert.IsTrue(source.isPlaying);
+                controller.SpatialBlend = 0.5f;
+                Assert.IsFalse(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media));
+            }
+            finally
+            {
+                manager.TimelineSlideDown(false);
+                manager.StopAnimation();
+                source.Stop();
+                source.clip = null;
+                UnityEngine.Object.Destroy(clip);
+                File.Delete(path);
+                camera.targetTexture = previous;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ImmPictureFollowsHeldDrawing()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 Assert.Ignore("The live IMM preview needs a graphics device.");
@@ -352,34 +493,14 @@ namespace TiltBrush.Tests
             var target = RenderTexture.GetTemporary(256, 256, 24);
             try
             {
-                var texture = new Texture2D(4, 2, TextureFormat.RGBA32, false);
-                texture.SetPixels(new[] { Color.red, Color.red, Color.green, Color.green,
-                    Color.blue, Color.blue, new Color(1, 1, 0), new Color(1, 1, 0) });
-                File.WriteAllBytes(path, texture.EncodeToPNG());
-                UnityEngine.Object.Destroy(texture);
-                var source = new ReferenceImage(path);
-                var image = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.ImageWidgetPrefab);
-                image.LoadingFromSketch = true;
-                image.transform.SetParent(canvas.transform, false);
-                source.SynchronousLoad();
-                image.ReferenceImage = source;
-                image.SetSignedWidgetSize(1);
-                image.Show(bShow: true, bPlayAudio: false);
-                image.TwoSided = true;
-                image.UseLegacyTint = false;
-                manager.NotifyWidgetAdded(image);
+                var image = AddImmPicture(manager, canvas, path);
                 yield return null;
                 Assert.IsTrue(image.IsImageValid());
-                Debug.Log($"[OB_IMM_PICTURE] Picture layer support = {ImmAnimationPicture.Supported}");
-
-                if (ImmAnimationPicture.Supported)
-                {
-                    var pictures = new List<ImmAnimationPicture>();
-                    Assert.IsTrue(ImmAnimationPicture.TryAdd(1, canvas, image, null, pictures));
-                    var pixels = pictures.Single().Properties.PictureImage.CopyData();
-                    CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255 }, pixels.Take(4));
-                    CollectionAssert.AreEqual(new byte[] { 255, 255, 0, 255 }, pixels.Skip(pixels.Length - 4));
-                }
+                var pictures = new List<ImmAnimationMedia>();
+                Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, image, null, pictures));
+                var pixels = pictures.Single().Properties.PictureImage.CopyData();
+                CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255 }, pixels.Take(4));
+                CollectionAssert.AreEqual(new byte[] { 255, 255, 0, 255 }, pixels.Skip(pixels.Length - 4));
                 var options = new SerializedObject(manager);
                 options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
                 options.FindProperty("m_UseImmPaintTrack").boolValue = true;
@@ -400,9 +521,8 @@ namespace TiltBrush.Tests
                 }
 
                 manager.TimelineSlideDown(true);
-                yield return WaitForPresentation(ImmAnimationPicture.Supported);
-                Assert.AreEqual(!ImmAnimationPicture.Supported, canvas.gameObject.activeSelf);
-                if (!ImmAnimationPicture.Supported) yield break;
+                yield return WaitForPresentation(true);
+                Assert.IsFalse(canvas.gameObject.activeSelf);
 
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var player = typeof(AnimationUI_Manager).GetField("m_ImmPlayer", flags).GetValue(manager);
@@ -2130,7 +2250,7 @@ namespace TiltBrush.Tests
             manager.ConfigureAnimationTracks(new List<IReadOnlyList<int>> { new[] { 1, 1 } }, new List<bool> { true });
             var canvas = manager.GetOrCreateContentCanvas(0, 0);
             var widget = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab);
-            widget.SetCanvas(canvas);
+            widget.transform.SetParent(canvas.transform, false);
             widget.gameObject.SetActive(true);
             var source = widget.GetComponent<AudioSource>();
             var clip = AudioClip.Create("Drawing visibility", 44100 * 8, 1, 44100, false);
@@ -2140,6 +2260,7 @@ namespace TiltBrush.Tests
                 source.playOnAwake = false;
                 var controller = new SoundClip.SoundClipController(null, widget);
                 typeof(SoundClipWidget).GetProperty(nameof(SoundClipWidget.SoundClipController)).SetValue(widget, controller);
+                manager.NotifyWidgetAdded(widget);
                 manager.SelectTimelineFrame(0, 0);
                 foreach (bool playing in new[] { true, false })
                 {
