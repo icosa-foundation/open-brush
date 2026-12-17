@@ -59,11 +59,36 @@ namespace com.google.apps.peltzer.client.model.core
                 return true;
             }
             if (first.vertexIds[i0] == second.vertexIds[i1]) return false;
-            var merged = new List<int>();
-            foreach (var (side, index) in sides)
-                for (int i = 1; i < side.vertexIds.Count; i++)
-                    merged.Add(side.vertexIds[(index + i) % side.vertexIds.Count]);
-            if (MeshMath.HasNewPinch(first.vertexIds, merged, second.vertexIds)) return false;
+            // Two faces can share a subdivided straight edge. Removing only
+            // the picked segment would leave a retraced spur in the merged loop.
+            var left = first.vertexIds;
+            var right = second.vertexIds;
+            int LeftVertex(int n) => left[(i0 + n + left.Count) % left.Count];
+            int RightVertex(int n) => right[(i1 + n + right.Count) % right.Count];
+            int before = 0, after = 0;
+            List<int> interior = null;
+            int limit = Mathf.Min(left.Count, right.Count) - 2;
+            while (after < limit && LeftVertex(2 + after) == RightVertex(-1 - after))
+            {
+                if (!CanRemove(LeftVertex(after), LeftVertex(1 + after), LeftVertex(2 + after))) return false;
+                (interior ??= new List<int>()).Add(LeftVertex(1 + after));
+                after++;
+            }
+            while (before + after < limit && LeftVertex(-1 - before) == RightVertex(2 + before))
+            {
+                if (!CanRemove(LeftVertex(1 - before), LeftVertex(-before), LeftVertex(-1 - before))) return false;
+                (interior ??= new List<int>()).Add(LeftVertex(-before));
+                before++;
+            }
+            a = LeftVertex(-before);
+            b = LeftVertex(1 + after);
+            var merged = new List<int>(left.Count + right.Count - 2 * (1 + before + after));
+            for (int i = 1 + after; i < left.Count - before; i++) merged.Add(LeftVertex(i));
+            for (int i = 1 + before; i < right.Count - after; i++) merged.Add(RightVertex(i));
+            // A corner used again elsewhere is a bridge endpoint, not a
+            // redundant subdivision on this seam.
+            if (interior != null && new HashSet<int>(interior).Overlaps(merged)) return false;
+            if (merged.Count < 3 || MeshMath.HasNewPinch(left, merged, right)) return false;
             if (allowNoncoplanarFaces || AreFacesCoplanar(mesh, first, second))
             {
                 var op = mesh.StartOperation();
@@ -72,8 +97,12 @@ namespace com.google.apps.peltzer.client.model.core
                 op.Commit();
             }
             else if (!TryDeleteEdgeAndMakePlanar(mesh, a, b, first, second, merged.AsReadOnly())) return false;
+            if (interior != null) MeshFixer.RemoveUnusedVertices(mesh, interior);
             RemoveRedundantColinearVertices(mesh, new[] { a, b });
             return true;
+
+            bool CanRemove(int start, int middle, int end) =>
+                mesh.reverseTable[middle].Count == 2 && Straight(mesh, start, middle, end);
         }
 
         public static bool AreVerticesCoplanar(MMesh mesh, ReadOnlyCollection<int> vertexIds)
@@ -164,6 +193,11 @@ namespace com.google.apps.peltzer.client.model.core
             int nextIndex = (vertexIndex + 1) % face.vertexIds.Count;
             int a = face.vertexIds[previousIndex], b = face.vertexIds[nextIndex];
             span = a < b ? (a, b) : (b, a);
+            return Straight(mesh, a, vertexId, b);
+        }
+
+        private static bool Straight(MMesh mesh, int a, int vertexId, int b)
+        {
             var previous = mesh.VertexPositionInMeshCoords(a);
             var point = mesh.VertexPositionInMeshCoords(vertexId);
             var next = mesh.VertexPositionInMeshCoords(b);
