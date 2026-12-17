@@ -147,7 +147,7 @@ namespace TiltBrush
                             cutter = m_Cutter.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
                                 Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
                         }
-                        var pieces = BooleanPieces(candidate.Part, cutter, operation);
+                        var pieces = CsgOperations.ApplyIfOverlapping(candidate.Part, cutter, operation);
                         if (pieces == null) continue;
                         m_OverlapIndex = i;
                         m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, pieces,
@@ -215,12 +215,6 @@ namespace TiltBrush
             return false;
         }
 
-        // Union accumulates in document order. Test each part against the original
-        // cutter before growing the union, so it cannot absorb unrelated neighbours.
-        private static List<MMesh> BooleanPieces(MMesh target, MMesh cutter, Operation operation) =>
-            CsgOperations.ApplyIfOverlapping(target, cutter,
-                operation == Operation.UNION ? Operation.INTERSECT : operation);
-
         private void ClearBooleanPreview()
         {
             m_BooleanPreview.Clear();
@@ -250,8 +244,12 @@ namespace TiltBrush
             {
                 var part = meshes[i];
                 if (part.faceCount == 0) continue;
-                var pieces = part == confirmedPart ? confirmedPieces : BooleanPieces(part, cutter, operation);
-                if (pieces != null) targets.Add((i, operation == Operation.UNION ? null : pieces));
+                // Reuse the first union in document order. Later parts must overlap the
+                // original cutter, even though we merge them into the growing union.
+                bool accumulate = operation == Operation.UNION && targets.Count > 0;
+                var pieces = part == confirmedPart ? confirmedPieces :
+                    CsgOperations.ApplyIfOverlapping(part, cutter, accumulate ? Operation.INTERSECT : operation);
+                if (pieces != null) targets.Add((i, accumulate ? null : pieces));
             }
             if (targets.Count == 0) return null;
             var union = cutter;
@@ -269,8 +267,7 @@ namespace TiltBrush
                 {
                     if (pieces.Count != 1) return null;
                     union = pieces[0];
-                    pieces.Clear();
-                    if (index == targets[targets.Count - 1].index) pieces.Add(union);
+                    if (index != targets[targets.Count - 1].index) pieces.Clear();
                 }
                 if (pieces.Count == 0)
                     meshes[index] = new MMesh(target.id, target.offset, target.rotation, new Dictionary<int, Vertex>(),
