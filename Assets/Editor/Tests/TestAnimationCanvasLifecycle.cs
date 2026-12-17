@@ -145,8 +145,10 @@ namespace TiltBrush.Tests
             var first = manager.GetOrCreateContentCanvas(1, 0);
             var second = manager.GetOrCreateContentCanvas(1, 1);
             var fallback = manager.GetOrCreateContentCanvas(2, 0);
-            foreach (var canvas in new[] { held, first, second })
-                AddPaintStroke(canvas, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
+            var heldStroke = AddPaintStroke(held, brush);
+            var firstStroke = AddPaintStroke(first, brush);
+            AddPaintStroke(second, brush);
             AddPaintStroke(fallback, BrushCatalog.m_Instance.DefaultBrush.m_Guid);
 
             var options = new SerializedObject(manager);
@@ -189,6 +191,45 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(held.gameObject.activeSelf);
                 Assert.IsTrue(first.gameObject.activeSelf);
                 Assert.IsTrue(fallback.gameObject.activeSelf);
+
+                ulong Revision()
+                {
+                    Assert.AreEqual(0, ImmPlayer.Authoring.ImmLiveDrawingEdits.GetRevisions(
+                        document.DocumentId, out var revisions));
+                    return revisions.Presented;
+                }
+                IEnumerator WaitForCommit(ulong previousRevision)
+                {
+                    float end = Time.realtimeSinceStartup + 15f;
+                    while (Revision() == previousRevision && Time.realtimeSinceStartup < end)
+                    {
+                        camera.Render();
+                        yield return null;
+                    }
+                    Assert.AreEqual(previousRevision + 1, Revision(), "Expected one native commit for both layers.");
+                }
+
+                Assert.IsTrue(manager.TryGetFrameDrawingForTests(held, out var heldDrawing));
+                Assert.IsTrue(manager.TryGetFrameDrawingForTests(first, out var firstDrawing));
+                long heldRevision = heldDrawing.ContentRevision, firstRevision = firstDrawing.ContentRevision;
+                var repaint = new BaseCommand();
+                new RepaintStrokeCommand(heldStroke, Color.blue, brush, heldStroke.m_BrushSize, repaint);
+                new RepaintStrokeCommand(firstStroke, Color.green, brush, firstStroke.m_BrushSize, repaint);
+                ulong before = Revision();
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(repaint);
+                Assert.Greater(heldDrawing.ContentRevision, heldRevision);
+                Assert.Greater(firstDrawing.ContentRevision, firstRevision);
+                yield return WaitForCommit(before);
+                before = Revision();
+                SketchMemoryScript.m_Instance.StepBack();
+                yield return WaitForCommit(before);
+                Assert.AreEqual(Color.red, heldStroke.m_Color);
+                Assert.AreEqual(Color.red, firstStroke.m_Color);
+                before = Revision();
+                SketchMemoryScript.m_Instance.StepForward();
+                yield return WaitForCommit(before);
+                Assert.AreEqual(Color.blue, heldStroke.m_Color);
+                Assert.AreEqual(Color.green, firstStroke.m_Color);
             }
             finally
             {

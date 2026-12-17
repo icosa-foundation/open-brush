@@ -553,6 +553,20 @@ namespace TiltBrush.FrameAnimation
                         m_ImmRecolor = m_ImmRecolor.Advance(targets, owner.Id, before, owner.ContentRevision, selected);
                     return true;
                 }
+
+                // One paint gesture can touch drawings on several tracks. Advance each
+                // owner once and let the shared player publish the replacements together.
+                var owners = new HashSet<FrameDrawing>();
+                foreach (var stroke in targets)
+                {
+                    var source = stroke.Canvas == App.Scene.SelectionCanvas ? stroke.m_PreviousCanvas : stroke.Canvas;
+                    if (m_Drawings.TryGet(source, out var target)) owners.Add(target);
+                }
+                if (owners.Count > 0)
+                {
+                    foreach (var target in owners) MarkDrawingContentChanged(target);
+                    return true;
+                }
             }
             if (command?.NeedsSave == true &&
                 m_Drawings.TryGet(m_AuthoringDrawingId, out FrameDrawing drawing))
