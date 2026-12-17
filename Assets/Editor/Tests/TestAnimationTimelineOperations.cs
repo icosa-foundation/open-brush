@@ -94,7 +94,7 @@ namespace TiltBrush.Tests
         }
 
         [Test]
-        public void SmoothMotionNeedsAClosedCycleWithUniformTimingAndScale()
+        public void SmoothMotionSupportsOpenAndClosedPathsWithUniformTimingAndScale()
         {
             var paint = new SQ.LayerPaint("Motion", addDrawing: true);
             var pose = SQ.Transform.Identity;
@@ -103,6 +103,7 @@ namespace TiltBrush.Tests
             var keys = paint.Animation.Keys.Transform;
             keys.Add(new SQ.Keyframe<SQ.Transform>(0, pose, SQ.Interpolation.Smoothstep));
             keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
+            Assert.AreEqual(12, Quill.SmoothMotionDuration(paint, 18900, 8));
             keys.Add(new SQ.Keyframe<SQ.Transform>(37800, pose, SQ.Interpolation.None));
             Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
             var group = new SQ.LayerGroup();
@@ -130,6 +131,8 @@ namespace TiltBrush.Tests
             middle.Scale = 2f;
             keys[1].Value = middle;
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
+            keys.RemoveAt(2);
+            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 18900, 8));
         }
 
         [Test]

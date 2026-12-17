@@ -210,22 +210,22 @@ namespace TiltBrush
         internal static bool CanInheritMotion(SQ.Layer layer) =>
             CanCarryMotion(layer) && (layer.Animation?.Keys?.Transform?.Count ?? 0) <= 1;
 
-        // A closed, evenly timed Smoothstep cycle with fixed scale and handedness
-        // maps to one path. Other timing and interpolation need additional data.
+        // The timeline restarts at the first pose. An open move needs no extra
+        // return segment, even if the sketch loops. Check every destination
+        // because a path can move and rotate a drawing but cannot rescale it.
         internal static int SmoothMotionDuration(SQ.Layer layer, float timelineTicks, int playbackFps)
         {
             if (!CanCarryMotion(layer) || playbackFps <= 0) return 0;
-            var keys = layer.Animation?.Keys;
-            var poses = keys?.Transform;
-            if (poses == null || poses.Count < 3 || poses[0].Time != 0 || poses[1].Time <= 0 ||
-                poses[^1].Time != timelineTicks || !poses[0].Value.Equals(poses[^1].Value) ||
-                !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0)) return 0;
-            for (int i = 0; i < poses.Count - 1; ++i)
+            var poses = layer.Animation?.Keys?.Transform;
+            if (poses == null || poses.Count < 2 || poses[0].Time != 0 || poses[1].Time <= 0 ||
+                poses[^1].Time != timelineTicks || !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0)) return 0;
+            for (int i = 1; i < poses.Count; ++i)
             {
-                var key = poses[i];
-                if (key.Interpolation != SQ.Interpolation.Smoothstep ||
-                    poses[i + 1].Time - (long)key.Time != poses[1].Time ||
-                    key.Value.Scale != poses[0].Value.Scale || key.Value.Flip != poses[0].Value.Flip) return 0;
+                var start = poses[i - 1];
+                var end = poses[i];
+                if (start.Interpolation != SQ.Interpolation.Smoothstep ||
+                    end.Time - (long)start.Time != poses[1].Time ||
+                    end.Value.Scale != poses[0].Value.Scale || end.Value.Flip != poses[0].Value.Flip) return 0;
             }
             long ticks = (long)poses[^1].Time * playbackFps;
             long frames = ticks / kQuillTicksPerSecond;
