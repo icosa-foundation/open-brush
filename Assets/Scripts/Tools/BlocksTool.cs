@@ -116,6 +116,8 @@ namespace TiltBrush
         private Mesh m_CubePreviewMesh;
         private Material m_CubePreviewMaterial;
         private Vector2 m_CutMouseDrag;
+        private readonly List<(FaceHit part, List<MeshSubdivision.Cut> cuts)> m_CutPreview = new();
+        private bool m_CutValid;
         private bool Dragging => m_Target.Face != null;
 
         public override bool LockPointerToSketchSurface() => false;
@@ -208,6 +210,7 @@ namespace TiltBrush
             m_Target = default;
             m_Placing = false;
             m_CutMouseDrag = Vector2.zero;
+            m_CutPreview.Clear();
             m_Pull = 0;
             m_Taper = 1;
             EndSweep();
@@ -354,6 +357,14 @@ namespace TiltBrush
         {
             foreach (var line in m_PreviewLines) line.enabled = false;
             if (Dragging && !IsCurrentTarget()) { CancelGesture(); return; }
+            if (Dragging && !held)
+            {
+                CommitSubdivision(desktop);
+                CancelGesture();
+                return;
+            }
+            // A missed sample removes the preview and must also disarm the previous cut.
+            m_CutPreview.Clear();
             FaceHit hit;
             if (Dragging && (desktop || m_CutMode == CutMode.Plane))
             {
@@ -381,7 +392,7 @@ namespace TiltBrush
                     camera.right * m_CutMouseDrag.x + camera.up * m_CutMouseDrag.y;
             }
             var inverse = hit.LocalToWorld.inverse;
-            var batches = new List<(FaceHit part, List<MeshSubdivision.Cut> cuts)>();
+            var batches = m_CutPreview;
             if (m_CutMode == CutMode.Plane)
             {
                 Vector3 point = desktop ? hit.Point : ray.origin;
@@ -423,7 +434,6 @@ namespace TiltBrush
                 if (cuts.Count > 0) batches.Add((hit, cuts));
             }
             BeginOutline(0, false);
-            // Apply runs the same split plus final topology checks on release.
             bool valid = batches.Count > 0 && (!(held || down) ||
                 batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts)));
             m_Material.color = valid || !held ? Color.cyan : Color.red;
@@ -450,27 +460,34 @@ namespace TiltBrush
             }
             if (gpu) m_PreviewBatch.Flush(gameObject.layer, !valid && held);
             if (down) m_Target = hit;
-            if (Dragging && !held)
+            m_CutValid = valid;
+            if (!Dragging) m_CutPreview.Clear();
+        }
+
+        private void CommitSubdivision(bool desktop)
+        {
+            if (m_CutPreview.Count == 0) return;
+            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
+            bool applied = m_CutValid && m_Target.Widget.EditBlocksMeshes(doc =>
             {
-                bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
-                bool applied = valid && hit.Widget.EditBlocksMeshes(doc =>
+                // All parts must still belong to this revision. Keep the operation atomic.
+                var edits = new Dictionary<MMesh, MMesh>();
+                foreach (var (part, cuts) in m_CutPreview)
                 {
-                    var result = new List<MMesh>(doc.meshes);
-                    foreach (var (part, cuts) in batches)
-                    {
-                        int slot = result.IndexOf(part.Mesh);
-                        if (slot < 0) return null;
-                        var revision = MeshSubdivision.Apply(part.Mesh, cuts, allowNoncoplanar);
-                        if (revision == null) return null;
-                        result[slot] = revision;
-                    }
-                    return result;
-                });
-                if (!desktop && !applied && batches.Count > 0)
-                    OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                        "Couldn’t apply this cut. Try moving or rotating the cut.");
-                CancelGesture();
-            }
+                    var revision = MeshSubdivision.Apply(part.Mesh, cuts, allowNoncoplanar);
+                    if (revision == null) return null;
+                    edits.Add(part.Mesh, revision);
+                }
+                var result = new List<MMesh>(doc.meshes);
+                for (int i = 0; i < result.Count; ++i)
+                {
+                    if (edits.Remove(result[i], out var revision)) result[i] = revision;
+                }
+                return edits.Count == 0 ? result : null;
+            });
+            if (!desktop && !applied)
+                OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                    "Couldn’t apply this cut. Try moving or rotating the cut.");
         }
 
         private bool IsCurrentTarget() => Current(m_Target);
