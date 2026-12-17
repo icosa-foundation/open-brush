@@ -22,16 +22,18 @@ namespace TiltBrush
         public readonly long UnityAllocated = Profiler.GetTotalAllocatedMemoryLong();
         public readonly int? LastVertices;
         public readonly bool LegacyExceeded;
-        public readonly string Notification;
+        public readonly MemorySignal Notification;
+        public readonly MemoryAssessment Assessment;
         public readonly App.AppState State = App.CurrentState;
 
         public MemorySnapshot(MemorySample sample, MemoryOperation operation, double durationMs,
-            string notification)
+            MemorySignal notification)
         {
             Sample = sample;
             Operation = operation;
             DurationMs = durationMs;
             Notification = notification;
+            Assessment = new MemoryAssessment(sample, notification, MemorySample.Now);
             var sketch = SketchMemoryScript.m_Instance;
             if (sketch != null)
             {
@@ -44,7 +46,6 @@ namespace TiltBrush
     // Requests and publication are main-thread only. The worker never touches scene objects.
     internal sealed class MemoryMonitor : IDisposable
     {
-        const double Interval = 4;
         readonly object m_Gate = new object();
         readonly Thread m_Worker = null;
         bool m_Stop;
@@ -74,14 +75,14 @@ namespace TiltBrush
             Application.memoryUsageChanged += OnUsageChanged;
         }
 
-        void OnLowMemory() => Interlocked.Exchange(ref m_Notifications, 2);
+        void OnLowMemory() => Interlocked.Exchange(ref m_Notifications, (int)MemorySignal.LowMemoryOrCritical);
 
         void OnUsageChanged(in ApplicationMemoryUsageChange change)
         {
             if (change.memoryUsage == ApplicationMemoryUsage.Critical) { OnLowMemory(); }
             else if (change.memoryUsage == ApplicationMemoryUsage.High)
             {
-                Interlocked.CompareExchange(ref m_Notifications, 1, 0);
+                Interlocked.CompareExchange(ref m_Notifications, (int)MemorySignal.High, 0);
             }
         }
 
@@ -125,7 +126,7 @@ namespace TiltBrush
 
             m_Operation = m_Pending;
             m_Pending = MemoryOperation.Periodic;
-            m_NextSample = now + Interval;
+            m_NextSample = now + MemorySample.IntervalSeconds;
             // Bound bursts from repeated edits and overlapping OS notifications.
             m_Earliest = now + 1;
             if (m_Worker == null)
@@ -143,9 +144,7 @@ namespace TiltBrush
 
         void Publish(MemorySample result)
         {
-            string notification = m_CurrentNotifications == 2 ? "LowMemory/Critical" :
-                m_CurrentNotifications == 1 ? "High" : "none";
-            Latest = new MemorySnapshot(result, m_Operation, m_DurationMs, notification);
+            Latest = new MemorySnapshot(result, m_Operation, m_DurationMs, (MemorySignal)m_CurrentNotifications);
             Changed?.Invoke(Latest);
         }
 

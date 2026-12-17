@@ -13,6 +13,7 @@ namespace TiltBrush
     // All sizes are bytes. A missing field is unsupported or unavailable.
     internal sealed class MemorySample
     {
+        public const double IntervalSeconds = 4;
         public static double Now => (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
 
         public readonly string Source;
@@ -43,6 +44,7 @@ namespace TiltBrush
 
     internal sealed class SystemMemorySample
     {
+        public const double AndroidIntervalSeconds = 30;
         public readonly double Time = MemorySample.Now;
         public readonly long? Available;
         public readonly long? Total;

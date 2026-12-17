@@ -33,7 +33,8 @@ namespace TiltBrush
             string fraction = sample.BudgetFraction?.ToString("P1") ?? "n/a";
             return $"t={sample.Time:F3} source={sample.Source} state={snapshot.State} operation={snapshot.Operation} " +
                 $"lastVertices={snapshot.LastVertices} legacyExceeded={snapshot.LegacyExceeded} " +
-                $"callback={snapshot.Notification} severity=unassessed queryMs={snapshot.DurationMs:F2} " +
+                $"callback={snapshot.Notification} candidateSeverity={snapshot.Assessment.Severity} " +
+                $"reasons=[{snapshot.Assessment.Reasons}] queryMs={snapshot.DurationMs:F2} " +
                 $"sampleAgeSec={now - sample.Time:F3} systemAgeSec={systemAge} " +
                 $"MiB {sample.Metric}={MiB(sample.Footprint)} privateCommit={MiB(sample.PrivateCommit)} " +
                 $"planningPssBudget={MiB(sample.PssBudget)} fraction={fraction} " +
