@@ -28,6 +28,35 @@ namespace TiltBrush
         [LuaDocsDescription("True when this path animates a drawing")]
         public bool isAnimationPath => _CameraPathWidget != null && _CameraPathWidget.Path.belongsToAnimation;
 
+        [LuaDocsDescription("Increasing integer times starting at zero. Animation.path.motionTimes = {0, 1, 4} reaches halfway after a quarter of the hold. Use {} to reset.")]
+        public int[] motionTimes
+        {
+            get => isAnimationPath ? _CameraPathWidget.Path.MotionTimes?.ToArray() ?? Array.Empty<int>() : null;
+            set
+            {
+                var manager = ApiMethods.CurrentAnimationTimeline;
+                if (!isAnimationPath || manager == null ||
+                    manager.GetAnimationPathLocation(_CameraPathWidget.Path).Item1 < 0)
+                    throw new ScriptRuntimeException("Select a drawing with an attached motion path.");
+                var path = _CameraPathWidget.Path;
+                int segments = path.MotionEasing?.Length ?? 0;
+                if (value == null || value.Length == 1 || (value.Length > 0 && value[0] != 0))
+                    throw new ScriptRuntimeException("Use increasing times starting at 0, or {} to reset.");
+                for (int i = 1; i < value.Length; ++i)
+                    if (value[i] <= value[i - 1])
+                        throw new ScriptRuntimeException("Motion times must increase.");
+                if (segments > 0 && value.Length != 0 && value.Length != segments + 1)
+                    throw new ScriptRuntimeException($"This path has easing curves. Supply {segments + 1} times.");
+                var times = value.Length == 0 && segments > 0
+                    ? Enumerable.Range(0, segments + 1).ToArray()
+                    : value.ToArray();
+                var next = CameraPath.ValidateMotionTimes(times, path.MotionEasing);
+                if (next == null ? path.MotionTimes == null :
+                    path.MotionTimes != null && next.SequenceEqual(path.MotionTimes)) return;
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new SetMotionTimingCommand(path, next));
+            }
+        }
+
         [LuaDocsDescription("Index in Sketch.cameraPaths, or -1 for an animation path")]
         public int index
         {

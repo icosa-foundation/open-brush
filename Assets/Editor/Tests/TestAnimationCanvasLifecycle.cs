@@ -3481,6 +3481,14 @@ namespace TiltBrush.Tests
             AnimationApiWrapper.SetPath(copy);
             var replacement = AnimationApiWrapper.path;
             Assert.IsTrue(replacement.isAnimationPath);
+            var times = new[] { 0, 1, 4 };
+            replacement.motionTimes = times;
+            times[1] = 3;
+            Assert.AreEqual(1, replacement.motionTimes[1]);
+            Assert.Throws<MoonSharp.Interpreter.ScriptRuntimeException>(() =>
+                replacement.motionTimes = new[] { 0, 2, 2 });
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.IsEmpty(replacement.motionTimes);
             Assert.IsTrue(copy.active);
             Assert.AreNotSame(copy.positionKnots[0]._Knot, replacement.positionKnots[0]._Knot);
             Assert.AreNotSame(createPath.Widget, replacement._CameraPathWidget);
