@@ -112,10 +112,20 @@ namespace TiltBrush
             }
 
             if (m_SuppressedPick.Face == null) return false;
-            if (hover.Face != null && (MeshMode ? SameMeshGroup(hover, m_SuppressedPick)
-                : SameElement(hover, m_SuppressedPick))) return true;
+            if (hover.Face != null && SameSweepPick(hover, m_SuppressedPick)) return true;
             m_SuppressedPick = default;
             return false;
+        }
+
+        private bool SameSweepPick(FaceHit hover, FaceHit previous)
+        {
+            if (MeshMode) return SameMeshGroup(hover, previous);
+            if (SameElement(hover, previous)) return true;
+            // A connected pick spans multiple faces. Crossing one of its internal
+            // edges after undo must not immediately reselect the patch.
+            return m_SelectCoplanar && hover.Kind == Element.Face && previous.Kind == Element.Face &&
+                hover.Widget == previous.Widget && hover.Mesh == previous.Mesh &&
+                ConnectedRegion(hover).Contains(previous.Face.id);
         }
 
         private (MMesh mesh, int id, Vector3 point)? m_VertexContact;
