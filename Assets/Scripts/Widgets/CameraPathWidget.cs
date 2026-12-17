@@ -673,6 +673,7 @@ namespace TiltBrush
         {
             if (cameraPath.belongsAnimation) canvas = App.Scene.animationUI_manager?.AnimationPathCanvas;
             CameraPathWidget widget = CreateEmpty(canvas);
+            widget.m_Path.SmoothRotationKeys = cameraPath.SmoothRotationKeys;
 
             // Add the path knots and set their tangent speed.
             for (int i = 0; i < cameraPath.PathKnots.Length; ++i)

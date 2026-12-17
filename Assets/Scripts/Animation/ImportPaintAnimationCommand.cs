@@ -26,6 +26,9 @@ namespace TiltBrush.FrameAnimation
             internal readonly string Name;
             internal readonly List<(int Duration, List<Stroke> Strokes)> Holds = new();
             internal int Length => Holds.Sum(hold => hold.Duration);
+            // A whole-cycle transform can move one held drawing without baking
+            // an independent copy of its strokes at every playback frame.
+            internal CameraPathMetadata Motion;
 
             // A media track holds one widget over the whole cycle. Only the first
             // execution invokes the factory. Redo restores the same canvas and widget.

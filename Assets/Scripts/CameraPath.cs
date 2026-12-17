@@ -168,6 +168,7 @@ namespace TiltBrush
         public List<CameraPathFovKnot> FovKnots;
         public List<KnotSegment> Segments;
 
+        internal bool SmoothRotationKeys;
         public bool belongsToAnimation = false;
         public (int, int) timelineLocation = (-1, -1);
 
@@ -1506,6 +1507,21 @@ namespace TiltBrush
 
             pathT.Clamp(PositionKnots.Count);
 
+            // Imported smooth transform keys interpolate by time, including
+            // rotations about a stationary pivot with no distance to travel.
+            if (SmoothRotationKeys)
+            {
+                for (int i = 1; i < numRotKnots; ++i)
+                {
+                    var end = RotationKnots[i];
+                    if (pathT > end.PathT) continue;
+                    var start = RotationKnots[i - 1];
+                    float t = Mathf.InverseLerp(start.PathT.T, end.PathT.T, pathT.T);
+                    return Quaternion.Slerp(start.transform.rotation, end.transform.rotation, t * t * (3f - 2f * t));
+                }
+                return RotationKnots[numRotKnots - 1].transform.rotation;
+            }
+
             // Gather up 4 values and 2 pathTs to solve a cubic hermite spline.
             Quaternion? v2 = null;
             Quaternion v0 = Quaternion.identity, v1 = Quaternion.identity, v3 = Quaternion.identity;
@@ -1840,6 +1856,7 @@ namespace TiltBrush
                 RotationKnots = RotationKnots.Select(k => k.AsSerializable()).ToArray(),
                 SpeedKnots = SpeedKnots.Select(k => k.AsSerializable()).ToArray(),
                 FovKnots = FovKnots.Select(k => k.AsSerializable()).ToArray(),
+                SmoothRotationKeys = this.SmoothRotationKeys,
                 belongsAnimation = belongsToAnimation,
                 timelineLoc = serializedTimelineLocation,
 

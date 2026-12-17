@@ -89,6 +89,27 @@ namespace TiltBrush.Tests
                 result.Select(h => (h.Drawing, h.Duration, h.Pose.Scale, h.Opacity)));
         }
 
+        [Test]
+        public void SmoothMotionNeedsAClosedCycleWithUniformTimingAndScale()
+        {
+            var paint = new SQ.LayerPaint("Motion", addDrawing: true);
+            var pose = SQ.Transform.Identity;
+            var middle = pose;
+            middle.Translation = new SQ.Vector3(2, 0, 0);
+            var keys = paint.Animation.Keys.Transform;
+            keys.Add(new SQ.Keyframe<SQ.Transform>(0, pose, SQ.Interpolation.Smoothstep));
+            keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
+            keys.Add(new SQ.Keyframe<SQ.Transform>(37800, pose, SQ.Interpolation.None));
+            Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 42000, 8));
+            keys[1].Time++;
+            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
+            keys[1].Time--;
+            middle.Scale = 2f;
+            keys[1].Value = middle;
+            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
+        }
+
         private static bool IsFilled(AnimationTimelineModel.FrameValue value) =>
             !value.DrawingId.IsEmpty || value.PathToken != null;
 

@@ -385,7 +385,7 @@ namespace TiltBrush.FrameAnimation
             public CanvasScript CreatedCanvas;
             public List<Stroke> CreatedStrokes;
             internal List<SymmetryMirror> CreatedMirrors;
-            internal CreateWidgetCommand CreatedPath;
+            internal BaseCommand CreatedPaths;
             internal bool Applied = true;
             internal AnimationTimelineModel.Snapshot InactiveTimeline;
             internal List<AnimationDrawingId> CreatedDrawings;
@@ -4025,6 +4025,8 @@ namespace TiltBrush.FrameAnimation
             var stored = new List<AnimationDrawingId>();
             var memory = SketchMemoryScript.m_Instance;
             bool deferGeometry = ImmPlaybackEnabled;
+            BaseCommand paths = null;
+            int appliedPaths = 0;
             try
             {
                 foreach (var track in source)
@@ -4085,6 +4087,11 @@ namespace TiltBrush.FrameAnimation
                         spans.Add(new AnimationTimelineModel.Span(start, duration, value));
                         start += duration;
                     }
+                    if (track.Motion != null)
+                    {
+                        paths ??= new BaseCommand();
+                        new CreateWidgetCommand(track.Motion, AnimationPathCanvas, paths, (firstTrack + added.Count, 0));
+                    }
                     int id = m_NextTrackId++;
                     added.Add(new AnimationTimelineModel.EditableTrack(id, true, false,
                         new AnimationTimelineModel.SparseFrameList(start, spans)));
@@ -4104,12 +4111,26 @@ namespace TiltBrush.FrameAnimation
                     tracks.AddRange(added);
                     PadSparseTracks(tracks, length);
                 });
+                // Attach only after the destination tracks exist. A partial import
+                // must release its path widgets as well as its drawings.
+                if (paths != null)
+                {
+                    foreach (var command in paths.Children)
+                    {
+                        command.Redo();
+                        ++appliedPaths;
+                    }
+                }
                 SelectTimelineFrame(firstTrack, 0);
                 ResetTimeline();
-                return CompleteKeyFrameOperation((firstTrack, 0), null, null, before, new List<SymmetryMirror>());
+                var operation = CompleteKeyFrameOperation((firstTrack, 0), null, null, before, new List<SymmetryMirror>());
+                operation.CreatedPaths = paths;
+                return operation;
             }
             catch
             {
+                while (appliedPaths > 0) paths.Children[--appliedPaths].Undo();
+                paths?.Dispose();
                 RestoreTimelineSnapshot(before);
                 ReleaseTimelineSnapshot(before);
                 SelectTimelineFrame(previous.Track, previous.Frame);
@@ -4690,14 +4711,14 @@ namespace TiltBrush.FrameAnimation
             if (operation?.Succeeded != true) return;
             // The widget command owns the copy. Detach it before saving the inactive
             // timeline, then reattach only after its drawing has returned on Redo.
-            if (operation.Applied) operation.CreatedPath?.Undo();
+            if (operation.Applied) operation.CreatedPaths?.Undo();
             // Keep the departing drawings alive before removing their timeline references.
             // Only the inactive timeline needs a lease between Undo and Redo.
             var restoring = operation.InactiveTimeline;
             operation.InactiveTimeline = CreateTimelineSnapshot();
             RestoreTimelineSnapshot(restoring);
             operation.Applied = !operation.Applied;
-            if (operation.Applied) operation.CreatedPath?.Redo();
+            if (operation.Applied) operation.CreatedPaths?.Redo();
             foreach (var mirror in operation.CreatedMirrors)
             {
                 if (operation.Applied) SymmetryMirrors.Register(mirror);
@@ -4719,8 +4740,8 @@ namespace TiltBrush.FrameAnimation
             operation.InactiveTimeline = null;
 
             EnsureSparseTimeline();
-            if (!applied) operation.CreatedPath?.Dispose();
-            operation.CreatedPath = null;
+            if (!applied) operation.CreatedPaths?.Dispose();
+            operation.CreatedPaths = null;
             var removed = applied ? operation.DisplacedDrawings : operation.CreatedDrawings;
             DestroyTimelineCanvases(removed.Where(id => !m_SparseTimeline.TryGetDrawingLocation(id, out _))
                 .Select(GetCanvasForDrawing));
@@ -4767,8 +4788,8 @@ namespace TiltBrush.FrameAnimation
             // motion from the beginning on the second half of a drawing.
             if (!splitFrame.HasValue && span.Frame.AnimatedPath != null)
             {
-                operation.CreatedPath = CopyMotionPath(span.Frame.AnimatedPath, operation.Location);
-                operation.CreatedPath.Redo();
+                operation.CreatedPaths = CopyMotionPath(span.Frame.AnimatedPath, operation.Location);
+                operation.CreatedPaths.Redo();
             }
             SelectTimelineFrame(track, destination);
             ResetTimeline();

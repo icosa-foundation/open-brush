@@ -150,6 +150,56 @@ namespace TiltBrush
             }
         }
 
+        // A closed, evenly timed Smoothstep cycle with fixed scale and handedness
+        // maps to one path. Other timing and interpolation need additional data.
+        internal static int SmoothMotionDuration(SQ.LayerPaint paint, float timelineTicks, int playbackFps)
+        {
+            if (paint.Drawings.Count != 1 || paint.Frames.Count > 1 || playbackFps <= 0) return 0;
+            var keys = paint.Animation?.Keys;
+            var poses = keys?.Transform;
+            if (poses == null || poses.Count < 3 || poses[0].Time != 0 || poses[1].Time <= 0 ||
+                poses[^1].Time != timelineTicks || !poses[0].Value.Equals(poses[^1].Value) ||
+                !(paint.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0) ||
+                keys.Visibility?.Count > 1 || keys.Opacity?.Count > 1 ||
+                keys.Visibility?.Any(key => key.Time > 0) == true ||
+                keys.Opacity?.Any(key => key.Time > 0) == true) return 0;
+            for (int i = 0; i < poses.Count - 1; ++i)
+            {
+                var key = poses[i];
+                if (key.Interpolation != SQ.Interpolation.Smoothstep ||
+                    poses[i + 1].Time - (long)key.Time != poses[1].Time ||
+                    key.Value.Scale != poses[0].Value.Scale || key.Value.Flip != poses[0].Value.Flip) return 0;
+            }
+            long ticks = (long)poses[^1].Time * playbackFps;
+            long frames = ticks / kQuillTicksPerSecond;
+            return ticks % kQuillTicksPerSecond == 0 && frames >= 2 && frames <= (1 << 24) ? (int)frames : 0;
+        }
+
+        private static CameraPathMetadata CreateSmoothMotion(SQ.LayerPaint paint, Matrix4x4 parent)
+        {
+            var keys = paint.Animation.Keys.Transform;
+            var pivot = ConvertSQTransformMatrix(paint.Pivot, includeFlip: true);
+            var positions = new CameraPathPositionKnotMetadata[keys.Count];
+            var rotations = new CameraPathRotationKnotMetadata[keys.Count];
+            for (int i = 0; i < keys.Count; ++i)
+            {
+                // IMM interpolates the pivot in parent space. Open Brush applies the
+                // change since the first pose to the drawing, cancelling that pivot.
+                var world = parent * ConvertSQTransformMatrix(keys[i].Value, includeFlip: true) * pivot;
+                var rotation = Quaternion.LookRotation(world.GetColumn(2), world.GetColumn(1));
+                var pose = TrTransform.TR(world.GetColumn(3), rotation);
+                // A Hermite segment with zero tangents is exactly Smoothstep.
+                positions[i] = new CameraPathPositionKnotMetadata { Xf = pose, TangentMagnitude = 0f };
+                rotations[i] = new CameraPathRotationKnotMetadata { Xf = pose, PathTValue = i };
+            }
+            return new CameraPathMetadata
+            {
+                PathKnots = positions, RotationKnots = rotations, SmoothRotationKeys = true,
+                FovKnots = Array.Empty<CameraPathFovKnotMetadata>(),
+                SpeedKnots = Array.Empty<CameraPathSpeedKnotMetadata>()
+            };
+        }
+
         // Keep every source frame editable even when the playback rates differ.
         internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 parentWorld,
             int maxStrokes, string layerName, string projectPath,
@@ -179,7 +229,7 @@ namespace TiltBrush
                 return fallback;
             }
 
-            void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include)
+            void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include, float timelineTicks)
             {
                 if (layer == null || !layer.Visible) return;
                 include |= string.Equals(layer.Name, layerName, StringComparison.OrdinalIgnoreCase);
@@ -203,12 +253,16 @@ namespace TiltBrush
                 float localOpacity = opacities.Length == 0 ? ConstantValue(keys?.Opacity, layer.Opacity) : opacities[0].Value;
                 float opacity = parentOpacity * localOpacity;
                 if (opacities.Length == 0 && !(opacity > 0f)) return;
-                var local = poses.Length == 0 ? ConstantValue(keys?.Transform, layer.Transform) : poses[0].Value;
+                int motionFrames = layer is SQ.LayerPaint still
+                    ? SmoothMotionDuration(still, timelineTicks, manager.PlaybackFrameRate) : 0;
+                var local = motionFrames > 0 ? keys.Transform[0].Value :
+                    poses.Length == 0 ? ConstantValue(keys?.Transform, layer.Transform) : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
                 hasAnimationKeys |= keys?.Action?.Count > 0 || (hasOffset && !samplePaint);
                 if (layer is SQ.LayerGroup group)
                 {
-                    foreach (var child in group.Children) Visit(child, world, opacity, include);
+                    if (group.Animation?.Timeline == true) timelineTicks = group.Animation.Duration;
+                    foreach (var child in group.Children) Visit(child, world, opacity, include, timelineTicks);
                     return;
                 }
                 // Defer file access and widget creation until all paint tables have passed
@@ -262,7 +316,12 @@ namespace TiltBrush
                         strokes.Add(stroke);
                         strokeCount++;
                     }
-                    track.Holds.Add((hold.Duration, strokes));
+                    if (motionFrames > 0 && strokes.Count > 0)
+                    {
+                        track.Motion = CreateSmoothMotion(paint, parent);
+                        track.Holds.Add((motionFrames, strokes));
+                    }
+                    else track.Holds.Add((hold.Duration, strokes));
                 }
                 if (track.Holds.Count == 0) return;
                 speedChanged |= paint.Frames.Count > 1 && paint.Framerate != manager.PlaybackFrameRate;
@@ -272,7 +331,7 @@ namespace TiltBrush
             // Convert and validate every selected table before changing the sketch.
             try
             {
-                Visit(root, parentWorld, 1f, string.IsNullOrEmpty(layerName));
+                Visit(root, parentWorld, 1f, string.IsNullOrEmpty(layerName), 0f);
             }
             catch (Exception error) when (error is InvalidDataException || error is ArgumentOutOfRangeException)
             {

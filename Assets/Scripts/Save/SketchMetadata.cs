@@ -647,6 +647,9 @@ namespace TiltBrush
         public CameraPathSpeedKnotMetadata[] SpeedKnots { get; set; }
         public CameraPathFovKnotMetadata[] FovKnots { get; set; }
 
+        // Omit the default so ordinary camera paths retain their existing format.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool SmoothRotationKeys;
         public bool belongsAnimation;
         public (int, int) timelineLoc;
     }

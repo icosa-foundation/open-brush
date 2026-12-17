@@ -1369,6 +1369,54 @@ namespace TiltBrush.Tests
             }
         }
 
+        private static SQ.Stroke CreateQuillInk()
+        {
+            var ink = new SQ.Stroke();
+            for (int i = 0; i < 4; ++i)
+            {
+                ink.Vertices.Add(new SQ.Vertex(new SQ.Vector3(0, 0, -i * 0.1f),
+                    new SQ.Vector3(0, 1, 0), new SQ.Vector3(0, 0, -1), new SQ.Color(1, 0, 0), 1f, 0.05f));
+            }
+            return ink;
+        }
+
+        [UnityTest]
+        public IEnumerator SmoothQuillMotionUsesOneDrawingAndRestoresItsPathWithTheImport()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.SelectTimelineFrame(0, 0);
+            var root = new SQ.LayerGroup("Root", isAnimated: true);
+            root.Animation.Duration = 37800;
+            var paint = new SQ.LayerPaint("Motion", addDrawing: true);
+            paint.Drawings[0].Data.Strokes.Add(CreateQuillInk());
+            var middle = SQ.Transform.Identity;
+            middle.Translation = new SQ.Vector3(4, 0, 0);
+            var keys = paint.Animation.Keys.Transform;
+            keys.Add(new SQ.Keyframe<SQ.Transform>(0, SQ.Transform.Identity, SQ.Interpolation.Smoothstep));
+            keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
+            keys.Add(new SQ.Keyframe<SQ.Transform>(37800, SQ.Transform.Identity, SQ.Interpolation.None));
+            root.Children.Add(paint);
+            Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 1, null,
+                Application.temporaryCachePath, new Dictionary<string, ReferenceImage>(), null, null);
+            int duration = 3 * manager.PlaybackFrameRate;
+            var path = manager.GetActiveMotionPath();
+            Assert.IsTrue(path.AsSerializable().SmoothRotationKeys);
+            Assert.AreEqual(duration, AnimationApiWrapper.holdDuration);
+            var canvas = manager.GetTimelineCanvas(1, 0);
+            Assert.AreSame(canvas, manager.GetTimelineCanvas(1, duration - 1));
+            manager.SelectTimelineFrame(1, duration / 4);
+            manager.UpdateLayerTransforms();
+            Assert.AreEqual(2f, canvas.LocalPose.translation.x, 0.001f);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreEqual(1, manager.Timeline.Count);
+            Assert.IsFalse(path.gameObject.activeSelf);
+            SketchMemoryScript.m_Instance.StepForward();
+            Assert.AreSame(path, manager.GetActiveMotionPath());
+            Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 0));
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator ImportPaintAnimationPreservesHoldsBlanksAndUndoAsOneEdit()
         {
@@ -1379,15 +1427,9 @@ namespace TiltBrush.Tests
             var original = App.Scene.ActiveCanvas;
             var root = new SQ.LayerGroup("Root");
             var paint = new SQ.LayerPaint("Ink") { Framerate = manager.PlaybackFrameRate };
-            var ink = new SQ.Stroke();
-            for (int i = 0; i < 4; ++i)
-            {
-                ink.Vertices.Add(new SQ.Vertex(new SQ.Vector3(0, 0, -i * 0.1f),
-                    new SQ.Vector3(0, 1, 0), new SQ.Vector3(0, 0, -1), new SQ.Color(1, 0, 0), 1f, 0.05f));
-            }
             paint.Drawings.Add(new SQ.Drawing());
             paint.Drawings.Add(new SQ.Drawing());
-            paint.Drawings[1].Data.Strokes.Add(ink);
+            paint.Drawings[1].Data.Strokes.Add(CreateQuillInk());
             // Advance one cycle plus two frames, starting with a two-frame ink hold.
             paint.Frames.AddRange(new[] { 0, 1, 1, 1, 0, 1 });
             paint.Animation.Keys.Offset.Clear();
