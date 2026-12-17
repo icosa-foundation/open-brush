@@ -71,6 +71,11 @@ namespace TiltBrush
         {
             if (m_Material != null) Object.Destroy(m_Material);
             if (m_Polygon != null) Object.Destroy(m_Polygon);
+            m_Material = null;
+            m_Properties = null;
+            m_Polygon = null;
+            m_Mesh = null;
+            m_Face = null;
         }
     }
 }

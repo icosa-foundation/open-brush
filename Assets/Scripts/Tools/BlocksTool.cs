@@ -164,8 +164,6 @@ namespace TiltBrush
         {
             RestoreMoveSurfaces();
             m_BooleanPreview.Dispose();
-            m_RejectedPreview.Dispose();
-            m_SurfaceTarget.Dispose();
             if (m_TrailMesh != null) Destroy(m_TrailMesh);
             m_MeshHandleDisplay?.Dispose();
             ClearSurfacePreview();
@@ -188,6 +186,8 @@ namespace TiltBrush
             m_RegionMesh = null;
             m_RegionSeed = null;
             m_RegionFaces.Clear();
+            m_RejectedPreview.Dispose();
+            m_SurfaceTarget.Dispose();
             m_DissolvePreview.Dispose();
             ClearWireMeshes();
         }
