@@ -1809,6 +1809,17 @@ namespace TiltBrush.Tests
             Assert.AreSame(next, manager.GetTimelineCanvas(1, 4));
             manager.UndoFrameLengthOperation(shorter, (1, 2));
 
+            manager.SelectTimelineFrame(1, 1);
+            ApiMethods.ReduceAnimationFrame();
+            ApiMethods.ReduceAnimationFrame();
+            Assert.AreEqual(1, manager.FrameOn);
+            Assert.AreSame(held, App.Scene.ActiveCanvas);
+            Assert.AreEqual(1, manager.GetFrameLength(1, 1));
+            SketchMemoryScript.m_Instance.StepBack();
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreEqual(3, manager.GetFrameLength(1, 1));
+            manager.SelectTimelineFrame(1, 2);
+
             var removed = manager.RemoveKeyFrame(1, 2);
             Assert.IsTrue(removed.Succeeded);
             Assert.IsFalse(manager.GetFrameFilled(1, 1));

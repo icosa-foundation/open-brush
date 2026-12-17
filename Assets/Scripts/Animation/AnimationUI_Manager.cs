@@ -3922,7 +3922,9 @@ namespace TiltBrush.FrameAnimation
                     NewEmptyFrameValue, IsSparseFrameFilled);
             });
 
-            m_FrameOn = Mathf.Clamp(m_FrameOn - 1, 0, GetTimelineLength() - 1);
+            // Repeated Reduce presses must not cross into the previous drawing.
+            // Normalization can also trim a trailing empty span completely.
+            m_FrameOn = Mathf.Min(Mathf.Max(m_FrameOn - 1, index.Start), GetTimelineLength() - 1);
             FocusFrame(FrameOn);
             ResetTimeline();
             return CompleteFrameLengthOperation(index, previousTimeline);
