@@ -133,6 +133,9 @@ namespace com.google.apps.peltzer.client.model.core
             return TryGetClosedVolume(candidate, out double after) && after / before > 1e-6;
         }
 
+        public static bool HasClosedVolume(MMesh mesh) =>
+            TryGetClosedVolume(mesh, out double volume) && volume != 0;
+
         private static bool TryGetClosedVolume(MMesh mesh, out double volume)
         {
             volume = 0;

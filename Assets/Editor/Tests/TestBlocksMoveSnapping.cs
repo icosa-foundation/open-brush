@@ -1,6 +1,7 @@
 // Copyright 2026 The Open Brush Authors
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Generic;
 using com.google.apps.peltzer.client.model.core;
 using NUnit.Framework;
 using UnityEngine;
@@ -11,6 +12,42 @@ namespace TiltBrush
     {
         private static Matrix4x4 Frame(Vector3 position, Quaternion rotation) =>
             Matrix4x4.TRS(position, rotation, Vector3.one * App.METERS_TO_UNITS);
+
+        [Test]
+        public void ConcaveSnapVolumeDistinguishesArmsNotchAndOpenShell()
+        {
+            var outline = new[] { Vector3.zero, Vector3.right * 3, new Vector3(3, 1, 0),
+                new Vector3(1, 1, 0), new Vector3(1, 3, 0), Vector3.up * 3 };
+            var vertices = new Dictionary<int, Vertex>();
+            var faces = new Dictionary<int, Face>();
+            for (int i = 0; i < 6; i++)
+            {
+                vertices[i] = new Vertex(i, outline[i]);
+                vertices[i + 6] = new Vertex(i + 6, outline[i] + Vector3.forward);
+            }
+            void Add(params int[] ids)
+            {
+                int id = faces.Count;
+                faces.Add(id, new Face(id, new List<int>(ids).AsReadOnly(), vertices, new FaceProperties(1)));
+            }
+            Add(5, 4, 3, 2, 1, 0);
+            Add(6, 7, 8, 9, 10, 11);
+            for (int i = 0; i < 6; i++)
+            {
+                int j = (i + 1) % 6;
+                Add(i, j, j + 6, i + 6);
+            }
+            BlocksSnapGeometry Target() => new BlocksSnapGeometry(new MMesh(1, Vector3.zero,
+                Quaternion.identity, vertices, new Dictionary<int, Face>(faces)));
+            var solid = Target();
+            var arm = new Vector3(0.5f, 2, 0.5f);
+            Assert.IsTrue(solid.ContainsInterior(arm));
+            Assert.IsTrue(solid.ContainsInterior(new Vector3(2, 0.5f, 0.5f)));
+            Assert.IsFalse(solid.ContainsInterior(new Vector3(2, 2, 0.5f)));
+            Assert.IsFalse(solid.ContainsInterior(new Vector3(1, 2, 0.5f)));
+            faces.Remove(0);
+            Assert.IsFalse(Target().ContainsInterior(arm));
+        }
 
         [Test]
         public void OpposingFacesSlideInTheTargetPlaneAndCatchItsCorner()

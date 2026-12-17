@@ -60,14 +60,16 @@ namespace TiltBrush
                 }
             }
 
-            internal bool Contains(Vector3 p)
+            internal bool Contains(Vector3 p) => Contains(p, m_X, m_Y);
+
+            internal bool Contains(Vector3 p, int x, int y)
             {
                 bool inside = false;
                 var a = Points[Points.Length - 1];
                 foreach (var b in Points)
                 {
-                    if ((a[m_Y] > p[m_Y]) != (b[m_Y] > p[m_Y]) && p[m_X] <
-                        (b[m_X] - a[m_X]) * (p[m_Y] - a[m_Y]) / (b[m_Y] - a[m_Y]) + a[m_X]) inside = !inside;
+                    if ((a[y] > p[y]) != (b[y] > p[y]) && p[x] <
+                        (b[x] - a[x]) * (p[y] - a[y]) / (b[y] - a[y]) + a[x]) inside = !inside;
                     a = b;
                 }
                 return inside;
@@ -84,6 +86,7 @@ namespace TiltBrush
         internal readonly MMesh Mesh;
         internal readonly Polygon[] Faces;
         private readonly Node m_Root;
+        private bool? m_Closed;
 
         internal BlocksSnapGeometry(MMesh mesh)
         {
@@ -106,6 +109,40 @@ namespace TiltBrush
             node.Left = Build(start, middle);
             node.Right = Build(middle, end);
             return node;
+        }
+
+        // A concave solid can contain points in front of some face planes.
+        // Count crossings toward +X, pruning subtrees using the existing face index.
+        internal bool ContainsInterior(Vector3 point)
+        {
+            const float tolerance = 0.00001f;
+            if (m_Root == null) return false;
+            var lower = m_Root.Box.min;
+            var upper = m_Root.Box.max;
+            for (int i = 0; i < 3; i++)
+                if (point[i] <= lower[i] + tolerance || point[i] >= upper[i] - tolerance) return false;
+            m_Closed ??= MeshMath.HasClosedVolume(Mesh);
+            if (!m_Closed.Value) return false;
+            bool inside = false;
+            return Visit(m_Root) && inside;
+
+            bool Visit(Node node)
+            {
+                var min = node.Box.min;
+                var max = node.Box.max;
+                if (max.x < point.x - tolerance || point.y < min.y || point.y > max.y ||
+                    point.z < min.z || point.z > max.z) return true;
+                if (node.Left != null) return Visit(node.Left) && Visit(node.Right);
+                for (int i = node.Start; i < node.End; ++i)
+                {
+                    var face = Faces[i];
+                    float side = Vector3.Dot(point - face.Center, face.Normal);
+                    // Flush contact should retain face snapping.
+                    if (Mathf.Abs(side) <= tolerance && face.Contains(point)) return false;
+                    if (side * face.Normal.x < 0 && face.Contains(point, 1, 2)) inside = !inside;
+                }
+                return true;
+            }
         }
 
         internal enum Space { Universal, Face, Mesh }
@@ -139,17 +176,10 @@ namespace TiltBrush
             foreach (var face in source.Faces)
             {
                 Vector3 p = relative.MultiplyPoint3x4(face.Center);
-                if (Mesh.localBounds.Contains(p) && InsideAllPlanes(p)) return meshMatch;
+                if (ContainsInterior(p)) return meshMatch;
                 FindFace(m_Root, p, normals.MultiplyVector(face.Normal).normalized, face);
             }
             return best;
-
-            bool InsideAllPlanes(Vector3 p)
-            {
-                foreach (var f in Faces)
-                    if (Vector3.Dot(p - f.Center, f.Normal) >= -0.00001f) return false;
-                return true;
-            }
 
             void FindFace(Node node, Vector3 p, Vector3 normal, Polygon held)
             {
