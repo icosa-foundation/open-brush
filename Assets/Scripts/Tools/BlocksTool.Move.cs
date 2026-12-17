@@ -14,7 +14,8 @@ namespace TiltBrush
         private bool m_Clone;
         private bool Cloning => Mode == EditMode.Move && m_Clone;
         private float m_MeshScale = 1;
-        private Matrix4x4 m_Mirror = Matrix4x4.identity;
+        private Vector3 m_MirrorSigns = Vector3.one;
+        private Matrix4x4 m_MirrorFrame, m_Mirror;
         private readonly Dictionary<MMesh, (Mesh mesh, int frame)> m_Wires = new();
         private readonly List<MMesh> m_ExpiredWires = new();
         private readonly List<(MeshFilter filter, Renderer renderer, Material[] materials, bool wasHidden)> m_MoveSurfaces = new();
@@ -358,7 +359,7 @@ namespace TiltBrush
                 m_StartPosition = ray.origin;
                 m_StartRotation = rotation;
                 m_MeshScale = 1;
-                m_Mirror = Matrix4x4.identity;
+                m_MirrorSigns = Vector3.one;
             }
             var targets = m_StepTargets ?? (m_Selection.Count > 0 ? m_Selection :
                 found && !selecting ? MeshGroup(hover).ToList() : null);
@@ -424,23 +425,32 @@ namespace TiltBrush
             {
                 // Work in the displayed model frame. Opposite directions along
                 // the same axis must select the same mirror plane.
-                var axes = targets[0].NativeModelToWorld;
-                axes.SetColumn(3, new Vector4(0, 0, 0, 1));
-                var inverse = axes.inverse;
+                if (m_MirrorSigns == Vector3.one)
+                {
+                    m_MirrorFrame = targets[0].NativeModelToWorld;
+                    m_MirrorFrame.SetColumn(3, new Vector4(0, 0, 0, 1));
+                }
+                var inverse = m_MirrorFrame.inverse;
                 var direction = inverse.MultiplyVector(ray.direction);
                 float x = Mathf.Abs(direction.x), y = Mathf.Abs(direction.y), z = Mathf.Abs(direction.z);
                 var sign = z >= x && z >= y ? new Vector3(-1, 1, 1) :
                     x >= y ? new Vector3(1, 1, -1) : new Vector3(1, -1, 1);
-                m_Mirror = axes * Matrix4x4.Scale(sign) * inverse * m_Mirror;
+                // Repeating a mirror must cancel exactly, even on a rotated layer.
+                m_MirrorSigns = Vector3.Scale(m_MirrorSigns, sign);
+                if (m_MirrorSigns != Vector3.one)
+                    m_Mirror = m_MirrorFrame * Matrix4x4.Scale(m_MirrorSigns) * inverse;
             }
             var worldTurn = Quaternion.identity;
             var motion = Matrix4x4.identity;
             if (!constrained)
             {
                 if (Dragging) motion = DragMotion(ray, rotation, desktop, delta, out worldTurn);
-                if (m_MeshScale != 1f || !m_Mirror.isIdentity)
-                    motion *= Matrix4x4.Translate(stepPivot) * Matrix4x4.Scale(Vector3.one * m_MeshScale) *
-                        m_Mirror * Matrix4x4.Translate(-stepPivot);
+                if (m_MeshScale != 1f || m_MirrorSigns != Vector3.one)
+                {
+                    var scale = Matrix4x4.Scale(Vector3.one * m_MeshScale);
+                    if (m_MirrorSigns != Vector3.one) scale *= m_Mirror;
+                    motion *= Matrix4x4.Translate(stepPivot) * scale * Matrix4x4.Translate(-stepPivot);
+                }
             }
             if (constrained)
                 motion = MeshHandleMotion(ray.origin, snapPressure, !held, out worldTurn);
@@ -491,7 +501,7 @@ namespace TiltBrush
             // A light touch on an imported model must not promote it to the layer
             // document. Keep deliberate clones, handle edits and snap steps exact.
             if (!desktop && Dragging && !Cloning && !m_SnapLocked && m_MeshHandles.Active == Handle.None &&
-                m_MeshScale == 1f && m_Mirror.isIdentity && WithinHandJitter(points, motion))
+                m_MeshScale == 1f && m_MirrorSigns == Vector3.one && WithinHandJitter(points, motion))
             {
                 motion = Matrix4x4.identity;
                 worldTurn = Quaternion.identity;

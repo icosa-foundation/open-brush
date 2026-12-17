@@ -262,7 +262,7 @@ namespace TiltBrush
             m_TaperSteps = 0;
             EndSweep();
             m_MeshScale = 1;
-            m_Mirror = Matrix4x4.identity;
+            m_MirrorSigns = Vector3.one;
             if (m_Outline != null) m_Outline.enabled = false;
         }
 
