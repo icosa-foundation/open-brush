@@ -239,6 +239,100 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator ImmTrackVisibilityDeletionAndReorderingDuringPreview()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The live IMM paint track needs a graphics device.");
+
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 2 }, new[] { 2 }, new[] { 2 } },
+                new List<bool> { true, true, true });
+            var first = manager.GetOrCreateContentCanvas(0, 0);
+            var second = manager.GetOrCreateContentCanvas(1, 0);
+            var fallback = manager.GetOrCreateContentCanvas(2, 0);
+            var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
+            AddPaintStroke(first, brush);
+            AddPaintStroke(second, brush);
+            AddPaintStroke(fallback, BrushCatalog.m_Instance.DefaultBrush.m_Guid);
+            var options = new SerializedObject(manager);
+            options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
+            options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+            options.ApplyModifiedPropertiesWithoutUndo();
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var camera = App.VrSdk.GetVrCamera();
+            var previous = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(256, 256, 24);
+            IEnumerator WaitForLayers(bool includeSecond)
+            {
+                float deadline = Time.realtimeSinceStartup + 20f;
+                do
+                {
+                    camera.Render();
+                    yield return null;
+                } while ((!manager.IsPresentedByImm(first) || manager.IsPresentedByImm(second) != includeSecond) &&
+                         Time.realtimeSinceStartup < deadline);
+                Assert.IsTrue(manager.IsPresentedByImm(first));
+                Assert.AreEqual(includeSecond, manager.IsPresentedByImm(second));
+                Assert.AreEqual(includeSecond, App.Scene.IsLayerVisible(second));
+                Assert.IsFalse(second.gameObject.activeSelf);
+            }
+            string[] LayerNames()
+            {
+                var player = typeof(AnimationUI_Manager).GetField("m_ImmPlayer", flags).GetValue(manager);
+                var doc = (ImmPlayer.ImmDocument)player.GetType().GetField("_document", flags).GetValue(player);
+                return doc.GetLayersManaged().Where(l => l.Type == ImmPlayer.ImmDocument.LayerType.Paint)
+                    .Select(l => l.Name).ToArray();
+            }
+            try
+            {
+                camera.targetTexture = target;
+                manager.SelectTimelineFrame(0, 0);
+                manager.TimelineSlideDown(true);
+                yield return WaitForLayers(true);
+                var names = LayerNames();
+                Assert.AreEqual(2, names.Length);
+                var layers = typeof(AnimationUI_Manager).GetField("m_ImmLayers", flags);
+                var original = layers.GetValue(manager);
+                App.Scene.ToggleLayerVisibility(fallback);
+                yield return null;
+                Assert.IsFalse(fallback.gameObject.activeSelf);
+                Assert.AreSame(original, layers.GetValue(manager), "Canvas-only changes should reuse both native layers.");
+                App.Scene.ToggleLayerVisibility(fallback);
+
+                App.Scene.ToggleLayerVisibility(second);
+                Assert.IsFalse(App.Scene.IsLayerVisible(second));
+                yield return WaitForLayers(false);
+                CollectionAssert.AreEqual(new[] { names[0] }, LayerNames());
+                App.Scene.ToggleLayerVisibility(second);
+                yield return WaitForLayers(true);
+                CollectionAssert.AreEqual(names, LayerNames());
+
+                manager.MarkLayerAsDeleteRefresh(second);
+                yield return WaitForLayers(false);
+                manager.MarkLayerAsNotDeleteRefresh(second);
+                yield return WaitForLayers(true);
+
+                // Reorder through the same sparse edit path used by structural timeline edits.
+                Action<List<AnimationTimelineModel.EditableTrack>> swap =
+                    tracks => (tracks[0], tracks[1]) = (tracks[1], tracks[0]);
+                typeof(AnimationUI_Manager).GetMethod("ApplySparseTimelineEdit", flags)
+                    .Invoke(manager, new object[] { swap });
+                yield return WaitForLayers(true);
+                CollectionAssert.AreEqual(names.Reverse().ToArray(), LayerNames());
+                manager.TimelineSlideDown(false);
+                Assert.IsTrue(first.gameObject.activeSelf && second.gameObject.activeSelf && fallback.gameObject.activeSelf);
+            }
+            finally
+            {
+                camera.targetTexture = previous;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ImmPaintTrackSplitAndUndoWhilePaused()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)

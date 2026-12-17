@@ -122,21 +122,47 @@ namespace TiltBrush.FrameAnimation
         private const int MaxStrokes = 65536;
         private const int MaxPoints = 1048576;
         private readonly Dictionary<long, Stroke[]> m_StrokeOrder;
-        private readonly int m_TrackId;
+        private readonly AnimationTimelineModel.Track m_Track;
         private readonly Dictionary<long, ImmLivePaintTrack.Drawing> m_ById;
 
         public long[] Frames { get; }
         public ImmLivePaintTrack.Drawing[] Drawings { get; }
 
-        private ImmAnimationTrackSnapshot(int trackId, long[] frames,
+        public ImmLivePaintTrack.Layer Layer { get; }
+
+        private ImmAnimationTrackSnapshot(AnimationTimelineModel.Track track, long[] frames,
             Dictionary<long, ImmLivePaintTrack.Drawing> byId, Dictionary<long, Stroke[]> strokeOrder)
         {
-            m_TrackId = trackId;
+            m_Track = track;
             m_ById = byId;
             m_StrokeOrder = strokeOrder;
             Frames = frames;
             Drawings = new ImmLivePaintTrack.Drawing[byId.Count];
             byId.Values.CopyTo(Drawings, 0);
+            Layer = new ImmLivePaintTrack.Layer(track.Id, Drawings, Frames);
+        }
+
+        // Sparse edits can replace every Track instance even when only one track changed.
+        // Check spans and drawing revisions before allocating a dense frame table again.
+        private bool Matches(AnimationTimelineModel.Track track, int length,
+            Func<AnimationDrawingId, FrameDrawing> resolve, Func<CanvasScript, bool> hasWidgets)
+        {
+            if (m_Track.Id != track.Id || Frames.Length != length ||
+                m_Track.Spans.Count != track.Spans.Count) return false;
+            for (int i = 0; i < track.Spans.Count; ++i)
+            {
+                var span = track.Spans[i];
+                var previous = m_Track.Spans[i];
+                if (span.StartFrame != previous.StartFrame || span.Duration != previous.Duration ||
+                    !span.Value.Equals(previous.Value)) return false;
+                var id = span.Value.DrawingId;
+                if (span.Value.Deleted || id.IsEmpty) continue;
+                var drawing = resolve(id);
+                if (drawing?.Canvas == null || hasWidgets(drawing.Canvas) ||
+                    !m_ById.TryGetValue(id.Value, out var paint) || paint.Revision != drawing.ContentRevision)
+                    return false;
+            }
+            return true;
         }
 
         // IMM previews a whole compatible track. If any authored drawing cannot be projected
@@ -154,7 +180,14 @@ namespace TiltBrush.FrameAnimation
 
             // All layers in a document seek together. A shorter Open Brush track ends in
             // blanks, so it must neither repeat nor hold its final drawing to fill the gap.
-            var frames = new long[Math.Max(track.Length, timelineLength)];
+            int length = Math.Max(track.Length, timelineLength);
+            if (previous != null && verifyCachedGeometry == null && previous.Matches(track, length, resolve, hasWidgets))
+            {
+                snapshot = previous;
+                return true;
+            }
+
+            var frames = new long[length];
             var byId = new Dictionary<long, ImmLivePaintTrack.Drawing>();
             var blankIds = new HashSet<long>();
             var strokeOrder = new Dictionary<long, Stroke[]>();
@@ -175,7 +208,7 @@ namespace TiltBrush.FrameAnimation
                     var drawing = resolve(value.DrawingId);
                     if (drawing == null || drawing.Canvas == null || hasWidgets(drawing.Canvas)) return false;
                     ImmLivePaintTrack.Drawing paint = default;
-                    bool cached = previous != null && previous.m_TrackId == track.Id &&
+                    bool cached = previous != null && previous.m_Track.Id == track.Id &&
                         previous.m_ById.TryGetValue(id, out paint) && paint.Revision == drawing.ContentRevision;
                     var order = paint == null ? null : previous.m_StrokeOrder[id];
                     if (!cached && verifyCachedGeometry == null && paint != null && !recolor.FromSelection &&
@@ -242,7 +275,7 @@ namespace TiltBrush.FrameAnimation
             {
                 byId.Add(0, new ImmLivePaintTrack.Drawing(0, 0, Array.Empty<ImmLiveDrawingEdits.Stroke>(), 0));
             }
-            snapshot = new ImmAnimationTrackSnapshot(track.Id, frames, byId, strokeOrder);
+            snapshot = new ImmAnimationTrackSnapshot(track, frames, byId, strokeOrder);
             return true;
         }
 

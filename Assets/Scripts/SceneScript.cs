@@ -438,7 +438,7 @@ namespace TiltBrush
 
         public void ToggleLayerVisibility(CanvasScript canvas)
         {
-            SetCanvasVisibility(canvas, !canvas.gameObject.activeSelf);
+            SetCanvasVisibility(canvas, !IsLayerVisible(canvas));
             animationUI_manager.UpdateLayerVisibilityRefresh(canvas);
         }
 
@@ -524,7 +524,10 @@ namespace TiltBrush
 
         public bool IsLayerVisible(CanvasScript layer)
         {
-            return layer.gameObject.activeSelf;
+            // During IMM playback the native layer replaces its canvas. A user toggling
+            // that layer still expects the first click to hide it.
+            return layer.gameObject.activeSelf ||
+                (animationUI_manager != null && animationUI_manager.IsPresentedByImm(layer));
         }
 
         public void MarkLayerAsDeleted(CanvasScript layer)

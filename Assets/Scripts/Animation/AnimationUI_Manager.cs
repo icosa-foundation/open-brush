@@ -925,7 +925,7 @@ namespace TiltBrush.FrameAnimation
             m_SparseTimeline.Rebuild(trackIds, trackVisibility, trackDeletion, modelFrames);
             m_CachedTimelineLength = m_SparseTimeline.Length;
             m_SparseTimelineDirty = false;
-            m_ImmStructureDirty = true;
+            InvalidateImmStructure();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (m_ValidateSparseTimeline) ValidateSparseTimelineProjection();
 #endif
@@ -990,7 +990,6 @@ namespace TiltBrush.FrameAnimation
         {
             m_CachedTimelineLength = m_SparseTimeline.Length;
             m_SparseTimelineDirty = false;
-            m_ImmStructureDirty = true;
 
             List<Track> previousTimeline = Timeline;
             var previousEmptyCanvases = new HashSet<CanvasScript>(m_EmptyCanvases);
@@ -1049,6 +1048,7 @@ namespace TiltBrush.FrameAnimation
                 DestroyTimelineCanvas(unusedCanvas);
             }
             InvalidateTimelineProjection();
+            InvalidateImmStructure();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (m_ValidateSparseTimeline) ValidateSparseTimelineProjection();
 #endif
@@ -2279,11 +2279,19 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        internal bool IsPresentedByImm(CanvasScript canvas) => m_ImmSuppressedCanvases.Contains(canvas);
+
         public void SetTrackVisibility(int trackIndex, bool visible)
         {
             EnsureSparseTimeline();
             if (trackIndex < 0 || trackIndex >= m_SparseTimeline.Tracks.Count) return;
+            var track = m_SparseTimeline.Tracks[trackIndex];
+            if (track.Visible == visible) return;
             ApplySparseTimelineEdit(tracks => tracks[trackIndex].Visible = visible);
+
+            if (m_ImmTrackedIndex.HasValue && GetChanging() && !track.Deleted &&
+                track.TryResolve(FrameOn, out var span) && !span.Value.Deleted)
+                SetCanvasActive(GetCanvasForDrawing(span.Value.DrawingId), visible);
         }
 
         public void MarkLayerAsDeleteRefresh(CanvasScript canvas)
@@ -2866,6 +2874,28 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
+        private void InvalidateImmStructure()
+        {
+            m_ImmStructureDirty = true;
+            if (m_ImmSuppressedCanvases.Count == 0) return;
+
+            // A camera can render before LateUpdate projects the new timeline. Retire
+            // removed, hidden or reordered native layers immediately. An unrelated
+            // canvas-only edit can keep displaying the current native frame.
+            int index = 0;
+            foreach (var track in m_SparseTimeline.Tracks)
+            {
+                if (!m_ImmSnapshots.TryGetValue(track.Id, out var snapshot)) continue;
+                if (!track.Visible || track.Deleted || m_ImmLayers[index] != snapshot.Layer)
+                {
+                    HideImmTrack();
+                    return;
+                }
+                ++index;
+            }
+            if (index != m_ImmLayers.Length) HideImmTrack();
+        }
+
         private bool IsImmCandidate(int index) => m_ImmPaintTrackIndex == -1 || index == m_ImmPaintTrackIndex;
 
         // A single native document has one world transform. Leave a track on Open Brush
@@ -2913,10 +2943,13 @@ namespace TiltBrush.FrameAnimation
                     !CanShareImmTransform(track, snapshot, ref shared)) continue;
 
                 snapshots.Add(track.Id, snapshot);
-                layers.Add(new ImmLivePaintTrack.Layer(track.Id, snapshot.Drawings, snapshot.Frames));
+                layers.Add(snapshot.Layer);
             }
+            // An edit to a canvas-only track should not hide or seek the shared document.
+            // Compare in timeline order so reordering layers still changes the projection.
+            bool changed = !layers.SequenceEqual(m_ImmLayers);
             m_ImmSnapshots = snapshots;
-            m_ImmLayers = layers.ToArray();
+            if (changed) m_ImmLayers = layers.ToArray();
             m_ImmTrackedIndex = m_ImmPaintTrackIndex;
             m_ImmStructureDirty = false;
             m_ImmRecolor = default;
@@ -2925,7 +2958,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmCrops = null;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
-            if (m_ImmLayers.Length != 0) m_ImmPlayer?.SetTracks(m_ImmLayers);
+            if (changed && m_ImmLayers.Length != 0) m_ImmPlayer?.SetTracks(m_ImmLayers);
         }
 
         // While paused, selected strokes draw on the selection canvas. Keep the last
