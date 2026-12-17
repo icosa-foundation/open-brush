@@ -29,8 +29,8 @@ namespace com.google.apps.peltzer.client.model.core
     {
         public int id { get; }
         public ReadOnlyCollection<int> vertexIds { get; }
-        public Vector3 normal { get; private set; }
-        public FaceProperties properties { get; private set; }
+        public Vector3 normal { get; }
+        public FaceProperties properties { get; }
 
         public Face(int id, ReadOnlyCollection<int> vertexIds, Vector3 normal, FaceProperties properties)
         {
@@ -49,11 +49,13 @@ namespace com.google.apps.peltzer.client.model.core
         public static Face FaceWithPendingNormal(int id, List<Vertex> vertices, FaceProperties properties)
             => FaceWithPendingNormal(id, vertices.ConvertAll(vertex => vertex.id).AsReadOnly(), properties);
 
-        public void RecalculateNormal(Dictionary<int, Vertex> vertices)
-            => normal = MeshMath.CalculateNormal(vertexIds, vertices);
+        internal Face WithRecalculatedNormal(Dictionary<int, Vertex> vertices)
+        {
+            var updated = MeshMath.CalculateNormal(vertexIds, vertices);
+            return updated.Equals(normal) ? this : new Face(id, vertexIds, updated, properties);
+        }
 
         public List<Triangle> GetTriangulation(MMesh mesh) => FaceTriangulator.TriangulateFace(mesh, this);
-        public void SetProperties(FaceProperties value) => properties = value;
         public Face Clone() => new Face(id, vertexIds, normal, properties);
     }
 }

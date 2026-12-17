@@ -211,30 +211,7 @@ namespace com.google.apps.peltzer.client.model.core
         ///   Deep copy of Mesh.
         /// </summary>
         /// <returns>The copy.</returns>
-        public MMesh Clone()
-        {
-            Dictionary<int, Face> facesCloned = new Dictionary<int, Face>(facesById.Count);
-            foreach (KeyValuePair<int, Face> pair in facesById)
-            {
-                facesCloned.Add(pair.Key, pair.Value.Clone());
-            }
-
-            Dictionary<int, Vertex> verticesCloned = new Dictionary<int, Vertex>(verticesById);
-            HashSet<string> remixIdsCloned = remixIds == null ? null : new HashSet<string>(remixIds);
-
-            // The reverse table is deliberately not copied: it is derived data (one HashSet per vertex, so it
-            // dominates the memory cost of a clone) and the clone lazily rebuilds it if and when it is edited.
-            return new MMesh(id,
-              _offset,
-              _rotation,
-              verticesCloned,
-              facesCloned,
-              bounds,
-              localBounds,
-              /* reverseTable */ null,
-              groupId,
-              remixIdsCloned);
-        }
+        public MMesh Clone() => CloneWithNewIdAndGroup(id, groupId);
 
         /// <summary>
         ///   Deep copy of Mesh while updating the id.
@@ -253,20 +230,13 @@ namespace com.google.apps.peltzer.client.model.core
         /// <returns>The copy.</returns>
         public MMesh CloneWithNewIdAndGroup(int newId, int newGroupId)
         {
-            Dictionary<int, Face> facesCloned = new Dictionary<int, Face>(facesById.Count);
-            foreach (KeyValuePair<int, Face> pair in facesById)
-            {
-                facesCloned.Add(pair.Key, pair.Value.Clone());
-            }
-
-            // The reverse table is deliberately not copied; see Clone(). (Copying it here used to shallow-copy the
-            // per-vertex HashSets, which aliased them between the clone and the original - editing one would have
-            // corrupted the other.)
+            // Each revision owns its dictionaries and lazy adjacency. Geometry operations
+            // replace immutable faces and vertices, so unchanged records can be shared.
             return new MMesh(newId,
               _offset,
               _rotation,
               new Dictionary<int, Vertex>(verticesById),
-              facesCloned,
+              new Dictionary<int, Face>(facesById),
               bounds,
               localBounds,
               /* reverseTable */ null,

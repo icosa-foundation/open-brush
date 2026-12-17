@@ -326,7 +326,10 @@ namespace TiltBrush
         public void RenderMeshPreservesFlatNormalsColorsAndMaterialGroups()
         {
             var cube = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 8);
-            cube.GetFaces().First().SetProperties(new FaceProperties(24));
+            var face = cube.GetFaces().First();
+            var paint = cube.StartOperation();
+            paint.ModifyFace(face.id, face.vertexIds, new FaceProperties(24));
+            paint.Commit();
             var mesh = new Mesh();
             try
             {

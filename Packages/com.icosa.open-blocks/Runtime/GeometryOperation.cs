@@ -508,7 +508,11 @@ namespace com.google.apps.peltzer.client.model.core
                     foreach (int faceId in faceIdsToRecalc)
                     {
                         if (recalculateNormals && targetMesh.facesById.TryGetValue(faceId, out var face))
-                            face.RecalculateNormal(targetMesh.verticesById);
+                        {
+                            var updated = face.WithRecalculatedNormal(targetMesh.verticesById);
+                            targetMesh.facesById[faceId] = updated;
+                            if (modifiedFaces.ContainsKey(faceId)) modifiedFaces[faceId] = updated;
+                        }
                     }
                 }
 
