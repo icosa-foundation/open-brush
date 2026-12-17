@@ -89,6 +89,9 @@ namespace TiltBrush
             internal int Index;
 
             internal Matrix4x4 LocalToWorld;
+            internal Matrix4x4 NativeMeshToWorld =>
+                LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+            internal Matrix4x4 NativeModelToWorld => NativeMeshToWorld * Mesh.GetTransform().inverse;
             internal Vector3 Vertex(int id) =>
                 LocalToWorld.MultiplyPoint3x4(Mesh.VertexPositionInMeshCoords(id) * App.METERS_TO_UNITS);
             internal Vector3 PullVector => LocalToWorld.MultiplyVector(Face.normal * App.METERS_TO_UNITS);
@@ -348,8 +351,7 @@ namespace TiltBrush
                 if (SnapHeld(desktop))
                 {
                     // Snap once in document space. Rotated group members share the same world plane.
-                    var model = hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
-                        hit.Mesh.GetTransform().inverse;
+                    var model = hit.NativeModelToWorld;
                     var local = model.transpose.MultiplyVector(normal);
                     int axis = Mathf.Abs(local.x) > Mathf.Abs(local.y) ? 0 : 1;
                     if (Mathf.Abs(local.z) > Mathf.Abs(local[axis])) axis = 2;

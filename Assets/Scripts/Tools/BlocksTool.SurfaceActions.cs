@@ -49,8 +49,7 @@ namespace TiltBrush
                     meshes[meshes.IndexOf(hit.Mesh)] = m_DissolveResult;
                     m_DissolvePreview.Build(hit.Widget, doc, meshes);
                 }
-                m_DissolvePreview.Draw(hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
-                    hit.Mesh.GetTransform().inverse);
+                m_DissolvePreview.Draw(hit.NativeModelToWorld);
             }
             return m_DissolveResult;
         }

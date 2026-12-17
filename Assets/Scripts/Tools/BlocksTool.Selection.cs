@@ -196,8 +196,7 @@ namespace TiltBrush
             if (snapping)
             {
                 turn = Quaternion.identity;
-                var frame = m_Target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
-                    m_Target.Mesh.GetTransform().inverse;
+                var frame = m_Target.NativeModelToWorld;
                 var move = frame.inverse.MultiplyVector(translation);
                 float grid = Mathf.Max(0.0001f, SelectionManager.m_Instance.ConfiguredSnappingGridSize / App.METERS_TO_UNITS);
                 move = new Vector3(Mathf.Round(move.x / grid), Mathf.Round(move.y / grid), Mathf.Round(move.z / grid)) * grid;

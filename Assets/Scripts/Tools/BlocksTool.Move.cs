@@ -169,10 +169,9 @@ namespace TiltBrush
 
         private static Bounds MoveBounds(List<FaceHit> targets, Matrix4x4 frame)
         {
-            var units = Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-            var bounds = TransformBounds(targets[0].Mesh.localBounds, frame * targets[0].LocalToWorld * units);
+            var bounds = TransformBounds(targets[0].Mesh.localBounds, frame * targets[0].NativeMeshToWorld);
             for (int i = 1; i < targets.Count; i++)
-                bounds.Encapsulate(TransformBounds(targets[i].Mesh.localBounds, frame * targets[i].LocalToWorld * units));
+                bounds.Encapsulate(TransformBounds(targets[i].Mesh.localBounds, frame * targets[i].NativeMeshToWorld));
             return bounds;
         }
 
@@ -219,8 +218,7 @@ namespace TiltBrush
 
         private void DrawSelectionSnap(List<FaceHit> targets, Matrix4x4 motion)
         {
-            var units = Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-            foreach (var h in targets) DrawSnapWire(h.Mesh, motion * h.LocalToWorld * units);
+            foreach (var h in targets) DrawSnapWire(h.Mesh, motion * h.NativeMeshToWorld);
         }
 
         private Matrix4x4 HandleTransform(Vector3 point, bool snap, bool preview, out Quaternion turn)
@@ -365,7 +363,7 @@ namespace TiltBrush
                     }
                 }
                 foreach (var h in targets)
-                    DrawWire(h.Mesh, h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
+                    DrawWire(h.Mesh, h.NativeMeshToWorld);
                 return;
             }
             bool constrained = m_MeshHandles.Active != Handle.None && m_MeshHandles.Active != Handle.Center;
@@ -415,7 +413,7 @@ namespace TiltBrush
             else if (Dragging && targets.Count == 1)
             {
                 var target = targets[0];
-                var from = motion * target.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                var from = motion * target.NativeMeshToWorld;
                 if (!UpdatePlacementSnap(target.Mesh, target.Widget, from, snapPressure, !held, desktop, out var correction))
                 {
                     CancelGesture();
@@ -506,14 +504,13 @@ namespace TiltBrush
                     for (int i = 0; i < targets.Count; i++)
                     {
                         var h = targets[i];
-                        DrawGroupBounds(TransformBounds(h.Mesh.localBounds, h.LocalToWorld *
-                            Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS)), i, targets.Count);
+                        DrawGroupBounds(TransformBounds(h.Mesh.localBounds, h.NativeMeshToWorld), i, targets.Count);
                     }
                 else DrawGroupBounds(points, 0, 1);
             }
             else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && Cloning);
             foreach (var h in targets)
-                DrawWire(h.Mesh, motion * h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS));
+                DrawWire(h.Mesh, motion * h.NativeMeshToWorld);
         }
 
         private static bool MoveStepKeyHeld()
@@ -575,7 +572,7 @@ namespace TiltBrush
                 var groups = new Dictionary<int, int>();
                 foreach (var h in targets)
                 {
-                    var frame = h.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                    var frame = h.NativeMeshToWorld;
                     var local = frame.inverse * motion * frame;
                     var mesh = h.Mesh;
                     var offset = clone ? origin : mesh.offset;

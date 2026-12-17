@@ -115,7 +115,7 @@ namespace TiltBrush
                         : null,
                     Motion = new MeshReshape.Motion(Matrix4x4.identity),
                     Faces = Mode == EditMode.Extrude ? group.Select(h => h.Face.id).ToArray() : null,
-                    Frame = hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS),
+                    Frame = hit.NativeMeshToWorld,
                     SourceRenderer = renderer,
                     WasHidden = renderer.forceRenderingOff,
                     Slots = slots,
