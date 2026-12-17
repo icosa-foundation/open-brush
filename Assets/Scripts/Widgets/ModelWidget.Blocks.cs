@@ -426,15 +426,6 @@ namespace TiltBrush
                 foreach (var sibling in siblings)
                 {
                     var added = Instantiate(sibling, sibling.transform.parent);
-                    var siblingRenderer = sibling.GetComponent<MeshRenderer>();
-                    if (m_InitialMaterials != null && m_InitialMaterials.TryGetValue(siblingRenderer, out var initial))
-                    {
-                        var addedRenderer = added.GetComponent<MeshRenderer>();
-                        m_InitialMaterials[addedRenderer] = initial;
-                        m_NewMaterials[addedRenderer] = m_NewMaterials[siblingRenderer];
-                        expandedRenderers ??= new List<Renderer>(m_WidgetRenderers);
-                        expandedRenderers.Add(addedRenderer);
-                    }
                     added.name = $"Mesh {source.id}";
                     added.DocumentIndex = i;
                     added.OriginalMesh = null;
@@ -442,7 +433,6 @@ namespace TiltBrush
                 }
                 hierarchyChanged = true;
             }
-            if (expandedRenderers != null) m_WidgetRenderers = expandedRenderers.ToArray();
             foreach (var part in parts)
             {
                 int i = part.DocumentIndex;
@@ -469,16 +459,18 @@ namespace TiltBrush
                 int[] slots = slotMap.TryGetValue(i, out var editedSlots) ? editedSlots :
                     template.meshes[i].GetFaces().Select(f => BlocksModelImporter.MaterialSlot(f.properties.materialId))
                         .Append(0).Distinct().OrderBy(slot => slot).ToArray();
-                if (!part.MaterialSlots.SequenceEqual(slots))
-                {
-                    UpdateBlocksMaterialSlots(part, slots);
-                }
+                // Selection caches only active renderers. A restored slot may
+                // have been hidden when the cache was built, just like a new part.
+                bool appeared = i >= previous.meshes.Count || previous.meshes[i].faceCount == 0;
+                if (!part.MaterialSlots.SequenceEqual(slots) || (appeared && m_InitialMaterials != null))
+                    UpdateBlocksMaterialSlots(part, slots, ref expandedRenderers);
                 if (part.TryGetComponent(out BoxCollider collider))
                 {
                     collider.center = mesh.bounds.center;
                     collider.size = mesh.bounds.size;
                 }
             }
+            if (expandedRenderers != null) m_WidgetRenderers = expandedRenderers.ToArray();
             foreach (int i in m_BlocksMeshes.Keys.ToArray())
             {
                 if (i < next.meshes.Count && i < previous.meshes.Count && next.meshes[i] == previous.meshes[i]) continue;
@@ -586,7 +578,7 @@ namespace TiltBrush
             }
         }
 
-        private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots)
+        private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots, ref List<Renderer> expandedRenderers)
         {
             var renderer = part.GetComponent<MeshRenderer>();
             Material[] previous = renderer.sharedMaterials;
@@ -597,12 +589,19 @@ namespace TiltBrush
                 previousInstances = m_NewMaterials[renderer];
             }
 
-            var materials = new Material[slots.Length];
-            var instances = previousInstances == null ? null : new Material[slots.Length];
             bool isGhost = part.GetComponentInParent<ObjModelScript>() != m_ObjModelScript;
+            bool register = !isGhost && m_InitialMaterials != null && previousInstances == null;
+            if (register)
+            {
+                expandedRenderers ??= new List<Renderer>(m_WidgetRenderers);
+                expandedRenderers.Add(renderer);
+            }
+            var materials = new Material[slots.Length];
+            var instances = register || previousInstances != null ? new Material[slots.Length] : null;
             for (int i = 0; i < slots.Length; i++)
             {
-                int old = Array.IndexOf(part.MaterialSlots, slots[i]);
+                // Never cache a sibling's transient highlight as the original material.
+                int old = register ? -1 : Array.IndexOf(part.MaterialSlots, slots[i]);
                 // Every ghost submesh uses the ghost override in slot zero.
                 if (old < 0 && isGhost) old = 0;
                 if (old >= 0)
