@@ -161,6 +161,30 @@ namespace TiltBrush
 
             public void AddSegment(Vector3 a, Vector3 b) => Connect(Index(a), Index(b));
 
+            public void AddSelection(FaceHit hit)
+            {
+                var ids = hit.Face.vertexIds;
+                if (hit.Kind == Element.Vertex)
+                {
+                    AddDot(hit.Vertex(ids[hit.Index]));
+                    return;
+                }
+                if (hit.Kind == Element.Edge)
+                {
+                    AddSegment(hit.Vertex(ids[hit.Index]), hit.Vertex(ids[(hit.Index + 1) % ids.Count]));
+                    return;
+                }
+                int first = Index(hit.Vertex(ids[0]));
+                int previous = first;
+                for (int i = 1; i < ids.Count; i++)
+                {
+                    int current = Index(hit.Vertex(ids[i]));
+                    Connect(previous, current);
+                    previous = current;
+                }
+                Connect(previous, first);
+            }
+
             public void AddPath(IEnumerable<Vector3> points, bool loop)
             {
                 int first = -1, previous = -1;

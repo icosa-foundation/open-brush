@@ -436,7 +436,20 @@ namespace TiltBrush
 
         private void DrawSelected(Matrix4x4 motion, bool dragging)
         {
-            bool gpu = m_Selection.Count > 0 && (m_PreviewBatch ??= new PreviewBatch()).Begin();
+            if (m_Selection.Count == 0)
+            {
+                PreparePreviewLines(0, false);
+                return;
+            }
+            bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
+            if (gpu && !dragging)
+            {
+                // Only active edits need to group elements by mesh revision.
+                PreparePreviewLines(0, false);
+                foreach (var item in m_Selection) m_PreviewBatch.AddSelection(item);
+                m_PreviewBatch.Flush(gameObject.layer, false);
+                return;
+            }
             int index = 0;
             foreach (var group in m_Selection.GroupBy(h => h.Mesh))
             {
