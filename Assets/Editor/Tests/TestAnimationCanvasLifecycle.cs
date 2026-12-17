@@ -748,6 +748,23 @@ namespace TiltBrush.Tests
                 Assert.That(document.GetLayersManaged().Single(l => l.Id == id).Opacity,
                     Is.EqualTo(0.7f).Within(0.001f));
 
+                // Extend over the last blank. Undo must allocate a new blank drawing and
+                // restore the picture boundary without replacing either track or document.
+                var extension = manager.ExtendKeyFrame(1, 0);
+                Assert.IsTrue(extension.Succeeded);
+                manager.SelectTimelineFrame(0, 2);
+                yield return WaitForPresentation(true);
+                Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                Assert.IsTrue(document.GetLayerDiagnostics(id).Value.VisibilityOverrideEnabled);
+                Assert.IsTrue(document.GetLayersManaged().Single(l => l.Id == id).IsVisible);
+                manager.UndoFrameLengthOperation(extension, (0, 2));
+                yield return WaitForPresentation(false);
+                Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                Assert.IsFalse(document.GetLayersManaged().Single(l => l.Id == id).IsVisible);
+                manager.SelectTimelineFrame(0, 0);
+                yield return WaitForPresentation(true);
+                Assert.IsTrue(document.GetLayersManaged().Single(l => l.Id == id).IsVisible);
+
                 // Editing sidedness changes compatibility without adding or removing the widget.
                 foreach (bool twoSided in new[] { false, true })
                 {
