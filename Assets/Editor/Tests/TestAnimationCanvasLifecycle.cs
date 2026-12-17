@@ -1287,11 +1287,15 @@ namespace TiltBrush.Tests
                 App.Scene.HideLayer(canvas);
                 Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out var drawing));
                 long revision = drawing.ContentRevision;
+                var layer = SketchApiWrapper.layers[1];
+                Assert.AreEqual(1, layer.images.count);
                 ApiMethods.ClearLayer(1);
+                Assert.AreEqual(0, layer.images.count);
                 Assert.IsFalse(image.gameObject.activeSelf);
                 Assert.Greater(drawing.ContentRevision, revision);
                 SketchMemoryScript.m_Instance.StepBack();
                 Assert.IsTrue(image.gameObject.activeSelf);
+                Assert.AreEqual(1, layer.images.count);
                 Assert.IsFalse(canvas.gameObject.activeSelf);
                 yield return null;
             }

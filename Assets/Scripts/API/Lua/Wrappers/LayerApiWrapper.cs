@@ -29,21 +29,19 @@ namespace TiltBrush
             get
             {
                 var batches = _CanvasScript.BatchManager.AllBatches();
-                var subsets = batches.SelectMany(x => x.m_Groups);
+                var subsets = batches.SelectMany(x => x.m_Groups).Where(subset => subset.m_Active);
                 // Only supports batched brush stroke - which is all we use now
                 return new StrokeListApiWrapper(subsets.Select(x => x.m_Stroke).Where(x => x.m_Type == Stroke.Type.BatchedBrushStroke).ToList());
             }
         }
 
+        // The timeline can hide a whole canvas or hand its rendering to IMM.
+        // Only a widget's own visibility determines whether it belongs in the list.
+        private List<T> DrawingWidgets<T>() where T : GrabWidget =>
+            _CanvasScript.GetComponentsInChildren<T>(true).Where(w => w.gameObject.activeSelf).ToList();
+
         [LuaDocsDescription("All the images on this layer")]
-        public ImageListApiWrapper images
-        {
-            get
-            {
-                var imageWidgets = _CanvasScript.transform.GetComponentsInChildren<ImageWidget>().Where(w => w.gameObject.activeSelf);
-                return new ImageListApiWrapper(imageWidgets.ToList());
-            }
-        }
+        public ImageListApiWrapper images => new(DrawingWidgets<ImageWidget>());
 
         [LuaDocsDescription("Sets whether or not individual strokes on this layer can be animated via ")]
         public bool allowStrokeAnimation
@@ -53,44 +51,16 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the videos on this layer")]
-        public VideoListApiWrapper videos
-        {
-            get
-            {
-                var videoWidgets = _CanvasScript.transform.GetComponentsInChildren<VideoWidget>().Where(w => w.gameObject.activeSelf);
-                return new VideoListApiWrapper(videoWidgets.ToList());
-            }
-        }
+        public VideoListApiWrapper videos => new(DrawingWidgets<VideoWidget>());
 
         [LuaDocsDescription("All the models on this layer")]
-        public ModelListApiWrapper models
-        {
-            get
-            {
-                var modelWidgets = _CanvasScript.transform.GetComponentsInChildren<ModelWidget>().Where(w => w.gameObject.activeSelf);
-                return new ModelListApiWrapper(modelWidgets.ToList());
-            }
-        }
+        public ModelListApiWrapper models => new(DrawingWidgets<ModelWidget>());
 
         [LuaDocsDescription("All the guides on this layer")]
-        public GuideListApiWrapper guides
-        {
-            get
-            {
-                var guideWidgets = _CanvasScript.transform.GetComponentsInChildren<StencilWidget>().Where(w => w.gameObject.activeSelf);
-                return new GuideListApiWrapper(guideWidgets.ToList());
-            }
-        }
+        public GuideListApiWrapper guides => new(DrawingWidgets<StencilWidget>());
 
         [LuaDocsDescription("All the camera paths on this layer")]
-        public CameraPathListApiWrapper cameraPaths
-        {
-            get
-            {
-                var cameraPathWidgets = _CanvasScript.transform.GetComponentsInChildren<CameraPathWidget>().Where(w => w.gameObject.activeSelf);
-                return new CameraPathListApiWrapper(cameraPathWidgets.ToList());
-            }
-        }
+        public CameraPathListApiWrapper cameraPaths => new(DrawingWidgets<CameraPathWidget>());
 
         [LuaDocsDescription("All the groups on this layer")]
         public GroupListApiWrapper groups
