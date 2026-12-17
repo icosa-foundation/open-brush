@@ -285,7 +285,7 @@ namespace TiltBrush
                     m_Positions[m_Indices[vertex.id]] = frame.MultiplyPoint3x4(vertex.loc);
                 // Each accepted revision already has local bounds. Transform them
                 // conservatively instead of scanning the entire position buffer again.
-                m_Bounds = TransformBounds(mesh.localBounds, frame);
+                m_Bounds = BlocksSnapGeometry.TransformBounds(mesh.localBounds, frame);
                 m_Bounds.Expand(RevealRadius);
                 UploadPositions();
                 m_Revision = mesh;

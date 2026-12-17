@@ -209,6 +209,16 @@ namespace TiltBrush
         private readonly List<Polygon> m_Nearby = new();
         private readonly List<Face> m_Picks = new();
 
+        // Each local half-axis contributes its absolute projection on every output axis.
+        // Keep the box conservative under rotation, reflection and nonuniform scale.
+        internal static Vector3 TransformExtents(Vector3 e, Matrix4x4 frame) => new Vector3(
+            Mathf.Abs(frame.m00) * e.x + Mathf.Abs(frame.m01) * e.y + Mathf.Abs(frame.m02) * e.z,
+            Mathf.Abs(frame.m10) * e.x + Mathf.Abs(frame.m11) * e.y + Mathf.Abs(frame.m12) * e.z,
+            Mathf.Abs(frame.m20) * e.x + Mathf.Abs(frame.m21) * e.y + Mathf.Abs(frame.m22) * e.z);
+
+        internal static Bounds TransformBounds(Bounds box, Matrix4x4 frame) =>
+            new Bounds(frame.MultiplyPoint3x4(box.center), 2 * TransformExtents(box.extents, frame));
+
         // Project a box onto the plane normal. Include a margin for endpoints that
         // the subdivision solver treats as lying on the plane.
         internal static bool Intersects(Plane plane, Bounds box)

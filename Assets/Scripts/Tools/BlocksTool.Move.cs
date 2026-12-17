@@ -179,9 +179,9 @@ namespace TiltBrush
 
         private static Bounds MoveBounds(List<FaceHit> targets, Matrix4x4 frame)
         {
-            var bounds = TransformBounds(targets[0].Mesh.localBounds, frame * targets[0].NativeMeshToWorld);
+            var bounds = BlocksSnapGeometry.TransformBounds(targets[0].Mesh.localBounds, frame * targets[0].NativeMeshToWorld);
             for (int i = 1; i < targets.Count; i++)
-                bounds.Encapsulate(TransformBounds(targets[i].Mesh.localBounds, frame * targets[i].NativeMeshToWorld));
+                bounds.Encapsulate(BlocksSnapGeometry.TransformBounds(targets[i].Mesh.localBounds, frame * targets[i].NativeMeshToWorld));
             return bounds;
         }
 
@@ -566,7 +566,7 @@ namespace TiltBrush
                     for (int i = 0; i < targets.Count; i++)
                     {
                         var h = targets[i];
-                        DrawGroupBounds(TransformBounds(h.Mesh.localBounds, h.NativeMeshToWorld), i, targets.Count);
+                        DrawGroupBounds(BlocksSnapGeometry.TransformBounds(h.Mesh.localBounds, h.NativeMeshToWorld), i, targets.Count);
                     }
                 else DrawGroupBounds(points, 0, 1);
             }

@@ -45,7 +45,7 @@ namespace TiltBrush
 
         private SnapTarget DetectMoveSnap(MMesh source, ModelWidget sourceWidget, Matrix4x4 from)
         {
-            var box = TransformBounds(source.localBounds, from);
+            var box = BlocksSnapGeometry.TransformBounds(source.localBounds, from);
             const float margin = 0.02f * App.METERS_TO_UNITS;
             float reach = Mathf.Max(box.extents.x, Mathf.Max(box.extents.y, box.extents.z)) + margin;
             var best = new SnapTarget();
@@ -176,7 +176,7 @@ namespace TiltBrush
             {
                 bool mesh = match.Kind == Space.Mesh;
                 var pivot = mesh ? origin : snap.To;
-                float length = mesh ? TransformBounds(m_SnapTarget.Hit.Mesh.localBounds, to).extents.magnitude :
+                float length = mesh ? BlocksSnapGeometry.TransformBounds(m_SnapTarget.Hit.Mesh.localBounds, to).extents.magnitude :
                     0.06f * App.METERS_TO_UNITS;
                 for (int i = 0; i < 3; i++)
                 {

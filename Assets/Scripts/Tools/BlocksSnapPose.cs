@@ -91,11 +91,7 @@ namespace TiltBrush
             {
                 // As in Blocks, bring the closer side of the rotated bounding box onto each grid plane.
                 var basis = Matrix4x4.Rotate(Quaternion.Inverse(axes) * turn) * from;
-                var extents = heldBounds.extents;
-                var rotated = Vector3.zero;
-                for (int i = 0; i < 3; i++)
-                    rotated[i] = Mathf.Abs(basis[i, 0]) * extents.x + Mathf.Abs(basis[i, 1]) * extents.y +
-                        Mathf.Abs(basis[i, 2]) * extents.z;
+                var rotated = BlocksSnapGeometry.TransformExtents(heldBounds.extents, basis);
                 result = position + GridOffset(new Bounds(position, 2 * rotated), grid);
             }
             var pose = Align(center, targetCenter + axes * result, turn);

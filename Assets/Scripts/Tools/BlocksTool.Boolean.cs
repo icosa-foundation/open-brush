@@ -56,16 +56,6 @@ namespace TiltBrush
             ClearMoveSnap();
         }
 
-        private static Bounds TransformBounds(Bounds bounds, Matrix4x4 frame)
-        {
-            var x = frame.MultiplyVector(Vector3.right * bounds.extents.x);
-            var y = frame.MultiplyVector(Vector3.up * bounds.extents.y);
-            var z = frame.MultiplyVector(Vector3.forward * bounds.extents.z);
-            return new Bounds(frame.MultiplyPoint3x4(bounds.center), 2 * new Vector3(
-                Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
-                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)));
-        }
-
         private static void ShowCutterHint()
         {
             OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
@@ -94,7 +84,7 @@ namespace TiltBrush
             frame = correction * frame;
             center = frame.MultiplyPoint3x4(m_Cutter.localBounds.center);
             DrawWire(m_Cutter, frame);
-            var bounds = TransformBounds(m_Cutter.localBounds, frame);
+            var bounds = BlocksSnapGeometry.TransformBounds(m_Cutter.localBounds, frame);
             m_BooleanCandidates.Clear();
             foreach (var part in TargetParts())
             {
