@@ -29,6 +29,7 @@ namespace TiltBrush
         private readonly VoxToolTarget m_VoxTarget = new();
         private readonly HashSet<ModelWidget> m_RecoloredVoxWidgets = new();
         private Color32 m_VoxColor;
+
         public override void EnableTool(bool enable)
         {
             base.EnableTool(enable);
@@ -72,26 +73,25 @@ namespace TiltBrush
 
         override protected bool HandleNonGpuWidgetIntersections(Vector3 center_GS, float radius_GS)
         {
-            if (!PointerManager.m_Instance.RecolorOn) return false;
             // Batched GPU detection already supplies model widget hits. The CPU stroke
             // paths need their own occupied-cell query for voxel recoloring.
-            if (App.Config.m_UseBatchedBrushes && App.Config.m_GpuIntersectionEnabled) return false;
+            if (!PointerManager.m_Instance.RecolorOn ||
+                (App.Config.m_UseBatchedBrushes && App.Config.m_GpuIntersectionEnabled)) return false;
             return m_VoxTarget.TryFindCell(m_CurrentCanvas, center_GS, radius_GS, out var voxel) &&
                 HandleIntersectionWithWidget(voxel.Widget);
         }
 
         override protected bool HandleIntersectionWithWidget(GrabWidget widget)
         {
-            if (!PointerManager.m_Instance.RecolorOn || widget is not ModelWidget modelWidget || modelWidget.Pinned)
-                return false;
+            // Rebrush, resize and jitter have no voxel equivalent.
+            if (!PointerManager.m_Instance.RecolorOn || widget is not ModelWidget modelWidget ||
+                modelWidget.Pinned || m_RecoloredVoxWidgets.Contains(modelWidget)) return false;
             if (modelWidget is EditableModelWidget shape)
             {
                 bool repainted = SketchMemoryScript.m_Instance.MemorizeShapeRepaint(shape, PointerManager.m_Instance.PointerColor);
                 if (repainted) { PlayModifyStrokeSound(); }
                 return repainted;
             }
-            // Rebrush, resize and jitter have no voxel equivalent.
-            if (m_RecoloredVoxWidgets.Contains(modelWidget)) return false;
             var document = m_VoxTarget.GetDocument(modelWidget);
             if (document == null) return false;
             Color32 color = App.BrushColor.CurrentColor;

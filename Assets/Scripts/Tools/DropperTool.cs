@@ -169,7 +169,27 @@ namespace TiltBrush
                     out pixelColor);
                 if (success)
                 {
-                    ShowSampledColor(pixelColor);
+                    m_SelectionColor = pixelColor;
+                    m_DropperRenderer.material.color = m_SelectionColor;
+                    m_DropperColorDescriptionSwatchRenderer.material.color = m_SelectionColor;
+                    SetState(State.Enter);
+                    m_DropperColorDescription.gameObject.SetActive(true);
+                    m_DropperBrushDescription.gameObject.SetActive(false);
+                    ResetDetection();
+
+                    // Set the brush on activate.
+                    if (!m_EatInput && !m_ToolHidden &&
+                        InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.Activate))
+                    {
+                        PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(m_SelectionColor);
+
+                        AudioManager.m_Instance.PlayDropperPickSound(m_DropperRenderer.transform.position);
+
+                        //select and get out
+                        m_RequestExit = true;
+                    }
+
+                    // Exit out early because we don't need to do actual stroke detection.
                     return;
                 }
             }
@@ -252,29 +272,6 @@ namespace TiltBrush
                     SetState(State.Exit);
                 }
                 ResetDetection();
-            }
-        }
-
-        private void ShowSampledColor(Color color)
-        {
-            m_SelectionValid = false;
-            m_SelectionStroke = null;
-            m_SelectionColor = color;
-            m_DropperRenderer.material.color = m_SelectionColor;
-            m_DropperColorDescriptionSwatchRenderer.material.color = m_SelectionColor;
-            SetState(State.Enter);
-            m_DropperColorDescription.gameObject.SetActive(true);
-            m_DropperBrushDescription.gameObject.SetActive(false);
-            ResetDetection();
-
-            if (!m_EatInput && !m_ToolHidden &&
-                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.Activate))
-            {
-                PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(m_SelectionColor);
-
-                AudioManager.m_Instance.PlayDropperPickSound(m_DropperRenderer.transform.position);
-
-                m_RequestExit = true;
             }
         }
 
