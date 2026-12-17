@@ -188,6 +188,31 @@ namespace TiltBrush
             return sorted;
         }
 
+        // Non-timeline groups share their descendants' clock. Merge at source
+        // ticks so each paint layer can still sample at its own frame rate.
+        internal static SQ.Keyframe<float>[] MultiplyOpacitySteps(
+            SQ.Keyframe<float>[] outer, SQ.Keyframe<float>[] inner)
+        {
+            if (outer == null || outer.Length == 0) return inner;
+            if (inner.Length == 0) return outer;
+
+            var merged = new List<SQ.Keyframe<float>>();
+            int i = 0, j = 0, time = 0;
+            // Hold each first key back to zero, including delayed first keys.
+            while (true)
+            {
+                while (i + 1 < outer.Length && outer[i + 1].Time <= time) ++i;
+                while (j + 1 < inner.Length && inner[j + 1].Time <= time) ++j;
+                float value = outer[i].Value * inner[j].Value;
+                if (merged.Count == 0 || merged[merged.Count - 1].Value != value)
+                    merged.Add(new SQ.Keyframe<float>(time, value, SQ.Interpolation.None));
+                if (i + 1 == outer.Length && j + 1 == inner.Length) break;
+                time = Math.Min(i + 1 < outer.Length ? outer[i + 1].Time : int.MaxValue,
+                    j + 1 < inner.Length ? inner[j + 1].Time : int.MaxValue);
+            }
+            return merged.ToArray();
+        }
+
         private static long FirstFrameAt(int ticks, int fps) =>
             ((long)ticks * fps + kQuillTicksPerSecond - 1) / kQuillTicksPerSecond;
 
@@ -456,7 +481,7 @@ namespace TiltBrush
 
             void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include, float timelineTicks,
                 (CameraPathMetadata Path, int Frames) inherited = default,
-                List<SQ.Keyframe<bool>>[] groupMasks = null)
+                List<SQ.Keyframe<bool>>[] groupMasks = null, SQ.Keyframe<float>[] groupOpacity = null)
             {
                 if (layer == null || (!layer.Visible && !fromImm)) return;
                 include |= string.Equals(layer.Name, layerName, StringComparison.OrdinalIgnoreCase);
@@ -478,8 +503,8 @@ namespace TiltBrush
                 bool timedParent = parentFrames >= 2 && parentFrames <= (1 << 24);
                 bool hasStill = timedParent && IsStillLayer(layer);
                 bool timedSound = timedParent && changingVisibility && layer is SQ.LayerSound;
-                bool timedGroup = timedParent && changingVisibility && layer is SQ.LayerGroup &&
-                    layer.Animation.Timeline == false;
+                bool sharedClock = timedParent && layer is SQ.LayerGroup && layer.Animation?.Timeline != true;
+                bool timedGroup = sharedClock && changingVisibility;
                 bool sampleVisibility = timedSound || timedGroup || (changingVisibility && (samplePaint || hasStill));
                 // The IMM reader captures GetVisible() at one instant. A layer
                 // can be hidden then and still have a later visible exposure.
@@ -491,9 +516,8 @@ namespace TiltBrush
                     if (changingVisibility) Omit(layer, "visibility keys");
                     else if (keys?.Visibility?.Count == 1 && !keys.Visibility[0].Value) return;
                 }
-                var opacities = StepKeys(hasCycle || hasStill ? keys?.Opacity : null);
+                var opacities = StepKeys(hasCycle || hasStill || sharedClock ? keys?.Opacity : null);
                 var poses = StepKeys(hasCycle || hasStill ? keys?.Transform : null);
-                bool timedStill = hasStill && (changingVisibility || poses.Length > 0 || opacities.Length > 0);
                 float localOpacity = opacities.Length == 0
                     ? ConstantValue(layer, "opacity keys", keys?.Opacity, layer.Opacity) : opacities[0].Value;
                 float opacity = parentOpacity * localOpacity;
@@ -524,8 +548,16 @@ namespace TiltBrush
                 if (hasOffset && !samplePaint) Omit(layer, "time offsets");
                 // Nested timelines have their own clock. A moving hold and a
                 // playing sound also need continuity across hidden intervals.
-                if (groupMasks != null && (motion != null || layer is SQ.LayerSound ||
-                    (layer is SQ.LayerGroup && layer.Animation?.Timeline == true)))
+                bool separateClock = motion != null || layer is SQ.LayerSound ||
+                    (layer is SQ.LayerGroup && layer.Animation?.Timeline == true);
+                if (groupOpacity?.Length > 0 && separateClock)
+                {
+                    Omit(layer, "group opacity keys");
+                    opacity *= groupOpacity[0].Value;
+                    if (!(opacity > 0f)) return;
+                    groupOpacity = null;
+                }
+                if (groupMasks != null && separateClock)
                 {
                     Omit(layer, "group visibility keys");
                     // Fall back to frame zero. Never make an initially hidden
@@ -534,6 +566,10 @@ namespace TiltBrush
                         0, 1, manager.PlaybackFrameRate, mask).First().Drawing < 0)) return;
                     groupMasks = null;
                 }
+                // Multiply fixed factors once. A zero first step can still become
+                // visible later, so it must not become a fixed factor for children.
+                float fixedOpacity = opacities.Length == 0 ? opacity : parentOpacity;
+                opacities = MultiplyOpacitySteps(groupOpacity, opacities);
                 if (layer is SQ.LayerGroup group)
                 {
                     if (group.Animation?.Timeline == true) timelineTicks = group.Animation.Duration;
@@ -541,10 +577,12 @@ namespace TiltBrush
                         groupMasks = groupMasks == null ? new[] { keys.Visibility } :
                             groupMasks.Append(keys.Visibility).ToArray();
                     foreach (var child in group.Children)
-                        Visit(child, world, opacity, include, timelineTicks, (motion, motionFrames), groupMasks);
+                        Visit(child, world, fixedOpacity, include, timelineTicks,
+                            (motion, motionFrames), groupMasks, opacities);
                     return;
                 }
-                timedStill |= hasStill && groupMasks != null;
+                bool timedStill = hasStill && (changingVisibility || groupMasks != null ||
+                    poses.Length > 0 || opacities.Length > 0);
                 // Defer file access and widget creation until all paint tables have passed
                 // validation. A 360 picture would change the sketch skybox outside this edit.
                 if (layer is SQ.LayerPicture picture && picture.PictureType == SQ.PictureType.TwoD)
@@ -561,9 +599,9 @@ namespace TiltBrush
                         foreach (var mask in groupMasks)
                             exposures = ApplyGroupVisibility(exposures, manager.PlaybackFrameRate, mask);
                     foreach (var exposure in ApplyPaintSteps(
-                        exposures, manager.PlaybackFrameRate, local, localOpacity, poses, opacities))
+                        exposures, manager.PlaybackFrameRate, local, 1f, poses, opacities))
                     {
-                        float alpha = parentOpacity * exposure.Opacity;
+                        float alpha = fixedOpacity * exposure.Opacity;
                         if (exposure.Drawing < 0 || !(alpha > 0f))
                         {
                             images.AddBlank(exposure.Duration);
@@ -647,9 +685,9 @@ namespace TiltBrush
                     foreach (var mask in groupMasks)
                         holds = ApplyGroupVisibility(holds, stepRate, mask);
                 var fixedPose = toScene * world;
-                foreach (var hold in ApplyPaintSteps(holds, stepRate, local, localOpacity, poses, opacities))
+                foreach (var hold in ApplyPaintSteps(holds, stepRate, local, 1f, poses, opacities))
                 {
-                    float holdOpacity = parentOpacity * hold.Opacity;
+                    float holdOpacity = fixedOpacity * hold.Opacity;
                     if (hold.Drawing < 0 || !(holdOpacity > 0f))
                     {
                         track.AddBlank(hold.Duration);

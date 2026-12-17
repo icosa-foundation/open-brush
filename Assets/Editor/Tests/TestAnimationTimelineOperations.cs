@@ -126,6 +126,20 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void GroupOpacityMultipliesStepsAtSharedAndIndependentKeys()
+        {
+            SQ.Keyframe<float> Step(int tick, float value) =>
+                new SQ.Keyframe<float>(tick, value, SQ.Interpolation.None);
+            var folder = new[] { Step(0, 0f), Step(1575, .5f), Step(6300, 1f) };
+            var child = new[] { Step(800, 1f), Step(1575, .5f), Step(3150, .25f) };
+            var opacity = Quill.MultiplyOpacitySteps(folder, child);
+            var holds = Quill.ApplyPaintSteps(new[] { (0, 6) }, 8, SQ.Transform.Identity, 1f,
+                System.Array.Empty<SQ.Keyframe<SQ.Transform>>(), opacity);
+            CollectionAssert.AreEqual(new[] { (1, 0f), (1, .25f), (2, .125f), (2, .25f) },
+                holds.Select(h => (h.Duration, h.Opacity)));
+        }
+
+        [Test]
         public void MotionSupportsOpenAndClosedPathsWithIncreasingTimesAndFixedScale()
         {
             var paint = new SQ.LayerPaint("Motion", addDrawing: true);

@@ -1303,7 +1303,12 @@ namespace TiltBrush.Tests
                 overlay.Animation.Keys.Visibility.Add(new SQ.Keyframe<bool>(1575, true, SQ.Interpolation.None));
                 overlay.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(0, 1f, SQ.Interpolation.None));
                 overlay.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(4725, .5f, SQ.Interpolation.None));
-                root.Children.Add(overlay);
+                var folder = new SQ.LayerGroup("Folder");
+                folder.Animation.Timeline = false;
+                folder.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(0, 1f, SQ.Interpolation.None));
+                folder.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(4725, .5f, SQ.Interpolation.None));
+                folder.Children.Add(overlay);
+                root.Children.Add(folder);
                 // Keep the fixture in temporary storage, outside the user's image library.
                 var cache = new Dictionary<string, ReferenceImage> { [Path.GetFullPath(path)] = new ReferenceImage(path) };
                 Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 0, null,
@@ -1321,7 +1326,7 @@ namespace TiltBrush.Tests
                 Assert.AreNotSame(bright, dim);
                 Assert.AreSame(bright.ReferenceImage, dim.ReferenceImage);
                 Assert.AreEqual(.5f, bright.Opacity);
-                Assert.AreEqual(.25f, dim.Opacity);
+                Assert.AreEqual(.125f, dim.Opacity);
                 Assert.AreEqual(.25f, image.Opacity);
                 var expected = App.Scene.transform.TransformPoint(new Vector3(1, 2, -3));
                 Assert.Less(Vector3.Distance(expected, image.transform.position), .001f);
