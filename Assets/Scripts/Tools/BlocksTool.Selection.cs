@@ -97,6 +97,9 @@ namespace TiltBrush
             bool redo = InputManager.Wand.GetCommandDown(InputManager.SketchCommands.Redo);
             if (undo || redo)
             {
+                // Releasing the sweep before the wand button must not transfer
+                // the held action from selection history to sketch history.
+                SketchControlsScript.m_Instance.ConsumeUndoRedoHold(undo, redo);
                 if (undo ? m_SweepCursor == 0 : m_SweepCursor == m_SweepSteps.Count) return true;
                 var step = m_SweepSteps[undo ? --m_SweepCursor : m_SweepCursor++];
                 if (undo == m_RemovingMeshes)

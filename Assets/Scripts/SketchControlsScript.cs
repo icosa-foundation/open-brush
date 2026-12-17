@@ -1792,6 +1792,14 @@ namespace TiltBrush
                 !(MultiplayerManager.m_Instance.State == ConnectionState.IN_ROOM);
         }
 
+        // A tool that handled the initial press owns this hold. The normal
+        // timer reset on button release restores global auto-repeat.
+        internal void ConsumeUndoRedoHold(bool undo, bool redo)
+        {
+            if (undo) m_UndoHold_Timer = float.PositiveInfinity;
+            if (redo) m_RedoHold_Timer = float.PositiveInfinity;
+        }
+
         bool ShouldRepeatUndo()
         {
             m_UndoHold_Timer -= Time.deltaTime;
