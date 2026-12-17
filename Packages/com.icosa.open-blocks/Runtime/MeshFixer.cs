@@ -30,12 +30,12 @@ namespace com.google.apps.peltzer.client.model.core
         {
             var op = mesh.StartOperation();
             var affected = new HashSet<int>();
-            var replacements = new Dictionary<int, int>();
+            Dictionary<int, int> replacements = null;
             foreach (int id in moved)
             {
                 if (weldTo.HasValue)
                 {
-                    replacements.Add(id, weldTo.Value);
+                    (replacements ??= new Dictionary<int, int>()).Add(id, weldTo.Value);
                     continue;
                 }
                 var original = mesh.VertexPositionInMeshCoords(id);
@@ -54,6 +54,7 @@ namespace com.google.apps.peltzer.client.model.core
                         float before = (original - stationary).sqrMagnitude;
                         if (distance >= MergeDistance * MergeDistance ||
                             distance >= before || (before < MergeDistance * MergeDistance && distance >= before * 0.25f)) continue;
+                        replacements ??= new Dictionary<int, int>();
                         if (replacements.TryGetValue(other, out int previous) &&
                             (op.GetCurrentVertexPositionMeshSpace(previous) - stationary).sqrMagnitude <= distance) continue;
                         replacements[other] = id;
@@ -62,7 +63,7 @@ namespace com.google.apps.peltzer.client.model.core
             }
 
             HashSet<int> weldVertices = null;
-            if (replacements.Count > 0)
+            if (replacements != null)
             {
                 weldVertices = new HashSet<int>();
                 foreach (int id in replacements.Keys) affected.UnionWith(source.reverseTable[id]);
@@ -223,13 +224,14 @@ namespace com.google.apps.peltzer.client.model.core
 
         internal static bool SplitWarpedFaces(MMesh mesh, HashSet<int> affected, HashSet<int> moved = null)
         {
-            if (affected.Count == 0) return true;
-            var repair = mesh.StartOperation();
+            MMesh.GeometryOperation repair = null;
             foreach (int id in affected)
             {
-                if (!mesh.TryGetFace(id, out var face)) continue;
-                if (!SplitFaceIfNeeded(mesh, repair, face, moved)) return false;
+                if (!mesh.TryGetFace(id, out var face) || MeshMath.AreVerticesCoplanar(mesh, face.vertexIds)) continue;
+                repair ??= mesh.StartOperation();
+                if (!SplitWarpedFace(mesh, repair, face, moved)) return false;
             }
+            if (repair == null) return true;
             repair.Commit();
             affected.UnionWith(repair.addedFaces);
             return true;
@@ -254,11 +256,11 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        private static bool SplitFaceIfNeeded(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
+        private static bool SplitWarpedFace(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
         {
             var loop = face.vertexIds;
             List<int> remainder = null;
-            while (!MeshMath.AreVerticesCoplanar(mesh, loop))
+            do
             {
                 // Open Blocks MeshUtil.SplitFaceAtConvexVertex keeps the original
                 // face ID on the remainder. Concave corners need full triangulation.
@@ -298,8 +300,8 @@ namespace com.google.apps.peltzer.client.model.core
                     loop = remainder.AsReadOnly();
                 }
                 remainder.RemoveAt(index);
-            }
-            if (remainder != null) op.ModifyFace(face.id, loop, face.properties);
+            } while (!MeshMath.AreVerticesCoplanar(mesh, loop));
+            op.ModifyFace(face.id, loop, face.properties);
             return true;
         }
     }
