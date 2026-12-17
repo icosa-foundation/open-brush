@@ -139,8 +139,7 @@ namespace TiltBrush
             if (document.meshes.Count == 0) throw new InvalidDataException("The Blocks model is empty.");
 
             var origin = document.GetModelOrigin();
-            var basic = ModelCatalog.m_Instance.m_VoxLoaderStandardMaterial;
-            var materials = new[] { basic, FindMaterial("BlocksGlass", basic), FindMaterial("BlocksGem", basic) };
+            var materials = new[] { SlotMaterial(0), SlotMaterial(1), SlotMaterial(2) };
             var root = new GameObject(name);
             try
             {
