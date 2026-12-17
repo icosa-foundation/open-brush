@@ -194,6 +194,26 @@ namespace TiltBrush
             if (Faces.Length > 0) m_Root = Build(0, Faces.Length);
         }
 
+        private BlocksSnapGeometry(MMesh painted, BlocksSnapGeometry previous)
+        {
+            Mesh = painted;
+            Faces = previous.Faces;
+            m_Root = previous.m_Root;
+        }
+
+        // Called only after a material edit on the same part. Layer adoption may
+        // bake a new transform into the vertices and must build its own index.
+        internal static void AfterPaint(Dictionary<MMesh, BlocksSnapGeometry> cache, MMesh before, MMesh after)
+        {
+            cache.Remove(before, out var previous);
+            if (!before.SharesTopology(after)) return;
+            if (previous != null) cache[after] = new BlocksSnapGeometry(after, previous);
+            // Warped triangles are geometric picking proxies. The hit always
+            // resolves its material from the current document's native face.
+            if (s_WarpedFaces.TryGetValue(before, out var surfaces) && !s_WarpedFaces.TryGetValue(after, out _))
+                s_WarpedFaces.Add(after, surfaces);
+        }
+
         internal static BlocksSnapGeometry Get(Dictionary<MMesh, BlocksSnapGeometry> cache, MMesh mesh)
         {
             if (!cache.TryGetValue(mesh, out var geometry))
@@ -231,7 +251,7 @@ namespace TiltBrush
             {
                 if (polygon.NativeFace == previous) continue;
                 previous = polygon.NativeFace;
-                m_Picks.Add(previous);
+                m_Picks.Add(Mesh.GetFace(previous.id));
             }
             return m_Picks;
         }

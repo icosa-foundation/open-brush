@@ -85,11 +85,11 @@ namespace TiltBrush
             if (down || !held) EndSurfaceStroke();
             bool sample = Mode == EditMode.Eyedropper;
             bool dissolve = Mode == EditMode.Erase && m_DeletePart;
-            // Hover and sampling revisit the same geometry. During a paint or erase
-            // stroke a part can be replaced every sample, so only reuse existing trees.
-            bool stroke = !sample && !dissolve && (down || held);
+            // Painted parts retain their spatial index. Erased parts disappear,
+            // so avoid building new indices for a single erase sample.
+            bool erasing = Mode == EditMode.Erase && !dissolve && (down || held);
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
-                sample: sample, includeShapes: false, index: m_SnapGeometry, reuseIndexOnly: stroke))
+                sample: sample, includeShapes: false, index: m_SnapGeometry, reuseIndexOnly: erasing))
             {
                 if (dissolve)
                 {
@@ -160,9 +160,13 @@ namespace TiltBrush
 
             bool changed = hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, paint, m_PaintWhole,
                 m_SurfaceStroke ??= new BlocksSurfaceStroke());
-            m_LastPaint = (hit.Widget, hit.Mesh, face, paint);
+            var current = hit.Widget.EditableBlocksDocument;
+            var painted = changed && current != null && (uint)hit.DocumentIndex < current.meshes.Count
+                ? current.meshes[hit.DocumentIndex] : hit.Mesh;
+            m_LastPaint = (hit.Widget, painted, face, paint);
             if (!changed) return;
-            m_SnapGeometry.Remove(hit.Mesh);
+            if (painted != hit.Mesh) BlocksSnapGeometry.AfterPaint(m_SnapGeometry, hit.Mesh, painted);
+            else m_SnapGeometry.Remove(hit.Mesh);
             if (Time.unscaledTime < m_NextPaintFeedback) return;
             // Open Blocks Painter limits feedback to twice a second during a sweep.
             m_NextPaintFeedback = Time.unscaledTime + 0.5f;
