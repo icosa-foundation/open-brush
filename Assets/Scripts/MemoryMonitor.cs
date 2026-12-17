@@ -82,7 +82,7 @@ namespace TiltBrush
 
         public MemoryMonitor()
         {
-#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN || UNITY_ANDROID
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN || (UNITY_ANDROID && !UNITY_EDITOR)
             m_Worker = new Thread(Collect) { IsBackground = true, Name = "OBRamWarning" };
             m_Worker.Start();
 #endif

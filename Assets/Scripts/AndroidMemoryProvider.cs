@@ -66,7 +66,7 @@ namespace TiltBrush
                 try { Identify(); }
                 catch (Exception ex) { error = $"Build: {ex.Message}"; }
             }
-            if (refreshSystem || m_System == null ||
+            if (refreshSystem || m_System == null || m_System.LowMemory == true || m_System.Margin < 0 ||
                 MemorySample.Now - m_System.Time >= SystemMemorySample.AndroidIntervalSeconds)
             {
                 try { m_System = ReadSystem(); }
