@@ -15,6 +15,7 @@ namespace TiltBrush
         private Handle m_Brush;
         private Handle m_Wand;
         private TrTransform m_Start;
+        private Quaternion m_HandleFrame;
         private float m_InitialExtent;
         private Vector3 m_RingNormal;
         private float m_StartSize;
@@ -48,7 +49,7 @@ namespace TiltBrush
         {
             if (!Eligible(m_Target) || InputManager.Wand.GetControllerGrip()) { return; }
             var point = Point(Controller.Brush);
-            var orientation = m_Target.GrabTransform_GS.rotation;
+            var orientation = m_Target.HandleOrientation_GS;
             var hit = PickHandle(point, Pivot, orientation, ScaleMask());
             if (hit == Handle.None) { return; }
             if (!InputManager.Brush.GetControllerGrip())
@@ -138,7 +139,7 @@ namespace TiltBrush
             }
 
             int mask = ScaleMask();
-            Quaternion orientation = next.GrabTransform_GS.rotation;
+            Quaternion orientation = next.HandleOrientation_GS;
             Vector3 pivot = Pivot;
             m_RingNormal = RingNormal(next, pivot);
             m_Brush = allowBrush ? PickHandle(Point(Controller.Brush), pivot, orientation, mask) : Handle.None;
@@ -169,7 +170,9 @@ namespace TiltBrush
             // An ordinary group grab promotes the hovered member to a temporary selection.
             m_Controller = hand;
             m_Start = start;
-            m_Drag.Begin(hit, Point(hand), Pivot, m_Target.GrabTransform_GS.rotation);
+            var orientation = m_Target.HandleOrientation_GS;
+            m_HandleFrame = Quaternion.Inverse(start.rotation) * orientation;
+            m_Drag.Begin(hit, Point(hand), Pivot, orientation);
             m_Drag.SetSnapReference(App.Scene.Pose.rotation);
             grabbed.ConstrainedHandleActive = true;
             if (hit == Handle.Uniform)
@@ -231,7 +234,7 @@ namespace TiltBrush
                 grabbed.RecordAndSetPosRot(delta * m_Start);
                 pivot = delta * pivot;
             }
-            m_Display.Draw(pivot, grabbed.GrabTransform_GS.rotation, ScaleMask(),
+            m_Display.Draw(pivot, grabbed.GrabTransform_GS.rotation * m_HandleFrame, ScaleMask(),
                 active, Handle.None, m_RingNormal);
         }
 

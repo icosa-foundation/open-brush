@@ -342,16 +342,20 @@ namespace TiltBrush
         }
 
         private Quaternion m_SnapFrame = Quaternion.identity;
-        protected override Quaternion SnapFrame => m_SnapFrame;
+        protected override Quaternion SnapFrame => m_UserInteracting ? m_SnapFrame : SelectionFrame();
+
+        private Quaternion SelectionFrame()
+        {
+            var widget = SelectionManager.m_Instance.SoleSelectedWidget;
+            return widget != null
+                ? Quaternion.Inverse(transform.rotation) * widget.HandleOrientation_GS
+                : Quaternion.identity;
+        }
 
         override protected void OnUserBeginInteracting()
         {
-            // The bounds start scene-aligned. Capture the object's axes once, before
-            // moving the selection canvas, so snapping never feeds back into itself.
-            var widget = SelectionManager.m_Instance.SoleSelectedWidget;
-            m_SnapFrame = widget != null
-                ? Quaternion.Inverse(transform.rotation) * widget.transform.rotation
-                : Quaternion.identity;
+            // Freeze the same axes shown on hover before moving the selection canvas.
+            m_SnapFrame = SelectionFrame();
             BeginVoxRegionGrab();
             base.OnUserBeginInteracting();
 

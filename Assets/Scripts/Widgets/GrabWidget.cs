@@ -1476,6 +1476,7 @@ namespace TiltBrush
 
         // Axes to align, expressed relative to the grabbed widget.
         protected virtual Quaternion SnapFrame => Quaternion.identity;
+        internal Quaternion HandleOrientation_GS => GrabTransform_GS.rotation * SnapFrame;
 
         private Quaternion GetSnapRotation_GS(Quaternion rotation_GS)
         {
