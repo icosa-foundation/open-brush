@@ -303,7 +303,9 @@ namespace TiltBrush
             float scale = (units + (grow ? 1 : -1)) * grid / span;
             // Shrinking a group must not collapse its smallest member.
             if (!grow && smallest * scale < minUnits * grid - 1e-6f) return current;
-            return scale;
+            // A grid-aligned span may differ from its rounded size by a few ulps.
+            // Returning to that size must also clear the pending scale edit.
+            return Mathf.Approximately(scale, 1f) ? 1f : scale;
         }
 
         private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
