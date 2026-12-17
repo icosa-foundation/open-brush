@@ -259,6 +259,38 @@ namespace TiltBrush
             return true;
         }
 
+        // Open Blocks Mover.CalculateGridFriendlyScaleFactor and Scaler.TryScalingMeshes.
+        // Use native model coordinates so changing world zoom cannot change a step.
+        private static float StepMeshScale(List<FaceHit> targets, float current, bool grow)
+        {
+            const float grid = 0.01f;
+            const int minUnits = 2;
+            const int maxUnits = 500;
+            static float LongestSide(Bounds bounds)
+            {
+                var size = bounds.size;
+                return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+            }
+
+            var bounds = targets[0].Mesh.bounds;
+            float smallest = LongestSide(bounds);
+            for (int i = 1; i < targets.Count; i++)
+            {
+                var part = targets[i].Mesh.bounds;
+                bounds.Encapsulate(part);
+                smallest = Mathf.Min(smallest, LongestSide(part));
+            }
+
+            float span = LongestSide(bounds);
+            if (span * current < 0.001f) return current;
+            int units = Mathf.RoundToInt(span * current / grid);
+            if (grow ? units >= maxUnits : units <= minUnits) return current;
+            float scale = (units + (grow ? 1 : -1)) * grid / span;
+            // Shrinking a group must not collapse its smallest member.
+            if (!grow && smallest * scale < minUnits * grid - 1e-6f) return current;
+            return scale;
+        }
+
         private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
             float snapPressure)
         {
@@ -351,7 +383,15 @@ namespace TiltBrush
             // hover-only step has no selection and still uses the hovered bounds.
             var stepPivot = m_MeshPivotLocal.HasValue && m_Selection.Count > 0
                 ? MeshPivot : points.center;
-            m_MeshScale = Mathf.Clamp(m_MeshScale * Mathf.Pow(1.2f, step.y), 0.05f, 20);
+            if (step.y != 0)
+            {
+                float nextScale = desktop
+                    ? Mathf.Clamp(m_MeshScale * Mathf.Pow(1.2f, step.y), 0.05f, 20)
+                    : StepMeshScale(targets, m_MeshScale, step.y > 0);
+                if (!desktop && nextScale != m_MeshScale)
+                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+                m_MeshScale = nextScale;
+            }
             if (step.x > 0)
             {
                 var axes = targets[0].Widget.transform.rotation;
