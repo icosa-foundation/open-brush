@@ -1402,6 +1402,12 @@ namespace TiltBrush.Tests
             Assert.AreSame(memory.GetMemoryList.Single(s => s.Canvas == last), offscreen);
             Assert.IsNull(untouched.Canvas, "Listing one drawing should leave the others unopened");
             var stroke = new StrokeApiWrapper(offscreen);
+            new LayerApiWrapper(last).Clear();
+            Assert.IsFalse(offscreen.IsGeometryEnabled);
+            stroke.brushSize *= 2;
+            Assert.IsFalse(offscreen.IsGeometryEnabled);
+            memory.StepBack();
+            Assert.IsTrue(offscreen.IsGeometryEnabled, "Undo must restore the replacement geometry");
             long beforeEdit = editedDrawing.ContentRevision;
             float size = stroke.brushSize;
             stroke.brushSize = size * 2;
@@ -1594,6 +1600,11 @@ namespace TiltBrush.Tests
             memory.StepForward();
             Assert.AreSame(canvas, App.Scene.ActiveCanvas);
             Assert.AreSame(canvas, brush.Stroke.Canvas);
+            Assert.AreSame(brush.Stroke, layer.strokes._Strokes.Single());
+            layer.Clear();
+            Assert.IsFalse(brush.Stroke.IsGeometryEnabled);
+            Assert.IsEmpty(layer.strokes._Strokes);
+            memory.StepBack();
             Assert.AreSame(brush.Stroke, layer.strokes._Strokes.Single());
             yield return null;
         }

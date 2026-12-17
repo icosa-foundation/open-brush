@@ -1,5 +1,4 @@
 using System.Linq;
-using UnityEngine;
 
 namespace TiltBrush
 {
@@ -7,7 +6,7 @@ namespace TiltBrush
     {
         private CanvasScript m_Layer;
         internal CanvasScript TargetCanvas => m_Layer;
-        private BatchSubset[] m_ActiveSubsets;
+        private Stroke[] m_Strokes;
         private GrabWidget[] m_Widgets;
 
         public ClearLayerCommand(int layerIndex, BaseCommand parent = null) : base(parent)
@@ -24,14 +23,25 @@ namespace TiltBrush
 
         private void Init()
         {
-            m_ActiveSubsets = m_Layer.BatchManager.AllBatches()
-                .SelectMany(batch => batch.m_Groups)
-                .Where(subset => subset.m_Active)
-                .ToArray();
+            // A drawing may contain both solitary brushes and batches. Retain strokes
+            // because editing a hidden stroke can replace its batch before Undo.
+            m_Strokes = SketchMemoryScript.m_Instance.GetAllActiveStrokes(m_Layer).ToArray();
             // A hidden track disables its canvas. Clear the drawing's own widgets
             // while leaving individually hidden widgets in their Undo state.
             m_Widgets = m_Layer.GetComponentsInChildren<GrabWidget>(true)
                 .Where(widget => widget.gameObject.activeSelf).ToArray();
+        }
+
+        private void SetStrokesHidden(bool hidden)
+        {
+            foreach (var stroke in m_Strokes)
+            {
+                if (stroke.m_Type != Stroke.Type.NotCreated && stroke.Canvas == m_Layer &&
+                    stroke.IsGeometryEnabled == hidden)
+                {
+                    stroke.Hide(hidden);
+                }
+            }
         }
 
         public override bool NeedsSave { get { return true; } }
@@ -39,13 +49,7 @@ namespace TiltBrush
         protected override void OnRedo()
         {
             AudioManager.m_Instance.PlayRedoSound(m_Layer.transform.position);
-            foreach (var subset in m_ActiveSubsets)
-            {
-                if (subset.m_ParentBatch != null)
-                {
-                    subset.m_ParentBatch.DisableSubset(subset);
-                }
-            }
+            SetStrokesHidden(true);
 
             foreach (var widget in m_Widgets)
             {
@@ -56,13 +60,7 @@ namespace TiltBrush
         protected override void OnUndo()
         {
             AudioManager.m_Instance.PlayUndoSound(m_Layer.transform.position);
-            foreach (var subset in m_ActiveSubsets)
-            {
-                if (subset.m_ParentBatch != null)
-                {
-                    subset.m_ParentBatch.EnableSubset(subset);
-                }
-            }
+            SetStrokesHidden(false);
 
             foreach (var widget in m_Widgets)
             {
