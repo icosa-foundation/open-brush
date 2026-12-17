@@ -789,6 +789,17 @@ namespace TiltBrush.FrameAnimation
             NotifyDrawingContentChanged(canvas);
         }
 
+        internal void NotifySoundClipReady(SoundClipWidget widget)
+        {
+            // A track rejected while decoding may now be playable. Recheck only watched
+            // drawings, without recording an edit or invalidating their paint geometry.
+            if (!m_UseImmPaintTrack || widget == null || widget.transform.parent == null) return;
+            var canvas = widget.Canvas;
+            if (canvas != null && m_Drawings.TryGet(canvas, out var drawing) &&
+                m_ImmSourceDrawingIds.Contains(drawing.Id))
+                m_ImmDrawingDirty = true;
+        }
+
         public void NotifyWidgetRemoved(GrabWidget widget)
         {
             if (widget == null || widget is CameraPathWidget || widget.transform.parent == null) return;

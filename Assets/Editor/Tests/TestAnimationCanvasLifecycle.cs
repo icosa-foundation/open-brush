@@ -384,19 +384,36 @@ namespace TiltBrush.Tests
                 samples[0] = 0.5f;
                 samples[samples.Length - 1] = -0.5f;
                 Assert.IsTrue(clip.SetData(samples, 0));
-                source.clip = clip;
+                // Start with an undecoded widget. Drive its normal initialization event
+                // explicitly so the first projection always runs before the clip is ready.
                 source.playOnAwake = false;
-                var controller = new SoundClip.SoundClipController(null, widget);
-                typeof(SoundClipWidget).GetProperty(nameof(SoundClipWidget.SoundClipController)).SetValue(widget, controller);
+                widget.SetAudioProperties(0.375f, true, 1f, 2f, 12f);
+                widget.SetSoundClip(SoundClip.CreateDummySoundClip());
+                var controller = widget.SoundClipController;
                 manager.NotifyWidgetAdded(widget);
                 manager.SelectTimelineFrame(0, 0);
                 widget.transform.localPosition = new Vector3(1, 2, 3);
-                controller.Loop = true;
-                controller.Volume = 0.375f;
-                controller.SpatialBlend = 1;
-                controller.MinDistance = 2;
-                controller.MaxDistance = 12;
-                controller.Playing = true;
+                var options = new SerializedObject(manager);
+                options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
+                options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+                options.ApplyModifiedPropertiesWithoutUndo();
+                camera.targetTexture = target;
+                manager.TimelineSlideDown(true);
+                float deadline = Time.realtimeSinceStartup + 15;
+                while (!manager.IsPresentedByImm(paint) && Time.realtimeSinceStartup < deadline)
+                {
+                    camera.Render();
+                    yield return null;
+                }
+                Assert.IsTrue(manager.IsPresentedByImm(paint));
+                Assert.IsFalse(manager.IsPresentedByImm(canvas));
+                Assert.IsTrue(canvas.gameObject.activeSelf);
+                Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out var drawing));
+                long revision = drawing.ContentRevision;
+
+                source.clip = clip;
+                source.Play();
+                controller.OnInitialization();
                 var media = new List<ImmAnimationMedia>();
                 Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media),
                     $"playing={controller.Playing}, parent={widget.transform.parent == canvas.transform}, mixer={source.outputAudioMixerGroup}, rolloff={source.rolloffMode}, load={clip.loadType}");
@@ -411,19 +428,14 @@ namespace TiltBrush.Tests
                 Assert.AreEqual(16384, BitConverter.ToInt16(pcm, 0));
                 Assert.AreEqual(-16384, BitConverter.ToInt16(pcm, pcm.Length - 2));
 
-                var options = new SerializedObject(manager);
-                options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
-                options.FindProperty("m_UseImmPaintTrack").boolValue = true;
-                options.ApplyModifiedPropertiesWithoutUndo();
-                camera.targetTexture = target;
-                manager.TimelineSlideDown(true);
-                float deadline = Time.realtimeSinceStartup + 15;
+                deadline = Time.realtimeSinceStartup + 15;
                 while (!manager.IsPresentedByImm(canvas) && Time.realtimeSinceStartup < deadline)
                 {
                     camera.Render();
                     yield return null;
                 }
                 Assert.IsTrue(manager.IsPresentedByImm(canvas));
+                Assert.AreEqual(revision, drawing.ContentRevision, "Finishing a load is not an edit.");
                 Assert.IsFalse(source.isPlaying);
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var player = (ImmPlayer.Authoring.ImmLivePaintTrack)typeof(AnimationUI_Manager)
