@@ -76,11 +76,15 @@ namespace TiltBrush.Tests
             var poses = new[]
             {
                 new SQ.Keyframe<SQ.Transform>(0, SQ.Transform.Identity, SQ.Interpolation.None),
-                new SQ.Keyframe<SQ.Transform>(1261, pose, SQ.Interpolation.None)
+                new SQ.Keyframe<SQ.Transform>(1261, pose, SQ.Interpolation.None),
+                new SQ.Keyframe<SQ.Transform>(3780, pose, SQ.Interpolation.None)
             };
             var opacity = new[]
             {
                 new SQ.Keyframe<float>(0, 1f, SQ.Interpolation.None),
+                // Both early keys sample on frame one and cancel out.
+                new SQ.Keyframe<float>(1, 0.3f, SQ.Interpolation.None),
+                new SQ.Keyframe<float>(1260, 1f, SQ.Interpolation.None),
                 new SQ.Keyframe<float>(2520, 0.5f, SQ.Interpolation.None),
                 new SQ.Keyframe<float>(6300, 0.25f, SQ.Interpolation.None)
             };

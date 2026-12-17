@@ -168,14 +168,23 @@ namespace TiltBrush
                     frame = end;
                     continue;
                 }
+                // A split makes a complete, independently editable drawing or widget.
+                // Compare the final sample after all changes within the frame.
+                int start = frame;
                 while (frame < end)
                 {
+                    var previousPose = pose;
+                    float previousOpacity = opacity;
                     while (NextFrame(poses, nextPose) <= frame) pose = poses[nextPose++].Value;
                     while (NextFrame(opacities, nextOpacity) <= frame) opacity = opacities[nextOpacity++].Value;
-                    int next = (int)Math.Min(end, Math.Min(NextFrame(poses, nextPose), NextFrame(opacities, nextOpacity)));
-                    yield return (hold.Drawing, next - frame, pose, opacity);
-                    frame = next;
+                    if (frame > start && (opacity != previousOpacity || !pose.Equals(previousPose)))
+                    {
+                        yield return (hold.Drawing, frame - start, previousPose, previousOpacity);
+                        start = frame;
+                    }
+                    frame = (int)Math.Min(end, Math.Min(NextFrame(poses, nextPose), NextFrame(opacities, nextOpacity)));
                 }
+                yield return (hold.Drawing, end - start, pose, opacity);
             }
         }
 
