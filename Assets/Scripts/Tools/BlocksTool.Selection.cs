@@ -406,7 +406,9 @@ namespace TiltBrush
 
         private void UpdateElementDrag(Ray ray, Quaternion rotation, bool held, bool desktop, Vector2 delta)
         {
-            if (!held && Mode == EditMode.Extrude && m_HasHeldSurface)
+            // Trigger-up may also drop the snap modifier or move the controller.
+            // Commit the last accepted surface the user saw, including its weld.
+            if (!held && m_HasHeldSurface)
             {
                 CommitSurfacePreview();
                 return;
