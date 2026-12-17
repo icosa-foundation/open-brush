@@ -15,7 +15,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text;
 using UnityEngine;
 
 using com.google.apps.peltzer.client.model.core;
@@ -286,68 +285,48 @@ namespace com.google.apps.peltzer.client.model.csg
             return changed ? leftObj.polygons : null;
         }
 
-        private static List<CsgPolygon> MergeCoplanarPolygonsFavoringSecond(
-          List<CsgPolygon> primary, List<CsgPolygon> secondary)
+        private static IEnumerable<CsgPolygon> MergeCoplanarPolygonsFavoringSecond(
+            List<CsgPolygon> primary, List<CsgPolygon> secondary)
         {
-            if (primary.Count == 0 && secondary.Count == 0)
-            {
-                return new List<CsgPolygon>();
-            }
-
-            if (primary.Count == 0)
-            {
-                return new List<CsgPolygon>(secondary);
-            }
-
-            if (secondary.Count == 0)
-            {
-                return new List<CsgPolygon>(primary);
-            }
-
-            Dictionary<string, CsgPolygon> merged =
-              new Dictionary<string, CsgPolygon>(primary.Count + secondary.Count);
-
-            foreach (CsgPolygon polygon in primary)
-            {
-                merged[BuildPolygonKey(polygon)] = polygon;
-            }
-
-            foreach (CsgPolygon polygon in secondary)
-            {
-                merged[BuildPolygonKey(polygon)] = polygon;
-            }
-
-            return new List<CsgPolygon>(merged.Values);
+            if (primary.Count == 0) return secondary;
+            if (secondary.Count == 0) return primary;
+            var merged = new Dictionary<CsgPolygon, CsgPolygon>(
+                primary.Count + secondary.Count, PolygonLoopComparer.Instance);
+            foreach (var polygon in primary) merged[polygon] = polygon;
+            foreach (var polygon in secondary) merged[polygon] = polygon;
+            return merged.Values;
         }
 
-        private static string BuildPolygonKey(CsgPolygon polygon)
+        // CSG shares vertex instances across split objects. Match a cyclic shift of
+        // the same directed loop, preserving opposite windings as distinct surfaces.
+        private sealed class PolygonLoopComparer : IEqualityComparer<CsgPolygon>
         {
-            int vertexCount = polygon.vertices.Count;
-            int[] vertexIds = new int[vertexCount];
+            internal static readonly PolygonLoopComparer Instance = new PolygonLoopComparer();
 
-            for (int i = 0; i < vertexCount; i++)
+            public bool Equals(CsgPolygon a, CsgPolygon b)
             {
-                vertexIds[i] = RuntimeHelpers.GetHashCode(polygon.vertices[i]);
-            }
-
-            int startIndex = 0;
-            for (int i = 1; i < vertexCount; i++)
-            {
-                if (vertexIds[i] < vertexIds[startIndex])
+                if (ReferenceEquals(a, b)) return true;
+                if (a == null || b == null || a.vertices.Count != b.vertices.Count) return false;
+                int count = a.vertices.Count;
+                for (int start = 0; start < count; ++start)
                 {
-                    startIndex = i;
+                    if (!ReferenceEquals(a.vertices[0], b.vertices[start])) continue;
+                    int i = 1;
+                    while (i < count && ReferenceEquals(a.vertices[i], b.vertices[(start + i) % count])) ++i;
+                    if (i == count) return true;
                 }
+                return count == 0;
             }
 
-            StringBuilder builder = new StringBuilder(vertexCount * 12);
-            for (int i = 0; i < vertexCount; i++)
+            public int GetHashCode(CsgPolygon polygon)
             {
-                int index = (startIndex + i) % vertexCount;
-                builder.Append(vertexIds[index]);
-                builder.Append(',');
+                // Addition is independent of which vertex starts the loop. Resolve
+                // collisions by comparing the actual vertex references above.
+                int hash = polygon.vertices.Count;
+                foreach (var vertex in polygon.vertices)
+                    hash = unchecked(hash + RuntimeHelpers.GetHashCode(vertex));
+                return hash;
             }
-
-            return builder.ToString();
         }
 
         /// <summary>
