@@ -116,8 +116,8 @@ namespace TiltBrush
             return true;
         }
 
-        // Only step channels are lossless when translated to a few independent
-        // drawings. Leave interpolated channels on the existing warning path.
+        // Only step channels split into independent drawings. Continuous
+        // movement on one hold uses the editable path below.
         private static SQ.Keyframe<T>[] StepKeys<T>(List<SQ.Keyframe<T>> keys)
         {
             if (IsConstant(keys)) return Array.Empty<SQ.Keyframe<T>>();
@@ -224,7 +224,7 @@ namespace TiltBrush
         // The timeline restarts at the first pose. An open move needs no extra
         // return segment, even if the sketch loops. Check every destination
         // because a path can move and rotate a drawing but cannot rescale it.
-        internal static int SmoothMotionDuration(SQ.Layer layer, float timelineTicks, int playbackFps)
+        internal static int MotionDuration(SQ.Layer layer, float timelineTicks, int playbackFps)
         {
             if (!CanCarryMotion(layer) || playbackFps <= 0) return 0;
             var poses = layer.Animation?.Keys?.Transform;
@@ -236,8 +236,8 @@ namespace TiltBrush
             {
                 var start = poses[i - 1];
                 var end = poses[i];
-                if (start.Interpolation != SQ.Interpolation.Smoothstep ||
-                    end.Time <= start.Time ||
+                if (start.Interpolation is not (SQ.Interpolation.Smoothstep or SQ.Interpolation.Linear
+                    or SQ.Interpolation.EaseIn or SQ.Interpolation.EaseOut) || end.Time <= start.Time ||
                     end.Value.Scale != poses[0].Value.Scale || end.Value.Flip != poses[0].Value.Flip) return 0;
             }
             long ticks = (long)timelineTicks * playbackFps;
@@ -261,7 +261,26 @@ namespace TiltBrush
             return keys;
         }
 
-        private static CameraPathMetadata CreateSmoothMotion(SQ.Layer layer, Matrix4x4 parent, int duration)
+        internal static MotionEase[] MotionEasing(List<SQ.Keyframe<SQ.Transform>> keys)
+        {
+            MotionEase[] easing = null;
+            for (int i = 0; i < keys.Count - 1; ++i)
+            {
+                var curve = keys[i].Interpolation switch
+                {
+                    SQ.Interpolation.Linear => MotionEase.Linear,
+                    SQ.Interpolation.EaseIn => MotionEase.EaseIn,
+                    SQ.Interpolation.EaseOut => MotionEase.EaseOut,
+                    _ => MotionEase.Smoothstep
+                };
+                if (curve == MotionEase.Smoothstep) continue;
+                easing ??= new MotionEase[keys.Count - 1];
+                easing[i] = curve;
+            }
+            return easing;
+        }
+
+        private static CameraPathMetadata CreateMotion(SQ.Layer layer, Matrix4x4 parent, int duration)
         {
             var keys = MotionKeys(layer.Animation.Keys.Transform, duration);
             var pivot = ConvertSQTransformMatrix(layer.Pivot, includeFlip: true);
@@ -278,10 +297,12 @@ namespace TiltBrush
                 positions[i] = new CameraPathPositionKnotMetadata { Xf = pose, TangentMagnitude = 0f };
                 rotations[i] = new CameraPathRotationKnotMetadata { Xf = pose, PathTValue = i };
             }
+            var easing = MotionEasing(keys);
             return new CameraPathMetadata
             {
                 PathKnots = positions, RotationKnots = rotations, SmoothRotationKeys = true,
-                MotionTimes = CameraPath.NonUniformMotionTimes(keys.Select(k => k.Time).ToArray()),
+                MotionTimes = CameraPath.ValidateMotionTimes(keys.Select(k => k.Time).ToArray(), easing),
+                MotionEasing = easing,
                 FovKnots = Array.Empty<CameraPathFovKnotMetadata>(),
                 SpeedKnots = Array.Empty<CameraPathSpeedKnotMetadata>()
             };
@@ -362,12 +383,12 @@ namespace TiltBrush
                     ? ConstantValue(layer, "opacity keys", keys?.Opacity, layer.Opacity) : opacities[0].Value;
                 float opacity = parentOpacity * localOpacity;
                 if (opacities.Length == 0 && !(opacity > 0f)) return;
-                int motionFrames = SmoothMotionDuration(layer, timelineTicks, manager.PlaybackFrameRate);
+                int motionFrames = MotionDuration(layer, timelineTicks, manager.PlaybackFrameRate);
                 var local = motionFrames > 0 ? keys.Transform[0].Value :
                     poses.Length == 0 ? ConstantValue(layer, "transform keys", keys?.Transform, layer.Transform)
                     : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
-                var motion = motionFrames > 0 ? CreateSmoothMotion(layer, parent, (int)timelineTicks) : null;
+                var motion = motionFrames > 0 ? CreateMotion(layer, parent, (int)timelineTicks) : null;
                 if (inherited.Path != null)
                 {
                     if (CanInheritMotion(layer))

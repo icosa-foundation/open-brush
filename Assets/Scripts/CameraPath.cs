@@ -170,23 +170,24 @@ namespace TiltBrush
 
         internal bool SmoothRotationKeys;
         internal int[] MotionTimes;
+        internal MotionEase[] MotionEasing;
 
-        // Validate once on load. Equal intervals already use the normal path clock.
-        internal static int[] NonUniformMotionTimes(int[] times)
+        // Equal intervals use the ordinary clock unless a segment has custom easing.
+        internal static int[] ValidateMotionTimes(int[] times, MotionEase[] easing = null)
         {
-            if (times == null || times.Length < 3 || times[0] != 0) return null;
-            bool uneven = false;
+            if (times == null || times.Length < 2 || times[0] != 0) return null;
+            bool custom = easing?.Length == times.Length - 1;
             for (int i = 1; i < times.Length; ++i)
             {
                 if (times[i] <= times[i - 1]) return null;
-                uneven |= times[i] - times[i - 1] != times[1];
+                custom |= times[i] - times[i - 1] != times[1];
             }
-            return uneven ? times : null;
+            return custom ? times : null;
         }
 
         // Keep the timing curve independent of knot count so editing the path or
         // stretching a hold preserves its rhythm. Times are immutable during playback.
-        internal static float MotionProgress(float progress, int[] times)
+        internal static float MotionProgress(float progress, int[] times, MotionEase[] easing = null)
         {
             if (times == null || progress <= 0f || progress >= 1f) return progress;
             int left = 0, right = times.Length - 1;
@@ -198,6 +199,20 @@ namespace TiltBrush
                 else right = mid;
             }
             double fraction = (tick - times[left]) / (times[right] - times[left]);
+            if (easing?.Length == times.Length - 1 && easing[left] != MotionEase.Smoothstep)
+            {
+                double blend = easing[left] switch
+                {
+                    MotionEase.Linear => fraction,
+                    MotionEase.EaseIn => fraction * fraction * fraction,
+                    MotionEase.EaseOut => 1 - (1 - fraction) * (1 - fraction) * (1 - fraction),
+                    _ => fraction * fraction * (3 - 2 * fraction)
+                };
+                // Zero-tangent Hermite and the matching rotation slerp both apply
+                // Smoothstep. Invert it once on the clock so they reach the same
+                // authored blend without changing the editable path geometry.
+                fraction = 0.5 + Math.Sin(Math.Asin(2 * blend - 1) / 3);
+            }
             return (float)((left + fraction) / (times.Length - 1));
         }
 
@@ -1890,6 +1905,7 @@ namespace TiltBrush
                 FovKnots = FovKnots.Select(k => k.AsSerializable()).ToArray(),
                 SmoothRotationKeys = this.SmoothRotationKeys,
                 MotionTimes = this.MotionTimes?.ToArray(),
+                MotionEasing = this.MotionEasing?.ToArray(),
                 belongsAnimation = belongsToAnimation,
                 timelineLoc = serializedTimelineLocation,
 

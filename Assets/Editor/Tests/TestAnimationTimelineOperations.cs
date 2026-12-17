@@ -94,7 +94,7 @@ namespace TiltBrush.Tests
         }
 
         [Test]
-        public void SmoothMotionSupportsOpenAndClosedPathsWithIncreasingTimesAndFixedScale()
+        public void MotionSupportsOpenAndClosedPathsWithIncreasingTimesAndFixedScale()
         {
             var paint = new SQ.LayerPaint("Motion", addDrawing: true);
             var pose = SQ.Transform.Identity;
@@ -104,18 +104,18 @@ namespace TiltBrush.Tests
             keys.Add(new SQ.Keyframe<SQ.Transform>(0, pose, SQ.Interpolation.Smoothstep));
             keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
             keys[0].Time = 6300;
-            Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            Assert.AreEqual(24, Quill.MotionDuration(paint, 37800, 8));
             var padded = Quill.MotionKeys(keys, 37800);
             CollectionAssert.AreEqual(new[] { 0, 6300, 18900, 37800 }, padded.Select(k => k.Time));
             CollectionAssert.AreEqual(new[] { pose, pose, middle, middle }, padded.Select(k => k.Value));
             Assert.AreEqual(2, keys.Count);
             keys[0].Time = 0;
-            Assert.AreEqual(12, Quill.SmoothMotionDuration(paint, 18900, 8));
+            Assert.AreEqual(12, Quill.MotionDuration(paint, 18900, 8));
             keys.Add(new SQ.Keyframe<SQ.Transform>(37800, pose, SQ.Interpolation.None));
-            Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            Assert.AreEqual(24, Quill.MotionDuration(paint, 37800, 8));
             var group = new SQ.LayerGroup();
             group.Animation.Keys.Transform.AddRange(keys);
-            Assert.AreEqual(24, Quill.SmoothMotionDuration(group, 37800, 8));
+            Assert.AreEqual(24, Quill.MotionDuration(group, 37800, 8));
             Assert.IsFalse(Quill.CanInheritMotion(paint));
             var child = new SQ.LayerPaint("Child", addDrawing: true);
             child.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(100, 0.5f, SQ.Interpolation.Linear));
@@ -130,39 +130,62 @@ namespace TiltBrush.Tests
             Assert.IsFalse(Quill.CanInheritMotion(child));
             var sound = new SQ.LayerSound { SoundType = SQ.SoundType.Positional };
             sound.Animation.Keys.Transform.AddRange(keys);
-            Assert.AreEqual(24, Quill.SmoothMotionDuration(sound, 37800, 8));
+            Assert.AreEqual(24, Quill.MotionDuration(sound, 37800, 8));
             sound.SoundType = SQ.SoundType.Flat;
-            Assert.AreEqual(0, Quill.SmoothMotionDuration(sound, 37800, 8));
+            Assert.AreEqual(0, Quill.MotionDuration(sound, 37800, 8));
             var picture = new SQ.LayerPicture { PictureType = SQ.PictureType.TwoD };
             picture.Animation.Keys.Transform.AddRange(keys);
-            Assert.AreEqual(24, Quill.SmoothMotionDuration(picture, 37800, 8));
+            Assert.AreEqual(24, Quill.MotionDuration(picture, 37800, 8));
             picture.PictureType = SQ.PictureType.ThreeSixty_Equirect_Mono;
-            Assert.AreEqual(0, Quill.SmoothMotionDuration(picture, 37800, 8));
-            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 42000, 8));
+            Assert.AreEqual(0, Quill.MotionDuration(picture, 37800, 8));
+            Assert.AreEqual(0, Quill.MotionDuration(paint, 42000, 8));
             keys[1].Time = 9450;
-            Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            Assert.AreEqual(24, Quill.MotionDuration(paint, 37800, 8));
             keys[1].Time = 37800;
-            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
+            Assert.AreEqual(0, Quill.MotionDuration(paint, 37800, 8));
             keys[1].Time = 18900;
             middle.Scale = 2f;
             keys[1].Value = middle;
-            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
+            Assert.AreEqual(0, Quill.MotionDuration(paint, 37800, 8));
             keys.RemoveAt(2);
-            Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 18900, 8));
+            Assert.AreEqual(0, Quill.MotionDuration(paint, 18900, 8));
         }
 
         [Test]
         public void UnevenMotionReachesEachPoseAtItsAuthoredTime()
         {
-            var times = CameraPath.NonUniformMotionTimes(new[] { 0, 9450, 37800 });
+            var times = CameraPath.ValidateMotionTimes(new[] { 0, 9450, 37800 });
             Assert.AreEqual(0.25f, CameraPath.MotionProgress(0.125f, times));
             Assert.AreEqual(0.5f, CameraPath.MotionProgress(0.25f, times));
             Assert.AreEqual(0.75f, CameraPath.MotionProgress(0.625f, times));
             Assert.AreEqual(1f, CameraPath.MotionProgress(1f, times));
-            Assert.IsNull(CameraPath.NonUniformMotionTimes(new[] { 0, 1, 2 }));
-            Assert.IsNull(CameraPath.NonUniformMotionTimes(new[] { 0, 3, 3 }));
-            Assert.IsNull(CameraPath.NonUniformMotionTimes(new[] { 0, 3, 2 }));
+            Assert.IsNull(CameraPath.ValidateMotionTimes(new[] { 0, 1, 2 }));
+            Assert.IsNull(CameraPath.ValidateMotionTimes(new[] { 0, 3, 3 }));
+            Assert.IsNull(CameraPath.ValidateMotionTimes(new[] { 0, 3, 2 }));
             Assert.AreEqual(0.625f, CameraPath.MotionProgress(0.625f, null));
+        }
+
+        [Test]
+        public void MotionClockMatchesNativeInterpolationAfterHermiteAndSlerp()
+        {
+            var keys = new List<SQ.Keyframe<SQ.Transform>>
+            {
+                new(0, SQ.Transform.Identity, SQ.Interpolation.Linear),
+                new(100, SQ.Transform.Identity, SQ.Interpolation.EaseIn),
+                new(300, SQ.Transform.Identity, SQ.Interpolation.EaseOut),
+                new(400, SQ.Transform.Identity, SQ.Interpolation.None)
+            };
+            var curves = Quill.MotionEasing(keys);
+            var times = CameraPath.ValidateMotionTimes(new[] { 0, 100, 300, 400 }, curves);
+            float Blend(float progress, int segment)
+            {
+                float t = 3 * CameraPath.MotionProgress(progress, times, curves) - segment;
+                return t * t * (3f - 2f * t);
+            }
+            Assert.AreEqual(0.25f, Blend(0.0625f, 0), 0.00001f);
+            Assert.AreEqual(0.125f, Blend(0.5f, 1), 0.00001f);
+            Assert.AreEqual(0.875f, Blend(0.875f, 2), 0.00001f);
+            Assert.NotNull(CameraPath.ValidateMotionTimes(new[] { 0, 100 }, new[] { MotionEase.Linear }));
         }
 
         [Test]

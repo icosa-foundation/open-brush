@@ -638,6 +638,8 @@ namespace TiltBrush
         public float Fov;
     }
 
+    public enum MotionEase { Smoothstep = 0, Linear = 1, EaseIn = 2, EaseOut = 3 }
+
     [Serializable]
     public class CameraPathMetadata
     {
@@ -653,6 +655,8 @@ namespace TiltBrush
         // Elapsed ticks at equal fractions of the path, from zero to the full hold.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int[] MotionTimes { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public MotionEase[] MotionEasing { get; set; }
         public bool belongsAnimation;
         public (int, int) timelineLoc;
     }
