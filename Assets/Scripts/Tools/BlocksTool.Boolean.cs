@@ -242,7 +242,7 @@ namespace TiltBrush
         private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter, Operation operation)
         {
             var meshes = new List<MMesh>(source.meshes);
-            var origin = meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / meshes.Count;
+            var origin = source.GetModelOrigin();
             int nextId = meshes.Max(m => m.id) + 1;
             var targets = meshes.Where(m => m.faceCount != 0 && (m == confirmedPart || HasBooleanOverlap(m, cutter))).ToList();
             if (targets.Count == 0) return null;

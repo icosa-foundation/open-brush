@@ -52,6 +52,16 @@ namespace com.google.apps.peltzer.client.model.export
             this.meshes = meshes;
         }
 
+        // Open Blocks centers model.obj on the arithmetic mean of native offsets.
+        // Erased placeholders still contribute so removing a part cannot shift its siblings.
+        public Vector3 GetModelOrigin()
+        {
+            if (meshes.Count == 0) return Vector3.zero;
+            var sum = Vector3.zero;
+            foreach (var mesh in meshes) sum += mesh.offset;
+            return sum / meshes.Count;
+        }
+
         // Use the same inclusive bounds as ReadCount. During a committed edit,
         // unchanged parts are shared with the already validated previous revision.
         public string SerializationLimitError(PeltzerFile previous = null)

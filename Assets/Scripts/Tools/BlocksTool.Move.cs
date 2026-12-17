@@ -462,7 +462,7 @@ namespace TiltBrush
             bool changed = widget.EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
-                var origin = meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / meshes.Count;
+                var origin = doc.GetModelOrigin();
                 int nextId = meshes.Max(m => m.id) + 1, nextGroup = meshes.Max(m => m.groupId) + 1;
                 var groups = new Dictionary<int, int>();
                 foreach (var h in targets)

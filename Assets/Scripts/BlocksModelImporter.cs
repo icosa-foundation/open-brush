@@ -104,10 +104,7 @@ namespace TiltBrush
             var colors = document.materials.ToDictionary(m => m.materialId, m => m.color);
             if (document.meshes.Count == 0) throw new InvalidDataException("The Blocks model is empty.");
 
-            // Blocks centers model.obj on the mean mesh offset. Match that origin at import.
-            var origin = Vector3.zero;
-            foreach (var mesh in document.meshes) origin += mesh.offset;
-            origin /= document.meshes.Count;
+            var origin = document.GetModelOrigin();
             var basic = ModelCatalog.m_Instance.m_VoxLoaderStandardMaterial;
             var materials = new[] { basic, FindMaterial("BlocksGlass", basic), FindMaterial("BlocksGem", basic) };
             var root = new GameObject(name);

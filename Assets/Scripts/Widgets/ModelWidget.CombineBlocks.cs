@@ -104,7 +104,7 @@ namespace TiltBrush
             }
 
             // The native importer subtracts the mean part offset. Place the widget at that same point.
-            var center = result.meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / result.meshes.Count;
+            var center = result.GetModelOrigin();
             var pose = TrTransform.TRS(modelToWorld.MultiplyPoint3x4(center), rotation, 1);
             PlaceBlocksDocument(result, "Combined Blocks Model", canvas, pose, 1, combinedSelection: selected);
         }
@@ -113,7 +113,7 @@ namespace TiltBrush
         {
             // Imported parts are displayed relative to their mean offset. Use the
             // post-edit part transforms, including new clones and Boolean pieces.
-            var origin = source.meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / source.meshes.Count;
+            var origin = source.GetModelOrigin();
             var nativeToWorld = displayFrame * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
                 Matrix4x4.Translate(-origin);
             var command = AppendBlocksCommand(source, nativeToWorld);
@@ -145,7 +145,7 @@ namespace TiltBrush
                 return null;
             var materials = new List<PeltzerMaterial>(destination.materials);
             var result = new PeltzerFile(destination.metadata, destination.zoomFactor, materials, meshes);
-            var origin = meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / meshes.Count;
+            var origin = destination.GetModelOrigin();
             var meshIds = new HashSet<int>(meshes.Select(m => m.id));
             var groupIds = new HashSet<int>(meshes.Select(m => m.groupId));
             var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = MMesh.GROUP_NONE };

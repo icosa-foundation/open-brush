@@ -94,7 +94,7 @@ namespace TiltBrush
                 while (used.Contains(id)) ++id;
                 var cube = Primitives.AxisAlignedBox(id, Vector3.zero, Vector3.one, material.materialId);
                 // Preserve the import origin on save/reopen, just as Move/Clone does.
-                var origin = meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / meshes.Count;
+                var origin = doc.GetModelOrigin();
                 meshes.Add(CopyBlocksPart(cube, id, MMesh.GROUP_NONE, frame, _ => material.materialId, origin));
                 return meshes;
             }, material);
@@ -252,7 +252,7 @@ namespace TiltBrush
             // center stable when an edit appends parts with their own native poses.
             if (meshes.Count > source.meshes.Count)
             {
-                var origin = source.meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / source.meshes.Count;
+                var origin = source.GetModelOrigin();
                 for (int i = source.meshes.Count; i < meshes.Count; i++)
                 {
                     var part = meshes[i];
@@ -302,7 +302,7 @@ namespace TiltBrush
             var parts = m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true).ToList();
             var replacements = new Dictionary<int, Mesh>();
             var slotMap = new Dictionary<int, int[]>();
-            var origin = template.meshes.Aggregate(Vector3.zero, (sum, mesh) => sum + mesh.offset) / template.meshes.Count;
+            var origin = template.GetModelOrigin();
             try
             {
                 var colors = next.materials.ToDictionary(material => material.materialId, material => material.color);
