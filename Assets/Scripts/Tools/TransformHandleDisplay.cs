@@ -18,7 +18,8 @@ namespace TiltBrush
             Object.Destroy(m_Material);
         }
 
-        public void Draw(Vector3 pivot, Quaternion orientation, int mask, Handle brush, Handle wand, Vector3 normal)
+        public void Draw(Vector3 pivot, Quaternion orientation, int mask, Handle brush, Handle wand, Vector3 normal,
+            bool translationOnly = false)
         {
             // The outer ring faces the user independently of the local-axis gimbal.
             Vector3 right = Vector3.zero, up = Vector3.zero;
@@ -31,6 +32,7 @@ namespace TiltBrush
             }
             m_Properties.SetVector("_RingRight", right);
             m_Properties.SetVector("_RingUp", up);
+            m_Properties.SetFloat("_LastHandle", (int)(translationOnly ? Handle.PlaneXY : Handle.Uniform));
             m_Properties.SetFloat("_Hover", (int)brush);
             m_Properties.SetFloat("_OtherHover", (int)wand);
             m_Properties.SetVector("_ScaleAxes", new Vector4(mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, 1));

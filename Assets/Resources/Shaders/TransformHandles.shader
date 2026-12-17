@@ -28,6 +28,7 @@ Shader "Hidden/OpenBrush/TransformHandles"
                 half4 color : COLOR;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
+            float _LastHandle;
             float _Hover;
             float _OtherHover;
             float4 _ScaleAxes;
@@ -48,6 +49,7 @@ Shader "Hidden/OpenBrush/TransformHandles"
                 {
                     position *= _ScaleAxes[(int)input.handle.y];
                 }
+                if (id > _LastHandle) position = 0;
                 output.positionCS = TransformObjectToHClip(position);
                 output.color = id == _Hover || id == _OtherHover ? half4(1, .78, .1, 1) : input.color;
                 return output;

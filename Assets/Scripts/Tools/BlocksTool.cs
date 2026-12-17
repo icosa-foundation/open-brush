@@ -25,7 +25,7 @@ namespace TiltBrush
             string label = Mode switch
             {
                 EditMode.Boolean => BooleanNames[m_BooleanMode],
-                EditMode.Move => m_Clone ? "Clone" : "Move",
+                EditMode.Move => m_MovePivot ? "Move pivot" : m_Clone ? "Clone" : "Move",
                 EditMode.SubdivideFace => $"{m_CutMode} Cut",
                 EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar ? "Connected faces" : "Individual elements",
                 _ => null
@@ -117,6 +117,8 @@ namespace TiltBrush
             ClearSurfacePreview();
             ClearMovePreview();
             m_MeshHandles.End();
+            m_MovePivot = false;
+            m_MeshPivotLocal = null;
             ClearMoveSnap();
             m_Target = default;
             m_Placing = false;
@@ -167,7 +169,12 @@ namespace TiltBrush
             if (!InputBlocked() && !held && switchMode)
             {
                 if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
-                else if (Mode == EditMode.Move) m_Clone = !m_Clone;
+                else if (Mode == EditMode.Move)
+                {
+                    if (m_MovePivot) m_MovePivot = false;
+                    else if (!desktop && CanEditMeshPivot(ray.origin)) m_MovePivot = true;
+                    else m_Clone = !m_Clone;
+                }
                 else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
                 else if (Mode == EditMode.Extrude || Mode == EditMode.Reshape) ToggleCoplanarSelection();
                 ShowCurrentMode();

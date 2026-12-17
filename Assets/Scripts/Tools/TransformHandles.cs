@@ -51,7 +51,8 @@ namespace TiltBrush
 
         // Same dimensions as the display mesh. Test in normalized handle space so the
         // interaction tolerances stay constant when the user scales the world.
-        internal static Handle Pick(Vector3 point, Vector3 pivot, Quaternion orientation, int scaleMask)
+        internal static Handle Pick(Vector3 point, Vector3 pivot, Quaternion orientation, int scaleMask,
+            bool translationOnly = false)
         {
             Vector3 p = Quaternion.Inverse(orientation) * (point - pivot) / Radius;
             if (p.sqrMagnitude < .23f * .23f) { return Handle.Center; }
@@ -79,6 +80,7 @@ namespace TiltBrush
                     best = plane;
                     hit = Handle.PlaneYZ + i;
                 }
+                if (translationOnly) continue;
                 float ring = along * along + (radial - 1) * (radial - 1) + .001f;
                 if (ring < best)
                 {

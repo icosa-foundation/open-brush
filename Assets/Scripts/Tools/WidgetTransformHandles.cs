@@ -149,7 +149,7 @@ namespace TiltBrush
             }
             m_Display ??= new TransformHandleDisplay();
             m_Display.Draw(pivot, orientation, mask, EditingPivot ? m_Drag.Active : m_Brush,
-                EditingPivot ? Handle.None : m_Wand, m_RingNormal);
+                EditingPivot ? Handle.None : m_Wand, m_RingNormal, translationOnly: EditingPivot);
         }
 
         public GrabWidget Hit(Controller hand) =>
