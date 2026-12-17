@@ -32,6 +32,7 @@ namespace com.google.apps.peltzer.client.model.core
             var op = mesh.StartOperation();
             var affected = new HashSet<int>();
             Dictionary<int, int> replacements = null;
+            Dictionary<int, List<int>> stationaryCorners = null;
             foreach (int id in moved)
             {
                 if (weldTo.HasValue)
@@ -47,9 +48,26 @@ namespace com.google.apps.peltzer.client.model.core
                 // unrelated surfaces or collapse existing fine detail on a tiny drag.
                 foreach (int faceId in source.reverseTable[id])
                 {
-                    foreach (int other in mesh.GetFace(faceId).vertexIds)
+                    var loop = source.GetFace(faceId).vertexIds;
+                    // A whole polygon drag visits this loop once per moving corner.
+                    // Partition larger loops once while preserving weld tie order.
+                    List<int> candidates = null;
+                    if (moved.Count > 1 && loop.Count > 4)
                     {
-                        if (moved.Contains(other)) continue;
+                        stationaryCorners ??= new Dictionary<int, List<int>>();
+                        if (!stationaryCorners.TryGetValue(faceId, out candidates))
+                        {
+                            for (int i = 0; i < loop.Count; i++)
+                                if (!moved.Contains(loop[i])) (candidates ??= new List<int>()).Add(loop[i]);
+                            stationaryCorners.Add(faceId, candidates);
+                        }
+                        if (candidates == null) continue;
+                    }
+                    int count = candidates?.Count ?? loop.Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int other = candidates == null ? loop[i] : candidates[i];
+                        if (candidates == null && moved.Contains(other)) continue;
                         var stationary = mesh.VertexPositionInMeshCoords(other);
                         float distance = (position - stationary).sqrMagnitude;
                         float before = (original - stationary).sqrMagnitude;
