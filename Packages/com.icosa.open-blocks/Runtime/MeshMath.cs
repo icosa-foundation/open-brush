@@ -160,29 +160,56 @@ namespace com.google.apps.peltzer.client.model.core
             a.y * ((double)b.z * c.x - (double)b.x * c.z) +
             a.z * ((double)b.x * c.y - (double)b.y * c.x);
 
+        internal static double FaceSixVolume(MMesh mesh, Face face, Vector3 center)
+        {
+            var loop = face.vertexIds;
+            if (loop.Count < 3) return 0;
+            double volume = 0;
+            if (AreVerticesCoplanar(mesh, loop))
+            {
+                // For planar polygons the signed sum is independent of the diagonal,
+                // including concave loops whose exterior triangles cancel.
+                var a = mesh.VertexPositionInMeshCoords(loop[0]) - center;
+                var b = mesh.VertexPositionInMeshCoords(loop[1]) - center;
+                for (int i = 2; i < loop.Count; i++)
+                {
+                    var c = mesh.VertexPositionInMeshCoords(loop[i]) - center;
+                    volume += SignedSixVolume(a, b, c);
+                    b = c;
+                }
+            }
+            else
+            {
+                foreach (var triangle in face.GetTriangulation(mesh))
+                {
+                    var a = mesh.VertexPositionInMeshCoords(triangle.vertId0) - center;
+                    var b = mesh.VertexPositionInMeshCoords(triangle.vertId1) - center;
+                    var c = mesh.VertexPositionInMeshCoords(triangle.vertId2) - center;
+                    volume += SignedSixVolume(a, b, c);
+                }
+            }
+            return volume;
+        }
+
         internal static double CalculateClosedSixVolume(MMesh mesh)
         {
             double volume = 0;
-            var unmatched = new HashSet<(int, int)>();
             var edges = new HashSet<(int, int)>();
             var center = mesh.localBounds.center;
             foreach (var face in mesh.GetFaces())
             {
                 var loop = face.vertexIds;
                 if (loop.Count < 3) return 0;
-                var a = mesh.VertexPositionInMeshCoords(loop[0]) - center;
                 for (int i = 0; i < loop.Count; ++i)
                 {
                     int left = loop[i], right = loop[(i + 1) % loop.Count];
                     if (left == right || !edges.Add((left, right))) return 0;
-                    if (!unmatched.Remove((right, left))) unmatched.Add((left, right));
-                    if (i == 0 || i == loop.Count - 1) continue;
-                    var b = mesh.VertexPositionInMeshCoords(left) - center;
-                    var c = mesh.VertexPositionInMeshCoords(right) - center;
-                    volume += SignedSixVolume(a, b, c);
                 }
+                volume += FaceSixVolume(mesh, face, center);
             }
-            return unmatched.Count == 0 ? volume : 0;
+            foreach (var (a, b) in edges)
+                if (!edges.Contains((b, a))) return 0;
+            return volume;
         }
 
         public static Vector3 CalculateNormal(List<Vertex> vertices)

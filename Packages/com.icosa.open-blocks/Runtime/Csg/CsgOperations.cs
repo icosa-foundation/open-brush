@@ -63,15 +63,7 @@ namespace com.google.apps.peltzer.client.model.csg
             var center = overlap.localBounds.center;
             double volume = 0;
             foreach (var face in overlap.GetFaces())
-            {
-                foreach (var triangle in face.GetTriangulation(overlap))
-                {
-                    var a = overlap.VertexPositionInMeshCoords(triangle.vertId0) - center;
-                    var b = overlap.VertexPositionInMeshCoords(triangle.vertId1) - center;
-                    var c = overlap.VertexPositionInMeshCoords(triangle.vertId2) - center;
-                    volume += MeshMath.SignedSixVolume(a, b, c);
-                }
-            }
+                volume += MeshMath.FaceSixVolume(overlap, face, center);
             double radius = overlap.localBounds.extents.magnitude;
             return System.Math.Abs(volume) > radius * radius * radius * 1e-7;
         }
