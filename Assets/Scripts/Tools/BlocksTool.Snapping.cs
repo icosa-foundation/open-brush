@@ -95,7 +95,9 @@ namespace TiltBrush
             var to = universal ? canvas.transform.localToWorldMatrix : m_SnapTarget.Hit.NativeMeshToWorld;
             var axes = universal ? canvas.transform.rotation : BlocksSnapPose.PartAxes(to);
             var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Hit.Mesh.localBounds.center);
-            var grid = SelectionManager.m_Instance.SnappingGridSize * canvas.Pose.scale;
+            // The wand trigger explicitly requests snap, even with automatic grid
+            // snapping off. Match group moves, reshape and constrained handles.
+            var grid = SelectionManager.m_Instance.ConfiguredSnappingGridSize * canvas.Pose.scale;
             var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid);
             DrawMoveSnapGuides(snap, to, origin, axes, from);
             if (!engage)
