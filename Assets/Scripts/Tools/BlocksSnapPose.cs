@@ -37,7 +37,7 @@ namespace TiltBrush
         internal static Quaternion StickyTurn(Quaternion current, Quaternion previous)
         {
             if (Quaternion.Angle(previous, current) < 55f) return previous;
-            return Quaternion.Euler(RoundPoint(current.eulerAngles, 90f));
+            return current.NearestAxisAligned();
         }
 
         internal static Vector3 GridOffset(Bounds bounds, float grid)
@@ -70,7 +70,7 @@ namespace TiltBrush
             var center = from.MultiplyPoint3x4(heldBounds.center);
             var orientation = PartAxes(from);
             var relative = Quaternion.Inverse(axes) * orientation;
-            var turn = axes * Quaternion.Euler(RoundPoint(relative.eulerAngles, 90)) * Quaternion.Inverse(orientation);
+            var turn = axes * relative.NearestAxisAligned() * Quaternion.Inverse(orientation);
             var position = Quaternion.Inverse(axes) * (center - targetCenter);
             var result = RoundPoint(position, grid);
             if (match.Kind == Space.Mesh)
