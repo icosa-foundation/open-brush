@@ -554,6 +554,13 @@ namespace TiltBrush
             if (!Dragging) m_CutPreview.Clear();
         }
 
+        private static void SignalRejectedEdit()
+        {
+            // Throttle rapid crossings at the edge of a valid pose.
+            if (InputManager.m_Instance != null && InputManager.Brush.IsTrackedObjectValid)
+                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.12f, 0.3f);
+        }
+
         private void CommitSubdivision(bool desktop)
         {
             if (m_CutPreview.Count == 0) return;
@@ -572,8 +579,11 @@ namespace TiltBrush
                 return result;
             });
             if (!desktop && !applied)
+            {
+                SignalRejectedEdit();
                 OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
                     "Couldn’t apply this cut. Try moving or rotating the cut.");
+            }
         }
 
         private bool IsCurrentTarget() => Current(m_Target);

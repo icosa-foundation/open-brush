@@ -547,7 +547,8 @@ namespace TiltBrush
                 CommitSurfacePreview();
                 return;
             }
-            var previous = m_PreviewValid ? m_VertexContact : null;
+            bool wasValid = m_PreviewValid;
+            var previous = wasValid ? m_VertexContact : null;
             var motion = DragMotion(ray, rotation, desktop, delta, out _);
             if (Mode == EditMode.Extrude)
             {
@@ -559,6 +560,9 @@ namespace TiltBrush
                 }
             }
             UpdateSurfacePreview(motion, held, desktop ? motion.MultiplyPoint3x4(m_Target.Point) : ray.origin);
+            // Signal the transition only. The last accepted pose is still the
+            // one that will be committed if the controller releases here.
+            if (!desktop && held && wasValid && !m_PreviewValid) SignalRejectedEdit();
             if (!desktop && held && m_PreviewValid && m_VertexContact is { } contact)
             {
                 ShowPoint(contact.point);

@@ -183,7 +183,11 @@ namespace TiltBrush
                     else if (unchanged)
                         OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
                             "Move the cutter across a surface with a different color.");
-                    else if (result == null) OutputWindowScript.Error("No valid Boolean result at this cutter position.");
+                    else if (result == null)
+                    {
+                        SignalRejectedEdit();
+                        OutputWindowScript.Error("No valid Boolean result at this cutter position.");
+                    }
                     else if (selected.Widget.EditBlocksMeshes(
                         source => source == selected.Document ? result : null, material))
                     {

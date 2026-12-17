@@ -60,6 +60,7 @@ namespace TiltBrush
                 ClearDissolvePreview();
                 if (result == null)
                 {
+                    SignalRejectedEdit();
                     OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
                         "This part can’t be removed. Try a different vertex, edge or face.");
                     return;
