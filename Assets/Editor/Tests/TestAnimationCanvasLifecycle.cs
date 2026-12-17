@@ -1397,6 +1397,16 @@ namespace TiltBrush.Tests
             Assert.AreSame(first, App.Scene.ActiveCanvas);
             Assert.AreSame(first, manager.GetTimelineCanvas(1, 1));
             Assert.AreNotSame(first, last);
+            Assert.IsTrue(manager.TryGetFrameDrawingForTests(last, out var editedDrawing));
+            var stroke = new StrokeApiWrapper(memory.GetMemoryList.Single(s => s.Canvas == last));
+            long beforeEdit = editedDrawing.ContentRevision;
+            float size = stroke.brushSize;
+            stroke.brushSize = size * 2;
+            Assert.AreEqual(size * 2, stroke.brushSize);
+            Assert.AreSame(last, stroke._Stroke.Canvas);
+            Assert.IsTrue(stroke._Stroke.IsGeometryEnabled);
+            Assert.Greater(editedDrawing.ContentRevision, beforeEdit);
+            Assert.AreSame(first, App.Scene.ActiveCanvas);
             Assert.IsTrue(manager.GetFrameFilled(1, 0));
             Assert.IsFalse(manager.GetFrameFilled(1, 2));
             Assert.IsTrue(manager.GetFrameFilled(1, 3));

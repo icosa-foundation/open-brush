@@ -53,14 +53,30 @@ namespace TiltBrush
             }
         }
 
+        private void EditStroke(System.Action edit, bool geometry = false)
+        {
+            // Capture peer relationships before changing the driver. Lua setters
+            // are direct edits, so no command event will refresh the IMM drawing.
+            var canvas = _Stroke.Canvas;
+            if (canvas == App.Scene.SelectionCanvas) canvas = _Stroke.m_PreviousCanvas;
+            using var peers = !SymmetryPeerEditing.IsLinked(_Stroke) ? null :
+                geometry ? new RederiveSymmetryGroupCommand(_Stroke) :
+                RederiveSymmetryGroupCommand.Appearance(_Stroke);
+            _Stroke.RebuildPreservingVisibility(edit);
+            peers?.Redo();
+            App.Scene.animationUI_manager?.NotifyDrawingContentChanged(canvas);
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
+        }
+
         [LuaDocsDescription("The stroke's brush type")]
         public string brushType
         {
-            get => _Stroke?.m_BatchSubset.m_ParentBatch.Brush.Description;
+            get => _Stroke == null ? null : BrushCatalog.m_Instance.GetBrush(_Stroke.m_BrushGuid)?.Description;
             set
             {
-                _Stroke.m_BrushGuid = ApiMethods.LookupBrushDescriptor(value).m_Guid;
-                _Stroke.Recreate();
+                var brush = ApiMethods.LookupBrushDescriptor(value);
+                if (brush != null && brush.m_Guid != _Stroke.m_BrushGuid)
+                    EditStroke(() => _Stroke.m_BrushGuid = brush.m_Guid);
             }
         }
 
@@ -70,8 +86,7 @@ namespace TiltBrush
             get => _Stroke.m_BrushSize;
             set
             {
-                _Stroke.m_BrushSize = value;
-                _Stroke.Recreate();
+                if (value != _Stroke.m_BrushSize) EditStroke(() => _Stroke.m_BrushSize = value);
             }
         }
 
@@ -81,8 +96,7 @@ namespace TiltBrush
             get => new(_Stroke.m_Color);
             set
             {
-                _Stroke.m_Color = value._Color;
-                _Stroke.Recreate();
+                if (value._Color != _Stroke.m_Color) EditStroke(() => _Stroke.m_Color = value._Color);
             }
         }
 
