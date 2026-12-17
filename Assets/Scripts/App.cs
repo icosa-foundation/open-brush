@@ -705,8 +705,11 @@ namespace TiltBrush
 
         void Start()
         {
-            RamMonitor = new MemoryMonitor();
-            RamMonitor.Changed += OnMemorySample;
+            if (!UserConfig.Flags.DisableRamSampling)
+            {
+                RamMonitor = new MemoryMonitor();
+                RamMonitor.Changed += OnMemorySample;
+            }
             // Use of ControllerConsoleScript must wait until Start()
             ControllerConsoleScript.m_Instance.AddNewLine(GetStartupString());
 

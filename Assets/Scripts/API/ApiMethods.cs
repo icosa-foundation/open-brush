@@ -1412,6 +1412,10 @@ namespace TiltBrush
         public static void EnableRamLogging(bool active)
         {
             App.Instance.RamLoggingActive = active;
+            if (active && App.UserConfig.Flags.DisableRamSampling)
+            {
+                Debug.Log("[OBRamWarning] Sampling disabled by Flags.DisableRamSampling");
+            }
         }
 
         [ApiEndpoint("passthrough.blendtype",
