@@ -63,6 +63,12 @@ namespace TiltBrush
                 Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)));
         }
 
+        private static void ShowCutterHint()
+        {
+            OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                "Move the cutter inside a Blocks mesh or shape on the active layer.");
+        }
+
         private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool desktop)
         {
             if (m_Cutter == null) SetBooleanShape(0);
@@ -119,7 +125,7 @@ namespace TiltBrush
             if (m_BooleanCandidates.Count == 0)
             {
                 ClearBooleanPreview();
-                if (down) OutputWindowScript.Error("No Blocks model overlaps the cutter.");
+                if (down) ShowCutterHint();
                 return;
             }
             try
@@ -172,12 +178,15 @@ namespace TiltBrush
                 var selected = m_BooleanCandidates[Math.Max(0, m_OverlapIndex)];
                 if (down)
                 {
+                    bool overlaps = m_OverlapIndex >= 0;
                     var result = m_BooleanResult;
                     var material = m_CutterMaterial;
                     ClearBooleanPreview();
-                    if (result != null)
-                        selected.Widget.EditBlocksMeshes(source => source == selected.Document ? result : null, material);
-                    else OutputWindowScript.Error("No valid Boolean result at this cutter position.");
+                    if (!overlaps) ShowCutterHint();
+                    else if (result == null) OutputWindowScript.Error("No valid Boolean result at this cutter position.");
+                    else if (selected.Widget.EditBlocksMeshes(
+                        source => source == selected.Document ? result : null, material))
+                        InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
                 }
                 else if (m_BooleanResult != null) m_BooleanPreview.Draw(selected.ModelFrame);
                 else
