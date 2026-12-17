@@ -513,6 +513,7 @@ namespace TiltBrush
             m_frameTimer = new Stopwatch();
             m_frameTimer.Start();
 
+            GetComponent<ScreenshotManager>()?.SetRecordingTarget(true);
             if (UrpPostProcessingController.Instance != null)
             {
                 m_capturePostProcessingState =
@@ -646,6 +647,7 @@ namespace TiltBrush
 
             m_isCapturing = false;
             m_isCapturingAudio = false;
+            GetComponent<ScreenshotManager>()?.SetRecordingTarget(false);
         }
 
         private void DrainStop(string filePath,
