@@ -362,7 +362,7 @@ namespace TiltBrush.Tests
             var manager = App.Scene.animationUI_manager;
             manager.StartTimeline();
             manager.ConfigureLegacyAnimationTracks(
-                new List<IReadOnlyList<int>> { new[] { 16 }, new[] { 8, 8 } },
+                new List<IReadOnlyList<int>> { new[] { 12, 4 }, new[] { 8, 8 } },
                 new List<bool> { true, true });
             var paint = manager.GetOrCreateContentCanvas(0, 0);
             var canvas = manager.GetOrCreateContentCanvas(1, 0);
@@ -437,23 +437,42 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(source.isPlaying);
                 manager.StartAnimation();
                 bool held = false, blank = false, looped = false;
+                manager.ConfigurePlaybackDiagnosticsForTests(enabled: true, differential: true);
                 deadline = Time.realtimeSinceStartup + 8;
                 while (!looped && Time.realtimeSinceStartup < deadline)
                 {
                     camera.Render();
                     yield return null;
-                    if (!player.TryGetPlaybackFrame(out float frame)) continue;
+                    if (!player.TryGetPlaybackFrame(out float frame))
+                    {
+                        Assert.IsFalse(held, "Native playback stopped before completing the loop.");
+                        continue;
+                    }
                     Assert.IsFalse(source.isPlaying);
                     Assert.AreEqual(1f, document.GetVolume());
                     var layers = document.GetLayersManaged();
                     var sound = layers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Sound);
                     var picture = layers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture);
                     Assert.AreEqual(picture.IsVisible, sound.IsVisible);
-                    if (frame >= 1 && frame < 7 && sound.IsVisible) held = true;
-                    if (held && frame >= 9 && !sound.IsVisible) blank = true;
+                    if (!held && frame >= 1 && frame < 7 && sound.IsVisible)
+                    {
+                        held = true;
+                        manager.ResetPlaybackDiagnosticsForTests();
+                    }
+                    // The picture and sound end at frame 8, then paint ends at 12.
+                    if (held && frame >= 12 && !sound.IsVisible)
+                    {
+                        Assert.IsFalse(manager.IsPresentedByImm(paint));
+                        Assert.IsFalse(manager.IsPresentedByImm(canvas));
+                        blank = true;
+                    }
                     if (blank && frame < 7 && sound.IsVisible) looped = true;
                 }
                 Assert.IsTrue(looped, $"held={held}, blank={blank}, playhead={manager.FrameOn}, time={document.GetPlayTime()}, error={player.Error}");
+                Assert.IsTrue(manager.IsPresentedByImm(canvas));
+                Assert.IsTrue(manager.IsPresentedByImm(paint));
+                Assert.AreEqual(0, manager.CapturePlaybackDiagnosticsForTests().CanvasVisibilityRequests,
+                    "A transient canvas activation can restart the Unity voice even if it ends the tick hidden.");
                 manager.StopAnimation();
                 Assert.AreEqual(0f, document.GetVolume());
                 Assert.IsTrue(source.isPlaying);
@@ -462,6 +481,7 @@ namespace TiltBrush.Tests
             }
             finally
             {
+                manager.ConfigurePlaybackDiagnosticsForTests(enabled: false, differential: true);
                 manager.TimelineSlideDown(false);
                 manager.StopAnimation();
                 source.Stop();

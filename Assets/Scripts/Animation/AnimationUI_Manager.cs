@@ -2987,7 +2987,7 @@ namespace TiltBrush.FrameAnimation
             else if (changed) m_ImmPlayer.Pump();
         }
 
-        private bool TryGetImmPreview(int frame, out Matrix4x4 documentToWorld)
+        private bool TryGetImmPreview(int frame, bool nativePlayback, out Matrix4x4 documentToWorld)
         {
             documentToWorld = Matrix4x4.identity;
             m_ImmPreviewCanvases.Clear();
@@ -3000,8 +3000,11 @@ namespace TiltBrush.FrameAnimation
                     continue;
                 if (!track.TryResolve(frame, out var span)) return false;
                 var canvas = GetCanvasForDrawing(span.Value.DrawingId);
-                if (canvas == null || (!canvas.gameObject.activeSelf && !m_ImmSuppressedCanvases.Contains(canvas)))
-                    return false;
+                // On a native clock tick the incoming drawing is still inactive. Confirm
+                // presentation before FocusFrame can wake its suspended AudioSources.
+                bool enteringFrame = nativePlayback && frame != m_PreviousShowingFrame;
+                if (canvas == null || (!enteringFrame && !canvas.gameObject.activeSelf &&
+                    !m_ImmSuppressedCanvases.Contains(canvas))) return false;
                 // A transform may have changed since projection. Never display an incorrectly
                 // positioned layer or render one shared canvas twice.
                 var matrix = canvas.transform.localToWorldMatrix;
@@ -3009,7 +3012,9 @@ namespace TiltBrush.FrameAnimation
                 if (!m_ImmPreviewCanvases.Add(canvas)) return false;
                 documentToWorld = matrix;
             }
-            return m_ImmPreviewCanvases.Count != 0;
+            // A completely blank exposure is still a valid native frame. Keep the clock
+            // running across the gap instead of pausing, seeking and restarting the voices.
+            return nativePlayback || m_ImmPreviewCanvases.Count != 0;
         }
 
         // LateUpdate coalesces notifications from one command (including Split, Undo and Redo)
@@ -3057,10 +3062,16 @@ namespace TiltBrush.FrameAnimation
             if (m_Playing && m_ImmPlayer.TryGetPlaybackFrame(out float audioFrame))
             {
                 m_Start = DateTimeOffset.Now.ToUnixTimeMilliseconds() - (long)(audioFrame * 1000 / m_Fps);
-                AdvancePlayback(audioFrame);
+                AdvancePlayback(audioFrame, nativePlayback: true);
+                return;
             }
+            PresentImmFrame(nativePlayback: false);
+        }
+
+        private void PresentImmFrame(bool nativePlayback)
+        {
             int frame = FrameOn;
-            if (GetChanging() && TryGetImmPreview(frame, out var documentToWorld))
+            if (GetChanging() && TryGetImmPreview(frame, nativePlayback, out var documentToWorld))
             {
                 // Hide only canvases represented by this exact frame and presented revision.
                 // Native edits publish together. Open Brush still owns editing and Undo.
@@ -4336,12 +4347,17 @@ namespace TiltBrush.FrameAnimation
             Profiler.EndSample();
         }
 
-        private void AdvancePlayback(float frame)
+        private void AdvancePlayback(float frame, bool nativePlayback = false)
         {
             m_FrameOn = frame;
+            if (nativePlayback)
+            {
+                UpdateLayerTransforms();
+                PresentImmFrame(nativePlayback: true);
+            }
             if (AnimationSetDiff.ShouldApplyFrame(m_PreviousShowingFrame, FrameOn))
                 FocusFrame(FrameOn, forceFullVisibilityRefresh: false, playbackUpdate: true);
-            UpdateLayerTransforms();
+            if (!nativePlayback) UpdateLayerTransforms();
             m_PlaybackProxies?.SynchronizeVisibleTransforms();
         }
     }
