@@ -2526,6 +2526,13 @@ namespace TiltBrush.Tests
             CollectionAssert.AreEqual(new[] { futureLayerDrawing }, App.Scene.m_LayerCanvases);
             Assert.AreEqual((0, 1), manager.GetCanvasLocation(App.Scene.ActiveCanvas));
 
+            var memory = SketchMemoryScript.m_Instance;
+            Assert.IsFalse(memory.PerformAndRecordCommand(new DeleteLayerCommand(0)));
+            Assert.IsFalse(memory.PerformAndRecordCommand(new DeleteLayerCommand(mainDrawing)));
+            Assert.IsFalse(memory.PerformAndRecordCommand(new DeleteLayerCommand(futureMainDrawing)));
+            Assert.IsTrue(futureMainDrawing.gameObject.activeSelf);
+            Assert.AreSame(futureMainDrawing, App.Scene.ActiveCanvas);
+
             var savedLayer = savedLayers[1];
             savedLayers.active = savedLayer;
             Assert.AreSame(futureLayerDrawing, App.Scene.ActiveCanvas);
