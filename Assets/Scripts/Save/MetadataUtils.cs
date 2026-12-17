@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using com.google.apps.peltzer.client.model.export;
 using UnityEngine;
 using System;
 using System.Collections.Generic;
@@ -136,6 +137,7 @@ namespace TiltBrush
             var payloads = new List<EmbeddedModelPayload>();
             int voxCount = 0;
             int blocksCount = 0;
+            Dictionary<PeltzerFile, byte[]> blocksBytes = null;
             var widgets =
                 WidgetManager.m_Instance.ModelWidgets.Where(w => w.gameObject.activeSelf && (links == null || links.Includes(w))).ToArray();
             if (widgets.Length == 0 && !ModelCatalog.m_Instance.MissingModels.Any())
@@ -211,7 +213,16 @@ namespace TiltBrush
                                 val.BlocksSnapshots ??= new bool[ordered.Length];
                                 val.BlocksSnapshots[i] = true;
                             }
-                            payloads.Add(new EmbeddedModelPayload { FilePath = path, Bytes = BlocksModelImporter.Write(blocks) });
+                            // Duplicates can share an immutable revision until edited.
+                            // Keep independent archive entries, but serialize that revision
+                            // only once in this snapshot. Both writers only read the bytes.
+                            blocksBytes ??= new Dictionary<PeltzerFile, byte[]>();
+                            if (!blocksBytes.TryGetValue(blocks, out var bytes))
+                            {
+                                bytes = BlocksModelImporter.Write(blocks);
+                                blocksBytes.Add(blocks, bytes);
+                            }
+                            payloads.Add(new EmbeddedModelPayload { FilePath = path, Bytes = bytes });
                         }
                         RuntimeVoxDocument document = ordered[i].modelWidget.EditableVoxDocument;
                         if (document != null)
