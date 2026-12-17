@@ -115,6 +115,34 @@ namespace TiltBrush
             return sorted;
         }
 
+        private static long FirstFrameAt(int ticks, int fps) =>
+            ((long)ticks * fps + kQuillTicksPerSecond - 1) / kQuillTicksPerSecond;
+
+        // A static drawing has no paint clock to restart. Use the parent sequence
+        // and walk its visibility changes directly, even for very long holds.
+        internal static IEnumerable<(int Drawing, int Duration)> StillPaintHolds(
+            int drawing, int duration, int fps, List<SQ.Keyframe<bool>> visibility)
+        {
+            if (visibility == null || visibility.Count == 0)
+            {
+                yield return (drawing, duration);
+                yield break;
+            }
+
+            bool visible = false;
+            int start = 0;
+            foreach (var key in visibility.OrderBy(key => key.Time))
+            {
+                if (visible == key.Value) continue;
+                int at = (int)Math.Clamp(FirstFrameAt(key.Time, fps), 0, duration);
+                if (at > start) yield return (visible ? drawing : -1, at - start);
+                if (at == duration) yield break;
+                visible = key.Value;
+                start = at;
+            }
+            yield return (visible ? drawing : -1, duration - start);
+        }
+
         internal static IEnumerable<(int Drawing, int Duration, SQ.Transform Pose, float Opacity)> ApplyPaintSteps(
             IEnumerable<(int Drawing, int Duration)> holds, int fps, SQ.Transform pose, float opacity,
             SQ.Keyframe<SQ.Transform>[] poses, SQ.Keyframe<float>[] opacities)
@@ -126,7 +154,7 @@ namespace TiltBrush
                 if (index >= keys.Length) return long.MaxValue;
                 // IMM holds the first transform and opacity before their first key.
                 if (index == 0) return 0;
-                return ((long)keys[index].Time * fps + kQuillTicksPerSecond - 1) / kQuillTicksPerSecond;
+                return FirstFrameAt(keys[index].Time, fps);
             }
 
             int frame = 0, nextPose = 0, nextOpacity = 0;
@@ -247,9 +275,13 @@ namespace TiltBrush
                     startOffset >= 0 && startOffset <= int.MaxValue &&
                     keys?.Offset?.Any(k => k.Value < 0 || k.Time < 0) != true &&
                     keys?.Visibility?.Any(k => k.Time < 0) != true;
-                if (!(samplePaint && changingVisibility) && !ConstantValue(keys?.Visibility, true)) return;
-                var opacities = StepKeys(hasCycle ? keys?.Opacity : null);
-                var poses = StepKeys(hasCycle ? keys?.Transform : null);
+                double parentFrames = Math.Ceiling((double)timelineTicks * manager.PlaybackFrameRate / kQuillTicksPerSecond);
+                bool hasStill = layer is SQ.LayerPaint single && single.Drawings.Count == 1 &&
+                    single.Frames.Count <= 1 && parentFrames >= 2 && parentFrames <= (1 << 24);
+                if (!((samplePaint || hasStill) && changingVisibility) && !ConstantValue(keys?.Visibility, true)) return;
+                var opacities = StepKeys(hasCycle || hasStill ? keys?.Opacity : null);
+                var poses = StepKeys(hasCycle || hasStill ? keys?.Transform : null);
+                bool timedStill = hasStill && (changingVisibility || poses.Length > 0 || opacities.Length > 0);
                 float localOpacity = opacities.Length == 0 ? ConstantValue(keys?.Opacity, layer.Opacity) : opacities[0].Value;
                 float opacity = parentOpacity * localOpacity;
                 if (opacities.Length == 0 && !(opacity > 0f)) return;
@@ -292,8 +324,16 @@ namespace TiltBrush
                     throw new InvalidDataException($"Layer {track.Name} has drawings but no frame table.");
                 var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
                     paint.Frames, paint.Drawings.Count, sampleOrder: samplePaint ? SamplePaintFrames(paint) : null);
+                int stepRate = timedStill ? manager.PlaybackFrameRate : paint.Framerate;
+                if (timedStill)
+                {
+                    // Enumerate the original hold first so a malformed drawing index
+                    // cannot be masked by an entirely hidden sequence.
+                    holds = holds.SelectMany(h => StillPaintHolds(
+                        h.Drawing, (int)parentFrames, stepRate, keys?.Visibility));
+                }
                 var fixedPose = toScene * world;
-                foreach (var hold in ApplyPaintSteps(holds, paint.Framerate, local, localOpacity, poses, opacities))
+                foreach (var hold in ApplyPaintSteps(holds, stepRate, local, localOpacity, poses, opacities))
                 {
                     float holdOpacity = parentOpacity * hold.Opacity;
                     if (hold.Drawing < 0 || !(holdOpacity > 0f))

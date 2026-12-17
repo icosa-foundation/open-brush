@@ -110,6 +110,19 @@ namespace TiltBrush.Tests
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
         }
 
+        [Test]
+        public void SingleDrawingUsesSparseParentVisibilityAtSketchRate()
+        {
+            var keys = new List<SQ.Keyframe<bool>>
+            {
+                new(1576, true, SQ.Interpolation.None),
+                new(6300, false, SQ.Interpolation.None),
+                new(12600, true, SQ.Interpolation.None)
+            };
+            var holds = Quill.StillPaintHolds(0, 1000000, 8, keys);
+            CollectionAssert.AreEqual(new[] { (-1, 2), (0, 2), (-1, 4), (0, 999992) }, holds);
+        }
+
         private static bool IsFilled(AnimationTimelineModel.FrameValue value) =>
             !value.DrawingId.IsEmpty || value.PathToken != null;
 
