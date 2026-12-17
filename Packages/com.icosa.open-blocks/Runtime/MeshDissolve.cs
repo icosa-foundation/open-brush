@@ -37,6 +37,9 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
             if (sides.Count != 2) return false;
+            // The surviving face supplies the material. Keep it independent of which
+            // side the controller hit and the order of the vertex incidence sets.
+            if (sides[0].face.id > sides[1].face.id) sides.Reverse();
             var (first, i0) = sides[0];
             var (second, i1) = sides[1];
             if (first == second)

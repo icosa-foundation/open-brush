@@ -30,9 +30,7 @@ namespace TiltBrush
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             if (allowNoncoplanar != m_DissolveAllowNoncoplanar ||
-                hit.Widget != m_DissolveHover.Widget || hit.Part != m_DissolveHover.Part ||
-                hit.Mesh != m_DissolveHover.Mesh ||
-                hit.Face != m_DissolveHover.Face || hit.Kind != m_DissolveHover.Kind || hit.Index != m_DissolveHover.Index)
+                hit.Part != m_DissolveHover.Part || !SameElement(hit, m_DissolveHover))
             {
                 ClearDissolvePreview();
                 m_DissolveAllowNoncoplanar = allowNoncoplanar;
