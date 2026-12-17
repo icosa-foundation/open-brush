@@ -1337,6 +1337,38 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator SplitInsideUnmaterializedHoldLeavesNextDrawingAlone()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 3, 1 } }, new List<bool> { true });
+            var next = manager.GetOrCreateContentCanvas(0, 3);
+            var stroke = AddPaintStroke(next, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var original = new Stroke(stroke) { m_Color = Color.green };
+            original.SetParent(null);
+            manager.SetUnmaterializedDrawing(0, 0, new[] { original }, TrTransform.identity);
+
+            Assert.IsFalse(manager.CanSplitKeyFrame(0, 1, 3));
+            Assert.IsFalse(manager.SplitKeyFrame(0, 1, 3).Succeeded);
+            Assert.IsNull(original.Canvas);
+            Assert.IsTrue(manager.CanSplitKeyFrame(0, 1, 1));
+            var split = manager.SplitKeyFrame(0, 1, 1);
+            Assert.IsTrue(split.Succeeded);
+            Assert.AreSame(original.Canvas, manager.GetTimelineCanvas(0, 0));
+            Assert.AreNotSame(original.Canvas, split.CreatedCanvas);
+            Assert.AreEqual(Color.green, split.CreatedStrokes.Single().m_Color);
+            Assert.AreSame(split.CreatedCanvas, manager.GetTimelineCanvas(0, 2));
+            Assert.AreSame(next, manager.GetTimelineCanvas(0, 3));
+
+            manager.RestoreKeyFrameOperation(split, (0, 0));
+            Assert.AreSame(original.Canvas, manager.GetTimelineCanvas(0, 2));
+            Assert.AreSame(next, manager.GetTimelineCanvas(0, 3));
+            manager.DiscardKeyFrameOperationUndoState(split, false);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SquashStopsAtEachTrackEndAndCopiesUnmaterializedPaint()
         {
             var manager = App.Scene.animationUI_manager;

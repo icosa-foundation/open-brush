@@ -1926,9 +1926,12 @@ namespace TiltBrush.FrameAnimation
                 return false;
             }
 
-            int frameLength = GetFrameLength(track, frame);
-            int position = splitFrame ?? FrameOn;
-            return position > frame && position < frame + frameLength;
+            return CanSplitSpan(Timeline[track].Frames.Resolve(frame), splitFrame ?? FrameOn);
+        }
+
+        private static bool CanSplitSpan(FrameProjection.ProjectedSpan span, int position)
+        {
+            return position > span.StartFrame && position < span.EndFrameExclusive;
         }
 
         public bool CanDuplicateKeyFrame(int track, int frame)
@@ -2710,11 +2713,16 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        // Newly read drawings may still have their strokes in memory without a Canvas.
+        // Attach only when an edit needs the drawing. Scrubbing stays read-only.
+        private CanvasScript ResolveEditingCanvas(int track, int frame) =>
+            Timeline[track].Frames[frame].Canvas ?? GetOrCreateContentCanvas(track, frame);
+
         public void SelectTimelineFrame(int trackNum, int frameNum)
         {
             if (!IsTimelineLocationValid(trackNum, frameNum)) return;
 
-            App.Scene.ActiveCanvas = Timeline[trackNum].Frames[frameNum].Canvas;
+            App.Scene.ActiveCanvas = ResolveEditingCanvas(trackNum, frameNum);
             m_FrameOn = Math.Clamp((int)frameNum, 0, Timeline[trackNum].Frames.Count - 1);
             FocusFrame(frameNum);
             UpdateNodes();
@@ -3701,8 +3709,7 @@ namespace TiltBrush.FrameAnimation
             {
                 var frames = Timeline[track].Frames;
                 if (frame >= frames.Count) return null;
-                // Unmaterialized strokes have no Canvas until the drawing is attached.
-                var canvas = frames[frame].Canvas ?? GetOrCreateContentCanvas(track, frame);
+                var canvas = ResolveEditingCanvas(track, frame);
                 if (!strokes.ContainsKey(canvas)) strokes.Add(canvas, new List<Stroke>());
                 return canvas;
             }
@@ -4292,24 +4299,28 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
-        public KeyFrameOperation SplitKeyFrame(int trackNum = -1, int frameNum = -1, int? splitFrame = null)
+        public KeyFrameOperation SplitKeyFrame(int trackNum = -1, int frameNum = -1, int? splitFrame = null) =>
+            CopyKeyFrame(trackNum, frameNum, splitFrame ?? FrameOn);
+
+        public KeyFrameOperation DuplicateKeyFrame(int trackNum = -1, int frameNum = -1) =>
+            CopyKeyFrame(trackNum, frameNum, null);
+
+        private KeyFrameOperation CopyKeyFrame(int track, int frame, int? splitFrame)
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
-                AnimationPerformanceStats.MeasureOperation("split");
-            (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
+                AnimationPerformanceStats.MeasureOperation(splitFrame.HasValue ? "split" : "duplicate");
+            if (track == -1 || frame == -1) (track, frame) = GetCanvasLocation(App.Scene.ActiveCanvas);
+            if (!IsTimelineLocationValid(track, frame)) return new KeyFrameOperation { Location = (-1, -1) };
 
-            CanvasScript oldCanvas = Timeline[index.Item1].Frames[index.Item2].Canvas;
+            var span = Timeline[track].Frames.Resolve(frame);
+            if (splitFrame.HasValue && !CanSplitSpan(span, splitFrame.Value))
+                return new KeyFrameOperation { Location = (-1, -1) };
 
+            int destination = splitFrame ?? span.EndFrameExclusive;
+            CanvasScript oldCanvas = ResolveEditingCanvas(track, frame);
             AnimationPerformanceStats.RecordGlobalStrokeScan();
             List<Stroke> oldStrokes = SketchMemoryScript.m_Instance.GetMemoryList
                 .Where(x => x.Canvas == oldCanvas).ToList();
-
-            int frameLength = GetFrameLength(index.Item1, index.Item2);
-            int splittingIndex = splitFrame ?? FrameOn;
-            if (splittingIndex <= index.Item2 || splittingIndex > index.Item2 + frameLength - 1)
-            {
-                return new KeyFrameOperation { Location = (-1, -1) };
-            }
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
             var createdMirrors = new List<SymmetryMirror>();
@@ -4319,48 +4330,18 @@ namespace TiltBrush.FrameAnimation
 
             ApplySparseTimelineEdit(tracks =>
             {
-                AnimationTimelineOperations.ReplaceRange(
-                    tracks, index.Item1, splittingIndex,
-                    index.Item2 + frameLength - splittingIndex, newDrawing);
+                if (splitFrame.HasValue)
+                    AnimationTimelineOperations.ReplaceRange(
+                        tracks, track, destination, span.EndFrameExclusive - destination, newDrawing);
+                else
+                    AnimationTimelineOperations.DuplicateRange(
+                        tracks, track, destination, span.Duration, newDrawing, NewEmptyFrameValue, IsSparseFrameFilled);
             });
 
-            SelectTimelineFrame(index.Item1, splittingIndex);
+            SelectTimelineFrame(track, destination);
             ResetTimeline();
             return CompleteKeyFrameOperation(
-                (index.Item1, splittingIndex), newCanvas, newStrokes, previousTimeline, createdMirrors);
-        }
-
-        public KeyFrameOperation DuplicateKeyFrame(int trackNum = -1, int frameNum = -1)
-        {
-            using AnimationPerformanceStats.OperationTimer operationTimer =
-                AnimationPerformanceStats.MeasureOperation("duplicate");
-            (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
-
-            CanvasScript oldCanvas = Timeline[index.Item1].Frames[index.Item2].Canvas;
-
-            AnimationPerformanceStats.RecordGlobalStrokeScan();
-            List<Stroke> oldStrokes = SketchMemoryScript.m_Instance.GetMemoryList
-                .Where(x => x.Canvas == oldCanvas).ToList();
-
-            AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
-            var createdMirrors = new List<SymmetryMirror>();
-            CanvasScript newCanvas = ReplicateDrawingToNewCanvas(
-                oldCanvas, oldStrokes, createdMirrors, out List<Stroke> newStrokes);
-            AnimationTimelineModel.FrameValue newDrawing = NewDrawingFrameValue(newCanvas);
-
-            int frameLength = GetFrameLength(index.Item1, index.Item2);
-            (int, int) nextIndex = GetFollowingFrameIndex(index.Item1, index.Item2);
-
-            ApplySparseTimelineEdit(tracks =>
-            {
-                AnimationTimelineOperations.DuplicateRange(
-                    tracks, nextIndex.Item1, nextIndex.Item2, frameLength, newDrawing,
-                    NewEmptyFrameValue, IsSparseFrameFilled);
-            });
-
-            SelectTimelineFrame(nextIndex.Item1, nextIndex.Item2);
-            ResetTimeline();
-            return CompleteKeyFrameOperation(nextIndex, newCanvas, newStrokes, previousTimeline, createdMirrors);
+                (track, destination), newCanvas, newStrokes, previousTimeline, createdMirrors);
         }
 
         public void TimelineSlideDown(bool down)
