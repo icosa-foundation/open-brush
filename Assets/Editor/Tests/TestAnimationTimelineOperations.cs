@@ -166,6 +166,29 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void SteppedSpeakerMovesWithoutRestartingAndMixedMotionHoldsUntilTheKey()
+        {
+            var speaker = new SQ.LayerSound { SoundType = SQ.SoundType.Positional };
+            var pose = SQ.Transform.Identity;
+            var moved = pose;
+            moved.Translation = new SQ.Vector3(1, 0, 0);
+            var keys = speaker.Animation.Keys.Transform;
+            keys.Add(new SQ.Keyframe<SQ.Transform>(0, pose, SQ.Interpolation.None));
+            keys.Add(new SQ.Keyframe<SQ.Transform>(6300, moved, SQ.Interpolation.Linear));
+            Assert.AreEqual(4, Quill.MotionDuration(speaker, 6300, 8));
+            var paint = new SQ.LayerPaint("Held", addDrawing: true);
+            paint.Animation.Keys.Transform.AddRange(keys);
+            Assert.AreEqual(0, Quill.MotionDuration(paint, 6300, 8));
+            paint.Animation.Keys.Transform.Add(new SQ.Keyframe<SQ.Transform>(12600, pose, SQ.Interpolation.None));
+            Assert.AreEqual(8, Quill.MotionDuration(paint, 12600, 8));
+            var curves = Quill.MotionEasing(paint.Animation.Keys.Transform);
+            int[] times = { 0, 6300, 12600 };
+            Assert.AreEqual(0f, CameraPath.MotionProgress(0.499f, times, curves));
+            Assert.AreEqual(0.5f, CameraPath.MotionProgress(0.5f, times, curves));
+            Assert.AreEqual(0.75f, CameraPath.MotionProgress(0.75f, times, curves));
+        }
+
+        [Test]
         public void MotionClockMatchesNativeInterpolationAfterHermiteAndSlerp()
         {
             var keys = new List<SQ.Keyframe<SQ.Transform>>

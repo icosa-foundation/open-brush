@@ -232,14 +232,20 @@ namespace TiltBrush
                 !(timelineTicks > 0 && (double)timelineTicks <= int.MaxValue) ||
                 timelineTicks != (int)timelineTicks || poses[^1].Time > (int)timelineTicks ||
                 !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0)) return 0;
+            bool stepsOnly = true;
             for (int i = 1; i < poses.Count; ++i)
             {
                 var start = poses[i - 1];
                 var end = poses[i];
-                if (start.Interpolation is not (SQ.Interpolation.Smoothstep or SQ.Interpolation.Linear
-                    or SQ.Interpolation.EaseIn or SQ.Interpolation.EaseOut) || end.Time <= start.Time ||
+                stepsOnly &= start.Interpolation == SQ.Interpolation.None;
+                if (start.Interpolation is not (SQ.Interpolation.None or SQ.Interpolation.Smoothstep or
+                    SQ.Interpolation.Linear or SQ.Interpolation.EaseIn or SQ.Interpolation.EaseOut) ||
+                    end.Time <= start.Time ||
                     end.Value.Scale != poses[0].Value.Scale || end.Value.Flip != poses[0].Value.Flip) return 0;
             }
+            // Pure steps on paint and pictures already make independently editable
+            // holds. A speaker must keep one controller across changes in position.
+            if (stepsOnly && IsStillLayer(layer)) return 0;
             long ticks = (long)timelineTicks * playbackFps;
             long frames = ticks / kQuillTicksPerSecond;
             return ticks % kQuillTicksPerSecond == 0 && frames >= 2 && frames <= (1 << 24) ? (int)frames : 0;
@@ -268,6 +274,7 @@ namespace TiltBrush
             {
                 var curve = keys[i].Interpolation switch
                 {
+                    SQ.Interpolation.None => MotionEase.Hold,
                     SQ.Interpolation.Linear => MotionEase.Linear,
                     SQ.Interpolation.EaseIn => MotionEase.EaseIn,
                     SQ.Interpolation.EaseOut => MotionEase.EaseOut,

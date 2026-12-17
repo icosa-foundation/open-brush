@@ -638,7 +638,7 @@ namespace TiltBrush
         public float Fov;
     }
 
-    public enum MotionEase { Smoothstep = 0, Linear = 1, EaseIn = 2, EaseOut = 3 }
+    public enum MotionEase { Smoothstep = 0, Linear = 1, EaseIn = 2, EaseOut = 3, Hold = 4 }
 
     [Serializable]
     public class CameraPathMetadata

@@ -201,6 +201,9 @@ namespace TiltBrush
             double fraction = (tick - times[left]) / (times[right] - times[left]);
             if (easing?.Length == times.Length - 1 && easing[left] != MotionEase.Smoothstep)
             {
+                // Keep the previous pose until the exact boundary. The search
+                // above switches to the next interval on the key itself.
+                if (easing[left] == MotionEase.Hold) return (float)left / (times.Length - 1);
                 double blend = easing[left] switch
                 {
                     MotionEase.Linear => fraction,
