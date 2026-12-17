@@ -134,19 +134,12 @@ namespace com.google.apps.peltzer.client.model.core
                         continue;
                     }
                     if (Vector3.Cross(r-p,s-p).sqrMagnitude == 0) return null;
-                    if (!allowNoncoplanarFaces &&
-                        Mathf.Abs(Vector3.Dot(n, s - p)) > MeshMath.MaxCoplanarDistance * n.magnitude)
-                    {
-                        op.AddFace(new List<int> { a,b,CapVertex(capB) },wall.Value);
-                        op.AddFace(new List<int> { a,CapVertex(capB),CapVertex(capA) },wall.Value);
-                    }
-                    else op.AddFace(new List<int> { a,b,CapVertex(capB),CapVertex(capA) },wall.Value);
+                    op.AddFace(new List<int> { a, b, CapVertex(capB), CapVertex(capA) }, wall.Value);
                 }
             }
             op.Commit();
             MeshFixer.RemoveUnusedVertices(mesh, originals);
-            mesh.RecalcBounds();
-            return MeshMath.PreservesClosedVolume(source, mesh) ? mesh : null;
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, op) ? mesh : null;
         }
 
         private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,

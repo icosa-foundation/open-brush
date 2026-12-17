@@ -119,38 +119,56 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
-        // Open Blocks finalizes both subdivision and dissolve before publishing the edit.
-        // Limit splitting to changed faces so toggling the preference is not retroactive.
-        internal static bool TryFinishTopology(MMesh source, MMesh mesh, bool allowNoncoplanarFaces)
+        // Open Blocks repairs edited faces before publishing a topology change.
+        // Only split changed polygons so toggling the preference is not retroactive.
+        internal static bool TryFinishTopology(MMesh source, MMesh mesh, bool allowNoncoplanarFaces,
+            MMesh.GeometryOperation extrusion = null)
         {
             if (mesh.faceCount == 0) return false;
+            // During an extrusion drag the operation already knows the changed caps
+            // and walls. Avoid scanning unrelated polygons on each controller sample.
+            var affected = extrusion != null ? new HashSet<int>(extrusion.modifiedFaces.Keys) : null;
             if (!allowNoncoplanarFaces)
             {
-                var affected = new HashSet<int>();
-                foreach (var face in mesh.GetFaces())
-                {
-                    // MMesh.Clone shares immutable loops and vertices until edited.
-                    if (!source.TryGetFace(face.id, out var old) || old.vertexIds != face.vertexIds)
-                    {
-                        affected.Add(face.id);
-                        continue;
-                    }
-                    foreach (int id in face.vertexIds)
-                    {
-                        if (source.GetVertex(id) == mesh.GetVertex(id)) continue;
-                        affected.Add(face.id);
-                        break;
-                    }
-                }
-                if (!MeshFixer.SplitWarpedFaces(mesh, affected)) return false;
+                affected ??= ChangedFaces(source, mesh);
+                if (!SplitWarpedFaces(mesh, affected, extrusion?.addedVertices)) return false;
             }
-            foreach (var face in mesh.GetFaces())
+            if (extrusion != null)
             {
-                if (face.vertexIds.Count < 3 || face.normal.sqrMagnitude < 0.5f ||
-                    face.GetTriangulation(mesh).Count != face.vertexIds.Count - 2) return false;
+                foreach (int id in affected)
+                    if (mesh.TryGetFace(id, out var face) && !ValidFace(face)) return false;
+            }
+            else
+            {
+                foreach (var face in mesh.GetFaces())
+                    if (!ValidFace(face)) return false;
             }
             mesh.RecalcBounds();
             return MeshMath.PreservesClosedVolume(source, mesh);
+
+            bool ValidFace(Face face) => face.vertexIds.Count >= 3 && face.normal.sqrMagnitude >= 0.5f &&
+                face.GetTriangulation(mesh).Count == face.vertexIds.Count - 2;
+        }
+
+        private static HashSet<int> ChangedFaces(MMesh source, MMesh mesh)
+        {
+            var affected = new HashSet<int>();
+            foreach (var face in mesh.GetFaces())
+            {
+                // MMesh.Clone shares immutable loops and vertices until edited.
+                if (!source.TryGetFace(face.id, out var old) || old.vertexIds != face.vertexIds)
+                {
+                    affected.Add(face.id);
+                    continue;
+                }
+                foreach (int id in face.vertexIds)
+                {
+                    if (source.GetVertex(id) == mesh.GetVertex(id)) continue;
+                    affected.Add(face.id);
+                    break;
+                }
+            }
+            return affected;
         }
 
         internal static bool SplitWarpedFaces(MMesh mesh, HashSet<int> affected, HashSet<int> moved = null)
