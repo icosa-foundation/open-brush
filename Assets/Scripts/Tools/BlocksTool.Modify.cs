@@ -50,25 +50,32 @@ namespace TiltBrush
 
         private void ShowPoint(Vector3 center, bool weld = false)
         {
+            BeginOutline(4, true);
+            DrawPoint(m_Outline, center, weld);
+        }
+
+        private static void DrawPoint(LineRenderer line, Vector3 center, bool weld = false)
+        {
+            line.loop = true;
+            line.positionCount = 4;
             var camera = App.VrSdk.GetVrCamera().transform;
             float radius = TipRadius;
-            BeginOutline(4, true);
             if (weld)
             {
                 // Two triangles meeting at the vertex distinguish a topology
                 // change from the ordinary diamond used for alignment.
                 var right = camera.right * radius;
                 var up = camera.up * (0.75f * radius);
-                m_Outline.SetPosition(0, center - right + up);
-                m_Outline.SetPosition(1, center - right - up);
-                m_Outline.SetPosition(2, center + right + up);
-                m_Outline.SetPosition(3, center + right - up);
+                line.SetPosition(0, center - right + up);
+                line.SetPosition(1, center - right - up);
+                line.SetPosition(2, center + right + up);
+                line.SetPosition(3, center + right - up);
                 return;
             }
-            m_Outline.SetPosition(0, center + camera.up * radius);
-            m_Outline.SetPosition(1, center + camera.right * radius);
-            m_Outline.SetPosition(2, center - camera.up * radius);
-            m_Outline.SetPosition(3, center - camera.right * radius);
+            line.SetPosition(0, center + camera.up * radius);
+            line.SetPosition(1, center + camera.right * radius);
+            line.SetPosition(2, center - camera.up * radius);
+            line.SetPosition(3, center - camera.right * radius);
         }
 
         private void ShowElement(FaceHit hit, Matrix4x4 motion)
@@ -84,12 +91,7 @@ namespace TiltBrush
             if (hit.Kind == Element.Vertex)
             {
                 var point = motion.MultiplyPoint3x4(hit.Vertex(ids[hit.Index]));
-                var camera = App.VrSdk.GetVrCamera().transform;
-                line.positionCount = 4;
-                line.SetPosition(0, point + camera.up * TipRadius);
-                line.SetPosition(1, point + camera.right * TipRadius);
-                line.SetPosition(2, point - camera.up * TipRadius);
-                line.SetPosition(3, point - camera.right * TipRadius);
+                DrawPoint(line, point);
             }
             else if (hit.Kind == Element.Edge)
             {

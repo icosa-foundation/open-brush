@@ -512,6 +512,7 @@ namespace TiltBrush
             }
             var inverse = hit.LocalToWorld.inverse;
             var batches = m_CutPreview;
+            bool snapped = false;
             if (m_CutMode == CutMode.Plane)
             {
                 Vector3 point = desktop ? hit.Point : ray.origin;
@@ -549,8 +550,8 @@ namespace TiltBrush
                     return;
                 }
                 bool snap = SnapHeld(desktop);
-                if (snap && m_CutMode == CutMode.Face)
-                    FaceSubdivision.TrySnapCut(hit.Mesh, hit.Face, ref first, ref second);
+                snapped = snap && (m_CutMode == CutMode.Loop ||
+                    FaceSubdivision.TrySnapCut(hit.Mesh, hit.Face, ref first, ref second));
                 var cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
                     new List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
                 if (cuts.Count > 0) batches.Add((hit, cuts));
@@ -565,7 +566,10 @@ namespace TiltBrush
                 batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts));
             m_Material.color = valid || !held ? Color.cyan : Color.red;
             bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
-            PreparePreviewLines(gpu ? 0 : batches.Sum(batch => batch.cuts.Count), false);
+            // Mark just the grabbed chord of a snapped loop, so a long cut
+            // stays legible. A rejected snap falls back to an unmarked free cut.
+            bool mark = snapped && valid && !desktop;
+            PreparePreviewLines(gpu ? 0 : batches.Sum(batch => batch.cuts.Count) + (mark ? 2 : 0), false);
             int index = 0;
             foreach (var (part, cuts) in batches)
             {
@@ -574,6 +578,20 @@ namespace TiltBrush
                 {
                     var start = frame.MultiplyPoint3x4(cut.A.Position);
                     var end = frame.MultiplyPoint3x4(cut.B.Position);
+                    if (mark)
+                    {
+                        if (gpu)
+                        {
+                            m_PreviewBatch.AddDot(start);
+                            m_PreviewBatch.AddDot(end);
+                        }
+                        else
+                        {
+                            DrawPoint(m_PreviewLines[index++], start);
+                            DrawPoint(m_PreviewLines[index++], end);
+                        }
+                        mark = false;
+                    }
                     if (gpu)
                     {
                         m_PreviewBatch.AddSegment(start, end);
