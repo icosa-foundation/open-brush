@@ -178,6 +178,8 @@ namespace TiltBrush
         /// Main entry point
         public static bool Export(string outputFile, string format, string fbxVersion = null)
         {
+            // Reject before opening a file: the SDK path flattens static meshes
+            // and cannot preserve animated or skinned model hierarchies.
             using (var G = new FbxExportGlobals(outputFile))
             {
                 int fmt = G.m_manager.GetIOPluginRegistry().FindWriterIDByDescription(format);
