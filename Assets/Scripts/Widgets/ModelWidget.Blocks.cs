@@ -258,7 +258,7 @@ namespace TiltBrush
                     var part = meshes[i];
                     if (part.offset.Equals(origin)) continue;
                     var delta = Quaternion.Inverse(part.rotation) * (part.offset - origin);
-                    meshes[i] = BlocksTool.TransformMesh(part, Matrix4x4.Translate(delta),
+                    meshes[i] = part.CloneTransformed(Matrix4x4.Translate(delta),
                         part.id, part.groupId, origin, part.rotation);
                 }
             }

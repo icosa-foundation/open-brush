@@ -147,8 +147,8 @@ namespace TiltBrush
                             cutterDocument = candidate.Document;
                             cutterFrame = candidate.CutterInModel;
                             m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color);
-                            cutter = TransformMesh(m_Cutter, cutterFrame, 0, MMesh.GROUP_NONE,
-                                Vector3.zero, Quaternion.identity, m_CutterMaterial.materialId);
+                            cutter = m_Cutter.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
+                                Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
                         }
                         if (!HasBooleanOverlap(candidate.Part, cutter)) continue;
                         m_OverlapIndex = i;
@@ -268,7 +268,7 @@ namespace TiltBrush
                     if (piece.SerializationLimitError() != null) return null;
                     var offset = i == 0 ? target.offset : origin;
                     var frame = Matrix4x4.TRS(offset, target.rotation, Vector3.one).inverse * piece.GetTransform();
-                    var result = TransformMesh(piece, frame, i == 0 ? target.id : nextId++, target.groupId, offset, target.rotation);
+                    var result = piece.CloneTransformed(frame, i == 0 ? target.id : nextId++, target.groupId, offset, target.rotation);
                     if (i == 0) meshes[index] = result;
                     else meshes.Add(result);
                 }

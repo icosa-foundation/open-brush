@@ -270,6 +270,29 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         /// <summary>
+        /// Bake a mesh-space transform into a new revision without sharing cached
+        /// triangulation or normals. The caller supplies the new native pose.
+        /// </summary>
+        public MMesh CloneTransformed(Matrix4x4 motion, int newId, int newGroupId, Vector3 newOffset,
+            Quaternion newRotation, Func<Face, int> mapMaterial = null)
+        {
+            var vertices = new Dictionary<int, Vertex>(vertexCount);
+            foreach (var vertex in verticesById.Values)
+                vertices.Add(vertex.id, new Vertex(vertex.id, motion.MultiplyPoint3x4(vertex.loc)));
+
+            bool mirrored = motion.determinant < 0;
+            var faces = new Dictionary<int, Face>(faceCount);
+            foreach (var face in facesById.Values)
+            {
+                var winding = mirrored ? face.vertexIds.Reverse().ToList().AsReadOnly() : face.vertexIds;
+                var properties = mapMaterial == null ? face.properties : new FaceProperties(mapMaterial(face));
+                faces.Add(face.id, new Face(face.id, winding, vertices, properties));
+            }
+            return new MMesh(newId, newOffset, newRotation, vertices, faces, newGroupId,
+                remixIds == null ? null : new HashSet<string>(remixIds));
+        }
+
+        /// <summary>
         ///   Changes the ID of this mesh. USE WITH GREAT CARE.
         ///   Tools, the model, the undo/redo stacks and who knows what else might be holding a reference to the
         ///   previous ID, these will all become corrupt and throw exceptions if you change this without updating

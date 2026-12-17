@@ -174,19 +174,10 @@ namespace TiltBrush
         {
             // Keep the part's axes for subsequent Move and Snap operations. Bake its scale into the vertices.
             var rotation = BlocksSnapPose.PartAxes(frame);
-            var linear = Matrix4x4.Rotate(Quaternion.Inverse(rotation)) * frame;
-            var translation = fixedOffset.HasValue ? linear.MultiplyPoint3x4(Vector3.zero) : Vector3.zero;
-            var vertices = mesh.GetVertices().ToDictionary(v => v.id,
-                v => new Vertex(v.id, linear.MultiplyVector(v.loc) + translation));
-            var faces = new Dictionary<int, Face>(mesh.faceCount);
-            bool mirrored = linear.determinant < 0;
-            foreach (var face in mesh.GetFaces())
-            {
-                var winding = mirrored ? face.vertexIds.Reverse().ToList().AsReadOnly() : face.vertexIds;
-                faces.Add(face.id, new Face(face.id, winding, vertices, new FaceProperties(mapMaterial(face))));
-            }
-            var remixIds = mesh.remixIds == null ? null : new HashSet<string>(mesh.remixIds);
-            return new MMesh(id, fixedOffset ?? frame.MultiplyPoint3x4(Vector3.zero), rotation, vertices, faces, group, remixIds);
+            var motion = Matrix4x4.Rotate(Quaternion.Inverse(rotation)) * frame;
+            var offset = fixedOffset ?? frame.MultiplyPoint3x4(Vector3.zero);
+            if (!fixedOffset.HasValue) motion.SetColumn(3, new Vector4(0, 0, 0, 1));
+            return mesh.CloneTransformed(motion, id, group, offset, rotation, mapMaterial);
         }
     }
 }

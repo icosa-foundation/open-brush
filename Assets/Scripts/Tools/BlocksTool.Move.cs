@@ -452,24 +452,6 @@ namespace TiltBrush
 
         // Bake motion into native vertices. Keeping the mean mesh offset fixed preserves
         // the widget origin when the .blocks payload is embedded and subsequently imported.
-        internal static MMesh TransformMesh(MMesh source, Matrix4x4 motion, int id, int group, Vector3 offset,
-            Quaternion rotation, int? material = null)
-        {
-            var result = source.CloneWithNewIdAndGroup(id, group);
-            result.offset = offset;
-            result.rotation = rotation;
-            var op = result.StartOperation();
-            foreach (var v in source.GetVertices()) op.ModifyVertexMeshSpace(v.id, motion.MultiplyPoint3x4(v.loc));
-            bool mirror = motion.determinant < 0;
-            if (mirror || material.HasValue)
-                foreach (var f in source.GetFaces())
-                    op.ModifyFace(f.id, mirror ? f.vertexIds.Reverse().ToList() : f.vertexIds.ToList(),
-                        material.HasValue ? new FaceProperties(material.Value) : f.properties);
-            op.Commit();
-            result.RecalcBounds();
-            return result;
-        }
-
         private static List<FaceHit> ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
             bool clone, bool keepSelection)
         {
@@ -502,7 +484,7 @@ namespace TiltBrush
                     // coordinates rotate about the same axes as their visible geometry.
                     var localTurn = (frame.inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
-                    var result = TransformMesh(mesh, local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
+                    var result = mesh.CloneTransformed(local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
                     int index = clone ? meshes.Count : meshes.IndexOf(mesh);
                     if (clone) meshes.Add(result);
                     else meshes[index] = result;
