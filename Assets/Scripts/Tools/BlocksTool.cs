@@ -426,18 +426,28 @@ namespace TiltBrush
             bool valid = batches.Count > 0 && (!(held || down || Dragging) ||
                 batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts)));
             m_Material.color = valid || !held ? Color.cyan : Color.red;
-            PreparePreviewLines(batches.Sum(batch => batch.cuts.Count), false);
+            bool gpu = batches.Count > 0 && (m_PreviewBatch ??= new PreviewBatch()).Begin();
+            PreparePreviewLines(gpu ? 0 : batches.Sum(batch => batch.cuts.Count), false);
             int index = 0;
             foreach (var (part, cuts) in batches)
             {
+                var frame = part.NativeMeshToWorld;
                 foreach (var cut in cuts)
                 {
+                    var start = frame.MultiplyPoint3x4(cut.A.Position);
+                    var end = frame.MultiplyPoint3x4(cut.B.Position);
+                    if (gpu)
+                    {
+                        m_PreviewBatch.AddSegment(start, end);
+                        continue;
+                    }
                     var line = m_PreviewLines[index++];
                     line.positionCount = 2;
-                    line.SetPosition(0, part.LocalToWorld.MultiplyPoint3x4(cut.A.Position * App.METERS_TO_UNITS));
-                    line.SetPosition(1, part.LocalToWorld.MultiplyPoint3x4(cut.B.Position * App.METERS_TO_UNITS));
+                    line.SetPosition(0, start);
+                    line.SetPosition(1, end);
                 }
             }
+            if (gpu) m_PreviewBatch.Flush(gameObject.layer, !valid && held);
             if (down) m_Target = hit;
             if (Dragging && !held)
             {
