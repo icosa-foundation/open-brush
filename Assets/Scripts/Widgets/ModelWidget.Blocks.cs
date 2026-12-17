@@ -391,7 +391,10 @@ namespace TiltBrush
             var origin = template.GetModelOrigin();
             try
             {
-                var colors = next.materials.ToDictionary(material => material.materialId, material => material.color);
+                // A grouped edit can rebuild many parts. Unity copies the buffers
+                // on upload, so keep a single scratch set for this revision.
+                BlocksModelImporter.MeshBuffers buffers = null;
+                Dictionary<int, int> colors = null;
                 for (int i = 0; i < next.meshes.Count; i++)
                 {
                     var source = next.meshes[i];
@@ -401,7 +404,9 @@ namespace TiltBrush
                     if (source.faceCount == 0) continue;
                     var mesh = new Mesh { name = $"Mesh {source.id}" };
                     replacements.Add(i, mesh);
-                    slotMap[i] = BlocksModelImporter.FillMesh(mesh, source, colors);
+                    colors ??= next.materials.ToDictionary(material => material.materialId, material => material.color);
+                    slotMap[i] = BlocksModelImporter.FillMesh(mesh, source, colors,
+                        buffers: buffers ??= new BlocksModelImporter.MeshBuffers());
                 }
             }
             catch
@@ -459,9 +464,14 @@ namespace TiltBrush
                 if (!visible || mesh == null) continue;
                 // Preserve renderer materials and ghost overrides. New parts inherit the
                 // source material layout when cloning or splitting an existing mesh.
-                int[] slots = slotMap.TryGetValue(i, out var editedSlots) ? editedSlots :
-                    template.meshes[i].GetFaces().Select(f => BlocksModelImporter.MaterialSlot(f.properties.materialId))
+                if (!slotMap.TryGetValue(i, out var slots))
+                {
+                    // Undo can restore the imported mesh. Resolve its layout once
+                    // for the displayed part and the matching snap ghost.
+                    slots = template.meshes[i].GetFaces().Select(f => BlocksModelImporter.MaterialSlot(f.properties.materialId))
                         .Append(0).Distinct().OrderBy(slot => slot).ToArray();
+                    slotMap.Add(i, slots);
+                }
                 // Selection caches only active renderers. A restored slot may
                 // have been hidden when the cache was built, just like a new part.
                 bool appeared = i >= previous.meshes.Count || previous.meshes[i].faceCount == 0;
