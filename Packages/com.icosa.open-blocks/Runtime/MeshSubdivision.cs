@@ -28,7 +28,11 @@ namespace com.google.apps.peltzer.client.model.core
             if (a.Start == a.End) return cuts;
             int index = ring.IndexOf(a.Start);
             if (index < 0) return cuts;
-            if (ring[(index+1)%4] != a.End) index = ring.IndexOf(a.End);
+            if (ring[(index+1)%4] != a.End)
+            {
+                index = (index + 3) % 4;
+                if (ring[index] != a.End) return cuts;
+            }
             Vector3 start = mesh.VertexPositionInMeshCoords(ring[index]);
             Vector3 edge = mesh.VertexPositionInMeshCoords(ring[(index+1)%4]) - start;
             if (edge.sqrMagnitude == 0) return cuts;
@@ -81,13 +85,13 @@ namespace com.google.apps.peltzer.client.model.core
                     }
                     if (next == null) return;
                     var ids = next.vertexIds;
-                    var start = mesh.VertexPositionInMeshCoords(ids[index]);
-                    var edge = mesh.VertexPositionInMeshCoords(ids[(index + 1) % 4]) - start;
-                    if (edge.sqrMagnitude == 0) return;
-                    float t = Vector3.Dot(entry.Position - start, edge) / edge.sqrMagnitude;
+                    if ((mesh.VertexPositionInMeshCoords(entry.End) -
+                        mesh.VertexPositionInMeshCoords(entry.Start)).sqrMagnitude == 0) return;
+                    // Carry the original fraction across the strip. Reprojecting a rounded
+                    // point on every edge accumulates drift, especially on narrow quads.
                     int v0 = ids[(index + 3) % 4], v1 = ids[(index + 2) % 4];
-                    var exit = new Endpoint { Start = v0, End = v1, Position = Vector3.Lerp(
-                        mesh.VertexPositionInMeshCoords(v0), mesh.VertexPositionInMeshCoords(v1), t) };
+                    if (ids[index] != entry.Start) (v0, v1) = (v1, v0);
+                    var exit = Along(v0, v1, fraction);
                     if (Key(v0,v1) == Key(a.Start,a.End)) exit = a;
                     if (Key(v0,v1) == Key(b.Start,b.End)) exit = b;
                     if (!AddCut(next, entry, exit)) return;
