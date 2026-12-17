@@ -512,7 +512,6 @@ namespace TiltBrush
                 m_Target = m_Selection[0];
                 m_MeshPivotLocal = m_Target.Part.InverseTransformPoint(m_MeshHandles.Pivot);
                 targets = m_Selection;
-                ClearMoveSnap();
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
             }
             if (m_GroupStep)
@@ -554,7 +553,7 @@ namespace TiltBrush
         private static bool WillUngroup(List<FaceHit> targets) => targets[0].Mesh.groupId != MMesh.GROUP_NONE &&
             targets.All(h => h.Mesh.groupId == targets[0].Mesh.groupId);
 
-        private static List<FaceHit> SetMeshGroup(List<FaceHit> targets, bool keepSelection)
+        private List<FaceHit> SetMeshGroup(List<FaceHit> targets, bool keepSelection)
         {
             var canvas = targets[0].Widget.Canvas;
             var indices = keepSelection ? new List<int>(targets.Count) : null;
@@ -577,7 +576,7 @@ namespace TiltBrush
 
         // Bake motion into native vertices. Keeping the mean mesh offset fixed preserves
         // the widget origin when the .blocks payload is embedded and subsequently imported.
-        private static List<FaceHit> ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
+        private List<FaceHit> ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
             bool clone, bool keepSelection, bool stamp = false)
         {
             var widget = targets[0].Widget;
@@ -620,10 +619,11 @@ namespace TiltBrush
                 }
                 return meshes;
             }, selectedSlots: indices);
-            return changed && keepSelection ? ResolveMeshSelection(canvas, indices) : null;
+            if (!changed || !keepSelection) return null;
+            return ResolveMeshSelection(canvas, indices, stamp ? targets[0].Mesh : null);
         }
 
-        private static List<FaceHit> ResolveMeshSelection(CanvasScript canvas, List<int> indices)
+        private List<FaceHit> ResolveMeshSelection(CanvasScript canvas, List<int> indices, MMesh stampSource = null)
         {
             // The edit can replace the owning widget, the part transforms and the meshes.
             var owner = ModelWidget.LayerBlocksModel(canvas);
@@ -642,6 +642,7 @@ namespace TiltBrush
                     Part = partTransform, LocalToWorld = partTransform.localToWorldMatrix
                 });
             }
+            if (stampSource != null) RefreshStampSnap(stampSource, selection[0], parts);
             return selection;
         }
     }

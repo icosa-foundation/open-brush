@@ -59,6 +59,31 @@ namespace TiltBrush
             return best;
         }
 
+        private void RefreshStampSnap(MMesh source, FaceHit rebound, Dictionary<int, Transform> parts)
+        {
+            // A stamp continues the same drag. Keep the wand hysteresis and the
+            // locked reference so the new copy cannot immediately attract the source.
+            m_SnapGeometry.Clear();
+            if (!m_HasSnapPreview || m_SnapTarget.Match.Kind == Space.Universal) return;
+            if (source != rebound.Mesh)
+            {
+                // Adoption can change the source coordinate system.
+                ClearMoveSnap();
+                return;
+            }
+
+            if (RefreshSnapReference()) return;
+            // The layer edit can replace renderers even on unchanged meshes.
+            var hit = m_SnapTarget.Hit;
+            if (hit.Widget == rebound.Widget && hit.Matches(rebound.Widget.EditableBlocksDocument) &&
+                parts.TryGetValue(hit.DocumentIndex, out var part))
+            {
+                m_SnapTarget.Hit.Part = part;
+                if (RefreshSnapReference()) return;
+            }
+            ClearMoveSnap();
+        }
+
         private bool RefreshSnapReference()
         {
             if (m_SnapTarget.Match.Kind == Space.Universal) return true;
