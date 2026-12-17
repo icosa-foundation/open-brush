@@ -132,7 +132,8 @@ namespace TiltBrush
             return Mathf.Clamp(Mathf.Pow(1.2f, steps), 0.05f, 20f);
         }
         private bool m_StickLatched;
-        private bool m_Placing;
+        private CanvasScript m_PlacementCanvas;
+        private Pose m_CubePose;
         private MMesh m_CubeSnapSource;
         private Mesh m_CubePreviewMesh;
         private Material m_CubePreviewMaterial;
@@ -146,7 +147,7 @@ namespace TiltBrush
         public override bool AllowsWidgetManipulation() => !InputBlocked();
         public override bool AllowWorldTransformation() => !InputBlocked();
         public override bool InputBlocked() =>
-            Dragging || m_Placing || m_Sweeping || m_StepTargets != null || m_SurfaceStroke != null;
+            Dragging || m_PlacementCanvas != null || m_Sweeping || m_StepTargets != null || m_SurfaceStroke != null;
 
         public override void EnableTool(bool enable)
         {
@@ -242,7 +243,7 @@ namespace TiltBrush
             }
             ClearMoveSnap();
             m_Target = default;
-            m_Placing = false;
+            m_PlacementCanvas = null;
             m_CutMouseDrag = Vector2.zero;
             m_CutPreview.Clear();
             m_Pull = 0;
@@ -350,6 +351,17 @@ namespace TiltBrush
             var center = ray.GetPoint((desktop ? 0.6f : 0.16f) * App.METERS_TO_UNITS);
             var canvas = App.Scene.ActiveCanvas;
             var axes = canvas.transform.rotation;
+            if (m_PlacementCanvas != null && m_PlacementCanvas != canvas)
+            {
+                CancelGesture();
+                return;
+            }
+            if (!desktop && m_PlacementCanvas != null && !held)
+            {
+                // Trigger release may move the brush or drop the snap modifier.
+                FinishCube(desktop);
+                return;
+            }
             BeginOutline(CubeOutline.Length, false);
             bool blocked = !desktop && ModelWidget.LayerBlocksModel(canvas)?.CubePlacementIssue(canvas) != null;
             if (blocked)
@@ -364,7 +376,7 @@ namespace TiltBrush
                 m_CubeSnapSource ??= Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one, 0);
                 var frame = Matrix4x4.TRS(center, axes, Vector3.one * CubeHalfSize);
                 if (!UpdatePlacementSnap(m_CubeSnapSource, null, frame, MoveSnapPressure(false),
-                    m_Placing && !held, false, out var correction))
+                    false, false, out var correction))
                 {
                     CancelGesture();
                     EatInput();
@@ -374,15 +386,21 @@ namespace TiltBrush
                 axes = correction.rotation * axes;
             }
             ShowCube(center, axes, blocked);
-            if (down) m_Placing = true;
-            if (m_Placing && !held)
+            if (down) m_PlacementCanvas = canvas;
+            if (m_PlacementCanvas == null) return;
+            m_CubePose = new Pose(center, axes);
+            if (!held) FinishCube(desktop);
+        }
+
+        private void FinishCube(bool desktop)
+        {
+            if (SnapReferenceValid())
             {
-                var placed = ModelWidget.PlaceBlocksCube(center, CubeHalfSize, axes);
+                var placed = ModelWidget.PlaceBlocksCube(m_CubePose.position, CubeHalfSize, m_CubePose.rotation);
                 if (placed != null && !desktop)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
-                m_Placing = false;
-                ClearMoveSnap();
             }
+            CancelGesture();
         }
 
         internal static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>

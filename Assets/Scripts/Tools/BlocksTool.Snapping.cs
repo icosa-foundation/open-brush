@@ -88,6 +88,9 @@ namespace TiltBrush
             ClearMoveSnap();
         }
 
+        private bool SnapReferenceValid() =>
+            !m_SnapLocked || !m_HasSnapPreview || RefreshSnapReference();
+
         private bool RefreshSnapReference()
         {
             if (m_SnapTarget.Match.Kind == Space.Universal) return true;
