@@ -35,7 +35,7 @@ namespace com.google.apps.peltzer.client.model.core
             float fraction = snap ? 0.5f : Mathf.Clamp01(Vector3.Dot(a.Position-start,edge)/edge.sqrMagnitude);
             a = Along(ring[index],ring[(index+1)%4],fraction);
             b = Along(ring[(index+3)%4],ring[(index+2)%4],fraction);
-            AddCut(face, a, b);
+            if (!AddCut(face, a, b)) return cuts;
             var visited = new HashSet<int> { face.id };
             Follow(a);
             Follow(b);
@@ -49,12 +49,15 @@ namespace com.google.apps.peltzer.client.model.core
             Endpoint ResolveCorner(Endpoint p) => FaceSubdivision.OnSegment(p.Start, p.End,
                 mesh.VertexPositionInMeshCoords(p.Start), mesh.VertexPositionInMeshCoords(p.End), p.Position);
 
-            void AddCut(Face target, Endpoint entry, Endpoint exit)
+            bool AddCut(Face target, Endpoint entry, Endpoint exit)
             {
                 var first = ResolveCorner(entry);
                 var second = ResolveCorner(exit);
-                if (FaceSubdivision.IsInteriorCut(target, first, second))
-                    cuts.Add(new Cut(target.id, first, second));
+                if (!FaceSubdivision.IsInteriorCut(target, first, second) ||
+                    !FaceSubdivision.ContainsPoint(mesh, target, (first.Position + second.Position) * 0.5f))
+                    return false;
+                cuts.Add(new Cut(target.id, first, second));
+                return true;
             }
 
             void Follow(Endpoint entry)
@@ -87,7 +90,7 @@ namespace com.google.apps.peltzer.client.model.core
                         mesh.VertexPositionInMeshCoords(v0), mesh.VertexPositionInMeshCoords(v1), t) };
                     if (Key(v0,v1) == Key(a.Start,a.End)) exit = a;
                     if (Key(v0,v1) == Key(b.Start,b.End)) exit = b;
-                    AddCut(next, entry, exit);
+                    if (!AddCut(next, entry, exit)) return;
                     visited.Add(next.id);
                     entry = exit;
                 }
@@ -112,7 +115,14 @@ namespace com.google.apps.peltzer.client.model.core
                     float da = plane.GetDistanceToPoint(start), db = plane.GetDistanceToPoint(end);
                     if (Mathf.Abs(da) < 1e-6f) hits.Add(new Endpoint { Start = a, End = a, Position = start });
                     else if (Mathf.Abs(db) >= 1e-6f && (da > 0) != (db > 0))
-                        hits.Add(FaceSubdivision.OnSegment(a, b, start, end, Vector3.Lerp(start, end, da / (da - db))));
+                    {
+                        // Adjacent polygons traverse this edge in opposite directions.
+                        // Use one interpolation order so both reuse the same corner even
+                        // at the exact threshold on a narrow edge.
+                        var position = a < b ? Vector3.Lerp(start, end, da / (da - db))
+                                             : Vector3.Lerp(end, start, db / (db - da));
+                        hits.Add(FaceSubdivision.OnSegment(a, b, start, end, position));
+                    }
                 }
                 hits.Sort((x,y) => Vector3.Dot(x.Position-y.Position, axis).CompareTo(0f));
                 for (int i = 1; i < hits.Count; i++)

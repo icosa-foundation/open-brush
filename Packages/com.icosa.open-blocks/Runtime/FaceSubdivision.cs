@@ -20,7 +20,7 @@ namespace com.google.apps.peltzer.client.model.core
             const float reuseSquared = 0.00000025f;
             float da = (position - start).sqrMagnitude;
             float db = (position - end).sqrMagnitude;
-            if (da < reuseSquared && da <= db) return new Endpoint { Start = a, End = a, Position = start };
+            if (da < reuseSquared && (da < db || (da == db && a < b))) return new Endpoint { Start = a, End = a, Position = start };
             if (db < reuseSquared) return new Endpoint { Start = b, End = b, Position = end };
             return new Endpoint { Start = a, End = b, Position = position };
         }
