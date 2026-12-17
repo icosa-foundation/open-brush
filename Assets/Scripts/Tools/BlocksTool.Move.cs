@@ -162,6 +162,7 @@ namespace TiltBrush
         private Quaternion m_MeshAxes;
         private const int MeshScaleAxes = 7;
         private bool m_MovePivot;
+        private bool m_HoverMeshCenter;
         private Vector3? m_MeshPivotLocal;
 
         private Vector3 MeshPivot => m_MeshPivotLocal.HasValue
@@ -313,6 +314,7 @@ namespace TiltBrush
             if (idle) RefreshSelectionFrames();
             var handle = idle && !desktop && !m_Sweeping && m_Selection.Count > 0
                 ? UpdateMeshHandleHover(ray.origin, down) : Handle.None;
+            m_HoverMeshCenter = handle == Handle.Center;
             bool handleHit = down && handle != Handle.None;
             if (handleHit) hover = m_Selection[0];
             else if (idle && down)

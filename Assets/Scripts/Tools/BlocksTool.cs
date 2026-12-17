@@ -41,8 +41,9 @@ namespace TiltBrush
             {
                 EditMode.Erase => m_DeletePart,
                 EditMode.Paint => m_PaintWhole,
-                EditMode.Move => m_Clone || m_MovePivot,
-                EditMode.Select when m_MovePivot => true,
+                // At the center the button edits the pivot, even in Clone mode.
+                EditMode.Move or EditMode.Select when m_MovePivot || m_HoverMeshCenter => m_MovePivot,
+                EditMode.Move => m_Clone,
                 EditMode.Boolean => m_BooleanMode != 0,
                 EditMode.SubdivideFace => m_CutMode != CutMode.Face,
                 EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar,
@@ -236,6 +237,7 @@ namespace TiltBrush
             ClearMovePreview();
             if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
+            m_HoverMeshCenter = false;
             m_MovePivot = false;
             if (!keepMeshes)
             {
