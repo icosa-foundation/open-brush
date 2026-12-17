@@ -426,9 +426,9 @@ namespace com.google.apps.peltzer.client.model.core
             /// <returns></returns>
             private void CommitOperation(bool recalculateNormals)
             {
-                // Until all tools cause the reverse table to be updated - it will enter inaccurate
-                // states.  Until then, we need to disable updates and use of it (while still letting allowing us to build out and
-                // test its functionality for controlled cases).
+                // Update an existing adjacency index in place. A fresh revision can
+                // derive it from its final faces on first use, just like MMesh.Clone.
+                var adjacency = targetMesh._reverseTable;
 
 #if UNITY_EDITOR
           if (!targetMesh.operationInProgress) {
@@ -443,14 +443,9 @@ namespace com.google.apps.peltzer.client.model.core
                     Face deletedFace;
                     // The face may not be in the mesh (e.g. it was added and deleted within this same operation).
                     if (!targetMesh.facesById.TryGetValue(id, out deletedFace)) continue;
-                    foreach (int vertIndex in deletedFace.vertexIds)
-                    {
-                        HashSet<int> facesForVert;
-                        if (targetMesh.reverseTable.TryGetValue(vertIndex, out facesForVert))
-                        {
-                            facesForVert.Remove(id);
-                        }
-                    }
+                    if (adjacency != null)
+                        foreach (int vertIndex in deletedFace.vertexIds)
+                            if (adjacency.TryGetValue(vertIndex, out var incident)) incident.Remove(id);
 
                     targetMesh.facesById.Remove(id);
                 }
@@ -458,7 +453,7 @@ namespace com.google.apps.peltzer.client.model.core
                 foreach (int id in deletedVertices)
                 {
                     targetMesh.verticesById.Remove(id);
-                    targetMesh.reverseTable.Remove(id);
+                    adjacency?.Remove(id);
 
                 }
 
@@ -470,36 +465,36 @@ namespace com.google.apps.peltzer.client.model.core
                     foreach (KeyValuePair<int, Face> pair in modifiedFaces)
                     {
                         Face oldFace;
-                        if (targetMesh.TryGetFace(pair.Key, out oldFace))
+                        if (adjacency != null && targetMesh.TryGetFace(pair.Key, out oldFace))
                         {
                             foreach (int vertIndex in oldFace.vertexIds)
                             {
                                 if (deletedVertices.Contains(vertIndex)) continue;
-                                targetMesh.reverseTable[vertIndex].Remove(pair.Key);
+                                adjacency[vertIndex].Remove(pair.Key);
                             }
                         }
 
                         targetMesh.facesById[pair.Key] = pair.Value;
-
+                        faceIdsToRecalc.Add(pair.Key);
+                        if (adjacency == null) continue;
                         foreach (int vertIndex in pair.Value.vertexIds)
                         {
                             HashSet<int> faceSet;
-                            if (!targetMesh.reverseTable.TryGetValue(vertIndex, out faceSet))
+                            if (!adjacency.TryGetValue(vertIndex, out faceSet))
                             {
                                 faceSet = new HashSet<int>();
-                                targetMesh.reverseTable[vertIndex] = faceSet;
+                                adjacency[vertIndex] = faceSet;
                             }
                             faceSet.Add(pair.Key);
-
                         }
-                        faceIdsToRecalc.Add(pair.Key);
                     }
 
                     // Handle new and modified verts
                     foreach (KeyValuePair<int, Vertex> pair in modifiedVertices)
                     {
                         targetMesh.verticesById[pair.Key] = pair.Value;
-                        // A newly added vertex that no face references yet has no reverse table entry.
+                        // Faces using new IDs were already queued above.
+                        if (!recalculateNormals || addedVertices.Contains(pair.Key)) continue;
                         HashSet<int> facesForVert;
                         if (targetMesh.reverseTable.TryGetValue(pair.Key, out facesForVert))
                         {
