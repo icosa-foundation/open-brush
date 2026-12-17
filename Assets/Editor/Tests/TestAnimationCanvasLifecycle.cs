@@ -2132,6 +2132,33 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator DeletingAHoldRestoresSelectedContentAndPlayheadOnUndo()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 3 }, new[] { 3 } }, new[] { true, true });
+            var drawing = manager.GetOrCreateContentCanvas(1, 1);
+            var stroke = AddPaintStroke(drawing, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            manager.SelectTimelineFrame(1, 1);
+            memory.PerformAndRecordCommand(new SelectCommand(new[] { stroke }, null, TrTransform.identity, initial: true));
+            Assert.AreSame(App.Scene.SelectionCanvas, stroke.Canvas);
+            Assert.IsTrue(memory.PerformAndRecordCommand(new DeleteFrameCommand()));
+            Assert.IsFalse(SelectionManager.m_Instance.HasSelection);
+            Assert.AreSame(drawing, stroke.Canvas);
+            Assert.IsEmpty(SketchWriter.EnumerateAdjustedSnapshots(new[] { stroke }));
+            memory.StepBack();
+            Assert.AreEqual(1, manager.FrameOn);
+            Assert.AreSame(drawing, App.Scene.ActiveCanvas);
+            Assert.AreSame(App.Scene.SelectionCanvas, stroke.Canvas);
+            memory.StepForward();
+            Assert.AreSame(drawing, stroke.Canvas);
+            Assert.IsFalse(SelectionManager.m_Instance.HasSelection);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator ResizeHoldRestoresTheEditedFrameAfterScrubbing()
         {
             var manager = App.Scene.animationUI_manager;

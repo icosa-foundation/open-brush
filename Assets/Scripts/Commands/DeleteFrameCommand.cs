@@ -16,19 +16,18 @@ namespace TiltBrush.FrameAnimation
 {
     public class DeleteFrameCommand : BaseCommand
     {
-        private (int, int) m_TimelineLocation;
-        private (int, int) m_InsertingAt;
-        AnimationUI_Manager m_Manager;
-        bool m_ExpandTimeline;
-        bool m_JustMoved = true;
-        int m_FrameOnStart;
-        AnimationUI_Manager.DeleteFrameOperation m_Operation;
-        bool m_IsApplied;
+        private readonly (int Track, int Frame) m_TimelineLocation;
+        private readonly AnimationUI_Manager m_Manager;
+        private readonly BaseCommand m_Deselect;
+        private AnimationUI_Manager.DeleteFrameOperation m_Operation;
+        private bool m_IsApplied;
 
         public DeleteFrameCommand()
         {
             m_Manager = App.Scene.animationUI_manager;
-            m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
+            m_TimelineLocation = m_Manager.GetActiveFrameLocation();
+            if (AnimationUI_Manager.SelectionReferencesCanvas(App.Scene.ActiveCanvas))
+                m_Deselect = SelectionManager.m_Instance.CreateEndSelectionCommand();
         }
 
         public override bool NeedsSave => true;
@@ -37,12 +36,18 @@ namespace TiltBrush.FrameAnimation
 
         protected override void OnRedo()
         {
-            m_Operation = m_Manager.RemoveKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
+            // The detached drawing must own its selected strokes and widgets
+            // before removal, or they will outlive it on the selection canvas.
+            m_Deselect?.Redo();
+            m_Operation = m_Manager.RemoveKeyFrame(m_TimelineLocation.Track, m_TimelineLocation.Frame);
             m_IsApplied = m_Operation.Succeeded;
+            if (m_IsApplied) m_Operation.Location = m_TimelineLocation;
+            else m_Deselect?.Undo();
         }
 
         protected override void OnDispose()
         {
+            m_Deselect?.Dispose();
             if (m_IsApplied)
             {
                 m_Manager.DiscardDeleteFrameOperationUndoState(m_Operation);
@@ -53,6 +58,7 @@ namespace TiltBrush.FrameAnimation
         {
             m_Manager.UndoDeleteFrameOperation(m_Operation);
             m_IsApplied = false;
+            m_Deselect?.Undo();
         }
     }
 } // namespace TiltBrush.FrameAnimation

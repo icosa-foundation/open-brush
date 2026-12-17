@@ -1945,8 +1945,11 @@ namespace TiltBrush.FrameAnimation
         internal bool GetFrameFilledWithoutStats(CanvasScript canvas)
         {
             if (canvas == null) return false;
-            if (CanvasHasActiveContent(canvas)) return true;
+            return CanvasHasActiveContent(canvas) || SelectionReferencesCanvas(canvas);
+        }
 
+        internal static bool SelectionReferencesCanvas(CanvasScript canvas)
+        {
             // Selection can change its source canvases without moving anything on those canvases.
             // Only cache content physically on the drawing.
             var selection = SelectionManager.m_Instance;
