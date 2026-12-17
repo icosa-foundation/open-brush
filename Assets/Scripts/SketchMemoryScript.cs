@@ -878,12 +878,8 @@ namespace TiltBrush
         public bool MemorizeStrokeRepaint(GameObject rObject, bool recolor, bool rebrush, bool resize, bool jitter = false)
         {
             var brush = rObject.GetComponent<BaseBrushScript>();
-            if (brush)
-            {
+            return brush != null && brush.Stroke != null &&
                 MemorizeStrokeRepaint(brush.Stroke, recolor, rebrush, resize, jitter);
-                return true;
-            }
-            return false;
         }
 
         /// Removes stroke from our list only.
