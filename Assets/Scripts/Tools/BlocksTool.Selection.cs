@@ -494,6 +494,14 @@ namespace TiltBrush
                     // Resolve split faces and surviving caps against the same revision as the fill.
                     hit.Mesh = part.Accepted ?? hit.Mesh;
                     hit.Kind = Element.Face;
+                    if (part.Accepted != null && part.CollapsedCaps != null)
+                    {
+                        foreach (var (start, end) in part.CollapsedCaps)
+                        {
+                            if (start == end) Dot(hit.Vertex(start));
+                            else Segment(hit.Vertex(start), hit.Vertex(end));
+                        }
+                    }
                     IReadOnlyCollection<int> faces = Mode == EditMode.Extrude ? part.Faces :
                         part.Accepted == null ? part.OriginalFaces : part.AffectedFaces;
                     foreach (int id in faces)
@@ -507,16 +515,21 @@ namespace TiltBrush
             else foreach (var item in m_Selection)
             {
                 var ids = ElementIds(item);
-                if (item.Kind == Element.Vertex)
-                {
-                    var point = item.Vertex(ids.First());
-                    var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
-                    Segment(point - right, point + right);
-                }
+                if (item.Kind == Element.Vertex) Dot(item.Vertex(ids.First()));
                 else Draw(ids.Select(item.Vertex), item.Kind == Element.Face);
             }
             if (gpu) m_PreviewBatch.Flush(gameObject.layer, dragging && !m_PreviewValid);
             for (int i = index; i < m_PreviewLines.Count; i++) m_PreviewLines[i].enabled = false;
+
+            void Dot(Vector3 point)
+            {
+                if (gpu) m_PreviewBatch.AddDot(point);
+                else
+                {
+                    var right = App.VrSdk.GetVrCamera().transform.right * TipRadius;
+                    Segment(point - right, point + right);
+                }
+            }
 
             void Segment(Vector3 start, Vector3 end)
             {

@@ -54,9 +54,13 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        private static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
-            float mergeDistance, float? distance, bool allowNoncoplanarFaces)
+        // A tapered cap can disappear as a polygon while leaving a tip or ridge on
+        // the walls. Report only surviving vertex IDs from the resulting mesh.
+        public static MMesh Extrude(MMesh source, IEnumerable<int> faceIds, Matrix4x4 motion,
+            float mergeDistance, float? distance, bool allowNoncoplanarFaces,
+            ISet<(int start, int end)> collapsedCaps = null)
         {
+            collapsedCaps?.Clear();
             var remaining = new HashSet<int>(faceIds);
             var selected = distance.HasValue ? new HashSet<int>(remaining) : null;
             var mesh = source.Clone();
@@ -110,6 +114,7 @@ namespace com.google.apps.peltzer.client.model.core
                 originals.UnionWith(positions.Keys);
                 var merged = mergeDistance > 0 ? MergeCapVertices(regionFaces, positions, mergeDistance) : null;
                 int CapId(int id) => merged == null ? id : merged[id];
+                List<(int start, int end)> collapsed = null;
                 var capIds = new Dictionary<int, int>();
                 int CapVertex(int id)
                 {
@@ -129,7 +134,15 @@ namespace com.google.apps.peltzer.client.model.core
                         if (cap.Count == 0 || cap[cap.Count - 1] != mapped) cap.Add(mapped);
                     }
                     if (cap.Count > 1 && cap[0] == cap[cap.Count - 1]) cap.RemoveAt(cap.Count - 1);
-                    if (cap.Count < 3) op.DeleteFace(face.id);
+                    if (cap.Count < 3)
+                    {
+                        op.DeleteFace(face.id);
+                        if (collapsedCaps != null && cap.Count > 0)
+                        {
+                            collapsed ??= new List<(int, int)>();
+                            collapsed.Add((cap[0], cap[^1]));
+                        }
+                    }
                     else if (cap.Distinct().Count() != cap.Count) return null;
                     else
                     {
@@ -154,6 +167,12 @@ namespace com.google.apps.peltzer.client.model.core
                     }
                     if (Vector3.Cross(r-p,s-p).sqrMagnitude == 0) return null;
                     op.AddFace(new List<int> { a, b, CapVertex(capB), CapVertex(capA) }, wall.Value);
+                }
+                if (collapsed == null) continue;
+                foreach (var (start, end) in collapsed)
+                {
+                    if (!capIds.TryGetValue(start, out int a) || !capIds.TryGetValue(end, out int b)) continue;
+                    collapsedCaps.Add(a <= b ? (a, b) : (b, a));
                 }
             }
             op.Commit();

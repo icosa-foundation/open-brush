@@ -19,6 +19,7 @@ namespace TiltBrush
             public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
                 Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
             public int[] Faces;
+            public HashSet<(int start, int end)> CollapsedCaps;
             public Matrix4x4 Taper;
             public float? NormalDistance;
             private HashSet<int> m_CapFaces;
@@ -305,11 +306,13 @@ namespace TiltBrush
                 if (Mode != EditMode.Extrude)
                     part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion,
                         m_PreviewWeld, m_PreviewAllowNoncoplanar, out part.AffectedFaces);
-                else if (part.NormalDistance.HasValue)
-                    part.Candidate = FaceExtrusion.PullAlongNormals(part.Hit.Mesh, part.Faces, part.Taper,
-                        mergeDistance, part.NormalDistance.Value, m_PreviewAllowNoncoplanar);
-                else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, part.Motion.Transform,
-                    mergeDistance, m_PreviewAllowNoncoplanar);
+                else
+                {
+                    if (preview && mergeDistance > 0) part.CollapsedCaps ??= new HashSet<(int, int)>();
+                    var transform = part.NormalDistance.HasValue ? part.Taper : part.Motion.Transform;
+                    part.Candidate = FaceExtrusion.Extrude(part.Hit.Mesh, part.Faces, transform,
+                        mergeDistance, part.NormalDistance, m_PreviewAllowNoncoplanar, part.CollapsedCaps);
+                }
                 if (part.Candidate == null || part.Candidate.SerializationLimitError() != null) return false;
             }
             // Accept all selected parts together. An invalid sample leaves the previous surfaces visible.
