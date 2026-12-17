@@ -110,7 +110,7 @@ namespace TiltBrush
         }
 
         private bool AbsorbBlocksDocument(PeltzerFile source, Matrix4x4 displayFrame, ModelWidget original,
-            List<int> selectedSlots)
+            List<int> selectedSlots, BlocksSurfaceStroke stroke)
         {
             // Imported parts are displayed relative to their mean offset. Use the
             // post-edit part transforms, including new clones and Boolean pieces.
@@ -120,7 +120,7 @@ namespace TiltBrush
             var command = AppendBlocksCommand(source, nativeToWorld, selectedSlots);
             if (command == null) return false;
             new HideWidgetCommand(original, command, propagate: false);
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+            BlocksSurfaceStroke.Record(command, stroke);
             return true;
         }
 

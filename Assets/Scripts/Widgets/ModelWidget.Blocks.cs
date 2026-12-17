@@ -179,7 +179,8 @@ namespace TiltBrush
             => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion,
                 null, Config.AllowNoncoplanarFaces));
 
-        internal bool PaintBlocksFace(int meshId, int faceId, Color32 color, bool wholeMesh = false)
+        internal bool PaintBlocksFace(int meshId, int faceId, Color32 color, bool wholeMesh = false,
+            BlocksSurfaceStroke stroke = null)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
             var material = BlocksModelImporter.PaintMaterial(source, color);
@@ -194,21 +195,21 @@ namespace TiltBrush
                     op.ModifyFace(face.id, face.vertexIds, new FaceProperties(material.materialId));
                 op.Commit();
                 return painted;
-            }, material);
+            }, material, stroke);
         }
 
-        internal bool EraseBlocksMesh(int meshId)
+        internal bool EraseBlocksMesh(int meshId, BlocksSurfaceStroke stroke = null)
         {
             var document = EditableBlocksDocument ?? Model.BlocksSource;
             if (document.meshes.Count(m => m.faceCount > 0) == 1)
             {
-                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(this));
+                BlocksSurfaceStroke.Record(new HideWidgetCommand(this), stroke);
                 return true;
             }
             // The import origin is the mean of all native mesh offsets. Retain the empty
             // mesh's ID and offset so surviving parts keep their placement after reopening.
             return EditBlocksMesh(meshId, mesh => new MMesh(mesh.id, mesh.offset, mesh.rotation,
-                new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds));
+                new Dictionary<int, Vertex>(), new Dictionary<int, Face>(), mesh.groupId, mesh.remixIds), stroke: stroke);
         }
 
         internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) => EditBlocksMesh(hit.Mesh.id,
@@ -236,7 +237,8 @@ namespace TiltBrush
             }
         }
 
-        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null)
+        private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit, PeltzerMaterial material = null,
+            BlocksSurfaceStroke stroke = null)
         {
             return EditBlocksMeshes(source =>
             {
@@ -244,7 +246,7 @@ namespace TiltBrush
                 if (index < 0) throw new ArgumentException($"Unknown Blocks mesh ID {meshId}.");
                 var edited = edit(source.meshes[index]);
                 return edited == null ? null : new List<MMesh>(source.meshes) { [index] = edited };
-            }, material);
+            }, material, stroke: stroke);
         }
 
         // Work on the new revision's table only. A palette filled by earlier
@@ -261,7 +263,7 @@ namespace TiltBrush
         // An edit can retain a selection by adding its new document indices to
         // selectedSlots. Layer adoption remaps them to their final display slots.
         internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null,
-            List<int> selectedSlots = null)
+            List<int> selectedSlots = null, BlocksSurfaceStroke stroke = null)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
@@ -272,7 +274,7 @@ namespace TiltBrush
             if (meshes == null) return false;
             if (meshes.All(mesh => mesh.faceCount == 0))
             {
-                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(this));
+                BlocksSurfaceStroke.Record(new HideWidgetCommand(this), stroke);
                 return true;
             }
             // The importer centers a document on its mean mesh offset. Keep that
@@ -309,7 +311,7 @@ namespace TiltBrush
             {
                 if (!destination.CanExtendBlocksModel(Canvas)) return false;
                 var frame = shape != null ? shape.BlocksLocalToWorld : BlocksDisplayFrame();
-                return destination.AbsorbBlocksDocument(after, frame, this, selectedSlots);
+                return destination.AbsorbBlocksDocument(after, frame, this, selectedSlots, stroke);
             }
             // The first native import can become the layer model in place. Undo
             // restores its unedited catalog geometry. Shapes retain their recipe on undo.
@@ -317,7 +319,7 @@ namespace TiltBrush
                 PlaceBlocksDocument(after, "Blocks Shape", Canvas,
                     TrTransform.TRS(transform.position, transform.rotation, 1), GetSignedWidgetSize(), shape);
             else
-                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new EditBlocksMeshCommand(this, after));
+                BlocksSurfaceStroke.Record(new EditBlocksMeshCommand(this, after), stroke);
             return true;
         }
 

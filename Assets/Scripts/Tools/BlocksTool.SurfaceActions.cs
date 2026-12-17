@@ -10,6 +10,7 @@ namespace TiltBrush
     public partial class BlocksTool
     {
         private readonly BlocksTargetPreview m_SurfaceTarget = new();
+        private BlocksSurfaceStroke m_SurfaceStroke;
         private bool m_PaintWhole;
         private bool m_DeletePart;
         private readonly BlocksResultPreview m_DissolvePreview = new();
@@ -74,7 +75,7 @@ namespace TiltBrush
                     m_SurfaceTarget.Draw(hit, true, new Color(1, 0.15f, 0.07f, 0.55f));
                     return;
                 }
-                if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id)) return;
+                if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id, m_SurfaceStroke ??= new BlocksSurfaceStroke())) return;
             }
             AudioManager.m_Instance.ShowHideWidget(false, hit.Point);
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
@@ -82,6 +83,7 @@ namespace TiltBrush
 
         private void UpdateSurfaceAction(Ray ray, bool down, bool held, bool desktop)
         {
+            if (down || !held) m_SurfaceStroke = null;
             bool sample = Mode == EditMode.Eyedropper;
             bool dissolve = Mode == EditMode.Erase && m_DeletePart;
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
@@ -122,7 +124,8 @@ namespace TiltBrush
             m_Material.color = Color.cyan;
             if (!held && !down)
                 m_SurfaceTarget.Draw(hit, m_PaintWhole, new Color32(paint.r, paint.g, paint.b, 210));
-            else if (hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, paint, m_PaintWhole))
+            else if (hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, paint, m_PaintWhole,
+                m_SurfaceStroke ??= new BlocksSurfaceStroke()))
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
     }

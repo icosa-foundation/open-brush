@@ -152,6 +152,7 @@ namespace TiltBrush
         {
             keepMeshes = keepMeshes && !InputBlocked() && m_Selection.Count > 0 &&
                 !(m_Selection[0].Widget is EditableModelWidget);
+            m_SurfaceStroke = null;
             ClearDissolvePreview();
             ClearBooleanPreview();
             ClearSurfacePreview();
