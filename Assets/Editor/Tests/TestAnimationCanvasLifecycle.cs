@@ -1308,12 +1308,18 @@ namespace TiltBrush.Tests
 
             var imported = memory.GetMemoryList.Where(s => s.Canvas == first || s.Canvas == last).ToArray();
             Assert.AreEqual(2, imported.Length);
-            memory.StepBack();
             manager.ConfigurePlaybackDiagnosticsForTests(true, differential: true);
             try
             {
-                manager.ResetPlaybackDiagnosticsForTests();
-                memory.ClearRedo();
+                using (manager.RetainTimelineDrawingsForSave())
+                {
+                    memory.StepBack();
+                    manager.ResetPlaybackDiagnosticsForTests();
+                    memory.ClearRedo();
+                    Assert.AreEqual(0, manager.CapturePlaybackDiagnosticsForTests().GlobalStrokeScans);
+                    Assert.IsTrue(imported.All(s => s.m_NodeByTime.List != null));
+                    Assert.IsNotNull(untouched.m_NodeByTime.List);
+                }
                 Assert.AreEqual(1, manager.CapturePlaybackDiagnosticsForTests().GlobalStrokeScans,
                     "Discarding the whole import should scan the sketch only once");
                 Assert.IsTrue(imported.All(s => s.m_NodeByTime.List == null));

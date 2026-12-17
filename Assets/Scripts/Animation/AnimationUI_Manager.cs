@@ -3910,7 +3910,7 @@ namespace TiltBrush.FrameAnimation
                 ReleaseTimelineSnapshot(before);
                 SelectTimelineFrame(previous.Track, previous.Frame);
                 DestroyTimelineCanvases(canvases);
-                foreach (var id in stored) TryDestroyPendingDrawing(id);
+                foreach (var id in stored) ReleaseOrphanedSource(id);
                 foreach (var track in added) m_TrackNames.Remove(track.Id);
                 ResetTimeline();
                 throw;
@@ -4158,8 +4158,8 @@ namespace TiltBrush.FrameAnimation
             IEnumerable<CanvasScript> additionalCanvases = null)
         {
             EnsureSparseTimeline();
-            AnimationTimelineModel.Snapshot snapshot = m_SparseTimeline.CreateSnapshot();
-            var drawingIds = new HashSet<AnimationDrawingId>(snapshot.DrawingIds);
+            // The save owns the drawing IDs, not a second copy of the timeline.
+            var drawingIds = new HashSet<AnimationDrawingId>(m_SparseTimeline.DrawingIds);
             if (additionalCanvases != null)
             {
                 foreach (CanvasScript canvas in additionalCanvases)
@@ -4172,7 +4172,7 @@ namespace TiltBrush.FrameAnimation
                 }
             }
             m_DrawingReferences.Retain(drawingIds);
-            return new DrawingReferenceLease(() => ReleaseSaveDrawingReferences(drawingIds));
+            return new DrawingReferenceLease(() => ReleaseDrawingReferences(drawingIds));
         }
 
         public void RetainDrawingForEditing(CanvasScript canvas)
@@ -4195,28 +4195,31 @@ namespace TiltBrush.FrameAnimation
             m_DrawingReferences.Release(drawingId);
             TryDemoteDrawingCanvas(canvas);
             TryDemotePendingDrawing(drawingId);
-            TryDestroyPendingDrawing(drawingId);
-        }
-
-        private void ReleaseSaveDrawingReferences(IEnumerable<AnimationDrawingId> drawingIds)
-        {
-            foreach (AnimationDrawingId drawingId in drawingIds)
-            {
-                m_DrawingReferences.Release(drawingId);
-                TryDemotePendingDrawing(drawingId);
-                TryDestroyPendingDrawing(drawingId);
-            }
+            if (m_PendingDrawingDestruction.Contains(drawingId)) DestroyTimelineCanvas(canvas);
         }
 
         private void ReleaseTimelineSnapshot(AnimationTimelineModel.Snapshot snapshot)
         {
-            if (snapshot == null) return;
-            foreach (AnimationDrawingId drawingId in snapshot.DrawingIds)
+            if (snapshot != null) ReleaseDrawingReferences(snapshot.DrawingIds);
+        }
+
+        private void ReleaseDrawingReferences(IEnumerable<AnimationDrawingId> drawingIds)
+        {
+            List<CanvasScript> pending = null;
+            foreach (AnimationDrawingId drawingId in drawingIds)
             {
                 m_DrawingReferences.Release(drawingId);
                 TryDemotePendingDrawing(drawingId);
-                TryDestroyPendingDrawing(drawingId);
+                ReleaseOrphanedSource(drawingId);
+                if (m_PendingDrawingDestruction.Contains(drawingId) &&
+                    !m_DrawingReferences.IsRetained(drawingId) &&
+                    m_Drawings.TryGetCanvas(drawingId, out var canvas))
+                {
+                    (pending ??= new List<CanvasScript>()).Add(canvas);
+                }
             }
+            // A save may be the last owner of many drawings after ClearRedo.
+            if (pending != null) DestroyTimelineCanvases(pending);
         }
 
         private void TryDemotePendingDrawing(AnimationDrawingId drawingId)
@@ -4308,7 +4311,7 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
-        private void TryDestroyPendingDrawing(AnimationDrawingId drawingId)
+        private void ReleaseOrphanedSource(AnimationDrawingId drawingId)
         {
             // A removed exposure can outlive its timeline entry through undo or a timesliced save.
             if (m_Drawings.TryGet(drawingId, out var drawing) && drawing.UnmaterializedStrokes != null &&
@@ -4316,14 +4319,7 @@ namespace TiltBrush.FrameAnimation
             {
                 drawing.RemoveUnmaterializedStrokesFromMemory();
                 m_Drawings.Remove(drawingId);
-                return;
             }
-            if (!m_PendingDrawingDestruction.Contains(drawingId) ||
-                !m_Drawings.TryGetCanvas(drawingId, out CanvasScript canvas))
-            {
-                return;
-            }
-            DestroyTimelineCanvas(canvas);
         }
 
         private void TryDestroyPendingEmptyCanvases()
