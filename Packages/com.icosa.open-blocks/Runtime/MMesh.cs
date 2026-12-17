@@ -77,6 +77,7 @@ namespace com.google.apps.peltzer.client.model.core
         private sealed class TopologyInfo
         {
             internal bool? Closed;
+            internal bool? FaceSizesValid;
         }
 
         private TopologyInfo m_Topology;
@@ -97,10 +98,16 @@ namespace com.google.apps.peltzer.client.model.core
                 return $"A Blocks mesh can contain at most {SerializationConsts.MAX_FACES_PER_MESH} faces.";
             if (remixIds?.Count > SerializationConsts.MAX_REMIX_IDS_PER_MMESH)
                 return $"A Blocks mesh can contain at most {SerializationConsts.MAX_REMIX_IDS_PER_MMESH} remix IDs.";
-            foreach (var face in facesById.Values)
-                if (face.vertexIds.Count > SerializationConsts.MAX_VERTICES_PER_FACE)
-                    return $"A Blocks face can contain at most {SerializationConsts.MAX_VERTICES_PER_FACE} vertices.";
+            if (!(Topology.FaceSizesValid ??= CheckFaceSizes()))
+                return $"A Blocks face can contain at most {SerializationConsts.MAX_VERTICES_PER_FACE} vertices.";
             return null;
+        }
+
+        private bool CheckFaceSizes()
+        {
+            foreach (var face in facesById.Values)
+                if (face.vertexIds.Count > SerializationConsts.MAX_VERTICES_PER_FACE) return false;
+            return true;
         }
 
         public int vertexCount { get { return verticesById.Count; } }
