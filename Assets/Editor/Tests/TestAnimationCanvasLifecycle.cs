@@ -3842,6 +3842,9 @@ namespace TiltBrush.Tests
                 };
                 SoundClipWidget.FromTiltSoundClip(ReadWrittenMetadata(expectedSound));
                 AssertPlacement(widgets.SoundClipWidgets.Single(), authored);
+                var luaSound = new LayerApiWrapper(authored).sounds[0];
+                Assert.IsFalse(luaSound.ready);
+                Assert.IsTrue(luaSound.failed);
                 var sound = ReadWrittenMetadata(MetadataUtils.GetTiltSoundClip(mapping)).Single();
                 Assert.AreEqual((1, 1), (sound.LayerId, sound.FrameId));
                 Assert.AreEqual((expectedSound.FilePath, expectedSound.AspectRatio), (sound.FilePath, sound.AspectRatio));
@@ -3865,6 +3868,9 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(Newtonsoft.Json.JsonConvert.DeserializeObject<TiltVideo>("{}").Loop);
 
                 var luaVideo = new LayerApiWrapper(authored).videos[0];
+                Assert.IsFalse(luaVideo.ready);
+                Assert.IsTrue(luaVideo.failed);
+                Assert.IsFalse(videoWidget.VideoController.IsLoading);
                 Assert.IsFalse(luaVideo.playing);
                 Assert.AreEqual(4.5f, luaVideo.time);
                 luaVideo.loop = true;

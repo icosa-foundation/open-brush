@@ -43,7 +43,7 @@ namespace TiltBrush
 
             public bool Initialized => m_VideoInitialized;
             public string Error { get; private set; }
-            public bool IsLoading => !m_Disposed && !Initialized && Error == null;
+            public bool IsLoading => !m_Disposed && !Initialized && Error == null && m_Preparation != null;
             internal bool IsDisposed => m_Disposed;
             internal long Frame => m_VideoPlayer != null ? m_VideoPlayer.frame : -1;
 
@@ -147,6 +147,13 @@ namespace TiltBrush
                 // other media without asynchronous copy-on-change complexity. If sharing becomes
                 // worthwhile, acquire a shared playback session here and detach in the setters.
                 referenceVideo.m_Controllers.Add(this);
+                if (string.IsNullOrEmpty(referenceVideo.AbsolutePath))
+                {
+                    // A saved placeholder has no decoder to wait for. FromTiltVideo
+                    // already identified the missing file in the console.
+                    Error = "Video file is unavailable.";
+                    m_ErrorReported = true;
+                }
                 SetCanvasActive(canvasActive);
             }
 
@@ -163,8 +170,7 @@ namespace TiltBrush
                     Playing = m_Playing;
                     Volume = m_Volume;
                 }
-                else if (active && m_Preparation == null && Error == null &&
-                         !string.IsNullOrEmpty(m_ReferenceVideo.AbsolutePath))
+                else if (active && m_Preparation == null && Error == null)
                 {
                     // Loading a sketch needn't start a decoder for every drawing.
                     m_Preparation = PrepareVideoPlayer();

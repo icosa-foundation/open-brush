@@ -17,6 +17,12 @@ namespace TiltBrush
 
         public override string ToString() => $"Sound({m_Widget})";
 
+        [LuaDocsDescription("True once the sound is prepared for playback")]
+        public bool ready => Widget.SoundClipController.Initialized && !failed;
+
+        [LuaDocsDescription("True if the file is unavailable or playback failed")]
+        public bool failed => Widget.SoundClipController.Error != null;
+
         [LuaDocsDescription("Current playhead in seconds")]
         public float time => Widget.SoundClipController.Time;
 

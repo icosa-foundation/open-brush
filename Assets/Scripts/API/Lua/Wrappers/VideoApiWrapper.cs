@@ -25,6 +25,12 @@ namespace TiltBrush
         private VideoWidget PlaybackWidget => _VideoWidget != null && _VideoWidget.VideoController != null
             ? _VideoWidget : throw new ScriptRuntimeException("This video is no longer available.");
 
+        [LuaDocsDescription("True once the video is prepared for playback")]
+        public bool ready => PlaybackWidget.VideoController.Initialized && !failed;
+
+        [LuaDocsDescription("True if the file is unavailable or playback failed")]
+        public bool failed => PlaybackWidget.VideoController.Error != null;
+
         [LuaDocsDescription("Current playhead in seconds")]
         public float time => PlaybackWidget.VideoController.Time;
 
