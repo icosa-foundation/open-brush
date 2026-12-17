@@ -423,7 +423,8 @@ namespace TiltBrush
                 if (cuts.Count > 0) batches.Add((hit, cuts));
             }
             BeginOutline(0, false);
-            bool valid = batches.Count > 0 && (!(held || down || Dragging) ||
+            // Apply runs the same split plus final topology checks on release.
+            bool valid = batches.Count > 0 && (!(held || down) ||
                 batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts)));
             m_Material.color = valid || !held ? Color.cyan : Color.red;
             bool gpu = batches.Count > 0 && (m_PreviewBatch ??= new PreviewBatch()).Begin();
@@ -452,7 +453,7 @@ namespace TiltBrush
             if (Dragging && !held)
             {
                 bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
-                if (valid) hit.Widget.EditBlocksMeshes(doc =>
+                bool applied = valid && hit.Widget.EditBlocksMeshes(doc =>
                 {
                     var result = new List<MMesh>(doc.meshes);
                     foreach (var (part, cuts) in batches)
@@ -465,6 +466,9 @@ namespace TiltBrush
                     }
                     return result;
                 });
+                if (!desktop && !applied && batches.Count > 0)
+                    OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                        "Couldn’t apply this cut. Try moving or rotating the cut.");
                 CancelGesture();
             }
         }
