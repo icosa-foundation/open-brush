@@ -146,7 +146,12 @@ namespace TiltBrush
             if (!input.GetCommand(InputManager.SketchCommands.Activate)) { TriggerReserved = false; }
             if (EditingPivot)
             {
-                pivot = m_Drag.Pivot + m_Drag.Translation(Point(Controller.Brush));
+                // The brush trigger is already holding the pivot. Only the wand
+                // requests a temporary snap in addition to the configured grid.
+                var start = TrTransform.TR(m_Drag.Pivot, orientation);
+                var delta = m_Drag.ConstrainedDelta(Point(Controller.Brush), next, start,
+                    InputManager.Wand.IsTrigger(), usePivot: true);
+                pivot = m_Drag.Pivot + delta.translation;
                 m_LocalPivot = next.GrabTransform_GS.InverseTransformPoint(pivot);
             }
             m_Display ??= new TransformHandleDisplay();
