@@ -148,18 +148,11 @@ namespace TiltBrush
             {
                 return;
             }
-            if (SoundClipController == null)
+            m_SoundClip.CreateController(this, controller =>
             {
-                SoundClipController = m_SoundClip.CreateController(this);
-
-                //SoundClipController.m_SoundClipAudioSource.Play();
-                SoundClipController.OnSoundClipInitialized += OnSoundClipInitialized;
-            }
-            else
-            {
-                // If instances of the sound clip already exist, don't override with new state.
-                m_InitialState = null;
-            }
+                SoundClipController = controller;
+                controller.OnSoundClipInitialized += OnSoundClipInitialized;
+            });
         }
 
         private void OnSoundClipInitialized()
@@ -276,7 +269,6 @@ namespace TiltBrush
                 ControllerConsoleScript.m_Instance.AddNewLine(
                     $"Could not find sound clip {App.SoundClipLibraryPath()}\\{tiltSoundClip.FilePath}.");
             }
-            soundClipWidget.SetSoundClip(soundClip);
             soundClipWidget.m_InitialState = new SoundClipState
             {
                 Volume = tiltSoundClip.Volume,
@@ -292,6 +284,7 @@ namespace TiltBrush
             }
             // Saved pose and size are local to this authored frame.
             soundClipWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltSoundClip.LayerId, tiltSoundClip.FrameId));
+            soundClipWidget.SetSoundClip(soundClip);
             soundClipWidget.SetSignedWidgetSize(tiltSoundClip.Transform.scale);
             soundClipWidget.Show(bShow: true, bPlayAudio: false);
             soundClipWidget.transform.localPosition = tiltSoundClip.Transform.translation;

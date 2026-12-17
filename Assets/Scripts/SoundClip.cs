@@ -252,6 +252,17 @@ namespace TiltBrush
                 }
             }
 
+            internal void StartLoadedClip()
+            {
+                // Keep transport suspended while the widget applies the saved gain,
+                // playback position and pause state. An offscreen frame stays silent
+                // until its canvas becomes visible.
+                SuspendForCanvas();
+                OnInitialization();
+                if (m_SoundClipAudioSource != null && m_SoundClipAudioSource.isActiveAndEnabled)
+                    ResumeForCanvas();
+            }
+
             public void OnInitialization()
             {
                 m_SoundClipInitialized = true;
@@ -308,10 +319,13 @@ namespace TiltBrush
         /// to Dispose a controller after it is finished with. If disposal does not happen, then the
         /// clip decoder will keep decoding, using up memory and bandwidth. If the audio is turned on
         /// then the audio will continue. DISPOSE OF YOUR CONTROLLERS.
-        public SoundClipController CreateController(SoundClipWidget widget)
+        public SoundClipController CreateController(SoundClipWidget widget,
+            Action<SoundClipController> configure = null)
         {
             SoundClipController soundClipController = new SoundClipController(this, widget);
             m_Controllers.Add(soundClipController);
+            // A cached/fast load may finish before StartCoroutine returns.
+            configure?.Invoke(soundClipController);
             SoundClipCatalog.Instance.StartCoroutine(PrepareAudioPlayer(soundClipController));
             return soundClipController;
         }
@@ -320,7 +334,7 @@ namespace TiltBrush
         {
             if (m_Controllers.Contains(controller))
             {
-                controller.OnInitialization();
+                controller.StartLoadedClip();
             }
         }
 
@@ -443,9 +457,6 @@ namespace TiltBrush
             Aspect = 1;
 
             audioSource.mute = false;
-            if (audioSource.isActiveAndEnabled) audioSource.Play();
-            else controller.SuspendForCanvas();
-
             InitializeController(controller);
         }
 

@@ -898,18 +898,18 @@ namespace TiltBrush
                 SoundClipWidget soundWidget = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab);
                 soundWidget.transform.parent = targetLayer.transform;
                 soundWidget.transform.localScale = Vector3.one;
-                soundWidget.SetSoundClip(soundClip);
-                soundWidget.SetSignedWidgetSize(worldXfTr.scale);
-                soundWidget.Show(bShow: true, bPlayAudio: false);
-                soundWidget.transform.position = worldXfTr.translation;
-                soundWidget.transform.rotation = worldXfTr.rotation;
-
                 // Apply Quill sound properties (queued until controller initializes)
                 float spatialBlend = sound.SoundType == SharpQuill.SoundType.Flat ? 0f : 1f;
                 float minDist = sound.Attenuation?.Minimum ?? 1f;
                 float maxDist = sound.Attenuation?.Maximum ?? 500f;
                 soundWidget.SetAudioProperties(
                     sound.Gain, sound.Loop, spatialBlend, minDist, maxDist);
+                soundWidget.SetSoundClip(soundClip);
+                soundWidget.SetSignedWidgetSize(worldXfTr.scale);
+                soundWidget.Show(bShow: true, bPlayAudio: false);
+                soundWidget.transform.position = worldXfTr.translation;
+                soundWidget.transform.rotation = worldXfTr.rotation;
+
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(
                     soundWidget.GetTiltMeterCost(), up: true);
 

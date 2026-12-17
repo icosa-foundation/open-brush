@@ -475,8 +475,11 @@ namespace TiltBrush.Tests
                 long revision = drawing.ContentRevision;
 
                 source.clip = clip;
-                source.Play();
-                controller.OnInitialization();
+                bool configuredBeforePlayback = false;
+                controller.OnSoundClipInitialized += () =>
+                    configuredBeforePlayback = !source.isPlaying && controller.Volume == 0.375f;
+                controller.StartLoadedClip();
+                Assert.IsTrue(configuredBeforePlayback);
                 var media = new List<ImmAnimationMedia>();
                 Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, null, media, out _),
                     $"playing={controller.Playing}, parent={widget.transform.parent == canvas.transform}, mixer={source.outputAudioMixerGroup}, rolloff={source.rolloffMode}, load={clip.loadType}");
