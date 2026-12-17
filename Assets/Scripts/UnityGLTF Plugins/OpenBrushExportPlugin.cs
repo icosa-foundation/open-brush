@@ -715,21 +715,19 @@ namespace TiltBrush
                 float g = material.color.g;
                 float b = material.color.b;
                 float a = material.color.a;
+                bool glass = shaderName == "Blocks/BlocksGlass";
+                bool gem = shaderName == "Blocks/BlocksGem";
+                // Standard glTF viewers cannot reproduce the additive Blocks shaders.
+                // Match Open Blocks' OBJ dissolve factor when no opacity was supplied.
+                if ((glass || gem) && a == 1f) a = 0.4f;
                 var pbr = new PbrMetallicRoughness
                 {
                     BaseColorFactor = new GLTF.Math.Color(r, g, b, a),
                     MetallicFactor = 0.0f,
                     RoughnessFactor = Mathf.Sqrt(2f / (material.GetFloat("_Shininess") + 2f))
                 };
-                if (shaderName == "Blocks/BlocksGlass")
-                {
-                    materialNode.AlphaMode = AlphaMode.BLEND;
-                    materialNode.DoubleSided = true;
-                }
-                else if (shaderName == "Blocks/BlocksGem")
-                {
-                    materialNode.AlphaMode = AlphaMode.BLEND;
-                }
+                if (glass || gem) materialNode.AlphaMode = AlphaMode.BLEND;
+                if (glass) materialNode.DoubleSided = true;
                 materialNode.PbrMetallicRoughness = pbr;
             }
         }
