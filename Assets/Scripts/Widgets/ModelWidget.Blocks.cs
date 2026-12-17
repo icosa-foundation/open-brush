@@ -67,11 +67,24 @@ namespace TiltBrush
             foreach (var model in displaced) model.BlocksSnapshotOnly = false;
         }
 
+        private string LayerEditIssue(CanvasScript canvas) =>
+            BlocksTool.CanTarget(this, canvas) ? null : "Deselect or unpin the layer's Blocks model before editing it.";
+
         private bool CanExtendBlocksModel(CanvasScript canvas)
         {
-            if (BlocksTool.CanTarget(this, canvas)) return true;
-            OutputWindowScript.Error("Deselect or unpin the layer's Blocks model before editing it.");
+            var issue = LayerEditIssue(canvas);
+            if (issue == null) return true;
+            OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush, issue);
             return false;
+        }
+
+        internal string CubePlacementIssue(CanvasScript canvas)
+        {
+            var issue = LayerEditIssue(canvas);
+            if (issue != null) return issue;
+            var meshes = EditableBlocksDocument.meshes;
+            return meshes.Count >= SerializationConsts.MAX_MESHES_PER_FILE && meshes.All(mesh => mesh.faceCount != 0)
+                ? "This Blocks model has reached its mesh limit." : null;
         }
 
         internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize, Quaternion worldRotation)
@@ -80,8 +93,13 @@ namespace TiltBrush
             var layerModel = LayerBlocksModel(canvas);
             if (layerModel != null)
             {
-                return layerModel.CanExtendBlocksModel(canvas) &&
-                    layerModel.AppendBlocksCube(worldCenter, worldHalfSize, worldRotation) ? layerModel : null;
+                var issue = layerModel.CubePlacementIssue(canvas);
+                if (issue != null)
+                {
+                    OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush, issue);
+                    return null;
+                }
+                return layerModel.AppendBlocksCube(worldCenter, worldHalfSize, worldRotation) ? layerModel : null;
             }
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
@@ -141,13 +159,6 @@ namespace TiltBrush
         private bool AppendBlocksCube(Vector3 center, float halfSize, Quaternion rotation)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
-            if (source.meshes.Count >= SerializationConsts.MAX_MESHES_PER_FILE &&
-                source.meshes.All(mesh => mesh.faceCount != 0))
-            {
-                OutputWindowScript.Error("This Blocks model has reached its mesh limit.");
-                return false;
-            }
-
             var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
             var frame = worldToNative * Matrix4x4.TRS(center, rotation, Vector3.one * halfSize);
             var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor);

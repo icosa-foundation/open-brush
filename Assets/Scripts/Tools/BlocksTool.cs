@@ -308,9 +308,16 @@ namespace TiltBrush
             }
 
             var center = ray.GetPoint((desktop ? 0.6f : 0.16f) * App.METERS_TO_UNITS);
-            var axes = App.Scene.ActiveCanvas.transform.rotation;
+            var canvas = App.Scene.ActiveCanvas;
+            var axes = canvas.transform.rotation;
             BeginOutline(CubeOutline.Length, false);
-            if (!desktop)
+            bool blocked = !desktop && ModelWidget.LayerBlocksModel(canvas)?.CubePlacementIssue(canvas) != null;
+            if (blocked)
+            {
+                ClearMoveSnap();
+                PreparePreviewLines(0, false);
+            }
+            else if (!desktop)
             {
                 // Use the same pressure thresholds, target lock and guides as Move.
                 // The native box is centered at zero with unit half-extents.
@@ -326,7 +333,7 @@ namespace TiltBrush
                 center = correction.MultiplyPoint3x4(center);
                 axes = correction.rotation * axes;
             }
-            ShowCube(center, axes);
+            ShowCube(center, axes, blocked);
             if (down) m_Placing = true;
             if (m_Placing && !held)
             {
@@ -642,12 +649,13 @@ namespace TiltBrush
             m_Outline.positionCount = count;
         }
 
-        private void ShowCube(Vector3 center, Quaternion rotation)
+        private void ShowCube(Vector3 center, Quaternion rotation, bool blocked)
         {
             if (m_CubePreviewMesh == null) m_CubePreviewMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             if (m_CubePreviewMaterial == null)
                 m_CubePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
-            Color tint = App.BrushColor.CurrentColor;
+            m_Material.color = blocked ? Color.red : Color.cyan;
+            Color tint = blocked ? Color.red : App.BrushColor.CurrentColor;
             tint.a = 0.6f;
             m_CubePreviewMaterial.SetColor("_Tint", tint);
             Graphics.DrawMesh(m_CubePreviewMesh, Matrix4x4.TRS(center, rotation, Vector3.one * (2 * CubeHalfSize)),
