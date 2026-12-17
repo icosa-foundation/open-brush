@@ -3842,6 +3842,16 @@ namespace TiltBrush.FrameAnimation
             });
         }
 
+        internal FrameLengthOperation ResizeHoldAt((int Track, int Frame) location, bool extend)
+        {
+            // Scrubbing after Undo does not clear Redo. Apply the relative playhead
+            // adjustment to the original frame, even if a different track is active.
+            if (GetActiveFrameLocation() != location)
+                SelectTimelineFrame(location.Track, location.Frame);
+            return extend ? ExtendKeyFrame(location.Track, location.Frame)
+                : ReduceKeyFrame(location.Track, location.Frame);
+        }
+
         public FrameLengthOperation ExtendKeyFrame(int trackNum = -1, int frameNum = -1)
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =

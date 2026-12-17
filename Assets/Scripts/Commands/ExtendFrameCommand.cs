@@ -16,18 +16,15 @@ namespace TiltBrush.FrameAnimation
 {
     public class ExtendFrameCommand : BaseCommand
     {
-        private (int, int) m_TimelineLocation;
+        private readonly (int Track, int Frame) m_TimelineLocation;
         private AnimationUI_Manager.FrameLengthOperation m_Operation;
-        AnimationUI_Manager m_Manager;
-        bool m_IsApplied;
-        bool m_ExpandTimeline;
-        bool m_JustMoved = true;
-        int m_FrameOnStart;
+        private readonly AnimationUI_Manager m_Manager;
+        private bool m_IsApplied;
 
         public ExtendFrameCommand()
         {
             m_Manager = App.Scene.animationUI_manager;
-            m_TimelineLocation = m_Manager.GetCanvasLocation(App.Scene.ActiveCanvas);
+            m_TimelineLocation = m_Manager.GetActiveFrameLocation();
         }
 
         public override bool NeedsSave => true;
@@ -37,7 +34,7 @@ namespace TiltBrush.FrameAnimation
 
         protected override void OnRedo()
         {
-            m_Operation = m_Manager.ExtendKeyFrame(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
+            m_Operation = m_Manager.ResizeHoldAt(m_TimelineLocation, extend: true);
             m_IsApplied = m_Operation.Succeeded;
         }
 

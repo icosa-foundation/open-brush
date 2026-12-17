@@ -72,6 +72,22 @@ namespace TiltBrush
             manager.SelectTimelineFrame(index, frame);
         }
 
+        [ApiEndpoint("animation.extend", "Hold the current drawing for one additional frame.")]
+        public static void ExtendAnimationFrame()
+        {
+            if (GetAnimationTimeline() == null) return;
+            if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ExtendFrameCommand()))
+                Debug.LogWarning("[OB_ANIMATION_API] Select a drawing to extend.");
+        }
+
+        [ApiEndpoint("animation.reduce", "Shorten the current hold by one frame, keeping at least one frame.")]
+        public static void ReduceAnimationFrame()
+        {
+            if (GetAnimationTimeline() == null) return;
+            if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ReduceFrameCommand()))
+                Debug.LogWarning("[OB_ANIMATION_API] Select a hold longer than one frame.");
+        }
+
         [ApiEndpoint("animation.duplicate", "Duplicate the current drawing after its hold.")]
         public static void DuplicateAnimationFrame()
         {

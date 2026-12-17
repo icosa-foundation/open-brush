@@ -2132,6 +2132,37 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator ResizeHoldRestoresTheEditedFrameAfterScrubbing()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 3 }, new[] { 3 } }, new[] { true, true });
+            var drawing = manager.GetOrCreateContentCanvas(1, 1);
+            AddPaintStroke(drawing, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            ApiMethods.SelectAnimationFrame(1, 1);
+            ApiMethods.ExtendAnimationFrame();
+            Assert.AreEqual(4, manager.GetFrameLength(1, 0));
+            Assert.AreEqual(2, manager.FrameOn);
+            memory.StepBack();
+            Assert.AreEqual(1, manager.FrameOn);
+            ApiMethods.SelectAnimationFrame(0, 0);
+            memory.StepForward();
+            Assert.AreSame(drawing, App.Scene.ActiveCanvas);
+            Assert.AreEqual(2, manager.FrameOn);
+            ApiMethods.ReduceAnimationFrame();
+            Assert.AreEqual(3, manager.GetFrameLength(1, 0));
+            memory.StepBack();
+            Assert.AreEqual(2, manager.FrameOn);
+            ApiMethods.SelectAnimationFrame(3, 0);
+            memory.StepForward();
+            Assert.AreSame(drawing, App.Scene.ActiveCanvas);
+            Assert.AreEqual(1, manager.FrameOn);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator DuplicateRedoPreservesEditedStrokeUntilHistoryIsDiscarded()
         {
             var manager = App.Scene.animationUI_manager;
