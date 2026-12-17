@@ -88,6 +88,12 @@ namespace TiltBrush
         {
             internal ModelWidget Widget;
             internal MMesh Mesh;
+            internal int DocumentIndex;
+
+            // A slot can be reused after deletion. Match the immutable revision as well.
+            internal bool Matches(PeltzerFile document) => document != null &&
+                (uint)DocumentIndex < document.meshes.Count && document.meshes[DocumentIndex] == Mesh;
+
             internal Face Face;
             internal Transform Part;
             internal Vector3 Point;
@@ -471,19 +477,15 @@ namespace TiltBrush
             bool applied = m_CutValid && m_Target.Widget.EditBlocksMeshes(doc =>
             {
                 // All parts must still belong to this revision. Keep the operation atomic.
-                var edits = new Dictionary<MMesh, MMesh>();
+                var result = new List<MMesh>(doc.meshes);
                 foreach (var (part, cuts) in m_CutPreview)
                 {
+                    if (!part.Matches(doc)) return null;
                     var revision = MeshSubdivision.Apply(part.Mesh, cuts, allowNoncoplanar);
                     if (revision == null) return null;
-                    edits.Add(part.Mesh, revision);
+                    result[part.DocumentIndex] = revision;
                 }
-                var result = new List<MMesh>(doc.meshes);
-                for (int i = 0; i < result.Count; ++i)
-                {
-                    if (edits.Remove(result[i], out var revision)) result[i] = revision;
-                }
-                return edits.Count == 0 ? result : null;
+                return result;
             });
             if (!desktop && !applied)
                 OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
@@ -542,6 +544,7 @@ namespace TiltBrush
                 }
                 if ((uint)slot >= document.meshes.Count || document.meshes[slot].faceCount == 0) return false;
                 target.Widget = m_Widget;
+                target.DocumentIndex = slot;
                 target.Mesh = document.meshes[slot];
                 target.Part = m_Filter.transform;
                 target.LocalToWorld = shape != null ? shape.BlocksLocalToWorld : target.Part.localToWorldMatrix;

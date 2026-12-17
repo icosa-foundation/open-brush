@@ -111,10 +111,12 @@ namespace TiltBrush
             foreach (var filter in hit.Widget.GetMeshes())
             {
                 if (!filter.TryGetComponent(out BlocksMeshPart part)) continue;
+                if ((uint)part.DocumentIndex >= doc.meshes.Count) continue;
                 var mesh = doc.meshes[part.DocumentIndex];
                 if (mesh == hit.Mesh || mesh.groupId != hit.Mesh.groupId || mesh.faceCount == 0) continue;
                 yield return new FaceHit
                 {
+                    DocumentIndex = part.DocumentIndex,
                     Mesh = mesh, Face = mesh.GetFaces().First(), Widget = hit.Widget,
                     Part = filter.transform, LocalToWorld = filter.transform.localToWorldMatrix
                 };
@@ -563,7 +565,8 @@ namespace TiltBrush
                 var result = new List<MMesh>(doc.meshes);
                 foreach (var h in targets)
                 {
-                    int index = result.IndexOf(h.Mesh);
+                    if (!h.Matches(doc)) return null;
+                    int index = h.DocumentIndex;
                     result[index] = h.Mesh.CloneWithNewIdAndGroup(h.Mesh.id, id);
                     indices?.Add(index);
                 }
@@ -588,6 +591,7 @@ namespace TiltBrush
                 var groups = new Dictionary<int, int>();
                 foreach (var h in targets)
                 {
+                    if (!h.Matches(doc)) return null;
                     var frame = h.NativeMeshToWorld;
                     var local = frame.inverse * motion * frame;
                     var mesh = h.Mesh;
@@ -606,7 +610,7 @@ namespace TiltBrush
                     var localTurn = (frame.inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
                     var result = mesh.CloneTransformed(local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
-                    int index = clone && !stamp ? meshes.Count : meshes.IndexOf(mesh);
+                    int index = clone && !stamp ? meshes.Count : h.DocumentIndex;
                     if (clone) meshes.Add(result);
                     else meshes[index] = result;
                     indices?.Add(index);
@@ -631,7 +635,7 @@ namespace TiltBrush
                 var mesh = owner.EditableBlocksDocument.meshes[index];
                 selection.Add(new FaceHit
                 {
-                    Widget = owner, Mesh = mesh, Face = mesh.GetFaces().First(),
+                    DocumentIndex = index, Widget = owner, Mesh = mesh, Face = mesh.GetFaces().First(),
                     Part = partTransform, LocalToWorld = partTransform.localToWorldMatrix
                 });
             }

@@ -199,7 +199,7 @@ namespace TiltBrush
             if (hit.Part == null || !CanTarget(hit.Widget, App.Scene.ActiveCanvas)) return false;
             var doc = hit.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
                 hit.Widget.EditableBlocksDocument ?? hit.Widget.Model?.BlocksSource;
-            return doc != null && doc.meshes.Contains(hit.Mesh);
+            return hit.Matches(doc);
         }
 
         // A sweep can outlive a world or widget grab. Rebase cached hit points before

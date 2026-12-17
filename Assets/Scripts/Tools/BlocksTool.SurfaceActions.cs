@@ -45,8 +45,9 @@ namespace TiltBrush
                 if (!m_DissolvePreview.HasGeometry)
                 {
                     var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+                    if (!hit.Matches(doc)) return null;
                     var meshes = new List<MMesh>(doc.meshes);
-                    meshes[meshes.IndexOf(hit.Mesh)] = m_DissolveResult;
+                    meshes[hit.DocumentIndex] = m_DissolveResult;
                     m_DissolvePreview.Build(hit.Widget, doc, meshes);
                 }
                 m_DissolvePreview.Draw(hit.NativeModelToWorld);

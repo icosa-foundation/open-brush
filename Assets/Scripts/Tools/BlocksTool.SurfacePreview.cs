@@ -260,10 +260,19 @@ namespace TiltBrush
         private void CommitSurfacePreview()
         {
             var widget = m_Target.Widget;
-            var edits = m_PreviewParts.Where(p => p.Accepted != null).ToDictionary(p => p.Hit.Mesh, p => p.Accepted);
+            var edits = m_PreviewParts.Where(p => p.Accepted != null).Select(p => (p.Hit, p.Accepted)).ToArray();
             CancelGesture();
-            if (edits.Count > 0)
-                widget.EditBlocksMeshes(doc => doc.meshes.Select(mesh => edits.GetValueOrDefault(mesh, mesh)).ToList());
+            if (edits.Length == 0) return;
+            widget.EditBlocksMeshes(doc =>
+            {
+                var result = new List<MMesh>(doc.meshes);
+                foreach (var (hit, revision) in edits)
+                {
+                    if (!hit.Matches(doc)) return null;
+                    result[hit.DocumentIndex] = revision;
+                }
+                return result;
+            });
         }
 
         private bool EvaluateSurface(Matrix4x4 motion, bool preview)
