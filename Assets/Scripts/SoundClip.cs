@@ -52,7 +52,6 @@ namespace TiltBrush
             private bool m_CanvasSuspended;
 
             public AudioSource m_SoundClipAudioSource;
-            internal AudioClip m_OwnedAudioClip;
             public string Error { get; private set; }
             public bool IsLoading => m_SoundClip != null && !Initialized && Error == null;
 
@@ -286,6 +285,9 @@ namespace TiltBrush
         }
 
         private readonly HashSet<SoundClipController> m_Controllers = new();
+        // Each cue has its own AudioSource and transport. Decode the shared file
+        // once while its widgets are alive, including overlapping async loads.
+        private Task<AudioClip> m_PlaybackLoad;
 
         /// Persistent path is relative to the Tilt Brush/Media Library/SoundClips directory, if it is a
         /// filename.
@@ -359,11 +361,20 @@ namespace TiltBrush
                 audioSource.clip = null;
                 soundClipController.m_SoundClipAudioSource = null;
             }
-            if (soundClipController?.m_OwnedAudioClip != null)
-            {
-                UnityEngine.Object.Destroy(soundClipController.m_OwnedAudioClip);
-                soundClipController.m_OwnedAudioClip = null;
-            }
+            ReleaseUnusedPlaybackClip();
+        }
+
+        private void ReleaseUnusedPlaybackClip()
+        {
+            // A pending load is released by the coroutine when it completes.
+            if (m_PlaybackLoad == null || !m_PlaybackLoad.IsCompleted) return;
+            foreach (var controller in m_Controllers)
+                if (controller.Error == null && controller.m_SoundClipAudioSource != null) return;
+
+            var load = m_PlaybackLoad;
+            m_PlaybackLoad = null;
+            if (load.Status == TaskStatus.RanToCompletion && load.Result != null)
+                UnityEngine.Object.Destroy(load.Result);
         }
 
         async Task<AudioClip> LoadClip(string path)
@@ -418,13 +429,16 @@ namespace TiltBrush
                 yield break;
             }
             controller.m_SoundClipAudioSource.playOnAwake = false;
-            var audioClipTask = LoadClip(AbsolutePath);
+            var audioClipTask = m_PlaybackLoad ??= LoadClip(AbsolutePath);
             while (!audioClipTask.IsCompleted) yield return null;
             // Observe task failures even if the widget was deleted during loading.
             string error = GetLoadError(audioClipTask);
+            // Allow the next widget to retry. An older waiter must not clear a
+            // newer request that started after another waiter saw the failure.
+            if (error != null && m_PlaybackLoad == audioClipTask) m_PlaybackLoad = null;
             if (!m_Controllers.Contains(controller) || controller.m_SoundClipAudioSource == null)
             {
-                if (error == null) UnityEngine.Object.Destroy(audioClipTask.Result);
+                ReleaseUnusedPlaybackClip();
                 yield break;
             }
             if (error != null)
@@ -434,7 +448,6 @@ namespace TiltBrush
                 yield break;
             }
 
-            controller.m_OwnedAudioClip = audioClipTask.Result;
             controller.m_SoundClipAudioSource.clip = audioClipTask.Result;
             Width = 128;
             Height = 128;
