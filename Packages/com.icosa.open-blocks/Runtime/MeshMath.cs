@@ -46,7 +46,7 @@ namespace com.google.apps.peltzer.client.model.core
                     {
                         if (result.Contains(id) || !mesh.reverseTable[start].Contains(id)) continue;
                         var face = mesh.GetFace(id);
-                        if (!SharesEdge(face.vertexIds, start, end)) continue;
+                        if (!HasEdge(face.vertexIds, start, end)) continue;
                         if (!IsFaceCoplanarToPlane(mesh, face, plane, normal)) continue;
                         result.Add(id);
                         pending.Enqueue(face);
@@ -56,12 +56,12 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         // A loop bridged around a hole can visit a vertex more than once.
-        private static bool SharesEdge(ReadOnlyCollection<int> loop, int start, int end)
+        public static bool HasEdge(ReadOnlyCollection<int> loop, int start, int end, bool directed = false)
         {
             for (int i = 0; i < loop.Count; i++)
             {
                 if (loop[i] != start) continue;
-                if (loop[(i + 1) % loop.Count] == end || loop[(i + loop.Count - 1) % loop.Count] == end)
+                if (loop[(i + 1) % loop.Count] == end || (!directed && loop[(i + loop.Count - 1) % loop.Count] == end))
                     return true;
             }
             return false;

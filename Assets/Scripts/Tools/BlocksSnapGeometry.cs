@@ -81,10 +81,7 @@ namespace TiltBrush
                     var loop = polygon.vertexIds;
                     for (int i = 0; i < 3; i++)
                     {
-                        int index = loop.IndexOf(face.vertexIds[i]);
-                        int next = face.vertexIds[(i + 1) % 3];
-                        if (loop[(index + 1) % loop.Count] != next &&
-                            loop[(index + loop.Count - 1) % loop.Count] != next)
+                        if (!MeshMath.HasEdge(loop, face.vertexIds[i], face.vertexIds[(i + 1) % 3]))
                             m_RenderDiagonals |= 1 << i;
                     }
                     // Interior triangles have no outer edge. Use a projected native

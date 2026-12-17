@@ -93,8 +93,7 @@ namespace com.google.apps.peltzer.client.model.core
                         {
                             if (!remaining.Contains(id)) continue;
                             var neighbour = source.GetFace(id);
-                            int at = neighbour.vertexIds.IndexOf(b);
-                            if (at < 0 || neighbour.vertexIds[(at+1)%neighbour.vertexIds.Count] != a ||
+                            if (!MeshMath.HasEdge(neighbour.vertexIds, b, a, directed: true) ||
                                 (!distance.HasValue && Vector3.Dot(face.normal,neighbour.normal) < 0.99999f)) continue;
                             remaining.Remove(id);
                             region.Enqueue(id);
