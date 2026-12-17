@@ -717,10 +717,32 @@ namespace com.google.apps.peltzer.client.model.csg
                 Debug.LogWarning($"Invalid Face {face}: {face.vertexIds.Count} verts");
                 return;
             }
+            if (face.vertexIds.Count == 3)
+            {
+                AddTriangle(face.vertexIds[0], face.vertexIds[1], face.vertexIds[2]);
+                return;
+            }
+            if (!MeshMath.AreVerticesCoplanar(mesh, face.vertexIds))
+            {
+                // A convex outline can still be warped. CSG requires a plane per
+                // polygon, so use exactly the triangles rendered by Open Brush.
+                var triangles = face.GetTriangulation(mesh);
+                if (triangles.Count == 0)
+                    throw new System.InvalidOperationException($"Cannot triangulate warped face {face.id}.");
+                foreach (var triangle in triangles)
+                    AddTriangle(triangle.vertId0, triangle.vertId1, triangle.vertId2);
+                return;
+            }
             var border = face.vertexIds.Select(mesh.GetVertex).ToList();
             foreach (var loop in FaceDecomposer.Decompose(border, new List<List<Vertex>>()))
             {
                 polys.Add(new CsgPolygon(loop.Select(id => idToVert[id]).ToList(), face.properties));
+            }
+
+            void AddTriangle(int a, int b, int c)
+            {
+                var vertices = new List<CsgVertex>(3) { idToVert[a], idToVert[b], idToVert[c] };
+                polys.Add(new CsgPolygon(vertices, face.properties));
             }
         }
     }
