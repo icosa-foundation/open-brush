@@ -682,6 +682,17 @@ namespace TiltBrush
         /// will duplicate geometry on separate layers.
         public bool Load(SceneFileInfo fileInfo, bool bAdditive, int targetLayer, out List<Stroke> strokes)
         {
+            return Load(
+                fileInfo, bAdditive, targetLayer, out strokes,
+                out StrokeTimeSessionMetadata[] _);
+        }
+
+        public bool Load(
+            SceneFileInfo fileInfo, bool bAdditive, int targetLayer,
+            out List<Stroke> strokes,
+            out StrokeTimeSessionMetadata[] additiveStrokeTimeSessions)
+        {
+            additiveStrokeTimeSessions = Array.Empty<StrokeTimeSessionMetadata>();
             m_LastThumbnailBytes = null;
             if (!fileInfo.IsHeaderValid())
             {
@@ -794,6 +805,7 @@ namespace TiltBrush
                 }
 
                 var oldGroupToNewGroup = new Dictionary<int, int>();
+                uint timestampOffset;
 
                 var loadedMirrors = new Dictionary<Guid, SymmetryMirror>();
                 // Load sketch
@@ -801,7 +813,9 @@ namespace TiltBrush
                 {
                     Guid[] brushGuids = jsonData.BrushIndex.Select(GetForceSupersededBy).ToArray();
                     bool legacySketch;
-                    bool success = SketchWriter.ReadMemory(stream, brushGuids, bAdditive, targetLayer, out legacySketch, out oldGroupToNewGroup, out strokes, loadedMirrors);
+                    bool success = SketchWriter.ReadMemory(
+                        stream, brushGuids, bAdditive, targetLayer, out legacySketch,
+                        out oldGroupToNewGroup, out strokes, out timestampOffset, loadedMirrors);
                     m_LastSceneIsLegacy |= legacySketch;
                     if (!success)
                     {
@@ -821,10 +835,36 @@ namespace TiltBrush
                     LoadWidgetMetadata(jsonData, fileInfo);
                 }
 
-                if (!bAdditive)
+                if (bAdditive)
+                {
+                    SketchMemoryScript.m_Instance.EndCurrentStrokeTimeSession();
+                    additiveStrokeTimeSessions = SketchMemoryScript.m_Instance
+                        .AddAdditiveStrokeTimeSessions(
+                            jsonData.StrokeTimeSessions, timestampOffset);
+
+                    // Keep subsequent drawing sessions outside the imported clock ranges.
+                    // Undo leaves the clock advanced so those ranges remain reserved for redo.
+                    uint latestImportedTimestampMs = 0;
+                    foreach (var stroke in strokes)
+                    {
+                        latestImportedTimestampMs = Math.Max(
+                            latestImportedTimestampMs, stroke.TailTimestampMs);
+                    }
+                    foreach (var session in additiveStrokeTimeSessions)
+                    {
+                        latestImportedTimestampMs = Math.Max(
+                            latestImportedTimestampMs, session.EndSketchTimeMs);
+                    }
+                    App.Instance.CurrentSketchTime = Math.Max(
+                        App.Instance.CurrentSketchTime,
+                        ((double)latestImportedTimestampMs + 1) / 1000.0);
+                }
+                else
                 {
                     ModelCatalog.m_Instance.ClearMissingModels();
                     SketchMemoryScript.m_Instance.InitialSketchTransform = jsonData.SceneTransformInRoomSpace;
+                    SketchMemoryScript.m_Instance.SetStrokeTimeSessions(
+                        jsonData.StrokeTimeSessions);
 
                     LoadWidgetMetadata(jsonData, fileInfo);
 
