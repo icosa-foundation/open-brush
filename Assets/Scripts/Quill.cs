@@ -155,6 +155,15 @@ namespace TiltBrush
                 // 1x is a bit too small - so I went with an arbitrary 2x scale
                 Matrix4x4 globalCorrection = Matrix4x4.Scale(Vector3.one * 2f);
 
+                // Only explicit whole-file imports use the paint table. Converting the
+                // current native frame must keep the normal LoadQuillCommand path.
+                if (loadAnimations)
+                {
+                    ImportPaintAnimation(sequence.RootLayer, globalCorrection, maxStrokes, layerName,
+                        path, imageCache, quillImageDirectory, quillSoundDirectory);
+                    return;
+                }
+
                 // The RootLayer itself can have a transform
                 Matrix4x4 rootWorldNoFlip = globalCorrection * ConvertSQTransformMatrix(sequence.RootLayer.Transform, includeFlip: false);
                 Matrix4x4 rootWorldWithFlip = globalCorrection * ConvertSQTransformMatrix(sequence.RootLayer.Transform, includeFlip: true);
@@ -163,15 +172,6 @@ namespace TiltBrush
                 float rootOpacity = sequence.RootLayer.Opacity;
                 if (!rootVisible || rootOpacity <= 0f)
                 {
-                    return;
-                }
-
-                // Only explicit whole-file imports use the paint table. Converting the
-                // current native frame must keep the normal LoadQuillCommand path.
-                if (loadAnimations)
-                {
-                    ImportPaintAnimation(sequence.RootLayer, rootWorldWithFlip, maxStrokes, layerName,
-                        path, imageCache, quillImageDirectory, quillSoundDirectory);
                     return;
                 }
 

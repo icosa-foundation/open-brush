@@ -82,7 +82,7 @@ namespace TiltBrush
         }
 
         // Keep every source frame editable even when the playback rates differ.
-        internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 rootWorld,
+        internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 parentWorld,
             int maxStrokes, string layerName, string projectPath,
             Dictionary<string, ReferenceImage> imageCache, string imageDirectory, string soundDirectory)
         {
@@ -100,27 +100,35 @@ namespace TiltBrush
             bool hasAnimationKeys = false;
             var toScene = App.Scene.transform.worldToLocalMatrix;
 
-            void Visit(SQ.Layer layer, Matrix4x4 world, float parentOpacity, bool include)
+            // A single key at or before the start is constant across the entire cycle.
+            // Read it without changing the source hierarchy used by native conversion.
+            T ConstantValue<T>(List<SQ.Keyframe<T>> channel, T fallback)
             {
-                if (layer == null || !IsLayerRenderable(layer, true, parentOpacity, out _, out float opacity))
-                    return;
+                if (channel == null || channel.Count == 0) return fallback;
+                if (channel.Count == 1 && channel[0].Time <= 0) return channel[0].Value;
+                hasAnimationKeys = true;
+                return fallback;
+            }
+
+            void Visit(SQ.Layer layer, Matrix4x4 parent, float parentOpacity, bool include)
+            {
+                if (layer == null || !layer.Visible) return;
                 include |= string.Equals(layer.Name, layerName, StringComparison.OrdinalIgnoreCase);
                 if (!include && !LayerContainsName(layer, layerName)) return;
 
                 var keys = layer.Animation?.Keys;
-                hasAnimationKeys |= keys?.Transform?.Count > 0 || keys?.Opacity?.Count > 0 ||
-                    keys?.Visibility?.Count > 1 || keys?.Action?.Count > 0 ||
+                if (!ConstantValue(keys?.Visibility, true)) return;
+                float opacity = parentOpacity * ConstantValue(keys?.Opacity, layer.Opacity);
+                if (!(opacity > 0f)) return;
+                var local = ConstantValue(keys?.Transform, layer.Transform);
+                var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
+                hasAnimationKeys |= keys?.Action?.Count > 0 ||
                     (layer is not SQ.LayerPaint && (keys?.Offset?.Count > 1 ||
                         (keys?.Offset?.Count == 1 && keys.Offset[0].Value != 0) ||
                         (layer.Animation?.StartOffset ?? 0) != 0));
                 if (layer is SQ.LayerGroup group)
                 {
-                    foreach (var child in group.Children)
-                    {
-                        if (child != null)
-                            Visit(child, world * ConvertSQTransformMatrix(child.Transform, includeFlip: true),
-                                opacity, include);
-                    }
+                    foreach (var child in group.Children) Visit(child, world, opacity, include);
                     return;
                 }
                 // Defer file access and widget creation until all paint tables have passed
@@ -175,7 +183,7 @@ namespace TiltBrush
             // Convert and validate every selected table before changing the sketch.
             try
             {
-                Visit(root, rootWorld, 1f, string.IsNullOrEmpty(layerName));
+                Visit(root, parentWorld, 1f, string.IsNullOrEmpty(layerName));
             }
             catch (Exception error) when (error is InvalidDataException || error is ArgumentOutOfRangeException)
             {
@@ -190,7 +198,7 @@ namespace TiltBrush
             if (speedChanged)
                 Debug.LogWarning($"[OB_QUILL_ANIMATION] Kept every source frame. Playback uses {manager.PlaybackFrameRate} fps.");
             if (skippedMedia || hasAnimationKeys)
-                Debug.LogWarning("[OB_QUILL_ANIMATION] Models, non-flat pictures and animated layer properties are omitted.");
+                Debug.LogWarning("[OB_QUILL_ANIMATION] Models, non-flat pictures and unsupported animation channels are omitted.");
             try
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ImportPaintAnimationCommand(manager, tracks));

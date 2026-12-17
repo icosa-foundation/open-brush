@@ -1274,11 +1274,21 @@ namespace TiltBrush.Tests
             {
                 WriteTestPicture(path);
                 var root = new SQ.LayerGroup("Root");
-                root.Children.Add(new SQ.LayerPicture("Backdrop")
+                var pose = SQ.Transform.Identity;
+                pose.Translation = new SQ.Vector3(1, 2, 3);
+                root.Animation.Keys.Transform.Add(new SQ.Keyframe<SQ.Transform>(0, pose, SQ.Interpolation.None));
+                root.Animation.Keys.Opacity.Add(new SQ.Keyframe<float>(0, .5f, SQ.Interpolation.None));
+                var picture = new SQ.LayerPicture("Backdrop")
                 {
                     PictureType = SQ.PictureType.TwoD,
-                    ImportFilePath = path
-                });
+                    ImportFilePath = path,
+                    Opacity = .5f
+                };
+                root.Children.Add(picture);
+                var hidden = new SQ.LayerPicture("Hidden") { ImportFilePath = path, PictureType = SQ.PictureType.TwoD };
+                hidden.Animation.Keys.Visibility.Clear();
+                hidden.Animation.Keys.Visibility.Add(new SQ.Keyframe<bool>(0, false, SQ.Interpolation.None));
+                root.Children.Add(hidden);
                 // Keep the fixture in temporary storage, outside the user's image library.
                 var cache = new Dictionary<string, ReferenceImage> { [Path.GetFullPath(path)] = new ReferenceImage(path) };
                 Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 0, null,
@@ -1286,6 +1296,10 @@ namespace TiltBrush.Tests
                 var canvas = manager.GetTimelineCanvas(1, 0);
                 var image = canvas.GetComponentsInChildren<ImageWidget>(true).Single();
                 Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 2));
+                Assert.AreEqual(2, manager.Timeline.Count, "A hidden picture must not add a track");
+                Assert.AreEqual(.25f, image.Opacity);
+                var expected = App.Scene.transform.TransformPoint(new Vector3(1, 2, -3));
+                Assert.Less(Vector3.Distance(expected, image.transform.position), .001f);
                 Assert.IsTrue(image.TwoSided);
                 Assert.IsTrue(manager.GetFrameFilled(1, 2));
                 manager.GetDrawingContentCountsForStats(canvas, out int strokes, out int widgets);
