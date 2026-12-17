@@ -34,11 +34,7 @@ namespace TiltBrush
             get => isAnimationPath ? _CameraPathWidget.Path.MotionTimes?.ToArray() ?? Array.Empty<int>() : null;
             set
             {
-                var manager = ApiMethods.CurrentAnimationTimeline;
-                if (!isAnimationPath || manager == null ||
-                    manager.GetAnimationPathLocation(_CameraPathWidget.Path).Item1 < 0)
-                    throw new ScriptRuntimeException("Select a drawing with an attached motion path.");
-                var path = _CameraPathWidget.Path;
+                var path = RequireAnimationPath();
                 int segments = path.MotionEasing?.Length ?? 0;
                 if (value == null || value.Length == 1 || (value.Length > 0 && value[0] != 0))
                     throw new ScriptRuntimeException("Use increasing times starting at 0, or {} to reset.");
@@ -50,11 +46,62 @@ namespace TiltBrush
                 var times = value.Length == 0 && segments > 0
                     ? Enumerable.Range(0, segments + 1).ToArray()
                     : value.ToArray();
-                var next = CameraPath.ValidateMotionTimes(times, path.MotionEasing);
-                if (next == null ? path.MotionTimes == null :
-                    path.MotionTimes != null && next.SequenceEqual(path.MotionTimes)) return;
-                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new SetMotionTimingCommand(path, next));
+                SetTiming(path, times, path.MotionEasing);
             }
+        }
+
+        [LuaDocsDescription("One curve per motion time interval. Use Smoothstep, Linear, EaseIn, EaseOut or Hold. With no motion times, intervals are evenly spaced. Use {} to reset easing. Curved paths retain their tangents.")]
+        public string[] motionEasing
+        {
+            get => isAnimationPath
+                ? _CameraPathWidget.Path.MotionEasing?.Select(curve => curve.ToString()).ToArray()
+                    ?? Array.Empty<string>()
+                : null;
+            set
+            {
+                var path = RequireAnimationPath();
+                if (value == null) throw new ScriptRuntimeException("Use a list of curves or {} to reset.");
+                var times = path.MotionTimes;
+                if (times != null && value.Length > 0 && value.Length != times.Length - 1)
+                    throw new ScriptRuntimeException($"Supply {times.Length - 1} curves or reset with {{}}.");
+
+                MotionEase[] easing = null;
+                for (int i = 0; i < value.Length; ++i)
+                {
+                    var curve = value[i]?.ToLowerInvariant() switch
+                    {
+                        "smoothstep" => MotionEase.Smoothstep,
+                        "linear" => MotionEase.Linear,
+                        "easein" => MotionEase.EaseIn,
+                        "easeout" => MotionEase.EaseOut,
+                        "hold" => MotionEase.Hold,
+                        _ => throw new ScriptRuntimeException($"Unknown motion curve at index {i + 1}.")
+                    };
+                    if (curve == MotionEase.Smoothstep) continue;
+                    easing ??= new MotionEase[value.Length];
+                    easing[i] = curve;
+                }
+                if (times == null && easing != null) times = Enumerable.Range(0, easing.Length + 1).ToArray();
+                SetTiming(path, times, easing);
+            }
+        }
+
+        private CameraPath RequireAnimationPath()
+        {
+            var manager = ApiMethods.CurrentAnimationTimeline;
+            if (!isAnimationPath || manager == null ||
+                manager.GetAnimationPathLocation(_CameraPathWidget.Path).Item1 < 0)
+                throw new ScriptRuntimeException("Select a drawing with an attached motion path.");
+            return _CameraPathWidget.Path;
+        }
+
+        private static void SetTiming(CameraPath path, int[] times, MotionEase[] easing)
+        {
+            times = CameraPath.ValidateMotionTimes(times, easing);
+            if ((times ?? Array.Empty<int>()).SequenceEqual(path.MotionTimes ?? Array.Empty<int>()) &&
+                (easing ?? Array.Empty<MotionEase>()).SequenceEqual(path.MotionEasing ?? Array.Empty<MotionEase>()))
+                return;
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new SetMotionTimingCommand(path, times, easing));
         }
 
         [LuaDocsDescription("Index in Sketch.cameraPaths, or -1 for an animation path")]

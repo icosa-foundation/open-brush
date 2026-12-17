@@ -3514,6 +3514,13 @@ namespace TiltBrush.Tests
             Assert.AreEqual(1, replacement.motionTimes[1]);
             Assert.Throws<MoonSharp.Interpreter.ScriptRuntimeException>(() =>
                 replacement.motionTimes = new[] { 0, 2, 2 });
+            replacement.motionEasing = new[] { "hold", "Linear" };
+            CollectionAssert.AreEqual(new[] { "Hold", "Linear" }, replacement.motionEasing);
+            Assert.Throws<MoonSharp.Interpreter.ScriptRuntimeException>(() =>
+                replacement.motionEasing = new[] { "Linear" });
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.IsEmpty(replacement.motionEasing);
+            Assert.AreEqual(1, replacement.motionTimes[1]);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.IsEmpty(replacement.motionTimes);
             Assert.IsTrue(copy.active);
