@@ -22,7 +22,11 @@ namespace com.google.apps.peltzer.client.model.core
     public static class MeshDissolve
     {
         public static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces) =>
-            MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out _);
+            TryFinish(source, mesh, allowNoncoplanarFaces, out _);
+
+        public static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces,
+            out IReadOnlyCollection<int> changed) =>
+            MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out changed);
 
         public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false)
         {

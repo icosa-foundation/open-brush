@@ -1,6 +1,7 @@
 // Copyright 2026 The Open Brush Authors
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Generic;
 using com.google.apps.peltzer.client.model.core;
 using UnityEngine;
 
@@ -17,6 +18,7 @@ namespace TiltBrush
         private readonly BlocksResultPreview m_DissolvePreview = new();
         private FaceHit m_DissolveHover;
         private MMesh m_DissolveResult;
+        private IReadOnlyCollection<int> m_DissolveChanged;
         private bool m_DissolveAllowNoncoplanar;
 
         private void ClearDissolvePreview()
@@ -24,6 +26,7 @@ namespace TiltBrush
             m_DissolvePreview.ResetPieces();
             m_DissolveHover = default;
             m_DissolveResult = null;
+            m_DissolveChanged = null;
         }
 
         private MMesh ResolveDissolve(FaceHit hit, bool preview)
@@ -35,7 +38,7 @@ namespace TiltBrush
                 ClearDissolvePreview();
                 m_DissolveAllowNoncoplanar = allowNoncoplanar;
                 m_DissolveHover = hit;
-                m_DissolveResult = ModelWidget.PreviewDissolve(hit, reportError: !preview);
+                m_DissolveResult = ModelWidget.PreviewDissolve(hit, out m_DissolveChanged, reportError: !preview);
             }
             if (preview && m_DissolveResult != null)
             {
@@ -106,7 +109,15 @@ namespace TiltBrush
             if (dissolve && !held && !down)
             {
                 bool rejected = ResolveDissolve(hit, preview: true) == null;
-                if (DrawNearbyTopology(ray, desktop, hit, rejected))
+                if (!desktop && !rejected)
+                {
+                    // Show surviving edges at their new positions. Only the brush
+                    // target itself should be outlined on the original geometry.
+                    DrawTopology(hit, m_DissolveResult, ray.origin, default, changed: m_DissolveChanged);
+                    ShowElement(hit, Matrix4x4.identity);
+                    m_Material.color = Color.cyan;
+                }
+                else if (DrawNearbyTopology(ray, desktop, hit, rejected))
                 {
                     if (m_Outline != null) m_Outline.enabled = false;
                 }

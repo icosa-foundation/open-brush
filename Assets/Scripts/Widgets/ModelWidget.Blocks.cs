@@ -244,8 +244,10 @@ namespace TiltBrush
         internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) =>
             EditPickedMesh(hit, _ => result);
 
-        internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, bool reportError = false)
+        internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, out IReadOnlyCollection<int> changed,
+            bool reportError = false)
         {
+            changed = null;
             var source = hit.Mesh;
             MMesh mesh;
             var ids = hit.Face.vertexIds;
@@ -266,7 +268,7 @@ namespace TiltBrush
                     if (!MeshDissolve.DeleteEdge(mesh, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
                         allowNoncoplanar)) return null;
                 }
-                return mesh != null && MeshDissolve.TryFinish(source, mesh, allowNoncoplanar) &&
+                return mesh != null && MeshDissolve.TryFinish(source, mesh, allowNoncoplanar, out changed) &&
                     mesh.SerializationLimitError() == null ? mesh : null;
             }
             catch (Exception ex)
