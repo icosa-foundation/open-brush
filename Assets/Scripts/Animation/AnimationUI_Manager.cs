@@ -3743,21 +3743,29 @@ namespace TiltBrush.FrameAnimation
             return CompleteFrameLengthOperation(index, previousTimeline);
         }
 
-        public KeyFrameOperation SquashAnimationTrack(CanvasScript source, CanvasScript destination,
-            Action beforeCopy = null)
+        internal bool TryGetSquashTracks(CanvasScript source, CanvasScript destination,
+            out int sourceTrack, out int destinationTrack)
         {
-            EnsureSparseTimeline();
-            int sourceTrack = GetCanvasLocation(source).Item1;
-            int destinationTrack = GetCanvasLocation(destination).Item1;
-            if (sourceTrack <= 0 || destinationTrack < 0 || sourceTrack == destinationTrack)
-                return default;
+            sourceTrack = GetCanvasLocation(source).Item1;
+            destinationTrack = GetCanvasLocation(destination).Item1;
+            if (sourceTrack <= 0 || destinationTrack < 0 || sourceTrack == destinationTrack ||
+                Timeline[sourceTrack].Deleted || Timeline[destinationTrack].Deleted)
+                return false;
             // One combined drawing cannot preserve two independent path transforms.
             if (m_SparseTimeline.Tracks[sourceTrack].Spans.Any(span => span.Value.PathToken != null) ||
                 m_SparseTimeline.Tracks[destinationTrack].Spans.Any(span => span.Value.PathToken != null))
             {
                 Debug.LogWarning("[OB_ANIM_REVIEW] Remove layer animation paths before squashing tracks.");
-                return default;
+                return false;
             }
+            return true;
+        }
+
+        public KeyFrameOperation SquashAnimationTrack(CanvasScript source, CanvasScript destination,
+            Action beforeCopy = null)
+        {
+            if (!TryGetSquashTracks(source, destination, out int sourceTrack, out int destinationTrack))
+                return default;
             beforeCopy?.Invoke();
             // A shorter track becomes blank at its own end, even midway through a
             // hold on the other track. A third, longer track plays no part in this copy.

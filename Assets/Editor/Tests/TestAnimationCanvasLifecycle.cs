@@ -1782,6 +1782,8 @@ namespace TiltBrush.Tests
             memory.StepBack();
             Assert.AreSame(copy, manager.GetTimelineCanvas(1, 1));
             Assert.AreSame(group, peers[0].SymmetryPeerGroup);
+            Assert.IsFalse(memory.PerformAndRecordCommand(new SquashLayerCommand(copy, copy)));
+            Assert.IsTrue(memory.CanRedo());
             memory.StepForward();
             Assert.AreSame(combined, manager.GetTimelineCanvas(0, 1));
             Assert.AreSame(combinedGroup, combinedPeers[0].SymmetryPeerGroup);

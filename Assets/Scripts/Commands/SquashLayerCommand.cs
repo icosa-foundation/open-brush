@@ -83,6 +83,11 @@ namespace TiltBrush
                 App.Scene.animationUI_manager.DiscardKeyFrameOperationUndoState(m_AnimationOperation, m_AnimationApplied);
         }
 
+        // PerformAndRecordCommand clears Redo after execution, even if the
+        // operation was refused. Reject unsupported pairs before that point.
+        public override bool IsAvailable => !m_UsesAnimation ||
+            App.Scene.animationUI_manager.TryGetSquashTracks(m_SquashedLayer, m_DestinationLayer, out _, out _);
+
         public override bool NeedsSave { get { return true; } }
 
         protected override void OnRedo()
