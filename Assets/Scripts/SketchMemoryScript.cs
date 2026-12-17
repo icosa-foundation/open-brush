@@ -49,6 +49,7 @@ namespace TiltBrush
         public bool m_SanityCheckStrokes = false;
 
         private int m_LastCheckedVertCount;
+        internal int LastCheckedVertCount => m_LastCheckedVertCount;
         private int m_MemoryWarningVertCount;
 
         [Flags]
@@ -305,11 +306,11 @@ namespace TiltBrush
             ++m_UnrecordedChangesRevision;
         }
 
-        public bool WillVertCountPutUsOverTheMemoryLimit(int numVerts)
+        public bool WillVertCountPutUsOverTheMemoryLimit(long numVerts)
         {
             if (!m_MemoryExceeded && !m_MemoryWarningAccepted)
             {
-                int vertCount = numVerts +
+                long vertCount = numVerts +
                     App.Scene.AllCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
                     WidgetManager.m_Instance.WidgetsVertCount;
                 return vertCount > m_MemoryWarningVertCount;
@@ -335,6 +336,13 @@ namespace TiltBrush
                             App.Instance.SetDesiredState(App.AppState.MemoryExceeded);
                         }
                         m_MemoryExceeded = true;
+                        App.Instance.RamMonitor?.Request(MemoryOperation.VertexLimit);
+                        if (App.Instance.RamLoggingActive)
+                        {
+                            Debug.Log($"[OBRamWarning] t={MemorySample.Now:F3} frame={Time.frameCount} " +
+                                $"event=VertexLimit vertices={m_LastCheckedVertCount} limit={m_MemoryWarningVertCount} " +
+                                $"accepted={m_MemoryWarningAccepted}");
+                        }
                         App.Switchboard.TriggerMemoryExceededChanged();
                     }
                 }
@@ -389,7 +397,7 @@ namespace TiltBrush
 
             // This may be unnecessary to do every frame.  We may, instead, want to do it after
             // specific operations.
-            CheckSketchForOverMemoryLimit();
+            if (App.Instance.CheckVertexLimit) { CheckSketchForOverMemoryLimit(); }
 
             if (m_DeleteStrokes.Count > 0 || m_RepaintStrokeParent != null)
             {
@@ -967,6 +975,8 @@ namespace TiltBrush
 
         public void ClearMemory()
         {
+            App.Instance?.CancelPendingDuplicate();
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Clear);
             if (m_ScenePlayback != null)
             {
                 // Ensure scene playback completes so that geometry is in state expected by rest of system.
@@ -1113,6 +1123,7 @@ namespace TiltBrush
         {
             var comm = m_OperationStack.Pop();
             comm.Undo();
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Undo);
             m_RedoStack.Push(comm);
             OperationStackChanged?.Invoke();
 
@@ -1126,6 +1137,7 @@ namespace TiltBrush
         {
             var comm = m_RedoStack.Pop();
             comm.Redo();
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Redo);
             m_OperationStack.Push(comm);
             OperationStackChanged?.Invoke();
 

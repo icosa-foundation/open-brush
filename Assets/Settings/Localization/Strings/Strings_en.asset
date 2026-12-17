@@ -18,6 +18,54 @@ MonoBehaviour:
   m_Metadata:
     m_Items: []
   m_TableData:
+  - m_Id: 8945201967452011
+    m_Localized: 'Duplicate Once'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452000
+    m_Localized: 'Memory Usage'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452001
+    m_Localized: 'System Memory'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452002
+    m_Localized: 'Memory Unknown'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452003
+    m_Localized: 'Memory Warning'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452004
+    m_Localized: 'Memory is running low. Save your sketch now to avoid losing work.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452005
+    m_Localized: 'Critical Memory'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452006
+    m_Localized: 'Save now. The app may close before you can save again.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452007
+    m_Localized: 'Geometry Limit'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452008
+    m_Localized: 'This sketch exceeds the vertex limit. Save before adding more detail.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452009
+    m_Localized: 'Duplicate Anyway?'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8945201967452010
+    m_Localized: 'This copy may use too much memory. Cancel to save first, or continue once.'
+    m_Metadata:
+      m_Items: []
   - m_Id: 82310000000000008
     m_Localized: Featured Sketches
     m_Metadata:

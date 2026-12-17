@@ -156,6 +156,7 @@ namespace TiltBrush
         private bool m_AutosaveFailed;
         private string m_AutosaveTargetFilename;
         private IEnumerator<Timeslice> m_AutosaveCoroutine;
+        private RamLogger.OperationTrace m_AutosaveSnapshotTrace;
 
         private RenderTexture m_SaveIconRenderTexture;
 
@@ -495,6 +496,9 @@ namespace TiltBrush
             SceneFileInfo fileInfo, bool selectedOnly,
             bool bNotify = true, SketchSnapshot snapshot = null)
         {
+            var trace = RamLogger.BeginOperation(MemoryOperation.Save,
+                snapshot != null ? "scope=PrebuiltSnapshot" : selectedOnly ? "scope=Selection" : "scope=Sketch");
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Save);
             // Cancel any pending transfers of this file.
             var cancelTask = App.DriveSync.CancelTransferAsync(fileInfo.FullPath);
 
@@ -514,6 +518,7 @@ namespace TiltBrush
                 }
             }
 
+            trace?.Mark("SnapshotReady");
             // Restore main sketch's camera state after SaveSelected snapshot is created
             if (selectedOnly && SavedThumbnailStateForRestore.HasValue)
             {
@@ -537,6 +542,7 @@ namespace TiltBrush
             }
 
             string error = null;
+            trace?.Mark("WriteBegin");
             var writeFuture = new Future<string>(
                 () => snapshot.WriteSnapshotToFile(fileInfo.FullPath),
                 null, true);
@@ -554,6 +560,8 @@ namespace TiltBrush
                 SketchMemoryScript.m_Instance.InitialSketchTransform = App.Scene.Pose;
             }
             m_SaveCoroutine = null;
+            trace?.Mark(error == null ? "Succeeded" : "Failed");
+            App.Instance?.RamMonitor?.Request(MemoryOperation.SaveEnded);
             if (error == null)
             {
                 if (newFile)
@@ -682,6 +690,8 @@ namespace TiltBrush
         /// will duplicate geometry on separate layers.
         public bool Load(SceneFileInfo fileInfo, bool bAdditive, int targetLayer, out List<Stroke> strokes)
         {
+            App.Instance?.CancelPendingDuplicate();
+            App.Instance?.RamMonitor?.Request(bAdditive ? MemoryOperation.Import : MemoryOperation.Load);
             m_LastThumbnailBytes = null;
             if (!fileInfo.IsHeaderValid())
             {
@@ -1003,6 +1013,9 @@ namespace TiltBrush
                 yield break;
             }
 
+            App.Instance?.RamMonitor?.Request(MemoryOperation.Autosave);
+            var trace = RamLogger.BeginOperation(MemoryOperation.Autosave);
+            m_AutosaveSnapshotTrace = trace;
             // Despite not actually creating a thumbnail for autosaves, we need to create a valid thumbnail
             // camera position so that if the autosave gets loaded the user can do a quicksave and the
             // created thumbnail will be in the right place.
@@ -1021,12 +1034,15 @@ namespace TiltBrush
             // We can clear the reference to the coroutine here because  at this point we already have a
             // full snapshot of the save and can just go ahead and write it.
             m_AutosaveCoroutine = null;
+            m_AutosaveSnapshotTrace = null;
+            trace?.Mark("SnapshotReady");
 
             string error = null;
             if (m_LastSceneFile.Valid)
             {
                 snapshot.SourceId = TransferredSourceIdFrom(m_LastSceneFile);
             }
+            trace?.Mark("WriteBegin");
             var writeFuture = new Future<string>(
                 () => snapshot.WriteSnapshotToFile(m_AutosaveFileInfo.FullPath),
                 null, true);
@@ -1043,6 +1059,8 @@ namespace TiltBrush
                 ControllerConsoleScript.m_Instance.AddNewLine(error);
             }
             MarkAsAutosaveDone();
+            trace?.Mark(error == null ? "Succeeded" : "Failed");
+            App.Instance?.RamMonitor?.Request(MemoryOperation.AutosaveEnded);
 
             App.Instance.AutosaveRestoreFileExists = true;
         }
@@ -1052,6 +1070,9 @@ namespace TiltBrush
             if (m_AutosaveCoroutine != null)
             {
                 StopCoroutine(m_AutosaveCoroutine);
+                m_AutosaveSnapshotTrace?.Mark("Cancelled");
+                m_AutosaveSnapshotTrace = null;
+                App.Instance?.RamMonitor?.Request(MemoryOperation.AutosaveEnded);
                 m_AutosaveCoroutine = null;
             }
         }
