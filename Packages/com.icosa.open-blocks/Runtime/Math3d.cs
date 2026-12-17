@@ -52,26 +52,29 @@ namespace com.google.apps.peltzer.client.model.util
 
         public static bool TriangleContainsPoint(Vector3 a, Vector3 b, Vector3 c, Vector3 check)
         {
-            Vector3 barycentricCoords = Bary(check, a, b, c);
-            return (barycentricCoords.x >= 0.0f
-                    && barycentricCoords.y >= 0.0f
-                    && (barycentricCoords.x + barycentricCoords.y) <= 1.0f);
+            var weights = TriangleWeights(check, a, b, c, out float total);
+            return total > 0 && weights.x >= 0 && weights.y >= 0 && weights.z >= 0;
         }
 
         public static Vector3 Bary(Vector3 point, Vector3 a, Vector3 b, Vector3 c)
         {
-            Vector3 v0 = b - a;
-            Vector3 v1 = c - a;
-            Vector3 v2 = point - a;
-            float d00 = Vector3.Dot(v0, v0);
-            float d01 = Vector3.Dot(v0, v1);
-            float d11 = Vector3.Dot(v1, v1);
-            float d20 = Vector3.Dot(v2, v0);
-            float d21 = Vector3.Dot(v2, v1);
-            float denom = d00 * d11 - d01 * d01;
-            float v = (d11 * d20 - d01 * d21) / denom;
-            float w = (d00 * d21 - d01 * d20) / denom;
-            return new Vector3(v, w, 1.0f - v - w);
+            var weights = TriangleWeights(point, a, b, c, out float total);
+            return total > 0 ? weights / total : Vector3.zero;
+        }
+
+        // Signed subtriangle areas projected onto the original triangle. Subtracting
+        // nearly equal squared dot products loses the denominator for narrow ears.
+        private static Vector3 TriangleWeights(Vector3 point, Vector3 a, Vector3 b, Vector3 c, out float total)
+        {
+            var ab = b - a;
+            var ac = c - a;
+            var normal = Vector3.Cross(ab, ac);
+            total = normal.sqrMagnitude;
+            var ap = point - a;
+            return new Vector3(
+                Vector3.Dot(Vector3.Cross(ap, ac), normal),
+                Vector3.Dot(Vector3.Cross(ab, ap), normal),
+                Vector3.Dot(Vector3.Cross(b - point, c - point), normal));
         }
 
         public static Quaternion Normalize(Quaternion q)
