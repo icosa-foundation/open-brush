@@ -70,6 +70,7 @@ namespace TiltBrush
         private float m_BloomAmount = 1f;
         private float? m_RuntimeBloomThreshold;
         private readonly HashSet<Camera> m_ExplicitCaptureCameras = new HashSet<Camera>();
+        private readonly HashSet<Camera> m_MobilePreviews = new HashSet<Camera>();
 
         public VolumeProfile MainProfile => m_RuntimeMainProfile;
         public VolumeProfile CaptureProfile => m_RuntimeCaptureProfile;
@@ -192,6 +193,19 @@ namespace TiltBrush
             ConfigureCaptureCamera(camera, enableCaptureEffects);
         }
 
+        // The same camera also renders full-quality photos and video. Only its live
+        // viewfinder should bypass HDR and post-processing on mobile.
+        internal void SetMobilePreview(Camera camera, bool preview)
+        {
+            if (!App.Config.IsMobileHardware) return;
+
+            if (preview) m_MobilePreviews.Add(camera);
+            else m_MobilePreviews.Remove(camera);
+            camera.allowHDR = !preview && m_CurrentHdr;
+            camera.GetUniversalAdditionalCameraData().renderPostProcessing =
+                !preview && CameraConfig.PostEffects;
+        }
+
         public static void ConfigureOffscreenCaptureCamera(Camera camera)
         {
             if (camera == null)
@@ -272,16 +286,18 @@ namespace TiltBrush
             state.renderPostProcessing = cameraData.renderPostProcessing;
             state.volumeLayerMask = cameraData.volumeLayerMask;
             state.volumeTrigger = cameraData.volumeTrigger;
+            if (enablePostProcessing || m_MobilePreviews.Contains(camera))
+            {
+                camera.allowHDR = m_CurrentHdr;
+            }
 
             if (!enablePostProcessing)
             {
-                // Previews may have effects enabled. Suppress only the post-processing flag
-                // for this capture; do not reconfigure XR, the camera stack, or MSAA.
+                // Preserve XR, the camera stack and MSAA for this capture.
                 cameraData.renderPostProcessing = false;
                 return state;
             }
 
-            camera.allowHDR = m_CurrentHdr;
             ConfigureCaptureCamera(camera, enablePostProcessing);
             return state;
         }
@@ -541,10 +557,11 @@ namespace TiltBrush
             cameraData.volumeLayerMask = m_VolumeLayerMask;
             cameraData.volumeTrigger = camera.transform;
             // The capture preference must not disable effects in the normal XR view.
+            bool mobilePreview = m_MobilePreviews.Contains(camera);
             cameraData.renderPostProcessing = isCapture
-                ? CameraConfig.PostEffects
+                ? !mobilePreview && CameraConfig.PostEffects
                 : m_EnablePostProcessingOnMainCameras;
-            camera.allowHDR = m_CurrentHdr;
+            camera.allowHDR = !mobilePreview && m_CurrentHdr;
             // URP's intermediate textures and final XR viewport must use the same scale.
 #if OPEN_BRUSH_ANDROID_XR
             camera.allowDynamicResolution = !isCapture && cameraData.allowXRRendering;
