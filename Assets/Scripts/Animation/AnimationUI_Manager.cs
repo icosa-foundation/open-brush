@@ -4060,6 +4060,8 @@ namespace TiltBrush.FrameAnimation
                                 // for occupancy, playback and sound suspension.
                                 NotifyWidgetAdded(widget);
                                 value = NewDrawingFrameValue(canvas);
+                                // A later cue can finish loading before the timeline is installed.
+                                if (start > 0) SetCanvasActive(canvas, false);
                                 createdMedia = true;
                             }
                         }

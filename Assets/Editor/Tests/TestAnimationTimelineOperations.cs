@@ -129,8 +129,11 @@ namespace TiltBrush.Tests
                 new(6300, false, SQ.Interpolation.None),
                 new(12600, true, SQ.Interpolation.None)
             };
+            keys.Add(new SQ.Keyframe<bool>(14175, true, SQ.Interpolation.None));
             var holds = Quill.StillPaintHolds(0, 1000000, 8, keys);
             CollectionAssert.AreEqual(new[] { (-1, 2), (0, 2), (-1, 4), (0, 999992) }, holds);
+            var cues = Quill.StillPaintHolds(0, 12, 8, keys, restartOnVisibleKey: true);
+            CollectionAssert.AreEqual(new[] { (-1, 2), (0, 2), (-1, 4), (0, 1), (0, 3) }, cues);
         }
 
         private static bool IsFilled(AnimationTimelineModel.FrameValue value) =>

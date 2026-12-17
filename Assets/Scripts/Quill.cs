@@ -852,7 +852,8 @@ namespace TiltBrush
             CanvasScript targetLayer,
             string quillProjectPath,
             string quillSoundDirectory,
-            float opacity)
+            float opacity,
+            SoundClip soundClip = null)
         {
             if (sound == null)
             {
@@ -860,10 +861,9 @@ namespace TiltBrush
             }
 
             string sourcePath = null;
-            SoundClip soundClip = null;
 
             // First try external file
-            if (!string.IsNullOrEmpty(sound.ImportFilePath))
+            if (soundClip == null && !string.IsNullOrEmpty(sound.ImportFilePath))
             {
                 sourcePath = ResolveQuillSoundPath(sound.ImportFilePath, quillProjectPath);
                 if (!string.IsNullOrEmpty(sourcePath))

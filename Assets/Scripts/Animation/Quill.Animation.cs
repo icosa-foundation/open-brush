@@ -118,10 +118,11 @@ namespace TiltBrush
         private static long FirstFrameAt(int ticks, int fps) =>
             ((long)ticks * fps + kQuillTicksPerSecond - 1) / kQuillTicksPerSecond;
 
-        // A static drawing has no paint clock to restart. Use the parent sequence
-        // and walk its visibility changes directly, even for very long holds.
+        // Walk the parent visibility keys directly, even for very long holds.
+        // A sound cue restarts on every visible key, including true after true.
         internal static IEnumerable<(int Drawing, int Duration)> StillPaintHolds(
-            int drawing, int duration, int fps, List<SQ.Keyframe<bool>> visibility)
+            int drawing, int duration, int fps, List<SQ.Keyframe<bool>> visibility,
+            bool restartOnVisibleKey = false)
         {
             if (visibility == null || visibility.Count == 0)
             {
@@ -133,7 +134,7 @@ namespace TiltBrush
             int start = 0;
             foreach (var key in visibility.OrderBy(key => key.Time))
             {
-                if (visible == key.Value) continue;
+                if (visible == key.Value && !(restartOnVisibleKey && visible)) continue;
                 int at = (int)Math.Clamp(FirstFrameAt(key.Time, fps), 0, duration);
                 if (at > start) yield return (visible ? drawing : -1, at - start);
                 if (at == duration) yield break;
@@ -284,8 +285,11 @@ namespace TiltBrush
                     keys?.Offset?.Any(k => k.Value < 0 || k.Time < 0) != true &&
                     keys?.Visibility?.Any(k => k.Time < 0) != true;
                 double parentFrames = Math.Ceiling((double)timelineTicks * manager.PlaybackFrameRate / kQuillTicksPerSecond);
-                bool hasStill = IsStillLayer(layer) && parentFrames >= 2 && parentFrames <= (1 << 24);
-                if (!((samplePaint || hasStill) && changingVisibility) && !ConstantValue(keys?.Visibility, true)) return;
+                bool timedParent = parentFrames >= 2 && parentFrames <= (1 << 24);
+                bool hasStill = timedParent && IsStillLayer(layer);
+                bool timedSound = timedParent && changingVisibility && layer is SQ.LayerSound;
+                bool sampleVisibility = timedSound || (changingVisibility && (samplePaint || hasStill));
+                if (!sampleVisibility && !ConstantValue(keys?.Visibility, true)) return;
                 var opacities = StepKeys(hasCycle || hasStill ? keys?.Opacity : null);
                 var poses = StepKeys(hasCycle || hasStill ? keys?.Transform : null);
                 bool timedStill = hasStill && (changingVisibility || poses.Length > 0 || opacities.Length > 0);
@@ -335,9 +339,28 @@ namespace TiltBrush
                     // Keep one controller for the entire move. Splitting audio
                     // at transform keys would restart the clip on each drawing.
                     if (motionFrames > 0) sounds.Motion = CreateSmoothMotion(sound, parent);
-                    sounds.AddWidget(Math.Max(1, motionFrames), canvas => CreateSoundWidgetFromQuillLayer(
-                        sound, world, canvas, projectPath, soundDirectory, opacity));
-                    tracks.Add(sounds);
+                    var cues = timedSound
+                        ? StillPaintHolds(0, (int)parentFrames, manager.PlaybackFrameRate,
+                            keys.Visibility, restartOnVisibleKey: true)
+                        : new[] { (Drawing: 0, Duration: Math.Max(1, motionFrames)) };
+                    // Resolve embedded audio once. Each cue owns its playback position.
+                    SoundClip clip = null;
+                    foreach (var cue in cues)
+                    {
+                        if (cue.Drawing < 0)
+                        {
+                            sounds.AddBlank(cue.Duration);
+                            continue;
+                        }
+                        sounds.AddWidget(cue.Duration, canvas =>
+                        {
+                            var widget = CreateSoundWidgetFromQuillLayer(
+                                sound, world, canvas, projectPath, soundDirectory, opacity, clip);
+                            if (widget != null) clip = widget.SoundClip;
+                            return widget;
+                        });
+                    }
+                    if (sounds.Holds.Any(h => h.CreateWidget != null)) tracks.Add(sounds);
                     return;
                 }
                 if (!(layer is SQ.LayerPaint paint))
