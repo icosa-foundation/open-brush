@@ -246,6 +246,7 @@ namespace TiltBrush
             if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
             m_HoverMeshCenter = false;
+            m_HoverGroup.Clear();
             m_MovePivot = false;
             if (!keepMeshes)
             {
@@ -343,6 +344,7 @@ namespace TiltBrush
                     stick.y * m_ScaleRepeat <= 0) m_ScaleRepeat = 0;
             }
             if (down || held) m_PendingRemoval = default;
+            m_HoverGroup.Clear();
             TrimWireMeshes();
             if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper || Mode == EditMode.Erase)
             {
@@ -483,7 +485,7 @@ namespace TiltBrush
                     aligned[axis] = 1;
                     normal = model.inverse.transpose.MultiplyVector(aligned).normalized;
                 }
-                foreach (var part in MeshGroup(hit))
+                foreach (var part in HoverGroup(hit))
                 {
                     var frame = part.NativeMeshToWorld;
                     var plane = new Plane(frame.transpose.MultiplyVector(normal).normalized,

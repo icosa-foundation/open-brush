@@ -108,10 +108,20 @@ namespace TiltBrush
             Graphics.DrawMesh(wire, frame, material != null ? material : m_Material, gameObject.layer);
         }
 
-        private IEnumerable<FaceHit> MeshGroup(FaceHit hit)
+        private readonly List<FaceHit> m_HoverGroup = new();
+
+        // Frame-local scratch only. Drags and stick steps own separate target lists.
+        private List<FaceHit> HoverGroup(FaceHit hit)
         {
-            yield return hit;
-            if (hit.Mesh.groupId == MMesh.GROUP_NONE || hit.Widget is EditableModelWidget) yield break;
+            m_HoverGroup.Clear();
+            AppendMeshGroup(hit, m_HoverGroup);
+            return m_HoverGroup;
+        }
+
+        private static void AppendMeshGroup(FaceHit hit, List<FaceHit> parts)
+        {
+            parts.Add(hit);
+            if (hit.Mesh.groupId == MMesh.GROUP_NONE || hit.Widget is EditableModelWidget) return;
             var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
             foreach (var filter in hit.Widget.GetMeshes())
             {
@@ -119,19 +129,25 @@ namespace TiltBrush
                 if ((uint)part.DocumentIndex >= doc.meshes.Count) continue;
                 var mesh = doc.meshes[part.DocumentIndex];
                 if (mesh == hit.Mesh || mesh.groupId != hit.Mesh.groupId || mesh.faceCount == 0) continue;
-                yield return new FaceHit
+                var faces = mesh.GetFaces().GetEnumerator();
+                if (!faces.MoveNext()) continue;
+                parts.Add(new FaceHit
                 {
                     DocumentIndex = part.DocumentIndex,
-                    Mesh = mesh, Face = mesh.GetFaces().First(), Widget = hit.Widget,
+                    Mesh = mesh, Face = faces.Current, Widget = hit.Widget,
                     Part = filter.transform, LocalToWorld = filter.transform.localToWorldMatrix
-                };
+                });
             }
         }
 
         private bool m_RemovingMeshes;
 
-        private bool MeshSelected(FaceHit hit) =>
-            m_Selection.Any(item => item.Widget == hit.Widget && item.Mesh == hit.Mesh);
+        private bool MeshSelected(FaceHit hit)
+        {
+            foreach (var item in m_Selection)
+                if (item.Mesh == hit.Mesh && item.Widget == hit.Widget) return true;
+            return false;
+        }
 
         private void SweepMeshGroup(FaceHit hit, bool record)
         {
@@ -146,7 +162,7 @@ namespace TiltBrush
                 // still must not enumerate the entire group again on every frame.
                 if (MeshSelected(hit)) return;
                 int first = m_Selection.Count;
-                m_Selection.AddRange(MeshGroup(hit));
+                AppendMeshGroup(hit, m_Selection);
                 if (record) RecordSweepStep(first, m_Selection.Count - first);
             }
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
@@ -156,7 +172,7 @@ namespace TiltBrush
         {
             var color = MeshSelected(hit) ? new Color(1f, 0.4f, 0.1f, 0.35f)
                 : new Color(0.1f, 0.9f, 1f, 0.35f);
-            foreach (var part in MeshGroup(hit)) m_SurfaceTarget.Draw(part, true, color);
+            foreach (var part in HoverGroup(hit)) m_SurfaceTarget.Draw(part, true, color);
         }
 
         private readonly TransformHandles m_MeshHandles = new();
@@ -362,7 +378,7 @@ namespace TiltBrush
                 if (!MeshSelected(hover))
                 {
                     m_Selection.Clear();
-                    m_Selection.AddRange(MeshGroup(hover));
+                    AppendMeshGroup(hover, m_Selection);
                 }
                 m_Target = hover;
                 m_StartPosition = ray.origin;
@@ -371,7 +387,7 @@ namespace TiltBrush
                 m_MirrorSigns = Vector3.one;
             }
             var targets = m_StepTargets ?? (m_Selection.Count > 0 ? m_Selection :
-                found && !selecting ? MeshGroup(hover).ToList() : null);
+                found && !selecting ? HoverGroup(hover) : null);
             if (!desktop) ShowPoint(ray.origin);
             else if (found) ShowElement(hover, Matrix4x4.identity);
             else if (m_Outline != null) m_Outline.enabled = false;
