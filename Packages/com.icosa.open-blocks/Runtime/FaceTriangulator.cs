@@ -16,8 +16,6 @@ using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.util;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using UnityEngine;
 
 namespace com.google.apps.peltzer.client.model.render
@@ -60,35 +58,6 @@ namespace com.google.apps.peltzer.client.model.render
             int max = Math.Max(vertId0, Math.Max(vertId1, vertId2));
             int mid = vertId0 + vertId1 + vertId2 - min - max;
             return (max << 20) + (mid << 10) + min;
-        }
-    }
-
-    // Defines an extension to linked list to allow circular next operation and circular previous operation.
-    public static class CircularLinkedList
-    {
-        public static LinkedListNode<Vertex> CircularNext(
-            this LinkedListNode<Vertex> current)
-        {
-            if (current == current.List.Last)
-            {
-                return current.List.First;
-            }
-            else
-            {
-                return current.Next;
-            }
-        }
-        public static LinkedListNode<Vertex> CircularPrevious(
-            this LinkedListNode<Vertex> current)
-        {
-            if (current == current.List.First)
-            {
-                return current.List.Last;
-            }
-            else
-            {
-                return current.Previous;
-            }
         }
     }
 
@@ -174,81 +143,45 @@ namespace com.google.apps.peltzer.client.model.render
                 }
             }
 
-            // Store remaining vertices in a pseudo-circular linked list.
-            LinkedList<Vertex> remaining = new LinkedList<Vertex>(border);
-
-            // Initialize the three vertices to check for ears.
-            LinkedListNode<Vertex> prev = remaining.Last;
-            LinkedListNode<Vertex> current = remaining.First;
-            LinkedListNode<Vertex> next = current.Next;
-
-            bool noMoreEars = true;
-            while (remaining.Count > 2)
+            // The border stays immutable. Splice ears from one ring of indices
+            // without allocating a linked-list node per corner on every preview.
+            int remaining = border.Count;
+            var next = new int[remaining];
+            for (int i = 1; i < remaining; i++) next[i - 1] = i;
+            int previous = remaining - 1;
+            int skipped = 0;
+            while (remaining > 2)
             {
-                if (Math3d.IsConvex(current.Value.loc, prev.Value.loc, next.Value.loc, faceNormal))
+                int current = next[previous];
+                int after = next[current];
+                var a = border[previous];
+                var b = border[current];
+                var c = border[after];
+                bool ear = Math3d.IsConvex(b.loc, a.loc, c.loc, faceNormal);
+                for (int i = next[after]; ear && i != previous; i = next[i])
                 {
-                    bool cut = true;
-                    // Check that none of the remaining vertices are inside.
-                    LinkedListNode<Vertex> check = next.CircularNext();
-                    while (check != prev)
-                    {
-                        // Because of hole patching, the same vertex might be in multiple places in the list.
-                        // We can safely skip repetitions of the three points.
-                        if (check.Value.loc == prev.Value.loc ||
-                            check.Value.loc == current.Value.loc ||
-                            check.Value.loc == next.Value.loc)
-                        {
-                            check = check.CircularNext();
-                            continue;
-                        }
-                        if (Math3d.TriangleContainsPoint(prev.Value.loc, current.Value.loc, next.Value.loc, check.Value.loc))
-                        {
-                            cut = false;
-                            break;
-                        }
-                        check = check.CircularNext();
-                    }
-
-                    if (cut)
-                    {
-                        noMoreEars = false;
-                        triangles.Add(new Triangle(prev.Value.id, current.Value.id, next.Value.id));
-                        remaining.Remove(current);
-                        current = next;
-                        next = next.CircularNext();
-
-                        // Skip update logic which was handled above.
-                        continue;
-                    }
+                    // Patched holes can repeat the same point in the border.
+                    var point = border[i].loc;
+                    if (point == a.loc || point == b.loc || point == c.loc) continue;
+                    if (Math3d.TriangleContainsPoint(a.loc, b.loc, c.loc, point)) ear = false;
+                }
+                if (ear)
+                {
+                    triangles.Add(new Triangle(a.id, b.id, c.id));
+                    next[previous] = after;
+                    remaining--;
+                    skipped = 0;
+                    continue;
                 }
 
-                // Update node pointers.
-                prev = current;
-                current = next;
-                next = next.CircularNext();
+                previous = current;
+                if (++skipped < remaining) continue;
 
-                // If looped around and no ear was cut, fall back to simple. convex implementation when ear-clipping fails.
-                // NOTE: This should never happen provided we never have non-coplanar-faces, but we're just playing safe.
-                if (current == remaining.First)
-                {
-                    if (noMoreEars)
-                    {
-                        // Fall back to simple. convex implementation when ear-clipping fails.
-                        triangles = new List<Triangle>(border.Count);
-                        for (int i = 2; i < border.Count; i++)
-                        {
-                            triangles.Add(new Triangle(
-                              border[0].id,
-                              border[i - 1].id,
-                              border[i].id));
-                        }
-                        return triangles;
-                    }
-                    else
-                    {
-                        noMoreEars = true;
-                    }
-                }
+                // Legacy fallback for a full circuit with no clippable ear.
+                triangles.Clear();
+                for (int i = 2; i < border.Count; i++)
+                    triangles.Add(new Triangle(border[0].id, border[i - 1].id, border[i].id));
+                break;
             }
             return triangles;
         }
