@@ -19,11 +19,11 @@ namespace TiltBrush
 {
     public class LoadQuillCommand : BaseCommand
     {
+        private readonly bool m_TimelineImport;
         private List<Stroke> m_Strokes;
         private List<CanvasScript> m_Layers;
         private List<GrabWidget> m_Widgets;
         private bool m_Active;
-        private bool m_TimelineImport;
 
         public override bool NeedsSave => true;
 
@@ -33,19 +33,8 @@ namespace TiltBrush
             m_Strokes = strokes;
             m_Layers = layers;
             m_Widgets = widgets;
+            m_TimelineImport = RegisterImportedDrawings();
             m_Active = true;
-
-            // Quill creates one new layer per imported group and renders directly,
-            // bypassing individual brush and widget commands. Adopt each layer's
-            // first exposure so the timeline, IMM and sketch writer see the import.
-            var manager = App.Scene.animationUI_manager;
-            if (manager != null && manager.GetTimelineLength() > 0 && layers.Count > 0)
-            {
-                if (widgets != null)
-                    foreach (var widget in widgets) manager.NotifyWidgetAdded(widget);
-                foreach (var layer in layers) AttachDrawingForEdit(layer);
-                m_TimelineImport = true;
-            }
         }
 
         protected override void OnRedo()
@@ -109,6 +98,23 @@ namespace TiltBrush
                 App.Scene.MarkLayerAsDeleted(layer);
             }
             m_Active = false;
+        }
+
+        // Both ordinary imports and native current-frame conversion render
+        // directly into new layers, bypassing individual brush/widget commands.
+        // Register the result here, independently of the source widget's lifetime.
+        private bool RegisterImportedDrawings()
+        {
+            var manager = App.Scene.animationUI_manager;
+            if (manager == null || manager.GetTimelineLength() == 0 || m_Layers.Count == 0)
+                return false;
+
+            if (m_Widgets != null)
+            {
+                foreach (var widget in m_Widgets) manager.NotifyWidgetAdded(widget);
+            }
+            foreach (var layer in m_Layers) AttachDrawingForEdit(layer);
+            return true;
         }
 
         protected override void OnDispose()
