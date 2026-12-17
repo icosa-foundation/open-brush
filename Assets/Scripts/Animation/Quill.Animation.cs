@@ -279,10 +279,15 @@ namespace TiltBrush
             // Pure steps on paint and pictures already make independently editable
             // holds. A speaker must keep one controller across changes in position.
             if (stepsOnly && IsStillLayer(layer)) return 0;
-            long ticks = (long)timelineTicks * playbackFps;
-            long frames = ticks / kQuillTicksPerSecond;
-            return ticks % kQuillTicksPerSecond == 0 && frames >= 2 && frames <= (1 << 24) ? (int)frames : 0;
+            long frames = FirstFrameAt((int)timelineTicks, playbackFps);
+            return frames >= 2 && frames <= (1 << 24) && MotionEndTick(frames, playbackFps) <= int.MaxValue
+                ? (int)frames : 0;
         }
+
+        // The hold must end on a sketch frame boundary. Pad the final pose
+        // to that boundary instead of stretching all of the movement to fit.
+        internal static long MotionEndTick(long frames, int fps) =>
+            (frames * kQuillTicksPerSecond + fps - 1) / fps;
 
         // IMM holds the first and last poses outside their keyed interval.
         // Coincident zero-tangent knots keep both position and rotation still
@@ -437,7 +442,9 @@ namespace TiltBrush
                     poses.Length == 0 ? ConstantValue(layer, "transform keys", keys?.Transform, layer.Transform)
                     : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
-                var motion = motionFrames > 0 ? CreateMotion(layer, parent, (int)timelineTicks) : null;
+                var motion = motionFrames > 0
+                    ? CreateMotion(layer, parent, (int)MotionEndTick(motionFrames, manager.PlaybackFrameRate))
+                    : null;
                 if (inherited.Path != null)
                 {
                     if (CanInheritMotion(layer))

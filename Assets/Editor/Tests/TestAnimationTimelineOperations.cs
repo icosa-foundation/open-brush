@@ -138,7 +138,12 @@ namespace TiltBrush.Tests
             Assert.AreEqual(24, Quill.MotionDuration(picture, 37800, 8));
             picture.PictureType = SQ.PictureType.ThreeSixty_Equirect_Mono;
             Assert.AreEqual(0, Quill.MotionDuration(picture, 37800, 8));
-            Assert.AreEqual(0, Quill.MotionDuration(paint, 42000, 8));
+            Assert.AreEqual(0, Quill.MotionDuration(paint, 37799, 8));
+            int rounded = Quill.MotionDuration(paint, 42000, 8);
+            Assert.AreEqual(27, rounded);
+            var aligned = Quill.MotionKeys(keys, (int)Quill.MotionEndTick(rounded, 8));
+            CollectionAssert.AreEqual(new[] { 0, 18900, 37800, 42525 }, aligned.Select(k => k.Time));
+            Assert.AreEqual(aligned[^2].Value, aligned[^1].Value);
             keys[1].Time = 9450;
             Assert.AreEqual(24, Quill.MotionDuration(paint, 37800, 8));
             keys[1].Time = 37800;
