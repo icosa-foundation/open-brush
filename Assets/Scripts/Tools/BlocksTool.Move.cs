@@ -484,6 +484,14 @@ namespace TiltBrush
                 }
                 else m_GroupSnapTurn = Quaternion.identity;
             }
+            // A light touch on an imported model must not promote it to the layer
+            // document. Keep deliberate clones, handle edits and snap steps exact.
+            if (!desktop && Dragging && !Cloning && !m_SnapLocked && m_MeshHandles.Active == Handle.None &&
+                m_MeshScale == 1f && m_Mirror.isIdentity && WithinHandJitter(points, motion))
+            {
+                motion = Matrix4x4.identity;
+                worldTurn = Quaternion.identity;
+            }
             if (m_MeshHandles.Active == Handle.Center)
                 m_MeshHandleDisplay.Draw(motion.MultiplyPoint3x4(m_MeshHandles.Pivot), worldTurn * m_MeshAxes,
                     MeshScaleAxes, Handle.Center, Handle.None, m_MeshRingNormal);
@@ -532,6 +540,20 @@ namespace TiltBrush
                 DrawWire(h.Mesh, motion * h.NativeMeshToWorld);
         }
 
+        private static bool WithinHandJitter(Bounds bounds, Matrix4x4 motion)
+        {
+            // Check the whole selection. A small wrist rotation can move a distant
+            // corner significantly even when the brush tip barely translates.
+            var min = bounds.min;
+            var max = bounds.max;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = BoxCorner(min, max, i);
+                if ((motion.MultiplyPoint3x4(corner) - corner).sqrMagnitude > HandJitter * HandJitter) return false;
+            }
+            return true;
+        }
+
         private void CommitMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
             bool stepReleased = false, Vector3 stepPivot = default)
         {
@@ -565,12 +587,10 @@ namespace TiltBrush
             if (index == 0) PreparePreviewLines(count, false);
             var line = m_PreviewLines[index];
             line.positionCount = CubeOutline.Length;
+            var min = bounds.min;
+            var max = bounds.max;
             for (int i = 0; i < CubeOutline.Length; ++i)
-            {
-                int corner = CubeOutline[i];
-                line.SetPosition(i, new Vector3((corner & 1) == 0 ? bounds.min.x : bounds.max.x,
-                    (corner & 2) == 0 ? bounds.min.y : bounds.max.y, (corner & 4) == 0 ? bounds.min.z : bounds.max.z));
-            }
+                line.SetPosition(i, BoxCorner(min, max, CubeOutline[i]));
         }
 
         private static bool WillUngroup(List<FaceHit> targets) => targets[0].Mesh.groupId != MMesh.GROUP_NONE &&

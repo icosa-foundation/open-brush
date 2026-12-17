@@ -287,7 +287,6 @@ namespace TiltBrush
 
         private bool EvaluateSurface(Matrix4x4 motion, bool preview)
         {
-            const float tolerance = 0.001f * App.METERS_TO_UNITS;
             foreach (var part in m_PreviewParts)
             {
                 var inverse = part.Frame.inverse;
@@ -307,7 +306,7 @@ namespace TiltBrush
             bool moved = m_PreviewWeld.HasValue || (m_VertexContact is { } contact
                 ? !contact.point.Equals(m_Target.Vertex(m_Target.Face.vertexIds[m_Target.Index]))
                 : m_PreviewParts.Any(part => part.Vertices.Any(id =>
-                    (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > tolerance * tolerance)));
+                    (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > HandJitter * HandJitter)));
             float mergeDistance = m_TaperSteps != 0 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {

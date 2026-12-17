@@ -83,6 +83,7 @@ namespace TiltBrush
         }
 
         private const float CubeHalfSize = 0.05f * App.METERS_TO_UNITS;
+        private const float HandJitter = 0.001f * App.METERS_TO_UNITS;
         private const float FaceDepth = 0.015f * App.METERS_TO_UNITS;
         private static readonly int[] CubeOutline = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
 
@@ -745,6 +746,9 @@ namespace TiltBrush
             m_Outline.positionCount = count;
         }
 
+        private static Vector3 BoxCorner(Vector3 min, Vector3 max, int i) =>
+            new Vector3((i & 1) == 0 ? min.x : max.x, (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
+
         private void ShowCube(Vector3 center, Quaternion rotation, bool blocked)
         {
             if (m_CubePreviewMesh == null) m_CubePreviewMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
@@ -758,9 +762,7 @@ namespace TiltBrush
                 m_CubePreviewMaterial, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
             for (int i = 0; i < CubeOutline.Length; i++)
             {
-                int corner = CubeOutline[i];
-                var sign = new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1,
-                    (corner & 4) == 0 ? -1 : 1);
+                var sign = BoxCorner(-Vector3.one, Vector3.one, CubeOutline[i]);
                 m_Outline.SetPosition(i, center + rotation * (sign * CubeHalfSize));
             }
         }
