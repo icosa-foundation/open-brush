@@ -584,7 +584,7 @@ namespace TiltBrush
                 previousInstances = m_NewMaterials[renderer];
             }
 
-            bool isGhost = part.GetComponentInParent<ObjModelScript>() != m_ObjModelScript;
+            bool isGhost = m_SnapGhost != null && part.transform.IsChildOf(m_SnapGhost);
             bool register = !isGhost && m_InitialMaterials != null && previousInstances == null;
             if (register)
             {
@@ -596,9 +596,8 @@ namespace TiltBrush
             for (int i = 0; i < slots.Length; i++)
             {
                 // Never cache a sibling's transient highlight as the original material.
-                int old = register ? -1 : Array.IndexOf(part.MaterialSlots, slots[i]);
-                // Every ghost submesh uses the ghost override in slot zero.
-                if (old < 0 && isGhost) old = 0;
+                // A ghost keeps the override even as paint adds or removes slots.
+                int old = isGhost ? 0 : register ? -1 : Array.IndexOf(part.MaterialSlots, slots[i]);
                 if (old >= 0)
                 {
                     materials[i] = previous[old];

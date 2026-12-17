@@ -57,7 +57,16 @@ namespace TiltBrush
             Renderer r = obj.GetComponent<Renderer>();
             if (r)
             {
-                r.material = mat;
+                // Snap ghosts can include several submeshes, for example opaque,
+                // glass and gem faces on a single Blocks part.
+                using var pooled = UnityEngine.Pool.ListPool<Material>.Get(out var slots);
+                r.GetSharedMaterials(slots);
+                if (slots.Count <= 1) r.sharedMaterial = mat;
+                else
+                {
+                    for (int i = 0; i < slots.Count; ++i) slots[i] = mat;
+                    r.SetSharedMaterials(slots);
+                }
             }
             for (int i = 0; i < obj.childCount; ++i)
             {
