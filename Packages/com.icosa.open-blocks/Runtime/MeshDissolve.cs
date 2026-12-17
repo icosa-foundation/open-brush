@@ -200,56 +200,60 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static void DeleteFaceAndMergeAdjacentFaces(MMesh mesh, int faceId)
         {
-            Face faceToDelete = mesh.GetFace(faceId);
-            MMesh.GeometryOperation deleteFaceOperation = mesh.StartOperation();
+            AssertOrThrow.True(TryDeleteFace(mesh, faceId),
+                $"Cannot collapse face {faceId} without pinching an adjacent face.");
+        }
 
-            Vector3 mergedVertexPositionMeshSpace = Vector3.zero;
-            foreach (int vertexId in faceToDelete.vertexIds)
+        public static bool TryDeleteFace(MMesh mesh, int faceId)
+        {
+            var face = mesh.GetFace(faceId);
+            var deleted = new HashSet<int>(face.vertexIds);
+            if (deleted.Count < 3 || deleted.Count != face.vertexIds.Count) return false;
+            var affected = new HashSet<int>();
+            var center = Vector3.zero;
+            foreach (int id in face.vertexIds)
             {
-                mergedVertexPositionMeshSpace += mesh.VertexPositionInMeshCoords(vertexId);
+                center += mesh.VertexPositionInMeshCoords(id);
+                // Include faces that only touch the deleted ring at a vertex.
+                affected.UnionWith(mesh.reverseTable[id]);
             }
-            mergedVertexPositionMeshSpace /= faceToDelete.vertexIds.Count;
+            affected.Remove(faceId);
 
-            Vertex mergedVertex = deleteFaceOperation.AddVertexMeshSpace(mergedVertexPositionMeshSpace);
-            HashSet<int> deletedVertexIds = new HashSet<int>(faceToDelete.vertexIds);
-
-            // Every face referencing any of the deleted vertices must be rewritten - not just faces sharing
-            // an edge with the deleted face. A face touching the deleted ring at only a single vertex would
-            // otherwise keep referencing a deleted vertex, corrupting the mesh.
-            HashSet<int> affectedFaceIds = new HashSet<int>();
-            foreach (int vertexId in faceToDelete.vertexIds)
+            // Two separate runs would collapse to the same corner twice. Dropping
+            // the second occurrence would invent an edge across the neighbour.
+            foreach (int id in affected)
             {
-                affectedFaceIds.UnionWith(mesh.reverseTable[vertexId]);
-            }
-            affectedFaceIds.Remove(faceToDelete.id);
-            var cleanup = new HashSet<int> { mergedVertex.id };
-
-            foreach (int adjacentFaceId in affectedFaceIds)
-            {
-                Face adjacentFace = mesh.GetFace(adjacentFaceId);
-                List<int> replacementVertexIds = ReplaceDeletedFaceVerticesWithMergedVertex(
-                    adjacentFace, deletedVertexIds, mergedVertex.id);
-
-                deleteFaceOperation.DeleteFace(adjacentFaceId);
-                // A face that collapses below 3 vertices is degenerate; delete it without a replacement.
-                if (replacementVertexIds.Count >= 3)
+                var loop = mesh.GetFace(id).vertexIds;
+                if (loop.Count < 3) return false;
+                bool previous = deleted.Contains(loop[^1]);
+                int runs = 0;
+                foreach (int vertex in loop)
                 {
-                    deleteFaceOperation.AddFace(replacementVertexIds, adjacentFace.properties);
+                    bool remove = deleted.Contains(vertex);
+                    if (remove && !previous && ++runs > 1) return false;
+                    previous = remove;
                 }
+            }
+
+            var op = mesh.StartOperation();
+            int merged = op.AddVertexMeshSpace(center / deleted.Count).id;
+            var cleanup = new HashSet<int> { merged };
+            foreach (int id in affected)
+            {
+                var adjacent = mesh.GetFace(id);
+                var replacement = ReplaceDeletedFaceVerticesWithMergedVertex(adjacent, deleted, merged);
+                if (replacement.Count >= 3) op.ModifyFace(id, replacement, adjacent.properties);
                 else
                 {
-                    cleanup.UnionWith(replacementVertexIds);
+                    op.DeleteFace(id);
+                    cleanup.UnionWith(replacement);
                 }
             }
-
-            foreach (int vertexId in faceToDelete.vertexIds)
-            {
-                deleteFaceOperation.DeleteVertex(vertexId);
-            }
-
-            deleteFaceOperation.DeleteFace(faceToDelete.id);
-            deleteFaceOperation.Commit();
+            foreach (int id in deleted) op.DeleteVertex(id);
+            op.DeleteFace(faceId);
+            op.Commit();
             MeshFixer.RemoveUnusedVertices(mesh, cleanup);
+            return true;
         }
 
         public static void DeleteVertexAndMergeAdjacentFaces(MMesh mesh, int vertexId)

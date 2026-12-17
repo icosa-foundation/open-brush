@@ -275,7 +275,10 @@ namespace TiltBrush
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             try
             {
-                if (hit.Kind == BlocksTool.Element.Face) MeshDissolve.DeleteFaceAndMergeAdjacentFaces(mesh, hit.Face.id);
+                if (hit.Kind == BlocksTool.Element.Face)
+                {
+                    if (!MeshDissolve.TryDeleteFace(mesh, hit.Face.id)) return null;
+                }
                 else if (hit.Kind == BlocksTool.Element.Vertex)
                 {
                     if (!MeshDissolve.TryDeleteVertex(mesh, ids[hit.Index])) return null;
