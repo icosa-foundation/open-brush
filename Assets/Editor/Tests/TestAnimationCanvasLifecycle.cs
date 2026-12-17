@@ -3919,6 +3919,11 @@ namespace TiltBrush.Tests
                     var sounds = new LayerApiWrapper(canvas).sounds;
                     Assert.AreEqual(1, sounds.count);
                     Assert.AreEqual(playing, sounds[0].playing);
+                    sounds[0].animationCue = true;
+                    Assert.IsTrue(widget.IsAnimationCue);
+                    Assert.IsFalse(source.isPlaying);
+                    SketchMemoryScript.m_Instance.StepBack();
+                    Assert.IsFalse(sounds[0].animationCue);
                     sounds[0].volume = 0.35f;
                     Assert.AreEqual(0.35f, widget.GetAudioSaveState().volume, 0.001f);
                     Assert.IsFalse(source.isPlaying);

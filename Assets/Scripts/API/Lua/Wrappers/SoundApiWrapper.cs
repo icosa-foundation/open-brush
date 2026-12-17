@@ -50,6 +50,13 @@ namespace TiltBrush
             set => MediaPlaybackCommands.SetVolume(Widget, UnitValue(value));
         }
 
+        [LuaDocsDescription("Restart this sound when the timeline enters its drawing, including on later passes. Explicitly paused cues stay paused.")]
+        public bool animationCue
+        {
+            get => Widget.IsAnimationCue;
+            set => MediaPlaybackCommands.SetAnimationCue(Widget, value);
+        }
+
         [LuaDocsDescription("Whether the sound repeats")]
         public bool loop
         {

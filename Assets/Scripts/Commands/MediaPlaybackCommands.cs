@@ -12,6 +12,14 @@ namespace TiltBrush
             WidgetPropertyCommand.Set(widget, "SoundVolume", value,
                 w => w.SoundClipController.Volume, (w, v) => w.SoundClipController.Volume = v);
 
+        internal static void SetAnimationCue(SoundClipWidget widget, bool value) =>
+            WidgetPropertyCommand.Set(widget, "SoundAnimationCue", value, w => w.IsAnimationCue,
+                (w, v) =>
+                {
+                    w.IsAnimationCue = v;
+                    w.NotifyAudioSettingChanged();
+                });
+
         internal static void SetLoop(SoundClipWidget widget, bool value) =>
             WidgetPropertyCommand.Set(widget, "SoundLoop", value,
                 w => w.SoundClipController.Loop, (w, v) => w.SoundClipController.Loop = v);
