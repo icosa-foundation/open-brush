@@ -83,6 +83,30 @@ namespace TiltBrush
         }
 
         [Test]
+        public void WeldingAcrossACornerRemovesTheStrandedVertex()
+        {
+            var vertices = Enumerable.Range(0, 6).ToDictionary(i => i, i =>
+                new Vertex(i, new Vector3(Mathf.Cos(i * Mathf.PI / 3), Mathf.Sin(i * Mathf.PI / 3), 0)));
+            var face = new Face(0, vertices.Keys.ToList().AsReadOnly(), vertices, new FaceProperties(1));
+            var hex = new MMesh(1, Vector3.zero, Quaternion.identity, vertices, new Dictionary<int, Face> { { 0, face } });
+            var welded = MeshReshape.MoveVertices(hex, new[] { 0 }, Matrix4x4.identity, 2);
+            Assert.AreEqual(4, welded.GetFace(0).vertexIds.Count);
+            Assert.IsFalse(welded.HasVertex(1));
+            Assert.AreEqual(4, welded.vertexCount);
+            Assert.AreEqual(6, hex.vertexCount);
+
+            // A second face still needs the same corner.
+            vertices.Add(6, new Vertex(6, new Vector3(1, 2, 0)));
+            vertices.Add(7, new Vertex(7, new Vector3(0, 2, 0)));
+            var adjacent = new Face(1, new List<int> { 1, 6, 7 }.AsReadOnly(), vertices, new FaceProperties(1));
+            var shared = new MMesh(1, Vector3.zero, Quaternion.identity, vertices,
+                new Dictionary<int, Face> { { 0, face }, { 1, adjacent } });
+            var retained = MeshReshape.MoveVertices(shared, new[] { 0 }, Matrix4x4.identity, 2);
+            Assert.IsTrue(retained.HasVertex(1));
+            Assert.AreEqual(7, retained.vertexCount);
+        }
+
+        [Test]
         public void ReshapeKeepsThePlanarRemainderOfAHexagon()
         {
             var vertices = Enumerable.Range(0, 6).ToDictionary(i => i, i =>

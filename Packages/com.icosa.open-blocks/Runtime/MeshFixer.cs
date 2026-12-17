@@ -60,8 +60,10 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
 
+            HashSet<int> weldVertices = null;
             if (replacements.Count > 0)
             {
+                weldVertices = new HashSet<int>();
                 foreach (int id in replacements.Keys) affected.UnionWith(mesh.reverseTable[id]);
                 foreach (int faceId in affected)
                 {
@@ -69,6 +71,7 @@ namespace com.google.apps.peltzer.client.model.core
                     var loop = new List<int>(face.vertexIds.Count);
                     foreach (int id in face.vertexIds)
                         loop.Add(replacements.TryGetValue(id, out int replacement) ? replacement : id);
+                    weldVertices.UnionWith(loop);
                     RemoveDegenerateSegments(loop);
                     if (loop.Count < 3) op.DeleteFace(faceId);
                     else if (new HashSet<int>(loop).Count != loop.Count) return null;
@@ -82,11 +85,11 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
             op.Commit();
-            if (replacements.Count > 0)
+            if (weldVertices != null)
             {
-                // A collapsed spike can leave a vertex with no incident face.
+                // Collapsing A-B-A can strand B even when only A was moved.
                 var cleanup = mesh.StartOperation();
-                foreach (int id in moved)
+                foreach (int id in weldVertices)
                     if (mesh.reverseTable[id].Count == 0) cleanup.DeleteVertex(id);
                 cleanup.Commit();
             }
