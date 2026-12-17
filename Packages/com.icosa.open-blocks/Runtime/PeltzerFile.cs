@@ -65,15 +65,8 @@ namespace com.google.apps.peltzer.client.model.export
                 var mesh = meshes[i];
                 if (previous != null && i < previous.meshes.Count && ReferenceEquals(mesh, previous.meshes[i]))
                     continue;
-                if (mesh.vertexCount > SerializationConsts.MAX_VERTICES_PER_MESH)
-                    return $"A Blocks mesh can contain at most {SerializationConsts.MAX_VERTICES_PER_MESH} vertices.";
-                if (mesh.faceCount > SerializationConsts.MAX_FACES_PER_MESH)
-                    return $"A Blocks mesh can contain at most {SerializationConsts.MAX_FACES_PER_MESH} faces.";
-                if (mesh.remixIds?.Count > SerializationConsts.MAX_REMIX_IDS_PER_MMESH)
-                    return $"A Blocks mesh can contain at most {SerializationConsts.MAX_REMIX_IDS_PER_MMESH} remix IDs.";
-                foreach (var face in mesh.GetFaces())
-                    if (face.vertexIds.Count > SerializationConsts.MAX_VERTICES_PER_FACE)
-                        return $"A Blocks face can contain at most {SerializationConsts.MAX_VERTICES_PER_FACE} vertices.";
+                var error = mesh.SerializationLimitError();
+                if (error != null) return error;
             }
             return null;
         }

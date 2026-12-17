@@ -266,7 +266,7 @@ namespace TiltBrush
                 }
                 else part.Candidate = FaceExtrusion.PullFaces(part.Hit.Mesh, part.Faces, part.Motion.Transform,
                     mergeDistance, m_PreviewAllowNoncoplanar);
-                if (part.Candidate == null) return false;
+                if (part.Candidate == null || part.Candidate.SerializationLimitError() != null) return false;
             }
             // Accept all selected parts together. An invalid sample leaves the previous surfaces visible.
             foreach (var part in m_PreviewParts)

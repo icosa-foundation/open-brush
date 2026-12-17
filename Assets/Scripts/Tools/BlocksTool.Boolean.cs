@@ -265,6 +265,7 @@ namespace TiltBrush
                 for (int i = 0; i < pieces.Count; i++)
                 {
                     var piece = pieces[i];
+                    if (piece.SerializationLimitError() != null) return null;
                     var offset = i == 0 ? target.offset : origin;
                     var frame = Matrix4x4.TRS(offset, target.rotation, Vector3.one).inverse * piece.GetTransform();
                     var result = TransformMesh(piece, frame, i == 0 ? target.id : nextId++, target.groupId, offset, target.rotation);

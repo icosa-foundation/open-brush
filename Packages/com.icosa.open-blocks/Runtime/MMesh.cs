@@ -72,6 +72,20 @@ namespace com.google.apps.peltzer.client.model.core
         private Dictionary<int, Vertex> verticesById;
         private Dictionary<int, Face> facesById;
 
+        public string SerializationLimitError()
+        {
+            if (vertexCount > SerializationConsts.MAX_VERTICES_PER_MESH)
+                return $"A Blocks mesh can contain at most {SerializationConsts.MAX_VERTICES_PER_MESH} vertices.";
+            if (faceCount > SerializationConsts.MAX_FACES_PER_MESH)
+                return $"A Blocks mesh can contain at most {SerializationConsts.MAX_FACES_PER_MESH} faces.";
+            if (remixIds?.Count > SerializationConsts.MAX_REMIX_IDS_PER_MMESH)
+                return $"A Blocks mesh can contain at most {SerializationConsts.MAX_REMIX_IDS_PER_MMESH} remix IDs.";
+            foreach (var face in facesById.Values)
+                if (face.vertexIds.Count > SerializationConsts.MAX_VERTICES_PER_FACE)
+                    return $"A Blocks face can contain at most {SerializationConsts.MAX_VERTICES_PER_FACE} vertices.";
+            return null;
+        }
+
         public int vertexCount { get { return verticesById.Count; } }
         public int faceCount { get { return facesById.Count; } }
 
