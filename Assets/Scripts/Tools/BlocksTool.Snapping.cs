@@ -43,13 +43,17 @@ namespace TiltBrush
         private SnapTarget DetectMoveSnap(MMesh source, ModelWidget sourceWidget, Matrix4x4 from)
         {
             var box = TransformBounds(source.localBounds, from);
-            float reach = Mathf.Max(box.extents.x, box.extents.y, box.extents.z) + 0.02f * App.METERS_TO_UNITS;
+            const float margin = 0.02f * App.METERS_TO_UNITS;
+            float reach = Mathf.Max(box.extents.x, Mathf.Max(box.extents.y, box.extents.z)) + margin;
             var best = new SnapTarget();
             // Pinned meshes are valid references. Only the held mesh changes.
             foreach (var part in TargetParts(sample: true))
             {
-                if (part.Bounds.SqrDistance(box.center) > reach * reach || !part.Resolve(out var hit, out _))
-                    continue;
+                // Preserve the center search for thin parts. A corner can extend
+                // outside that sphere, so also check the gap between the bounds.
+                if (part.Bounds.SqrDistance(box.center) > reach * reach &&
+                    part.Bounds.SqrDistance(box.ClosestPoint(part.Bounds.center)) > margin * margin) continue;
+                if (!part.Resolve(out var hit, out _)) continue;
                 if (!Cloning && hit.Widget == sourceWidget && hit.Mesh == source) continue;
                 var match = BlocksSnapGeometry.Get(m_SnapGeometry, hit.Mesh).Detect(
                     BlocksSnapGeometry.Get(m_SnapGeometry, source), from, hit.NativeMeshToWorld);
