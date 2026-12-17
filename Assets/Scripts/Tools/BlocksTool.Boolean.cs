@@ -150,9 +150,10 @@ namespace TiltBrush
                             cutter = m_Cutter.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
                                 Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
                         }
-                        if (!HasBooleanOverlap(candidate.Part, cutter)) continue;
+                        var overlap = BooleanOverlap(candidate.Part, cutter);
+                        if (overlap == null) continue;
                         m_OverlapIndex = i;
-                        m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation);
+                        m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, overlap);
                         if (!down && m_BooleanResult != null)
                             m_BooleanPreview.Build(candidate.Widget, candidate.Document, m_BooleanResult, m_CutterMaterial,
                                 operation == Operation.SPLIT);
@@ -208,10 +209,11 @@ namespace TiltBrush
             return false;
         }
 
-        private static bool HasBooleanOverlap(MMesh target, MMesh cutter)
+        private static List<MMesh> BooleanOverlap(MMesh target, MMesh cutter)
         {
-            if (!target.bounds.Intersects(cutter.bounds)) return false;
-            foreach (var overlap in CsgOperations.DoCsgOperation(target, cutter, Operation.INTERSECT))
+            if (!target.bounds.Intersects(cutter.bounds)) return null;
+            var pieces = CsgOperations.DoCsgOperation(target, cutter, Operation.INTERSECT);
+            foreach (var overlap in pieces)
             {
                 var center = overlap.localBounds.center;
                 double volume = 0;
@@ -226,9 +228,9 @@ namespace TiltBrush
                     }
                 }
                 double radius = overlap.localBounds.extents.magnitude;
-                if (System.Math.Abs(volume) > radius * radius * radius * 1e-7) return true;
+                if (System.Math.Abs(volume) > radius * radius * radius * 1e-7) return pieces;
             }
-            return false;
+            return null;
         }
 
         private void ClearBooleanPreview()
@@ -239,26 +241,41 @@ namespace TiltBrush
             m_OverlapIndex = -1;
         }
 
-        private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter, Operation operation)
+        private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter,
+            Operation operation, List<MMesh> confirmedOverlap)
         {
             var meshes = new List<MMesh>(source.meshes);
             var origin = source.GetModelOrigin();
             int nextId = meshes.Max(m => m.id) + 1;
-            var targets = meshes.Where(m => m.faceCount != 0 && (m == confirmedPart || HasBooleanOverlap(m, cutter))).ToList();
+            var targets = new List<(int index, List<MMesh> overlap)>();
+            for (int i = 0; i < meshes.Count; i++)
+            {
+                var part = meshes[i];
+                if (part.faceCount == 0) continue;
+                var overlap = part == confirmedPart ? confirmedOverlap : BooleanOverlap(part, cutter);
+                if (overlap != null)
+                    targets.Add((i, operation == Operation.INTERSECT || operation == Operation.SPLIT ? overlap : null));
+            }
             if (targets.Count == 0) return null;
             // The accumulator is placed only once even if the cutter touches several meshes.
             var union = cutter;
-            foreach (var target in targets)
+            foreach (var (index, overlap) in targets)
             {
-                var pieces = CsgOperations.DoCsgOperation(target, operation == Operation.UNION ? union : cutter, operation);
+                var target = meshes[index];
+                var pieces = operation switch
+                {
+                    Operation.INTERSECT => overlap,
+                    Operation.SPLIT => CsgOperations.Split(target, cutter, overlap),
+                    Operation.UNION => CsgOperations.DoCsgOperation(target, union, operation),
+                    _ => CsgOperations.DoCsgOperation(target, cutter, operation)
+                };
                 if (operation == Operation.UNION)
                 {
                     if (pieces.Count != 1) return null;
                     union = pieces[0];
                     pieces.Clear();
-                    if (target == targets[targets.Count - 1]) pieces.Add(union);
+                    if (index == targets[targets.Count - 1].index) pieces.Add(union);
                 }
-                int index = meshes.IndexOf(target);
                 if (pieces.Count == 0)
                     meshes[index] = new MMesh(target.id, target.offset, target.rotation, new Dictionary<int, Vertex>(),
                         new Dictionary<int, Face>(), target.groupId, target.remixIds);

@@ -43,15 +43,18 @@ namespace com.google.apps.peltzer.client.model.csg
             PAINT_INTERSECT
         }
 
+        // The editor already intersects each candidate to reject empty bounding-box hits.
+        // Reuse that exact geometry and retain the original outside-then-inside order.
+        public static List<MMesh> Split(MMesh brush, MMesh target, List<MMesh> intersection = null)
+        {
+            var pieces = DoCsgOperation(brush, target, CsgOperation.SUBTRACT);
+            pieces.AddRange(intersection ?? DoCsgOperation(brush, target, CsgOperation.INTERSECT));
+            return pieces;
+        }
+
         public static List<MMesh> DoCsgOperation(MMesh brush, MMesh target, CsgOperation csgOp = CsgOperation.SUBTRACT)
         {
-            if (csgOp == CsgOperation.SPLIT)
-            {
-                List<MMesh> splitResults = new List<MMesh>();
-                splitResults.AddRange(DoCsgOperation(brush, target, CsgOperation.SUBTRACT));
-                splitResults.AddRange(DoCsgOperation(brush, target, CsgOperation.INTERSECT));
-                return splitResults;
-            }
+            if (csgOp == CsgOperation.SPLIT) return Split(brush, target);
 
             List<MMesh> meshes = new List<MMesh>();
 
