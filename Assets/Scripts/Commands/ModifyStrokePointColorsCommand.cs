@@ -51,11 +51,11 @@ namespace TiltBrush
 
         private void ApplyNewColorsToStroke(List<Color32?> overrideColors, ColorOverrideMode colorOverrideMode)
         {
-            m_TargetStroke.m_OverrideColors = overrideColors?.ToList();
-            m_TargetStroke.m_ColorOverrideMode = colorOverrideMode;
-            m_TargetStroke.InvalidateCopy();
-            m_TargetStroke.Uncreate();
-            m_TargetStroke.Recreate();
+            m_TargetStroke.RebuildPreservingVisibility(() =>
+            {
+                m_TargetStroke.m_OverrideColors = overrideColors?.ToList();
+                m_TargetStroke.m_ColorOverrideMode = colorOverrideMode;
+            });
         }
 
         protected override void OnRedo()

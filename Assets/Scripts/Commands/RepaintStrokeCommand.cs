@@ -69,13 +69,14 @@ namespace TiltBrush
 
         private void ApplyColorAndBrushToObject(Stroke stroke, Color color, Guid brushGuid, float brushSize)
         {
-            stroke.m_Color = ColorPickerUtils.ClampLuminance(
+            var clamped = ColorPickerUtils.ClampLuminance(
                 color, BrushCatalog.m_Instance.GetBrush(brushGuid).m_ColorLuminanceMin);
-            stroke.m_BrushGuid = brushGuid;
-            stroke.m_BrushSize = brushSize;
-            stroke.InvalidateCopy();
-            stroke.Uncreate();
-            stroke.Recreate();
+            stroke.RebuildPreservingVisibility(() =>
+            {
+                stroke.m_Color = clamped;
+                stroke.m_BrushGuid = brushGuid;
+                stroke.m_BrushSize = brushSize;
+            });
         }
 
         protected override void OnRedo()

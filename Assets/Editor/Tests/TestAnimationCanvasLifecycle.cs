@@ -1431,6 +1431,13 @@ namespace TiltBrush.Tests
             Assert.IsFalse(offscreen.IsGeometryEnabled);
             stroke.brushSize *= 2;
             Assert.IsFalse(offscreen.IsGeometryEnabled);
+            using (var tint = new ModifyStrokePointColorsCommand(offscreen, null, ColorOverrideMode.None))
+            {
+                tint.Redo();
+                Assert.IsFalse(offscreen.IsGeometryEnabled);
+                tint.Undo();
+                Assert.IsFalse(offscreen.IsGeometryEnabled);
+            }
             memory.StepBack();
             Assert.IsTrue(offscreen.IsGeometryEnabled, "Undo must restore the replacement geometry");
             long beforeEdit = editedDrawing.ContentRevision;

@@ -37,10 +37,7 @@ namespace TiltBrush
 
         private void ApplyNewPositionsToStroke(PointerManager.ControlPoint[] points)
         {
-            m_TargetStroke.m_ControlPoints = points;
-            m_TargetStroke.InvalidateCopy();
-            m_TargetStroke.Uncreate();
-            m_TargetStroke.Recreate();
+            m_TargetStroke.RebuildPreservingVisibility(() => m_TargetStroke.m_ControlPoints = points);
         }
 
         protected override void OnRedo()
