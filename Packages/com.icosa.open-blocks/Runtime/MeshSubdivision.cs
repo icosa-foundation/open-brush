@@ -177,28 +177,64 @@ namespace com.google.apps.peltzer.client.model.core
             if (source.faceCount + cuts.Count > SerializationConsts.MAX_FACES_PER_MESH) return false;
             int previewId = int.MaxValue;
             var affected = new HashSet<int>();
-            var vertices = new Dictionary<(int,int), int>();
+            var vertices = new Dictionary<(int,int), (int id, Vector3 position)>();
             var chords = new Dictionary<int,List<(int,int)>>();
             int Resolve(Endpoint p)
             {
                 if (p.Start == p.End) return p.Start;
                 var key = Key(p.Start,p.End);
-                if (!vertices.TryGetValue(key, out int id))
+                if (!vertices.TryGetValue(key, out var vertex))
                 {
+                    int id;
                     if (op == null)
                     {
                         while (source.HasVertex(previewId)) --previewId;
                         id = previewId--;
                     }
                     else id = op.AddVertexMeshSpace(p.Position).id;
-                    vertices[key] = id;
+                    vertices[key] = vertex = (id, p.Position);
                     // Insert the new vertex into every face sharing the edge, including
                     // neighbors outside the cut, so no T-junction is left behind.
                     foreach (int neighbor in source.reverseTable[p.Start])
                         if (source.reverseTable[p.End].Contains(neighbor)) affected.Add(neighbor);
                 }
-                return id;
+                return vertex.id;
             }
+
+            Vector3 Position(int id)
+            {
+                if (source.HasVertex(id)) return source.VertexPositionInMeshCoords(id);
+                // Only needed for ambiguous corners on a loop with a bridge.
+                foreach (var added in vertices.Values)
+                    if (added.id == id) return added.position;
+                throw new System.InvalidOperationException($"Missing cut vertex {id}");
+            }
+
+            int Corner(List<int> polygon, int id, int other, Vector3 normal)
+            {
+                int first = polygon.IndexOf(id);
+                if (first < 0 || first == polygon.LastIndexOf(id)) return first;
+
+                // A bridge visits a corner twice. Follow the occurrence whose
+                // interior angle contains the chord, including reflex angles.
+                var point = Position(id);
+                var direction = Position(other) - point;
+                int match = -1;
+                for (int i = first; i < polygon.Count; i++)
+                {
+                    if (polygon[i] != id) continue;
+                    var incoming = point - Position(polygon[(i + polygon.Count - 1) % polygon.Count]);
+                    var outgoing = Position(polygon[(i + 1) % polygon.Count]) - point;
+                    bool leftIn = Vector3.Dot(Vector3.Cross(incoming, direction), normal) > 0;
+                    bool leftOut = Vector3.Dot(Vector3.Cross(outgoing, direction), normal) > 0;
+                    bool reflex = Vector3.Dot(Vector3.Cross(incoming, outgoing), normal) < 0;
+                    if (reflex ? !(leftIn || leftOut) : !(leftIn && leftOut)) continue;
+                    if (match >= 0) return -1;
+                    match = i;
+                }
+                return match;
+            }
+
             foreach (var cut in cuts)
             {
                 affected.Add(cut.FaceId);
@@ -214,7 +250,7 @@ namespace com.google.apps.peltzer.client.model.core
                 for (int i = 0; i < ids.Count; i++)
                 {
                     loop.Add(ids[i]);
-                    if (vertices.TryGetValue(Key(ids[i],ids[(i+1)%ids.Count]), out int id)) loop.Add(id);
+                    if (vertices.TryGetValue(Key(ids[i],ids[(i+1)%ids.Count]), out var added)) loop.Add(added.id);
                 }
                 if (!chords.TryGetValue(face.id, out var splits))
                 {
@@ -225,9 +261,18 @@ namespace com.google.apps.peltzer.client.model.core
                 var polygons = new List<List<int>> { loop };
                 foreach (var (a,b) in splits)
                 {
-                    var part = polygons.Find(p => p.Contains(a) && p.Contains(b));
+                    List<int> part = null;
+                    int i = -1, j = -1;
+                    foreach (var polygon in polygons)
+                    {
+                        i = Corner(polygon, a, b, face.normal);
+                        if (i < 0) continue;
+                        j = Corner(polygon, b, a, face.normal);
+                        if (j < 0) continue;
+                        part = polygon;
+                        break;
+                    }
                     if (part == null) return false;
-                    int i = part.IndexOf(a), j = part.IndexOf(b);
                     if (i > j) (i,j) = (j,i);
                     if (j-i < 2 || part.Count-(j-i) < 2) return false;
                     polygons.Add(part.GetRange(i,j-i+1));
