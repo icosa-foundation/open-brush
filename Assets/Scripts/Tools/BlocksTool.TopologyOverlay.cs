@@ -208,11 +208,17 @@ namespace TiltBrush
                     AddSegment(hit.Vertex(ids[hit.Index]), hit.Vertex(ids[(hit.Index + 1) % ids.Count]));
                     return;
                 }
-                int first = Index(hit.Vertex(ids[0]));
+                AddFace(hit.Mesh, hit.Face, hit.NativeMeshToWorld);
+            }
+
+            public void AddFace(MMesh mesh, Face face, Matrix4x4 frame)
+            {
+                var ids = face.vertexIds;
+                int first = Index(frame.MultiplyPoint3x4(mesh.VertexPositionInMeshCoords(ids[0])));
                 int previous = first;
                 for (int i = 1; i < ids.Count; i++)
                 {
-                    int current = Index(hit.Vertex(ids[i]));
+                    int current = Index(frame.MultiplyPoint3x4(mesh.VertexPositionInMeshCoords(ids[i])));
                     Connect(previous, current);
                     previous = current;
                 }

@@ -162,18 +162,18 @@ namespace TiltBrush
             MMesh source, Matrix4x4 from)
         {
             var match = m_SnapTarget.Match;
+            bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
+            int lineCount = match.Kind == Space.Face && !snap.HasEdge ? 3 : 4;
+            PreparePreviewLines(gpu ? 0 : lineCount, false);
             int index = 0;
             if (match.Kind == Space.Face)
             {
-                PreparePreviewLines(snap.HasEdge ? 4 : 3, false);
                 Outline(from, source, match.SourceFace);
                 Outline(to, m_SnapTarget.Hit.Mesh, match.TargetFace);
-                Segment(snap.From, snap.To);
                 if (snap.HasEdge) Segment(snap.EdgeStart, snap.EdgeEnd);
             }
             else
             {
-                PreparePreviewLines(4, false);
                 bool mesh = match.Kind == Space.Mesh;
                 var pivot = mesh ? origin : snap.To;
                 float length = mesh ? TransformBounds(m_SnapTarget.Hit.Mesh.localBounds, to).extents.magnitude :
@@ -185,21 +185,38 @@ namespace TiltBrush
                     var extent = axes * direction;
                     Segment(pivot - extent, pivot + extent);
                 }
-                Segment(snap.From, mesh ? origin : snap.To);
+            }
+            // Show the actual correction, even for an off-centre mesh-axis snap.
+            Segment(snap.From, snap.To);
+            if (gpu)
+            {
+                m_PreviewBatch.AddDot(snap.To);
+                if (match.Kind == Space.Mesh && origin != snap.To) m_PreviewBatch.AddDot(origin);
+                m_PreviewBatch.Flush(gameObject.layer, false);
             }
 
             void Outline(Matrix4x4 frame, MMesh mesh, BlocksSnapGeometry.Polygon polygon)
             {
-                var line = m_PreviewLines[index++];
-                line.loop = true;
                 // A snap may use one triangle of a warped face. Show the editable perimeter.
                 var loop = polygon.NativeFace.vertexIds;
+                if (gpu)
+                {
+                    m_PreviewBatch.AddFace(mesh, polygon.NativeFace, frame);
+                    return;
+                }
+                var line = m_PreviewLines[index++];
+                line.loop = true;
                 line.positionCount = loop.Count;
                 for (int i = 0; i < loop.Count; i++)
                     line.SetPosition(i, frame.MultiplyPoint3x4(mesh.VertexPositionInMeshCoords(loop[i])));
             }
             void Segment(Vector3 a, Vector3 b)
             {
+                if (gpu)
+                {
+                    m_PreviewBatch.AddSegment(a, b);
+                    return;
+                }
                 var line = m_PreviewLines[index++];
                 line.positionCount = 2;
                 line.SetPosition(0, a);
