@@ -114,7 +114,7 @@ namespace TiltBrush
             }
         }
 
-        [LuaDocsDescription("The stroke's Color")]
+        [LuaDocsDescription("The base brush color. Per-point colors can override it.")]
         public ColorApiWrapper brushColor
         {
             get => new(_Stroke.m_Color);
@@ -122,6 +122,51 @@ namespace TiltBrush
             {
                 if (value._Color != _Stroke.m_Color) EditStroke(() => _Stroke.m_Color = value._Color);
             }
+        }
+
+        [LuaDocsDescription("A Lua array of RGBA colors in path order, starting at index 1. Assign the array back to replace all point colors in one edit.")]
+        public ColorApiWrapper[] pointColors
+        {
+            get
+            {
+                var colors = new ColorApiWrapper[count];
+                for (int i = 0; i < colors.Length; ++i)
+                    colors[i] = new ColorApiWrapper(_Stroke.GetColor(i));
+                return colors;
+            }
+            set
+            {
+                if (_Stroke == null || value == null || value.Length != count)
+                    throw new ScriptRuntimeException("Expected one color for each stroke control point.");
+                var colors = new List<Color32?>(value.Length);
+                bool changed = false;
+                for (int i = 0; i < value.Length; ++i)
+                {
+                    if (value[i] == null)
+                        throw new ScriptRuntimeException($"Missing stroke color at position {i + 1}.");
+                    Color32 color = value[i]._Color;
+                    colors.Add(color);
+                    changed |= !color.Equals(_Stroke.GetColor(i));
+                }
+                if (!changed) return;
+                EditStroke(() =>
+                {
+                    _Stroke.m_OverrideColors = colors;
+                    _Stroke.m_ColorOverrideMode = ColorOverrideMode.Replace;
+                });
+            }
+        }
+
+        [LuaDocsDescription("Remove all per-point colors and opacity overrides to use the base brush color.")]
+        [LuaDocsExample("myStroke:ClearPointColors()")]
+        public void ClearPointColors()
+        {
+            if (_Stroke == null || _Stroke.m_OverrideColors == null) return;
+            EditStroke(() =>
+            {
+                _Stroke.m_OverrideColors = null;
+                _Stroke.m_ColorOverrideMode = ColorOverrideMode.None;
+            });
         }
 
         [LuaDocsDescription("The layer the stroke is on")]

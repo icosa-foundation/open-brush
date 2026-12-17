@@ -1441,6 +1441,18 @@ namespace TiltBrush.Tests
             memory.StepBack();
             Assert.IsTrue(offscreen.IsGeometryEnabled, "Undo must restore the replacement geometry");
             long beforeEdit = editedDrawing.ContentRevision;
+            var colors = stroke.pointColors;
+            var originalEnd = offscreen.GetColor(stroke.count - 1);
+            colors[0] = new ColorApiWrapper(new Color32(32, 64, 128, 96));
+            stroke.pointColors = colors;
+            Assert.AreEqual(new Color32(32, 64, 128, 96), offscreen.GetColor(0));
+            Assert.AreEqual(originalEnd, offscreen.GetColor(stroke.count - 1));
+            Assert.Greater(editedDrawing.ContentRevision, beforeEdit);
+            beforeEdit = editedDrawing.ContentRevision;
+            stroke.pointColors = stroke.pointColors;
+            Assert.Throws<MoonSharp.Interpreter.ScriptRuntimeException>(() =>
+                stroke.pointColors = new ColorApiWrapper[1]);
+            Assert.AreEqual(beforeEdit, editedDrawing.ContentRevision);
             float size = stroke.brushSize;
             stroke.brushSize = size * 2;
             Assert.AreEqual(size * 2, stroke.brushSize);
