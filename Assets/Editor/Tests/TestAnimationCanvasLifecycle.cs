@@ -1472,6 +1472,52 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator EditingInsideAHoldUsesBothKeyBoundaries()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 5 }, new[] { 1, 3, 1 } },
+                new List<bool> { true, true });
+            var held = manager.GetOrCreateContentCanvas(1, 1);
+            var next = manager.GetOrCreateContentCanvas(1, 4);
+            var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
+            AddPaintStroke(manager.GetOrCreateContentCanvas(0, 0), brush);
+            AddPaintStroke(held, brush);
+            AddPaintStroke(next, brush);
+            manager.SelectTimelineFrame(1, 2);
+
+            Assert.IsFalse(manager.CanDeleteKeyFrame(0, 2), "The first key stays protected throughout its hold.");
+            Assert.IsFalse(manager.CanMoveKeyFrame(true, 1, 2));
+            Assert.IsTrue(manager.CanMoveKeyFrame(false, 1, 2));
+            Assert.AreEqual((1, 0), manager.MoveKeyFrame(false, 1, 2));
+            Assert.AreSame(held, manager.GetTimelineCanvas(1, 0));
+            Assert.AreEqual((1, 1), manager.MoveKeyFrame(true, 1, 2));
+            Assert.AreSame(next, manager.GetTimelineCanvas(1, 4));
+
+            var longer = manager.ExtendKeyFrame(1, 2);
+            Assert.IsTrue(longer.Succeeded);
+            Assert.AreSame(held, manager.GetTimelineCanvas(1, 4));
+            Assert.AreSame(next, manager.GetTimelineCanvas(1, 5));
+            manager.UndoFrameLengthOperation(longer, (1, 2));
+            var shorter = manager.ReduceKeyFrame(1, 2);
+            Assert.IsTrue(shorter.Succeeded);
+            Assert.IsFalse(manager.GetFrameFilled(1, 3));
+            Assert.AreSame(next, manager.GetTimelineCanvas(1, 4));
+            manager.UndoFrameLengthOperation(shorter, (1, 2));
+
+            var removed = manager.RemoveKeyFrame(1, 2);
+            Assert.IsTrue(removed.Succeeded);
+            Assert.IsFalse(manager.GetFrameFilled(1, 1));
+            Assert.IsFalse(manager.GetFrameFilled(1, 3));
+            manager.UndoDeleteFrameOperation(removed);
+            Assert.AreSame(held, manager.GetTimelineCanvas(1, 1));
+            Assert.AreSame(held, manager.GetTimelineCanvas(1, 3));
+            Assert.AreSame(next, manager.GetTimelineCanvas(1, 4));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SplitInsideUnmaterializedHoldLeavesNextDrawingAlone()
         {
             var manager = App.Scene.animationUI_manager;

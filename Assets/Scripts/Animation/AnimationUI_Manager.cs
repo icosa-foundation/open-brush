@@ -1896,12 +1896,29 @@ namespace TiltBrush.FrameAnimation
                 frame >= 0 && frame < Timeline[track].Frames.Count;
         }
 
+        // An explicit coordinate can point anywhere in a hold. Resolve the key once
+        // so its duration is always measured from the first frame of that same span.
+        private bool TryGetEditSpan(int track, int frame, out (int Track, int Start) index,
+            out FrameProjection.ProjectedSpan span)
+        {
+            if (track == -1 || frame == -1) (track, frame) = GetCanvasLocation(App.Scene.ActiveCanvas);
+            if (!IsTimelineLocationValid(track, frame))
+            {
+                index = (-1, -1);
+                span = default;
+                return false;
+            }
+            span = Timeline[track].Frames.Resolve(frame);
+            index = (track, span.StartFrame);
+            return true;
+        }
+
         public bool CanAddKeyFrame(int track, int frame) => IsTimelineLocationValid(track, frame);
 
         public bool CanDeleteKeyFrame(int track, int frame)
         {
             return IsTimelineLocationValid(track, frame) &&
-                (track != 0 || frame != 0) && GetFrameFilled(track, frame);
+                (track != 0 || Timeline[track].Frames.Resolve(frame).StartFrame != 0) && GetFrameFilled(track, frame);
         }
 
         public bool CanMoveKeyFrame(bool moveRight, int track, int frame)
@@ -1911,14 +1928,14 @@ namespace TiltBrush.FrameAnimation
                 return false;
             }
 
-            if (!moveRight)
-            {
-                return frame > 0 && !GetFrameFilled(track, frame - 1);
-            }
+            return CanMoveSpan(moveRight, track, Timeline[track].Frames.Resolve(frame));
+        }
 
-            (int, int) nextIndex = GetFollowingFrameIndex(track, frame);
-            return nextIndex.Item2 >= Timeline[nextIndex.Item1].Frames.Count ||
-                !GetFrameFilled(nextIndex.Item1, nextIndex.Item2);
+        private bool CanMoveSpan(bool moveRight, int track, FrameProjection.ProjectedSpan span)
+        {
+            if (!moveRight) return span.StartFrame > 0 && !GetFrameFilled(track, span.StartFrame - 1);
+            return span.EndFrameExclusive >= Timeline[track].Frames.Count ||
+                !GetFrameFilled(track, span.EndFrameExclusive);
         }
 
         public bool CanSplitKeyFrame(int track, int frame, int? splitFrame = null)
@@ -3501,20 +3518,19 @@ namespace TiltBrush.FrameAnimation
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
                 AnimationPerformanceStats.MeasureOperation("delete");
-            (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
-            (int, int) nextIndex = GetFollowingFrameIndex(index.Item1, index.Item2);
+            if (!TryGetEditSpan(trackNum, frameNum, out var index, out var span)) return default;
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
-            Frame deletedFrame = Timeline[index.Item1].Frames[index.Item2];
+            Frame deletedFrame = span.Frame;
 
-            App.Scene.HideCanvas(deletedFrame.Canvas);
+            if (deletedFrame.Canvas != null) App.Scene.HideCanvas(deletedFrame.Canvas);
             ApplySparseTimelineEdit(tracks =>
             {
                 AnimationTimelineOperations.RemoveSpan(
-                    tracks, index.Item1, index.Item2, nextIndex.Item2 - index.Item2,
+                    tracks, index.Track, index.Start, span.Duration,
                     NewEmptyFrameValue, IsSparseFrameFilled);
             });
 
-            SelectTimelineFrame(index.Item1, Math.Clamp(index.Item2, 0, GetTimelineLength() - 1));
+            SelectTimelineFrame(index.Track, Math.Min(index.Start, Timeline[index.Track].Frames.Count - 1));
             ResetTimeline();
             return CompleteDeleteFrameOperation(index, deletedFrame.AnimatedPath, previousTimeline);
         }
@@ -3611,30 +3627,19 @@ namespace TiltBrush.FrameAnimation
 
         public (int, int) MoveKeyFrame(bool moveRight, int trackNum = -1, int frameNum = -1)
         {
-            (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
-            int frameLength = GetFrameLength(index.Item1, index.Item2);
-            int followingFrame = index.Item2 + frameLength;
-            if (moveRight && followingFrame < Timeline[index.Item1].Frames.Count &&
-                GetFrameFilled(index.Item1, followingFrame))
-            {
-                return (-1, -1);
-            }
-            if (!moveRight && (index.Item2 == 0 ||
-                GetFrameFilled(index.Item1, index.Item2 - 1)))
-            {
-                return (-1, -1);
-            }
-            int movedFrame = index.Item2;
+            if (!TryGetEditSpan(trackNum, frameNum, out var index, out var span) ||
+                !CanMoveSpan(moveRight, index.Track, span)) return (-1, -1);
+            int movedFrame = index.Start;
             bool moved = false;
             ApplySparseTimelineEdit(tracks =>
             {
                 moved = AnimationTimelineOperations.MoveSpan(
-                    tracks, index.Item1, index.Item2, frameLength, moveRight,
+                    tracks, index.Track, index.Start, span.Duration, moveRight,
                     NewEmptyFrameValue, IsSparseFrameFilled, out movedFrame);
             });
             if (!moved) return (-1, -1);
 
-            (int, int) movedTo = (index.Item1, movedFrame);
+            (int, int) movedTo = (index.Track, movedFrame);
             SelectTimelineFrame(movedTo.Item1, movedTo.Item2);
             return movedTo;
         }
@@ -3706,23 +3711,19 @@ namespace TiltBrush.FrameAnimation
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
                 AnimationPerformanceStats.MeasureOperation("extend");
-            (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
-            if (!GetFrameFilled(index.Item1, index.Item2))
-            {
-                return default;
-            }
+            if (!TryGetEditSpan(trackNum, frameNum, out var index, out var span) ||
+                !GetFrameFilled(index.Track, index.Start)) return default;
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
-            int frameLength = GetFrameLength(index.Item1, index.Item2);
             ApplySparseTimelineEdit(tracks =>
             {
                 AnimationTimelineOperations.ExtendSpan(
-                    tracks, index.Item1, index.Item2, frameLength,
+                    tracks, index.Track, index.Start, span.Duration,
                     NewEmptyFrameValue, IsSparseFrameFilled);
             });
 
-            m_FrameOn++;
-            FocusFrame((int)m_FrameOn);
+            m_FrameOn = Mathf.Min(m_FrameOn + 1, GetTimelineLength() - 1);
+            FocusFrame(FrameOn);
             ResetTimeline();
             return CompleteFrameLengthOperation(index, previousTimeline);
         }
@@ -3731,22 +3732,18 @@ namespace TiltBrush.FrameAnimation
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
                 AnimationPerformanceStats.MeasureOperation("reduce");
-            (int, int) index = (trackNum == -1 || frameNum == -1) ? GetCanvasLocation(App.Scene.ActiveCanvas) : (trackNum, frameNum);
-            int frameLength = GetFrameLength(index.Item1, index.Item2);
-            if (frameLength <= 1)
-            {
-                return default;
-            }
+            if (!TryGetEditSpan(trackNum, frameNum, out var index, out var span) ||
+                span.Duration <= 1) return default;
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
             ApplySparseTimelineEdit(tracks =>
             {
                 AnimationTimelineOperations.ReduceSpan(
-                    tracks, index.Item1, index.Item2, frameLength,
+                    tracks, index.Track, index.Start, span.Duration,
                     NewEmptyFrameValue, IsSparseFrameFilled);
             });
 
-            m_FrameOn = Mathf.Max(0, m_FrameOn - 1);
+            m_FrameOn = Mathf.Clamp(m_FrameOn - 1, 0, GetTimelineLength() - 1);
             FocusFrame(FrameOn);
             ResetTimeline();
             return CompleteFrameLengthOperation(index, previousTimeline);
@@ -4380,15 +4377,13 @@ namespace TiltBrush.FrameAnimation
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
                 AnimationPerformanceStats.MeasureOperation(splitFrame.HasValue ? "split" : "duplicate");
-            if (track == -1 || frame == -1) (track, frame) = GetCanvasLocation(App.Scene.ActiveCanvas);
-            if (!IsTimelineLocationValid(track, frame)) return new KeyFrameOperation { Location = (-1, -1) };
-
-            var span = Timeline[track].Frames.Resolve(frame);
-            if (splitFrame.HasValue && !CanSplitSpan(span, splitFrame.Value))
+            if (!TryGetEditSpan(track, frame, out var index, out var span) ||
+                (splitFrame.HasValue && !CanSplitSpan(span, splitFrame.Value)))
                 return new KeyFrameOperation { Location = (-1, -1) };
 
+            track = index.Track;
             int destination = splitFrame ?? span.EndFrameExclusive;
-            CanvasScript oldCanvas = ResolveEditingCanvas(track, frame);
+            CanvasScript oldCanvas = ResolveEditingCanvas(track, index.Start);
             var oldStrokes = GetOrderedDrawingStrokes(oldCanvas, copying: true);
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
