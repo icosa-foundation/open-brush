@@ -25,6 +25,29 @@ namespace com.google.apps.peltzer.client.model.core
             return new Endpoint { Start = a, End = b, Position = position };
         }
 
+        private const float CutEpsilon = 1e-6f;
+
+        // Count an on-plane corner only as the start of its outgoing edge.
+        // Interpolate in ID order so opposite traversals agree at the reuse threshold.
+        internal static bool TryIntersectEdge(int a, int b, Vector3 start, Vector3 end,
+            float da, float db, out Endpoint hit)
+        {
+            if (Mathf.Abs(da) <= CutEpsilon)
+            {
+                hit = new Endpoint { Start = a, End = a, Position = start };
+                return true;
+            }
+            if (Mathf.Abs(db) <= CutEpsilon || (da > 0) == (db > 0))
+            {
+                hit = default;
+                return false;
+            }
+            var position = a < b ? Vector3.Lerp(start, end, da / (da - db))
+                                 : Vector3.Lerp(end, start, db / (db - da));
+            hit = OnSegment(a, b, start, end, position);
+            return true;
+        }
+
         public static bool TrySnapCut(MMesh mesh, Face face, ref Endpoint first, ref Endpoint second)
         {
             var snappedFirst = NearestFeature(first);
@@ -128,25 +151,16 @@ namespace com.google.apps.peltzer.client.model.core
             var across = Vector3.Cross(face.normal, direction);
             float before = float.NegativeInfinity, after = float.PositiveInfinity;
             var ids = face.vertexIds;
-            const float epsilon = 1e-6f;
             for (int i = 0; i < ids.Count; ++i)
             {
                 int a = ids[i], b = ids[(i + 1) % ids.Count];
                 var start = mesh.VertexPositionInMeshCoords(a);
                 var end = mesh.VertexPositionInMeshCoords(b);
                 float d0 = Vector3.Dot(start - point, across), d1 = Vector3.Dot(end - point, across);
-                Endpoint hit;
-                if (Mathf.Abs(d0) <= epsilon)
-                    hit = new Endpoint { Start = a, End = a, Position = start };
-                else if (Mathf.Abs(d1) > epsilon && (d1 > 0) != (d0 > 0))
-                {
-                    var position = Vector3.Lerp(start, end, d0 / (d0 - d1));
-                    hit = OnSegment(a, b, start, end, position);
-                }
-                else continue;
+                if (!TryIntersectEdge(a, b, start, end, d0, d1, out var hit)) continue;
 
                 float along = Vector3.Dot(hit.Position - point, direction);
-                if (Mathf.Abs(along) <= epsilon) return false;
+                if (Mathf.Abs(along) <= CutEpsilon) return false;
                 if (along < 0 && along > before) { before = along; first = hit; }
                 if (along > 0 && along < after) { after = along; second = hit; }
             }

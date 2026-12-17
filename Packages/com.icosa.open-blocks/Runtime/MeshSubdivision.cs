@@ -135,16 +135,7 @@ namespace com.google.apps.peltzer.client.model.core
                     var start = mesh.VertexPositionInMeshCoords(a);
                     var end = mesh.VertexPositionInMeshCoords(b);
                     float da = plane.GetDistanceToPoint(start), db = plane.GetDistanceToPoint(end);
-                    if (Mathf.Abs(da) < 1e-6f) AddHit(new Endpoint { Start = a, End = a, Position = start });
-                    else if (Mathf.Abs(db) >= 1e-6f && (da > 0) != (db > 0))
-                    {
-                        // Adjacent polygons traverse this edge in opposite directions.
-                        // Use one interpolation order so both reuse the same corner even
-                        // at the exact threshold on a narrow edge.
-                        var position = a < b ? Vector3.Lerp(start, end, da / (da - db))
-                                             : Vector3.Lerp(end, start, db / (db - da));
-                        AddHit(FaceSubdivision.OnSegment(a, b, start, end, position));
-                    }
+                    if (FaceSubdivision.TryIntersectEdge(a, b, start, end, da, db, out var hit)) AddHit(hit);
                 }
                 if (hits.Count < 2) continue;
                 hits.Sort((x, y) =>
