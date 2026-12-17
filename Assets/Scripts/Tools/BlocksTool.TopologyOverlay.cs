@@ -261,25 +261,30 @@ namespace TiltBrush
                 }
             }
 
-            private void UpdateGeometry(MMesh mesh, Matrix4x4 frame)
+            private bool m_LocalPreview;
+
+            private void UpdateGeometry(MMesh mesh, Matrix4x4 frame, bool localPreview)
             {
-                if (m_Revision == mesh && m_Frame.Equals(frame)) return;
-                if (m_Revision != mesh && !mesh.SharesTopology(m_Revision))
+                if (m_Revision == mesh && m_Frame.Equals(frame) && m_LocalPreview == localPreview) return;
+                if (!localPreview)
                 {
-                    IndexEdges(mesh, m_Indices, m_Edges);
-                    m_Positions.Clear();
-                    for (int i = 0; i < m_Indices.Count; i++) m_Positions.Add(default);
+                    if (m_LocalPreview || !mesh.SharesTopology(m_Revision))
+                    {
+                        IndexEdges(mesh, m_Indices, m_Edges);
+                        m_Positions.Clear();
+                        for (int i = 0; i < m_Indices.Count; i++) m_Positions.Add(default);
+                    }
+                    foreach (var vertex in mesh.GetVertices())
+                        m_Positions[m_Indices[vertex.id]] = frame.MultiplyPoint3x4(vertex.loc);
+                    UploadPositions();
                 }
-                foreach (var vertex in mesh.GetVertices())
-                    m_Positions[m_Indices[vertex.id]] = frame.MultiplyPoint3x4(vertex.loc);
+                m_LocalPreview = localPreview;
                 // Each accepted revision already has local bounds. Transform them
                 // conservatively instead of scanning the entire position buffer again.
                 m_Bounds = BlocksSnapGeometry.TransformBounds(mesh.localBounds, frame);
                 m_Bounds.Expand(RevealRadius);
-                UploadPositions();
                 m_Revision = mesh;
                 m_Frame = frame;
-                m_NearbyCenter = null;
             }
 
             private float EdgeDistanceSquared(Vector2Int edge, Vector3 tip)
@@ -293,54 +298,86 @@ namespace TiltBrush
             }
 
             private void FindNearby(Vector3 tip, Dictionary<MMesh, BlocksSnapGeometry> index,
-                MMesh source, IReadOnlyCollection<int> changed)
+                MMesh source, IReadOnlyCollection<int> changed, HashSet<int> region,
+                MMesh revision, Matrix4x4 frame)
             {
-                // The larger sphere contains the entire reveal sphere until the tip crosses the margin.
+                // The larger sphere contains the reveal sphere until the tip crosses the margin.
                 const float margin = RevealRadius * 0.5f;
-                if (m_NearbyCenter.HasValue && (tip - m_NearbyCenter.Value).sqrMagnitude <= margin * margin) return;
+                if (m_Revision == revision && m_Frame.Equals(frame) && (!m_LocalPreview || changed != null) &&
+                    m_NearbyCenter.HasValue && (tip - m_NearbyCenter.Value).sqrMagnitude <= margin * margin) return;
+
+                // Query the immutable source, never cache a transient preview revision.
+                var indexed = changed == null ? revision : source;
+                List<Face> faces = null;
+                if (index.ContainsKey(indexed))
+                {
+                    var inverse = frame.inverse;
+                    faces = NearbyFaces(index, indexed, inverse.MultiplyPoint3x4(tip), inverse, RevealRadius + margin);
+                }
+                // A zoomed-out query can cover the whole part. Compact the GPU
+                // position buffer only for local edits with a limited query.
+                bool localPreview = faces != null && changed != null && source.faceCount >= 256 &&
+                    (faces.Count + changed.Count) * 2 < source.faceCount;
+                UpdateGeometry(revision, frame, localPreview);
                 m_NearbyCenter = tip;
                 const float rangeSquared = (RevealRadius + margin) * (RevealRadius + margin);
                 m_NearbyVertices.Clear();
                 m_NearbyEdges.Clear();
-
-                // Only reuse an index the picker already built. Drag previews can produce
-                // a new revision every frame. Never retain those in the picking cache.
-                var indexed = changed == null ? m_Revision : source;
-                if (index.ContainsKey(indexed))
+                if (m_LocalPreview)
                 {
-                    var inverse = m_Frame.inverse;
-                    var center = inverse.MultiplyPoint3x4(tip);
-                    var faces = NearbyFaces(index, indexed, center, inverse, RevealRadius + margin);
-                    if (faces != null)
+                    m_Indices.Clear();
+                    m_Positions.Clear();
+                    m_Edges.Clear();
+                }
+                if (faces != null)
+                {
+                    // Resolve old candidates against the current loops, skipping deletions.
+                    // Include new faces and those moved into range from outside the query.
+                    foreach (var face in faces)
                     {
-                        // Resolve old candidates against the current loops, skipping deletions.
-                        // Include new faces and those moved into range from outside the query.
-                        foreach (var face in faces)
-                        {
-                            if (changed == null) Include(face);
-                            else if (m_Revision.TryGetFace(face.id, out var current)) Include(current);
-                        }
-                        if (changed != null)
-                            foreach (int id in changed)
-                                if (m_Revision.TryGetFace(id, out var edited)) Include(edited);
-                        return;
+                        if (changed == null) Include(face);
+                        else if (m_Revision.TryGetFace(face.id, out var current)) Include(current);
                     }
+                    if (changed != null)
+                        foreach (int id in changed)
+                            if (m_Revision.TryGetFace(id, out var edited)) Include(edited);
+                    if (m_LocalPreview)
+                    {
+                        // A connected selection can extend beyond the reveal sphere.
+                        if (region != null)
+                            foreach (int id in region)
+                                if (m_Revision.TryGetFace(id, out var selected)) Include(selected);
+                        if (m_Positions.Count != 0) UploadPositions();
+                    }
+                    return;
                 }
                 for (int i = 0; i < m_Positions.Count; i++)
                     if (((Vector3)m_Positions[i] - tip).sqrMagnitude <= rangeSquared) m_NearbyVertices.Add(i);
                 foreach (var edge in m_Edges)
                     if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
 
+                int Position(int id)
+                {
+                    if (m_Indices.TryGetValue(id, out int position)) return position;
+                    position = m_Positions.Count;
+                    m_Indices.Add(id, position);
+                    m_Positions.Add(m_Frame.MultiplyPoint3x4(m_Revision.VertexPositionInMeshCoords(id)));
+                    return position;
+                }
+
                 void Include(Face face)
                 {
                     var loop = face.vertexIds;
+                    if (loop.Count == 0) return;
+                    int b = Position(loop[^1]);
                     for (int i = 0; i < loop.Count; i++)
                     {
-                        int a = m_Indices[loop[i]];
-                        int b = m_Indices[loop[(i + 1) % loop.Count]];
+                        int a = b;
+                        b = Position(loop[i]);
                         if (((Vector3)m_Positions[a] - tip).sqrMagnitude <= rangeSquared)
                             m_NearbyVertices.Add(a);
                         var edge = Edge(a, b);
+                        if (m_LocalPreview && !m_Edges.Add(edge)) continue;
                         if (EdgeDistanceSquared(edge, tip) <= rangeSquared) m_NearbyEdges.Add(edge);
                     }
                 }
@@ -382,8 +419,8 @@ namespace TiltBrush
                 IReadOnlyCollection<int> changed)
             {
                 if (revision.vertexCount == 0 || !Prepare()) return false;
-                UpdateGeometry(revision, part.NativeMeshToWorld);
-                FindNearby(tip, index, part.Mesh, changed);
+                FindNearby(tip, index, part.Mesh, changed, region, revision, part.NativeMeshToWorld);
+                if (m_Positions.Count == 0) return false;
                 int hoveredDot = Highlight(hover, weldedVertex, region);
                 const float radiusSquared = RevealRadius * RevealRadius;
                 m_VisibleDots.Clear();
