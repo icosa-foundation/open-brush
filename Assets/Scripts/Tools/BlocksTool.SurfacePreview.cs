@@ -164,7 +164,7 @@ namespace TiltBrush
         private float? m_PreviewNormalPull;
         private Matrix4x4 m_PreviewPose;
         private int? m_PreviewWeld;
-        private bool m_PreviewVertexSnap;
+        private (MMesh mesh, int id)? m_PreviewVertexSnap;
         private bool m_PreviewValid;
         private bool m_HasHeldSurface;
         private Vector3 m_TaperCenter;
@@ -213,7 +213,7 @@ namespace TiltBrush
             m_PreviewNormalPull = null;
             m_PreviewPose = Matrix4x4.identity;
             m_PreviewWeld = null;
-            m_PreviewVertexSnap = false;
+            m_PreviewVertexSnap = null;
             m_PreviewValid = true;
         }
 
@@ -234,9 +234,10 @@ namespace TiltBrush
         private void UpdateSurfacePreview(Matrix4x4 motion, bool held, Vector3 tip)
         {
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
+            (MMesh mesh, int id)? snap = m_VertexContact is { } contact
+                ? (contact.mesh, contact.id) : null;
             if ((m_ProjectFaces && m_ProjectionChanged) || allowNoncoplanar != m_PreviewAllowNoncoplanar ||
-                !motion.Equals(m_PreviewPose) || WeldVertexId != m_PreviewWeld ||
-                m_PreviewVertexSnap != m_VertexContact.HasValue ||
+                !motion.Equals(m_PreviewPose) || m_PreviewVertexSnap != snap ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
                 m_PreviewAllowNoncoplanar = allowNoncoplanar;
@@ -244,7 +245,7 @@ namespace TiltBrush
                 m_PreviewNormalPull = m_NormalPull;
                 m_PreviewPose = motion;
                 m_PreviewWeld = WeldVertexId;
-                m_PreviewVertexSnap = m_VertexContact.HasValue;
+                m_PreviewVertexSnap = snap;
                 m_PreviewValid = EvaluateSurface(motion, held);
                 if (held && !m_PreviewValid && Mode == EditMode.Reshape)
                 {
@@ -317,8 +318,22 @@ namespace TiltBrush
 
         private bool EvaluateSurface(Matrix4x4 motion, bool preview)
         {
+            bool? movedTogether = null;
             foreach (var part in m_PreviewParts)
             {
+                if (m_PreviewVertexSnap is { } snap)
+                {
+                    // Only a single grabbed vertex can snap. Map it straight to the
+                    // destination, avoiding a round trip through world coordinates.
+                    var mesh = part.Hit.Mesh;
+                    var point = mesh == snap.mesh ? mesh.VertexPositionInMeshCoords(snap.id)
+                        : mesh.ModelCoordsToMeshCoords(snap.mesh.VertexPositionInModelCoords(snap.id));
+                    // Allow coincident welds and preserve precise snaps below hand jitter.
+                    movedTogether = m_PreviewWeld.HasValue ||
+                        !point.Equals(mesh.VertexPositionInMeshCoords(part.Vertices[0]));
+                    part.Motion = new MeshReshape.Motion(Matrix4x4.TRS(point, Quaternion.identity, Vector3.zero));
+                    continue;
+                }
                 var inverse = part.Frame.inverse;
                 part.Motion = new MeshReshape.Motion(inverse * motion * part.Frame,
                     m_PreviewProjectFaces ? part.FaceNormals : null, part.FaceOffsets);
@@ -331,15 +346,9 @@ namespace TiltBrush
                     part.NormalDistance = distance / part.Frame.MultiplyVector(Vector3.right).magnitude;
                 }
             }
-            // A deliberate weld can join coincident vertices. For a snap to another
-            // part, preserve the exact displacement even inside the hand jitter threshold.
             // Projected faces can stay still on one part while another moves.
             // Keep rigid gestures together, but avoid repairing stationary parts.
-            bool? movedTogether = null;
-            if (m_VertexContact is { } contact)
-                movedTogether = m_PreviewWeld.HasValue ||
-                    !contact.point.Equals(m_Target.Vertex(m_Target.Face.vertexIds[m_Target.Index]));
-            else if (!m_PreviewProjectFaces)
+            if (!movedTogether.HasValue && !m_PreviewProjectFaces)
                 movedTogether = m_PreviewParts.Any(part => part.HasMoved());
             float mergeDistance = m_TaperSteps != 0 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
