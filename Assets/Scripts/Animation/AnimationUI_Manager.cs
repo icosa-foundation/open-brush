@@ -36,9 +36,7 @@ namespace TiltBrush.FrameAnimation
     {
         int m_Fps = 8;
         float m_FrameOn;
-        long m_Start;
-        long m_Current;
-        long m_Time;
+        double m_PlaybackStartSeconds;
         float m_FrameOffset = 1.22f;
         int m_TrackScrollOffset;
         int m_previousTrackScrollOffset = 0;
@@ -3219,10 +3217,11 @@ namespace TiltBrush.FrameAnimation
             }
 
             // IMM just evaluated this tick. Use its audio clock for every track, including
-            // canvas fallbacks. Keep the wall clock aligned for loss of native playback.
+            // canvas fallbacks. Preserve the fractional frame if the host takes over.
+            // Update and LateUpdate see the same unscaled time for this Unity frame.
             if (m_Playing && m_ImmPlayer.TryGetPlaybackFrame(out float audioFrame))
             {
-                m_Start = DateTimeOffset.Now.ToUnixTimeMilliseconds() - (long)(audioFrame * 1000 / m_Fps);
+                m_PlaybackStartSeconds = Time.unscaledTimeAsDouble - audioFrame / (double)m_Fps;
                 AdvancePlayback(audioFrame, nativePlayback: true);
                 return;
             }
@@ -4432,7 +4431,8 @@ namespace TiltBrush.FrameAnimation
 
         public void StartAnimation()
         {
-            m_Start = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            if (Timeline == null || GetTimelineLength() == 0) return;
+            m_PlaybackStartSeconds = Time.unscaledTimeAsDouble;
             CommitAuthoringDrawing();
             ApplyFullFrameVisibility(FrameOn, includeEmptyCanvases: false);
             if (!m_Scrolling && m_ImmHasWidgetCandidates) m_ImmDrawingDirty = true;
@@ -4595,9 +4595,14 @@ namespace TiltBrush.FrameAnimation
 
             if (m_Playing && !(m_UseImmPaintTrack && m_ImmPlayer != null && m_ImmPlayer.TryGetPlaybackFrame(out _)))
             {
-                m_Time = DateTimeOffset.Now.ToUnixTimeMilliseconds();
-                m_Current = m_Time - m_Start;
-                AdvancePlayback(m_Current / (1000f / m_Fps) % GetTimelineLength());
+                int length = GetTimelineLength();
+                if (length > 0)
+                {
+                    // Reduce to one loop before converting to float, so long sessions
+                    // retain sub-frame precision for path motion.
+                    double elapsed = Time.unscaledTimeAsDouble - m_PlaybackStartSeconds;
+                    AdvancePlayback((float)(Math.Max(0d, elapsed) * m_Fps % length));
+                }
             }
 
             m_PerformanceStats.UpdateAndMaybeLog();
