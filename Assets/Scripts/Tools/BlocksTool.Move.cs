@@ -22,6 +22,8 @@ namespace TiltBrush
         private List<FaceHit> m_StepTargets;
         private bool m_GroupStep;
         private float m_StepReleaseTime;
+        private int m_ScaleRepeat;
+        private float m_NextScaleTime;
         private Matrix4x4 m_LastMeshMotion;
         private Quaternion m_LastMeshTurn;
 
@@ -276,7 +278,7 @@ namespace TiltBrush
 
         // Open Blocks Mover.CalculateGridFriendlyScaleFactor and Scaler.TryScalingMeshes.
         // Use native model coordinates so changing world zoom cannot change a step.
-        private static float StepMeshScale(List<FaceHit> targets, float current, bool grow)
+        private static float StepMeshScale(List<FaceHit> targets, float current, int steps)
         {
             const float grid = 0.01f;
             const int minUnits = 2;
@@ -299,10 +301,12 @@ namespace TiltBrush
             float span = LongestSide(bounds);
             if (span * current < 0.001f) return current;
             int units = Mathf.RoundToInt(span * current / grid);
-            if (grow ? units >= maxUnits : units <= minUnits) return current;
-            float scale = (units + (grow ? 1 : -1)) * grid / span;
-            // Shrinking a group must not collapse its smallest member.
-            if (!grow && smallest * scale < minUnits * grid - 1e-6f) return current;
+            if (steps > 0 ? units >= maxUnits : units <= minUnits) return current;
+            int next = steps > 0 ? Mathf.Min(units + steps, maxUnits) : Mathf.Max(units + steps, minUnits);
+            // A repeat can span several units. Stop at the last legal size for the smallest member.
+            while (next < units && smallest * (next * grid / span) < minUnits * grid - 1e-6f) next++;
+            if (next == units) return current;
+            float scale = next * grid / span;
             // A grid-aligned span may differ from its rounded size by a few ulps.
             // Returning to that size must also clear the pending scale edit.
             return Mathf.Approximately(scale, 1f) ? 1f : scale;
@@ -311,6 +315,9 @@ namespace TiltBrush
         private void UpdateMeshMove(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta,
             float snapPressure)
         {
+            // Consume deflections even over empty space or a locked handle. A hold
+            // must begin on an eligible target before it can scale that target.
+            var step = StickStep(desktop);
             FaceHit hover = default;
             bool idle = !Dragging && m_StepTargets == null;
             if (idle ? !RefreshSelectionFrames() : (m_StepTargets ?? m_Selection).Any(h => !Current(h)))
@@ -400,8 +407,8 @@ namespace TiltBrush
                 return;
             }
             bool constrained = m_MeshHandles.Active != Handle.None && m_MeshHandles.Active != Handle.Center;
-            var step = constrained || (selecting && m_Selection.Count == 0) ? Vector2.zero : StickStep(desktop);
-            if (m_Sweeping || (m_StepTargets != null && ((step.x < 0) != m_GroupStep))) step = Vector2.zero;
+            if (constrained || (selecting && m_Selection.Count == 0) || m_Sweeping ||
+                (m_StepTargets != null && ((step.x < 0) != m_GroupStep))) step = Vector2.zero;
             if (!Dragging && !m_Sweeping && (step.x > 0 || step.y != 0 || (step.x < 0 && targets.Count > 1)))
             {
                 m_StepTargets ??= new List<FaceHit>(targets);
@@ -414,11 +421,24 @@ namespace TiltBrush
             // hover-only step has no selection and still uses the hovered bounds.
             var stepPivot = m_MeshPivotLocal.HasValue && m_Selection.Count > 0
                 ? MeshPivot : points.center;
+            // Repeat only a scale that started on these targets. Keep the entire hold
+            // in the same preview and cap acceleration for precise edits on large parts.
+            if (!desktop && step.y != 0)
+            {
+                m_ScaleRepeat = (int)step.y;
+                m_NextScaleTime = Time.unscaledTime + 0.5f;
+            }
+            else if (!desktop && m_ScaleRepeat != 0 && Time.unscaledTime >= m_NextScaleTime)
+            {
+                m_ScaleRepeat = Mathf.Clamp(m_ScaleRepeat + (int)Mathf.Sign(m_ScaleRepeat), -4, 4);
+                step.y = m_ScaleRepeat;
+                m_NextScaleTime = Time.unscaledTime + 0.2f;
+            }
             if (step.y != 0)
             {
                 float nextScale = desktop
                     ? Mathf.Clamp(m_MeshScale * Mathf.Pow(1.2f, step.y), 0.05f, 20)
-                    : StepMeshScale(targets, m_MeshScale, step.y > 0);
+                    : StepMeshScale(targets, m_MeshScale, (int)step.y);
                 if (!desktop && nextScale != m_MeshScale)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
                 m_MeshScale = nextScale;

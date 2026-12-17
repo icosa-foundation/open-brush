@@ -262,6 +262,7 @@ namespace TiltBrush
             m_TaperSteps = 0;
             EndSweep();
             m_MeshScale = 1;
+            m_ScaleRepeat = 0;
             m_MirrorSigns = Vector3.one;
             if (m_Outline != null) m_Outline.enabled = false;
         }
@@ -334,7 +335,13 @@ namespace TiltBrush
                 m_History.CommandRedo += OnHistoryChanged;
             }
             // The stick can return to neutral between drags or while pointing at empty space.
-            if (!desktop && m_StickLatched && ReadStick().sqrMagnitude < 0.09f) m_StickLatched = false;
+            if (!desktop && m_StickLatched)
+            {
+                var stick = ReadStick();
+                if (stick.sqrMagnitude < 0.09f) m_StickLatched = false;
+                if (stick.sqrMagnitude < 0.36f || Mathf.Abs(stick.x) > Mathf.Abs(stick.y) ||
+                    stick.y * m_ScaleRepeat <= 0) m_ScaleRepeat = 0;
+            }
             if (down || held) m_PendingRemoval = default;
             TrimWireMeshes();
             if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper || Mode == EditMode.Erase)
