@@ -4977,7 +4977,8 @@ namespace TiltBrush.FrameAnimation
             }
 
             var path = widget.Path;
-            var time = new PathT(GetSmoothAnimationTime(span) * (path.NumPositionKnots - 1));
+            float progress = CameraPath.MotionProgress(GetSmoothAnimationTime(span), path.MotionTimes);
+            var time = new PathT(progress * (path.NumPositionKnots - 1));
             var start = new PathT(0);
             var pathTransform = widget.transform;
             var position = pathTransform.position;

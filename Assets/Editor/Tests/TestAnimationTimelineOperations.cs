@@ -94,7 +94,7 @@ namespace TiltBrush.Tests
         }
 
         [Test]
-        public void SmoothMotionSupportsOpenAndClosedPathsWithUniformTimingAndScale()
+        public void SmoothMotionSupportsOpenAndClosedPathsWithIncreasingTimesAndFixedScale()
         {
             var paint = new SQ.LayerPaint("Motion", addDrawing: true);
             var pose = SQ.Transform.Identity;
@@ -125,14 +125,30 @@ namespace TiltBrush.Tests
             picture.PictureType = SQ.PictureType.ThreeSixty_Equirect_Mono;
             Assert.AreEqual(0, Quill.SmoothMotionDuration(picture, 37800, 8));
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 42000, 8));
-            keys[1].Time++;
+            keys[1].Time = 9450;
+            Assert.AreEqual(24, Quill.SmoothMotionDuration(paint, 37800, 8));
+            keys[1].Time = 37800;
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
-            keys[1].Time--;
+            keys[1].Time = 18900;
             middle.Scale = 2f;
             keys[1].Value = middle;
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 37800, 8));
             keys.RemoveAt(2);
             Assert.AreEqual(0, Quill.SmoothMotionDuration(paint, 18900, 8));
+        }
+
+        [Test]
+        public void UnevenMotionReachesEachPoseAtItsAuthoredTime()
+        {
+            var times = CameraPath.NonUniformMotionTimes(new[] { 0, 9450, 37800 });
+            Assert.AreEqual(0.25f, CameraPath.MotionProgress(0.125f, times));
+            Assert.AreEqual(0.5f, CameraPath.MotionProgress(0.25f, times));
+            Assert.AreEqual(0.75f, CameraPath.MotionProgress(0.625f, times));
+            Assert.AreEqual(1f, CameraPath.MotionProgress(1f, times));
+            Assert.IsNull(CameraPath.NonUniformMotionTimes(new[] { 0, 1, 2 }));
+            Assert.IsNull(CameraPath.NonUniformMotionTimes(new[] { 0, 3, 3 }));
+            Assert.IsNull(CameraPath.NonUniformMotionTimes(new[] { 0, 3, 2 }));
+            Assert.AreEqual(0.625f, CameraPath.MotionProgress(0.625f, null));
         }
 
         [Test]

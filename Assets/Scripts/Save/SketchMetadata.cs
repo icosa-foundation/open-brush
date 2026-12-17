@@ -650,6 +650,9 @@ namespace TiltBrush
         // Omit the default so ordinary camera paths retain their existing format.
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool SmoothRotationKeys;
+        // Elapsed ticks at equal fractions of the path, from zero to the full hold.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int[] MotionTimes { get; set; }
         public bool belongsAnimation;
         public (int, int) timelineLoc;
     }

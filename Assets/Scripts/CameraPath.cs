@@ -169,6 +169,38 @@ namespace TiltBrush
         public List<KnotSegment> Segments;
 
         internal bool SmoothRotationKeys;
+        internal int[] MotionTimes;
+
+        // Validate once on load. Equal intervals already use the normal path clock.
+        internal static int[] NonUniformMotionTimes(int[] times)
+        {
+            if (times == null || times.Length < 3 || times[0] != 0) return null;
+            bool uneven = false;
+            for (int i = 1; i < times.Length; ++i)
+            {
+                if (times[i] <= times[i - 1]) return null;
+                uneven |= times[i] - times[i - 1] != times[1];
+            }
+            return uneven ? times : null;
+        }
+
+        // Keep the timing curve independent of knot count so editing the path or
+        // stretching a hold preserves its rhythm. Times are immutable during playback.
+        internal static float MotionProgress(float progress, int[] times)
+        {
+            if (times == null || progress <= 0f || progress >= 1f) return progress;
+            int left = 0, right = times.Length - 1;
+            double tick = (double)progress * times[right];
+            while (right - left > 1)
+            {
+                int mid = left + (right - left) / 2;
+                if (times[mid] <= tick) left = mid;
+                else right = mid;
+            }
+            double fraction = (tick - times[left]) / (times[right] - times[left]);
+            return (float)((left + fraction) / (times.Length - 1));
+        }
+
         public bool belongsToAnimation = false;
         public (int, int) timelineLocation = (-1, -1);
 
@@ -1857,6 +1889,7 @@ namespace TiltBrush
                 SpeedKnots = SpeedKnots.Select(k => k.AsSerializable()).ToArray(),
                 FovKnots = FovKnots.Select(k => k.AsSerializable()).ToArray(),
                 SmoothRotationKeys = this.SmoothRotationKeys,
+                MotionTimes = this.MotionTimes?.ToArray(),
                 belongsAnimation = belongsToAnimation,
                 timelineLoc = serializedTimelineLocation,
 

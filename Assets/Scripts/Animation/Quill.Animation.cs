@@ -224,7 +224,7 @@ namespace TiltBrush
                 var start = poses[i - 1];
                 var end = poses[i];
                 if (start.Interpolation != SQ.Interpolation.Smoothstep ||
-                    end.Time - (long)start.Time != poses[1].Time ||
+                    end.Time <= start.Time ||
                     end.Value.Scale != poses[0].Value.Scale || end.Value.Flip != poses[0].Value.Flip) return 0;
             }
             long ticks = (long)poses[^1].Time * playbackFps;
@@ -252,6 +252,7 @@ namespace TiltBrush
             return new CameraPathMetadata
             {
                 PathKnots = positions, RotationKnots = rotations, SmoothRotationKeys = true,
+                MotionTimes = CameraPath.NonUniformMotionTimes(keys.Select(k => k.Time).ToArray()),
                 FovKnots = Array.Empty<CameraPathFovKnotMetadata>(),
                 SpeedKnots = Array.Empty<CameraPathSpeedKnotMetadata>()
             };
