@@ -230,6 +230,45 @@ namespace TiltBrush.Tests
                 yield return WaitForCommit(before);
                 Assert.AreEqual(Color.blue, heldStroke.m_Color);
                 Assert.AreEqual(Color.green, firstStroke.m_Color);
+
+                // Duplicate the three-frame hold. The other paint layer gains blank
+                // padding and the incompatible track stays under Open Brush control.
+                IEnumerator WaitForDrawing(CanvasScript canvas, int frames)
+                {
+                    float end = Time.realtimeSinceStartup + 15f;
+                    do
+                    {
+                        camera.Render();
+                        yield return null;
+                    } while (!manager.IsPresentedByImm(canvas) && Time.realtimeSinceStartup < end);
+                    Assert.IsTrue(manager.IsPresentedByImm(canvas));
+                    Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                    Assert.IsFalse(manager.IsPresentedByImm(fallback));
+                    CollectionAssert.AreEqual(new[] { frames, frames }, document.GetLayersManaged()
+                        .Where(layer => layer.Type == ImmPlayer.ImmDocument.LayerType.Paint)
+                        .Select(layer => layer.PaintNumFrames));
+                }
+
+                var original = Drawing(0, 0);
+                var blank = Drawing(1, 2);
+                var copy = manager.DuplicateKeyFrame(0, 0);
+                Assert.IsTrue(copy.Succeeded);
+                manager.TimelineSlideDown(true);
+                yield return WaitForDrawing(copy.CreatedCanvas, 6);
+                Assert.AreEqual(original, Drawing(0, 0));
+                Assert.AreNotEqual(original, Drawing(0, 3));
+                Assert.AreEqual(Drawing(0, 3), Drawing(0, 5));
+                Assert.AreEqual(blank, Drawing(1, 5));
+                manager.RestoreKeyFrameOperation(copy, (0, 0));
+                yield return WaitForDrawing(held, 3);
+                Assert.AreEqual(original, Drawing(0, 2));
+                Assert.AreEqual(blank, Drawing(1, 2));
+                manager.RestoreKeyFrameOperation(copy, copy.Location);
+                yield return WaitForDrawing(copy.CreatedCanvas, 6);
+                Assert.AreNotEqual(original, Drawing(0, 5));
+                Assert.AreEqual(blank, Drawing(1, 5));
+                manager.TimelineSlideDown(false);
+                manager.DiscardKeyFrameOperationUndoState(copy, true);
             }
             finally
             {
