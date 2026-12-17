@@ -1296,6 +1296,16 @@ namespace TiltBrush.Tests
                 SketchMemoryScript.m_Instance.StepForward();
                 Assert.AreSame(image, manager.GetTimelineCanvas(1, 2).GetComponentsInChildren<ImageWidget>(true).Single());
 
+                manager.SelectTimelineFrame(1, 1);
+                ApiMethods.SplitAnimationFrame();
+                var copy = manager.GetTimelineCanvas(1, 1).GetComponentsInChildren<ImageWidget>(true).Single();
+                Assert.AreNotSame(image, copy);
+                Assert.IsTrue(copy.TwoSided, "A split picture must remain eligible for IMM playback.");
+                copy.TwoSided = false;
+                Assert.IsTrue(image.TwoSided);
+                SketchMemoryScript.m_Instance.StepBack();
+                Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 1));
+
                 manager.SelectTimelineFrame(0, 2);
                 App.Scene.HideLayer(canvas);
                 Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out var drawing));

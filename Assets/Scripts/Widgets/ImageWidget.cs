@@ -139,6 +139,7 @@ namespace TiltBrush
             clone.Opacity = this.m_Opacity;
             HierarchyUtils.RecursivelySetLayer(clone.transform, gameObject.layer);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(clone.GetTiltMeterCost(), up: true);
+            clone.TwoSided = TwoSided;
             clone.CloneInitialMaterials(this);
             clone.TrySetCanvasKeywordsFromObject(transform);
             if (ExtrusionDepth > 0) { clone.SetExtrusion(ExtrusionDepth, ExtrusionColor); }

@@ -243,6 +243,7 @@ namespace TiltBrush
             clone.transform.rotation = rotation;
             HierarchyUtils.RecursivelySetLayer(clone.transform, gameObject.layer);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(clone.GetTiltMeterCost(), up: true);
+            clone.TwoSided = TwoSided;
             clone.CloneInitialMaterials(this);
             clone.TrySetCanvasKeywordsFromObject(transform);
             return clone;
