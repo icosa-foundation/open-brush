@@ -106,6 +106,7 @@ namespace TiltBrush
                 // the held action from selection history to sketch history.
                 SketchControlsScript.m_Instance.ConsumeUndoRedoHold(undo, redo);
                 if (undo ? m_SweepCursor == 0 : m_SweepCursor == m_SweepSteps.Count) return true;
+                m_PreviewBatch?.ForgetSelection();
                 var step = m_SweepSteps[undo ? --m_SweepCursor : m_SweepCursor++];
                 if (undo == m_RemovingMeshes)
                 {
@@ -157,6 +158,7 @@ namespace TiltBrush
         {
             m_SelectCoplanar = !m_SelectCoplanar;
             if (!m_SelectCoplanar) return;
+            m_PreviewBatch?.ForgetSelection();
             foreach (var item in m_Selection)
                 if (item.Kind == Element.Face) m_SweptElements.Add(ElementKey(item));
             // Expand only the original seeds. Newly appended faces may have slightly different planes.
@@ -175,6 +177,7 @@ namespace TiltBrush
         private void AddElement(FaceHit hit)
         {
             if (!m_SweptElements.Add(ElementKey(hit))) return;
+            m_PreviewBatch?.ForgetSelection();
             m_Selection.Add(hit);
             if (m_SelectCoplanar && hit.Kind == Element.Face) ExpandConnected(hit);
             if (!m_Sweeping) m_SweptElements.Clear();
@@ -244,6 +247,7 @@ namespace TiltBrush
             FaceHit previous = default;
             Matrix4x4 frame = default;
             bool current = false;
+            bool moved = false;
             int kept = 0;
             for (int i = 0; i < m_Selection.Count; i++)
             {
@@ -257,8 +261,9 @@ namespace TiltBrush
                     if (current) frame = hit.CurrentFrame;
                 }
                 if (!current) continue;
-                if (frame != hit.LocalToWorld)
+                if (!frame.Equals(hit.LocalToWorld))
                 {
+                    moved = true;
                     hit.Point = frame.MultiplyPoint3x4(hit.LocalToWorld.inverse.MultiplyPoint3x4(hit.Point));
                     hit.LocalToWorld = frame;
                     m_Selection[kept] = hit;
@@ -266,6 +271,7 @@ namespace TiltBrush
                 else if (kept != i) m_Selection[kept] = hit;
                 kept++;
             }
+            if (moved || kept != m_Selection.Count) m_PreviewBatch?.ForgetSelection();
             if (kept == m_Selection.Count) return true;
             m_Selection.RemoveRange(kept, m_Selection.Count - kept);
             return false;
@@ -315,7 +321,9 @@ namespace TiltBrush
             }
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry);
             if (!down && !held && !m_Sweeping && RemovePickReleased(desktop, found ? hit : default))
-                m_Selection.RemoveAll(item => SameElement(item, hit));
+            {
+                if (m_Selection.RemoveAll(item => SameElement(item, hit)) > 0) m_PreviewBatch?.ForgetSelection();
+            }
             if (down && !found)
             {
                 m_Selection.Clear();

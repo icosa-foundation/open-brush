@@ -126,15 +126,16 @@ namespace TiltBrush
             private readonly Dictionary<Vector3, int> m_Indices = new();
             private readonly HashSet<Vector2Int> m_Edges = new();
 
-            // Keep the exact inputs of the last idle selection. Mesh and face
-            // revisions are immutable, but world and widget grabs change the frame.
-            private readonly List<FaceHit> m_UploadedSelection = new();
+            // Only the tool's idle element selection uses this cache. Picks,
+            // history edits and frame changes invalidate it at the mutation site.
+            // Any other use of this batch also invalidates it through Begin().
+            private int m_UploadedCount = -1;
 
-            public void ForgetSelection() => m_UploadedSelection.Clear();
+            public void ForgetSelection() => m_UploadedCount = -1;
 
             public bool DrawSelection(List<FaceHit> selection, int layer)
             {
-                if (selection.Count == m_UploadedSelection.Count && MatchesSelection(selection))
+                if (selection.Count == m_UploadedCount)
                 {
                     Render(layer, m_Bounds.center, 1f, upload: false);
                     return true;
@@ -142,19 +143,7 @@ namespace TiltBrush
                 if (!Begin()) return false;
                 foreach (var hit in selection) AddSelection(hit);
                 Flush(layer, false);
-                if (m_VisibleEdges.Count != 0 || m_VisibleDots.Count != 0) m_UploadedSelection.AddRange(selection);
-                return true;
-            }
-
-            private bool MatchesSelection(List<FaceHit> selection)
-            {
-                for (int i = 0; i < selection.Count; i++)
-                {
-                    var hit = selection[i];
-                    var prior = m_UploadedSelection[i];
-                    if (hit.Mesh != prior.Mesh || hit.Face != prior.Face || hit.Kind != prior.Kind ||
-                        hit.Index != prior.Index || !hit.LocalToWorld.Equals(prior.LocalToWorld)) return false;
-                }
+                if (m_VisibleEdges.Count != 0 || m_VisibleDots.Count != 0) m_UploadedCount = selection.Count;
                 return true;
             }
 
