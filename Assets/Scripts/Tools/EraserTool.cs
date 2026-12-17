@@ -21,12 +21,16 @@ namespace TiltBrush
     public class EraserTool : StrokeModificationTool
     {
         private bool m_DeletePart;
+
         protected override void UpdateDetection()
         {
-            if (PartModeSwitchPressed())
+            if (!IsEatingInput && !ToolHidden() && !IsHot &&
+                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
             {
                 m_DeletePart = !m_DeletePart;
-                ShowTargetMode(m_DeletePart ? "Delete Part" : "Erase Whole");
+                OutputWindowScript.m_Instance?.CreateInfoCardAtController(
+                    InputManager.ControllerName.Brush, m_DeletePart ? "Delete Part" : "Erase Whole",
+                    alsoConsole: false);
             }
             base.UpdateDetection();
         }
