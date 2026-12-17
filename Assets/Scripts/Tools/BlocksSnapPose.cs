@@ -27,7 +27,7 @@ namespace TiltBrush
         internal bool HasEdge;
         internal Vector3 EdgeStart, EdgeEnd;
 
-        private static Vector3 RoundPoint(Vector3 v, float grid)
+        internal static Vector3 RoundPoint(Vector3 v, float grid)
         {
             if (grid <= 0) return v;
             return new Vector3(Mathf.Round(v.x / grid), Mathf.Round(v.y / grid), Mathf.Round(v.z / grid)) * grid;

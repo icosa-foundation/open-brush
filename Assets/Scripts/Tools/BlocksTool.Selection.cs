@@ -459,24 +459,24 @@ namespace TiltBrush
             if (snapping)
             {
                 turn = Quaternion.identity;
-                var frame = m_Target.NativeModelToWorld;
-                var move = frame.inverse.MultiplyVector(translation);
-                float grid = Mathf.Max(0.0001f, SelectionManager.m_Instance.ConfiguredSnappingGridSize / App.METERS_TO_UNITS);
-                move = new Vector3(Mathf.Round(move.x / grid), Mathf.Round(move.y / grid), Mathf.Round(move.z / grid)) * grid;
-                Vector3 snapped = frame.MultiplyVector(move);
-                if (Mode == EditMode.Reshape && m_Selection.Count == 1 && m_Target.Kind == Element.Vertex)
+                float grid = WorldGridSize;
+                if (Mode == EditMode.Extrude)
                 {
-                    snapped = SnapDraggedVertex(frame, translation, snapped);
-                }
-                translation = snapped;
-                if (!m_ProjectFaces && m_Target.Kind == Element.Face)
-                {
-                    // A sideways drag must not turn into a full-length pull or
-                    // flip its sign when the tip crosses the grabbed plane.
+                    // Project before rounding. Rounding XYZ independently can move
+                    // an angled face even when the controller slides along it.
                     var normal = m_Target.PullVector.normalized;
-                    float distance = Vector3.Dot(snapped, normal);
+                    float distance = Vector3.Dot(translation, normal);
+                    if (grid > 0) distance = Mathf.Round(distance / grid) * grid;
                     translation = normal * distance;
-                    if (Mode == EditMode.Extrude && m_Selection.Count > 1) m_NormalPull = distance;
+                    if (m_Selection.Count > 1) m_NormalPull = distance;
+                }
+                else
+                {
+                    var frame = m_Target.NativeModelToWorld;
+                    var axes = BlocksSnapPose.PartAxes(frame);
+                    var snapped = axes * BlocksSnapPose.RoundPoint(Quaternion.Inverse(axes) * translation, grid);
+                    translation = m_Selection.Count == 1 && m_Target.Kind == Element.Vertex
+                        ? SnapDraggedVertex(frame, translation, snapped) : snapped;
                 }
             }
             Vector3 pivot = desktop ? m_Target.Point : m_StartPosition;

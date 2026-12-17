@@ -102,6 +102,11 @@ namespace TiltBrush
             return true;
         }
 
+        // Explicit wand snaps use the configured canvas grid even when automatic
+        // snapping is off. Resizing a model must not resize that grid.
+        private static float WorldGridSize =>
+            SelectionManager.m_Instance.ConfiguredSnappingGridSize * App.Scene.ActiveCanvas.Pose.scale;
+
         private static float MoveSnapPressure(bool desktop)
         {
             if (desktop)
@@ -137,10 +142,7 @@ namespace TiltBrush
             var to = universal ? canvas.transform.localToWorldMatrix : m_SnapTarget.Hit.NativeMeshToWorld;
             var axes = universal ? canvas.transform.rotation : BlocksSnapPose.PartAxes(to);
             var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Hit.Mesh.localBounds.center);
-            // The wand trigger explicitly requests snap, even with automatic grid
-            // snapping off. Match group moves, reshape and constrained handles.
-            var grid = SelectionManager.m_Instance.ConfiguredSnappingGridSize * canvas.Pose.scale;
-            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid,
+            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, WorldGridSize,
                 m_SnapTarget.AlignedTurn);
             m_SnapTarget.AlignedTurn = snap.AlignedTurn;
             DrawMoveSnapGuides(snap, to, origin, axes, source, from);
