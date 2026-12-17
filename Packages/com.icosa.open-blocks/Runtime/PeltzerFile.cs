@@ -173,10 +173,26 @@ namespace com.google.apps.peltzer.client.model.export
             serializer.FinishReadingChunk(SerializationConsts.CHUNK_PELTZER);
 
             // Read meshes.
-            meshes = new List<MMesh>();
+            meshes = new List<MMesh>(meshCount);
+            var ids = new HashSet<int>();
+            List<MMesh> duplicates = null;
             for (int i = 0; i < meshCount; i++)
             {
-                meshes.Add(new MMesh(serializer));
+                var mesh = new MMesh(serializer);
+                meshes.Add(mesh);
+                if (!ids.Add(mesh.id)) (duplicates ??= new List<MMesh>()).Add(mesh);
+            }
+
+            // Editing addresses parts by ID. Preserve the first occurrence and reserve
+            // every original ID before assigning replacements to later occurrences.
+            if (duplicates != null)
+            {
+                int next = meshCount;
+                foreach (var mesh in duplicates)
+                {
+                    while (ids.Contains(next)) next++;
+                    mesh.ChangeId(next++);
+                }
             }
 
             // If the recommended model rotation is present (it's optional), read it.
