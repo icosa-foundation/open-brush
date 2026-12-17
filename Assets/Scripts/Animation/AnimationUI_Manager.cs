@@ -483,6 +483,14 @@ namespace TiltBrush.FrameAnimation
             // Split changes the exposure table and owns the new drawing. On undo the
             // selected source drawing is untouched; selection transfers notify their canvases.
             if (command is SplitFrameCommand && command.ChildrenCount == 0) return true;
+            // The layer panel and scripts can clear a drawing on another track.
+            // Undo can also run after the playhead has moved away from that drawing.
+            if (command is ClearLayerCommand clear && clear.ChildrenCount == 0 &&
+                m_Drawings.TryGet(clear.TargetCanvas, out var cleared))
+            {
+                MarkDrawingContentChanged(cleared);
+                return true;
+            }
             // Property and pose setters also run on Undo/Redo. No paint rescan is needed.
             if (command != null && !command.HasChildren)
             {

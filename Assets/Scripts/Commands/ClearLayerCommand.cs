@@ -6,6 +6,7 @@ namespace TiltBrush
     public class ClearLayerCommand : BaseCommand
     {
         private CanvasScript m_Layer;
+        internal CanvasScript TargetCanvas => m_Layer;
         private BatchSubset[] m_ActiveSubsets;
         private GrabWidget[] m_Widgets;
 
@@ -27,7 +28,10 @@ namespace TiltBrush
                 .SelectMany(batch => batch.m_Groups)
                 .Where(subset => subset.m_Active)
                 .ToArray();
-            m_Widgets = m_Layer.GetComponentsInChildren<GrabWidget>();
+            // A hidden track disables its canvas. Clear the drawing's own widgets
+            // while leaving individually hidden widgets in their Undo state.
+            m_Widgets = m_Layer.GetComponentsInChildren<GrabWidget>(true)
+                .Where(widget => widget.gameObject.activeSelf).ToArray();
         }
 
         public override bool NeedsSave { get { return true; } }

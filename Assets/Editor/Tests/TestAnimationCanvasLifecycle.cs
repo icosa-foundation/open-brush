@@ -1282,6 +1282,17 @@ namespace TiltBrush.Tests
                 Assert.IsFalse(image.gameObject.activeInHierarchy);
                 SketchMemoryScript.m_Instance.StepForward();
                 Assert.AreSame(image, manager.GetTimelineCanvas(1, 2).GetComponentsInChildren<ImageWidget>(true).Single());
+
+                manager.SelectTimelineFrame(0, 2);
+                App.Scene.HideLayer(canvas);
+                Assert.IsTrue(manager.TryGetFrameDrawingForTests(canvas, out var drawing));
+                long revision = drawing.ContentRevision;
+                ApiMethods.ClearLayer(1);
+                Assert.IsFalse(image.gameObject.activeSelf);
+                Assert.Greater(drawing.ContentRevision, revision);
+                SketchMemoryScript.m_Instance.StepBack();
+                Assert.IsTrue(image.gameObject.activeSelf);
+                Assert.IsFalse(canvas.gameObject.activeSelf);
                 yield return null;
             }
             finally
