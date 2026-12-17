@@ -3940,6 +3940,22 @@ namespace TiltBrush.FrameAnimation
                 {
                     var spans = new List<AnimationTimelineModel.Span>(track.Holds.Count);
                     int start = 0;
+                    if (track.CreateWidget != null)
+                    {
+                        var canvas = App.Scene.AddCanvas();
+                        canvases.Add(canvas);
+                        canvas.gameObject.name = track.Name;
+                        if (track.CreateWidget(canvas) == null)
+                        {
+                            // A missing media file must not leave an empty track or
+                            // prevent the other layers from opening.
+                            canvases.RemoveAt(canvases.Count - 1);
+                            UnityEngine.Object.Destroy(canvas.gameObject);
+                            continue;
+                        }
+                        spans.Add(new AnimationTimelineModel.Span(0, length, NewDrawingFrameValue(canvas)));
+                        start = length;
+                    }
                     foreach (var hold in track.Holds)
                     {
                         AnimationTimelineModel.FrameValue value;
@@ -3979,6 +3995,9 @@ namespace TiltBrush.FrameAnimation
                         new AnimationTimelineModel.SparseFrameList(start, spans)));
                     m_TrackNames[id] = track.Name;
                 }
+
+                if (added.Count == 0)
+                    throw new System.IO.InvalidDataException("No usable media was found.");
 
                 // All holds entered sketch memory in source order. Render only
                 // those that need a canvas now, using the ordinary Quill renderer.

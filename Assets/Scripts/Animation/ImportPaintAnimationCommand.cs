@@ -27,7 +27,15 @@ namespace TiltBrush.FrameAnimation
             internal readonly List<(int Duration, List<Stroke> Strokes)> Holds = new();
             internal int Length => Holds.Sum(hold => hold.Duration);
 
-            internal PaintTrack(string name) => Name = name;
+            // A media track holds one widget over the whole cycle. Only the first
+            // execution invokes the factory. Redo restores the same canvas and widget.
+            internal readonly System.Func<CanvasScript, GrabWidget> CreateWidget;
+
+            internal PaintTrack(string name, System.Func<CanvasScript, GrabWidget> createWidget = null)
+            {
+                Name = name;
+                CreateWidget = createWidget;
+            }
         }
 
         private readonly AnimationUI_Manager m_Manager;
@@ -55,8 +63,11 @@ namespace TiltBrush.FrameAnimation
             {
                 if (m_Operation == null)
                 {
-                    m_Operation = m_Manager.ImportPaintTracks(m_Tracks, m_Previous);
+                    // The panel can retain the last command even on a failed import.
+                    // Release source media and its decoded pixels in either case.
+                    var tracks = m_Tracks;
                     m_Tracks = null;
+                    m_Operation = m_Manager.ImportPaintTracks(tracks, m_Previous);
                 }
                 else
                 {

@@ -17,16 +17,51 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using SQ = SharpQuill;
+using IssueCode = ImmStrokeReader.SharpQuillConversionIssueCode;
 using TiltBrush.FrameAnimation;
 
 namespace TiltBrush
 {
     public static partial class Quill
     {
+        // Only the explicit whole-cycle import needs the authoring hierarchy.
+        // The flattened reader omits sounds, and native widget conversion needs
+        // the evaluated frame at its own playhead.
+        private static SQ.Sequence ReadImmAnimation(string path)
+        {
+            var result = ImmStrokeReader.SharpQuillCompat.ReadImmAsHierarchyWithReport(path);
+            // Routine metadata notices can outnumber actual omitted layers by
+            // hundreds to one. Report the first problem affecting editable content.
+            string problem = null;
+            bool canRetry = true;
+            foreach (var issue in result.Issues)
+            {
+                if (issue.Code == IssueCode.ResourceLimit || issue.Code == IssueCode.LoadFailed)
+                {
+                    problem = issue.Message;
+                    canRetry = false;
+                    break;
+                }
+                if (issue.Code == IssueCode.RootMetadataNotPreserved ||
+                    issue.Code == IssueCode.StrokeMetadataNotPreserved ||
+                    issue.Code == IssueCode.ViewpointMetadataNotPreserved ||
+                    issue.Code == IssueCode.SoundMetadataNotPreserved) continue;
+                problem ??= issue.Message;
+            }
+            if (problem != null) Debug.LogWarning($"[OB_QUILL_ANIMATION] {problem}");
+            if (result.Succeeded) return result.Sequence;
+            if (!canRetry) return null;
+
+            // Preserve the old paint import for hierarchies the reader cannot represent.
+            Debug.LogWarning("[OB_QUILL_ANIMATION] Importing flattened paint and pictures without sound.");
+            return ImmStrokeReader.SharpQuillCompat.ReadImmAsSequence(path, includePictures: true);
+        }
+
         // Opt-in editable paint import. Preserve the drawing table rather than
         // sampling at playback speed, so fast source frames remain editable.
         internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 rootWorld,
-            int maxStrokes, string layerName)
+            int maxStrokes, string layerName, string projectPath,
+            Dictionary<string, ReferenceImage> imageCache, string imageDirectory, string soundDirectory)
         {
             var manager = App.Scene.animationUI_manager;
             if (manager == null || manager.GetTimelineLength() == 0 || manager.GetChanging())
@@ -63,9 +98,24 @@ namespace TiltBrush
                     }
                     return;
                 }
+                // Defer file access and widget creation until all paint tables have passed
+                // validation. A 360 picture would change the sketch skybox outside this edit.
+                if (layer is SQ.LayerPicture picture && picture.PictureType == SQ.PictureType.TwoD)
+                {
+                    tracks.Add(new ImportPaintAnimationCommand.PaintTrack(picture.Name ?? "Picture",
+                        canvas => CreateImageWidgetFromQuillLayer(picture, world, canvas, imageCache,
+                            projectPath, imageDirectory, opacity)));
+                    return;
+                }
+                if (layer is SQ.LayerSound sound)
+                {
+                    tracks.Add(new ImportPaintAnimationCommand.PaintTrack(sound.Name ?? "Sound",
+                        canvas => CreateSoundWidgetFromQuillLayer(sound, world, canvas, projectPath, soundDirectory)));
+                    return;
+                }
                 if (!(layer is SQ.LayerPaint paint))
                 {
-                    skippedMedia |= layer is SQ.LayerPicture || layer is SQ.LayerSound || layer is SQ.LayerModel;
+                    skippedMedia |= layer is SQ.LayerPicture || layer is SQ.LayerModel;
                     return;
                 }
 
@@ -108,14 +158,21 @@ namespace TiltBrush
             }
             if (tracks.Count == 0)
             {
-                Debug.LogWarning("[OB_QUILL_ANIMATION] No matching visible paint layers.");
+                Debug.LogWarning("[OB_QUILL_ANIMATION] No matching visible paint, flat picture or sound layers.");
                 return;
             }
             if (speedChanged)
                 Debug.LogWarning($"[OB_QUILL_ANIMATION] Kept every source frame. Playback uses {manager.PlaybackFrameRate} fps.");
             if (skippedMedia || hasAnimationKeys)
-                Debug.LogWarning("[OB_QUILL_ANIMATION] Importing one paint cycle. Media, models and animated layer properties are omitted.");
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ImportPaintAnimationCommand(manager, tracks));
+                Debug.LogWarning("[OB_QUILL_ANIMATION] Models, non-flat pictures and animated layer properties are omitted.");
+            try
+            {
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ImportPaintAnimationCommand(manager, tracks));
+            }
+            catch (InvalidDataException error)
+            {
+                Debug.LogWarning($"[OB_QUILL_ANIMATION] No layers imported. {error.Message}");
+            }
         }
     }
 }

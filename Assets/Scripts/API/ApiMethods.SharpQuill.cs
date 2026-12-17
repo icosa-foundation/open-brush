@@ -16,7 +16,7 @@ namespace TiltBrush
 {
     public static partial class ApiMethods
     {
-        [ApiEndpoint("load.quill", "Load Quill or IMM. Set loadAnimations to true to import one editable paint cycle at the Open Brush frame rate. Omit chapterIndex. Media and animated layer properties are skipped.")]
+        [ApiEndpoint("load.quill", "Load Quill or IMM. Set loadAnimations to true to import one editable paint cycle at the Open Brush frame rate. Omit chapterIndex. Flat pictures and sounds span the cycle. Models, other pictures and animated layer properties are skipped.")]
         public static void LoadQuill(string path, int maxStrokes = 0, bool loadAnimations = false, string layerName = null, int chapterIndex = -1)
         {
             Quill.Load(path, maxStrokes, loadAnimations, layerName, flattenHierarchy: true, chapterIndex: chapterIndex);

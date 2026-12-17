@@ -106,6 +106,11 @@ namespace TiltBrush
                     ApplyQuillChapterFilter(sequence, chapterIndex, path);
                 }
             }
+            else if (loadAnimations && File.Exists(path))
+            {
+                kind = "imm";
+                sequence = ReadImmAnimation(path);
+            }
             else if (File.Exists(path))
             {
                 kind = "imm";
@@ -165,7 +170,8 @@ namespace TiltBrush
                 // current native frame must keep the normal LoadQuillCommand path.
                 if (loadAnimations)
                 {
-                    ImportPaintAnimation(sequence.RootLayer, rootWorldWithFlip, maxStrokes, layerName);
+                    ImportPaintAnimation(sequence.RootLayer, rootWorldWithFlip, maxStrokes, layerName,
+                        path, imageCache, quillImageDirectory, quillSoundDirectory);
                     return;
                 }
 

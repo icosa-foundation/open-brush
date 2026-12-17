@@ -390,13 +390,18 @@ namespace TiltBrush.Tests
             }
         }
 
-        private static ImageWidget AddImmPicture(AnimationUI_Manager manager, CanvasScript canvas, string path)
+        private static void WriteTestPicture(string path)
         {
             var texture = new Texture2D(4, 2, TextureFormat.RGBA32, false);
             texture.SetPixels(new[] { Color.red, Color.red, Color.green, Color.green,
                 Color.blue, Color.blue, new Color(1, 1, 0), new Color(1, 1, 0) });
             File.WriteAllBytes(path, texture.EncodeToPNG());
             UnityEngine.Object.Destroy(texture);
+        }
+
+        private static ImageWidget AddImmPicture(AnimationUI_Manager manager, CanvasScript canvas, string path)
+        {
+            WriteTestPicture(path);
             var source = new ReferenceImage(path);
             var image = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.ImageWidgetPrefab);
             image.LoadingFromSketch = true;
@@ -1245,6 +1250,43 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator ImportQuillPictureSpansTheCycleAndReusesItsWidgetOnRedo()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 3 } }, new[] { true });
+            var path = Path.Combine(Application.temporaryCachePath, $"QuillPicture-{Guid.NewGuid():N}.png");
+            try
+            {
+                WriteTestPicture(path);
+                var root = new SQ.LayerGroup("Root");
+                root.Children.Add(new SQ.LayerPicture("Backdrop")
+                {
+                    PictureType = SQ.PictureType.TwoD,
+                    ImportFilePath = path
+                });
+                // Keep the fixture in temporary storage, outside the user's image library.
+                var cache = new Dictionary<string, ReferenceImage> { [Path.GetFullPath(path)] = new ReferenceImage(path) };
+                Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 0, null,
+                    Application.temporaryCachePath, cache, null, null);
+                var canvas = manager.GetTimelineCanvas(1, 0);
+                var image = canvas.GetComponentsInChildren<ImageWidget>(true).Single();
+                Assert.AreSame(canvas, manager.GetTimelineCanvas(1, 2));
+                Assert.IsTrue(image.TwoSided);
+                SketchMemoryScript.m_Instance.StepBack();
+                Assert.IsFalse(image.gameObject.activeInHierarchy);
+                SketchMemoryScript.m_Instance.StepForward();
+                Assert.AreSame(image, manager.GetTimelineCanvas(1, 2).GetComponentsInChildren<ImageWidget>(true).Single());
+                yield return null;
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ImportPaintAnimationPreservesHoldsBlanksAndUndoAsOneEdit()
         {
             var manager = App.Scene.animationUI_manager;
@@ -1269,13 +1311,15 @@ namespace TiltBrush.Tests
             var world = App.Scene.transform.localToWorldMatrix;
             LogAssert.Expect(LogType.Warning,
                 "[OB_QUILL_ANIMATION] No layers imported. Animation exceeds the stroke limit (1).");
-            Quill.ImportPaintAnimation(root, world, 1, null);
+            void Import(int limit) => Quill.ImportPaintAnimation(root, world, limit, null,
+                Application.temporaryCachePath, new Dictionary<string, ReferenceImage>(), null, null);
+            Import(1);
             Assert.AreEqual(1, manager.Timeline.Count);
             Assert.AreSame(original, App.Scene.ActiveCanvas);
             var options = new SerializedObject(manager);
             options.FindProperty("m_UseImmPaintTrack").boolValue = true;
             options.ApplyModifiedPropertiesWithoutUndo();
-            Quill.ImportPaintAnimation(root, world, 0, null);
+            Import(0);
             Assert.AreEqual(2, manager.Timeline.Count);
             var first = manager.GetTimelineCanvas(1, 0);
             Assert.IsNotNull(first);
