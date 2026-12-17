@@ -26,6 +26,8 @@ namespace TiltBrush
 
         protected float m_Size = 1.0f;
         protected bool m_LoadingFromSketch;
+        private SceneScript m_PoseScene;
+        private float m_HiddenSceneScale;
 
         public bool LoadingFromSketch { set { m_LoadingFromSketch = value; } }
         override public bool SupportsNegativeSize => true;
@@ -34,13 +36,46 @@ namespace TiltBrush
         {
             base.Awake();
             WidgetManager.m_Instance.WidgetsDormant = false;
-            App.Scene.PoseChanged += OnScenePoseChanged;
+            TrackSceneScale();
+        }
+
+        private void TrackSceneScale()
+        {
+            if (m_PoseScene != null) return;
+            m_PoseScene = App.Scene;
+            m_PoseScene.PoseChanged += OnScenePoseChanged;
+
+            // The user may have resized the sketch between deleting the widget
+            // and undoing the deletion. Catch up once without updating hidden widgets.
+            if (m_HiddenSceneScale > 0f)
+            {
+                float scale = m_PoseScene.Pose.scale;
+                if (scale != m_HiddenSceneScale) ApplySceneScale(m_HiddenSceneScale, scale);
+                m_HiddenSceneScale = 0f;
+            }
+        }
+
+        protected override void OnShow()
+        {
+            base.OnShow();
+            TrackSceneScale();
         }
 
         protected override void OnHide()
         {
+            if (m_PoseScene != null)
+            {
+                m_HiddenSceneScale = m_PoseScene.Pose.scale;
+                m_PoseScene.PoseChanged -= OnScenePoseChanged;
+                m_PoseScene = null;
+            }
             base.OnHide();
-            App.Scene.PoseChanged -= OnScenePoseChanged;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (m_PoseScene != null) m_PoseScene.PoseChanged -= OnScenePoseChanged;
+            base.OnDestroy();
         }
 
         override protected void InitPin()
@@ -68,13 +103,19 @@ namespace TiltBrush
         public override void RestoreFromToss()
         {
             gameObject.SetActive(true);
+            TrackSceneScale();
             m_CurrentState = State.Visible;
             m_ShowTimer = m_ShowDuration;
         }
 
         private void OnScenePoseChanged(TrTransform prev, TrTransform current)
         {
-            m_ContainerBloat *= prev.scale / current.scale;
+            ApplySceneScale(prev.scale, current.scale);
+        }
+
+        private void ApplySceneScale(float previous, float current)
+        {
+            m_ContainerBloat *= previous / current;
             UpdateScale();
         }
 
