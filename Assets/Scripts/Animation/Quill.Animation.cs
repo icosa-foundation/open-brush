@@ -104,11 +104,23 @@ namespace TiltBrush
             }
         }
 
+        // IMM holds the first transform and opacity even before their first key.
+        // Repeating the same value is common on otherwise animated layers. Never
+        // apply this rule to visibility, whose keys also restart the layer clock.
+        private static bool IsConstant<T>(List<SQ.Keyframe<T>> keys)
+        {
+            if (keys == null || keys.Count < 2) return true;
+            var comparer = EqualityComparer<T>.Default;
+            for (int i = 1; i < keys.Count; ++i)
+                if (!comparer.Equals(keys[0].Value, keys[i].Value)) return false;
+            return true;
+        }
+
         // Only step channels are lossless when translated to a few independent
         // drawings. Leave interpolated channels on the existing warning path.
         private static SQ.Keyframe<T>[] StepKeys<T>(List<SQ.Keyframe<T>> keys)
         {
-            if (keys == null || keys.Count < 2) return Array.Empty<SQ.Keyframe<T>>();
+            if (IsConstant(keys)) return Array.Empty<SQ.Keyframe<T>>();
             var sorted = keys.OrderBy(key => key.Time).ToArray();
             for (int i = 0; i < sorted.Length - 1; ++i)
                 if (sorted[i].Interpolation != SQ.Interpolation.None) return Array.Empty<SQ.Keyframe<T>>();
@@ -202,13 +214,12 @@ namespace TiltBrush
             if (!(layer is SQ.LayerGroup || IsStillLayer(layer) ||
                 (layer is SQ.LayerSound sound && sound.SoundType == SQ.SoundType.Positional))) return false;
             var keys = layer.Animation?.Keys;
-            return (keys?.Visibility?.Count ?? 0) <= 1 && (keys?.Opacity?.Count ?? 0) <= 1 &&
-                keys?.Visibility?.Any(key => key.Time > 0) != true &&
-                keys?.Opacity?.Any(key => key.Time > 0) != true;
+            return (keys?.Visibility?.Count ?? 0) <= 1 &&
+                keys?.Visibility?.Any(key => key.Time > 0) != true && IsConstant(keys?.Opacity);
         }
 
         internal static bool CanInheritMotion(SQ.Layer layer) =>
-            CanCarryMotion(layer) && (layer.Animation?.Keys?.Transform?.Count ?? 0) <= 1;
+            CanCarryMotion(layer) && IsConstant(layer.Animation?.Keys?.Transform);
 
         // The timeline restarts at the first pose. An open move needs no extra
         // return segment, even if the sketch loops. Check every destination
@@ -217,7 +228,7 @@ namespace TiltBrush
         {
             if (!CanCarryMotion(layer) || playbackFps <= 0) return 0;
             var poses = layer.Animation?.Keys?.Transform;
-            if (poses == null || poses.Count < 2 || poses[0].Time < 0 ||
+            if (IsConstant(poses) || poses[0].Time < 0 ||
                 !(timelineTicks > 0 && (double)timelineTicks <= int.MaxValue) ||
                 timelineTicks != (int)timelineTicks || poses[^1].Time > (int)timelineTicks ||
                 !(layer.Pivot.Scale > 0) || !(poses[0].Value.Scale > 0)) return 0;
@@ -306,12 +317,11 @@ namespace TiltBrush
                 omitted.Add(reason, (1, name.Length <= 64 ? name : $"{name.Substring(0, 64)}…"));
             }
 
-            // A single key at or before the start is constant across the entire cycle.
-            // Read it without changing the source hierarchy used by native conversion.
+            // Read the source hierarchy without changing native widget conversion.
             T ConstantValue<T>(SQ.Layer layer, string reason, List<SQ.Keyframe<T>> channel, T fallback)
             {
                 if (channel == null || channel.Count == 0) return fallback;
-                if (channel.Count == 1 && channel[0].Time <= 0) return channel[0].Value;
+                if (IsConstant(channel)) return channel[0].Value;
                 Omit(layer, reason);
                 return fallback;
             }
@@ -340,7 +350,11 @@ namespace TiltBrush
                 bool hasStill = timedParent && IsStillLayer(layer);
                 bool timedSound = timedParent && changingVisibility && layer is SQ.LayerSound;
                 bool sampleVisibility = timedSound || (changingVisibility && (samplePaint || hasStill));
-                if (!sampleVisibility && !ConstantValue(layer, "visibility keys", keys?.Visibility, true)) return;
+                if (!sampleVisibility)
+                {
+                    if (changingVisibility) Omit(layer, "visibility keys");
+                    else if (keys?.Visibility?.Count == 1 && !keys.Visibility[0].Value) return;
+                }
                 var opacities = StepKeys(hasCycle || hasStill ? keys?.Opacity : null);
                 var poses = StepKeys(hasCycle || hasStill ? keys?.Transform : null);
                 bool timedStill = hasStill && (changingVisibility || poses.Length > 0 || opacities.Length > 0);
