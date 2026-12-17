@@ -94,7 +94,12 @@ namespace TiltBrush
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
                 sample: sample, includeShapes: false))
             {
-                if (dissolve) ClearDissolvePreview();
+                if (dissolve)
+                {
+                    ClearDissolvePreview();
+                    if (!held && !down) DrawNearbyTopology(ray, desktop, default);
+                }
+                if (m_Material != null) m_Material.color = Color.cyan;
                 if (!desktop) ShowPoint(ray.origin);
                 else if (m_Outline != null) m_Outline.enabled = false;
                 return;
@@ -103,6 +108,7 @@ namespace TiltBrush
             ShowElement(hit, Matrix4x4.identity);
             if (Mode == EditMode.Erase)
             {
+                if (dissolve && !held && !down) DrawNearbyTopology(ray, desktop, hit);
                 UpdateErase(hit, down, held);
                 return;
             }

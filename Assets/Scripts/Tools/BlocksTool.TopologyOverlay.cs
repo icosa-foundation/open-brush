@@ -17,7 +17,7 @@ namespace TiltBrush
         {
             var nearby = hit;
             if (nearby.Face == null && (desktop ||
-                !FindTarget(ray, false, false, out nearby, RevealRadius, includeShapes: true))) return false;
+                !FindTarget(ray, false, false, out nearby, RevealRadius, includeShapes: Mode != EditMode.Erase))) return false;
             // A cut highlights its proposed path. The surrounding polygon edges provide context.
             return DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin,
                 Mode == EditMode.SubdivideFace ? default : hit);
@@ -26,7 +26,8 @@ namespace TiltBrush
         private bool DrawTopology(FaceHit part, MMesh revision, Vector3 tip, FaceHit hover, int? weldedVertex = null)
         {
             m_TopologyOverlay ??= new TopologyOverlay();
-            var region = m_SelectCoplanar && hover.Face != null && hover.Kind == Element.Face
+            var region = (Mode == EditMode.Extrude || Mode == EditMode.Reshape) &&
+                m_SelectCoplanar && hover.Face != null && hover.Kind == Element.Face
                 ? ConnectedRegion(part) : null;
             return m_TopologyOverlay.Draw(part, revision, tip, hover, weldedVertex, Mode, region);
         }
@@ -186,7 +187,7 @@ namespace TiltBrush
                 int hoveredDot = Highlight(hover, weldedVertex, region);
                 const float radiusSquared = RevealRadius * RevealRadius;
                 m_VisibleDots.Clear();
-                if (mode == EditMode.Reshape)
+                if (mode == EditMode.Reshape || mode == EditMode.Erase)
                 {
                     foreach (int i in m_NearbyVertices)
                         if (i != hoveredDot && ((Vector3)m_Positions[i] - tip).sqrMagnitude <= radiusSquared)
