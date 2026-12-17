@@ -242,10 +242,13 @@ namespace com.google.apps.peltzer.client.model.core
         private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,
             float distance)
         {
-            var parent = positions.Keys.ToDictionary(id => id, id => id);
+            // Most taper steps leave every edge intact. Build the remap only
+            // once an edge actually crosses the collapse threshold.
+            Dictionary<int, int> parent = null;
 
             int Find(int id)
             {
+                if (parent == null) return id;
                 while (parent[id] != id)
                 {
                     parent[id] = parent[parent[id]];
@@ -270,6 +273,7 @@ namespace com.google.apps.peltzer.client.model.core
                         if (a == b) continue;
                         float separation = (positions[a] - positions[b]).sqrMagnitude;
                         if (separation >= threshold) continue;
+                        parent ??= positions.Keys.ToDictionary(id => id, id => id);
                         parent[b] = a;
                         // Coincident vertices (including full taper) need no rescan.
                         if (separation == 0) continue;
@@ -280,6 +284,7 @@ namespace com.google.apps.peltzer.client.model.core
                     if (moved) break;
                 }
             } while (moved);
+            if (parent == null) return null;
             foreach (int id in positions.Keys) parent[id] = Find(id);
             return parent;
         }
