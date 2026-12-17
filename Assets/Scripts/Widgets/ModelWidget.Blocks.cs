@@ -354,12 +354,21 @@ namespace TiltBrush
 
             int previousCost = GetTiltMeterCost();
             bool hierarchyChanged = next.meshes.Count != previous.meshes.Count;
+            HashSet<int> existingSlots = null;
+            BlocksMeshPart[] siblings = null;
+            List<Renderer> expandedRenderers = null;
             for (int i = 0; i < next.meshes.Count; i++)
             {
                 var source = next.meshes[i];
-                if (source.faceCount == 0 || parts.Any(p => p.DocumentIndex == i)) continue;
+                // Paint and vertex edits cannot introduce a new renderer. Only
+                // appended or previously empty slots need a hierarchy lookup.
+                if (source.faceCount == 0 || (i < previous.meshes.Count && previous.meshes[i].faceCount > 0))
+                    continue;
+                existingSlots ??= new HashSet<int>(parts.Select(p => p.DocumentIndex));
+                if (existingSlots.Contains(i)) continue;
                 // The model and its snap ghost each own a sibling set of parts.
-                foreach (var sibling in parts.GroupBy(p => p.transform.parent).Select(g => g.First()).ToArray())
+                siblings ??= parts.GroupBy(p => p.transform.parent).Select(g => g.First()).ToArray();
+                foreach (var sibling in siblings)
                 {
                     var added = Instantiate(sibling, sibling.transform.parent);
                     var siblingRenderer = sibling.GetComponent<MeshRenderer>();
@@ -368,7 +377,8 @@ namespace TiltBrush
                         var addedRenderer = added.GetComponent<MeshRenderer>();
                         m_InitialMaterials[addedRenderer] = initial;
                         m_NewMaterials[addedRenderer] = m_NewMaterials[siblingRenderer];
-                        m_WidgetRenderers = m_WidgetRenderers.Append(addedRenderer).ToArray();
+                        expandedRenderers ??= new List<Renderer>(m_WidgetRenderers);
+                        expandedRenderers.Add(addedRenderer);
                     }
                     added.name = $"Mesh {source.id}";
                     added.DocumentIndex = i;
@@ -377,6 +387,7 @@ namespace TiltBrush
                 }
                 hierarchyChanged = true;
             }
+            if (expandedRenderers != null) m_WidgetRenderers = expandedRenderers.ToArray();
             foreach (var part in parts)
             {
                 int i = part.DocumentIndex;
