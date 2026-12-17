@@ -33,6 +33,7 @@ namespace TiltBrush
             private IEnumerator<Null> m_Preparation;
             private bool m_VideoInitialized;
             private bool m_Disposed;
+            private bool m_CanvasActive;
             private bool m_Playing;
             private bool m_Loop;
             private float m_Volume;
@@ -63,12 +64,13 @@ namespace TiltBrush
             // position into a newly prepared player. No automatic sharing/rejoining is needed now.
             public bool Playing
             {
-                get => Initialized ? m_VideoPlayer.isPlaying : m_Playing;
+                get => Initialized && m_CanvasActive ? m_VideoPlayer.isPlaying : m_Playing;
                 set
                 {
                     m_Playing = value;
-                    if (!Initialized || value == m_VideoPlayer.isPlaying) return;
-                    if (value) m_VideoPlayer.Play();
+                    bool play = value && m_CanvasActive;
+                    if (!Initialized || play == m_VideoPlayer.isPlaying) return;
+                    if (play) m_VideoPlayer.Play();
                     else m_VideoPlayer.Pause();
                 }
             }
@@ -94,7 +96,7 @@ namespace TiltBrush
                     for (ushort track = 0; track < m_VideoPlayer.audioTrackCount; ++track)
                     {
                         m_VideoPlayer.SetDirectAudioVolume(track, m_Volume);
-                        m_VideoPlayer.SetDirectAudioMute(track, m_Volume <= 0.005f);
+                        m_VideoPlayer.SetDirectAudioMute(track, !m_CanvasActive || m_Volume <= 0.005f);
                     }
                 }
             }
@@ -122,14 +124,17 @@ namespace TiltBrush
 
             public float Length => Initialized ? (float)m_VideoPlayer.length : 0f;
 
-            public Controller(ReferenceVideo referenceVideo) : this(referenceVideo, true, 0, 0, true) { }
+            public Controller(ReferenceVideo referenceVideo) : this(referenceVideo, true) { }
+
+            internal Controller(ReferenceVideo referenceVideo, bool canvasActive)
+                : this(referenceVideo, true, 0, 0, true, canvasActive) { }
 
             public Controller(Controller other) : this(other.m_ReferenceVideo,
                 other.Playing, other.Volume, other.Time, other.Loop)
             { }
 
             private Controller(ReferenceVideo referenceVideo, bool playing, float volume, float time,
-                bool loop)
+                bool loop, bool canvasActive = true)
             {
                 m_ReferenceVideo = referenceVideo;
                 m_Playing = playing;
@@ -140,8 +145,29 @@ namespace TiltBrush
                 // other media without asynchronous copy-on-change complexity. If sharing becomes
                 // worthwhile, acquire a shared playback session here and detach in the setters.
                 referenceVideo.m_Controllers.Add(this);
-                m_Preparation = PrepareVideoPlayer();
-                VideoCatalog.Instance.StartCoroutine(m_Preparation);
+                SetCanvasActive(canvasActive);
+            }
+
+            // VideoPlayers live under the catalog, outside the canvas hierarchy.
+            // Keep authored playback state through a frame change, including when
+            // preparation finishes after the video widget has gone offscreen.
+            internal void SetCanvasActive(bool active)
+            {
+                if (m_Disposed || m_CanvasActive == active) return;
+                if (!active && Initialized) m_Playing = Playing;
+                m_CanvasActive = active;
+                if (Initialized)
+                {
+                    Playing = m_Playing;
+                    Volume = m_Volume;
+                }
+                else if (active && m_Preparation == null && Error == null &&
+                         !string.IsNullOrEmpty(m_ReferenceVideo.AbsolutePath))
+                {
+                    // Loading a sketch needn't start a decoder for every drawing.
+                    m_Preparation = PrepareVideoPlayer();
+                    VideoCatalog.Instance.StartCoroutine(m_Preparation);
+                }
             }
 
             public void Dispose()
@@ -226,10 +252,10 @@ namespace TiltBrush
                     if (m_Disposed || Error != null) yield break;
 
                     m_VideoInitialized = true;
-                    Volume = m_Volume;
                     float time = m_Position.HasValue ? Length * m_Position.Value : m_Time;
                     if (time > 0) Time = time;
                     Playing = m_Playing;
+                    Volume = m_Volume;
                     OnInitialization();
                 }
                 finally

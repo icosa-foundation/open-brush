@@ -129,13 +129,16 @@ namespace TiltBrush
             VideoController = null;
         }
 
+        private void OnEnable() => VideoController?.SetCanvasActive(true);
+        private void OnDisable() => VideoController?.SetCanvasActive(false);
+
         private void Play()
         {
             if (m_Video == null || VideoController != null)
             {
                 return;
             }
-            VideoController = m_Video.CreateController();
+            VideoController = new ReferenceVideo.Controller(m_Video, isActiveAndEnabled);
             if (m_InitialState != null)
             {
                 VideoController.Volume = m_InitialState.Volume;
