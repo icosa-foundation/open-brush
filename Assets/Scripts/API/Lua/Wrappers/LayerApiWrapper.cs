@@ -28,9 +28,13 @@ namespace TiltBrush
             new StrokeListApiWrapper(SketchMemoryScript.m_Instance.GetAllActiveStrokes(_CanvasScript));
 
         // The timeline can hide a whole canvas or hand its rendering to IMM.
-        // Only a widget's own visibility determines whether it belongs in the list.
-        private List<T> DrawingWidgets<T>() where T : GrabWidget =>
-            _CanvasScript.GetComponentsInChildren<T>(true).Where(w => w.gameObject.activeSelf).ToList();
+        // A canvas retained only for Undo is no longer part of the sketch.
+        private List<T> DrawingWidgets<T>() where T : GrabWidget
+        {
+            if (_CanvasScript == null ||
+                App.Scene.animationUI_manager?.IsLiveDrawingCanvas(_CanvasScript) == false) return new List<T>();
+            return _CanvasScript.GetComponentsInChildren<T>(true).Where(w => w.gameObject.activeSelf).ToList();
+        }
 
         [LuaDocsDescription("All the images on this layer")]
         public ImageListApiWrapper images => new(DrawingWidgets<ImageWidget>());
@@ -162,7 +166,7 @@ namespace TiltBrush
         public static void SelectAll(LayerApiWrapper layer = null)
         {
             var canvas = layer == null ? App.ActiveCanvas : layer._CanvasScript;
-            if (canvas == null || App.Scene.animationUI_manager?.IsLiveStrokeCanvas(canvas) == false) return;
+            if (canvas == null || App.Scene.animationUI_manager?.IsLiveDrawingCanvas(canvas) == false) return;
             SelectionManager.m_Instance.SelectAll(canvas);
         }
 

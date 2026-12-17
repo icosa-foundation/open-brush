@@ -1718,9 +1718,9 @@ namespace TiltBrush.FrameAnimation
             return drawing;
         }
 
-        internal bool IsLiveStrokeCanvas(CanvasScript canvas)
+        internal bool IsLiveDrawingCanvas(CanvasScript canvas)
         {
-            // Selection and newly created strokes can live outside the drawing
+            // Selection and newly created content can live outside the drawing
             // repository. Only filter canvases that the timeline actually owns.
             if (!m_Drawings.TryGetDrawingId(canvas, out var id)) return true;
             EnsureSparseTimeline();

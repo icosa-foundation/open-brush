@@ -1305,9 +1305,17 @@ namespace TiltBrush.Tests
                 manager.GetDrawingContentCountsForStats(canvas, out int strokes, out int widgets);
                 Assert.AreEqual(0, strokes);
                 Assert.AreEqual(1, widgets);
+                var importedLayer = new LayerApiWrapper(canvas);
+                var importedImage = importedLayer.images[0];
+                Assert.GreaterOrEqual(importedImage.index, 0);
                 SketchMemoryScript.m_Instance.StepBack();
                 Assert.IsFalse(image.gameObject.activeInHierarchy);
+                Assert.AreEqual(-1, importedImage.index);
+                Assert.AreEqual(0, importedLayer.images.count);
+                Assert.IsFalse(SketchApiWrapper.images._Images.Contains(image));
                 SketchMemoryScript.m_Instance.StepForward();
+                Assert.AreEqual(1, importedLayer.images.count);
+                Assert.IsTrue(SketchApiWrapper.images._Images.Contains(image));
                 Assert.AreSame(image, manager.GetTimelineCanvas(1, 2).GetComponentsInChildren<ImageWidget>(true).Single());
 
                 manager.SelectTimelineFrame(1, 1);
@@ -1327,6 +1335,7 @@ namespace TiltBrush.Tests
                 var layer = SketchApiWrapper.layers[1];
                 Assert.AreEqual(1, layer.images.count);
                 var hiddenImage = layer.images[0];
+                Assert.GreaterOrEqual(hiddenImage.index, 0, "A hidden drawing still belongs to the sketch");
                 var imageGroup = new GroupApiWrapper(App.GroupManager.NewUnusedGroup(), canvas);
                 long unsaved = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
                 imageGroup.Add(hiddenImage);

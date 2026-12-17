@@ -1941,32 +1941,45 @@ namespace TiltBrush
             }
         }
 
+        // Active lists supply the public API indices. Undo keeps entire drawings
+        // alive, so activeSelf alone cannot distinguish them from hidden live frames.
+        // Keep the raw registration lists intact for cleanup and Redo.
+        private static bool IsActiveSketchWidget(GrabWidgetData data)
+        {
+            if (!IsWidgetObjectActive(data)) return false;
+            var widget = data.m_WidgetScript;
+            if (widget == null || widget.transform.parent == null) return false;
+            var timeline = App.Instance == null ? null : App.Scene?.animationUI_manager;
+            return timeline == null || timeline.IsLiveDrawingCanvas(App.Scene.GetSerializableCanvas(widget));
+        }
+
         public List<TypedWidgetData<ImageWidget>> ActiveImageWidgets =>
-            m_ImageWidgets.Where(IsWidgetObjectActive).ToList();
+            m_ImageWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<TextWidget>> ActiveTextWidgets =>
-            m_TextWidgets.Where(IsWidgetObjectActive).ToList();
+            m_TextWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<LightWidget>> ActiveLightWidgets =>
-            m_LightWidgets.Where(IsWidgetObjectActive).ToList();
+            m_LightWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<PortalWidgetBase>> ActivePortalWidgets =>
-            m_PortalWidgets.Where(IsWidgetObjectActive).ToList();
+            m_PortalWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<GaussianCaptureWidgetBase>> ActiveGaussianCaptureWidgets =>
-            m_GaussianCaptureWidgets.Where(IsWidgetObjectActive).ToList();
+            m_GaussianCaptureWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<ModelWidget>> ActiveModelWidgets =>
-            m_ModelWidgets.Where(IsWidgetObjectActive).ToList();
+            m_ModelWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<VideoWidget>> ActiveVideoWidgets =>
-            m_VideoWidgets.Where(IsWidgetObjectActive).ToList();
+            m_VideoWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<SoundClipWidget>> ActiveSoundClipWidgets =>
-            m_SoundClipWidgets.Where(IsWidgetObjectActive).ToList();
+            m_SoundClipWidgets.Where(IsActiveSketchWidget).ToList();
         public List<TypedWidgetData<CameraPathWidget>> ActiveCameraPathWidgets =>
             m_CameraPathWidgets.Where(IsWidgetObjectActive).ToList();
         public List<TypedWidgetData<StencilWidget>> ActiveStencilWidgets =>
-            m_StencilWidgets.Where(IsWidgetObjectActive).ToList();
+            m_StencilWidgets.Where(IsActiveSketchWidget).ToList();
 
-        public int GetActiveWidgetIndex(ImageWidget widget) => ActiveImageWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(ModelWidget widget) => ActiveModelWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(VideoWidget widget) => ActiveVideoWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(CameraPathWidget widget) => ActiveCameraPathWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(StencilWidget widget) => ActiveStencilWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
+        public int GetActiveWidgetIndex(ImageWidget widget) => ActiveImageWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(ModelWidget widget) => ActiveModelWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(VideoWidget widget) => ActiveVideoWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(CameraPathWidget widget) => ActiveCameraPathWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(StencilWidget widget) => ActiveStencilWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(SoundClipWidget widget) => ActiveSoundClipWidgets.FindIndex(x => x.WidgetScript == widget);
 
     }
 }

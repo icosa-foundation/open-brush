@@ -13,7 +13,7 @@ namespace TiltBrush
             ? m_Widget : throw new ScriptRuntimeException("This sound is no longer available.");
 
         [LuaDocsDescription("Index in Sketch.sounds, or -1 if the sound is absent from the sketch")]
-        public int index => WidgetManager.m_Instance.ActiveSoundClipWidgets.FindIndex(w => w.WidgetScript == Widget);
+        public int index => WidgetManager.m_Instance.GetActiveWidgetIndex(m_Widget);
 
         public override string ToString() => $"Sound({m_Widget})";
 

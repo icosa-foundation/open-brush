@@ -916,7 +916,7 @@ namespace TiltBrush
         public List<Stroke> GetAllUnselectedActiveStrokes(CanvasScript layer) => GetAllActiveStrokes(layer);
 
         internal static bool IsLiveStroke(Stroke stroke) =>
-            stroke.IsGeometryEnabled && App.Scene?.animationUI_manager?.IsLiveStrokeCanvas(stroke.Canvas) != false;
+            stroke.IsGeometryEnabled && App.Scene?.animationUI_manager?.IsLiveDrawingCanvas(stroke.Canvas) != false;
 
         public List<Stroke> GetAllActiveStrokes()
         {
@@ -932,7 +932,7 @@ namespace TiltBrush
         public List<Stroke> GetAllActiveStrokes(CanvasScript layer)
         {
             var manager = App.Scene?.animationUI_manager;
-            if (layer == null || manager?.IsLiveStrokeCanvas(layer) == false) return new List<Stroke>();
+            if (layer == null || manager?.IsLiveDrawingCanvas(layer) == false) return new List<Stroke>();
 
             // Read just this drawing, including solitary brushes on a hidden frame.
             var strokes = manager != null
