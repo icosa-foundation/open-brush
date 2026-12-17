@@ -33,19 +33,15 @@ namespace TiltBrush
                 }
                 if (hit.Kind != Element.Vertex)
                 {
-                    var edge = end - start;
-                    if (edge.sqrMagnitude > 0)
+                    var point = ClosestOnEdge(start, end, tip);
+                    distance = Vector3.Distance(tip, point);
+                    if (distance <= PickRadius && (hit.Kind == Element.Face || distance < closest))
                     {
-                        var point = start + edge * Mathf.Clamp01(Vector3.Dot(tip - start, edge) / edge.sqrMagnitude);
-                        distance = Vector3.Distance(tip, point);
-                        if (distance <= PickRadius && (hit.Kind == Element.Face || distance < closest))
-                        {
-                            hit = candidate;
-                            hit.Kind = Element.Edge;
-                            hit.Index = i;
-                            hit.Point = point;
-                            closest = distance;
-                        }
+                        hit = candidate;
+                        hit.Kind = Element.Edge;
+                        hit.Index = i;
+                        hit.Point = point;
+                        closest = distance;
                     }
                 }
                 start = end;

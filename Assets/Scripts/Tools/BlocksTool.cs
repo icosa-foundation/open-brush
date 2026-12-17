@@ -770,6 +770,14 @@ namespace TiltBrush
             return hit.Face != null;
         }
 
+        private static Vector3 ClosestOnEdge(Vector3 start, Vector3 end, Vector3 point)
+        {
+            var edge = end - start;
+            float lengthSquared = edge.sqrMagnitude;
+            return lengthSquared == 0 ? start :
+                start + edge * Mathf.Clamp01(Vector3.Dot(point - start, edge) / lengthSquared);
+        }
+
         private static Vector3 ClosestBoundaryPoint(MMesh mesh, Face face, Vector3 point)
         {
             var ids = face.vertexIds;
@@ -779,9 +787,7 @@ namespace TiltBrush
             foreach (int id in ids)
             {
                 var end = mesh.VertexPositionInMeshCoords(id);
-                var edge = end - start;
-                var next = edge.sqrMagnitude == 0 ? start :
-                    start + edge * Mathf.Clamp01(Vector3.Dot(point - start, edge) / edge.sqrMagnitude);
+                var next = ClosestOnEdge(start, end, point);
                 float distance = (point - next).sqrMagnitude;
                 if (distance < best) { closest = next; best = distance; }
                 start = end;
