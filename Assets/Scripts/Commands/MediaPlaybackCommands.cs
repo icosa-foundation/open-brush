@@ -4,9 +4,17 @@ namespace TiltBrush
     // notification to IMM when the widget is attached to an animation drawing.
     internal static class MediaPlaybackCommands
     {
-        internal static void SetPlaying(SoundClipWidget widget, bool value) =>
+        internal static void SetPlaying(SoundClipWidget widget, bool value)
+        {
+            // A finished one-shot can still be scheduled for the next pass.
+            // Pausing it is an edit. Auditioning it again changes only transport.
+            var controller = widget.SoundClipController;
+            bool replay = value && widget.IsAnimationCue && widget.isActiveAndEnabled &&
+                controller.Initialized && controller.PlaybackRequested && !controller.Playing;
             WidgetPropertyCommand.Set(widget, "SoundPlaying", value,
-                w => w.SoundClipController.Playing, (w, v) => w.SoundClipController.Playing = v);
+                w => w.SoundClipController.PlaybackRequested, (w, v) => w.SoundClipController.Playing = v);
+            if (replay && !controller.Playing) controller.TriggerAnimationCue(0f);
+        }
 
         internal static void SetVolume(SoundClipWidget widget, float value) =>
             WidgetPropertyCommand.Set(widget, "SoundVolume", value,

@@ -3956,6 +3956,16 @@ namespace TiltBrush.Tests
                 widget.IsAnimationCue = true;
                 source.Stop();
                 Assert.IsFalse(widget.GetAudioSaveState().paused, "Natural completion keeps a cue enabled");
+                var cue = new SoundApiWrapper(widget);
+                cue.playing = false;
+                Assert.IsTrue(widget.GetAudioSaveState().paused, "Pause must disarm a finished cue");
+                controller.TriggerAnimationCue(0f);
+                Assert.IsFalse(source.isPlaying);
+                SketchMemoryScript.m_Instance.StepBack();
+                Assert.IsFalse(widget.GetAudioSaveState().paused);
+                source.Stop();
+                cue.playing = true;
+                Assert.IsTrue(source.isPlaying, "Play auditions a finished cue");
                 controller.TriggerAnimationCue(0.5f);
                 Assert.IsTrue(source.isPlaying);
                 Assert.That(controller.Time, Is.EqualTo(0.5f).Within(0.2f));
