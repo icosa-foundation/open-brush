@@ -261,17 +261,28 @@ namespace TiltBrush
             var tracks = new List<ImportPaintAnimationCommand.PaintTrack>();
             int strokeCount = 0;
             bool speedChanged = false;
-            bool skippedMedia = false;
-            bool hasAnimationKeys = false;
+            var omitted = new Dictionary<string, (int Count, string Example)>();
             var toScene = App.Scene.transform.worldToLocalMatrix;
+
+            // Bound the warning to one example per reason, even for large hierarchies.
+            void Omit(SQ.Layer layer, string reason)
+            {
+                if (omitted.TryGetValue(reason, out var entry))
+                {
+                    omitted[reason] = (entry.Count + 1, entry.Example);
+                    return;
+                }
+                string name = string.IsNullOrWhiteSpace(layer.Name) ? "(unnamed)" : layer.Name;
+                omitted.Add(reason, (1, name.Length <= 64 ? name : $"{name.Substring(0, 64)}…"));
+            }
 
             // A single key at or before the start is constant across the entire cycle.
             // Read it without changing the source hierarchy used by native conversion.
-            T ConstantValue<T>(List<SQ.Keyframe<T>> channel, T fallback)
+            T ConstantValue<T>(SQ.Layer layer, string reason, List<SQ.Keyframe<T>> channel, T fallback)
             {
                 if (channel == null || channel.Count == 0) return fallback;
                 if (channel.Count == 1 && channel[0].Time <= 0) return channel[0].Value;
-                hasAnimationKeys = true;
+                Omit(layer, reason);
                 return fallback;
             }
 
@@ -298,18 +309,21 @@ namespace TiltBrush
                 bool hasStill = timedParent && IsStillLayer(layer);
                 bool timedSound = timedParent && changingVisibility && layer is SQ.LayerSound;
                 bool sampleVisibility = timedSound || (changingVisibility && (samplePaint || hasStill));
-                if (!sampleVisibility && !ConstantValue(keys?.Visibility, true)) return;
+                if (!sampleVisibility && !ConstantValue(layer, "visibility keys", keys?.Visibility, true)) return;
                 var opacities = StepKeys(hasCycle || hasStill ? keys?.Opacity : null);
                 var poses = StepKeys(hasCycle || hasStill ? keys?.Transform : null);
                 bool timedStill = hasStill && (changingVisibility || poses.Length > 0 || opacities.Length > 0);
-                float localOpacity = opacities.Length == 0 ? ConstantValue(keys?.Opacity, layer.Opacity) : opacities[0].Value;
+                float localOpacity = opacities.Length == 0
+                    ? ConstantValue(layer, "opacity keys", keys?.Opacity, layer.Opacity) : opacities[0].Value;
                 float opacity = parentOpacity * localOpacity;
                 if (opacities.Length == 0 && !(opacity > 0f)) return;
                 int motionFrames = SmoothMotionDuration(layer, timelineTicks, manager.PlaybackFrameRate);
                 var local = motionFrames > 0 ? keys.Transform[0].Value :
-                    poses.Length == 0 ? ConstantValue(keys?.Transform, layer.Transform) : poses[0].Value;
+                    poses.Length == 0 ? ConstantValue(layer, "transform keys", keys?.Transform, layer.Transform)
+                    : poses[0].Value;
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
-                hasAnimationKeys |= keys?.Action?.Count > 0 || (hasOffset && !samplePaint);
+                if (keys?.Action?.Count > 0) Omit(layer, "actions");
+                if (hasOffset && !samplePaint) Omit(layer, "time offsets");
                 if (layer is SQ.LayerGroup group)
                 {
                     if (group.Animation?.Timeline == true) timelineTicks = group.Animation.Duration;
@@ -374,7 +388,8 @@ namespace TiltBrush
                 }
                 if (!(layer is SQ.LayerPaint paint))
                 {
-                    skippedMedia |= layer is SQ.LayerPicture || layer is SQ.LayerModel;
+                    if (layer is SQ.LayerPicture) Omit(layer, "non-flat pictures");
+                    if (layer is SQ.LayerModel) Omit(layer, "models");
                     return;
                 }
 
@@ -437,6 +452,12 @@ namespace TiltBrush
                 Debug.LogWarning($"[OB_QUILL_ANIMATION] No layers imported. {error.Message}");
                 return;
             }
+            if (omitted.Count > 0)
+            {
+                var details = omitted.Select(pair =>
+                    $"{pair.Key} ({pair.Value.Count}, first layer '{pair.Value.Example}')");
+                Debug.LogWarning($"[OB_QUILL_ANIMATION] Omitted {string.Join(", ", details)}.");
+            }
             if (tracks.Count == 0)
             {
                 Debug.LogWarning("[OB_QUILL_ANIMATION] No matching visible paint, flat picture or sound layers.");
@@ -444,8 +465,6 @@ namespace TiltBrush
             }
             if (speedChanged)
                 Debug.LogWarning($"[OB_QUILL_ANIMATION] Kept every source frame. Playback uses {manager.PlaybackFrameRate} fps.");
-            if (skippedMedia || hasAnimationKeys)
-                Debug.LogWarning("[OB_QUILL_ANIMATION] Models, non-flat pictures and unsupported animation channels are omitted.");
             try
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ImportPaintAnimationCommand(manager, tracks));
