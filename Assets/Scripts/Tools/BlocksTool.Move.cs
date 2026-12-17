@@ -21,6 +21,8 @@ namespace TiltBrush
         private List<FaceHit> m_StepTargets;
         private bool m_GroupStep;
         private float m_StepReleaseTime;
+        private Matrix4x4 m_LastMeshMotion;
+        private Quaternion m_LastMeshTurn;
 
         private void DrawMoveSurfaces(List<FaceHit> targets, Matrix4x4 motion, bool clone)
         {
@@ -365,10 +367,11 @@ namespace TiltBrush
             {
                 if (Dragging)
                 {
-                    var offset = MeshHandleMotion(ray.origin, snapPressure, !held, out _);
+                    if (held || down)
+                        m_LastMeshMotion = MeshHandleMotion(ray.origin, snapPressure, !held, out _);
                     if (!held)
                     {
-                        var pivot = offset.MultiplyPoint3x4(m_MeshHandles.Pivot);
+                        var pivot = m_LastMeshMotion.MultiplyPoint3x4(m_MeshHandles.Pivot);
                         m_MeshPivotLocal = m_Selection[0].Part.InverseTransformPoint(pivot);
                         m_MeshHandles.End();
                         m_Target = default;
@@ -379,6 +382,14 @@ namespace TiltBrush
                 }
                 foreach (var h in targets)
                     DrawWire(h.Mesh, h.NativeMeshToWorld);
+                return;
+            }
+            // Release is a commit, not an extra controller sample. In particular,
+            // do not acquire a different snap target or rotate a ring on trigger-up.
+            if (Dragging && !desktop && !held && !down)
+            {
+                if (SnapReferenceValid()) CommitMeshMotion(targets, m_LastMeshMotion, m_LastMeshTurn);
+                else CancelGesture();
                 return;
             }
             bool constrained = m_MeshHandles.Active != Handle.None && m_MeshHandles.Active != Handle.Center;
@@ -480,23 +491,13 @@ namespace TiltBrush
                 : !m_StickLatched);
             if ((Dragging && !held) || stepReleased)
             {
-                RestoreMoveSurfaces();
-                bool onHandle = m_MeshHandles.Active != Handle.None;
-                bool keepSelection = onHandle || (stepReleased && m_Selection.Count > 0);
-                var pivot = onHandle ? m_MeshHandles.Pivot : stepPivot;
-                List<FaceHit> next = null;
-                if (m_GroupStep) next = SetMeshGroup(targets, keepSelection);
-                else if ((Dragging && Cloning) || !motion.isIdentity)
-                    next = ApplyMeshMotion(targets, motion, worldTurn, Dragging && Cloning, keepSelection);
-                else if (keepSelection) next = new List<FaceHit>(targets);
-                var newPivot = motion.MultiplyPoint3x4(pivot);
-                CancelGesture();
-                if (next != null && next.Count > 0)
-                {
-                    m_Selection.AddRange(next);
-                    m_MeshPivotLocal = next[0].Part.InverseTransformPoint(newPivot);
-                }
+                CommitMeshMotion(targets, motion, worldTurn, stepReleased, stepPivot);
                 return;
+            }
+            if (Dragging && !desktop)
+            {
+                m_LastMeshMotion = motion;
+                m_LastMeshTurn = worldTurn;
             }
             if (!desktop && held && m_MeshHandles.Active != Handle.None &&
                 InputManager.m_Instance.DuplicateSelectionHeld(InputManager.Brush))
@@ -528,6 +529,27 @@ namespace TiltBrush
             else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && Cloning);
             foreach (var h in targets)
                 DrawWire(h.Mesh, motion * h.NativeMeshToWorld);
+        }
+
+        private void CommitMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
+            bool stepReleased = false, Vector3 stepPivot = default)
+        {
+            RestoreMoveSurfaces();
+            bool onHandle = m_MeshHandles.Active != Handle.None;
+            bool keepSelection = onHandle || (stepReleased && m_Selection.Count > 0);
+            var pivot = onHandle ? m_MeshHandles.Pivot : stepPivot;
+            List<FaceHit> next = null;
+            if (m_GroupStep) next = SetMeshGroup(targets, keepSelection);
+            else if ((Dragging && Cloning) || !motion.isIdentity)
+                next = ApplyMeshMotion(targets, motion, worldTurn, Dragging && Cloning, keepSelection);
+            else if (keepSelection) next = new List<FaceHit>(targets);
+            var newPivot = motion.MultiplyPoint3x4(pivot);
+            CancelGesture();
+            if (next != null && next.Count > 0)
+            {
+                m_Selection.AddRange(next);
+                m_MeshPivotLocal = next[0].Part.InverseTransformPoint(newPivot);
+            }
         }
 
         private static bool MoveStepKeyHeld()
