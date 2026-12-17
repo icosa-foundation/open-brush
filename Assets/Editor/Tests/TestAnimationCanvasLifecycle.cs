@@ -3380,6 +3380,20 @@ namespace TiltBrush.Tests
             var motion = AnimationApiWrapper.path;
             Assert.AreSame(createPath.Widget, motion._CameraPathWidget);
             Assert.IsTrue(motion.isAnimationPath);
+            var sampleTime = new PathT(0.25f);
+            var sampleBefore = createPath.Widget.Path.GetPosition(sampleTime);
+            var drawingPose = drawingCanvas.LocalPose;
+            try
+            {
+                drawingCanvas.LocalPose = TrTransform.TRS(
+                    drawingPose.translation, drawingPose.rotation, drawingPose.scale * 2);
+                Assert.Less(Vector3.Distance(sampleBefore, createPath.Widget.Path.GetPosition(sampleTime)), 0.0001f,
+                    "Scaling the active drawing should not bend its independent motion path.");
+            }
+            finally
+            {
+                drawingCanvas.LocalPose = drawingPose;
+            }
             Assert.Throws<ArgumentOutOfRangeException>(() => motion.AsPath(0f));
             Assert.Throws<ArgumentOutOfRangeException>(() => motion.AsPath(float.Epsilon));
             Assert.Greater(motion.AsPath(0.25f).count, 0);

@@ -50,6 +50,8 @@ namespace TiltBrush
         protected List<MeshFilter> m_RenderHighlights;
         protected List<MeshFilter> m_InactiveRenderHighlights;
 
+        protected float CanvasScale => CameraPath.GetCanvasScale(transform.parent);
+
         public Type KnotType { get { return m_Type; } }
 
         public float DistanceAlongSegment

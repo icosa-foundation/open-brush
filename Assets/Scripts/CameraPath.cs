@@ -124,9 +124,9 @@ namespace TiltBrush
         public Vector3 end_RS;
         public float length_CS;
 
-        public float RefreshLength()
+        public float RefreshLength(float canvasScale)
         {
-            length_CS = Vector3.Distance(start_RS, end_RS) / Coords.CanvasPose.scale;
+            length_CS = Vector3.Distance(start_RS, end_RS) / canvasScale;
             return length_CS;
         }
     }
@@ -170,6 +170,15 @@ namespace TiltBrush
 
         public bool belongsToAnimation = false;
         public (int, int) timelineLocation = (-1, -1);
+
+        // Tangents and distances are in the owning canvas's units. Playback can
+        // sample paths on several differently scaled tracks in the same frame.
+        internal static float GetCanvasScale(Transform widget)
+        {
+            // A knot can refresh during Awake, before it is parented to its path.
+            var canvas = widget != null ? widget.parent : null;
+            return canvas != null ? Mathf.Abs(canvas.GetUniformScale()) : App.Scene.Pose.scale;
+        }
 
         private Transform m_Widget;
         private float m_SegmentRadius;
@@ -878,6 +887,7 @@ namespace TiltBrush
             }
 
             KnotSegment seg = Segments[knot];
+            float canvasScale = GetCanvasScale(m_Widget);
             seg.length = 0.0f;
             float interval = 1.0f / (kNumSegmentPoints - 1);
             for (int i = 0; i < kNumSegmentPoints - 1; ++i)
@@ -893,14 +903,14 @@ namespace TiltBrush
                 else
                 {
                     seg.steps[i - 1].end_RS = pos;
-                    seg.length += seg.steps[i - 1].RefreshLength();
+                    seg.length += seg.steps[i - 1].RefreshLength(canvasScale);
                     seg.extents.Encapsulate(pos);
                 }
             }
 
             Vector3 lastPos = PositionKnots[knot + 1].KnotXf.position;
             seg.steps[kNumSegmentPoints - 2].end_RS = lastPos;
-            seg.length += seg.steps[kNumSegmentPoints - 2].RefreshLength();
+            seg.length += seg.steps[kNumSegmentPoints - 2].RefreshLength(canvasScale);
             seg.renderer.SetPosition(kNumSegmentPoints - 1, lastPos);
             seg.extents.Encapsulate(lastPos);
             seg.extents.Expand(m_SegmentRadius * 2.0f);
@@ -1475,7 +1485,6 @@ namespace TiltBrush
         {
             int numRotKnots = RotationKnots.Count;
 
-            Quaternion rot = Coords.CanvasPose.rotation;
             if (numRotKnots == 0)
             {
                 int numPathKnots = PositionKnots.Count;
@@ -1485,7 +1494,7 @@ namespace TiltBrush
                         PositionKnots[0].transform.position;
                     return Quaternion.LookRotation(forward.normalized, Vector3.up);
                 }
-                return rot;
+                return m_Widget.parent != null ? m_Widget.parent.rotation : App.Scene.Pose.rotation;
             }
             if (numRotKnots == 1)
             {

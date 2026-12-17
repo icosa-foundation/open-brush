@@ -1913,7 +1913,7 @@ namespace TiltBrush.FrameAnimation
             if (m_AnimationPathCanvas == null)
             {
                 m_AnimationPathCanvas = new GameObject("AnimationPaths");
-                m_AnimationPathCanvas.transform.parent = App.Scene.gameObject.transform;
+                m_AnimationPathCanvas.transform.SetParent(App.Scene.transform, worldPositionStays: false);
                 m_AnimationPathCanvas.AddComponent<CanvasScript>();
             }
         }

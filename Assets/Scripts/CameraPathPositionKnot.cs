@@ -41,7 +41,7 @@ namespace TiltBrush
         {
             get
             {
-                return transform.forward * m_TangentScalar * m_TangentMagnitude * Coords.CanvasPose.scale;
+                return transform.forward * m_TangentScalar * m_TangentMagnitude * CanvasScale;
             }
         }
 
@@ -75,13 +75,13 @@ namespace TiltBrush
         public float GetTangentMagnitudeFromControlXf(TrTransform controlXf)
         {
             Vector3 knotToPos = controlXf.translation - transform.position;
-            return knotToPos.magnitude / Coords.CanvasPose.scale;
+            return knotToPos.magnitude / CanvasScale;
         }
 
         override public void RefreshVisuals()
         {
             Vector3 scaledHalfTangent = Vector3.zero;
-            scaledHalfTangent = transform.forward * m_TangentMagnitude * Coords.CanvasPose.scale;
+            scaledHalfTangent = transform.forward * m_TangentMagnitude * CanvasScale;
             m_TangentControl[0].transform.position = transform.position + scaledHalfTangent;
             m_TangentControl[1].transform.position = transform.position - scaledHalfTangent;
 

@@ -82,7 +82,7 @@ namespace TiltBrush
         public float GetSpeedValueFromY(float y_GS)
         {
             float yDiff = y_GS - transform.position.y;
-            return Mathf.Clamp(yDiff / Coords.CanvasPose.scale, 0.0f, m_SpeedMaxVisualLength);
+            return Mathf.Clamp(yDiff / CanvasScale, 0.0f, m_SpeedMaxVisualLength);
         }
 
         override public void RefreshVisuals()
@@ -91,7 +91,7 @@ namespace TiltBrush
             transform.forward = Vector3.up;
 
             Vector3 speed_CS = Vector3.zero;
-            speed_CS = transform.forward * m_SpeedValue * Coords.CanvasPose.scale;
+            speed_CS = transform.forward * m_SpeedValue * CanvasScale;
             m_SpeedControl.transform.position = transform.position + speed_CS;
 
             m_SpeedLineRenderer.SetPosition(0, m_SpeedControlMesh.transform.position);

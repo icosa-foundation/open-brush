@@ -81,7 +81,7 @@ namespace TiltBrush
         public float GetFovValueFromY(float y_GS)
         {
             float yDiff = y_GS - transform.position.y;
-            return Mathf.Clamp(yDiff / Coords.CanvasPose.scale, 0.0f, m_FovMaxVisualLength);
+            return Mathf.Clamp(yDiff / CanvasScale, 0.0f, m_FovMaxVisualLength);
         }
 
         override public void RefreshVisuals()
@@ -90,7 +90,7 @@ namespace TiltBrush
             transform.forward = Vector3.up;
 
             Vector3 fov_CS = Vector3.zero;
-            fov_CS = transform.forward * m_FovValue * Coords.CanvasPose.scale;
+            fov_CS = transform.forward * m_FovValue * CanvasScale;
             m_FovControl.transform.position = transform.position + fov_CS;
 
             m_FovLineRenderer.SetPosition(0, m_FovControlMesh.transform.position);
