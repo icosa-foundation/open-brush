@@ -385,8 +385,10 @@ namespace TiltBrush
 
         void Update()
         {
-            // Brute force, but this should short circuit early.
-            m_HasVisibleObjects = m_MemoryList.Any(obj => obj.IsGeometryEnabled);
+            // A sketch may start on a blank exposure with all its paint on later
+            // frames. Those strokes have no geometry until opened for editing.
+            m_HasVisibleObjects = App.Scene?.animationUI_manager?.HasStoredPaint == true ||
+                m_MemoryList.Any(obj => obj.IsGeometryEnabled);
 
             // This may be unnecessary to do every frame.  We may, instead, want to do it after
             // specific operations.

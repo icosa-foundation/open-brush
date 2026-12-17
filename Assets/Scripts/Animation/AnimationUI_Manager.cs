@@ -123,6 +123,7 @@ namespace TiltBrush.FrameAnimation
         bool m_ContentIndexInitialized;
         bool m_SparseTimelineDirty = true;
         int m_CachedTimelineLength;
+        internal bool HasStoredPaint { get; private set; }
         int m_NextTrackId = 1;
         long m_NextDrawingId = 1;
         long m_NextEmptySpanId = 1;
@@ -1091,6 +1092,9 @@ namespace TiltBrush.FrameAnimation
             m_CachedTimelineLength = m_SparseTimeline.Length;
             m_SparseTimelineDirty = false;
 
+            // SketchMemory checks for content every frame. Count stored paint while
+            // projecting the live exposures, excluding drawings owned only by Undo.
+            HasStoredPaint = false;
             List<Track> previousTimeline = Timeline;
             var previousEmptyCanvases = new HashSet<CanvasScript>(m_EmptyCanvases);
             Timeline = new List<Track>(m_SparseTimeline.Tracks.Count);
@@ -1110,6 +1114,8 @@ namespace TiltBrush.FrameAnimation
                 {
                     m_Drawings.TryGet(span.Value.DrawingId, out var drawing);
                     drawing?.ApplyTrackName(name);
+                    if (!HasStoredPaint && !sparseTrack.Deleted && drawing?.HasUnmaterializedContent == true)
+                        HasStoredPaint = true;
                     CanvasScript canvas = drawing?.Canvas;
                     if (span.Value.DrawingId.IsEmpty)
                     {
@@ -1780,6 +1786,7 @@ namespace TiltBrush.FrameAnimation
             m_EmptyCanvasTrackIds.Clear();
             m_EmptyCanvases.Clear();
             m_Drawings.Clear();
+            HasStoredPaint = false;
             m_ProxyCompatibility.Clear();
             m_DrawingReferences.Clear();
             m_PendingDrawingDestruction.Clear();

@@ -1770,6 +1770,36 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator PaintAfterABlankFirstFrameCountsAsSketchContentUntilUndo()
+        {
+            var manager = App.Scene.animationUI_manager;
+            var memory = SketchMemoryScript.m_Instance;
+            manager.StartTimeline();
+            manager.SelectTimelineFrame(0, 0);
+            var options = new SerializedObject(manager);
+            options.FindProperty("m_UseImmPaintTrack").boolValue = true;
+            options.ApplyModifiedPropertiesWithoutUndo();
+            var stroke = LoadFirstPerformanceStroke("Simple.tilt");
+            stroke.SetParent(null);
+            var track = new ImportPaintAnimationCommand.PaintTrack("Delayed paint");
+            track.Holds.Add((2, new List<Stroke>()));
+            track.Holds.Add((1, new List<Stroke> { stroke }));
+            Assert.IsTrue(memory.PerformAndRecordCommand(new ImportPaintAnimationCommand(
+                manager, new List<ImportPaintAnimationCommand.PaintTrack> { track })));
+            yield return null;
+            Assert.IsNull(stroke.Canvas);
+            Assert.IsTrue(memory.HasVisibleObjects());
+            memory.StepBack();
+            yield return null;
+            Assert.IsFalse(memory.HasVisibleObjects());
+            Assert.IsNotNull(stroke.m_NodeByTime.List);
+            memory.StepForward();
+            yield return null;
+            Assert.IsTrue(memory.HasVisibleObjects());
+            Assert.IsNull(stroke.Canvas);
+        }
+
+        [UnityTest]
         public IEnumerator PlaybackAttachesOnlyTheDrawingSelectedAtStop()
         {
             var manager = App.Scene.animationUI_manager;
