@@ -378,7 +378,7 @@ namespace TiltBrush.Tests
             var target = RenderTexture.GetTemporary(256, 256, 24);
             try
             {
-                AddImmPicture(manager, canvas, path);
+                var image = AddImmPicture(manager, canvas, path);
                 yield return null;
                 var samples = new float[clip.samples];
                 samples[0] = 0.5f;
@@ -469,6 +469,10 @@ namespace TiltBrush.Tests
                     if (!held && frame >= 1 && frame < 7 && sound.IsVisible)
                     {
                         held = true;
+                        var pose = widget.LocalTransform;
+                        pose.translation += Vector3.forward;
+                        widget.LocalTransform = pose;
+                        image.Opacity = 0.35f;
                         manager.ResetPlaybackDiagnosticsForTests();
                     }
                     // The picture and sound end at frame 8, then paint ends at 12.
@@ -483,6 +487,12 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(looped, $"held={held}, blank={blank}, playhead={manager.FrameOn}, time={document.GetPlayTime()}, error={player.Error}");
                 Assert.IsTrue(manager.IsPresentedByImm(canvas));
                 Assert.IsTrue(manager.IsPresentedByImm(paint));
+                Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                var editedLayers = document.GetLayersManaged();
+                var speaker = editedLayers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Sound);
+                Assert.IsTrue(document.GetLayerDiagnostics(speaker.Id).Value.TransformOverrideEnabled);
+                Assert.That(editedLayers.Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture).Opacity,
+                    Is.EqualTo(0.35f).Within(0.001f));
                 Assert.AreEqual(0, manager.CapturePlaybackDiagnosticsForTests().CanvasVisibilityRequests,
                     "A transient canvas activation can restart the Unity voice even if it ends the tick hidden.");
                 manager.StopAnimation();
@@ -620,24 +630,30 @@ namespace TiltBrush.Tests
                 }
 
                 var layers = typeof(AnimationUI_Manager).GetField("m_ImmLayers", flags);
-                var original = layers.GetValue(manager);
+                var original = (ImmPlayer.Authoring.ImmLivePaintTrack.Layer[])layers.GetValue(manager);
+                var paintLayer = original[0];
+                var pictureLayer = original[1];
                 manager.TimelineSlideDown(false);
                 manager.TimelineSlideDown(true);
                 yield return WaitForPresentation(true);
                 Assert.AreSame(original, layers.GetValue(manager), "Unchanged media should keep playing.");
 
-                // Wait for a new presentation, not the previous frame left on screen
-                // until the next LateUpdate. Keep the scrub active throughout the edits.
-                IEnumerator WaitForEdit(object before)
+                // The media layer gets a new immutable snapshot while the native document,
+                // paint layer and canvas presentation stay in place.
+                IEnumerator WaitForEdit()
                 {
-                    float until = Time.realtimeSinceStartup + 15f;
-                    while (ReferenceEquals(before, layers.GetValue(manager)) && Time.realtimeSinceStartup < until)
+                    float until = Time.realtimeSinceStartup + 3f;
+                    do
                     {
                         camera.Render();
                         yield return null;
-                    }
-                    Assert.AreNotSame(before, layers.GetValue(manager));
-                    yield return WaitForPresentation(true);
+                        Assert.AreSame(original, layers.GetValue(manager));
+                        Assert.AreSame(paintLayer, original[0]);
+                        Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                        Assert.IsTrue(manager.IsPresentedByImm(canvas));
+                    } while (pictureLayer == original[1] && Time.realtimeSinceStartup < until);
+                    Assert.AreNotSame(pictureLayer, original[1]);
+                    pictureLayer = original[1];
                 }
 
                 var pose = image.LocalTransform;
@@ -647,24 +663,28 @@ namespace TiltBrush.Tests
                 moved.scale *= 1.25f;
                 var memory = SketchMemoryScript.m_Instance;
                 memory.PerformAndRecordCommand(new MoveWidgetCommand(image, moved, image.CustomDimension, final: true));
-                yield return WaitForEdit(original);
-                var afterMove = layers.GetValue(manager);
+                yield return WaitForEdit();
+                var id = document.GetLayersManaged().Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture).Id;
+                Assert.IsTrue(document.GetLayerDiagnostics(id).Value.TransformOverrideEnabled);
                 memory.StepBack();
-                yield return WaitForEdit(afterMove);
+                yield return WaitForEdit();
                 Assert.AreEqual(pose.translation, image.LocalTransform.translation);
-                var afterUndo = layers.GetValue(manager);
                 memory.StepForward();
-                yield return WaitForEdit(afterUndo);
+                yield return WaitForEdit();
                 Assert.AreEqual(moved.translation, image.LocalTransform.translation);
 
-                var beforeOpacity = layers.GetValue(manager);
                 image.Opacity = 0.8f;
                 yield return null;
                 image.Opacity = 0.6f;
                 yield return null;
+                pictureLayer = original[1];
                 image.Opacity = 0.4f;
-                yield return WaitForEdit(beforeOpacity);
+                yield return WaitForEdit();
+                manager.TimelineSlideDown(false);
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation(true);
                 var current = (ImmPlayer.ImmDocument)player.GetType().GetField("_document", flags).GetValue(player);
+                Assert.AreSame(document, current);
                 var updated = current.GetLayersManaged().Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture);
                 Assert.That(updated.Opacity, Is.EqualTo(0.4f).Within(0.001f));
 
