@@ -6,6 +6,43 @@ namespace TiltBrush
     [MoonSharpUserData]
     public static class AnimationApiWrapper
     {
+        [LuaDocsDescription("Names in the current Quill library view, including the .imm extension for IMM files. The list follows the library source and search filter.")]
+        public static string[] quillFiles
+        {
+            get
+            {
+                var catalog = QuillFileCatalog.Instance;
+                if (catalog == null || catalog.IsScanning) return System.Array.Empty<string>();
+                var names = new string[catalog.ItemCount];
+                for (int i = 0; i < names.Length; ++i)
+                    names[i] = System.IO.Path.GetFileName(catalog.GetFileAtIndex(i).FullPath);
+                return names;
+            }
+        }
+
+        [LuaDocsDescription("Import an editable animation from the current Quill library into a stopped timeline. Undo restores the sketch in one step.")]
+        [LuaDocsParameter("name", "Exact name from Animation.quillFiles")]
+        [LuaDocsParameter("maxStrokes", "Optional stroke limit. Zero uses the normal importer limits.")]
+        [LuaDocsParameter("layerName", "Optional layer or group to import")]
+        [LuaDocsExample("Animation:ImportQuill('sample1.imm')")]
+        public static void ImportQuill(string name, int maxStrokes = 0, string layerName = null)
+        {
+            if (maxStrokes < 0) throw new ScriptRuntimeException("The stroke limit cannot be negative.");
+            var catalog = QuillFileCatalog.Instance;
+            if (catalog == null || catalog.IsScanning)
+                throw new ScriptRuntimeException("The Quill library is not ready.");
+            // Resolve against the live catalog. Never turn a script argument into
+            // a filesystem path or change the chapter selected in the native UI.
+            for (int i = 0; i < catalog.ItemCount; ++i)
+            {
+                var file = catalog.GetFileAtIndex(i);
+                if (System.IO.Path.GetFileName(file.FullPath) != name) continue;
+                ApiMethods.LoadQuill(file.FullPath, maxStrokes, loadAnimations: true, layerName: layerName);
+                return;
+            }
+            throw new ScriptRuntimeException("Choose a name from Animation.quillFiles.");
+        }
+
         [LuaDocsDescription("The zero-based playhead frame, or -1 when no sketch is open")]
         public static int frame => ApiMethods.CurrentAnimationTimeline?.FrameOn ?? -1;
 
