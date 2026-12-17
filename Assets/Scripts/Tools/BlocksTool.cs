@@ -281,7 +281,9 @@ namespace TiltBrush
             }
             else
             {
-                if (!InputManager.Brush.IsTrackedObjectValid) { CancelGesture(); return; }
+                // Tracking can return over a different part while the trigger is
+                // still down. Require a release before resuming paint or erase.
+                if (!InputManager.Brush.IsTrackedObjectValid) { InterruptGesture(); return; }
                 var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
                 ray = new Ray(brush.position, brush.forward);
                 rotation = brush.rotation;
