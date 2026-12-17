@@ -2939,7 +2939,7 @@ namespace TiltBrush.FrameAnimation
                         id => m_Drawings.TryGet(id, out var drawing) ? drawing : null,
                         GetImmStrokes, HasImmWidgetContent, out var snapshot, previous,
                         m_VerifyImmGeometry ? MarkDrawingContentChanged : null, m_ImmRecolor,
-                        m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops, m_CachedTimelineLength) ||
+                        m_ImmStrokeMembership, m_ImmStrokeChanges, m_ImmCrops, m_CachedTimelineLength, GetImmWidgets) ||
                     !CanShareImmTransform(track, snapshot, ref shared)) continue;
 
                 snapshots.Add(track.Id, snapshot);
@@ -3088,6 +3088,10 @@ namespace TiltBrush.FrameAnimation
         private bool HasImmWidgetContent(CanvasScript canvas) =>
             m_CanvasWidgets.TryGetValue(canvas, out var widgets) && widgets.Any(widget =>
                 widget != null && widget.transform.IsChildOf(canvas.transform));
+
+        private IEnumerable<GrabWidget> GetImmWidgets(CanvasScript canvas) =>
+            m_CanvasWidgets[canvas].Where(widget => widget != null && widget.transform.IsChildOf(canvas.transform))
+                .OrderBy(widget => widget.transform.GetSiblingIndex());
 
         private void ApplyImmCanvasVisibility()
         {

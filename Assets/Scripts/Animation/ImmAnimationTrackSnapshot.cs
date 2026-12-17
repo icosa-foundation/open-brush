@@ -123,6 +123,7 @@ namespace TiltBrush.FrameAnimation
         private const int MaxPoints = 1048576;
         private readonly Dictionary<long, Stroke[]> m_StrokeOrder;
         private readonly AnimationTimelineModel.Track m_Track;
+        private readonly List<ImmAnimationPicture> m_Pictures;
         private readonly Dictionary<long, ImmLivePaintTrack.Drawing> m_ById;
 
         public long[] Frames { get; }
@@ -131,7 +132,8 @@ namespace TiltBrush.FrameAnimation
         public ImmLivePaintTrack.Layer Layer { get; }
 
         private ImmAnimationTrackSnapshot(AnimationTimelineModel.Track track, long[] frames,
-            Dictionary<long, ImmLivePaintTrack.Drawing> byId, Dictionary<long, Stroke[]> strokeOrder)
+            Dictionary<long, ImmLivePaintTrack.Drawing> byId, Dictionary<long, Stroke[]> strokeOrder,
+            List<ImmAnimationPicture> pictures)
         {
             m_Track = track;
             m_ById = byId;
@@ -139,7 +141,8 @@ namespace TiltBrush.FrameAnimation
             Frames = frames;
             Drawings = new ImmLivePaintTrack.Drawing[byId.Count];
             byId.Values.CopyTo(Drawings, 0);
-            Layer = new ImmLivePaintTrack.Layer(track.Id, Drawings, Frames);
+            m_Pictures = pictures;
+            Layer = ImmAnimationPicture.CreateLayer(track.Id, Drawings, Frames, pictures);
         }
 
         // Sparse edits can replace every Track instance even when only one track changed.
@@ -147,7 +150,7 @@ namespace TiltBrush.FrameAnimation
         private bool Matches(AnimationTimelineModel.Track track, int length,
             Func<AnimationDrawingId, FrameDrawing> resolve, Func<CanvasScript, bool> hasWidgets)
         {
-            if (m_Track.Id != track.Id || Frames.Length != length ||
+            if (m_Pictures != null || m_Track.Id != track.Id || Frames.Length != length ||
                 m_Track.Spans.Count != track.Spans.Count) return false;
             for (int i = 0; i < track.Spans.Count; ++i)
             {
@@ -172,7 +175,8 @@ namespace TiltBrush.FrameAnimation
             Func<CanvasScript, bool> hasWidgets, out ImmAnimationTrackSnapshot snapshot,
             ImmAnimationTrackSnapshot previous = null, Action<FrameDrawing> verifyCachedGeometry = null,
             Recolor recolor = default, StrokeMembershipEdit membership = default, StrokeChanges changes = null,
-            IReadOnlyDictionary<FrameDrawing, StrokeChanges> crops = null, int timelineLength = 0)
+            IReadOnlyDictionary<FrameDrawing, StrokeChanges> crops = null, int timelineLength = 0,
+            Func<CanvasScript, IEnumerable<GrabWidget>> widgets = null)
         {
             snapshot = null;
             if (track == null || !track.Visible || track.Deleted || track.Length == 0 ||
@@ -188,6 +192,7 @@ namespace TiltBrush.FrameAnimation
             }
 
             var frames = new long[length];
+            List<ImmAnimationPicture> pictures = null;
             var byId = new Dictionary<long, ImmLivePaintTrack.Drawing>();
             var blankIds = new HashSet<long>();
             var strokeOrder = new Dictionary<long, Stroke[]>();
@@ -206,7 +211,18 @@ namespace TiltBrush.FrameAnimation
                 if (!byId.ContainsKey(id))
                 {
                     var drawing = resolve(value.DrawingId);
-                    if (drawing == null || drawing.Canvas == null || hasWidgets(drawing.Canvas)) return false;
+                    if (drawing == null || drawing.Canvas == null) return false;
+                    bool hasPictures = hasWidgets(drawing.Canvas);
+                    if (hasPictures)
+                    {
+                        if (!ImmAnimationPicture.Supported || widgets == null) return false;
+                        pictures ??= new List<ImmAnimationPicture>();
+                        int count = pictures.Count;
+                        foreach (var widget in widgets(drawing.Canvas))
+                            if (!ImmAnimationPicture.TryAdd(id, drawing.Canvas, widget, previous?.m_Pictures, pictures))
+                                return false;
+                        if (count == pictures.Count) return false;
+                    }
                     ImmLivePaintTrack.Drawing paint = default;
                     bool cached = previous != null && previous.m_Track.Id == track.Id &&
                         previous.m_ById.TryGetValue(id, out paint) && paint.Revision == drawing.ContentRevision;
@@ -258,7 +274,7 @@ namespace TiltBrush.FrameAnimation
                                 current.Strokes, current.BiggestStroke);
                         }
                     }
-                    if (paint.Strokes.Length == 0)
+                    if (paint.Strokes.Length == 0 && !hasPictures)
                     {
                         // Editable empty canvases and sparse blanks share a native drawing.
                         blankIds.Add(id);
@@ -275,7 +291,7 @@ namespace TiltBrush.FrameAnimation
             {
                 byId.Add(0, new ImmLivePaintTrack.Drawing(0, 0, Array.Empty<ImmLiveDrawingEdits.Stroke>(), 0));
             }
-            snapshot = new ImmAnimationTrackSnapshot(track, frames, byId, strokeOrder);
+            snapshot = new ImmAnimationTrackSnapshot(track, frames, byId, strokeOrder, pictures);
             return true;
         }
 
