@@ -223,6 +223,17 @@ namespace TiltBrush
             }, material);
         }
 
+        // Work on the new revision's table only. A palette filled by earlier
+        // paint or delete operations need not prevent adding a visible color.
+        private static void PruneUnusedBlocksMaterials(List<PeltzerMaterial> materials, List<MMesh> meshes)
+        {
+            if (materials.Count <= SerializationConsts.MAX_MATERIALS_PER_FILE) return;
+            var used = new HashSet<int>();
+            foreach (var mesh in meshes)
+                foreach (var face in mesh.GetFaces()) used.Add(face.properties.materialId);
+            materials.RemoveAll(material => !used.Contains(material.materialId));
+        }
+
         internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
@@ -256,17 +267,8 @@ namespace TiltBrush
             if (material != null && !materials.Exists(m => m.materialId == material.materialId))
             {
                 materials = new List<PeltzerMaterial>(materials);
-                if (materials.Count >= SerializationConsts.MAX_MATERIALS_PER_FILE)
-                {
-                    var used = new HashSet<int>(meshes.SelectMany(m => m.GetFaces()).Select(f => f.properties.materialId));
-                    materials.RemoveAll(m => !used.Contains(m.materialId));
-                    if (materials.Count >= SerializationConsts.MAX_MATERIALS_PER_FILE)
-                    {
-                        OutputWindowScript.Error("This Blocks model has reached its material limit.");
-                        return false;
-                    }
-                }
                 materials.Add(material);
+                PruneUnusedBlocksMaterials(materials, meshes);
             }
             var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
             string limitError = after.SerializationLimitError(shape == null ? source : null);

@@ -164,9 +164,9 @@ namespace TiltBrush
                 }
                 var frame = sourceToDisplay * mesh.GetTransform();
                 meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, mapMaterial, origin));
-                if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE) return null;
             }
-            return result;
+            PruneUnusedBlocksMaterials(materials, meshes);
+            return materials.Count <= SerializationConsts.MAX_MATERIALS_PER_FILE ? result : null;
         }
 
         private static MMesh CopyBlocksPart(MMesh mesh, int id, int group, Matrix4x4 frame,
