@@ -20,11 +20,20 @@ namespace TiltBrush
         private int m_BooleanMode;
         private MMesh m_Cutter;
         private float m_CutterScale = 1;
-        private ModelWidget m_CheckedBooleanWidget;
-        private MMesh m_CheckedBooleanPart;
-        private Matrix4x4 m_CheckedCutterFrame;
+        private struct BooleanCandidate
+        {
+            public ModelWidget Widget;
+            public MMesh Part;
+            public PeltzerFile Document;
+            public Matrix4x4 PartFrame, ModelFrame, CutterInModel;
+            public float Distance;
+            public int Order;
+        }
+
+        private readonly List<BooleanCandidate> m_BooleanCandidates = new();
+        private readonly List<BooleanCandidate> m_CheckedCandidates = new();
+        private int m_OverlapIndex = -1;
         private float m_NextOverlapCheck;
-        private PeltzerFile m_CheckedDocument;
         private Operation m_CheckedOperation;
         private Color32 m_CheckedColor;
         private PeltzerMaterial m_CutterMaterial;
@@ -76,11 +85,7 @@ namespace TiltBrush
             center = frame.MultiplyPoint3x4(m_Cutter.localBounds.center);
             DrawWire(m_Cutter, frame);
             var bounds = TransformBounds(m_Cutter.localBounds, frame);
-            ModelWidget target = null;
-            MMesh targetPart = null;
-            var targetFrame = Matrix4x4.identity;
-            var modelFrame = Matrix4x4.identity;
-            float closest = float.PositiveInfinity;
+            m_BooleanCandidates.Clear();
             foreach (var widget in WidgetManager.m_Instance.ModelWidgets.Concat(WidgetManager.m_Instance.EditableModelWidgets))
             {
                 if (!CanTarget(widget, App.Scene.ActiveCanvas)) continue;
@@ -100,16 +105,17 @@ namespace TiltBrush
                         local = filter.transform.localToWorldMatrix;
                     }
                     else continue;
-                    float distance = renderer.bounds.SqrDistance(center);
-                    if (distance >= closest) continue;
-                    closest = distance;
-                    target = widget;
-                    targetPart = mesh;
-                    targetFrame = local * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
-                    modelFrame = targetFrame * mesh.GetTransform().inverse;
+                    var partFrame = local * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                    var modelFrame = partFrame * mesh.GetTransform().inverse;
+                    m_BooleanCandidates.Add(new BooleanCandidate
+                    {
+                        Widget = widget, Part = mesh, Document = doc,
+                        PartFrame = partFrame, ModelFrame = modelFrame, CutterInModel = modelFrame.inverse * frame,
+                        Distance = renderer.bounds.SqrDistance(center), Order = m_BooleanCandidates.Count
+                    });
                 }
             }
-            if (target == null)
+            if (m_BooleanCandidates.Count == 0)
             {
                 ClearBooleanPreview();
                 if (down) OutputWindowScript.Error("No Blocks model overlaps the cutter.");
@@ -117,54 +123,89 @@ namespace TiltBrush
             }
             try
             {
-                var toModel = modelFrame.inverse * frame;
-                var doc = target is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                    target.EditableBlocksDocument ?? target.Model.BlocksSource;
+                // Bounds only establish search order. A nearer bounding box may
+                // surround empty space, especially in a multi-part Blocks layer.
+                m_BooleanCandidates.Sort((a, b) => a.Distance == b.Distance
+                    ? a.Order.CompareTo(b.Order) : a.Distance.CompareTo(b.Distance));
                 var operation = BooleanModes[m_BooleanMode];
                 Color32 color = App.BrushColor.CurrentColor;
-                bool changed = target != m_CheckedBooleanWidget || targetPart != m_CheckedBooleanPart ||
-                    doc != m_CheckedDocument || operation != m_CheckedOperation || !color.Equals(m_CheckedColor);
-                if (changed || (!toModel.Equals(m_CheckedCutterFrame) && (down || Time.unscaledTime >= m_NextOverlapCheck)))
+                if (NeedsBooleanCheck(operation, color, down))
                 {
                     ClearBooleanPreview();
-                    m_CheckedBooleanWidget = target;
-                    m_CheckedBooleanPart = targetPart;
-                    m_CheckedDocument = doc;
                     m_CheckedOperation = operation;
                     m_CheckedColor = color;
-                    m_CheckedCutterFrame = toModel;
                     m_NextOverlapCheck = Time.unscaledTime + 0.1f;
-                    m_CutterMaterial = BlocksModelImporter.PaintMaterial(doc, color);
-                    var cutter = TransformMesh(m_Cutter, toModel, 0, MMesh.GROUP_NONE, Vector3.zero,
-                        Quaternion.identity, m_CutterMaterial.materialId);
-                    if (HasBooleanOverlap(targetPart, cutter))
-                        m_BooleanResult = EvaluateBoolean(doc, targetPart, cutter, operation);
-                    if (!down && m_BooleanResult != null)
-                        m_BooleanPreview.Build(target, doc, m_BooleanResult, m_CutterMaterial, operation == Operation.SPLIT);
+                    PeltzerFile cutterDocument = null;
+                    Matrix4x4 cutterFrame = default;
+                    MMesh cutter = null;
+                    for (int i = 0; i < m_BooleanCandidates.Count; i++)
+                    {
+                        var candidate = m_BooleanCandidates[i];
+                        m_CheckedCandidates.Add(candidate);
+                        if (candidate.Document != cutterDocument || !candidate.CutterInModel.Equals(cutterFrame))
+                        {
+                            cutterDocument = candidate.Document;
+                            cutterFrame = candidate.CutterInModel;
+                            m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color);
+                            cutter = TransformMesh(m_Cutter, cutterFrame, 0, MMesh.GROUP_NONE,
+                                Vector3.zero, Quaternion.identity, m_CutterMaterial.materialId);
+                        }
+                        if (!HasBooleanOverlap(candidate.Part, cutter)) continue;
+                        m_OverlapIndex = i;
+                        m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation);
+                        if (!down && m_BooleanResult != null)
+                            m_BooleanPreview.Build(candidate.Widget, candidate.Document, m_BooleanResult, m_CutterMaterial,
+                                operation == Operation.SPLIT);
+                        break;
+                    }
                 }
+                var selected = m_BooleanCandidates[Math.Max(0, m_OverlapIndex)];
                 if (down)
                 {
                     var result = m_BooleanResult;
                     var material = m_CutterMaterial;
                     ClearBooleanPreview();
-                    if (result != null) target.EditBlocksMeshes(source => source == doc ? result : null, material);
+                    if (result != null)
+                        selected.Widget.EditBlocksMeshes(source => source == selected.Document ? result : null, material);
                     else OutputWindowScript.Error("No valid Boolean result at this cutter position.");
                 }
-                else if (m_BooleanResult != null) m_BooleanPreview.Draw(modelFrame);
+                else if (m_BooleanResult != null) m_BooleanPreview.Draw(selected.ModelFrame);
                 else
                 {
                     if (m_BooleanTargetMaterial == null)
                         m_BooleanTargetMaterial = new Material(m_Material) { color = new Color(1, 0.65f, 0.2f) };
-                    DrawWire(targetPart, targetFrame, m_BooleanTargetMaterial);
+                    DrawWire(selected.Part, selected.PartFrame, m_BooleanTargetMaterial);
                 }
             }
             catch (Exception ex)
             {
-                m_BooleanPreview.Clear();
-                m_BooleanResult = null;
+                ClearBooleanPreview();
                 Debug.LogWarning($"[BlocksBoolean] Rejected operation: {ex.Message}");
                 if (down) OutputWindowScript.Error("Could not apply the Boolean operation to this geometry.");
             }
+            finally
+            {
+                m_BooleanCandidates.Clear();
+            }
+        }
+
+        private bool NeedsBooleanCheck(Operation operation, Color32 color, bool down)
+        {
+            // Only candidates up to the first real hit can influence the result.
+            // Throttle moving previews, but always check the exact pose on apply.
+            if (operation != m_CheckedOperation || !color.Equals(m_CheckedColor) ||
+                m_CheckedCandidates.Count == 0 || m_CheckedCandidates.Count > m_BooleanCandidates.Count ||
+                (m_OverlapIndex < 0 && m_CheckedCandidates.Count != m_BooleanCandidates.Count)) return true;
+            for (int i = 0; i < m_CheckedCandidates.Count; i++)
+            {
+                var previous = m_CheckedCandidates[i];
+                var current = m_BooleanCandidates[i];
+                if (previous.Widget != current.Widget || previous.Part != current.Part ||
+                    previous.Document != current.Document) return true;
+                if ((down || Time.unscaledTime >= m_NextOverlapCheck) &&
+                    !previous.CutterInModel.Equals(current.CutterInModel)) return true;
+            }
+            return false;
         }
 
         private static bool HasBooleanOverlap(MMesh target, MMesh cutter)
@@ -194,9 +235,8 @@ namespace TiltBrush
         {
             m_BooleanPreview.Clear();
             m_BooleanResult = null;
-            m_CheckedDocument = null;
-            m_CheckedBooleanWidget = null;
-            m_CheckedBooleanPart = null;
+            m_CheckedCandidates.Clear();
+            m_OverlapIndex = -1;
         }
 
         private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter, Operation operation)
