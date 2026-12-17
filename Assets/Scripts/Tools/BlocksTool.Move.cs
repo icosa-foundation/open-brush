@@ -416,7 +416,7 @@ namespace TiltBrush
                 return;
             }
             if (!desktop && held && m_MeshHandles.Active != Handle.None &&
-                InputManager.Brush.DuplicateSelectionHeld())
+                InputManager.m_Instance.DuplicateSelectionHeld(InputManager.Brush))
             {
                 // Stamp the preview pose. Layer adoption may replace the original parts
                 // too, so rebind the ongoing drag to their remapped document slots.
