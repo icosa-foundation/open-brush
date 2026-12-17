@@ -140,14 +140,18 @@ namespace TiltBrush
                 var p = aligned.MultiplyPoint3x4(src.Points[i]);
                 var q = aligned.MultiplyPoint3x4(src.Points[(i + 1) % src.Points.Length]);
                 var sourceEdge = q - p;
-                if (sourceEdge.sqrMagnitude <= 1e-12f) continue;
+                if (sourceEdge.sqrMagnitude <= 1e-10f) continue;
                 for (int j = 0; j < dst.Points.Length; j++)
                 {
                     if (!dst.IsBoundary(j)) continue;
                     var u = to.MultiplyPoint3x4(dst.Points[j]);
                     var v = to.MultiplyPoint3x4(dst.Points[(j + 1) % dst.Points.Length]);
                     var edge = v - u;
-                    if (edge.sqrMagnitude <= 1e-12f) continue;
+                    // A short crossing edge can be entirely inside PointReach. Only
+                    // refine the face alignment when closer to parallel than perpendicular.
+                    float dot = Vector3.Dot(sourceEdge, edge);
+                    if (edge.sqrMagnitude <= 1e-10f || 2 * dot * dot <= sourceEdge.sqrMagnitude * edge.sqrMagnitude)
+                        continue;
                     if (!Overlaps(p, q, u, edge) && !Overlaps(u, v, p, sourceEdge)) continue;
                     var line = edge.normalized;
                     float distance = (Vector3.Cross(p - u, line).magnitude + Vector3.Cross(q - u, line).magnitude) * 0.5f;
@@ -160,13 +164,17 @@ namespace TiltBrush
             var direction = (d - c).normalized;
             if (Vector3.Dot(b - a, direction) < 0) direction = -direction;
             var edgeTurn = Quaternion.FromToRotation(b - a, direction);
-            var snappedA = c + Vector3.Project(a - c, direction);
-            var snappedB = snappedA + edgeTurn * (b - a);
+            // Rotate about the midpoint so reversing the loop gives the same slide.
+            var midpoint = (a + b) * 0.5f;
+            var snappedMidpoint = c + Vector3.Project(midpoint - c, direction);
+            var halfEdge = edgeTurn * (b - a) * 0.5f;
+            var snappedA = snappedMidpoint - halfEdge;
+            var snappedB = snappedMidpoint + halfEdge;
             Vector3 shift = Vector3.zero;
             float shortest = PointReach * PointReach;
             CheckCorner(c - snappedA); CheckCorner(d - snappedA);
             CheckCorner(c - snappedB); CheckCorner(d - snappedB);
-            var edgePose = Align(a, snappedA + shift, edgeTurn);
+            var edgePose = Align(midpoint, snappedMidpoint + shift, edgeTurn);
             edgePose.Correction *= flush.Correction;
             edgePose.From = center;
             edgePose.To = edgePose.Correction.MultiplyPoint3x4(center);
