@@ -12,6 +12,8 @@ namespace TiltBrush
         private readonly BlocksTargetPreview m_SurfaceTarget = new();
         private BlocksSurfaceStroke m_SurfaceStroke;
         private bool m_PaintWhole;
+        private float m_NextPaintFeedback;
+        private (ModelWidget widget, MMesh mesh, int? face, Color32 color) m_LastPaint;
         private bool m_DeletePart;
         private readonly BlocksResultPreview m_DissolvePreview = new();
         private FaceHit m_DissolveHover;
@@ -83,7 +85,7 @@ namespace TiltBrush
 
         private void UpdateSurfaceAction(Ray ray, bool down, bool held, bool desktop)
         {
-            if (down || !held) m_SurfaceStroke = null;
+            if (down || !held) EndSurfaceStroke();
             bool sample = Mode == EditMode.Eyedropper;
             bool dissolve = Mode == EditMode.Erase && m_DeletePart;
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
@@ -124,9 +126,31 @@ namespace TiltBrush
             m_Material.color = Color.cyan;
             if (!held && !down)
                 m_SurfaceTarget.Draw(hit, m_PaintWhole, new Color32(paint.r, paint.g, paint.b, 210));
-            else if (hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, paint, m_PaintWhole,
-                m_SurfaceStroke ??= new BlocksSurfaceStroke()))
-                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+            else PaintTarget(hit, paint);
+        }
+
+        private void EndSurfaceStroke()
+        {
+            m_SurfaceStroke = null;
+            m_LastPaint = default;
+        }
+
+        private void PaintTarget(FaceHit hit, Color32 paint)
+        {
+            // A stationary whole-mesh brush would otherwise scan every face each frame.
+            // An edit replaces the native mesh, so revisiting a changed part still works.
+            int? face = m_PaintWhole ? null : hit.Face.id;
+            if (m_LastPaint.widget == hit.Widget && m_LastPaint.mesh == hit.Mesh &&
+                m_LastPaint.face == face && m_LastPaint.color.Equals(paint))
+                return;
+
+            bool changed = hit.Widget.PaintBlocksFace(hit.Mesh.id, hit.Face.id, paint, m_PaintWhole,
+                m_SurfaceStroke ??= new BlocksSurfaceStroke());
+            m_LastPaint = (hit.Widget, hit.Mesh, face, paint);
+            if (!changed || Time.unscaledTime < m_NextPaintFeedback) return;
+            // Open Blocks Painter limits feedback to twice a second during a sweep.
+            m_NextPaintFeedback = Time.unscaledTime + 0.5f;
+            InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
     }
 }

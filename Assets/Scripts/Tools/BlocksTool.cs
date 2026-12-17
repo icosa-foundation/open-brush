@@ -86,7 +86,8 @@ namespace TiltBrush
         public override bool CanAdjustSize() => false;
         public override bool AllowsWidgetManipulation() => !InputBlocked();
         public override bool AllowWorldTransformation() => !InputBlocked();
-        public override bool InputBlocked() => Dragging || m_Placing || m_Sweeping || m_StepTargets != null;
+        public override bool InputBlocked() =>
+            Dragging || m_Placing || m_Sweeping || m_StepTargets != null || m_SurfaceStroke != null;
 
         public override void EnableTool(bool enable)
         {
@@ -152,7 +153,7 @@ namespace TiltBrush
         {
             keepMeshes = keepMeshes && !InputBlocked() && m_Selection.Count > 0 &&
                 !(m_Selection[0].Widget is EditableModelWidget);
-            m_SurfaceStroke = null;
+            EndSurfaceStroke();
             ClearDissolvePreview();
             ClearBooleanPreview();
             ClearSurfacePreview();
