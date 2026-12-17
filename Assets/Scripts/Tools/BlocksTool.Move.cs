@@ -288,12 +288,14 @@ namespace TiltBrush
             if ((Dragging && !held) || stepReleased)
             {
                 RestoreMoveSurfaces();
+                bool keepSelection = m_MeshHandles.Active != Handle.None;
+                List<FaceHit> next = null;
                 if (m_GroupStep) SetMeshGroup(targets);
                 else if ((Dragging && m_Clone) || !motion.isIdentity)
-                    ApplyMeshMotion(targets, motion, worldTurn, Dragging && m_Clone);
-                m_MeshScale = 1;
-                m_Mirror = Matrix4x4.identity;
+                    next = ApplyMeshMotion(targets, motion, worldTurn, Dragging && m_Clone, keepSelection);
+                else if (keepSelection) next = new List<FaceHit>(targets);
                 CancelGesture();
+                if (next != null) m_Selection.AddRange(next);
                 return;
             }
             if (m_GroupStep)
@@ -368,9 +370,14 @@ namespace TiltBrush
             return result;
         }
 
-        private static void ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn, bool clone)
+        private static List<FaceHit> ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
+            bool clone, bool keepSelection)
         {
-            targets[0].Widget.EditBlocksMeshes(doc =>
+            var widget = targets[0].Widget;
+            var canvas = widget.Canvas;
+            var indices = keepSelection ? new List<int>(targets.Count) : null;
+            var owner = keepSelection ? ModelWidget.LayerBlocksModel(canvas) : null;
+            bool changed = widget.EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
                 var origin = meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / meshes.Count;
@@ -396,11 +403,43 @@ namespace TiltBrush
                     var localTurn = (frame.inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
                     var result = TransformMesh(mesh, local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
+                    int index = clone ? meshes.Count : meshes.IndexOf(mesh);
                     if (clone) meshes.Add(result);
-                    else meshes[meshes.IndexOf(mesh)] = result;
+                    else meshes[index] = result;
+                    indices?.Add(index);
+                }
+                if (keepSelection && owner != null && owner != widget)
+                {
+                    // Absorbing another model appends visible parts in document order,
+                    // skipping erased placeholders and assigning fresh mesh IDs.
+                    int slot = owner.EditableBlocksDocument.meshes.Count;
+                    var remap = new int[meshes.Count];
+                    for (int i = 0; i < meshes.Count; i++)
+                        if (meshes[i].faceCount > 0) remap[i] = slot++;
+                    for (int i = 0; i < indices.Count; i++) indices[i] = remap[indices[i]];
                 }
                 return meshes;
             });
+            if (!keepSelection || !changed) return null;
+
+            // The edit can replace the owning widget, the part transforms and the meshes.
+            owner = ModelWidget.LayerBlocksModel(canvas);
+            if (owner == null) return null;
+            var parts = new Dictionary<int, Transform>();
+            foreach (var filter in owner.GetMeshes())
+                if (filter.TryGetComponent(out BlocksMeshPart part)) parts[part.DocumentIndex] = filter.transform;
+            var selection = new List<FaceHit>(targets.Count);
+            foreach (int index in indices)
+            {
+                if (!parts.TryGetValue(index, out var partTransform)) return null;
+                var mesh = owner.EditableBlocksDocument.meshes[index];
+                selection.Add(new FaceHit
+                {
+                    Widget = owner, Mesh = mesh, Face = mesh.GetFaces().First(),
+                    Part = partTransform, LocalToWorld = partTransform.localToWorldMatrix
+                });
+            }
+            return selection;
         }
     }
 }
