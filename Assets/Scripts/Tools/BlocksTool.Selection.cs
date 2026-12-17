@@ -18,6 +18,9 @@ namespace TiltBrush
         private readonly List<(int index, List<FaceHit> picks)> m_SweepSteps = new();
         private int m_SweepCursor;
         private FaceHit m_SuppressedPick;
+        // A sweep is confined to one widget. Keep its order in m_Selection,
+        // but don't rescan every previous patch when the tip reaches a new one.
+        private readonly HashSet<(MMesh, Element, int, int)> m_SweptElements = new();
 
         private readonly List<(Vector3 point, float time)> m_SweepTrail = new();
         private readonly List<Vector3> m_TrailVertices = new();
@@ -78,6 +81,7 @@ namespace TiltBrush
             m_Sweeping = false;
             m_RemovingMeshes = false;
             m_SweepSteps.Clear();
+            m_SweptElements.Clear();
             m_SweepCursor = 0;
             m_SuppressedPick = default;
         }
@@ -107,8 +111,15 @@ namespace TiltBrush
                 {
                     if (step.picks.Any(pick => !Current(pick))) { CancelGesture(); return true; }
                     m_Selection.InsertRange(step.index, step.picks);
+                    if (!MeshMode)
+                        foreach (var pick in step.picks) m_SweptElements.Add(ElementKey(pick));
                 }
-                else m_Selection.RemoveRange(step.index, step.picks.Count);
+                else
+                {
+                    m_Selection.RemoveRange(step.index, step.picks.Count);
+                    if (!MeshMode)
+                        foreach (var pick in step.picks) m_SweptElements.Remove(ElementKey(pick));
+                }
                 // Do not immediately reapply a pick still beneath the brush.
                 m_SuppressedPick = hover;
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Wand, 0.05f);
@@ -146,7 +157,8 @@ namespace TiltBrush
         {
             m_SelectCoplanar = !m_SelectCoplanar;
             if (!m_SelectCoplanar) return;
-            var selected = SelectedFaces();
+            foreach (var item in m_Selection)
+                if (item.Kind == Element.Face) m_SweptElements.Add(ElementKey(item));
             // Expand only the original seeds. Newly appended faces may have slightly different planes.
             int count = m_Selection.Count;
             bool expanded = false;
@@ -154,31 +166,25 @@ namespace TiltBrush
             {
                 var hit = m_Selection[i];
                 if (hit.Kind != Element.Face || (expanded && CanReuseRegion(hit))) continue;
-                ExpandConnected(hit, selected);
+                ExpandConnected(hit);
                 expanded = true;
             }
+            m_SweptElements.Clear();
         }
 
-        private HashSet<(ModelWidget, MMesh, int)> SelectedFaces()
-        {
-            var selected = new HashSet<(ModelWidget, MMesh, int)>();
-            foreach (var item in m_Selection)
-                if (item.Kind == Element.Face) selected.Add((item.Widget, item.Mesh, item.Face.id));
-            return selected;
-        }
-
-        // Both sweep and direct grab have already checked that the seed is new.
         private void AddElement(FaceHit hit)
         {
+            if (!m_SweptElements.Add(ElementKey(hit))) return;
             m_Selection.Add(hit);
-            if (m_SelectCoplanar && hit.Kind == Element.Face) ExpandConnected(hit, SelectedFaces());
+            if (m_SelectCoplanar && hit.Kind == Element.Face) ExpandConnected(hit);
+            if (!m_Sweeping) m_SweptElements.Clear();
         }
 
-        private void ExpandConnected(FaceHit hit, HashSet<(ModelWidget, MMesh, int)> selected)
+        private void ExpandConnected(FaceHit hit)
         {
             foreach (int id in ConnectedRegion(hit))
             {
-                if (!selected.Add((hit.Widget, hit.Mesh, id))) continue;
+                if (!m_SweptElements.Add((hit.Mesh, Element.Face, id, id))) continue;
                 var neighbor = hit;
                 neighbor.Face = hit.Mesh.GetFace(id);
                 m_Selection.Add(neighbor);
@@ -206,17 +212,17 @@ namespace TiltBrush
             return hit.Kind == Element.Vertex ? new[] { a } : new[] { a, ids[(hit.Index + 1) % ids.Count] };
         }
 
-        private static bool SameElement(FaceHit a, FaceHit b)
+        private static (MMesh, Element, int, int) ElementKey(FaceHit hit)
         {
-            if (a.Mesh != b.Mesh || a.Widget != b.Widget || a.Kind != b.Kind) return false;
-            if (a.Kind == Element.Face) return a.Face.id == b.Face.id;
-            var left = a.Face.vertexIds;
-            var right = b.Face.vertexIds;
-            int a0 = left[a.Index], b0 = right[b.Index];
-            if (a.Kind == Element.Vertex) return a0 == b0;
-            int a1 = left[(a.Index + 1) % left.Count], b1 = right[(b.Index + 1) % right.Count];
-            return (a0 == b0 && a1 == b1) || (a0 == b1 && a1 == b0);
+            if (hit.Kind == Element.Face) return (hit.Mesh, hit.Kind, hit.Face.id, hit.Face.id);
+            var ids = hit.Face.vertexIds;
+            int a = ids[hit.Index];
+            int b = hit.Kind == Element.Vertex ? a : ids[(hit.Index + 1) % ids.Count];
+            return a <= b ? (hit.Mesh, hit.Kind, a, b) : (hit.Mesh, hit.Kind, b, a);
         }
+
+        private static bool SameElement(FaceHit a, FaceHit b) =>
+            a.Widget == b.Widget && a.Face != null && b.Face != null && ElementKey(a) == ElementKey(b);
 
         private static bool Current(FaceHit hit) => Current(hit, sample: false);
 
@@ -319,8 +325,7 @@ namespace TiltBrush
             {
                 if (!held) EndSweep();
                 else if ((desktop || !HandleSweepHistory(hit)) && found &&
-                    (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget) &&
-                    !m_Selection.Any(item => SameElement(item, hit)))
+                    (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget))
                 {
                     int first = m_Selection.Count;
                     AddElement(hit);
