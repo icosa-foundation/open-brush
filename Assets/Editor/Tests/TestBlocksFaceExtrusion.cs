@@ -126,6 +126,21 @@ namespace TiltBrush
         }
 
         [Test]
+        public void ReshapeRejectsAnOpenTriangleFlattenedToALine()
+        {
+            var vertices = new Dictionary<int, Vertex>
+            {
+                { 0, new Vertex(0, Vector3.zero) }, { 1, new Vertex(1, Vector3.right) },
+                { 2, new Vertex(2, Vector3.up) }
+            };
+            var face = new Face(0, new List<int> { 0, 1, 2 }.AsReadOnly(), vertices, new FaceProperties(1));
+            var mesh = new MMesh(1, Vector3.zero, Quaternion.identity, vertices, new Dictionary<int, Face> { { 0, face } });
+            var move = Vector3.right * 0.5f - Vector3.up;
+            Assert.IsNull(MeshReshape.MoveVertices(mesh, new[] { 2 }, move));
+            Assert.AreEqual(Vector3.up, mesh.VertexPositionInMeshCoords(2));
+        }
+
+        [Test]
         public void DeleteVertexSplitsWarpedReplacementOnlyInPlanarMode()
         {
             var box = Primitives.AxisAlignedBox(1, Vector3.zero, Vector3.one, 21);

@@ -77,7 +77,10 @@ namespace com.google.apps.peltzer.client.model.util
         public static Vector3 Normalize(Vector3 vec)
         {
             Vector3 scaledVec = 1000000f * vec;
-            return scaledVec / scaledVec.magnitude;
+            // A collapsed face has no normal. NaN would bypass the area and
+            // normal checks for open surfaces, which have no volume check.
+            float magnitude = scaledVec.magnitude;
+            return magnitude > 0 && magnitude < float.PositiveInfinity ? scaledVec / magnitude : Vector3.zero;
         }
     }
 }
