@@ -447,12 +447,10 @@ namespace TiltBrush
 
         // A held contact gets a slightly larger release radius. An exact hit on
         // another feature still wins, even on very densely spaced vertices.
-        private const float ContactRetention = 1.2f;
-
         private static float ContactScore(float squaredDistance, in VertexContact? retained,
             MMesh mesh, Element kind, int id, int end) =>
             retained.HasValue && retained.Value.SameFeature(mesh, kind, id, end)
-                ? squaredDistance / (ContactRetention * ContactRetention) : squaredDistance;
+                ? squaredDistance / (BlocksSnapPose.ContactRetention * BlocksSnapPose.ContactRetention) : squaredDistance;
 
         private void FindSurfaceContact(MMesh mesh, List<Face> nearby, int moving, Matrix4x4 frame,
             Vector3 tip, Vector3 localTip, in VertexContact? retained, ref float edgeDistance, ref float faceDistance)
@@ -519,7 +517,7 @@ namespace TiltBrush
             var tip = origin + translation;
             var inverse = modelToWorld.inverse;
             var modelTip = inverse.MultiplyPoint3x4(tip);
-            float reach = retained?.Kind == Element.Vertex ? PickRadius * ContactRetention : PickRadius;
+            float reach = retained?.Kind == Element.Vertex ? PickRadius * BlocksSnapPose.ContactRetention : PickRadius;
             var region = TipRegion(modelTip, inverse, reach);
             var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
                 m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;

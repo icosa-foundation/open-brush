@@ -18,6 +18,7 @@ namespace TiltBrush
             // Stored in reference axes, so changing the snap target resets the
             // sticky turn and moving the reference carries its orientation along.
             internal Quaternion? AlignedTurn;
+            internal (int index, bool reversed)? FaceAxis;
         }
 
         private readonly Dictionary<MMesh, BlocksSnapGeometry> m_SnapGeometry = new();
@@ -143,8 +144,9 @@ namespace TiltBrush
             var axes = universal ? canvas.transform.rotation : BlocksSnapPose.PartAxes(to);
             var origin = universal ? canvas.transform.position : to.MultiplyPoint3x4(m_SnapTarget.Hit.Mesh.localBounds.center);
             var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, WorldGridSize,
-                m_SnapTarget.AlignedTurn);
+                m_SnapTarget.AlignedTurn, m_SnapTarget.FaceAxis);
             m_SnapTarget.AlignedTurn = snap.AlignedTurn;
+            m_SnapTarget.FaceAxis = snap.FaceAxis;
             DrawMoveSnapGuides(snap, to, origin, axes, source, from);
             if (!engage)
                 DrawSnapWire(source, snap.Correction * from);

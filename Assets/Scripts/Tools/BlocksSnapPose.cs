@@ -19,10 +19,12 @@ namespace TiltBrush
             return pressure >= 0.5f ? Phase.Preview : Phase.Free;
         }
 
+        internal const float ContactRetention = 1.2f;
         private const float PointReach = 0.03f * App.METERS_TO_UNITS;
         private const float AxisReach = 0.04f * App.METERS_TO_UNITS;
         internal Matrix4x4 Correction;
         internal Quaternion? AlignedTurn;
+        internal (int index, bool reversed)? FaceAxis;
         internal Vector3 From, To;
         internal bool HasEdge;
         internal Vector3 EdgeStart, EdgeEnd;
@@ -77,9 +79,15 @@ namespace TiltBrush
             Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
 
         internal static BlocksSnapPose Solve(Match match, Matrix4x4 from, Matrix4x4 to,
-            Bounds heldBounds, Vector3 targetCenter, Quaternion axes, float grid, Quaternion? previousTurn = null)
+            Bounds heldBounds, Vector3 targetCenter, Quaternion axes, float grid, Quaternion? previousTurn = null,
+            (int index, bool reversed)? previousAxis = null)
         {
-            if (match.Kind == Space.Face) return FacePose(match, from, to, grid);
+            if (match.Kind == Space.Face)
+            {
+                var facePose = FacePose(match, from, to, grid, previousAxis, out var axis);
+                facePose.FaceAxis = axis;
+                return facePose;
+            }
 
             var center = from.MultiplyPoint3x4(heldBounds.center);
             var orientation = PartAxes(from);
@@ -112,7 +120,8 @@ namespace TiltBrush
             return pose;
         }
 
-        private static BlocksSnapPose FacePose(Match match, Matrix4x4 from, Matrix4x4 to, float grid)
+        private static BlocksSnapPose FacePose(Match match, Matrix4x4 from, Matrix4x4 to, float grid,
+            (int index, bool reversed)? previousAxis, out (int index, bool reversed)? chosenAxis)
         {
             var src = match.SourceFace;
             var dst = match.TargetFace;
@@ -123,18 +132,37 @@ namespace TiltBrush
             var turn = Quaternion.FromToRotation(from.inverse.transpose.MultiplyVector(src.Normal), -normal);
             // Align the closest source edge with the representative target edge. Use the
             // closest direction of that line so grabbing an already flush part doesn't flip it.
-            float bestAngle = -1;
-            var twist = Quaternion.identity;
+            chosenAxis = null;
+            float bestScore = float.PositiveInfinity;
+            var chosen = Vector3.zero;
             for (int i = 0; i < src.Points.Length; i++)
             {
                 if (!src.IsBoundary(i)) continue;
                 var edge = turn * from.MultiplyVector(src.Edge(i)).normalized;
-                float cosine = Vector3.Dot(edge, tangent);
-                if (Mathf.Abs(cosine) <= bestAngle || edge == Vector3.zero) continue;
-                bestAngle = Mathf.Abs(cosine);
-                twist = Quaternion.FromToRotation(edge, cosine < 0 ? -tangent : tangent);
+                if (edge == Vector3.zero) continue;
+                bool reverse = Vector3.Dot(edge, tangent) < 0;
+                var candidateAxis = reverse ? -edge : edge;
+                float score = (candidateAxis - tangent).sqrMagnitude;
+                if (previousAxis is { } previous && previous.index == i)
+                {
+                    // Compare chord distances, so even a many-sided cap can
+                    // switch to a finer alignment. Retain the direction as
+                    // well as the edge when crossing perpendicular.
+                    var held = previous.reversed ? -edge : edge;
+                    float retained = (held - tangent).sqrMagnitude / (ContactRetention * ContactRetention);
+                    if (retained < score)
+                    {
+                        score = retained;
+                        reverse = previous.reversed;
+                        candidateAxis = held;
+                    }
+                }
+                if (score >= bestScore) continue;
+                bestScore = score;
+                chosenAxis = (i, reverse);
+                chosen = candidateAxis;
             }
-            turn = twist * turn;
+            if (chosenAxis.HasValue) turn = Quaternion.FromToRotation(chosen, tangent) * turn;
             var projection = center - normal * Vector3.Dot(center - origin, normal);
             if ((projection - origin).sqrMagnitude < PointReach * PointReach) return Align(center, origin, turn);
             if (grid > 0)
