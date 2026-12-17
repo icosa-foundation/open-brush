@@ -436,6 +436,7 @@ namespace com.google.apps.peltzer.client.model.core
           }
 #endif
                 committed = true;
+                targetMesh.m_ClosedSixVolume = null;
 
                 foreach (int id in deletedFaces)
                 {

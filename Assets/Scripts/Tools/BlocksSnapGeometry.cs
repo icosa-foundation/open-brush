@@ -166,7 +166,6 @@ namespace TiltBrush
         internal readonly MMesh Mesh;
         internal readonly Polygon[] Faces;
         private readonly Node m_Root;
-        private bool? m_Closed;
 
         internal BlocksSnapGeometry(MMesh mesh)
         {
@@ -259,8 +258,7 @@ namespace TiltBrush
             var upper = m_Root.Box.max;
             for (int i = 0; i < 3; i++)
                 if (point[i] <= lower[i] + tolerance || point[i] >= upper[i] - tolerance) return false;
-            m_Closed ??= MeshMath.HasClosedVolume(Mesh);
-            if (!m_Closed.Value) return false;
+            if (!MeshMath.HasClosedVolume(Mesh)) return false;
             bool inside = false;
             return Visit(m_Root) && inside;
 

@@ -72,6 +72,11 @@ namespace com.google.apps.peltzer.client.model.core
         private Dictionary<int, Vertex> verticesById;
         private Dictionary<int, Face> facesById;
 
+        // A surface drag validates many candidates against one source revision.
+        // Open surfaces and collapsed solids both contribute no reference volume.
+        private double? m_ClosedSixVolume;
+        internal double ClosedSixVolume => m_ClosedSixVolume ??= MeshMath.CalculateClosedSixVolume(this);
+
         public string SerializationLimitError()
         {
             if (vertexCount > SerializationConsts.MAX_VERTICES_PER_MESH)
@@ -534,6 +539,7 @@ namespace com.google.apps.peltzer.client.model.core
         /// </summary>
         public void RecalcBounds()
         {
+            m_ClosedSixVolume = null;
             if (verticesById.Count == 0)
             {
                 bounds = new Bounds(offset, Vector3.zero);

@@ -134,13 +134,14 @@ namespace com.google.apps.peltzer.client.model.core
         {
             // Open surfaces are supported. Require a closed, consistently wound input before
             // treating a zero or reversed signed volume as evidence of a broken solid.
-            if (!TryGetClosedVolume(source, out double before) || before == 0) return true;
-            return TryGetClosedVolume(candidate, out double after) && after / before > 1e-6 &&
-                HasSignificantVolume(candidate, after);
+            double before = source.ClosedSixVolume;
+            if (before == 0) return true;
+            double after = candidate.ClosedSixVolume;
+            return after / before > 1e-6 && HasSignificantVolume(candidate, after);
         }
 
         public static bool HasClosedVolume(MMesh mesh) =>
-            TryGetClosedVolume(mesh, out double volume) && HasSignificantVolume(mesh, volume);
+            HasSignificantVolume(mesh, mesh.ClosedSixVolume);
 
         private static bool HasSignificantVolume(MMesh mesh, double sixVolume)
         {
@@ -159,21 +160,21 @@ namespace com.google.apps.peltzer.client.model.core
             a.y * ((double)b.z * c.x - (double)b.x * c.z) +
             a.z * ((double)b.x * c.y - (double)b.y * c.x);
 
-        private static bool TryGetClosedVolume(MMesh mesh, out double volume)
+        internal static double CalculateClosedSixVolume(MMesh mesh)
         {
-            volume = 0;
+            double volume = 0;
             var unmatched = new HashSet<(int, int)>();
             var edges = new HashSet<(int, int)>();
             var center = mesh.localBounds.center;
             foreach (var face in mesh.GetFaces())
             {
                 var loop = face.vertexIds;
-                if (loop.Count < 3) return false;
+                if (loop.Count < 3) return 0;
                 var a = mesh.VertexPositionInMeshCoords(loop[0]) - center;
                 for (int i = 0; i < loop.Count; ++i)
                 {
                     int left = loop[i], right = loop[(i + 1) % loop.Count];
-                    if (left == right || !edges.Add((left, right))) return false;
+                    if (left == right || !edges.Add((left, right))) return 0;
                     if (!unmatched.Remove((right, left))) unmatched.Add((left, right));
                     if (i == 0 || i == loop.Count - 1) continue;
                     var b = mesh.VertexPositionInMeshCoords(left) - center;
@@ -181,7 +182,7 @@ namespace com.google.apps.peltzer.client.model.core
                     volume += SignedSixVolume(a, b, c);
                 }
             }
-            return unmatched.Count == 0;
+            return unmatched.Count == 0 ? volume : 0;
         }
 
         public static Vector3 CalculateNormal(List<Vertex> vertices)
