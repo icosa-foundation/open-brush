@@ -14,11 +14,8 @@ namespace TiltBrush
         {
             get
             {
-                var manager = ApiMethods.CurrentAnimationTimeline;
-                if (manager == null) return null;
-                var (track, span) = manager.GetActiveHold();
-                var widget = span.Frame.AnimatedPath;
-                return track < 0 || span.Frame.Deleted || widget == null ? null : new CameraPathApiWrapper(widget);
+                var widget = ApiMethods.CurrentAnimationTimeline?.GetActiveMotionPath();
+                return widget == null ? null : new CameraPathApiWrapper(widget);
             }
         }
 

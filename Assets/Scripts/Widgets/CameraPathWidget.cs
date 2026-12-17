@@ -261,6 +261,7 @@ namespace TiltBrush
 
         override public float GetActivationScore(Vector3 point, InputManager.ControllerName name)
         {
+            if (!m_Path.KnotsActive) return -1f;
             float nearestKnotScore = -1.0f;
             KnotDescriptor nearestResult = new KnotDescriptor();
 

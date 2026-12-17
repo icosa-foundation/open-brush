@@ -51,6 +51,7 @@ namespace TiltBrush.FrameAnimation
         int m_PreviousCanvasBatches;
         CanvasScript m_LastCanvas;
         internal CanvasScript AnimationPathCanvas { get; private set; }
+        private CameraPathWidget m_VisibleMotionPath;
         bool m_AnimationMode = true;
         float m_SliderFrameSize = 0.12f; // Visual size of frame on timeline
         float m_TimelineOffset;
@@ -2111,6 +2112,27 @@ namespace TiltBrush.FrameAnimation
             return IsTimelineLocationValid(track, frame) && GetFrameFilled(track, frame);
         }
 
+        internal CameraPathWidget GetActiveMotionPath()
+        {
+            if (Timeline == null || GetTimelineLength() == 0) return null;
+            var (track, span) = GetActiveHold();
+            return track < 0 || span.Frame.Deleted ? null : span.Frame.AnimatedPath;
+        }
+
+        // Duplicated holds can have exactly overlapping curves. Keep every widget
+        // alive for playback and saving, but only expose the active hold's controls.
+        internal void RefreshMotionPathControls()
+        {
+            var widgets = WidgetManager.m_Instance;
+            var active = widgets != null && widgets.CameraPathsVisible && !GetChanging()
+                ? GetActiveMotionPath() : null;
+            if (active != null && !active.gameObject.activeSelf) active = null;
+            if (active == m_VisibleMotionPath) return;
+            if (m_VisibleMotionPath != null) m_VisibleMotionPath.Path.SetKnotsActive(false);
+            m_VisibleMotionPath = active;
+            if (active != null) active.Path.SetKnotsActive(true);
+        }
+
         public void DetachAnimationPath(CameraPathWidget path)
         {
             var affected = new HashSet<CanvasScript>();
@@ -2131,6 +2153,7 @@ namespace TiltBrush.FrameAnimation
             });
             // Hidden drawings can also retain a pose from an earlier playhead visit.
             foreach (var canvas in affected) RestoreCanvasBasePose(canvas);
+            RefreshMotionPathControls();
         }
 
         internal CameraPathWidget AttachAnimationPath(CameraPathWidget pathwidget, int trackNum, int frameNum)
@@ -2139,8 +2162,6 @@ namespace TiltBrush.FrameAnimation
             moveTransform.transform.SetParent(AnimationPathCanvas.transform);
 
             pathwidget.SetPathAnimation(true);
-            // Loading, copying and Undo must all respect the current path tool visibility.
-            pathwidget.Path.SetKnotsActive(WidgetManager.m_Instance.CameraPathsVisible);
 
             pathwidget.Path.timelineLocation = (trackNum, frameNum);
 
@@ -2154,6 +2175,8 @@ namespace TiltBrush.FrameAnimation
                         value.DrawingId, value.Deleted, value.FrameExists,
                         pathwidget, value.SpanIdentity));
             });
+            RefreshMotionPathControls();
+            if (pathwidget != m_VisibleMotionPath) pathwidget.Path.SetKnotsActive(false);
             // Undo can restore a path while playback is stopped midway through a hold.
             int current = FrameOn;
             if (current >= frameNum && current < endFrame)
@@ -2705,12 +2728,12 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
-        private static void SetAnimationPathActive(CameraPathWidget path, bool active)
+        private void SetAnimationPathActive(CameraPathWidget path, bool active)
         {
             if (active) path.gameObject.SetActive(true);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(path.GetTiltMeterCost(), up: active);
-            path.Path.SetKnotsActive(active && WidgetManager.m_Instance.CameraPathsVisible);
             if (!active) path.gameObject.SetActive(false);
+            RefreshMotionPathControls();
             WidgetManager.m_Instance.ValidateCurrentCameraPath();
             if (active) App.Switchboard.TriggerCameraPathCreated();
             else App.Switchboard.TriggerCameraPathDeleted();
@@ -2980,6 +3003,7 @@ namespace TiltBrush.FrameAnimation
             App.Scene.ActiveCanvas = ResolveEditingCanvas(trackNum, frameNum);
             m_FrameOn = Math.Clamp((int)frameNum, 0, Timeline[trackNum].Frames.Count - 1);
             FocusFrame(frameNum);
+            RefreshMotionPathControls();
             UpdateNodes();
             UpdateTimelineNob();
         }
@@ -3444,6 +3468,9 @@ namespace TiltBrush.FrameAnimation
         // and observes the playhead after Update has advanced it.
         private void LateUpdate()
         {
+            // Track switches outside the timeline and playback can also change the active hold.
+            if (m_VisibleMotionPath != null || WidgetManager.m_Instance?.CameraPathsVisible == true)
+                RefreshMotionPathControls();
             // A stopped playhead has no playback tick. Coalesce knot drag samples before
             // either the canvas or the IMM preview renders the edited path.
             if (!m_Playing && m_EditedPaths.Count != 0)

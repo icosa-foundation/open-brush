@@ -204,7 +204,7 @@ namespace TiltBrush
                 // Show the head if we're not looping, unless camera paths are invisible.
                 if (NumPositionKnots > 0)
                 {
-                    bool headHidden = PathLoops || !WidgetManager.m_Instance.CameraPathsVisible;
+                    bool headHidden = PathLoops || !KnotsActive || !WidgetManager.m_Instance.CameraPathsVisible;
                     PositionKnots[0].gameObject.SetActive(!headHidden);
                     PositionKnots[NumPositionKnots - 1].SetVisuallySpecial(headHidden);
                 }
@@ -262,8 +262,11 @@ namespace TiltBrush
             Segments.Clear();
         }
 
+        internal bool KnotsActive { get; private set; }
+
         public void SetKnotsActive(bool active)
         {
+            KnotsActive = active;
             for (int i = 0; i < AllKnots.Count; ++i)
             {
                 AllKnots[i].gameObject.SetActive(active);

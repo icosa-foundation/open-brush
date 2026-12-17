@@ -3443,6 +3443,13 @@ namespace TiltBrush.Tests
             Assert.AreNotSame(createPath.Widget, duplicateMotion._CameraPathWidget);
             Assert.AreNotSame(motion.positionKnots[0]._Knot, duplicateMotion.positionKnots[0]._Knot);
             Assert.AreSame(duplicateMotion._CameraPathWidget, manager.Timeline[0].Frames[5].AnimatedPath);
+            WidgetManager.m_Instance.CameraPathsVisible = true;
+            Assert.IsFalse(createPath.Widget.Path.KnotsActive);
+            Assert.IsTrue(duplicateMotion._CameraPathWidget.Path.KnotsActive);
+            manager.SelectTimelineFrame(0, 0);
+            Assert.IsTrue(createPath.Widget.Path.KnotsActive);
+            Assert.IsFalse(duplicateMotion._CameraPathWidget.Path.KnotsActive);
+            manager.SelectTimelineFrame(0, 3);
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
             Assert.IsFalse(duplicateMotion._CameraPathWidget.gameObject.activeSelf);

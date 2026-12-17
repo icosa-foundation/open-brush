@@ -684,18 +684,8 @@ namespace TiltBrush
             return false;
         }
 
-        public bool AnyActiveAnimationPathHasAKnot()
-        {
-            var datas = AnimationPathWidgets;
-            foreach (TypedWidgetData<CameraPathWidget> data in datas)
-            {
-                if (data.WidgetScript.Path.NumPositionKnots > 0)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
+        public bool AnyActiveAnimationPathHasAKnot() =>
+            App.Scene.animationUI_manager?.GetActiveMotionPath()?.Path.NumPositionKnots > 0;
 
         public void DeleteCameraPath(GrabWidget cameraPathWidgetScript)
         {
@@ -734,11 +724,12 @@ namespace TiltBrush
                     for (int i = 0; i < m_CameraPathWidgets.Count; ++i)
                     {
                         CameraPathWidget cpw = m_CameraPathWidgets[i].m_WidgetScript as CameraPathWidget;
-                        if (cpw.gameObject.activeSelf)
+                        if (cpw.gameObject.activeSelf && !cpw.Path.belongsToAnimation)
                         {
                             cpw.Path.SetKnotsActive(m_CameraPathsVisible);
                         }
                     }
+                    App.Scene.animationUI_manager?.RefreshMotionPathControls();
 
                     if (!m_CameraPathsVisible)
                     {

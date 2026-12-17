@@ -142,7 +142,9 @@ namespace TiltBrush
             {
                 var created = CameraPathWidget.CreateFromSaveData(m_PathData, m_Canvas);
                 m_PathData = null;
-                created.Path.RefreshEntirePath();
+                created.Path.RefreshAfterTransform();
+                if (!m_AnimationPathLocation.HasValue && WidgetManager.m_Instance.CameraPathsVisible)
+                    created.Path.SetKnotsActive(true);
                 m_Widget = created;
                 m_TiltMeterCost = created.GetTiltMeterCost();
             }

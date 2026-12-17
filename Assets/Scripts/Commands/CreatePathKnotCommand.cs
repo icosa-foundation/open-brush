@@ -108,7 +108,7 @@ namespace TiltBrush
             // scale correction, even when the command runs again after Undo.
             m_CreatedKnot.RefreshHandleScale();
             m_CreatedKnot.RefreshVisuals();
-            if (m_Widget.Path.belongsToAnimation && !WidgetManager.m_Instance.CameraPathsVisible)
+            if (m_Widget.Path.belongsToAnimation && !m_Widget.Path.KnotsActive)
             {
                 // Position insertion also creates a segment renderer.
                 m_Widget.Path.SetKnotsActive(false);

@@ -147,7 +147,13 @@ namespace TiltBrush
                 return;
             }
 
-            var widgets = WidgetManager.m_Instance.CameraPathWidgets;
+            // A frame or track change can hide the path targeted by the previous input sample.
+            if (m_LastValidPath != null && !m_LastValidPath.Path.KnotsActive) m_LastValidPath = null;
+            if (m_ExtendPath != null && !m_ExtendPath.Path.KnotsActive)
+            {
+                m_ExtendPath = null;
+                m_ExtendPathType = ExtendPathType.None;
+            }
             Transform toolAttachXf = InputManager.Brush.Geometry.ToolAttachPoint;
 
             bool input = InputManager.m_Instance.GetCommand(InputManager.SketchCommands.Activate);
@@ -314,7 +320,7 @@ namespace TiltBrush
                 {
                     CheckToRemoveKnot(toolAttachXf.position);
                 }
-                else if (m_LastPlacedKnot != null)
+                else if (m_LastPlacedKnot != null && m_LastPlacedKnotPath != null && m_LastPlacedKnotPath.Path.KnotsActive)
                 {
                     // Holding input from last frame can allow us to manipulate a just placed position knot.
                     WidgetManager.m_Instance.PathTinter.TintKnot(m_LastPlacedKnot.knot);
@@ -379,7 +385,8 @@ namespace TiltBrush
                     // Rotation knots hide when we grab them, make sure it's enabled.
                     if (m_LastPlacedKnot.knot.KnotType == CameraPathKnot.Type.Rotation)
                     {
-                        m_LastPlacedKnot.knot.gameObject.SetActive(true);
+                        m_LastPlacedKnot.knot.gameObject.SetActive(
+                            m_LastPlacedKnotPath != null && m_LastPlacedKnotPath.Path.KnotsActive);
                         SketchControlsScript.m_Instance.CameraPathCaptureRig.OverridePreviewWidgetPathT(null);
                     }
                 }
@@ -535,7 +542,7 @@ namespace TiltBrush
                 {
                     CameraPathWidget widget = data.WidgetScript;
                     Debug.AssertFormat(widget != null, "Non-CameraPathWidget in CameraPathWidget list");
-                    if (!widget.gameObject.activeInHierarchy) continue;
+                    if (!widget.gameObject.activeInHierarchy || !widget.Path.KnotsActive) continue;
 
                     // Check our tool attach point against the path.  If there is a collision, we're going
                     // to jump the position of our mesh to the point on the path.
@@ -634,7 +641,7 @@ namespace TiltBrush
         void CheckToRemoveKnot(Vector3 pos)
         {
             var currentPath = WidgetManager.m_Instance.GetCurrentCameraPath();
-            if (currentPath != null)
+            if (currentPath != null && currentPath.WidgetScript.Path.KnotsActive)
             {
                 bool knotRemoved = currentPath.WidgetScript.RemoveKnotAtPosition(pos);
                 if (knotRemoved)
