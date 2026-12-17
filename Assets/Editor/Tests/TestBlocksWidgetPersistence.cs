@@ -359,7 +359,7 @@ namespace TiltBrush
             Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Mouse ray picks the new cube");
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.IsNotNull(hit.Widget.EditableBlocksDocument);
-            AssertAdoptedBlocksBounds(hit.Widget);
+            AssertBoundsMatchDisplay(hit.Widget);
             tool.SelectMode(BlocksTool.EditMode.Extrude);
             Assert.IsFalse(BlocksTool.FindTarget(ray, false, false, out _), "VR requires proximity");
             ray = new Ray(hit.Point + hit.PullVector.normalized * 0.01f, hit.PullVector.normalized);
@@ -367,18 +367,18 @@ namespace TiltBrush
             tool.UpdateGesture(ray, Quaternion.identity, true, true, false, Vector2.zero);
             tool.UpdateGesture(moved, Quaternion.identity, false, true, false, Vector2.zero);
             Assert.IsFalse(tool.AllowsWidgetManipulation(), "The pull owns the active gesture");
-            Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount, "Preview only");
+            Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes.Single(m => m.id == hit.Mesh.id).faceCount, "Preview only");
             Assert.IsTrue(hit.Part.GetComponent<Renderer>().forceRenderingOff, "The solid extrusion preview is visible");
             // Release at the starting position. The cap should stay where it was last shown.
             tool.UpdateGesture(ray, Quaternion.identity, false, false, false, Vector2.zero);
-            var extruded = hit.Widget.EditableBlocksDocument.meshes[0];
+            var extruded = hit.Widget.EditableBlocksDocument.meshes.Single(m => m.id == hit.Mesh.id);
             Assert.AreEqual(10, extruded.faceCount);
             var cap = extruded.GetFace(hit.Face.id);
             var capPoint = hit.LocalToWorld.MultiplyPoint3x4(extruded.VertexPositionInMeshCoords(cap.vertexIds[0]) * App.METERS_TO_UNITS);
             Assert.Less((capPoint - hit.Vertex(hit.Face.vertexIds[0]) - (moved.origin - ray.origin)).magnitude, 1e-5f);
             Assert.IsFalse(hit.Part.GetComponent<Renderer>().forceRenderingOff);
             SketchMemoryScript.m_Instance.StepBack();
-            Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes[0].faceCount);
+            Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes.Single(m => m.id == hit.Mesh.id).faceCount);
             tool.SelectMode(BlocksTool.EditMode.Reshape);
             foreach (var kind in new[] { BlocksTool.Element.Vertex, BlocksTool.Element.Edge, BlocksTool.Element.Face })
             {
@@ -427,7 +427,7 @@ namespace TiltBrush
             Assert.IsFalse(renderer.forceRenderingOff);
             var after = hit.Widget.EditableBlocksDocument;
             Assert.AreNotSame(before, after, kind.ToString());
-            var reopened = BlocksModelImporter.Read(BlocksModelImporter.Write(after)).meshes.Single();
+            var reopened = BlocksModelImporter.Read(BlocksModelImporter.Write(after)).meshes.Single(m => m.id == hit.Mesh.id);
             foreach (var vertex in hit.Mesh.GetVertices())
             {
                 var expected = vertex.loc;

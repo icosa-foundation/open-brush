@@ -236,6 +236,20 @@ namespace TiltBrush
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(this));
                 return true;
             }
+            // The importer centers a document on its mean mesh offset. Keep that
+            // center stable when an edit appends parts with their own native poses.
+            if (meshes.Count > source.meshes.Count)
+            {
+                var origin = source.meshes.Aggregate(Vector3.zero, (sum, m) => sum + m.offset) / source.meshes.Count;
+                for (int i = source.meshes.Count; i < meshes.Count; i++)
+                {
+                    var part = meshes[i];
+                    if (part.offset.Equals(origin)) continue;
+                    var delta = Quaternion.Inverse(part.rotation) * (part.offset - origin);
+                    meshes[i] = BlocksTool.TransformMesh(part, Matrix4x4.Translate(delta),
+                        part.id, part.groupId, origin, part.rotation);
+                }
+            }
             // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
             var materials = source.materials;
             if (material != null && !materials.Exists(m => m.materialId == material.materialId))

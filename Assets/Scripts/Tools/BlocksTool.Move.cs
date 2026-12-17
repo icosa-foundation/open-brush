@@ -278,7 +278,7 @@ namespace TiltBrush
 
         // Bake motion into native vertices. Keeping the mean mesh offset fixed preserves
         // the widget origin when the .blocks payload is embedded and subsequently imported.
-        private static MMesh TransformMesh(MMesh source, Matrix4x4 motion, int id, int group, Vector3 offset,
+        internal static MMesh TransformMesh(MMesh source, Matrix4x4 motion, int id, int group, Vector3 offset,
             Quaternion rotation, int? material = null)
         {
             var result = source.CloneWithNewIdAndGroup(id, group);
