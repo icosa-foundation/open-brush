@@ -541,8 +541,13 @@ namespace TiltBrush.Tests
                 Assert.AreEqual(0.25f, controller.Volume);
                 Assert.AreEqual(revision, drawing.ContentRevision);
                 yield return WaitForSound(true);
-                // Change looping on a suspended Unity source so the short fixture cannot
-                // finish while waiting for the distance slider to settle.
+                // Keep the short fixture suspended while testing slider mute and looping.
+                controller.Volume = 0f;
+                Assert.IsTrue(source.mute);
+                Assert.IsTrue(media.Single().TryRefresh(canvas, out var silent));
+                Assert.AreEqual(0f, silent.Properties.Sound.Gain);
+                controller.Volume = 0.25f;
+                Assert.IsFalse(source.mute);
                 controller.Loop = false;
                 var edited = new List<ImmAnimationMedia>();
                 Assert.IsTrue(ImmAnimationMedia.TryAdd(1, canvas, widget, media, edited));

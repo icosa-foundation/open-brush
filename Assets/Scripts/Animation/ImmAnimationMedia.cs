@@ -130,8 +130,12 @@ namespace TiltBrush.FrameAnimation
             if (widget.transform.parent != canvas.transform || controller == null || !controller.Initialized)
                 return false;
             var source = controller.m_SoundClipAudioSource;
-            if (source == null || source.clip == null || source.mute || !source.enabled ||
-                source.pitch != 1f || source.panStereo != 0f || source.outputAudioMixerGroup != null)
+            // SoundClipController mutes as well as zeroing volume at the bottom of
+            // its slider. This is still a playing clip with zero gain. An externally
+            // muted source with stored nonzero volume needs the canvas mute state.
+            if (source == null || source.clip == null || !source.enabled ||
+                (source.mute && source.volume != 0f) || source.pitch != 1f ||
+                source.panStereo != 0f || source.outputAudioMixerGroup != null)
                 return false;
 
             // A paused or partially spatialized source cannot be reproduced by a playing
