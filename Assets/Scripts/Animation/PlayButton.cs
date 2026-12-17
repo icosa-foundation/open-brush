@@ -16,11 +16,26 @@ namespace TiltBrush.FrameAnimation
 {
     public class PlayButton : TiltBrush.Layers.ToggleButton
     {
+        private AnimationUI_Manager m_Manager;
+
+        private void OnEnable()
+        {
+            m_Manager = GetComponentInParent<AnimationUI_Manager>();
+            if (m_Manager == null) return;
+            m_Manager.PlaybackChanged += SetButtonActivation;
+            SetButtonActivation(m_Manager.IsPlaying);
+        }
+
+        protected override void OnDisable()
+        {
+            if (m_Manager != null) m_Manager.PlaybackChanged -= SetButtonActivation;
+            base.OnDisable();
+        }
+
         protected override void OnButtonPressed()
         {
-            base.OnButtonPressed();
-            var uiManager = GetComponentInParent<AnimationUI_Manager>();
-            uiManager.ToggleAnimation();
+            // The timeline owns the toggle state, including changes made through the API.
+            m_Manager?.ToggleAnimation();
         }
     }
 } // namespace TiltBrush.FrameAnimation

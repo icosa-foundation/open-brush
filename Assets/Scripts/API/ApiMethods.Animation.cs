@@ -19,16 +19,34 @@ namespace TiltBrush
 {
     public static partial class ApiMethods
     {
-        private static AnimationUI_Manager GetEditableTimeline()
+        private static AnimationUI_Manager GetAnimationTimeline(bool editing = true)
         {
             var manager = App.Scene?.animationUI_manager;
-            if (manager == null || manager.Timeline == null || manager.GetTimelineLength() == 0 ||
-                manager.GetChanging())
+            if (manager == null || manager.Timeline == null || manager.GetTimelineLength() == 0)
             {
-                Debug.LogWarning("[OB_ANIMATION_API] Open a sketch and stop playback or scrubbing before editing.");
+                Debug.LogWarning("[OB_ANIMATION_API] Open a sketch before using the timeline.");
+                return null;
+            }
+            if (editing && manager.GetChanging())
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Stop playback or scrubbing before editing.");
                 return null;
             }
             return manager;
+        }
+
+        [ApiEndpoint("animation.play", "Play the animation from the beginning. Has no effect during playback or scrubbing.")]
+        public static void PlayAnimation()
+        {
+            var manager = GetAnimationTimeline(editing: false);
+            if (manager != null && !manager.GetChanging()) manager.StartAnimation();
+        }
+
+        [ApiEndpoint("animation.stop", "Stop playback and make the current frame editable.")]
+        public static void StopAnimation()
+        {
+            var manager = GetAnimationTimeline(editing: false);
+            if (manager != null && manager.IsPlaying) manager.StopAnimation();
         }
 
         [ApiEndpoint("animation.frame",
@@ -36,7 +54,7 @@ namespace TiltBrush
             "3,1")]
         public static void SelectAnimationFrame(int frame, int track = -1)
         {
-            var manager = GetEditableTimeline();
+            var manager = GetAnimationTimeline();
             if (manager == null) return;
 
             // The timeline retains deleted tracks for Undo. Use the same ordering
@@ -57,7 +75,7 @@ namespace TiltBrush
         [ApiEndpoint("animation.duplicate", "Duplicate the current drawing after its hold.")]
         public static void DuplicateAnimationFrame()
         {
-            if (GetEditableTimeline() == null) return;
+            if (GetAnimationTimeline() == null) return;
             if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new DuplicateFrameCommand()))
                 Debug.LogWarning("[OB_ANIMATION_API] Select a drawing to duplicate.");
         }
@@ -65,7 +83,7 @@ namespace TiltBrush
         [ApiEndpoint("animation.split", "Split a held drawing at the current frame into two independently editable drawings.")]
         public static void SplitAnimationFrame()
         {
-            if (GetEditableTimeline() == null) return;
+            if (GetAnimationTimeline() == null) return;
             if (!SketchMemoryScript.m_Instance.PerformAndRecordCommand(new SplitFrameCommand()))
                 Debug.LogWarning("[OB_ANIMATION_API] Select a frame inside a held drawing to split it.");
         }

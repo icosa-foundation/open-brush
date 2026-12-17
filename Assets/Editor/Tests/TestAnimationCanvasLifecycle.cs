@@ -1837,11 +1837,20 @@ namespace TiltBrush.Tests
             {
                 manager.ConfigurePlaybackDiagnosticsForTests(false, differential: false);
                 manager.ConfigureDrawingRenderProxiesForTests(true);
-                manager.StartAnimation();
+                var transitions = new List<bool>();
+                manager.PlaybackChanged += transitions.Add;
+                ApiMethods.PlayAnimation();
+                ApiMethods.PlayAnimation();
                 manager.ApplyPlaybackFrameForTests(1);
+                LogAssert.Expect(LogType.Warning, "[OB_ANIMATION_API] Stop playback or scrubbing before editing.");
+                ApiMethods.SelectAnimationFrame(0);
+                Assert.AreEqual(1, manager.FrameOn);
                 manager.ApplyPlaybackFrameForTests(3);
                 Assert.IsNull(selected.Canvas);
-                manager.StopAnimation();
+                ApiMethods.StopAnimation();
+                ApiMethods.StopAnimation();
+                manager.PlaybackChanged -= transitions.Add;
+                CollectionAssert.AreEqual(new[] { true, false }, transitions);
 
                 Assert.IsNull(skipped.Canvas);
                 Assert.IsNotNull(selected.Canvas);

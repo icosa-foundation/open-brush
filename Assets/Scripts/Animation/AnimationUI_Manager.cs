@@ -42,6 +42,8 @@ namespace TiltBrush.FrameAnimation
         int m_previousTrackScrollOffset = 0;
 
         bool m_Playing;
+        internal bool IsPlaying => m_Playing;
+        internal event Action<bool> PlaybackChanged;
         bool m_Scrolling;
         int m_PreviousShowingFrame = -1;
         int m_PreviousCanvasBatches;
@@ -4646,6 +4648,7 @@ namespace TiltBrush.FrameAnimation
             ApplyFullFrameVisibility(FrameOn, includeEmptyCanvases: false);
             if (!m_Scrolling && m_ImmHasWidgetCandidates) m_ImmDrawingDirty = true;
             m_Playing = true;
+            PlaybackChanged?.Invoke(true);
         }
 
         // A candidate layer can still be preparing, or fail to present. Only
@@ -4684,6 +4687,7 @@ namespace TiltBrush.FrameAnimation
         public void StopAnimation()
         {
             m_Playing = false;
+            PlaybackChanged?.Invoke(false);
             HideImmTrack();
             RestoreCanvasPlaybackRendering();
             if (!m_Scrolling) RestoreVisibleDrawingCanvases();
