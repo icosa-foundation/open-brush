@@ -384,6 +384,7 @@ namespace TiltBrush.FrameAnimation
             public CanvasScript CreatedCanvas;
             public List<Stroke> CreatedStrokes;
             internal List<SymmetryMirror> CreatedMirrors;
+            internal CreateWidgetCommand CreatedPath;
             internal bool Applied = true;
             internal AnimationTimelineModel.Snapshot InactiveTimeline;
             internal List<AnimationDrawingId> CreatedDrawings;
@@ -2171,6 +2172,10 @@ namespace TiltBrush.FrameAnimation
             return widget;
         }
 
+        private CreateWidgetCommand CopyMotionPath(CameraPathWidget source, (int, int) location,
+            BaseCommand parent = null) =>
+            new CreateWidgetCommand(source.CopyForCanvas(AnimationPathCanvas), AnimationPathCanvas, parent, location);
+
         internal CameraPathWidget ReplaceAnimationPath(int track, FrameProjection.ProjectedSpan span,
             CameraPathWidget source)
         {
@@ -2182,7 +2187,7 @@ namespace TiltBrush.FrameAnimation
             var location = (track, span.StartFrame);
             var create = source == null
                 ? new CreateWidgetCommand(edit, location)
-                : new CreateWidgetCommand(source.CopyForCanvas(AnimationPathCanvas), AnimationPathCanvas, edit, location);
+                : CopyMotionPath(source, location, edit);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
             return (CameraPathWidget)create.Widget;
         }
@@ -4653,12 +4658,16 @@ namespace TiltBrush.FrameAnimation
         public void RestoreKeyFrameOperation(KeyFrameOperation operation, (int, int) selection)
         {
             if (operation?.Succeeded != true) return;
+            // The widget command owns the copy. Detach it before saving the inactive
+            // timeline, then reattach only after its drawing has returned on Redo.
+            if (operation.Applied) operation.CreatedPath?.Undo();
             // Keep the departing drawings alive before removing their timeline references.
             // Only the inactive timeline needs a lease between Undo and Redo.
             var restoring = operation.InactiveTimeline;
             operation.InactiveTimeline = CreateTimelineSnapshot();
             RestoreTimelineSnapshot(restoring);
             operation.Applied = !operation.Applied;
+            if (operation.Applied) operation.CreatedPath?.Redo();
             foreach (var mirror in operation.CreatedMirrors)
             {
                 if (operation.Applied) SymmetryMirrors.Register(mirror);
@@ -4680,6 +4689,8 @@ namespace TiltBrush.FrameAnimation
             operation.InactiveTimeline = null;
 
             EnsureSparseTimeline();
+            if (!applied) operation.CreatedPath?.Dispose();
+            operation.CreatedPath = null;
             var removed = applied ? operation.DisplacedDrawings : operation.CreatedDrawings;
             DestroyTimelineCanvases(removed.Where(id => !m_SparseTimeline.TryGetDrawingLocation(id, out _))
                 .Select(GetCanvasForDrawing));
@@ -4720,10 +4731,18 @@ namespace TiltBrush.FrameAnimation
                         tracks, track, destination, span.Duration, newDrawing, NewEmptyFrameValue, IsSparseFrameFilled);
             });
 
+            var operation = CompleteKeyFrameOperation(
+                (track, destination), newCanvas, newStrokes, previousTimeline, createdMirrors);
+            // Duplicate repeats the entire hold. Split must not replay the full
+            // motion from the beginning on the second half of a drawing.
+            if (!splitFrame.HasValue && span.Frame.AnimatedPath != null)
+            {
+                operation.CreatedPath = CopyMotionPath(span.Frame.AnimatedPath, operation.Location);
+                operation.CreatedPath.Redo();
+            }
             SelectTimelineFrame(track, destination);
             ResetTimeline();
-            return CompleteKeyFrameOperation(
-                (track, destination), newCanvas, newStrokes, previousTimeline, createdMirrors);
+            return operation;
         }
 
         public void TimelineSlideDown(bool down)

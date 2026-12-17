@@ -79,7 +79,7 @@ namespace TiltBrush
         [LuaDocsDescription("Opens a blank frame after the current hold")]
         public static void Add() => ApiMethods.AddAnimationFrame();
 
-        [LuaDocsDescription("Copies the drawing after the current hold")]
+        [LuaDocsDescription("Copies the drawing after the current hold, including an independent copy of its motion path")]
         public static void Duplicate() => ApiMethods.DuplicateAnimationFrame();
 
         [LuaDocsDescription("Splits a hold at the playhead into two independently editable drawings")]

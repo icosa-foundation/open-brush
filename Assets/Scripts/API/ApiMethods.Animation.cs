@@ -209,7 +209,7 @@ namespace TiltBrush
         public static void ReduceAnimationFrame()
             => EditAnimationFrame(() => new ReduceFrameCommand(), "Select a hold longer than one frame.");
 
-        [ApiEndpoint("animation.duplicate", "Duplicate the current drawing after its hold.")]
+        [ApiEndpoint("animation.duplicate", "Duplicate the current drawing and its motion path after the hold.")]
         public static void DuplicateAnimationFrame()
             => EditAnimationFrame(() => new DuplicateFrameCommand(), "Select a drawing to duplicate.");
 

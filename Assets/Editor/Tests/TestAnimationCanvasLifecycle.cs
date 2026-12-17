@@ -3437,6 +3437,18 @@ namespace TiltBrush.Tests
             SketchMemoryScript.m_Instance.StepBack();
             Assert.AreEqual(-1, copy.index);
             Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
+            AnimationApiWrapper.Duplicate();
+            var duplicateMotion = AnimationApiWrapper.path;
+            Assert.AreEqual(3, manager.FrameOn);
+            Assert.AreNotSame(createPath.Widget, duplicateMotion._CameraPathWidget);
+            Assert.AreNotSame(motion.positionKnots[0]._Knot, duplicateMotion.positionKnots[0]._Knot);
+            Assert.AreSame(duplicateMotion._CameraPathWidget, manager.Timeline[0].Frames[5].AnimatedPath);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
+            Assert.IsFalse(duplicateMotion._CameraPathWidget.gameObject.activeSelf);
+            SketchMemoryScript.m_Instance.StepForward();
+            Assert.AreSame(duplicateMotion._CameraPathWidget, AnimationApiWrapper.path._CameraPathWidget);
+            SketchMemoryScript.m_Instance.StepBack();
             int knotsBefore = motion.knots.count;
             int speedIndex = motion.InsertSpeedAtTime(0.5f, 1.5f);
             Assert.AreEqual(1.5f, motion.knots[speedIndex].speed, 0.001f);
