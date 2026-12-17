@@ -84,7 +84,13 @@ namespace TiltBrush
 
         public void Clamp(int positionCount)
         {
-            t = Mathf.Clamp(t, 0.0f, Mathf.Max((positionCount - 1) - 0.0001f, 0.0f));
+            float end = positionCount - 1;
+            float last = end - 0.0001f;
+            // On long paths the usual offset can round back to the exclusive end.
+            // Use the preceding float so Floor() still selects the final segment.
+            if (last >= end)
+                last = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(end) - 1);
+            t = Mathf.Clamp(t, 0.0f, Mathf.Max(last, 0.0f));
         }
 
         public int Floor()
