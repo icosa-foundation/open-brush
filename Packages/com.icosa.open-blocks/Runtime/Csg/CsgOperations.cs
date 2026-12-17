@@ -482,89 +482,60 @@ namespace com.google.apps.peltzer.client.model.csg
         {
             Vector3 rayStart = poly.baryCenter;
             rayNormal = poly.plane.normal;
-            CsgPolygon closest = null;
-            closestPolyDist = float.MaxValue;
 
             // Deterministic source of ray perturbations. UnityEngine.Random would make CSG results
             // differ from run to run (and pollute the global random state).
             System.Random perturbationRandom = null;
 
             const int maxAttempts = 5;
-            bool done;
-            int count = 0;
-            do
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
             {
-                done = true;  // Done unless we hit a special case.
-                // Discard any partial results from a previous, aborted pass: they were computed
-                // with a different ray direction and must not be mixed with this pass.
-                closest = null;
-                closestPolyDist = float.MaxValue;
-                foreach (CsgPolygon otherPoly in wrt.polygons)
+                if (attempt > 0)
                 {
-                    float dot = Vector3.Dot(rayNormal, otherPoly.plane.normal);
-                    bool perp = Mathf.Abs(dot) < CsgMath.EPSILON;
-                    bool onOtherPlane = Mathf.Abs(otherPoly.plane.GetDistanceToPoint(rayStart)) < CsgMath.EPSILON;
-                    Vector3 projectedToOtherPlane = Vector3.zero;
-                    float signedDist = -1f;
-                    if (!perp)
-                    {
-                        CsgMath.RayPlaneIntersection(out projectedToOtherPlane, rayStart, rayNormal, otherPoly.plane);
-                        float dist = Vector3.Distance(projectedToOtherPlane, rayStart);
-                        signedDist = dist * Mathf.Sign(Vector3.Dot(rayNormal, (projectedToOtherPlane - rayStart)));
-                    }
+                    perturbationRandom ??= new System.Random(12345);
+                    rayNormal = (rayNormal + new Vector3(
+                        (float)(perturbationRandom.NextDouble() * 0.2 - 0.1),
+                        (float)(perturbationRandom.NextDouble() * 0.2 - 0.1),
+                        (float)(perturbationRandom.NextDouble() * 0.2 - 0.1))).normalized;
+                }
 
-                    if (perp && onOtherPlane)
+                CsgPolygon closest = null;
+                closestPolyDist = float.MaxValue;
+                bool ambiguous = false;
+                foreach (var other in wrt.polygons)
+                {
+                    float dot = Vector3.Dot(rayNormal, other.plane.normal);
+                    float offset = other.plane.GetDistanceToPoint(rayStart);
+                    bool onPlane = Mathf.Abs(offset) < CsgMath.EPSILON;
+                    if (Mathf.Abs(dot) < CsgMath.EPSILON)
                     {
-                        done = false;
+                        if (!onPlane) continue;
+                        ambiguous = true;
                         break;
                     }
-                    else if (perp && !onOtherPlane)
-                    {
-                        // no intersection
-                    }
-                    else if (!perp && onOtherPlane)
-                    {
-                        int isInside = CsgMath.IsInside(otherPoly, projectedToOtherPlane);
-                        if (isInside >= 0)
-                        {
-                            closestPolyDist = 0;
-                            closest = otherPoly;
-                            break;
-                        }
-                    }
-                    else if (!perp && signedDist > 0)
-                    {
-                        if (signedDist < closestPolyDist)
-                        {
-                            int isInside = CsgMath.IsInside(otherPoly, projectedToOtherPlane);
-                            if (isInside > 0)
-                            {
-                                closest = otherPoly;
-                                closestPolyDist = signedDist;
-                            }
-                            else if (isInside == 0)
-                            {
-                                // On segment, perturb and try again.
-                                done = false;
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (!done && count + 1 < maxAttempts)
-                {
-                    // Perturb the normal and try again.
-                    perturbationRandom ??= new System.Random(12345);
-                    rayNormal += new Vector3(
-                      (float)(perturbationRandom.NextDouble() * 0.2 - 0.1),
-                      (float)(perturbationRandom.NextDouble() * 0.2 - 0.1),
-                      (float)(perturbationRandom.NextDouble() * 0.2 - 0.1));
-                    rayNormal = rayNormal.normalized;
-                }
-                count++;
-            } while (!done && count < maxAttempts);
 
-            return closest;
+                    // The ray is normalized. Reuse the plane equation instead of
+                    // projecting every face and measuring back to the start.
+                    float distance = -offset / dot;
+                    if (!onPlane && (distance <= 0 || distance >= closestPolyDist)) continue;
+                    var point = CsgMath.RayPoint(rayStart, rayNormal, distance);
+                    int inside = CsgMath.IsInside(other, point);
+                    if (inside < 0) continue;
+                    if (onPlane)
+                    {
+                        closestPolyDist = 0;
+                        return other;
+                    }
+
+                    // A distant edge hit must not force a retry when a nearer
+                    // polygon gives a definite answer later in the same pass.
+                    closestPolyDist = distance;
+                    closest = other;
+                    ambiguous = inside == 0;
+                }
+                if (!ambiguous) return closest;
+            }
+            throw new System.InvalidOperationException("Could not classify a Boolean polygon after repeated boundary hits.");
         }
 
         private static bool HasUnknown(CsgPolygon poly)

@@ -40,15 +40,11 @@ namespace com.google.apps.peltzer.client.model.csg
             Ray ray = new Ray(rayStart, rayNormal);
             float d;
             plane.Raycast(ray, out d);
-            if (Math.Abs(d) > EPSILON)
-            {
-                intersection = ray.GetPoint(d);
-            }
-            else
-            {
-                intersection = rayStart;
-            }
+            intersection = RayPoint(rayStart, ray.direction, d);
         }
+
+        internal static Vector3 RayPoint(Vector3 start, Vector3 direction, float distance) =>
+            Mathf.Abs(distance) > EPSILON ? start + direction * distance : start;
 
         // Is the given point inside the given polygon.  Assumes all points are coplanar and the
         // polygon is convex.  Returns 1 if inside, -1 if outside and 0 if on boundary.
