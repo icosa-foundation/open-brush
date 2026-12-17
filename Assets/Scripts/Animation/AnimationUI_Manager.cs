@@ -1578,12 +1578,15 @@ namespace TiltBrush.FrameAnimation
             m_EmptyCanvasByTrackId.TryGetValue(trackId, out var previousPlaceholder);
             var previousActiveCanvas = App.Scene.ActiveCanvas;
             CanvasScript replacement = null;
-            if (m_ShareEmptyCanvases)
+            // A new layer usually has one empty hold. Creating a spare canvas
+            // for it only to destroy it would rescan every stroke in the sketch.
+            if (m_ShareEmptyCanvases && m_SparseTimeline.Tracks[trackIndex].Spans.Any(
+                span => span.StartFrame != selectedSpan.StartFrame && span.Value.DrawingId.IsEmpty))
             {
                 replacement = App.Scene.AddCanvas();
                 replacement.gameObject.name = populatedCanvas.gameObject.name;
                 replacement.LocalPose = populatedCanvas.LocalPose;
-                replacement.gameObject.SetActive(populatedCanvas.gameObject.activeSelf);
+                replacement.gameObject.SetActive(false);
             }
             m_EmptyCanvases.Remove(populatedCanvas);
             m_EmptyCanvasTrackIds.Remove(populatedCanvas);

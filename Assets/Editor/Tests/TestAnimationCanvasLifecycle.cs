@@ -1241,9 +1241,13 @@ namespace TiltBrush.Tests
                 App.Scene.RenameLayer(layer, "Quill paint");
                 var stroke = AddPaintStroke(layer, new Guid(Quill.BRUSH_QUILL_CYLINDER));
                 TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
+                manager.ConfigurePlaybackDiagnosticsForTests(true, differential: true);
+                manager.ResetPlaybackDiagnosticsForTests();
                 var import = new LoadQuillCommand(new List<Stroke> { stroke },
                     new List<CanvasScript> { layer }, new List<GrabWidget>());
                 Assert.IsTrue(memory.PerformAndRecordCommand(import));
+                Assert.AreEqual(0, manager.CapturePlaybackDiagnosticsForTests().GlobalStrokeScans,
+                    "Adopting a single hold must not scan the sketch for a spare empty canvas");
                 Assert.IsTrue(manager.TryGetFrameDrawingForTests(layer, out var drawing));
                 Assert.AreSame(layer, manager.GetTimelineCanvas(1, 0));
                 Assert.AreEqual((1, 0), manager.GetSerializableCanvasLocation(layer));
@@ -1267,6 +1271,7 @@ namespace TiltBrush.Tests
             }
             finally
             {
+                manager.ConfigurePlaybackDiagnosticsForTests(false, differential: true);
                 manager.ConfigureEmptyCanvasSharingForTests(true);
             }
             yield return null;
