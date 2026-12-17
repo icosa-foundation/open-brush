@@ -324,13 +324,7 @@ namespace TiltBrush
             }
         }
 
-        private bool IsCurrentTarget()
-        {
-            if (!CanTarget(m_Target.Widget, App.Scene.ActiveCanvas) || m_Target.Part == null) return false;
-            var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model?.BlocksSource;
-            return document != null && document.meshes.Contains(m_Target.Mesh);
-        }
+        private bool IsCurrentTarget() => Current(m_Target);
 
         internal static bool FindToolFace(Vector3 center, float radius, CanvasScript canvas, out FaceHit hit,
             ModelWidget widget = null, bool sample = false, bool pickParts = false)

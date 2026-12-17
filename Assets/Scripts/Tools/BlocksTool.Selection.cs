@@ -72,6 +72,22 @@ namespace TiltBrush
             return doc != null && doc.meshes.Contains(hit.Mesh);
         }
 
+        // A sweep can outlive a world or widget grab. Rebase cached hit points before
+        // the next gesture, keeping the original frame fixed once dragging starts.
+        private void RefreshSelectionFrames()
+        {
+            for (int i = 0; i < m_Selection.Count; i++)
+            {
+                var hit = m_Selection[i];
+                var frame = hit.Widget is EditableModelWidget shape
+                    ? shape.BlocksLocalToWorld : hit.Part.localToWorldMatrix;
+                if (frame == hit.LocalToWorld) continue;
+                hit.Point = frame.MultiplyPoint3x4(hit.LocalToWorld.inverse.MultiplyPoint3x4(hit.Point));
+                hit.LocalToWorld = frame;
+                m_Selection[i] = hit;
+            }
+        }
+
         private void UpdateElements(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta)
         {
             if (Dragging)
@@ -81,6 +97,7 @@ namespace TiltBrush
                 return;
             }
             m_Selection.RemoveAll(hit => !Current(hit));
+            RefreshSelectionFrames();
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit);
             bool removeElement = desktop ? Keyboard.current?.semicolonKey.wasPressedThisFrame == true :
                 InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.AltActivate);

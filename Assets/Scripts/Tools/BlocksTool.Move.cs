@@ -185,6 +185,7 @@ namespace TiltBrush
             if ((m_StepTargets ?? m_Selection).Any(h => !Current(h))) { CancelGesture(); return; }
             FaceHit hover = default;
             bool idle = !Dragging && m_StepTargets == null;
+            if (idle) RefreshSelectionFrames();
             bool handleHit = idle && !desktop && !m_Sweeping && m_Selection.Count > 0 &&
                 BeginMeshHandle(ray.origin, down);
             if (handleHit) hover = m_Selection[0];
