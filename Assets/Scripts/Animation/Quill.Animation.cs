@@ -57,8 +57,31 @@ namespace TiltBrush
             return ImmStrokeReader.SharpQuillCompat.ReadImmAsSequence(path, includePictures: true);
         }
 
-        // Opt-in editable paint import. Preserve the drawing table rather than
-        // sampling at playback speed, so fast source frames remain editable.
+        // Match IMM's floor-to-frame sampling before wrapping the source cycle.
+        // Changing offsets and limited repeats cannot be represented by rotating
+        // one table. Keep the original drawings intact and report those cases.
+        private static int FirstPaintFrame(SQ.LayerPaint paint, ref bool omittedKeys)
+        {
+            var offsets = paint.Animation?.Keys?.Offset;
+            if (offsets?.Count > 1 || (offsets?.Count == 1 && offsets[0].Time > 0))
+            {
+                omittedKeys = true;
+                return 0;
+            }
+
+            double ticks = paint.Animation?.StartOffset ?? 0;
+            if (offsets?.Count == 1 && offsets[0].Value != 0) ticks = offsets[0].Value;
+            if (ticks == 0 || paint.Frames.Count < 2) return 0;
+            if (!(ticks >= 0 && ticks <= int.MaxValue) || paint.Framerate <= 0 || paint.MaxRepeatCount != 0)
+            {
+                omittedKeys = true;
+                return 0;
+            }
+            const int ticksPerSecond = 12600;
+            return (int)((long)ticks * paint.Framerate / ticksPerSecond % paint.Frames.Count);
+        }
+
+        // Keep every source frame editable even when the playback rates differ.
         internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 rootWorld,
             int maxStrokes, string layerName, string projectPath,
             Dictionary<string, ReferenceImage> imageCache, string imageDirectory, string soundDirectory)
@@ -86,8 +109,10 @@ namespace TiltBrush
 
                 var keys = layer.Animation?.Keys;
                 hasAnimationKeys |= keys?.Transform?.Count > 0 || keys?.Opacity?.Count > 0 ||
-                    keys?.Visibility?.Count > 1 || keys?.Offset?.Count > 1 || keys?.Action?.Count > 0 ||
-                    (layer.Animation?.StartOffset ?? 0) != 0;
+                    keys?.Visibility?.Count > 1 || keys?.Action?.Count > 0 ||
+                    (layer is not SQ.LayerPaint && (keys?.Offset?.Count > 1 ||
+                        (keys?.Offset?.Count == 1 && keys.Offset[0].Value != 0) ||
+                        (layer.Animation?.StartOffset ?? 0) != 0));
                 if (layer is SQ.LayerGroup group)
                 {
                     foreach (var child in group.Children)
@@ -124,7 +149,7 @@ namespace TiltBrush
                     throw new InvalidDataException($"Layer {track.Name} has drawings but no frame table.");
                 var toLayer = toScene * world;
                 foreach (var hold in AnimationTimelineOperations.EnumerateDrawingHolds(
-                    paint.Frames, paint.Drawings.Count))
+                    paint.Frames, paint.Drawings.Count, FirstPaintFrame(paint, ref hasAnimationKeys)))
                 {
                     var drawing = paint.Drawings[hold.Drawing];
                     if (drawing?.Data?.Strokes == null)

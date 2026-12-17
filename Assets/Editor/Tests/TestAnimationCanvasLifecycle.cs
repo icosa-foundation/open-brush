@@ -1347,7 +1347,10 @@ namespace TiltBrush.Tests
             paint.Drawings.Add(new SQ.Drawing());
             paint.Drawings.Add(new SQ.Drawing());
             paint.Drawings[1].Data.Strokes.Add(ink);
-            paint.Frames.AddRange(new[] { 1, 1, 0, 1, 0, 1 });
+            // Advance one cycle plus two frames, starting with a two-frame ink hold.
+            paint.Frames.AddRange(new[] { 0, 1, 1, 1, 0, 1 });
+            paint.Animation.Keys.Offset.Clear();
+            paint.Animation.Keys.Offset.Add(new SQ.Keyframe<int>(0, 12600, SQ.Interpolation.None));
             root.Children.Add(paint);
 
             var world = App.Scene.transform.localToWorldMatrix;

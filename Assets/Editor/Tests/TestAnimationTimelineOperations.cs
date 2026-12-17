@@ -27,6 +27,8 @@ namespace TiltBrush.Tests
             var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
                 new[] { 2, 2, 0, 1, 1, 2 }, 3);
             CollectionAssert.AreEqual(new[] { (2, 2), (0, 1), (1, 2), (2, 1) }, holds);
+            CollectionAssert.AreEqual(new[] { (0, 1), (1, 2), (2, 3) },
+                AnimationTimelineOperations.EnumerateDrawingHolds(new[] { 2, 2, 0, 1, 1, 2 }, 3, 2));
             CollectionAssert.AreEqual(new[] { (0, 1) },
                 AnimationTimelineOperations.EnumerateDrawingHolds(new int[0], 1));
             Assert.Throws<System.ArgumentOutOfRangeException>(() =>

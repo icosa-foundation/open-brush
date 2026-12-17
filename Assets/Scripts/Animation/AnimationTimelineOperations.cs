@@ -24,19 +24,26 @@ namespace TiltBrush.FrameAnimation
         // Quill and IMM store one drawing index per frame. A drawing can
         // return after a gap, and inserted keys need not be in drawing order.
         internal static IEnumerable<(int Drawing, int Duration)> EnumerateDrawingHolds(
-            IReadOnlyList<int> frames, int drawingCount)
+            IReadOnlyList<int> frames, int drawingCount, int firstFrame = 0)
         {
             if (frames == null) throw new ArgumentNullException(nameof(frames));
             if (drawingCount < 0) throw new ArgumentOutOfRangeException(nameof(drawingCount));
             if (frames.Count == 0 && drawingCount == 1) yield return (0, 1);
+            if (firstFrame < 0 || (firstFrame != 0 && firstFrame >= frames.Count))
+                throw new ArgumentOutOfRangeException(nameof(firstFrame));
+
+            // Read exactly one cycle. A hold can cross the original table boundary.
+            int SourceIndex(int frame) => frame < frames.Count - firstFrame
+                ? firstFrame + frame : frame - (frames.Count - firstFrame);
             for (int start = 0; start < frames.Count;)
             {
-                int drawing = frames[start];
+                int source = SourceIndex(start);
+                int drawing = frames[source];
                 if ((uint)drawing >= (uint)drawingCount)
                     throw new ArgumentOutOfRangeException(nameof(frames),
-                        $"Frame {start + 1} references drawing index {drawing} outside the drawing table.");
+                        $"Frame {source + 1} references drawing index {drawing} outside the drawing table.");
                 int end = start + 1;
-                while (end < frames.Count && frames[end] == drawing) ++end;
+                while (end < frames.Count && frames[SourceIndex(end)] == drawing) ++end;
                 yield return (drawing, end - start);
                 start = end;
             }
