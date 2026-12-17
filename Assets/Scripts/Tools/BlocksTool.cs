@@ -315,6 +315,8 @@ namespace TiltBrush
                 m_History.CommandUndo += OnHistoryChanged;
                 m_History.CommandRedo += OnHistoryChanged;
             }
+            // The stick can return to neutral between drags or while pointing at empty space.
+            if (!desktop && m_StickLatched && ReadStick().sqrMagnitude < 0.09f) m_StickLatched = false;
             TrimWireMeshes();
             if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper || Mode == EditMode.Erase)
             {

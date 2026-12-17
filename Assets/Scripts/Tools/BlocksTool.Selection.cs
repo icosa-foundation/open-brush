@@ -299,9 +299,14 @@ namespace TiltBrush
             : InputManager.Wand.GetCommand(InputManager.SketchCommands.Activate);
 
         // One step per deflection, re-armed on return to the centre.
+        private static Vector2 ReadStick()
+        {
+            var stick = InputManager.Brush.GetThumbStickValue();
+            return stick.sqrMagnitude < 0.09f ? InputManager.Brush.GetPadValue() : stick;
+        }
+
         private Vector2 StickStep(bool desktop)
         {
-            Vector2 value;
             if (desktop)
             {
                 var keyboard = Keyboard.current;
@@ -313,10 +318,9 @@ namespace TiltBrush
                 float scroll = Mouse.current?.scroll.ReadValue().y ?? 0;
                 return scroll == 0 ? Vector2.zero : Vector2.up * Mathf.Sign(scroll);
             }
-            value = InputManager.Brush.GetThumbStickValue();
-            if (value.sqrMagnitude < 0.09f) value = InputManager.Brush.GetPadValue();
-            if (value.sqrMagnitude < 0.09f) m_StickLatched = false;
-            if (m_StickLatched || value.sqrMagnitude < 0.36f) return Vector2.zero;
+            if (m_StickLatched) return Vector2.zero;
+            var value = ReadStick();
+            if (value.sqrMagnitude < 0.36f) return Vector2.zero;
             m_StickLatched = true;
             return Mathf.Abs(value.y) >= Mathf.Abs(value.x) ? Vector2.up * Mathf.Sign(value.y) :
                 Vector2.right * Mathf.Sign(value.x);
