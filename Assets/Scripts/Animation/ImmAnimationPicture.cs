@@ -60,7 +60,9 @@ namespace TiltBrush.FrameAnimation
             if (widget is not ImageWidget image || !image.IsImageValid() || image.transform.parent != canvas.transform ||
                 !image.Showing || image.UseLegacyTint || !image.TwoSided || image.ExtrusionDepth != 0 ||
                 image.ImageTexture is not Texture2D texture || !texture.isReadable ||
-                (texture.format != TextureFormat.RGBA32 && texture.format != TextureFormat.RGB24) ||
+                texture != image.ReferenceImage.FullSize ||
+                (texture.format != TextureFormat.RGBA32 && texture.format != TextureFormat.ARGB32 &&
+                    texture.format != TextureFormat.RGB24) ||
                 !Mathf.Approximately(image.ReferenceImage.ImageAspect, (float)texture.width / texture.height))
                 return false;
 
@@ -84,10 +86,14 @@ namespace TiltBrush.FrameAnimation
                 properties.PictureImage = cached.Properties.PictureImage;
             else
             {
-                bool alpha = texture.format == TextureFormat.RGBA32;
+                bool alpha = texture.format != TextureFormat.RGB24;
+                // Cached reference images may be ARGB. Color32 always exposes RGBA bytes.
+                var pixels = texture.format == TextureFormat.ARGB32
+                    ? System.Runtime.InteropServices.MemoryMarshal.AsBytes(texture.GetPixels32().AsSpan()).ToArray()
+                    : texture.GetPixelData<byte>(0).ToArray();
                 var encoded = ImmAuthoringImage.Create(texture.width, texture.height, alpha ? 4 : 3,
                     alpha ? ImmAuthoringImageEncoding.Rgba8 : ImmAuthoringImageEncoding.Rgb8,
-                    texture.GetPixelData<byte>(0).ToArray());
+                    pixels);
                 if (!encoded.Succeeded) return false;
                 properties.PictureImage = encoded.Value;
             }
