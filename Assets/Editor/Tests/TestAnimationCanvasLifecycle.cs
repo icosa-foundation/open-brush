@@ -3694,6 +3694,14 @@ namespace TiltBrush.Tests
                     manager.SelectTimelineFrame(0, 1);
                     Assert.IsFalse(canvas.gameObject.activeSelf);
                     var hidden = widget.GetAudioSaveState();
+                    var sounds = new LayerApiWrapper(canvas).sounds;
+                    Assert.AreEqual(1, sounds.count);
+                    Assert.AreEqual(playing, sounds[0].playing);
+                    sounds[0].volume = 0.35f;
+                    Assert.AreEqual(0.35f, widget.GetAudioSaveState().volume, 0.001f);
+                    Assert.IsFalse(source.isPlaying);
+                    SketchMemoryScript.m_Instance.StepBack();
+                    Assert.AreEqual(hidden.volume, sounds[0].volume, 0.001f);
                     Assert.AreEqual(!playing, hidden.paused);
                     Assert.That(hidden.time, Is.EqualTo(3f).Within(0.2f));
                     manager.SelectTimelineFrame(0, 0);

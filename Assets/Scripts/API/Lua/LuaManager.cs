@@ -1073,6 +1073,8 @@ namespace TiltBrush
             RegisterApiClass(script, "Vector4", typeof(Vector4ApiWrapper));
             RegisterApiClass(script, "Video", typeof(VideoApiWrapper));
             RegisterApiClass(script, "VideoList", typeof(VideoListApiWrapper));
+            RegisterApiClass(script, "Sound", typeof(SoundApiWrapper));
+            RegisterApiClass(script, "SoundList", typeof(SoundListApiWrapper));
             RegisterApiClass(script, "Visualizer", typeof(VisualizerApiWrapper));
             RegisterApiClass(script, "Vox", typeof(VoxApiWrapper));
             RegisterApiClass(script, "Wand", typeof(WandApiWrapper));

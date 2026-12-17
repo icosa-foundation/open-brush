@@ -393,6 +393,8 @@ namespace TiltBrush
             set => m_LastSelectedImage = value;
         }
 
+        public SoundClipWidget LastSelectedSound { get; private set; }
+
         public VideoWidget LastSelectedVideo
         {
             get => m_LastSelectedVideo;
@@ -1057,6 +1059,8 @@ namespace TiltBrush
             LastSelectedImage = imageWidget != null ? imageWidget : LastSelectedImage;
             var videoWidget = widgets.LastOrDefault(w => w is VideoWidget) as VideoWidget;
             LastSelectedVideo = videoWidget != null ? videoWidget : LastSelectedVideo;
+            var sound = widgets.LastOrDefault(w => w is SoundClipWidget) as SoundClipWidget;
+            if (sound != null) LastSelectedSound = sound;
             var modelWidget = widgets.LastOrDefault(w => w is ModelWidget) as ModelWidget;
             LastSelectedModel = modelWidget != null ? modelWidget : LastSelectedModel;
             var stencilWidget = widgets.LastOrDefault(w => w is StencilWidget) as StencilWidget;

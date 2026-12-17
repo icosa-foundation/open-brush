@@ -79,8 +79,7 @@ namespace TiltBrush
             {
                 if (SelectedSoundClip != null)
                 {
-                    WidgetPropertyCommand.Set(m_SelectedSoundClipWidget, "SoundPlaying", !SelectedSoundClip.Playing,
-                        w => w.SoundClipController.Playing, (w, v) => w.SoundClipController.Playing = v);
+                    MediaPlaybackCommands.SetPlaying(m_SelectedSoundClipWidget, !SelectedSoundClip.Playing);
                 }
             }
         }
@@ -93,8 +92,7 @@ namespace TiltBrush
             {
                 if (SelectedSoundClip != null)
                 {
-                    WidgetPropertyCommand.Set(m_SelectedSoundClipWidget, "SoundVolume", value,
-                        w => w.SoundClipController.Volume, (w, v) => w.SoundClipController.Volume = v);
+                    MediaPlaybackCommands.SetVolume(m_SelectedSoundClipWidget, value);
                 }
             }
         }
@@ -104,8 +102,7 @@ namespace TiltBrush
             SoundClip.SoundClipController soundClip = SelectedSoundClip;
             if (soundClip != null)
             {
-                WidgetPropertyCommand.Set(m_SelectedSoundClipWidget, "SoundLoop", btn.ToggleState,
-                    w => w.SoundClipController.Loop, (w, v) => w.SoundClipController.Loop = v);
+                MediaPlaybackCommands.SetLoop(m_SelectedSoundClipWidget, btn.ToggleState);
             }
         }
 
@@ -114,8 +111,7 @@ namespace TiltBrush
             SoundClip.SoundClipController soundClip = SelectedSoundClip;
             if (soundClip != null)
             {
-                WidgetPropertyCommand.Set(m_SelectedSoundClipWidget, "SoundSpatialBlend", btn.ToggleState ? 1f : 0f,
-                    w => w.SoundClipController.SpatialBlend, (w, v) => w.SoundClipController.SpatialBlend = v);
+                MediaPlaybackCommands.SetSpatialBlend(m_SelectedSoundClipWidget, btn.ToggleState ? 1f : 0f);
             }
         }
 
@@ -126,8 +122,7 @@ namespace TiltBrush
             {
                 if (SelectedSoundClip != null)
                 {
-                    WidgetPropertyCommand.Set(m_SelectedSoundClipWidget, "SoundMinDistance", value,
-                        w => w.SoundClipController.MinDistance, (w, v) => w.SoundClipController.MinDistance = v);
+                    MediaPlaybackCommands.SetMinDistance(m_SelectedSoundClipWidget, value);
                 }
             }
         }
@@ -139,8 +134,7 @@ namespace TiltBrush
             {
                 if (SelectedSoundClip != null)
                 {
-                    WidgetPropertyCommand.Set(m_SelectedSoundClipWidget, "SoundMaxDistance", value,
-                        w => w.SoundClipController.MaxDistance, (w, v) => w.SoundClipController.MaxDistance = v);
+                    MediaPlaybackCommands.SetMaxDistance(m_SelectedSoundClipWidget, value);
                 }
             }
         }

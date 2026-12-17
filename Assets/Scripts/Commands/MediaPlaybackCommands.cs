@@ -1,0 +1,31 @@
+namespace TiltBrush
+{
+    // Panel and script edits share Undo keys, symmetry propagation and the controller's
+    // notification to IMM when the widget is attached to an animation drawing.
+    internal static class MediaPlaybackCommands
+    {
+        internal static void SetPlaying(SoundClipWidget widget, bool value) =>
+            WidgetPropertyCommand.Set(widget, "SoundPlaying", value,
+                w => w.SoundClipController.Playing, (w, v) => w.SoundClipController.Playing = v);
+
+        internal static void SetVolume(SoundClipWidget widget, float value) =>
+            WidgetPropertyCommand.Set(widget, "SoundVolume", value,
+                w => w.SoundClipController.Volume, (w, v) => w.SoundClipController.Volume = v);
+
+        internal static void SetLoop(SoundClipWidget widget, bool value) =>
+            WidgetPropertyCommand.Set(widget, "SoundLoop", value,
+                w => w.SoundClipController.Loop, (w, v) => w.SoundClipController.Loop = v);
+
+        internal static void SetSpatialBlend(SoundClipWidget widget, float value) =>
+            WidgetPropertyCommand.Set(widget, "SoundSpatialBlend", value,
+                w => w.SoundClipController.SpatialBlend, (w, v) => w.SoundClipController.SpatialBlend = v);
+
+        internal static void SetMinDistance(SoundClipWidget widget, float value) =>
+            WidgetPropertyCommand.Set(widget, "SoundMinDistance", value,
+                w => w.SoundClipController.MinDistance, (w, v) => w.SoundClipController.MinDistance = v);
+
+        internal static void SetMaxDistance(SoundClipWidget widget, float value) =>
+            WidgetPropertyCommand.Set(widget, "SoundMaxDistance", value,
+                w => w.SoundClipController.MaxDistance, (w, v) => w.SoundClipController.MaxDistance = v);
+    }
+}

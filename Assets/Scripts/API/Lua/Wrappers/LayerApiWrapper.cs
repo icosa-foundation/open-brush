@@ -45,6 +45,9 @@ namespace TiltBrush
         [LuaDocsDescription("All the videos on this layer")]
         public VideoListApiWrapper videos => new(DrawingWidgets<VideoWidget>());
 
+        [LuaDocsDescription("All the sounds on this layer")]
+        public SoundListApiWrapper sounds => new(DrawingWidgets<SoundClipWidget>());
+
         [LuaDocsDescription("All the models on this layer")]
         public ModelListApiWrapper models => new(DrawingWidgets<ModelWidget>());
 
@@ -63,6 +66,7 @@ namespace TiltBrush
                 tags.UnionWith(strokes._Strokes.Select(x => x.Group));
                 tags.UnionWith(images._Images.Select(x => x.Group));
                 tags.UnionWith(videos._Videos.Select(x => x.Group));
+                tags.UnionWith(sounds._Sounds.Select(x => x.Group));
                 tags.UnionWith(models._Models.Select(x => x.Group));
                 tags.UnionWith(guides._Guides.Select(x => x.Group));
                 tags.UnionWith(cameraPaths._CameraPaths.Select(x => x.Group));

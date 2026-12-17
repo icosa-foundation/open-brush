@@ -61,6 +61,7 @@ namespace TiltBrush
                 tags.UnionWith(strokes._Strokes.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(images._Images.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(videos._Videos.Select(x => (x.Group, x.Canvas)));
+                tags.UnionWith(sounds._Sounds.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(models._Models.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(guides._Guides.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(cameraPaths._CameraPaths.Select(x => (x.Group, x.Canvas)));
@@ -77,6 +78,11 @@ namespace TiltBrush
         [LuaDocsDescription(@"Returns a list of active video widgets in the sketch")]
         public static VideoListApiWrapper videos => new(
             WidgetManager.m_Instance.ActiveVideoWidgets.Select(w => w.WidgetScript).ToList()
+        );
+
+        [LuaDocsDescription(@"Returns a list of active sound widgets in the sketch")]
+        public static SoundListApiWrapper sounds => new(
+            WidgetManager.m_Instance.ActiveSoundClipWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active model widgets in the sketch")]
