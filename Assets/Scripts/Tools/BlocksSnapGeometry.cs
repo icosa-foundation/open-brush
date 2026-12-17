@@ -111,6 +111,25 @@ namespace TiltBrush
                 if (Mathf.Abs(Normal.z) > Mathf.Abs(Normal[drop])) drop = 2;
                 m_X = (drop + 1) % 3;
                 m_Y = (drop + 2) % 3;
+
+                // A concave loop can put the vertex mean in empty space, causing
+                // both false mesh intersections and a center snap into a notch.
+                if (Points.Length > 3 && !Contains(Center))
+                {
+                    float largest = 0;
+                    foreach (var triangle in face.GetTriangulation(mesh))
+                    {
+                        var a = mesh.VertexPositionInMeshCoords(triangle.vertId0);
+                        var b = mesh.VertexPositionInMeshCoords(triangle.vertId1);
+                        var c = mesh.VertexPositionInMeshCoords(triangle.vertId2);
+                        float area = Vector3.Cross(b - a, c - a).sqrMagnitude;
+                        if (area <= largest) continue;
+                        var point = (a + b + c) / 3f;
+                        if (!Contains(point)) continue;
+                        Center = point;
+                        largest = area;
+                    }
+                }
             }
 
             internal bool IsBoundary(int i) => (m_RenderDiagonals & (1 << i)) == 0;
