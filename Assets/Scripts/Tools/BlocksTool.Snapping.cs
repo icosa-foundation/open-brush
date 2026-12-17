@@ -106,7 +106,7 @@ namespace TiltBrush
             // snapping off. Match group moves, reshape and constrained handles.
             var grid = SelectionManager.m_Instance.ConfiguredSnappingGridSize * canvas.Pose.scale;
             var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid);
-            DrawMoveSnapGuides(snap, to, origin, axes, from);
+            DrawMoveSnapGuides(snap, to, origin, axes, source, from);
             if (!engage)
                 DrawSnapWire(source, snap.Correction * from);
             if (engage) correction = snap.Correction;
@@ -121,15 +121,16 @@ namespace TiltBrush
             DrawWire(mesh, frame, m_SnapPreviewMaterial);
         }
 
-        private void DrawMoveSnapGuides(BlocksSnapPose snap, Matrix4x4 to, Vector3 origin, Quaternion axes, Matrix4x4 from)
+        private void DrawMoveSnapGuides(BlocksSnapPose snap, Matrix4x4 to, Vector3 origin, Quaternion axes,
+            MMesh source, Matrix4x4 from)
         {
             var match = m_SnapTarget.Match;
             int index = 0;
             if (match.Kind == Space.Face)
             {
                 PreparePreviewLines(snap.HasEdge ? 4 : 3, false);
-                Outline(from, match.SourceFace);
-                Outline(to, match.TargetFace);
+                Outline(from, source, match.SourceFace);
+                Outline(to, m_SnapTarget.Hit.Mesh, match.TargetFace);
                 Segment(snap.From, snap.To);
                 if (snap.HasEdge) Segment(snap.EdgeStart, snap.EdgeEnd);
             }
@@ -150,13 +151,15 @@ namespace TiltBrush
                 Segment(snap.From, mesh ? origin : snap.To);
             }
 
-            void Outline(Matrix4x4 frame, BlocksSnapGeometry.Polygon polygon)
+            void Outline(Matrix4x4 frame, MMesh mesh, BlocksSnapGeometry.Polygon polygon)
             {
                 var line = m_PreviewLines[index++];
                 line.loop = true;
-                line.positionCount = polygon.Points.Length;
-                for (int i = 0; i < polygon.Points.Length; i++)
-                    line.SetPosition(i, frame.MultiplyPoint3x4(polygon.Points[i]));
+                // A snap may use one triangle of a warped face. Show the editable perimeter.
+                var loop = polygon.NativeFace.vertexIds;
+                line.positionCount = loop.Count;
+                for (int i = 0; i < loop.Count; i++)
+                    line.SetPosition(i, frame.MultiplyPoint3x4(mesh.VertexPositionInMeshCoords(loop[i])));
             }
             void Segment(Vector3 a, Vector3 b)
             {
