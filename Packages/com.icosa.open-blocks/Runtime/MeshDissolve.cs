@@ -270,7 +270,9 @@ namespace com.google.apps.peltzer.client.model.core
                 int to = ids[(corner + ids.Count - 1) % ids.Count];
                 if (from == vertexId || to == vertexId || from == to ||
                     !paths.TryAdd(from, (face, corner)) || !ends.Add(to)) return false;
-                if (paths.Count == 1) start = from;
+                // A closed fan has no boundary to choose the first face. Keep
+                // its material and first ear stable across adjacency rebuilds.
+                if (paths.Count == 1 || faceId < paths[start].face.id) start = from;
             }
 
             // A boundary fan has exactly one unmatched start. A closed ring can
