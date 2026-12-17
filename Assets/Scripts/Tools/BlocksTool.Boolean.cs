@@ -19,7 +19,7 @@ namespace TiltBrush
             { Operation.SUBTRACT, Operation.INTERSECT, Operation.UNION, Operation.SPLIT, Operation.PAINT_INTERSECT };
         private int m_BooleanMode;
         private MMesh m_Cutter;
-        private float m_CutterScale = 1;
+        private int m_CutterScaleSteps;
         private struct BooleanCandidate
         {
             public ModelWidget Widget;
@@ -50,7 +50,7 @@ namespace TiltBrush
             ClearBooleanPreview();
             var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset));
             m_Cutter = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
-            m_CutterScale = 1;
+            m_CutterScaleSteps = 0;
             ClearMoveSnap();
         }
 
@@ -73,11 +73,11 @@ namespace TiltBrush
         private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool desktop)
         {
             if (m_Cutter == null) SetBooleanShape(0);
-            m_CutterScale = Mathf.Clamp(m_CutterScale * Mathf.Pow(1.2f, StickStep(desktop).y), 0.05f, 20);
+            float cutterScale = StepScale(ref m_CutterScaleSteps, StickStep(desktop).y);
             var center = desktop && FindTarget(ray, true, false, out var surface) ? surface.Point :
                 ray.GetPoint((desktop ? 0.6f : 0.08f) * App.METERS_TO_UNITS);
             var size = m_Cutter.localBounds.size;
-            float scale = 0.15f * App.METERS_TO_UNITS * App.Scene.ActiveCanvas.Pose.scale * m_CutterScale /
+            float scale = 0.15f * App.METERS_TO_UNITS * App.Scene.ActiveCanvas.Pose.scale * cutterScale /
                 Mathf.Max(size.x, size.y, size.z);
             var frame = Matrix4x4.TRS(center, rotation, Vector3.one * scale) *
                 Matrix4x4.Translate(-m_Cutter.localBounds.center);

@@ -294,7 +294,7 @@ namespace TiltBrush
             }
             bool moved = m_PreviewParts.Any(part => part.Vertices.Any(id =>
                 (part.MovedVertex(id) - part.Hit.Vertex(id)).sqrMagnitude > tolerance * tolerance));
-            float mergeDistance = m_Taper != 1 ? 0.01f : 0;
+            float mergeDistance = m_TaperSteps != 0 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
                 if (!moved)

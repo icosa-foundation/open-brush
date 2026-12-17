@@ -429,13 +429,10 @@ namespace TiltBrush
             var motion = DragMotion(ray, rotation, desktop, delta);
             if (Mode == EditMode.Extrude)
             {
-                float step = StickStep(desktop).y;
-                if (step < 0 && m_Taper <= 0.05f) m_Taper = 0;
-                else if (step > 0 && m_Taper == 0) m_Taper = 0.05f;
-                else if (step != 0) m_Taper = Mathf.Clamp(m_Taper * Mathf.Pow(1.2f, step), 0.05f, 20);
-                if (m_Taper != 1)
+                float taper = StepScale(ref m_TaperSteps, StickStep(desktop).y, allowCollapse: true);
+                if (taper != 1)
                 {
-                    motion *= Matrix4x4.TRS(m_TaperCenter, Quaternion.identity, Vector3.one * m_Taper) *
+                    motion *= Matrix4x4.TRS(m_TaperCenter, Quaternion.identity, Vector3.one * taper) *
                         Matrix4x4.Translate(-m_TaperCenter);
                 }
             }

@@ -117,7 +117,18 @@ namespace TiltBrush
         private Vector3 m_StartPosition;
         private Quaternion m_StartRotation;
         private float m_Pull;
-        private float m_Taper = 1;
+        private int m_TaperSteps;
+
+        // Step 17 is the first power of 1.2 beyond 20. Keep the integer position
+        // through clamping so reversing the stick always returns to exactly 1.
+        private static float StepScale(ref int steps, float input, bool allowCollapse = false)
+        {
+            const int limit = 17;
+            steps = Mathf.Clamp(steps + (int)input, allowCollapse ? -limit - 1 : -limit, limit);
+            if (steps == 0) return 1;
+            if (steps < -limit) return 0;
+            return Mathf.Clamp(Mathf.Pow(1.2f, steps), 0.05f, 20f);
+        }
         private bool m_StickLatched;
         private bool m_Placing;
         private MMesh m_CubeSnapSource;
@@ -232,7 +243,7 @@ namespace TiltBrush
             m_CutMouseDrag = Vector2.zero;
             m_CutPreview.Clear();
             m_Pull = 0;
-            m_Taper = 1;
+            m_TaperSteps = 0;
             EndSweep();
             m_MeshScale = 1;
             m_Mirror = Matrix4x4.identity;
