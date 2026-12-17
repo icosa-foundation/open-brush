@@ -468,6 +468,9 @@ namespace TiltBrush
                 return;
             }
 
+            // Lock the face on press even when the initial direction runs along
+            // an edge. A later sample can still produce a valid cut on this face.
+            if (down) m_Target = hit;
             DrawNearbyTopology(ray, desktop, hit);
             Vector3 direction = rotation * Vector3.right;
             if (desktop)
@@ -547,7 +550,6 @@ namespace TiltBrush
                 }
             }
             if (gpu) m_PreviewBatch.Flush(gameObject.layer, !valid && held);
-            if (down) m_Target = hit;
             m_CutValid = valid;
             if (!Dragging) m_CutPreview.Clear();
         }
