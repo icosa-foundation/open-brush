@@ -86,60 +86,39 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool RemoveRedundantColinearVertices(MMesh mesh, IEnumerable<int> candidateVertexIds)
         {
             bool mutated = false;
-            HashSet<int> processedVertexIds = new HashSet<int>();
             foreach (int vertexId in candidateVertexIds)
             {
-                if (!processedVertexIds.Add(vertexId) || !mesh.HasVertex(vertexId))
-                {
-                    continue;
-                }
+                if (!mesh.HasVertex(vertexId) || !mesh.reverseTable.TryGetValue(vertexId, out var incident) ||
+                    incident.Count == 0) continue;
 
-                HashSet<int> incidentFaceIds = new HashSet<int>(mesh.reverseTable[vertexId]);
-                if (incidentFaceIds.Count == 0)
+                // A junction can be straight through each individual face while
+                // still joining different spans. Only erase a shared subdivision.
+                (int, int)? span = null;
+                foreach (int id in incident)
                 {
-                    continue;
-                }
-
-                List<Face> incidentFaces = new List<Face>(incidentFaceIds.Count);
-                bool canRemoveVertex = true;
-                foreach (int faceId in incidentFaceIds)
-                {
-                    Face face;
-                    if (!mesh.TryGetFace(faceId, out face))
+                    var face = mesh.GetFace(id);
+                    if (face.vertexIds.Count <= 3 || !TryGetStraightSpan(mesh, face, vertexId, out var current) ||
+                        (span.HasValue && span.Value != current))
                     {
-                        continue;
-                    }
-
-                    if (face.vertexIds.Count <= 3 || !IsVertexColinearInFace(mesh, face, vertexId))
-                    {
-                        canRemoveVertex = false;
+                        span = null;
                         break;
                     }
-
-                    incidentFaces.Add(face);
+                    span = current;
                 }
+                if (!span.HasValue) continue;
 
-                if (!canRemoveVertex || incidentFaces.Count == 0)
+                // The incidence set stays valid until commit. Every loop contains
+                // the corner exactly once, so delete it in the same operation.
+                var op = mesh.StartOperation();
+                foreach (int id in incident)
                 {
-                    continue;
+                    var face = mesh.GetFace(id);
+                    var loop = new List<int>(face.vertexIds);
+                    loop.Remove(vertexId);
+                    op.ModifyFace(id, loop, face.properties);
                 }
-
-                MMesh.GeometryOperation removeVertexFromFacesOperation = mesh.StartOperation();
-                foreach (Face face in incidentFaces)
-                {
-                    List<int> updatedVertexIds = new List<int>(face.vertexIds);
-                    updatedVertexIds.Remove(vertexId);
-                    removeVertexFromFacesOperation.ModifyFace(face.id, updatedVertexIds, face.properties);
-                }
-                removeVertexFromFacesOperation.Commit();
-
-                if (mesh.reverseTable[vertexId].Count == 0)
-                {
-                    MMesh.GeometryOperation deleteVertexOperation = mesh.StartOperation();
-                    deleteVertexOperation.DeleteVertex(vertexId);
-                    deleteVertexOperation.CommitWithoutRecalculation();
-                }
-
+                op.DeleteVertex(vertexId);
+                op.Commit();
                 mutated = true;
             }
 
@@ -168,8 +147,9 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        private static bool IsVertexColinearInFace(MMesh mesh, Face face, int vertexId)
+        private static bool TryGetStraightSpan(MMesh mesh, Face face, int vertexId, out (int, int) span)
         {
+            span = default;
             int vertexIndex = face.vertexIds.IndexOf(vertexId);
             if (vertexIndex == -1)
             {
@@ -182,9 +162,11 @@ namespace com.google.apps.peltzer.client.model.core
 
             int previousIndex = (vertexIndex - 1 + face.vertexIds.Count) % face.vertexIds.Count;
             int nextIndex = (vertexIndex + 1) % face.vertexIds.Count;
-            var previous = mesh.VertexPositionInMeshCoords(face.vertexIds[previousIndex]);
+            int a = face.vertexIds[previousIndex], b = face.vertexIds[nextIndex];
+            span = a < b ? (a, b) : (b, a);
+            var previous = mesh.VertexPositionInMeshCoords(a);
             var point = mesh.VertexPositionInMeshCoords(vertexId);
-            var next = mesh.VertexPositionInMeshCoords(face.vertexIds[nextIndex]);
+            var next = mesh.VertexPositionInMeshCoords(b);
             // A reversal is collinear too, but removing its tip changes the outline.
             return Vector3.Dot(point - previous, next - point) > 0 && Math3d.AreColinear(previous, point, next);
         }
