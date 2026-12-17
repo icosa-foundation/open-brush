@@ -354,21 +354,17 @@ namespace TiltBrush
         {
             var stroke = SketchMemoryScript.m_Instance.GetStrokeAtIndex(index);
             if (stroke == null || stroke.m_ControlPoints.Length == 0) return;
-            var prevCP = stroke.m_ControlPoints[stroke.m_ControlPoints.Length - 1];
-            Array.Resize(ref stroke.m_ControlPoints, stroke.m_ControlPoints.Length + 1);
-
-            PointerManager.ControlPoint cp = new PointerManager.ControlPoint
-            {
-                m_Pos = ApiManager.Instance.BrushPosition,
-                m_Orient = ApiManager.Instance.BrushRotation,
-                m_Pressure = prevCP.m_Pressure,
-                m_TimestampMs = prevCP.m_TimestampMs
-            };
-
-            stroke.m_ControlPoints[stroke.m_ControlPoints.Length - 1] = cp;
-            stroke.Uncreate();
-            stroke.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke.m_ControlPoints.Length).ToArray();
-            stroke.Recreate(null, stroke.Canvas);
+            // API coordinates are scene-relative. Stroke points are local to
+            // their own drawing, which may be offscreen or animated by a path.
+            var brush = stroke.Canvas.Pose.inverse * _CurrentBrushTransform();
+            var points = stroke.m_ControlPoints;
+            var point = points[^1];
+            point.m_Pos = brush.translation;
+            point.m_Orient = brush.rotation;
+            var sources = Enumerable.Range(0, points.Length).Append(points.Length - 1).ToArray();
+            var edit = new ModifyStrokePointsCommand(stroke, points.Append(point).ToArray(), sources, null);
+            if (SymmetryPeerEditing.IsLinked(stroke)) new RederiveSymmetryGroupCommand(stroke, edit);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 
         [ApiEndpoint(

@@ -1635,6 +1635,32 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator AppendPointRespectsDrawingPoseAndQuillColor()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            var memory = SketchMemoryScript.m_Instance;
+            var canvas = manager.GetOrCreateContentCanvas(0, 0);
+            canvas.LocalPose = TrTransform.T(Vector3.right);
+            var stroke = AddPaintStroke(canvas, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var color = new Color32(19, 24, 95, 127);
+            stroke.m_ColorOverrideMode = ColorOverrideMode.Replace;
+            stroke.m_OverrideColors = new List<Color32?> { null, null, null, color };
+            ApiMethods.AddPointToStroke(-1);
+            Assert.AreEqual(5, stroke.m_ControlPoints.Length);
+            Assert.AreEqual(color, stroke.GetColor(4));
+            var expected = App.Scene.Pose * ApiManager.Instance.BrushPosition;
+            Assert.Less(Vector3.Distance(expected, canvas.Pose * stroke.m_ControlPoints[4].m_Pos), .001f);
+            memory.StepBack();
+            Assert.AreEqual(4, stroke.m_ControlPoints.Length);
+            Assert.AreEqual(4, stroke.m_OverrideColors.Count);
+            memory.StepForward();
+            Assert.AreEqual(5, stroke.m_ControlPointsToDrop.Length);
+            Assert.AreEqual(color, stroke.GetColor(4));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator LuaJoinOnlyConsumesTheRequestedPair()
         {
             var manager = App.Scene.animationUI_manager;
