@@ -43,29 +43,55 @@ namespace com.google.apps.peltzer.client.model.csg
             PAINT_INTERSECT
         }
 
-        // The editor already intersects each candidate to reject empty bounding-box hits.
-        // Reuse that exact geometry and retain the original outside-then-inside order.
+        // Callers with a previously computed intersection can still supply it.
         public static List<MMesh> Split(MMesh brush, MMesh target, List<MMesh> intersection = null)
         {
+            if (intersection == null) return DoCsgOperation(brush, target, CsgOperation.SPLIT);
             var pieces = DoCsgOperation(brush, target, CsgOperation.SUBTRACT);
-            pieces.AddRange(intersection ?? DoCsgOperation(brush, target, CsgOperation.INTERSECT));
+            pieces.AddRange(intersection);
             return pieces;
         }
 
-        public static List<MMesh> DoCsgOperation(MMesh brush, MMesh target, CsgOperation csgOp = CsgOperation.SUBTRACT)
+        public static List<MMesh> DoCsgOperation(MMesh brush, MMesh target, CsgOperation csgOp = CsgOperation.SUBTRACT) =>
+            Evaluate(brush, target, csgOp, false);
+
+        // A miss is null. An empty result is a successful subtraction that consumed the part.
+        public static List<MMesh> ApplyIfOverlapping(MMesh brush, MMesh target, CsgOperation operation) =>
+            Evaluate(brush, target, operation, true);
+
+        private static bool HasOverlapVolume(MMesh overlap)
         {
-            if (csgOp == CsgOperation.SPLIT) return Split(brush, target);
+            var center = overlap.localBounds.center;
+            double volume = 0;
+            foreach (var face in overlap.GetFaces())
+            {
+                foreach (var triangle in face.GetTriangulation(overlap))
+                {
+                    var a = overlap.VertexPositionInMeshCoords(triangle.vertId0) - center;
+                    var b = overlap.VertexPositionInMeshCoords(triangle.vertId1) - center;
+                    var c = overlap.VertexPositionInMeshCoords(triangle.vertId2) - center;
+                    volume += MeshMath.SignedSixVolume(a, b, c);
+                }
+            }
+            double radius = overlap.localBounds.extents.magnitude;
+            return System.Math.Abs(volume) > radius * radius * radius * 1e-7;
+        }
+
+        private static List<MMesh> Evaluate(MMesh brush, MMesh target, CsgOperation csgOp, bool requireOverlap)
+        {
+            if (requireOverlap && !brush.bounds.Intersects(target.bounds)) return null;
 
             List<MMesh> meshes = new List<MMesh>();
 
             // If the objects don't overlap, we have fast paths:
-            if (!brush.bounds.Intersects(target.bounds))
+            if (!requireOverlap && !brush.bounds.Intersects(target.bounds))
             {
                 switch (csgOp)
                 {
                     case CsgOperation.INTERSECT:
                         // No intersection when bounds don't overlap
                         return meshes;
+                    case CsgOperation.SPLIT:
                     case CsgOperation.SUBTRACT:
                         // Subtracting non-overlapping object returns the original
                         MMesh clone = brush.Clone();
@@ -79,8 +105,7 @@ namespace com.google.apps.peltzer.client.model.csg
                         meshes.Add(targetClone);
                         return meshes;
                     case CsgOperation.PAINT_INTERSECT:
-                        // Preserve the original revision when paint changes no surface.
-                        meshes.Add(brush);
+                        meshes.Add(brush.Clone());
                         return meshes;
 
                 }
@@ -117,6 +142,20 @@ namespace com.google.apps.peltzer.client.model.csg
             CsgObject leftObj = ToCsg(ctx, brush, operationOffset, operationScale);
             CsgObject rightObj = ToCsg(ctx, target, operationOffset, operationScale);
             SplitAndClassify(ctx, leftObj, rightObj);
+            // Reuse the same classified polygons for the volume check and the requested
+            // edit. Material changes are applied only after the intersection is built.
+            MMesh inside = null;
+            if (requireOverlap || csgOp == CsgOperation.SPLIT)
+            {
+                var intersection = CsgIntersect(leftObj, rightObj);
+                if (intersection.Count > 0) inside = Build(intersection);
+                if (requireOverlap && (inside == null || !HasOverlapVolume(inside))) return null;
+                if (csgOp == CsgOperation.INTERSECT)
+                {
+                    meshes.Add(inside);
+                    return meshes;
+                }
+            }
             List<CsgPolygon> result = null;
 
             switch (csgOp)
@@ -127,6 +166,7 @@ namespace com.google.apps.peltzer.client.model.csg
                 case CsgOperation.INTERSECT:
                     result = CsgIntersect(leftObj, rightObj);
                     break;
+                case CsgOperation.SPLIT:
                 case CsgOperation.SUBTRACT:
                     result = CsgSubtract(leftObj, rightObj);
                     break;
@@ -134,13 +174,19 @@ namespace com.google.apps.peltzer.client.model.csg
                     result = CsgPaintIntersect(leftObj, rightObj);
                     if (result == null)
                     {
-                        meshes.Add(brush);
+                        // The editor uses identity to skip unchanged revisions. Standalone
+                        // operations return an independent mesh, even on a paint miss.
+                        meshes.Add(requireOverlap ? brush : brush.Clone());
                         return meshes;
                     }
                     break;
             }
 
-            if (result != null && result.Count > 0)
+            if (result != null && result.Count > 0) meshes.Add(Build(result));
+            if (csgOp == CsgOperation.SPLIT && inside != null) meshes.Add(inside);
+            return meshes;
+
+            MMesh Build(List<CsgPolygon> polygons)
             {
                 HashSet<string> combinedRemixIds = null;
                 if (brush.remixIds != null || target.remixIds != null)
@@ -149,18 +195,9 @@ namespace com.google.apps.peltzer.client.model.csg
                     if (brush.remixIds != null) combinedRemixIds.UnionWith(brush.remixIds);
                     if (target.remixIds != null) combinedRemixIds.UnionWith(target.remixIds);
                 }
-                MMesh resultMesh = FromPolys(
-                  brush.id,
-                  brush.offset,
-                  brush.rotation,
-                  result,
-                  operationOffset,
-                  operationScale,
-                  combinedRemixIds);
-                meshes.Add(resultMesh);
+                return FromPolys(brush.id, brush.offset, brush.rotation, polygons,
+                    operationOffset, operationScale, combinedRemixIds);
             }
-
-            return meshes;
         }
 
         private static void SplitAndClassify(CsgContext ctx, CsgObject leftObj, CsgObject rightObj)
