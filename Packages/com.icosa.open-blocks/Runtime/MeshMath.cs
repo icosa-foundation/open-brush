@@ -31,7 +31,8 @@ namespace com.google.apps.peltzer.client.model.core
             result.Add(seed.id);
             if (!CalculateCommonPlane(mesh, seed.vertexIds, out var plane, out _)) return;
 
-            var normal = plane.normal.sqrMagnitude < Mathf.Epsilon ? seed.normal.normalized : plane.normal.normalized;
+            var normal = plane.normal;
+            if (!IsFaceCoplanarToPlane(mesh, seed, plane, normal)) return;
             var pending = new Queue<Face>();
             pending.Enqueue(seed);
             while (pending.Count > 0)
@@ -105,9 +106,12 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool AreVerticesCoplanar(MMesh mesh, ReadOnlyCollection<int> vertexIds)
         {
             if (vertexIds.Count <= 3) return true;
-            return CalculateCommonPlane(mesh, vertexIds, out var plane, out int third) &&
-                VerticesOnPlane(mesh, vertexIds, plane, third);
+            return TryGetPlanarLoop(mesh, vertexIds, out _);
         }
+
+        internal static bool TryGetPlanarLoop(MMesh mesh, ReadOnlyCollection<int> vertexIds, out Plane plane) =>
+            CalculateCommonPlane(mesh, vertexIds, out plane, out int third) &&
+            VerticesOnPlane(mesh, vertexIds, plane, third);
 
         internal static bool VerticesOnPlane(MMesh mesh, ReadOnlyCollection<int> vertexIds,
             Plane plane, int third = -1)

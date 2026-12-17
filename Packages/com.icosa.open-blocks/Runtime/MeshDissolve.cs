@@ -75,7 +75,7 @@ namespace com.google.apps.peltzer.client.model.core
             => MeshMath.AreVerticesCoplanar(mesh, vertexIds);
 
         public static bool AreFacesCoplanar(MMesh mesh, Face face1, Face face2)
-            => MeshMath.CalculateCommonPlane(mesh, face1.vertexIds, out var plane, out _) &&
+            => MeshMath.TryGetPlanarLoop(mesh, face1.vertexIds, out var plane) &&
                 MeshMath.VerticesOnPlane(mesh, face2.vertexIds, plane);
 
         public static bool RemoveRedundantColinearVertices(MMesh mesh, IEnumerable<int> candidateVertexIds)
@@ -144,25 +144,11 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool TryDeleteEdgeAndMakePlanar(
             MMesh mesh, int a, int b, Face face1, Face face2, ReadOnlyCollection<int> mergedFaceVertexIds)
         {
-            List<int> planeVertexIds = new List<int>();
-            foreach (int vertexId in mergedFaceVertexIds)
-            {
-                if ((vertexId == a || vertexId == b) || planeVertexIds.Contains(vertexId))
-                {
-                    continue;
-                }
-
-                planeVertexIds.Add(vertexId);
-            }
-
-            Plane targetPlane;
-            int indexOfThird;
-            if (planeVertexIds.Count < 3
-                || !AreVerticesCoplanar(mesh, planeVertexIds.AsReadOnly())
-                || !CalculateCommonPlane(mesh, planeVertexIds.AsReadOnly(), out targetPlane, out indexOfThird))
-            {
-                return false;
-            }
+            // DeleteEdge already rejected repeated IDs in the merged loop.
+            var fixedVertices = new List<int>(mergedFaceVertexIds.Count);
+            foreach (int id in mergedFaceVertexIds)
+                if (id != a && id != b) fixedVertices.Add(id);
+            if (!MeshMath.TryGetPlanarLoop(mesh, fixedVertices.AsReadOnly(), out var targetPlane)) return false;
 
             MMesh.GeometryOperation planarDeleteOperation = mesh.StartOperation();
             planarDeleteOperation.ModifyVertexMeshSpace(
@@ -171,9 +157,8 @@ namespace com.google.apps.peltzer.client.model.core
             planarDeleteOperation.ModifyVertexMeshSpace(
                 b,
                 ProjectPointOntoPlane(mesh.VertexPositionInMeshCoords(b), targetPlane));
-            planarDeleteOperation.DeleteFace(face1.id);
             planarDeleteOperation.DeleteFace(face2.id);
-            planarDeleteOperation.AddFace(new List<int>(mergedFaceVertexIds), face1.properties);
+            planarDeleteOperation.ModifyFace(face1.id, mergedFaceVertexIds, face1.properties);
             planarDeleteOperation.Commit();
             return true;
         }
