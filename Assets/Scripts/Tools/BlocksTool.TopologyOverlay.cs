@@ -77,7 +77,7 @@ namespace TiltBrush
                 buffer.SetData(data, 0, 0, data.Count);
             }
 
-            protected void Render(int layer, Vector3 tip, float opacity, bool rejected = false)
+            protected void Render(int layer, Vector3 tip, float opacity, bool rejected = false, bool upload = true)
             {
                 m_Properties.SetBuffer("_Positions", m_PositionsBuffer);
                 m_Properties.SetVector("_Tip", tip);
@@ -92,14 +92,14 @@ namespace TiltBrush
                     shadowCastingMode = ShadowCastingMode.Off,
                     receiveShadows = false
                 };
-                Submit(render, m_VisibleEdges, ref m_EdgeBuffer, false);
-                Submit(render, m_VisibleDots, ref m_DotBuffer, true);
+                Submit(render, m_VisibleEdges, ref m_EdgeBuffer, false, upload);
+                Submit(render, m_VisibleDots, ref m_DotBuffer, true, upload);
             }
 
-            private void Submit(RenderParams render, List<Vector2Int> instances, ref GraphicsBuffer buffer, bool dots)
+            private void Submit(RenderParams render, List<Vector2Int> instances, ref GraphicsBuffer buffer, bool dots, bool upload)
             {
                 if (instances.Count == 0) return;
-                Upload(ref buffer, instances, 8);
+                if (upload) Upload(ref buffer, instances, 8);
                 m_Properties.SetBuffer("_Elements", buffer);
                 m_Properties.SetFloat("_Dots", dots ? 1 : 0);
                 Graphics.RenderMeshPrimitives(render, m_Quad, 0, instances.Count);
@@ -126,8 +126,41 @@ namespace TiltBrush
             private readonly Dictionary<Vector3, int> m_Indices = new();
             private readonly HashSet<Vector2Int> m_Edges = new();
 
+            // Keep the exact inputs of the last idle selection. Mesh and face
+            // revisions are immutable, but world and widget grabs change the frame.
+            private readonly List<FaceHit> m_UploadedSelection = new();
+
+            public void ForgetSelection() => m_UploadedSelection.Clear();
+
+            public bool DrawSelection(List<FaceHit> selection, int layer)
+            {
+                if (selection.Count == m_UploadedSelection.Count && MatchesSelection(selection))
+                {
+                    Render(layer, m_Bounds.center, 1f, upload: false);
+                    return true;
+                }
+                if (!Begin()) return false;
+                foreach (var hit in selection) AddSelection(hit);
+                Flush(layer, false);
+                if (m_VisibleEdges.Count != 0 || m_VisibleDots.Count != 0) m_UploadedSelection.AddRange(selection);
+                return true;
+            }
+
+            private bool MatchesSelection(List<FaceHit> selection)
+            {
+                for (int i = 0; i < selection.Count; i++)
+                {
+                    var hit = selection[i];
+                    var prior = m_UploadedSelection[i];
+                    if (hit.Mesh != prior.Mesh || hit.Face != prior.Face || hit.Kind != prior.Kind ||
+                        hit.Index != prior.Index || !hit.LocalToWorld.Equals(prior.LocalToWorld)) return false;
+                }
+                return true;
+            }
+
             public bool Begin()
             {
+                ForgetSelection();
                 m_Indices.Clear();
                 m_Edges.Clear();
                 m_Positions.Clear();

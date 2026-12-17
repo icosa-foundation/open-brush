@@ -489,18 +489,17 @@ namespace TiltBrush
         {
             if (m_Selection.Count == 0)
             {
+                m_PreviewBatch?.ForgetSelection();
                 PreparePreviewLines(0, false);
                 return;
             }
-            bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
-            if (gpu && !dragging)
+            m_PreviewBatch ??= new PreviewBatch();
+            if (!dragging && m_PreviewBatch.DrawSelection(m_Selection, gameObject.layer))
             {
-                // Only active edits need to group elements by mesh revision.
                 PreparePreviewLines(0, false);
-                foreach (var item in m_Selection) m_PreviewBatch.AddSelection(item);
-                m_PreviewBatch.Flush(gameObject.layer, false);
                 return;
             }
+            bool gpu = dragging && m_PreviewBatch.Begin();
             int index = 0;
             if (dragging)
             {

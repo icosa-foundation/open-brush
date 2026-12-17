@@ -234,6 +234,7 @@ namespace TiltBrush
             ClearDissolvePreview();
             ClearBooleanPreview();
             ClearSurfacePreview();
+            m_PreviewBatch?.ForgetSelection();
             ClearMovePreview();
             if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
