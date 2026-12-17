@@ -153,14 +153,40 @@ namespace TiltBrush
         {
             var handle = m_MeshHandles.Active;
             var pivot = m_MeshHandles.Pivot;
-            m_SnapLocked = BlocksSnapPose.GetPhase(pressure, m_SnapLocked, releasing) == BlocksSnapPose.Phase.Locked;
+            var phase = BlocksSnapPose.GetPhase(pressure, m_SnapLocked, releasing);
+            m_SnapLocked = phase == BlocksSnapPose.Phase.Locked;
+            var motion = HandleTransform(point, m_SnapLocked, false, out turn);
+            if (phase == BlocksSnapPose.Phase.Preview)
+            {
+                var proposed = HandleTransform(point, true, true, out _);
+                if (proposed != motion)
+                {
+                    if (m_MovePivot) ShowPoint(proposed.MultiplyPoint3x4(pivot));
+                    else DrawSelectionSnap(m_Selection, proposed);
+                }
+            }
+            m_MeshHandleDisplay.Draw(motion.MultiplyPoint3x4(pivot), turn * m_MeshAxes, MeshScaleAxes,
+                handle, Handle.None, m_MeshRingNormal, translationOnly: m_MovePivot);
+            return motion;
+        }
+
+        private void DrawSelectionSnap(List<FaceHit> targets, Matrix4x4 motion)
+        {
+            var units = Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+            foreach (var h in targets) DrawSnapWire(h.Mesh, motion * h.LocalToWorld * units);
+        }
+
+        private Matrix4x4 HandleTransform(Vector3 point, bool snap, bool preview, out Quaternion turn)
+        {
+            var handle = m_MeshHandles.Active;
+            var pivot = m_MeshHandles.Pivot;
             turn = Quaternion.identity;
             Matrix4x4 motion;
             bool uniform = handle == Handle.Uniform;
             if (uniform || TransformHandles.IsAxisScale(handle))
             {
                 float ratio = uniform ? m_MeshHandles.UniformRatio(point, m_MeshRingNormal) : m_MeshHandles.Scale(point);
-                ratio = Mathf.Clamp(TransformHandles.ScaleRatio(ratio, m_SnapLocked), 0.05f, 20f);
+                ratio = Mathf.Clamp(TransformHandles.ScaleRatio(ratio, snap), 0.05f, 20f);
                 Vector3 scale = Vector3.one;
                 if (uniform) scale *= ratio;
                 else scale[TransformHandles.Index(handle)] = ratio;
@@ -170,12 +196,10 @@ namespace TiltBrush
             else
             {
                 var delta = m_MeshHandles.ConstrainedDelta(point, m_Target.Widget,
-                    TrTransform.TR(pivot, m_MeshAxes), m_SnapLocked, usePivot: true);
+                    TrTransform.TR(pivot, m_MeshAxes), snap, usePivot: true, preview: preview);
                 turn = delta.rotation;
                 motion = delta.ToMatrix4x4();
             }
-            m_MeshHandleDisplay.Draw(motion.MultiplyPoint3x4(pivot), turn * m_MeshAxes, MeshScaleAxes,
-                handle, Handle.None, m_MeshRingNormal, translationOnly: m_MovePivot);
             return motion;
         }
 
@@ -301,7 +325,6 @@ namespace TiltBrush
                     // Form the bounds in canvas space after rotation, so rotated
                     // canvases and groups with different part sizes snap as a unit.
                     var frame = canvas.worldToLocalMatrix * snappedMotion;
-                    var units = Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
                     var bounds = MoveBounds(targets, frame);
                     var offset = BlocksSnapPose.GridOffset(bounds, SelectionManager.m_Instance.ConfiguredSnappingGridSize);
                     snappedMotion = Matrix4x4.Translate(canvas.TransformVector(offset)) * snappedMotion;
@@ -312,8 +335,7 @@ namespace TiltBrush
                     }
                     else
                     {
-                        foreach (var h in targets)
-                            DrawSnapWire(h.Mesh, snappedMotion * h.LocalToWorld * units);
+                        DrawSelectionSnap(targets, snappedMotion);
                     }
                 }
                 else m_GroupSnapTurn = Quaternion.identity;

@@ -151,7 +151,7 @@ namespace TiltBrush
         }
 
         internal TrTransform ConstrainedDelta(Vector3 point, GrabWidget target, TrTransform start, bool snap,
-            bool usePivot = false)
+            bool usePivot = false, bool preview = false)
         {
             var settings = SelectionManager.m_Instance;
             if (IsRing(Active))
@@ -159,6 +159,7 @@ namespace TiltBrush
                 float step = settings.SnappingAngle;
                 if (snap && step <= 0) step = 15;
                 if (!settings.RotationSnapEnabled(Index(Active))) step = 0;
+                if (preview) return RotationDelta(step, target.SnapReleaseAngle(step), true);
                 return Delta(point, step, target.SnapReleaseAngle(step));
             }
             float grid = settings.SnappingGridSize;
@@ -200,18 +201,25 @@ namespace TiltBrush
                 m_Angle += Vector3.SignedAngle(m_Radial, radial, m_Axis);
             }
             m_Radial = radial;
+            return RotationDelta(snapDegrees, releaseAngle, false);
+        }
+
+        // Evaluate a ghost from the angle already sampled for the live drag.
+        // Previewing must not change either the turn count or the sticky snap.
+        private TrTransform RotationDelta(float snapDegrees, float releaseAngle, bool preview)
+        {
             float angle = m_Angle;
             if (snapDegrees > 0)
             {
                 // Keep an unwrapped twist so multiple turns never switch Euler axes.
                 float twist = m_StartTwist + m_Angle;
-                if (m_SnapStep != snapDegrees || Mathf.Abs(twist - m_SnappedTwist) > releaseAngle)
-                {
-                    m_SnappedTwist = SelectionManager.QuantizeDegrees(twist, snapDegrees);
-                }
-                angle = m_SnappedTwist - m_StartTwist;
+                float snapped = m_SnappedTwist;
+                if (m_SnapStep != snapDegrees || Mathf.Abs(twist - snapped) > releaseAngle)
+                    snapped = SelectionManager.QuantizeDegrees(twist, snapDegrees);
+                if (!preview) m_SnappedTwist = snapped;
+                angle = snapped - m_StartTwist;
             }
-            m_SnapStep = snapDegrees;
+            if (!preview) m_SnapStep = snapDegrees;
             var rotation = Quaternion.AngleAxis(angle, m_Axis);
             return TrTransform.TR(Pivot - rotation * Pivot, rotation);
         }
