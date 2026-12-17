@@ -177,7 +177,7 @@ namespace com.google.apps.peltzer.client.model.core
             }
             op.Commit();
             MeshFixer.RemoveUnusedVertices(mesh, originals);
-            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, op) ? mesh : null;
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, op, op.addedVertices) ? mesh : null;
         }
 
         private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,

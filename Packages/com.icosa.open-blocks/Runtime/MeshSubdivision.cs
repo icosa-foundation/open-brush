@@ -163,8 +163,10 @@ namespace com.google.apps.peltzer.client.model.core
         {
             if (cuts.Count == 0) return null;
             var mesh = source.Clone();
-            if (!Split(source, cuts, mesh)) return null;
-            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces) ? mesh : null;
+            var op = mesh.StartOperation();
+            if (!Split(source, cuts, op)) return null;
+            op.Commit();
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, op) ? mesh : null;
         }
 
         // During a drag only split the affected loops. Do not clone the entire
@@ -172,10 +174,9 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool CanApply(MMesh source, IReadOnlyList<Cut> cuts) =>
             cuts.Count > 0 && Split(source, cuts, null);
 
-        private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh destination)
+        private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh.GeometryOperation op)
         {
             if (source.faceCount + cuts.Count > SerializationConsts.MAX_FACES_PER_MESH) return false;
-            var op = destination?.StartOperation();
             int previewId = int.MaxValue;
             var affected = new HashSet<int>();
             var vertices = new Dictionary<(int,int), int>();
@@ -239,7 +240,6 @@ namespace com.google.apps.peltzer.client.model.core
                 op.ModifyFace(face.id, loop, face.properties);
                 foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);
             }
-            op?.Commit();
             return true;
         }
     }

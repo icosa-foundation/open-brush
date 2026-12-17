@@ -122,27 +122,16 @@ namespace com.google.apps.peltzer.client.model.core
         // Open Blocks repairs edited faces before publishing a topology change.
         // Only split changed polygons so toggling the preference is not retroactive.
         internal static bool TryFinishTopology(MMesh source, MMesh mesh, bool allowNoncoplanarFaces,
-            MMesh.GeometryOperation extrusion = null)
+            MMesh.GeometryOperation operation = null, HashSet<int> moved = null)
         {
             if (mesh.faceCount == 0) return false;
-            // During an extrusion drag the operation already knows the changed caps
-            // and walls. Avoid scanning unrelated polygons on each controller sample.
-            var affected = extrusion != null ? new HashSet<int>(extrusion.modifiedFaces.Keys) : null;
-            if (!allowNoncoplanarFaces)
-            {
-                affected ??= ChangedFaces(source, mesh);
-                if (!SplitWarpedFaces(mesh, affected, extrusion?.addedVertices)) return false;
-            }
-            if (extrusion != null)
-            {
-                foreach (int id in affected)
-                    if (mesh.TryGetFace(id, out var face) && !ValidFace(face)) return false;
-            }
-            else
-            {
-                foreach (var face in mesh.GetFaces())
-                    if (!ValidFace(face)) return false;
-            }
+            // Subdivision and extrusion have a single edit log. Dissolve can span
+            // several operations, so compare its final revision to the original.
+            var affected = operation == null ? ChangedFaces(source, mesh) :
+                new HashSet<int>(operation.modifiedFaces.Keys);
+            if (!allowNoncoplanarFaces && !SplitWarpedFaces(mesh, affected, moved)) return false;
+            foreach (int id in affected)
+                if (mesh.TryGetFace(id, out var face) && !ValidFace(face)) return false;
             mesh.RecalcBounds();
             return MeshMath.PreservesClosedVolume(source, mesh);
 
