@@ -212,46 +212,45 @@ namespace com.google.apps.peltzer.client.model.core
             return volume;
         }
 
+        // Newell's area vector as a sum of cross products about a local origin.
+        // Subtract before multiplying so small faces retain precision far from zero.
+        internal struct PolygonNormal
+        {
+            private readonly Vector3 m_Origin;
+            private Vector3 m_Previous;
+            private Vector3 m_Area;
+
+            public PolygonNormal(Vector3 first, Vector3 second)
+            {
+                m_Origin = first;
+                m_Previous = second - first;
+                m_Area = Vector3.zero;
+            }
+
+            public void Add(Vector3 point)
+            {
+                var next = point - m_Origin;
+                m_Area += Vector3.Cross(m_Previous, next);
+                m_Previous = next;
+            }
+
+            public Vector3 Normal => Math3d.Normalize(m_Area);
+        }
+
         public static Vector3 CalculateNormal(List<Vertex> vertices)
         {
-            if (vertices.Count == 0) return Vector3.zero;
-            // This uses Newell's method, which is proven to generate correct normal for any polygon.
-            Vector3 normal = Vector3.zero;
-            int count = vertices.Count;
-            Vector3 thisPos = vertices[0].loc;
-            Vector3 nextPos;
-            for (int i = 0, next = 1; i < count; i++, next++)
-            {
-                // Note: this is cheaper than computing "next % count" at each iteration.
-                next = (next == count) ? 0 : next;
-                nextPos = vertices[next].loc;
-                normal.x += (thisPos.y - nextPos.y) * (thisPos.z + nextPos.z);
-                normal.y += (thisPos.z - nextPos.z) * (thisPos.x + nextPos.x);
-                normal.z += (thisPos.x - nextPos.x) * (thisPos.y + nextPos.y);
-                thisPos = nextPos;
-            }
-            return Math3d.Normalize(normal);
+            if (vertices.Count < 3) return Vector3.zero;
+            var normal = new PolygonNormal(vertices[0].loc, vertices[1].loc);
+            for (int i = 2; i < vertices.Count; ++i) normal.Add(vertices[i].loc);
+            return normal.Normal;
         }
 
         public static Vector3 CalculateNormal(ReadOnlyCollection<int> vertices, Dictionary<int, Vertex> verticesById)
         {
-            if (vertices.Count == 0) return Vector3.zero;
-            // This uses Newell's method, which is proven to generate correct normal for any polygon.
-            Vector3 normal = Vector3.zero;
-            int count = vertices.Count;
-            Vector3 thisPos = verticesById[vertices[0]].loc;
-            Vector3 nextPos;
-            for (int i = 0, next = 1; i < count; i++, next++)
-            {
-                // Note: this is cheaper than computing "next % count" at each iteration.
-                next = (next == count) ? 0 : next;
-                nextPos = verticesById[vertices[next]].loc;
-                normal.x += (thisPos.y - nextPos.y) * (thisPos.z + nextPos.z);
-                normal.y += (thisPos.z - nextPos.z) * (thisPos.x + nextPos.x);
-                normal.z += (thisPos.x - nextPos.x) * (thisPos.y + nextPos.y);
-                thisPos = nextPos;
-            }
-            return Math3d.Normalize(normal);
+            if (vertices.Count < 3) return Vector3.zero;
+            var normal = new PolygonNormal(verticesById[vertices[0]].loc, verticesById[vertices[1]].loc);
+            for (int i = 2; i < vertices.Count; ++i) normal.Add(verticesById[vertices[i]].loc);
+            return normal.Normal;
         }
 
         public static Vector3 CalculateNormal(Vector3 v1, Vector3 v2, Vector3 v3)
