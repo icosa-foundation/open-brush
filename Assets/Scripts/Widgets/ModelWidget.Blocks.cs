@@ -98,10 +98,51 @@ namespace TiltBrush
         // transforms are relative to this frame, in Open Brush units.
         private Matrix4x4 BlocksDisplayFrame() => GetMeshes()[0].transform.parent.localToWorldMatrix;
 
+        // Empty slots retain an offset so the native document origin stays fixed.
+        // Reuse them in order, without moving any surviving part or reusing its ID.
+        private static int NextBlocksSlot(List<MMesh> meshes, int originalCount, ref int cursor, int append)
+        {
+            while (cursor < originalCount)
+            {
+                int slot = cursor++;
+                if (meshes[slot].faceCount == 0) return slot;
+            }
+            return append;
+        }
+
+        private static void PlaceAddedParts(PeltzerFile source, List<MMesh> meshes, List<int> selectedSlots)
+        {
+            int originalCount = source.meshes.Count;
+            if (meshes.Count <= originalCount) return;
+            var origin = source.GetModelOrigin();
+            int cursor = 0, append = originalCount;
+            var remap = selectedSlots == null ? null : new int[meshes.Count - originalCount];
+            for (int i = originalCount; i < meshes.Count; ++i)
+            {
+                var part = meshes[i];
+                int slot = NextBlocksSlot(meshes, originalCount, ref cursor, append);
+                var offset = slot < originalCount ? meshes[slot].offset : origin;
+                if (!part.offset.Equals(offset))
+                {
+                    var delta = Quaternion.Inverse(part.rotation) * (part.offset - offset);
+                    part = part.CloneTransformed(Matrix4x4.Translate(delta),
+                        part.id, part.groupId, offset, part.rotation);
+                }
+                meshes[slot] = part;
+                if (slot == append) ++append;
+                if (remap != null) remap[i - originalCount] = slot;
+            }
+            if (append < meshes.Count) meshes.RemoveRange(append, meshes.Count - append);
+            if (remap == null) return;
+            for (int i = 0; i < selectedSlots.Count; ++i)
+                if (selectedSlots[i] >= originalCount) selectedSlots[i] = remap[selectedSlots[i] - originalCount];
+        }
+
         private bool AppendBlocksCube(Vector3 center, float halfSize, Quaternion rotation)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
-            if (source.meshes.Count >= SerializationConsts.MAX_MESHES_PER_FILE)
+            if (source.meshes.Count >= SerializationConsts.MAX_MESHES_PER_FILE &&
+                source.meshes.All(mesh => mesh.faceCount != 0))
             {
                 OutputWindowScript.Error("This Blocks model has reached its mesh limit.");
                 return false;
@@ -277,20 +318,7 @@ namespace TiltBrush
                 BlocksSurfaceStroke.Record(new HideWidgetCommand(this), stroke);
                 return true;
             }
-            // The importer centers a document on its mean mesh offset. Keep that
-            // center stable when an edit appends parts with their own native poses.
-            if (meshes.Count > source.meshes.Count)
-            {
-                var origin = source.GetModelOrigin();
-                for (int i = source.meshes.Count; i < meshes.Count; i++)
-                {
-                    var part = meshes[i];
-                    if (part.offset.Equals(origin)) continue;
-                    var delta = Quaternion.Inverse(part.rotation) * (part.offset - origin);
-                    meshes[i] = part.CloneTransformed(Matrix4x4.Translate(delta),
-                        part.id, part.groupId, origin, part.rotation);
-                }
-            }
+            PlaceAddedParts(source, meshes, selectedSlots);
             // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
             var materials = source.materials;
             if (material != null && !materials.Exists(m => m.materialId == material.materialId))
@@ -400,6 +428,8 @@ namespace TiltBrush
                 var source = next.meshes[i];
                 if (i < previous.meshes.Count && source == previous.meshes[i]) continue;
                 bool visible = source.faceCount > 0;
+                if (i >= previous.meshes.Count || previous.meshes[i].id != source.id)
+                    part.name = $"Mesh {source.id}";
                 hierarchyChanged |= part.gameObject.activeSelf != visible;
                 part.gameObject.SetActive(visible);
                 part.transform.localPosition = (source.offset - origin) * App.METERS_TO_UNITS;

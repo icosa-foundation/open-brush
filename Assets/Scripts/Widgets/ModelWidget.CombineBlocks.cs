@@ -143,7 +143,8 @@ namespace TiltBrush
             Matrix4x4 sourceToDisplay, List<int> selectedSlots = null)
         {
             var meshes = new List<MMesh>(destination.meshes);
-            if (meshes.Count + source.meshes.Count(m => m.faceCount > 0) > SerializationConsts.MAX_MESHES_PER_FILE)
+            if (meshes.Count(m => m.faceCount > 0) + source.meshes.Count(m => m.faceCount > 0) >
+                SerializationConsts.MAX_MESHES_PER_FILE)
                 return null;
             var materials = new List<PeltzerMaterial>(destination.materials);
             var result = new PeltzerFile(destination.metadata, destination.zoomFactor, materials, meshes);
@@ -153,14 +154,19 @@ namespace TiltBrush
             var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = MMesh.GROUP_NONE };
             var reserved = BlocksModelImporter.ReservedMaterialIds(destination);
             var mapMaterial = BlocksModelImporter.MaterialMap(source, result, reserved);
-            int nextMesh = meshes.Count, nextGroup = 1;
+            int nextMesh = meshes.Count, nextGroup = 1, cursor = 0;
 
             var slots = selectedSlots == null ? null : new int[source.meshes.Count];
             for (int i = 0; i < source.meshes.Count; i++)
             {
                 var mesh = source.meshes[i];
-                if (slots != null) slots[i] = mesh.faceCount == 0 ? -1 : meshes.Count;
-                if (mesh.faceCount == 0) continue;
+                if (mesh.faceCount == 0)
+                {
+                    if (slots != null) slots[i] = -1;
+                    continue;
+                }
+                int slot = NextBlocksSlot(meshes, destination.meshes.Count, ref cursor, meshes.Count);
+                if (slots != null) slots[i] = slot;
                 while (meshIds.Contains(nextMesh)) ++nextMesh;
                 if (!groups.TryGetValue(mesh.groupId, out int group))
                 {
@@ -168,7 +174,13 @@ namespace TiltBrush
                     groups.Add(mesh.groupId, group = nextGroup++);
                 }
                 var frame = sourceToDisplay * mesh.GetTransform();
-                meshes.Add(CopyBlocksPart(mesh, nextMesh++, group, frame, mapMaterial, origin));
+                var offset = slot < meshes.Count ? meshes[slot].offset : origin;
+                // The incoming frame is centered on the display origin. Account
+                // for the translation the reused part transform will supply.
+                if (slot < meshes.Count) frame = Matrix4x4.Translate(origin - offset) * frame;
+                var copy = CopyBlocksPart(mesh, nextMesh++, group, frame, mapMaterial, offset);
+                if (slot == meshes.Count) meshes.Add(copy);
+                else meshes[slot] = copy;
             }
             PruneUnusedBlocksMaterials(materials, meshes);
             if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE) return null;
