@@ -1,6 +1,8 @@
 // Copyright 2026 The Open Brush Authors
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Generic;
+using com.google.apps.peltzer.client.model.core;
 using UnityEngine;
 
 namespace TiltBrush
@@ -9,18 +11,101 @@ namespace TiltBrush
     {
         private readonly BlocksTargetPreview m_SurfaceTarget = new();
         private bool m_PaintWhole;
+        private bool m_DeletePart;
+        private readonly BlocksResultPreview m_DissolvePreview = new();
+        private FaceHit m_DissolveHover;
+        private MMesh m_DissolveResult;
+        private bool m_DissolveAllowNoncoplanar;
+
+        private void ClearDissolvePreview()
+        {
+            m_DissolvePreview.Clear();
+            m_DissolveHover = default;
+            m_DissolveResult = null;
+        }
+
+        private MMesh ResolveDissolve(FaceHit hit, bool preview)
+        {
+            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
+            if (allowNoncoplanar != m_DissolveAllowNoncoplanar ||
+                hit.Widget != m_DissolveHover.Widget || hit.Part != m_DissolveHover.Part ||
+                hit.Mesh != m_DissolveHover.Mesh ||
+                hit.Face != m_DissolveHover.Face || hit.Kind != m_DissolveHover.Kind || hit.Index != m_DissolveHover.Index)
+            {
+                ClearDissolvePreview();
+                m_DissolveAllowNoncoplanar = allowNoncoplanar;
+                m_DissolveHover = hit;
+                m_DissolveResult = ModelWidget.PreviewDissolve(hit, reportError: !preview);
+            }
+            if (preview && m_DissolveResult != null)
+            {
+                if (!m_DissolvePreview.HasGeometry)
+                {
+                    var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+                    var meshes = new List<MMesh>(doc.meshes);
+                    meshes[meshes.IndexOf(hit.Mesh)] = m_DissolveResult;
+                    m_DissolvePreview.Build(hit.Widget, doc, meshes);
+                }
+                m_DissolvePreview.Draw(hit.LocalToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+                    hit.Mesh.GetTransform().inverse);
+            }
+            return m_DissolveResult;
+        }
+
+        private void OnDisable() => ClearDissolvePreview();
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) ClearDissolvePreview();
+        }
+
+        private void UpdateErase(FaceHit hit, bool down, bool held)
+        {
+            m_Material.color = Color.cyan;
+            if (m_DeletePart)
+            {
+                if (!down)
+                {
+                    if (!held && ResolveDissolve(hit, preview: true) == null)
+                        m_Material.color = Color.red;
+                    return;
+                }
+                var result = ResolveDissolve(hit, preview: false);
+                ClearDissolvePreview();
+                if (result == null || !hit.Widget.DissolveBlocksPart(hit, result)) return;
+            }
+            else
+            {
+                if (!down && !held)
+                {
+                    m_SurfaceTarget.Draw(hit, true, new Color(1, 0.15f, 0.07f, 0.55f));
+                    return;
+                }
+                if (!hit.Widget.EraseBlocksMesh(hit.Mesh.id)) return;
+            }
+            AudioManager.m_Instance.ShowHideWidget(false, hit.Point);
+            InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+        }
 
         private void UpdateSurfaceAction(Ray ray, bool down, bool held, bool desktop)
         {
             bool sample = Mode == EditMode.Eyedropper;
-            if (!FindTarget(ray, desktop, false, out var hit, toolRadius: TipRadius, sample: sample))
+            bool dissolve = Mode == EditMode.Erase && m_DeletePart;
+            if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
+                sample: sample, includeShapes: false))
             {
+                if (dissolve) ClearDissolvePreview();
                 if (!desktop) ShowPoint(ray.origin);
                 else if (m_Outline != null) m_Outline.enabled = false;
                 return;
             }
 
             ShowElement(hit, Matrix4x4.identity);
+            if (Mode == EditMode.Erase)
+            {
+                UpdateErase(hit, down, held);
+                return;
+            }
             if (sample)
             {
                 var document = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;

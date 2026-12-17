@@ -13,7 +13,7 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper }
+        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper, Erase }
         internal enum Element { Face, Edge, Vertex }
         private enum CutMode { Face, Loop, Plane }
         private CutMode m_CutMode;
@@ -25,6 +25,7 @@ namespace TiltBrush
             string label = Mode switch
             {
                 EditMode.Boolean => BooleanNames[m_BooleanMode],
+                EditMode.Erase => m_DeletePart ? "Delete part" : "Erase mesh",
                 EditMode.Paint => m_PaintWhole ? "Paint mesh" : "Paint face",
                 EditMode.Eyedropper => "Pick face color",
                 EditMode.Move => m_MovePivot ? "Move pivot" : m_Clone ? "Clone" : "Move",
@@ -103,6 +104,7 @@ namespace TiltBrush
             RestoreMoveSurfaces();
             m_BooleanPreview.Dispose();
             m_RejectedPreview.Dispose();
+            m_DissolvePreview.Dispose();
             m_SurfaceTarget.Dispose();
             m_TopologyOverlay?.Dispose();
             m_MeshHandleDisplay?.Dispose();
@@ -117,6 +119,7 @@ namespace TiltBrush
 
         private void CancelGesture()
         {
+            ClearDissolvePreview();
             ClearBooleanPreview();
             ClearSurfacePreview();
             ClearMovePreview();
@@ -174,6 +177,11 @@ namespace TiltBrush
             if (!InputBlocked() && !held && switchMode)
             {
                 if (Mode == EditMode.Boolean) m_BooleanMode = (m_BooleanMode + 1) % BooleanModes.Length;
+                else if (Mode == EditMode.Erase)
+                {
+                    ClearDissolvePreview();
+                    m_DeletePart = !m_DeletePart;
+                }
                 else if (Mode == EditMode.Paint) m_PaintWhole = !m_PaintWhole;
                 else if (Mode == EditMode.Move)
                 {
@@ -191,7 +199,7 @@ namespace TiltBrush
         internal void UpdateGesture(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 mouseDelta)
         {
             TrimWireMeshes();
-            if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper)
+            if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper || Mode == EditMode.Erase)
             {
                 UpdateSurfaceAction(ray, down, held, desktop);
                 return;
@@ -343,30 +351,17 @@ namespace TiltBrush
 
         private bool IsCurrentTarget() => Current(m_Target);
 
-        internal static bool FindToolFace(Vector3 center, float radius, CanvasScript canvas, out FaceHit hit,
-            ModelWidget widget = null, bool sample = false, bool pickParts = false)
-        {
-            hit = default;
-            if (!sample && (SketchControlsScript.m_Instance.IsViewOnly ||
-                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)) return false;
-            return FindTarget(new Ray(center, Vector3.forward), false, pickParts, out hit, radius, canvas, widget, sample);
-        }
-
         internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
-            float toolRadius = -1, CanvasScript canvas = null, ModelWidget onlyWidget = null, bool sample = false,
-            bool includeShapes = false)
+            float toolRadius = -1, bool sample = false, bool includeShapes = true)
         {
             hit = default;
             float closest = float.PositiveInfinity;
             var manager = WidgetManager.m_Instance;
             var candidates = manager.ModelWidgets;
-            // Only the modeling tools adopt a procedural shape. Ordinary color and eraser
-            // tools keep the shape widget's existing whole-shape behavior.
-            if (toolRadius < 0 || includeShapes) candidates = candidates.Concat(manager.EditableModelWidgets);
+            if (includeShapes) candidates = candidates.Concat(manager.EditableModelWidgets);
             foreach (var widget in candidates)
             {
-                if (onlyWidget != null && widget != onlyWidget) continue;
-                if (!CanTarget(widget, canvas ?? App.Scene.ActiveCanvas, sample)) continue;
+                if (!CanTarget(widget, App.Scene.ActiveCanvas, sample)) continue;
                 var shape = widget as EditableModelWidget;
                 var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
                 if (document == null && shape == null) continue;
