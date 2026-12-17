@@ -449,23 +449,19 @@ namespace com.google.apps.peltzer.client.model.core
                 throw new Exception("Tried to get bounds for non-existent face");
             }
 
-            // This code is duplicated in RecalcBounds below.
-            float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
-            float maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
+            var min = Vector3.positiveInfinity;
+            var max = Vector3.negativeInfinity;
             foreach (int vertexId in face.vertexIds)
             {
-                Vector3 loc = MeshCoordsToModelCoords(verticesById[vertexId].loc);
-                minX = Mathf.Min(minX, loc.x);
-                minY = Mathf.Min(minY, loc.y);
-                minZ = Mathf.Min(minZ, loc.z);
-                maxX = Mathf.Max(maxX, loc.x);
-                maxY = Mathf.Max(maxY, loc.y);
-                maxZ = Mathf.Max(maxZ, loc.z);
+                var position = MeshCoordsToModelCoords(verticesById[vertexId].loc);
+                min = Vector3.Min(min, position);
+                max = Vector3.Max(max, position);
             }
-            return new Bounds(
-              /* center */ new Vector3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2),
-              /* size */ new Vector3(maxX - minX, maxY - minY, maxZ - minZ));
+            return FromExtrema(min, max);
         }
+
+        private static Bounds FromExtrema(Vector3 min, Vector3 max) =>
+            new Bounds((min + max) * 0.5f, max - min);
 
         /// <summary>
         ///   Get the position of the given vertex id in model coordinates.
@@ -594,42 +590,40 @@ namespace com.google.apps.peltzer.client.model.core
         public void RecalcBounds()
         {
             m_ClosedSixVolume = null;
+            bounds = MeasureBounds(_offset, _rotation, out var local);
+            localBounds = local;
+        }
+
+        private Bounds MeasureBounds(Vector3 translation, Quaternion orientation, out Bounds local)
+        {
             if (verticesById.Count == 0)
             {
-                bounds = new Bounds(offset, Vector3.zero);
-                localBounds = new Bounds(Vector3.zero, Vector3.zero);
-                return;
+                local = default;
+                return new Bounds(translation, Vector3.zero);
             }
-            // This code is duplicated in CalculateFaceBounds above for maximum efficiency, given that this method
-            // is an extreme hotspot.
-            float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
-            float maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
-            float minXL = float.MaxValue, minYL = float.MaxValue, minZL = float.MaxValue;
-            float maxXL = float.MinValue, maxYL = float.MinValue, maxZL = float.MinValue;
-            foreach (Vertex vert in verticesById.Values)
-            {
-                Vector3 loc = MeshCoordsToModelCoords(vert.loc);
-                Vector3 locL = vert.loc;
-                minX = Mathf.Min(minX, loc.x);
-                minY = Mathf.Min(minY, loc.y);
-                minZ = Mathf.Min(minZ, loc.z);
-                maxX = Mathf.Max(maxX, loc.x);
-                maxY = Mathf.Max(maxY, loc.y);
-                maxZ = Mathf.Max(maxZ, loc.z);
 
-                minXL = Mathf.Min(minXL, locL.x);
-                minYL = Mathf.Min(minYL, locL.y);
-                minZL = Mathf.Min(minZL, locL.z);
-                maxXL = Mathf.Max(maxXL, locL.x);
-                maxYL = Mathf.Max(maxYL, locL.y);
-                maxZL = Mathf.Max(maxZL, locL.z);
+            // Use an exact check. Even a small rotation can change the extremal
+            // vertex of a long part. Both signs of the identity are equivalent.
+            bool rotated = orientation.x != 0 || orientation.y != 0 || orientation.z != 0;
+            var basis = rotated ? Matrix4x4.Rotate(orientation) : Matrix4x4.identity;
+            var min = Vector3.positiveInfinity;
+            var max = Vector3.negativeInfinity;
+            var localMin = min;
+            var localMax = max;
+            foreach (var vertex in verticesById.Values)
+            {
+                var point = vertex.loc;
+                localMin = Vector3.Min(localMin, point);
+                localMax = Vector3.Max(localMax, point);
+                if (!rotated) continue;
+                var transformed = basis.MultiplyVector(point);
+                min = Vector3.Min(min, transformed);
+                max = Vector3.Max(max, transformed);
             }
-            bounds = new Bounds(
-              /* center */ new Vector3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2),
-              /* size */ new Vector3(maxX - minX, maxY - minY, maxZ - minZ));
-            localBounds = new Bounds(
-              /* center */ new Vector3((minXL + maxXL) / 2, (minYL + maxYL) / 2, (minZL + maxZL) / 2),
-              /* size */ new Vector3(maxXL - minXL, maxYL - minYL, maxZL - minZL));
+            local = FromExtrema(localMin, localMax);
+            // Translation preserves ordering. Apply it once to each endpoint.
+            return rotated ? FromExtrema(min + translation, max + translation)
+                : FromExtrema(localMin + translation, localMax + translation);
         }
 
         /// <summary>
@@ -641,23 +635,7 @@ namespace com.google.apps.peltzer.client.model.core
             Vector3 totalOffset = this.offset + additionalOffset;
             Quaternion totalRotation = Math3d.Normalize(this._rotation * additionalRotation);
 
-            // This code is duplicated in CalculateFaceBounds above for maximum efficiency, given that this method
-            // is an extreme hotspot.
-            float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
-            float maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
-            foreach (Vertex vert in verticesById.Values)
-            {
-                Vector3 loc = (totalRotation * vert.loc) + totalOffset;
-                minX = Mathf.Min(minX, loc.x);
-                minY = Mathf.Min(minY, loc.y);
-                minZ = Mathf.Min(minZ, loc.z);
-                maxX = Mathf.Max(maxX, loc.x);
-                maxY = Mathf.Max(maxY, loc.y);
-                maxZ = Mathf.Max(maxZ, loc.z);
-            }
-            return new Bounds(
-              /* center */ new Vector3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2),
-                /* size */ new Vector3(maxX - minX, maxY - minY, maxZ - minZ));
+            return MeasureBounds(totalOffset, totalRotation, out _);
         }
 
         /// <summary>
