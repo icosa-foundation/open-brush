@@ -1,7 +1,6 @@
 // Copyright 2026 The Open Brush Authors
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace com.google.apps.peltzer.client.model.core
@@ -118,49 +117,6 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         public static MMesh SplitFace(MMesh source, int faceId, Endpoint first, Endpoint second)
-        {
-            var mesh = source.Clone();
-            var op = mesh.StartOperation();
-            int start = VertexFor(first), end = VertexFor(second);
-            var affected = new HashSet<int> { faceId };
-            IncludeEdgeFaces(first);
-            IncludeEdgeFaces(second);
-            foreach (int id in affected)
-            {
-                var face = source.GetFace(id);
-                var ids = face.vertexIds;
-                var loop = new List<int>(ids.Count + 2);
-                for (int i = 0; i < ids.Count; ++i)
-                {
-                    int a = ids[i], b = ids[(i + 1) % ids.Count];
-                    loop.Add(a);
-                    if (OnEdge(first, a, b)) loop.Add(start);
-                    if (OnEdge(second, a, b)) loop.Add(end);
-                }
-                if (id != faceId)
-                {
-                    if (loop.Count != ids.Count) op.ModifyFace(id, loop, face.properties);
-                    continue;
-                }
-                int left = loop.IndexOf(start), right = loop.IndexOf(end);
-                if (left > right) (left, right) = (right, left);
-                if (left < 0 || right - left < 2 || loop.Count - (right - left) < 2) return null;
-                var half = loop.GetRange(left, right - left + 1);
-                loop.RemoveRange(left + 1, right - left - 1);
-                op.ModifyFace(id, loop, face.properties);
-                op.AddFace(half, face.properties);
-            }
-            op.Commit();
-            return mesh;
-
-            int VertexFor(Endpoint p) => p.Start == p.End ? p.Start : op.AddVertexMeshSpace(p.Position).id;
-            void IncludeEdgeFaces(Endpoint p)
-            {
-                if (p.Start != p.End) affected.UnionWith(source.reverseTable[p.Start]);
-            }
-        }
-
-        private static bool OnEdge(Endpoint p, int a, int b) =>
-            p.Start != p.End && ((a == p.Start && b == p.End) || (a == p.End && b == p.Start));
+            => MeshSubdivision.Apply(source, new[] { new MeshSubdivision.Cut(faceId, first, second) });
     }
 }

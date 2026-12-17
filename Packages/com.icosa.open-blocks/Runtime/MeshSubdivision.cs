@@ -141,22 +141,32 @@ namespace com.google.apps.peltzer.client.model.core
             if (cuts.Count == 0) return null;
             var mesh = source.Clone();
             var op = mesh.StartOperation();
+            var affected = new HashSet<int>();
             var vertices = new Dictionary<(int,int), int>();
             var chords = new Dictionary<int,List<(int,int)>>();
             int Resolve(Endpoint p)
             {
                 if (p.Start == p.End) return p.Start;
                 var key = Key(p.Start,p.End);
-                if (!vertices.TryGetValue(key, out int id)) vertices[key] = id = op.AddVertexMeshSpace(p.Position).id;
+                if (!vertices.TryGetValue(key, out int id))
+                {
+                    vertices[key] = id = op.AddVertexMeshSpace(p.Position).id;
+                    // Insert the new vertex into every face sharing the edge, including
+                    // neighbors outside the cut, so no T-junction is left behind.
+                    foreach (int neighbor in source.reverseTable[p.Start])
+                        if (source.reverseTable[p.End].Contains(neighbor)) affected.Add(neighbor);
+                }
                 return id;
             }
             foreach (var cut in cuts)
             {
+                affected.Add(cut.FaceId);
                 if (!chords.TryGetValue(cut.FaceId, out var list)) chords[cut.FaceId] = list = new List<(int,int)>();
                 list.Add((Resolve(cut.A), Resolve(cut.B)));
             }
-            foreach (var face in source.GetFaces())
+            foreach (int faceId in affected)
             {
+                var face = source.GetFace(faceId);
                 var ids = face.vertexIds;
                 var loop = new List<int>();
                 for (int i = 0; i < ids.Count; i++)
