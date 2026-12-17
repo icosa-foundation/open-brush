@@ -4305,6 +4305,53 @@ namespace TiltBrush.FrameAnimation
         public KeyFrameOperation DuplicateKeyFrame(int trackNum = -1, int frameNum = -1) =>
             CopyKeyFrame(trackNum, frameNum, null);
 
+        private List<Stroke> GetStrokesForCopy(CanvasScript canvas)
+        {
+            EnsureDrawingContentIndex();
+            if (!m_CanvasStrokes.TryGetValue(canvas, out var indexed)) return new List<Stroke>();
+
+            // Include hidden strokes for Undo, but exclude temporary geometry that
+            // has not entered sketch memory. The list is ordered by head timestamp.
+            var memory = SketchMemoryScript.m_Instance.GetMemoryList;
+            // Large drawings can cost more to sort than a single pass over memory.
+            // Compare the estimated sort work with the total number of strokes.
+            if (indexed.Count > 1 && indexed.Count * Math.Log(indexed.Count, 2) > memory.Count)
+            {
+                AnimationPerformanceStats.RecordGlobalStrokeScan();
+                return memory.Where(s => s.Canvas == canvas).ToList();
+            }
+            var ordered = indexed.Where(s => s.m_NodeByTime.List == memory).ToList();
+            ordered.Sort((a, b) => a.HeadTimestampMs.CompareTo(b.HeadTimestampMs));
+            for (int start = 0; start < ordered.Count;)
+            {
+                uint time = ordered[start].HeadTimestampMs;
+                int end = start + 1;
+                while (end < ordered.Count && ordered[end].HeadTimestampMs == time) end++;
+                if (end > start + 1)
+                {
+                    // Grouped strokes can have identical times. Recover their exact
+                    // order from just that run, including when canvases interleave.
+                    var node = ordered[start].m_NodeByTime;
+                    while (node.Previous != null && node.Previous.Value.HeadTimestampMs == time)
+                        node = node.Previous;
+                    int write = start;
+                    while (node != null && node.Value.HeadTimestampMs == time && write < end)
+                    {
+                        if (indexed.Contains(node.Value)) ordered[write++] = node.Value;
+                        node = node.Next;
+                    }
+                    if (write != end)
+                    {
+                        // A timestamp edit may be waiting for SketchMemory to re-sort.
+                        AnimationPerformanceStats.RecordGlobalStrokeScan();
+                        return memory.Where(s => s.Canvas == canvas).ToList();
+                    }
+                }
+                start = end;
+            }
+            return ordered;
+        }
+
         private KeyFrameOperation CopyKeyFrame(int track, int frame, int? splitFrame)
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
@@ -4318,9 +4365,7 @@ namespace TiltBrush.FrameAnimation
 
             int destination = splitFrame ?? span.EndFrameExclusive;
             CanvasScript oldCanvas = ResolveEditingCanvas(track, frame);
-            AnimationPerformanceStats.RecordGlobalStrokeScan();
-            List<Stroke> oldStrokes = SketchMemoryScript.m_Instance.GetMemoryList
-                .Where(x => x.Canvas == oldCanvas).ToList();
+            var oldStrokes = GetStrokesForCopy(oldCanvas);
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
             var createdMirrors = new List<SymmetryMirror>();

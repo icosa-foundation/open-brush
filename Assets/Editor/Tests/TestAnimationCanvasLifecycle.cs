@@ -1337,6 +1337,39 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator DuplicateOrdersEqualTimeStrokesBySketchMemoryAfterALayerMove()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1 }, new[] { 1 } }, new List<bool> { true, true });
+            var destination = manager.GetOrCreateContentCanvas(0, 0);
+            var source = manager.GetOrCreateContentCanvas(1, 0);
+            var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
+            // The moved stroke is first in sketch memory but last in the destination index.
+            var first = AddPaintStroke(source, brush);
+            AddPaintStroke(source, brush);
+            AddPaintStroke(destination, brush).m_Color = Color.green;
+            first.SetParent(destination);
+            manager.ConfigurePlaybackDiagnosticsForTests(true, false);
+            try
+            {
+                manager.ResetPlaybackDiagnosticsForTests();
+                var copy = manager.DuplicateKeyFrame(0, 0);
+                Assert.IsTrue(copy.Succeeded);
+                CollectionAssert.AreEqual(new[] { Color.red, Color.green },
+                    copy.CreatedStrokes.Select(stroke => stroke.m_Color));
+                Assert.AreEqual(0, manager.CapturePlaybackDiagnosticsForTests().GlobalStrokeScans);
+                manager.DiscardKeyFrameOperationUndoState(copy, true);
+            }
+            finally
+            {
+                manager.ConfigurePlaybackDiagnosticsForTests(false, false);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SplitInsideUnmaterializedHoldLeavesNextDrawingAlone()
         {
             var manager = App.Scene.animationUI_manager;
