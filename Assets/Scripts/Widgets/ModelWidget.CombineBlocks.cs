@@ -149,12 +149,12 @@ namespace TiltBrush
             var materials = new List<PeltzerMaterial>(destination.materials);
             var result = new PeltzerFile(destination.metadata, destination.zoomFactor, materials, meshes);
             var origin = destination.GetModelOrigin();
-            var meshIds = new HashSet<int>(meshes.Select(m => m.id));
-            var groupIds = new HashSet<int>(meshes.Select(m => m.groupId));
+            var meshIds = BlocksModelImporter.MeshIds(destination);
+            var groupIds = BlocksModelImporter.GroupIds(destination);
             var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = MMesh.GROUP_NONE };
             var reserved = BlocksModelImporter.ReservedMaterialIds(destination);
             var mapMaterial = BlocksModelImporter.MaterialMap(source, result, reserved);
-            int nextMesh = meshes.Count, nextGroup = 1, cursor = 0;
+            int cursor = 0;
 
             var slots = selectedSlots == null ? null : new int[source.meshes.Count];
             for (int i = 0; i < source.meshes.Count; i++)
@@ -167,18 +167,16 @@ namespace TiltBrush
                 }
                 int slot = NextBlocksSlot(meshes, destination.meshes.Count, ref cursor, meshes.Count);
                 if (slots != null) slots[i] = slot;
-                while (meshIds.Contains(nextMesh)) ++nextMesh;
                 if (!groups.TryGetValue(mesh.groupId, out int group))
                 {
-                    while (groupIds.Contains(nextGroup)) ++nextGroup;
-                    groups.Add(mesh.groupId, group = nextGroup++);
+                    groups.Add(mesh.groupId, group = groupIds.Next());
                 }
                 var frame = sourceToDisplay * mesh.GetTransform();
                 var offset = slot < meshes.Count ? meshes[slot].offset : origin;
                 // The incoming frame is centered on the display origin. Account
                 // for the translation the reused part transform will supply.
                 if (slot < meshes.Count) frame = Matrix4x4.Translate(origin - offset) * frame;
-                var copy = CopyBlocksPart(mesh, nextMesh++, group, frame, mapMaterial, offset);
+                var copy = CopyBlocksPart(mesh, meshIds.Next(), group, frame, mapMaterial, offset);
                 if (slot == meshes.Count) meshes.Add(copy);
                 else meshes[slot] = copy;
             }

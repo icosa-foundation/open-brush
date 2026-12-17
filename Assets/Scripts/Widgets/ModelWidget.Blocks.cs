@@ -165,9 +165,7 @@ namespace TiltBrush
             return EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
-                var used = new HashSet<int>(meshes.Select(mesh => mesh.id));
-                int id = meshes.Count;
-                while (used.Contains(id)) ++id;
+                int id = BlocksModelImporter.MeshIds(doc).Next();
                 var cube = Primitives.AxisAlignedBox(id, Vector3.zero, Vector3.one, material.materialId);
                 // Preserve the import origin on save/reopen, just as Move/Clone does.
                 var origin = doc.GetModelOrigin();

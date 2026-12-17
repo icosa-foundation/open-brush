@@ -259,7 +259,7 @@ namespace TiltBrush
             bool painted = false;
             var meshes = new List<MMesh>(source.meshes);
             var origin = source.GetModelOrigin();
-            int nextId = meshes.Max(m => m.id) + 1;
+            var meshIds = BlocksModelImporter.MeshIds(source);
             var targets = new List<(int index, List<MMesh> pieces)>();
             for (int i = 0; i < meshes.Count; i++)
             {
@@ -298,7 +298,7 @@ namespace TiltBrush
                     if (piece.SerializationLimitError() != null) return null;
                     var offset = i == 0 ? target.offset : origin;
                     var frame = Matrix4x4.TRS(offset, target.rotation, Vector3.one).inverse * piece.GetTransform();
-                    var result = piece.CloneTransformed(frame, i == 0 ? target.id : nextId++, target.groupId, offset, target.rotation);
+                    var result = piece.CloneTransformed(frame, i == 0 ? target.id : meshIds.Next(), target.groupId, offset, target.rotation);
                     if (i == 0) meshes[index] = result;
                     else meshes.Add(result);
                 }

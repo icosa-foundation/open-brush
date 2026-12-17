@@ -638,7 +638,7 @@ namespace TiltBrush
             bool changed = targets[0].Widget.EditBlocksMeshes(doc =>
             {
                 bool ungroup = WillUngroup(targets);
-                int id = ungroup ? MMesh.GROUP_NONE : doc.meshes.Max(m => m.groupId) + 1;
+                int id = ungroup ? MMesh.GROUP_NONE : BlocksModelImporter.GroupIds(doc).Next();
                 var result = new List<MMesh>(doc.meshes);
                 foreach (var h in targets)
                 {
@@ -665,8 +665,8 @@ namespace TiltBrush
                 var meshes = new List<MMesh>(doc.meshes);
                 // In-place moves retain IDs, groups and offsets. Only a copy needs new ones.
                 var origin = clone ? doc.GetModelOrigin() : Vector3.zero;
-                int nextId = clone ? meshes.Max(m => m.id) + 1 : 0;
-                int nextGroup = clone ? meshes.Max(m => m.groupId) + 1 : 0;
+                var meshIds = clone ? BlocksModelImporter.MeshIds(doc) : null;
+                var groupIds = clone ? BlocksModelImporter.GroupIds(doc) : null;
                 var groups = clone ? new Dictionary<int, int>() : null;
                 foreach (var h in targets)
                 {
@@ -679,7 +679,7 @@ namespace TiltBrush
                     int group = mesh.groupId;
                     if (clone && group != MMesh.GROUP_NONE)
                     {
-                        if (!groups.TryGetValue(group, out int copy)) groups[group] = copy = nextGroup++;
+                        if (!groups.TryGetValue(group, out int copy)) groups[group] = copy = groupIds.Next();
                         group = copy;
                     }
                     local = Matrix4x4.Translate(Quaternion.Inverse(mesh.rotation) * (mesh.offset - offset)) * local;
@@ -689,7 +689,7 @@ namespace TiltBrush
                     // coordinates rotate about the same axes as their visible geometry.
                     var localTurn = (inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
                     local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
-                    var result = mesh.CloneTransformed(local, clone ? nextId++ : mesh.id, group, offset, mesh.rotation * localTurn);
+                    var result = mesh.CloneTransformed(local, clone ? meshIds.Next() : mesh.id, group, offset, mesh.rotation * localTurn);
                     int index = clone && !stamp ? meshes.Count : h.DocumentIndex;
                     if (clone) meshes.Add(result);
                     else meshes[index] = result;

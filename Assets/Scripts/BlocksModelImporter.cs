@@ -89,6 +89,34 @@ namespace TiltBrush
             return new PeltzerMaterial(id, rgb);
         }
 
+        // Allocate from a snapshot of the destination, including erased slots.
+        // Normally IDs can just follow the maximum. Imported IDs can be as high
+        // as int.MaxValue, so leave room for an entire document before doing so.
+        internal static IdAllocator MeshIds(PeltzerFile document) => new IdAllocator(document, m => m.id);
+        internal static IdAllocator GroupIds(PeltzerFile document) => new IdAllocator(document, m => m.groupId);
+
+        internal sealed class IdAllocator
+        {
+            private readonly HashSet<int> m_Reserved;
+            private int m_Next = 1;
+
+            internal IdAllocator(PeltzerFile document, Func<MMesh, int> id)
+            {
+                int max = 0;
+                foreach (var mesh in document.meshes) max = Math.Max(max, id(mesh));
+                if (max < int.MaxValue - SerializationConsts.MAX_MESHES_PER_FILE)
+                    m_Next = max + 1;
+                else
+                    m_Reserved = new HashSet<int>(document.meshes.Select(id));
+            }
+
+            internal int Next()
+            {
+                while (m_Reserved != null && m_Reserved.Contains(m_Next)) m_Next++;
+                return m_Next++;
+            }
+        }
+
         internal static PeltzerFile Read(byte[] bytes)
         {
             var reader = new PolySerializer();
