@@ -451,6 +451,18 @@ namespace TiltBrush
             }
             // A missed sample removes the preview and must also disarm the previous cut.
             m_CutPreview.Clear();
+            void ShowMissingCut()
+            {
+                if (!desktop)
+                {
+                    ShowPoint(ray.origin);
+                    m_Material.color = Dragging ? Color.red : Color.cyan;
+                    if (Dragging && (down || m_CutValid)) SignalRejectedEdit();
+                }
+                else if (m_Outline != null) m_Outline.enabled = false;
+                m_CutValid = false;
+            }
+
             FaceHit hit;
             if (Dragging && (desktop || m_CutMode == CutMode.Plane))
             {
@@ -462,9 +474,7 @@ namespace TiltBrush
                 (Dragging && (hit.Widget != m_Target.Widget || hit.Mesh != m_Target.Mesh || hit.Face != m_Target.Face)))
             {
                 if (!Dragging) DrawNearbyTopology(ray, desktop, default);
-                if (m_Material != null) m_Material.color = Color.cyan;
-                if (!desktop) ShowPoint(ray.origin);
-                else if (m_Outline != null) m_Outline.enabled = false;
+                ShowMissingCut();
                 return;
             }
 
@@ -514,7 +524,7 @@ namespace TiltBrush
                     inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS, inverse.MultiplyVector(direction),
                     out var first, out var second))
                 {
-                    if (m_Outline != null) m_Outline.enabled = false;
+                    ShowMissingCut();
                     return;
                 }
                 bool snap = SnapHeld(desktop);
@@ -524,11 +534,16 @@ namespace TiltBrush
                     new List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
                 if (cuts.Count > 0) batches.Add((hit, cuts));
             }
+            if (batches.Count == 0)
+            {
+                ShowMissingCut();
+                return;
+            }
             BeginOutline(0, false);
-            bool valid = batches.Count > 0 && (!(held || down) ||
-                batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts)));
+            bool valid = !(held || down) ||
+                batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts));
             m_Material.color = valid || !held ? Color.cyan : Color.red;
-            bool gpu = batches.Count > 0 && (m_PreviewBatch ??= new PreviewBatch()).Begin();
+            bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
             PreparePreviewLines(gpu ? 0 : batches.Sum(batch => batch.cuts.Count), false);
             int index = 0;
             foreach (var (part, cuts) in batches)
