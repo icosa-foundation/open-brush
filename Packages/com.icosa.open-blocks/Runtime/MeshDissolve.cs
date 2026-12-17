@@ -25,17 +25,12 @@ namespace com.google.apps.peltzer.client.model.core
             MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out _);
 
         public static MMesh PreviewDeleteEdge(MMesh source, int a, int b, bool allowNoncoplanarFaces,
-            out IReadOnlyCollection<int> changed)
-        {
-            changed = null;
-            var mesh = source.Clone();
-            if (!DeleteEdge(mesh, a, b, allowNoncoplanarFaces)) return null;
-            // Straightening and cleanup can span multiple operations.
-            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out changed) ? mesh : null;
-        }
+            out IReadOnlyCollection<int> changed) =>
+            FinishPreview(source, DeleteEdge(source, a, b, allowNoncoplanarFaces, inPlace: false),
+                allowNoncoplanarFaces, out changed);
 
-        // Face and vertex dissolves each commit one operation. Its edit log
-        // identifies the complete patch without comparing every unchanged loop.
+        // Each dissolve commits one operation. Its edit log identifies the
+        // complete patch without comparing every unchanged loop.
         private static MMesh FinishPreview(MMesh source, MMesh.GeometryOperation op, bool allowNoncoplanarFaces,
             out IReadOnlyCollection<int> changed)
         {
@@ -45,7 +40,11 @@ namespace com.google.apps.peltzer.client.model.core
             return MeshFixer.TryFinishTopology(source, result, allowNoncoplanarFaces, out changed, op) ? result : null;
         }
 
-        public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false)
+        public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false) =>
+            DeleteEdge(mesh, a, b, allowNoncoplanarFaces, inPlace: true) != null;
+
+        private static MMesh.GeometryOperation DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces,
+            bool inPlace)
         {
             var sides = new List<(Face face, int index)>();
             var (candidates, other) = mesh.EdgeFaceCandidates(a, b);
@@ -59,7 +58,7 @@ namespace com.google.apps.peltzer.client.model.core
                     if ((from == a && to == b) || (from == b && to == a)) sides.Add((face, i));
                 }
             }
-            if (sides.Count != 2) return false;
+            if (sides.Count != 2) return null;
             // The surviving face supplies the material. Keep it independent of which
             // side the controller hit and the order of the vertex incidence sets.
             if (sides[0].face.id > sides[1].face.id) sides.Reverse();
@@ -70,16 +69,16 @@ namespace com.google.apps.peltzer.client.model.core
                 var loop = new List<int>(first.vertexIds);
                 int count = loop.Count;
                 if ((i1 + 1) % count == i0) (i0, i1) = (i1, i0);
-                if ((i0 + 1) % count != i1 || count < 5) return false;
+                if ((i0 + 1) % count != i1 || count < 5) return null;
                 var retained = new List<int>();
                 for (int i = 0; i < count - 2; i++) retained.Add(loop[(i1 + 1 + i) % count]);
-                var op = mesh.StartOperation();
-                op.ModifyFace(first.id, retained, first.properties);
-                op.Commit();
-                MeshFixer.RemoveUnusedVertices(mesh, new[] { a, b });
-                return true;
+                var spur = (inPlace ? mesh : mesh.Clone()).StartOperation();
+                spur.ModifyFace(first.id, retained, first.properties);
+                MeshFixer.RemoveUnusedOriginals(mesh, spur, new HashSet<int> { a, b });
+                spur.Commit();
+                return spur;
             }
-            if (first.vertexIds[i0] == second.vertexIds[i1]) return false;
+            if (first.vertexIds[i0] == second.vertexIds[i1]) return null;
             // Two faces can share a subdivided straight edge. Removing only
             // the picked segment would leave a retraced spur in the merged loop.
             var left = first.vertexIds;
@@ -87,18 +86,18 @@ namespace com.google.apps.peltzer.client.model.core
             int LeftVertex(int n) => left[(i0 + n + left.Count) % left.Count];
             int RightVertex(int n) => right[(i1 + n + right.Count) % right.Count];
             int before = 0, after = 0;
-            List<int> interior = null;
+            HashSet<int> interior = null;
             int limit = Mathf.Min(left.Count, right.Count) - 2;
             while (after < limit && LeftVertex(2 + after) == RightVertex(-1 - after))
             {
-                if (!CanRemove(LeftVertex(after), LeftVertex(1 + after), LeftVertex(2 + after))) return false;
-                (interior ??= new List<int>()).Add(LeftVertex(1 + after));
+                if (!CanRemove(LeftVertex(after), LeftVertex(1 + after), LeftVertex(2 + after))) return null;
+                (interior ??= new HashSet<int>()).Add(LeftVertex(1 + after));
                 after++;
             }
             while (before + after < limit && LeftVertex(-1 - before) == RightVertex(2 + before))
             {
-                if (!CanRemove(LeftVertex(1 - before), LeftVertex(-before), LeftVertex(-1 - before))) return false;
-                (interior ??= new List<int>()).Add(LeftVertex(-before));
+                if (!CanRemove(LeftVertex(1 - before), LeftVertex(-before), LeftVertex(-1 - before))) return null;
+                (interior ??= new HashSet<int>()).Add(LeftVertex(-before));
                 before++;
             }
             a = LeftVertex(-before);
@@ -108,19 +107,11 @@ namespace com.google.apps.peltzer.client.model.core
             for (int i = 1 + before; i < right.Count - after; i++) merged.Add(RightVertex(i));
             // A corner used again elsewhere is a bridge endpoint, not a
             // redundant subdivision on this seam.
-            if (interior != null && new HashSet<int>(interior).Overlaps(merged)) return false;
-            if (merged.Count < 3 || MeshMath.HasNewPinch(left, merged, right)) return false;
-            if (allowNoncoplanarFaces || AreFacesCoplanar(mesh, first, second))
-            {
-                var op = mesh.StartOperation();
-                op.DeleteFace(second.id);
-                op.ModifyFace(first.id, merged, first.properties);
-                op.Commit();
-            }
-            else if (!TryDeleteEdgeAndMakePlanar(mesh, a, b, first, second, merged.AsReadOnly())) return false;
-            if (interior != null) MeshFixer.RemoveUnusedVertices(mesh, interior);
-            RemoveRedundantColinearVertices(mesh, new[] { a, b });
-            return true;
+            if (interior != null && interior.Overlaps(merged)) return null;
+            if (merged.Count < 3 || MeshMath.HasNewPinch(left, merged, right)) return null;
+            bool project = !allowNoncoplanarFaces && !AreFacesCoplanar(mesh, first, second);
+            return MergeEdge(mesh, a, b, first, second, merged.AsReadOnly(), project, inPlace,
+                cleanup: true, interior: interior);
 
             bool CanRemove(int start, int middle, int end) =>
                 mesh.reverseTable[middle].Count == 2 && Straight(mesh, start, middle, end);
@@ -135,69 +126,77 @@ namespace com.google.apps.peltzer.client.model.core
 
         public static bool RemoveRedundantColinearVertices(MMesh mesh, IEnumerable<int> candidateVertexIds)
         {
-            bool mutated = false;
-            foreach (int vertexId in candidateVertexIds)
+            var op = mesh.StartOperation();
+            foreach (int id in candidateVertexIds) RemoveStraightCorner(mesh, op, id);
+            op.Commit();
+            return op.deletedVertices.Count != 0;
+        }
+
+        private static void RemoveStraightCorner(MMesh source, MMesh.GeometryOperation op, int vertexId)
+        {
+            if (op.deletedVertices.Contains(vertexId) || !source.reverseTable.TryGetValue(vertexId, out var incident))
+                return;
+            // Read the pending loops and projected positions, including any
+            // change made at the other end of the seam. Both endpoints already
+            // belonged to the surviving face, so source adjacency is sufficient.
+            (int, int)? span = null;
+            foreach (int id in incident)
             {
-                if (!mesh.HasVertex(vertexId) || !mesh.reverseTable.TryGetValue(vertexId, out var incident) ||
-                    incident.Count == 0) continue;
-
-                // A junction can be straight through each individual face while
-                // still joining different spans. Only erase a shared subdivision.
-                (int, int)? span = null;
-                foreach (int id in incident)
-                {
-                    var face = mesh.GetFace(id);
-                    if (face.vertexIds.Count <= 3 || !TryGetStraightSpan(mesh, face, vertexId, out var current) ||
-                        (span.HasValue && span.Value != current))
-                    {
-                        span = null;
-                        break;
-                    }
-                    span = current;
-                }
-                if (!span.HasValue) continue;
-
-                // The incidence set stays valid until commit. Every loop contains
-                // the corner exactly once, so delete it in the same operation.
-                var op = mesh.StartOperation();
-                foreach (int id in incident)
-                {
-                    var face = mesh.GetFace(id);
-                    var loop = new List<int>(face.vertexIds);
-                    loop.Remove(vertexId);
-                    op.ModifyFace(id, loop, face.properties);
-                }
-                op.DeleteVertex(vertexId);
-                op.Commit();
-                mutated = true;
+                if (!op.TryGetCurrentFace(id, out var face)) continue;
+                if (face.vertexIds.Count <= 3 || !TryGetStraightSpan(op, face, vertexId, out var current) ||
+                    (span.HasValue && span.Value != current)) return;
+                span = current;
             }
-
-            return mutated;
+            if (!span.HasValue) return;
+            foreach (int id in incident)
+            {
+                if (!op.TryGetCurrentFace(id, out var face)) continue;
+                var loop = new List<int>(face.vertexIds);
+                loop.Remove(vertexId);
+                op.ModifyFace(id, loop, face.properties);
+            }
+            op.DeleteVertex(vertexId);
         }
 
         public static bool TryDeleteEdgeAndMakePlanar(
-            MMesh mesh, int a, int b, Face face1, Face face2, ReadOnlyCollection<int> mergedFaceVertexIds)
-        {
-            // Existing bridge endpoints can occur twice on the same plane.
-            var fixedVertices = new List<int>(mergedFaceVertexIds.Count);
-            foreach (int id in mergedFaceVertexIds)
-                if (id != a && id != b) fixedVertices.Add(id);
-            if (!MeshMath.TryGetPlanarLoop(mesh, fixedVertices.AsReadOnly(), out var targetPlane)) return false;
+            MMesh mesh, int a, int b, Face face1, Face face2, ReadOnlyCollection<int> mergedFaceVertexIds) =>
+            MergeEdge(mesh, a, b, face1, face2, mergedFaceVertexIds, project: true, inPlace: true,
+                cleanup: false, interior: null) != null;
 
-            MMesh.GeometryOperation planarDeleteOperation = mesh.StartOperation();
-            planarDeleteOperation.ModifyVertexMeshSpace(
-                a,
-                ProjectPointOntoPlane(mesh.VertexPositionInMeshCoords(a), targetPlane));
-            planarDeleteOperation.ModifyVertexMeshSpace(
-                b,
-                ProjectPointOntoPlane(mesh.VertexPositionInMeshCoords(b), targetPlane));
-            planarDeleteOperation.DeleteFace(face2.id);
-            planarDeleteOperation.ModifyFace(face1.id, mergedFaceVertexIds, face1.properties);
-            planarDeleteOperation.Commit();
-            return true;
+        private static MMesh.GeometryOperation MergeEdge(MMesh source, int a, int b, Face first, Face second,
+            ReadOnlyCollection<int> merged, bool project, bool inPlace, bool cleanup, HashSet<int> interior)
+        {
+            Plane plane = default;
+            if (project)
+            {
+                var fixedVertices = new List<int>(merged.Count);
+                foreach (int id in merged)
+                    if (id != a && id != b) fixedVertices.Add(id);
+                if (!MeshMath.TryGetPlanarLoop(source, fixedVertices.AsReadOnly(), out plane)) return null;
+            }
+
+            var op = (inPlace ? source : source.Clone()).StartOperation();
+            HashSet<int> affected = null;
+            if (project)
+            {
+                op.ModifyVertexMeshSpace(a, ProjectPointOntoPlane(source.VertexPositionInMeshCoords(a), plane));
+                op.ModifyVertexMeshSpace(b, ProjectPointOntoPlane(source.VertexPositionInMeshCoords(b), plane));
+                affected = new HashSet<int>(source.reverseTable[a]);
+                affected.UnionWith(source.reverseTable[b]);
+            }
+            op.DeleteFace(second.id);
+            op.ModifyFace(first.id, merged, first.properties);
+            if (interior != null) MeshFixer.RemoveUnusedOriginals(source, op, interior);
+            if (cleanup)
+            {
+                RemoveStraightCorner(source, op, a);
+                RemoveStraightCorner(source, op, b);
+            }
+            op.Commit(affected);
+            return op;
         }
 
-        private static bool TryGetStraightSpan(MMesh mesh, Face face, int vertexId, out (int, int) span)
+        private static bool TryGetStraightSpan(MMesh.GeometryOperation op, Face face, int vertexId, out (int, int) span)
         {
             span = default;
             int vertexIndex = face.vertexIds.IndexOf(vertexId);
@@ -214,14 +213,16 @@ namespace com.google.apps.peltzer.client.model.core
             int nextIndex = (vertexIndex + 1) % face.vertexIds.Count;
             int a = face.vertexIds[previousIndex], b = face.vertexIds[nextIndex];
             span = a < b ? (a, b) : (b, a);
-            return Straight(mesh, a, vertexId, b);
+            return Straight(op.GetCurrentVertexPositionMeshSpace(a), op.GetCurrentVertexPositionMeshSpace(vertexId),
+                op.GetCurrentVertexPositionMeshSpace(b));
         }
 
-        private static bool Straight(MMesh mesh, int a, int vertexId, int b)
+        private static bool Straight(MMesh mesh, int a, int vertexId, int b) =>
+            Straight(mesh.VertexPositionInMeshCoords(a), mesh.VertexPositionInMeshCoords(vertexId),
+                mesh.VertexPositionInMeshCoords(b));
+
+        private static bool Straight(Vector3 previous, Vector3 point, Vector3 next)
         {
-            var previous = mesh.VertexPositionInMeshCoords(a);
-            var point = mesh.VertexPositionInMeshCoords(vertexId);
-            var next = mesh.VertexPositionInMeshCoords(b);
             // A reversal is collinear too, but removing its tip changes the outline.
             return Vector3.Dot(point - previous, next - point) > 0 && Math3d.AreColinear(previous, point, next);
         }

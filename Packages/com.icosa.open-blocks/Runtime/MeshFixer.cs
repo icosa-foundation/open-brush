@@ -204,18 +204,6 @@ namespace com.google.apps.peltzer.client.model.core
             }
         }
 
-        internal static void RemoveUnusedVertices(MMesh mesh, IEnumerable<int> candidates)
-        {
-            MMesh.GeometryOperation cleanup = null;
-            foreach (int id in candidates)
-            {
-                if (mesh.reverseTable.TryGetValue(id, out var faces) && faces.Count != 0) continue;
-                cleanup ??= mesh.StartOperation();
-                cleanup.DeleteVertex(id);
-            }
-            cleanup?.Commit();
-        }
-
         // Remove cyclic A-A and A-B-A runs, including any exposed by a previous removal.
         private static void RemoveDegenerateSegments(List<int> loop)
         {
@@ -240,10 +228,13 @@ namespace com.google.apps.peltzer.client.model.core
         {
             changed = null;
             if (mesh.faceCount == 0) return false;
-            // Edge dissolve can span several operations. Without a single edit
-            // log, compare the final revision to the original.
+            // Standalone callers can supply a revision without its edit log.
             var affected = operation == null ? ChangedFaces(source, mesh) :
                 new HashSet<int>(operation.modifiedFaces.Keys);
+            // Projecting a dissolved seam can warp neighbours with unchanged loops.
+            if (operation != null)
+                foreach (int id in operation.modifiedVertices.Keys)
+                    if (!operation.addedVertices.Contains(id)) affected.UnionWith(source.reverseTable[id]);
             if (!allowNoncoplanarFaces && !SplitWarpedFaces(mesh, affected, moved)) return false;
             foreach (int id in affected)
                 if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face)) return false;
