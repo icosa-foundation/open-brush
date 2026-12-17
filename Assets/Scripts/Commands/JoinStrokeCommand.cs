@@ -227,13 +227,13 @@ namespace TiltBrush
             if (!m_KeepGroupA) { m_StrokeA.LeaveSymmetryGroup(); }
             m_StrokeB.LeaveSymmetryGroup();
             ModifyStroke(m_StrokeA, m_NewCP, m_NewColors, m_NewColorMode);
-            m_StrokeB.Uncreate();
+            m_StrokeB.Hide(true, adjustMeter: false);
         }
 
         protected override void OnUndo()
         {
             ModifyStroke(m_StrokeA, m_InitialCP, m_InitialColors, m_InitialColorMode);
-            m_StrokeB.Recreate();
+            m_StrokeB.Hide(false, adjustMeter: false);
             if (m_GroupA != null) { m_StrokeA.SetSymmetryGroup(m_GroupA, m_PointerA); }
             if (m_GroupB != null) { m_StrokeB.SetSymmetryGroup(m_GroupB, m_PointerB); }
         }

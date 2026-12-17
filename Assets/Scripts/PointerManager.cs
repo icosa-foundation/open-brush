@@ -1413,11 +1413,6 @@ namespace TiltBrush
 
                 Stroke stroke = pointer.DetachLine(false, null, flags, isFinalStroke);
                 AddStrokeToActiveSymmetryGroup(stroke, pointerIndex);
-                if (m_StraightEdgeEnabled &&
-                    m_StraightEdgeGuide.CurrentShape == StraightEdgeGuideScript.Shape.Line)
-                {
-                    m_StraightEdgeGuide.RegisterLineStroke(stroke);
-                }
             }
         }
 
