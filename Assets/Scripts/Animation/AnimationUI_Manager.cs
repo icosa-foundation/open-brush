@@ -43,6 +43,8 @@ namespace TiltBrush.FrameAnimation
 
         bool m_Playing;
         internal bool IsPlaying => m_Playing;
+        internal bool IsScrubbing => m_Scrolling;
+        internal int TimelineRevision { get; private set; }
         internal event Action<bool> PlaybackChanged;
         bool m_Scrolling;
         int m_PreviousShowingFrame = -1;
@@ -1026,6 +1028,7 @@ namespace TiltBrush.FrameAnimation
             }
 
             m_SparseTimeline.Rebuild(trackIds, trackVisibility, trackDeletion, modelFrames);
+            TimelineRevision++;
             m_CachedTimelineLength = m_SparseTimeline.Length;
             m_SparseTimelineDirty = false;
             InvalidateImmStructure();
@@ -1091,6 +1094,7 @@ namespace TiltBrush.FrameAnimation
 
         private void RebuildFrameCoordinateAdapter()
         {
+            TimelineRevision++;
             m_CachedTimelineLength = m_SparseTimeline.Length;
             m_SparseTimelineDirty = false;
 
@@ -2452,6 +2456,7 @@ namespace TiltBrush.FrameAnimation
             if (name == null) return;
             var track = Timeline[trackIndex];
             m_TrackNames[track.Id] = name;
+            TimelineRevision++;
             foreach (var canvas in track.Frames.SpanFrames.Select(frame => frame.Canvas).Distinct())
             {
                 if (canvas == null) continue;

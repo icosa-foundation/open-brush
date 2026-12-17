@@ -19,6 +19,38 @@ namespace TiltBrush
 {
     public static partial class ApiMethods
     {
+        // Called on Unity's main thread. Only plain values leave this method.
+        // Resolving spans directly avoids opening a drawing just to inspect it.
+        internal static object CaptureAnimationStatus(AnimationUI_Manager manager)
+        {
+            int frame = manager.FrameOn;
+            var indexes = manager.ActiveTrackIndexes();
+            var tracks = new object[indexes.Count];
+            for (int i = 0; i < indexes.Count; i++)
+            {
+                int index = indexes[i];
+                var track = manager.Timeline[index];
+                var span = frame < track.Frames.Count ? track.Frames.Resolve(frame) : default;
+                tracks[i] = new
+                {
+                    name = manager.GetTrackLayerSerialized(index).Name,
+                    visible = track.Visible,
+                    start = span.StartFrame,
+                    duration = span.Duration
+                };
+            }
+            return new
+            {
+                frame,
+                frameCount = manager.GetTimelineLength(),
+                framesPerSecond = manager.PlaybackFrameRate,
+                playing = manager.IsPlaying,
+                scrubbing = manager.IsScrubbing,
+                activeTrack = indexes.IndexOf(manager.GetActiveFrameLocation().Track),
+                tracks
+            };
+        }
+
         private static AnimationUI_Manager GetAnimationTimeline(bool editing = true)
         {
             var manager = App.Scene?.animationUI_manager;

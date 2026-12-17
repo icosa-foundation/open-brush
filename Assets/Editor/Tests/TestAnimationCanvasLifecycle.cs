@@ -1285,6 +1285,12 @@ namespace TiltBrush.Tests
             var untouched = manager.GetStrokeSaveLocations(memory.GetMemoryList)
                 .Single(entry => entry.Location == (1, 5)).Stroke;
             Assert.IsNull(untouched.Canvas, "Saving an unopened drawing must not need its mesh");
+            var status = Newtonsoft.Json.Linq.JObject.FromObject(ApiMethods.CaptureAnimationStatus(manager));
+            Assert.AreEqual(6, (int)status["frameCount"]);
+            Assert.AreEqual(1, (int)status["activeTrack"]);
+            Assert.AreEqual("Ink", (string)status["tracks"][1]["name"]);
+            Assert.AreEqual(2, (int)status["tracks"][1]["duration"]);
+            Assert.IsNull(untouched.Canvas);
             ApiMethods.SelectAnimationFrame(3, 1);
             var last = manager.GetTimelineCanvas(1, 3);
             Assert.IsNotNull(last);
