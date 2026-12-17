@@ -584,50 +584,55 @@ namespace TiltBrush
             //   newCanvas.Pose * newCP = prevCanvas.Pose * prevCP
             // Solve for newCp:
             //   newCP = (newCanvas.Pose.inverse * prevCanvas.Pose) * prevCP
-            TrTransform leftTransformValue = leftTransform ?? canvas.Pose.inverse * prevCanvas.Pose;
-            bool bWasTransformed = leftTransform.HasValue &&
-                !TrTransform.Approximately(App.ActiveCanvas.Pose, leftTransform.Value);
-            bool setParentHandlesNotification = m_Type == Type.NotCreated || !bWasTransformed;
-            if (m_Type == Type.NotCreated || !bWasTransformed)
+            // The active track may be neither endpoint, especially when a
+            // selection spans layers with different poses. Apply the same
+            // relative transform to the mesh and its editable control points.
+            if (!leftTransform.HasValue)
+            {
+                var from = prevCanvas.Pose;
+                var to = canvas.Pose;
+                leftTransform = from == to ? TrTransform.identity : to.inverse * from;
+            }
+            if (leftTransform.Value == TrTransform.identity)
             {
                 SetParent(canvas);
-                LeftTransformControlPoints(leftTransformValue);
+                return;
+            }
+            if (m_Type == Type.NotCreated)
+            {
+                LeftTransformControlPoints(leftTransform.Value);
+                SetParent(canvas);
+                return;
+            }
+
+            if (m_Type == Type.BrushStroke)
+            {
+                Object.Destroy(m_Object);
+                m_Object = null;
+
+                m_Type = Type.NotCreated;
+                m_IntendedCanvas = canvas;
+
+                LeftTransformControlPoints(leftTransform.Value);
+                // PointerManager's pointer management is a complete mess.
+                // "5" is the most-likely to be unused. It's terrible that this
+                // needs to go through a pointer.
+                var pointer = PointerManager.m_Instance.GetTransientPointer(5);
+                pointer.RecreateLineFromMemory(this);
             }
             else
             {
-                if (m_Type == Type.BrushStroke)
-                {
-                    Object.Destroy(m_Object);
-                    m_Object = null;
+                Debug.Assert(m_Type == Type.BatchedBrushStroke);
 
-                    m_Type = Type.NotCreated;
-                    m_IntendedCanvas = canvas;
-
-                    LeftTransformControlPoints(leftTransform.Value);
-                    // PointerManager's pointer management is a complete mess.
-                    // "5" is the most-likely to be unused. It's terrible that this
-                    // needs to go through a pointer.
-                    var pointer = PointerManager.m_Instance.GetTransientPointer(5);
-                    pointer.RecreateLineFromMemory(this);
-                }
-                else
-                {
-                    Debug.Assert(m_Type == Type.BatchedBrushStroke);
-
-                    // Shortcut: modify existing geometry to new BatchManager rather than recreating from
-                    // scratch.
-                    BatchSubset newSubset = canvas.BatchManager.CreateSubset(m_BatchSubset, leftTransform);
-                    m_BatchSubset.m_ParentBatch.RemoveSubset(m_BatchSubset);
-                    m_BatchSubset = newSubset;
-                    m_BatchSubset.m_Stroke = this;
-                    LeftTransformControlPoints(leftTransform.Value);
-                }
+                // Shortcut: modify existing geometry to new BatchManager rather than recreating from
+                // scratch.
+                BatchSubset newSubset = canvas.BatchManager.CreateSubset(m_BatchSubset, leftTransform);
+                m_BatchSubset.m_ParentBatch.RemoveSubset(m_BatchSubset);
+                m_BatchSubset = newSubset;
+                m_BatchSubset.m_Stroke = this;
+                LeftTransformControlPoints(leftTransform.Value);
             }
-            if (!setParentHandlesNotification)
-            {
-                App.Scene?.animationUI_manager?.NotifyStrokeCanvasChanged(
-                    this, prevCanvas, canvas);
-            }
+            App.Scene?.animationUI_manager?.NotifyStrokeCanvasChanged(this, prevCanvas, canvas);
         }
 
         public void Hide(bool hide)

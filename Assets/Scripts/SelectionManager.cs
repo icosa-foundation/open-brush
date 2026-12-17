@@ -981,7 +981,7 @@ namespace TiltBrush
 
                 stroke.m_PreviousCanvas = stroke.Canvas;
                 App.Scene.animationUI_manager?.RetainDrawingForEditing(stroke.m_PreviousCanvas);
-                stroke.SetParentKeepWorldPosition(App.Scene.SelectionCanvas, SelectionTransform.inverse);
+                stroke.SetParentKeepWorldPosition(App.Scene.SelectionCanvas);
                 m_SelectedStrokes.Add(stroke);
                 m_SelectionJoinTransforms[stroke] = SelectionTransform;
 
@@ -1022,7 +1022,7 @@ namespace TiltBrush
                     continue;
                 }
                 var destination = ChooseDestinationCanvas(targetCanvas, stroke.m_PreviousCanvas);
-                stroke.SetParentKeepWorldPosition(destination, SelectionTransform);
+                stroke.SetParentKeepWorldPosition(destination);
                 App.Scene.animationUI_manager?.ReleaseDrawingForEditing(stroke.m_PreviousCanvas);
                 m_SelectedStrokes.Remove(stroke);
                 m_SelectionJoinTransforms.Remove(stroke);

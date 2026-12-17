@@ -1783,6 +1783,42 @@ namespace TiltBrush.Tests
             yield return null;
         }
 
+        private static Vector3 FirstVertex(Stroke stroke)
+        {
+            var subset = stroke.m_BatchSubset;
+            var geometry = subset.m_ParentBatch.Geometry;
+            geometry.EnsureGeometryResident();
+            return stroke.Canvas.LocalPose * geometry.m_Vertices[subset.m_StartVertIndex];
+        }
+
+        [UnityTest]
+        public IEnumerator SelectionPreservesWorldPaintAcrossDifferentlyPosedTracks()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureAnimationTracks(new List<IReadOnlyList<int>> { new[] { 1 }, new[] { 1 } },
+                new[] { true, true });
+            var destination = manager.GetOrCreateContentCanvas(0, 0);
+            var source = manager.GetOrCreateContentCanvas(1, 0);
+            source.LocalPose = TrTransform.TRS(new Vector3(1, 2, 3), Quaternion.Euler(0, 45, 0), 1.5f);
+            destination.LocalPose = TrTransform.TRS(Vector3.left, Quaternion.Euler(0, 0, 90), 0.5f);
+            manager.SelectTimelineFrame(0, 0);
+            var stroke = AddPaintStroke(source, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var vertex = FirstVertex(stroke);
+            var point = source.LocalPose * stroke.m_ControlPoints[0].m_Pos;
+            var width = source.LocalPose.scale * stroke.SizeInLocalSpace;
+
+            var selection = SelectionManager.m_Instance;
+            selection.SelectStrokes(new[] { stroke }, preserveTool: true);
+            Assert.Less(Vector3.Distance(vertex, FirstVertex(stroke)), 0.001f);
+            selection.DeselectStrokes(new[] { stroke }, destination);
+            Assert.AreSame(destination, stroke.Canvas);
+            Assert.Less(Vector3.Distance(vertex, FirstVertex(stroke)), 0.001f);
+            Assert.Less(Vector3.Distance(point, destination.LocalPose * stroke.m_ControlPoints[0].m_Pos), 0.001f);
+            Assert.AreEqual(width, destination.LocalPose.scale * stroke.SizeInLocalSpace, 0.0001f);
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator DuplicateAndSquashPreserveWidgetPeersAndSharedStrokeMirror()
         {
@@ -1821,13 +1857,6 @@ namespace TiltBrush.Tests
             var original = memory.GetMemoryList.Single(s => s.Canvas == copy);
             Assert.AreSame(group.Mirror, original.SymmetryPeerGroup.Mirror);
             copy.LocalPose = TrTransform.TRS(new Vector3(1, 2, 3), Quaternion.Euler(0, 45, 0), 1.5f);
-            Vector3 FirstVertex(Stroke s)
-            {
-                var subset = s.m_BatchSubset;
-                var geometry = subset.m_ParentBatch.Geometry;
-                geometry.EnsureGeometryResident();
-                return s.Canvas.LocalPose * geometry.m_Vertices[subset.m_StartVertIndex];
-            }
             Vector3 vertex = FirstVertex(original);
             Vector3 point = copy.LocalPose * original.m_ControlPoints[0].m_Pos;
             Vector3 widgetPosition = peers[0].transform.position;

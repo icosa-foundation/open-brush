@@ -31,7 +31,7 @@ namespace TiltBrush
             tempLayer.Pose *= xf;
             tempLayer.Pose *= TrTransform.T(-pivot);
 
-            foreach (var stroke in strokes) stroke.SetParentKeepWorldPosition(strokeLayers[stroke], tempLayer.Pose);
+            foreach (var stroke in strokes) stroke.SetParentKeepWorldPosition(strokeLayers[stroke]);
             foreach (var widget in widgets) widget.transform.SetParent(widgetLayers[widget].transform, true);
             App.Scene.DestroyCanvas(tempLayer);
         }
@@ -51,7 +51,7 @@ namespace TiltBrush
             tempLayer.Pose *= xf;
             tempLayer.Pose *= TrTransform.T(-mPivot);
 
-            foreach (var stroke in strokes) stroke.SetParentKeepWorldPosition(App.Scene.SelectionCanvas, tempLayer.Pose);
+            foreach (var stroke in strokes) stroke.SetParentKeepWorldPosition(App.Scene.SelectionCanvas);
             foreach (var widget in widgets) widget.transform.SetParent(App.Scene.SelectionCanvas.transform, true);
             App.Scene.DestroyCanvas(tempLayer);
         }
@@ -89,7 +89,7 @@ namespace TiltBrush
 
                 if (i < strokes.Count)
                 {
-                    stroke.SetParentKeepWorldPosition(strokeLayers[stroke], tempLayer.Pose);
+                    stroke.SetParentKeepWorldPosition(strokeLayers[stroke]);
                 }
                 else
                 {
