@@ -229,7 +229,7 @@ namespace TiltBrush
         {
             // Undo may replace a widget's renderers or the entire layer document.
             // A held paint or erase trigger must not immediately redo the edit.
-            SuspendGesture(keepMeshes: MeshMode && m_Selection.All(Current));
+            SuspendGesture(keepMeshes: MeshMode && AllCurrent(m_Selection));
             EatInput();
         }
 

@@ -336,7 +336,7 @@ namespace TiltBrush
             var step = StickStep(desktop);
             FaceHit hover = default;
             bool idle = !Dragging && m_StepTargets == null;
-            if (idle ? !RefreshSelectionFrames() : (m_StepTargets ?? m_Selection).Any(h => !Current(h)))
+            if (idle ? !RefreshSelectionFrames() : !AllCurrent(m_StepTargets ?? m_Selection))
             {
                 CancelGesture();
                 return;

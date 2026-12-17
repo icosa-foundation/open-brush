@@ -110,7 +110,7 @@ namespace TiltBrush
                 var step = m_SweepSteps[undo ? --m_SweepCursor : m_SweepCursor++];
                 if (undo == m_RemovingMeshes)
                 {
-                    if (step.picks.Any(pick => !Current(pick))) { CancelGesture(); return true; }
+                    if (!AllCurrent(step.picks)) { CancelGesture(); return true; }
                     m_Selection.InsertRange(step.index, step.picks);
                     if (!MeshMode)
                         foreach (var pick in step.picks) m_SweptElements.Add(ElementKey(pick));
@@ -238,6 +238,23 @@ namespace TiltBrush
             return hit.Matches(doc);
         }
 
+        private static bool SamePartRevision(in FaceHit a, in FaceHit b) =>
+            ReferenceEquals(a.Part, b.Part) && ReferenceEquals(a.Widget, b.Widget) &&
+            a.Mesh == b.Mesh && a.DocumentIndex == b.DocumentIndex;
+
+        private static bool AllCurrent(List<FaceHit> picks)
+        {
+            FaceHit previous = default;
+            for (int i = 0; i < picks.Count; i++)
+            {
+                var hit = picks[i];
+                if (i > 0 && SamePartRevision(previous, hit)) continue;
+                if (!Current(hit)) return false;
+                previous = hit;
+            }
+            return true;
+        }
+
         // A sweep can outlive a world or widget grab. Rebase cached hit points before
         // the next gesture, keeping the original frame fixed once dragging starts.
         private bool RefreshSelectionFrames()
@@ -245,17 +262,17 @@ namespace TiltBrush
             // Connected picks are contiguous. Check the revision and read the
             // transform once per run, even for a patch of thousands of faces.
             FaceHit previous = default;
-            Matrix4x4 frame = default;
+            Matrix4x4 frame = default, oldInverse = default;
             bool current = false;
+            bool haveInverse = false;
             bool moved = false;
             int kept = 0;
             for (int i = 0; i < m_Selection.Count; i++)
             {
                 var hit = m_Selection[i];
-                if (i == 0 || !ReferenceEquals(previous.Part, hit.Part) ||
-                    !ReferenceEquals(previous.Widget, hit.Widget) || previous.Mesh != hit.Mesh ||
-                    previous.DocumentIndex != hit.DocumentIndex)
+                if (i == 0 || !SamePartRevision(previous, hit))
                 {
+                    haveInverse = false;
                     previous = hit;
                     current = Current(hit);
                     if (current) frame = hit.CurrentFrame;
@@ -264,7 +281,13 @@ namespace TiltBrush
                 if (!frame.Equals(hit.LocalToWorld))
                 {
                     moved = true;
-                    hit.Point = frame.MultiplyPoint3x4(hit.LocalToWorld.inverse.MultiplyPoint3x4(hit.Point));
+                    if (!haveInverse || !previous.LocalToWorld.Equals(hit.LocalToWorld))
+                    {
+                        oldInverse = hit.LocalToWorld.inverse;
+                        previous = hit;
+                        haveInverse = true;
+                    }
+                    hit.Point = frame.MultiplyPoint3x4(oldInverse.MultiplyPoint3x4(hit.Point));
                     hit.LocalToWorld = frame;
                     m_Selection[kept] = hit;
                 }
