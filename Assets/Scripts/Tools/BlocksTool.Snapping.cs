@@ -15,6 +15,9 @@ namespace TiltBrush
         {
             internal FaceHit Hit;
             internal BlocksSnapGeometry.Match Match;
+            // Stored in reference axes, so changing the snap target resets the
+            // sticky turn and moving the reference carries its orientation along.
+            internal Quaternion? AlignedTurn;
         }
 
         private readonly Dictionary<MMesh, BlocksSnapGeometry> m_SnapGeometry = new();
@@ -137,7 +140,9 @@ namespace TiltBrush
             // The wand trigger explicitly requests snap, even with automatic grid
             // snapping off. Match group moves, reshape and constrained handles.
             var grid = SelectionManager.m_Instance.ConfiguredSnappingGridSize * canvas.Pose.scale;
-            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid);
+            var snap = BlocksSnapPose.Solve(m_SnapTarget.Match, from, to, source.localBounds, origin, axes, grid,
+                m_SnapTarget.AlignedTurn);
+            m_SnapTarget.AlignedTurn = snap.AlignedTurn;
             DrawMoveSnapGuides(snap, to, origin, axes, source, from);
             if (!engage)
                 DrawSnapWire(source, snap.Correction * from);

@@ -22,6 +22,7 @@ namespace TiltBrush
         private const float PointReach = 0.03f * App.METERS_TO_UNITS;
         private const float AxisReach = 0.04f * App.METERS_TO_UNITS;
         internal Matrix4x4 Correction;
+        internal Quaternion? AlignedTurn;
         internal Vector3 From, To;
         internal bool HasEdge;
         internal Vector3 EdgeStart, EdgeEnd;
@@ -63,14 +64,15 @@ namespace TiltBrush
             Quaternion.LookRotation(frame.MultiplyVector(Vector3.forward), frame.MultiplyVector(Vector3.up));
 
         internal static BlocksSnapPose Solve(Match match, Matrix4x4 from, Matrix4x4 to,
-            Bounds heldBounds, Vector3 targetCenter, Quaternion axes, float grid)
+            Bounds heldBounds, Vector3 targetCenter, Quaternion axes, float grid, Quaternion? previousTurn = null)
         {
             if (match.Kind == Space.Face) return FacePose(match, from, to, grid);
 
             var center = from.MultiplyPoint3x4(heldBounds.center);
             var orientation = PartAxes(from);
             var relative = Quaternion.Inverse(axes) * orientation;
-            var turn = axes * relative.NearestAxisAligned() * Quaternion.Inverse(orientation);
+            var aligned = previousTurn.HasValue ? StickyTurn(relative, previousTurn.Value) : relative.NearestAxisAligned();
+            var turn = axes * aligned * Quaternion.Inverse(orientation);
             var position = Quaternion.Inverse(axes) * (center - targetCenter);
             var result = RoundPoint(position, grid);
             if (match.Kind == Space.Mesh)
@@ -96,7 +98,9 @@ namespace TiltBrush
                         Mathf.Abs(basis[i, 2]) * extents.z;
                 result = position + GridOffset(new Bounds(position, 2 * rotated), grid);
             }
-            return Align(center, targetCenter + axes * result, turn);
+            var pose = Align(center, targetCenter + axes * result, turn);
+            pose.AlignedTurn = aligned;
+            return pose;
         }
 
         private static BlocksSnapPose FacePose(Match match, Matrix4x4 from, Matrix4x4 to, float grid)
