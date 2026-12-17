@@ -21,6 +21,20 @@ namespace TiltBrush.Tests
 {
     internal class TestAnimationTimelineOperations
     {
+        [Test]
+        public void ImportedDrawingHoldsPreserveInsertedAndRevisitedKeys()
+        {
+            var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
+                new[] { 2, 2, 0, 1, 1, 2 }, 3);
+            CollectionAssert.AreEqual(new[] { (2, 2), (0, 1), (1, 2), (2, 1) }, holds);
+            CollectionAssert.AreEqual(new[] { (0, 1) },
+                AnimationTimelineOperations.EnumerateDrawingHolds(new int[0], 1));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+                AnimationTimelineOperations.EnumerateDrawingHolds(new[] { 0, -1 }, 1).ToList());
+            Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+                AnimationTimelineOperations.EnumerateDrawingHolds(new[] { 0, 1 }, 1).ToList());
+        }
+
         private static bool IsFilled(AnimationTimelineModel.FrameValue value) =>
             !value.DrawingId.IsEmpty || value.PathToken != null;
 
