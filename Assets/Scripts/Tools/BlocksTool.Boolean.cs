@@ -66,6 +66,8 @@ namespace TiltBrush
         private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool desktop)
         {
             if (m_Cutter == null) SetBooleanShape(0);
+            int previousScale = m_CutterScaleSteps;
+            bool wasLocked = m_SnapLocked;
             float cutterScale = StepScale(ref m_CutterScaleSteps, StickStep(desktop).y);
             var center = desktop && FindTarget(ray, true, false, out var surface) ? surface.Point :
                 ray.GetPoint((desktop ? 0.6f : 0.08f) * App.METERS_TO_UNITS);
@@ -100,7 +102,7 @@ namespace TiltBrush
             }
             if (m_BooleanCandidates.Count == 0)
             {
-                ClearBooleanPreview();
+                ClearBooleanPreview(keepBuffers: true);
                 if (down) ShowCutterHint();
                 return;
             }
@@ -112,7 +114,10 @@ namespace TiltBrush
                     ? a.Order.CompareTo(b.Order) : a.Distance.CompareTo(b.Distance));
                 var operation = BooleanModes[m_BooleanMode];
                 Color32 color = App.BrushColor.CurrentColor;
-                if (NeedsBooleanCheck(operation, color, down))
+                // A discrete size or lock change should update the cut at the
+                // same time as the wireframe, even inside the motion throttle.
+                bool immediate = down || previousScale != m_CutterScaleSteps || wasLocked != m_SnapLocked;
+                if (NeedsBooleanCheck(operation, color, immediate))
                 {
                     ResetBooleanCheck();
                     if (!color.Equals(m_CheckedColor)) m_CutterMaterialSource = null;
@@ -169,7 +174,7 @@ namespace TiltBrush
                         }
                         break;
                     }
-                    if (m_BooleanResult == null) m_BooleanPreview.Clear();
+                    if (m_BooleanResult == null) m_BooleanPreview.ResetPieces();
                 }
                 var selected = m_BooleanCandidates[Math.Max(0, m_BooleanTargetIndex)];
                 if (down)
@@ -231,7 +236,7 @@ namespace TiltBrush
             DrawWire(part, frame, m_BooleanTargetMaterial);
         }
 
-        private bool NeedsBooleanCheck(Operation operation, Color32 color, bool down)
+        private bool NeedsBooleanCheck(Operation operation, Color32 color, bool immediate)
         {
             // Only candidates up to the first real hit can influence the result.
             // Throttle moving previews, but always check the exact pose on apply.
@@ -244,15 +249,16 @@ namespace TiltBrush
                 var current = m_BooleanCandidates[i];
                 if (previous.Widget != current.Widget || previous.Part != current.Part ||
                     previous.Document != current.Document) return true;
-                if ((down || Time.unscaledTime >= m_NextOverlapCheck) &&
+                if ((immediate || Time.unscaledTime >= m_NextOverlapCheck) &&
                     !previous.CutterInModel.Equals(current.CutterInModel)) return true;
             }
             return false;
         }
 
-        private void ClearBooleanPreview()
+        private void ClearBooleanPreview(bool keepBuffers = false)
         {
-            m_BooleanPreview.Clear();
+            if (keepBuffers) m_BooleanPreview.ResetPieces();
+            else m_BooleanPreview.Clear();
             m_CutterMaterialSource = null;
             m_CutterMaterial = null;
             ResetBooleanCheck();
