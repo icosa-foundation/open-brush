@@ -114,6 +114,7 @@ namespace TiltBrush
             var twist = Quaternion.identity;
             for (int i = 0; i < src.Points.Length; i++)
             {
+                if (!src.IsBoundary(i)) continue;
                 var edge = turn * from.MultiplyVector(src.Edge(i)).normalized;
                 float cosine = Vector3.Dot(edge, tangent);
                 if (Mathf.Abs(cosine) <= bestAngle || edge == Vector3.zero) continue;
@@ -135,12 +136,14 @@ namespace TiltBrush
             Vector3 a = default, b = default, c = default, d = default;
             for (int i = 0; i < src.Points.Length; i++)
             {
+                if (!src.IsBoundary(i)) continue;
                 var p = aligned.MultiplyPoint3x4(src.Points[i]);
                 var q = aligned.MultiplyPoint3x4(src.Points[(i + 1) % src.Points.Length]);
                 var sourceEdge = q - p;
                 if (sourceEdge.sqrMagnitude <= 1e-12f) continue;
                 for (int j = 0; j < dst.Points.Length; j++)
                 {
+                    if (!dst.IsBoundary(j)) continue;
                     var u = to.MultiplyPoint3x4(dst.Points[j]);
                     var v = to.MultiplyPoint3x4(dst.Points[(j + 1) % dst.Points.Length]);
                     var edge = v - u;

@@ -62,11 +62,41 @@ namespace TiltBrush
             internal readonly Bounds Bounds;
             private readonly int m_X, m_Y;
             private Vector3? m_Tangent;
+            private readonly int m_RenderDiagonals;
 
             internal Polygon(MMesh mesh, Face face)
             {
                 Points = face.vertexIds.Select(mesh.VertexPositionInMeshCoords).ToArray();
                 Normal = face.normal.normalized;
+                var polygon = mesh.GetFace(face.id);
+                if (polygon != face)
+                {
+                    // Only warped polygons are represented by triangle proxies.
+                    // Keep their diagonals for containment, never for edge alignment.
+                    var loop = polygon.vertexIds;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        int index = loop.IndexOf(face.vertexIds[i]);
+                        int next = face.vertexIds[(i + 1) % 3];
+                        if (loop[(index + 1) % loop.Count] != next &&
+                            loop[(index + loop.Count - 1) % loop.Count] != next)
+                            m_RenderDiagonals |= 1 << i;
+                    }
+                    // Interior triangles have no outer edge. Use a projected native
+                    // direction for the face grid without introducing a snap edge.
+                    if (m_RenderDiagonals == 7)
+                    {
+                        for (int i = 0; i < loop.Count; i++)
+                        {
+                            var edge = mesh.VertexPositionInMeshCoords(loop[(i + 1) % loop.Count]) -
+                                mesh.VertexPositionInMeshCoords(loop[i]);
+                            var tangent = Vector3.ProjectOnPlane(edge, Normal).normalized;
+                            if (tangent == Vector3.zero) continue;
+                            m_Tangent = tangent;
+                            break;
+                        }
+                    }
+                }
                 var bounds = new Bounds(Points[0], Vector3.zero);
                 var sum = Vector3.zero;
                 foreach (var p in Points) { sum += p; bounds.Encapsulate(p); }
@@ -77,6 +107,8 @@ namespace TiltBrush
                 m_X = (drop + 1) % 3;
                 m_Y = (drop + 2) % 3;
             }
+
+            internal bool IsBoundary(int i) => (m_RenderDiagonals & (1 << i)) == 0;
 
             internal Vector3 Edge(int i) => Points[(i + 1) % Points.Length] - Points[i];
 
@@ -90,11 +122,12 @@ namespace TiltBrush
                     Vector3 result = Vector3.zero;
                     for (int i = 0; i < Points.Length; i++)
                     {
+                        if (!IsBoundary(i)) continue;
                         var axis = Edge(i).normalized;
                         if (axis == Vector3.zero) continue;
                         int count = 0;
                         for (int j = 0; j < Points.Length; j++)
-                            if (Mathf.Abs(Vector3.Dot(axis, Edge(j).normalized)) < 0.001f) count++;
+                            if (IsBoundary(j) && Mathf.Abs(Vector3.Dot(axis, Edge(j).normalized)) < 0.001f) count++;
                         if (count > best) { best = count; result = axis; }
                     }
                     m_Tangent = result;
