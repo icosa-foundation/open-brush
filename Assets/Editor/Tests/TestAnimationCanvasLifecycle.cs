@@ -608,6 +608,15 @@ namespace TiltBrush.Tests
                 var pixels = pictures.Single().Properties.PictureImage.CopyData();
                 CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 255 }, pixels.Take(4));
                 CollectionAssert.AreEqual(new byte[] { 255, 255, 0, 255 }, pixels.Skip(pixels.Length - 4));
+                var pathCommand = new CreateCameraPathFromFramesCommand(new List<FlyPathRecorder.RecordedFrame>
+                {
+                    new(Vector3.zero, Quaternion.identity, 0f, 1f),
+                    new(new Vector3(3f, 1f, -2f), Quaternion.Euler(0, 45f, 0), 1f, 1f),
+                });
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(pathCommand);
+                manager.AddAnimationPath(pathCommand.Widget, 1, 0);
+                var paintPose = paint.LocalPose;
+                var startPose = canvas.LocalPose;
                 var options = new SerializedObject(manager);
                 options.FindProperty("m_ImmPaintTrackIndex").intValue = -1;
                 options.FindProperty("m_UseImmPaintTrack").boolValue = true;
@@ -641,6 +650,26 @@ namespace TiltBrush.Tests
                     yield return WaitForPresentation(frame != 2);
                     var picture = document.GetLayersManaged().Single(l => l.Type == ImmPlayer.ImmDocument.LayerType.Picture);
                     Assert.AreEqual(frame != 2, picture.IsVisible, $"Picture at frame {frame}");
+                    Assert.AreSame(document, player.GetType().GetField("_document", flags).GetValue(player));
+                    var poses = (ImmPlayer.Authoring.ImmAuthoringTransform[])typeof(AnimationUI_Manager)
+                        .GetField("m_ImmLayerPoses", flags).GetValue(manager);
+                    Assert.AreEqual(2, poses.Length);
+                    Assert.AreEqual(paintPose, paint.LocalPose);
+                    Assert.AreEqual(paintPose.translation.x, poses[0].Position.x);
+                    if (frame == 2)
+                    {
+                        Assert.AreEqual(ImmPlayer.Authoring.ImmAuthoringTransform.Identity, poses[1]);
+                        continue;
+                    }
+                    var local = canvas.LocalPose;
+                    var pos = local.translation;
+                    Assert.AreEqual(new Vector3(pos.x, pos.y, -pos.z), poses[1].Position);
+                    if (frame == 1)
+                    {
+                        Assert.Greater(Vector3.Distance(startPose.translation, pos), 0.01f);
+                        Assert.IsTrue(document.GetLayerDiagnostics(picture.ParentId).Value.TransformOverrideEnabled);
+                    }
+                    else Assert.Less(Vector3.Distance(startPose.translation, pos), 0.001f);
                 }
 
                 var layers = typeof(AnimationUI_Manager).GetField("m_ImmLayers", flags);
