@@ -2332,6 +2332,22 @@ namespace TiltBrush.Tests
             memory.StepForward();
             Assert.AreSame(drawing, App.Scene.ActiveCanvas);
             Assert.AreEqual(1, manager.FrameOn);
+
+            lua.DoString("Animation:SetHold(24)");
+            Assert.AreEqual(24, manager.GetFrameLength(1, 0));
+            Assert.AreEqual(1, manager.FrameOn);
+            memory.StepBack();
+            Assert.AreEqual(3, manager.GetFrameLength(1, 0));
+            Assert.IsFalse(memory.PerformAndRecordCommand(new SetHoldDurationCommand(3)));
+            Assert.IsFalse(memory.PerformAndRecordCommand(new SetHoldDurationCommand(0)));
+            Assert.IsTrue(memory.CanRedo());
+            ApiMethods.SelectAnimationFrame(0, 0);
+            memory.StepForward();
+            Assert.AreSame(drawing, App.Scene.ActiveCanvas);
+            Assert.AreEqual(24, manager.GetFrameLength(1, 0));
+            ApiMethods.SetAnimationHold(1);
+            Assert.AreEqual(0, manager.FrameOn);
+            Assert.AreEqual(1, manager.GetFrameLength(1, 0));
             yield return null;
         }
 

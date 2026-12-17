@@ -14,42 +14,8 @@
 
 namespace TiltBrush.FrameAnimation
 {
-    public class ExtendFrameCommand : BaseCommand
+    public class ExtendFrameCommand : SetHoldDurationCommand
     {
-        private readonly (int Track, int Frame) m_TimelineLocation;
-        private AnimationUI_Manager.FrameLengthOperation m_Operation;
-        private readonly AnimationUI_Manager m_Manager;
-        private bool m_IsApplied;
-
-        public ExtendFrameCommand()
-        {
-            m_Manager = App.Scene.animationUI_manager;
-            m_TimelineLocation = m_Manager.GetActiveFrameLocation();
-        }
-
-        public override bool NeedsSave => true;
-        public override bool IsAvailable => m_TimelineLocation.Item1 >= 0 &&
-            m_TimelineLocation.Item2 >= 0 &&
-            m_Manager.GetFrameFilled(m_TimelineLocation.Item1, m_TimelineLocation.Item2);
-
-        protected override void OnRedo()
-        {
-            m_Operation = m_Manager.ResizeHoldAt(m_TimelineLocation, extend: true);
-            m_IsApplied = m_Operation.Succeeded;
-        }
-
-        protected override void OnDispose()
-        {
-            if (m_IsApplied)
-            {
-                m_Manager.DiscardFrameLengthOperationUndoState(m_Operation);
-            }
-        }
-
-        protected override void OnUndo()
-        {
-            m_Manager.UndoFrameLengthOperation(m_Operation, m_TimelineLocation);
-            m_IsApplied = false;
-        }
+        public ExtendFrameCommand() : base(1, relative: true) { }
     }
 } // namespace TiltBrush.FrameAnimation

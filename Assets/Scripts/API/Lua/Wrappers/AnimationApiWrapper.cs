@@ -53,6 +53,11 @@ namespace TiltBrush
         [LuaDocsDescription("Splits a hold at the playhead into two independently editable drawings")]
         public static void Split() => ApiMethods.SplitAnimationFrame();
 
+        [LuaDocsDescription("Sets the total length of the current drawing in one edit. Uses blank frames before inserting time across tracks.")]
+        [LuaDocsParameter("frames", "Total duration in frames, including the first frame")]
+        [LuaDocsExample("Animation:SetHold(24)")]
+        public static void SetHold(int frames) => ApiMethods.SetAnimationHold(frames);
+
         [LuaDocsDescription("Extends the current hold by one frame")]
         public static void Extend() => ApiMethods.ExtendAnimationFrame();
 

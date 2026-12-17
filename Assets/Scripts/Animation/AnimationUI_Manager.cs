@@ -3876,55 +3876,44 @@ namespace TiltBrush.FrameAnimation
             });
         }
 
-        internal FrameLengthOperation ResizeHoldAt((int Track, int Frame) location, bool extend)
+        internal FrameLengthOperation ResizeHoldAt((int Track, int Frame) location, int delta, bool relative)
         {
-            // Scrubbing after Undo does not clear Redo. Apply the relative playhead
-            // adjustment to the original frame, even if a different track is active.
+            // Scrubbing after Undo does not clear Redo. Apply the edit at its original frame.
             if (GetActiveFrameLocation() != location)
                 SelectTimelineFrame(location.Track, location.Frame);
-            return extend ? ExtendKeyFrame(location.Track, location.Frame)
-                : ReduceKeyFrame(location.Track, location.Frame);
+            return ResizeHold(location.Track, location.Frame, delta, relative);
         }
 
-        public FrameLengthOperation ExtendKeyFrame(int trackNum = -1, int frameNum = -1)
+        public FrameLengthOperation ExtendKeyFrame(int trackNum = -1, int frameNum = -1) =>
+            ResizeHold(trackNum, frameNum, 1, relative: true);
+
+        public FrameLengthOperation ReduceKeyFrame(int trackNum = -1, int frameNum = -1) =>
+            ResizeHold(trackNum, frameNum, -1, relative: true);
+
+        private FrameLengthOperation ResizeHold(int track, int frame, int delta, bool relative)
         {
             using AnimationPerformanceStats.OperationTimer operationTimer =
-                AnimationPerformanceStats.MeasureOperation("extend");
-            if (!TryGetEditSpan(trackNum, frameNum, out var index, out var span) ||
-                !GetFrameFilled(index.Track, index.Start)) return default;
+                AnimationPerformanceStats.MeasureOperation(delta > 0 ? "extend" : "reduce");
+            if (!TryGetEditSpan(track, frame, out var index, out var span) ||
+                delta == 0 || delta <= -span.Duration ||
+                (delta > 0 && !GetFrameFilled(index.Track, index.Start))) return default;
 
-            AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
+            var previousTimeline = CreateTimelineSnapshot();
             ApplySparseTimelineEdit(tracks =>
             {
-                AnimationTimelineOperations.ExtendSpan(
-                    tracks, index.Track, index.Start, span.Duration,
-                    NewEmptyFrameValue, IsSparseFrameFilled);
+                if (delta > 0)
+                    AnimationTimelineOperations.ExtendSpan(tracks, index.Track, index.Start,
+                        span.Duration, NewEmptyFrameValue, IsSparseFrameFilled, delta);
+                else
+                    AnimationTimelineOperations.ReduceSpan(tracks, index.Track, index.Start,
+                        span.Duration, NewEmptyFrameValue, IsSparseFrameFilled, -delta);
             });
 
-            m_FrameOn = Mathf.Min(m_FrameOn + 1, GetTimelineLength() - 1);
-            FocusFrame(FrameOn);
-            ResetTimeline();
-            return CompleteFrameLengthOperation(index, previousTimeline);
-        }
-
-        public FrameLengthOperation ReduceKeyFrame(int trackNum = -1, int frameNum = -1)
-        {
-            using AnimationPerformanceStats.OperationTimer operationTimer =
-                AnimationPerformanceStats.MeasureOperation("reduce");
-            if (!TryGetEditSpan(trackNum, frameNum, out var index, out var span) ||
-                span.Duration <= 1) return default;
-
-            AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
-            ApplySparseTimelineEdit(tracks =>
-            {
-                AnimationTimelineOperations.ReduceSpan(
-                    tracks, index.Track, index.Start, span.Duration,
-                    NewEmptyFrameValue, IsSparseFrameFilled);
-            });
-
-            // Repeated Reduce presses must not cross into the previous drawing.
-            // Normalization can also trim a trailing empty span completely.
-            m_FrameOn = Mathf.Min(Mathf.Max(m_FrameOn - 1, index.Start), GetTimelineLength() - 1);
+            // Step buttons follow the edit. Absolute duration keeps the playhead
+            // in place where possible. Normalization may trim a trailing blank.
+            int end = Math.Min(index.Start + span.Duration + delta, GetTimelineLength()) - 1;
+            float desired = relative ? m_FrameOn + delta : m_FrameOn;
+            m_FrameOn = Mathf.Min(Mathf.Max(desired, index.Start), end);
             FocusFrame(FrameOn);
             ResetTimeline();
             return CompleteFrameLengthOperation(index, previousTimeline);

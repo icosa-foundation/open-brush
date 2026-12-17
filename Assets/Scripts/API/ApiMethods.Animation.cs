@@ -143,6 +143,11 @@ namespace TiltBrush
         public static void DeleteAnimationFrame()
             => EditAnimationFrame(() => new DeleteFrameCommand(), "Select an unprotected drawing to delete.");
 
+        [ApiEndpoint("animation.hold", "Set the current drawing's total duration in frames. Uses available blanks before inserting time across tracks.", "24")]
+        public static void SetAnimationHold(int frames)
+            => EditAnimationFrame(() => new SetHoldDurationCommand(frames),
+                "Select a drawing and a different positive hold length within the timeline range.");
+
         [ApiEndpoint("animation.extend", "Hold the current drawing for one additional frame.")]
         public static void ExtendAnimationFrame()
             => EditAnimationFrame(() => new ExtendFrameCommand(), "Select a drawing to extend.");
