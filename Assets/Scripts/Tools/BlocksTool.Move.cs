@@ -432,11 +432,6 @@ namespace TiltBrush
                 // Scroll has no release event. Keep successive wheel steps in the same preview.
                 m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);
             }
-            var points = MoveBounds(targets, Matrix4x4.identity);
-            // Thumbstick scale and mirror use the same pivot as the handles. A
-            // hover-only step has no selection and still uses the hovered bounds.
-            var stepPivot = m_MeshPivotLocal.HasValue && m_Selection.Count > 0
-                ? MeshPivot : points.center;
             // Repeat only a scale that started on these targets. Keep the entire hold
             // in the same preview and cap acceleration for precise edits on large parts.
             if (!desktop && step.y != 0)
@@ -478,6 +473,11 @@ namespace TiltBrush
                 if (m_MirrorSigns != Vector3.one)
                     m_Mirror = m_MirrorFrame * Matrix4x4.Scale(m_MirrorSigns) * inverse;
             }
+            // Include the release frame even when the scale returns to neutral.
+            var stepPivot = Vector3.zero;
+            if (m_StepTargets != null || m_MeshScale != 1f || m_MirrorSigns != Vector3.one)
+                stepPivot = m_MeshPivotLocal.HasValue && m_Selection.Count > 0
+                    ? MeshPivot : MoveBounds(targets, Matrix4x4.identity).center;
             var worldTurn = Quaternion.identity;
             var motion = Matrix4x4.identity;
             if (!constrained)
@@ -539,7 +539,8 @@ namespace TiltBrush
             // A light touch on an imported model must not promote it to the layer
             // document. Keep deliberate clones, handle edits and snap steps exact.
             if (!desktop && Dragging && !Cloning && !m_SnapLocked && m_MeshHandles.Active == Handle.None &&
-                m_MeshScale == 1f && m_MirrorSigns == Vector3.one && WithinHandJitter(points, motion))
+                m_MeshScale == 1f && m_MirrorSigns == Vector3.one &&
+                WithinHandJitter(MoveBounds(targets, Matrix4x4.identity), motion))
             {
                 motion = Matrix4x4.identity;
                 worldTurn = Quaternion.identity;
@@ -584,7 +585,7 @@ namespace TiltBrush
                         var h = targets[i];
                         DrawGroupBounds(BlocksSnapGeometry.TransformBounds(h.Mesh.localBounds, h.NativeMeshToWorld), i, targets.Count);
                     }
-                else DrawGroupBounds(points, 0, 1);
+                else DrawGroupBounds(MoveBounds(targets, Matrix4x4.identity), 0, 1);
             }
             else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && Cloning);
             foreach (var h in targets)
