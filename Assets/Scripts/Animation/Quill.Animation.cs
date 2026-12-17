@@ -15,6 +15,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using SQ = SharpQuill;
 using IssueCode = ImmStrokeReader.SharpQuillConversionIssueCode;
@@ -57,28 +58,49 @@ namespace TiltBrush
             return ImmStrokeReader.SharpQuillCompat.ReadImmAsSequence(path, includePictures: true);
         }
 
-        // Match IMM's floor-to-frame sampling before wrapping the source cycle.
-        // Changing offsets and limited repeats cannot be represented by rotating
-        // one table. Keep the original drawings intact and report those cases.
-        private static int FirstPaintFrame(SQ.LayerPaint paint, ref bool omittedKeys)
+        // Layer::SetStateAtImpl starts a paint clock at each visible key.
+        // Sample at the source frame rate even when Open Brush plays the cycle
+        // at a different rate. Keep time in ticks multiplied by FPS until the
+        // final division so rates that do not divide 12600 do not drift.
+        internal static IEnumerable<int> SamplePaintFrames(SQ.LayerPaint paint)
         {
-            var offsets = paint.Animation?.Keys?.Offset;
-            if (offsets?.Count > 1 || (offsets?.Count == 1 && offsets[0].Time > 0))
-            {
-                omittedKeys = true;
-                return 0;
-            }
-
-            double ticks = paint.Animation?.StartOffset ?? 0;
-            if (offsets?.Count == 1 && offsets[0].Value != 0) ticks = offsets[0].Value;
-            if (ticks == 0 || paint.Frames.Count < 2) return 0;
-            if (!(ticks >= 0 && ticks <= int.MaxValue) || paint.Framerate <= 0 || paint.MaxRepeatCount != 0)
-            {
-                omittedKeys = true;
-                return 0;
-            }
             const int ticksPerSecond = 12600;
-            return (int)((long)ticks * paint.Framerate / ticksPerSecond % paint.Frames.Count);
+            var keys = paint.Animation?.Keys;
+            var visibility = keys?.Visibility?.OrderBy(key => key.Time).ToArray()
+                ?? Array.Empty<SQ.Keyframe<bool>>();
+            var offsets = keys?.Offset?.OrderBy(key => key.Time).ToArray()
+                ?? Array.Empty<SQ.Keyframe<int>>();
+            long fps = paint.Framerate;
+            int count = paint.Frames.Count;
+            long offset = (long)(paint.Animation?.StartOffset ?? 0);
+            int nextVisibility = 0;
+            int nextOffset = 0;
+            bool visible = visibility.Length == 0;
+            long start = 0;
+            for (int frame = 0; frame < count; ++frame)
+            {
+                long time = (long)frame * ticksPerSecond;
+                while (nextVisibility < visibility.Length && visibility[nextVisibility].Time * fps <= time)
+                {
+                    var key = visibility[nextVisibility++];
+                    visible = key.Value;
+                    start = key.Time * fps;
+                }
+                while (nextOffset < offsets.Length && offsets[nextOffset].Time * fps <= time)
+                {
+                    var key = offsets[nextOffset++];
+                    // SharpQuill adds a zero key even when only StartOffset is authored.
+                    if (offsets.Length > 1 || key.Time != 0 || key.Value != 0) offset = key.Value;
+                }
+                if (!visible)
+                {
+                    yield return -1;
+                    continue;
+                }
+                long source = (time - start + offset * fps) / ticksPerSecond;
+                yield return paint.MaxRepeatCount > 0 && source / count >= paint.MaxRepeatCount
+                    ? count - 1 : (int)(source % count);
+            }
         }
 
         // Keep every source frame editable even when the playback rates differ.
@@ -117,15 +139,23 @@ namespace TiltBrush
                 if (!include && !LayerContainsName(layer, layerName)) return;
 
                 var keys = layer.Animation?.Keys;
-                if (!ConstantValue(keys?.Visibility, true)) return;
+                bool changingVisibility = keys?.Visibility?.Count > 1 ||
+                    (keys?.Visibility?.Count == 1 && keys.Visibility[0].Time > 0);
+                bool hasOffset = keys?.Offset?.Count > 1 ||
+                    (keys?.Offset?.Count == 1 && (keys.Offset[0].Time > 0 || keys.Offset[0].Value != 0)) ||
+                    (layer.Animation?.StartOffset ?? 0) != 0;
+                double startOffset = layer.Animation?.StartOffset ?? 0;
+                bool samplePaint = layer is SQ.LayerPaint timed && timed.Frames.Count > 1 &&
+                    timed.Framerate > 0 && (changingVisibility || hasOffset) &&
+                    startOffset >= 0 && startOffset <= int.MaxValue &&
+                    keys?.Offset?.Any(k => k.Value < 0 || k.Time < 0) != true &&
+                    keys?.Visibility?.Any(k => k.Time < 0) != true;
+                if (!(samplePaint && changingVisibility) && !ConstantValue(keys?.Visibility, true)) return;
                 float opacity = parentOpacity * ConstantValue(keys?.Opacity, layer.Opacity);
                 if (!(opacity > 0f)) return;
                 var local = ConstantValue(keys?.Transform, layer.Transform);
                 var world = parent * ConvertSQTransformMatrix(local, includeFlip: true);
-                hasAnimationKeys |= keys?.Action?.Count > 0 ||
-                    (layer is not SQ.LayerPaint && (keys?.Offset?.Count > 1 ||
-                        (keys?.Offset?.Count == 1 && keys.Offset[0].Value != 0) ||
-                        (layer.Animation?.StartOffset ?? 0) != 0));
+                hasAnimationKeys |= keys?.Action?.Count > 0 || (hasOffset && !samplePaint);
                 if (layer is SQ.LayerGroup group)
                 {
                     foreach (var child in group.Children) Visit(child, world, opacity, include);
@@ -158,8 +188,13 @@ namespace TiltBrush
                     throw new InvalidDataException($"Layer {track.Name} has drawings but no frame table.");
                 var toLayer = toScene * world;
                 foreach (var hold in AnimationTimelineOperations.EnumerateDrawingHolds(
-                    paint.Frames, paint.Drawings.Count, FirstPaintFrame(paint, ref hasAnimationKeys)))
+                    paint.Frames, paint.Drawings.Count, sampleOrder: samplePaint ? SamplePaintFrames(paint) : null))
                 {
+                    if (hold.Drawing < 0)
+                    {
+                        track.Holds.Add((hold.Duration, new List<Stroke>()));
+                        continue;
+                    }
                     var drawing = paint.Drawings[hold.Drawing];
                     if (drawing?.Data?.Strokes == null)
                         throw new InvalidDataException($"Missing drawing data in {track.Name}.");

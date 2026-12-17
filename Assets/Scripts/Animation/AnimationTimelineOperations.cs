@@ -24,7 +24,7 @@ namespace TiltBrush.FrameAnimation
         // Quill and IMM store one drawing index per frame. A drawing can
         // return after a gap, and inserted keys need not be in drawing order.
         internal static IEnumerable<(int Drawing, int Duration)> EnumerateDrawingHolds(
-            IReadOnlyList<int> frames, int drawingCount, int firstFrame = 0)
+            IReadOnlyList<int> frames, int drawingCount, int firstFrame = 0, IEnumerable<int> sampleOrder = null)
         {
             if (frames == null) throw new ArgumentNullException(nameof(frames));
             if (drawingCount < 0) throw new ArgumentOutOfRangeException(nameof(drawingCount));
@@ -32,21 +32,35 @@ namespace TiltBrush.FrameAnimation
             if (firstFrame < 0 || (firstFrame != 0 && firstFrame >= frames.Count))
                 throw new ArgumentOutOfRangeException(nameof(firstFrame));
 
-            // Read exactly one cycle. A hold can cross the original table boundary.
-            int SourceIndex(int frame) => frame < frames.Count - firstFrame
-                ? firstFrame + frame : frame - (frames.Count - firstFrame);
-            for (int start = 0; start < frames.Count;)
+            // Validate even drawings skipped by a visibility or offset key.
+            for (int i = 0; i < frames.Count; ++i)
             {
-                int source = SourceIndex(start);
-                int drawing = frames[source];
-                if ((uint)drawing >= (uint)drawingCount)
+                if ((uint)frames[i] >= (uint)drawingCount)
                     throw new ArgumentOutOfRangeException(nameof(frames),
-                        $"Frame {source + 1} references drawing index {drawing} outside the drawing table.");
-                int end = start + 1;
-                while (end < frames.Count && frames[SourceIndex(end)] == drawing) ++end;
-                yield return (drawing, end - start);
-                start = end;
+                        $"Frame {i + 1} references drawing index {frames[i]} outside the drawing table.");
             }
+
+            // Read one cycle, coalescing across wrap and key boundaries. Only the
+            // sampler may supply -1 for a hidden frame, never the source table.
+            IEnumerable<int> Cycle()
+            {
+                for (int i = firstFrame; i < frames.Count; ++i) yield return i;
+                for (int i = 0; i < firstFrame; ++i) yield return i;
+            }
+            int drawing = -1;
+            int duration = 0;
+            foreach (int source in sampleOrder ?? Cycle())
+            {
+                int next = source == -1 ? -1 : frames[source];
+                if (duration > 0 && next != drawing)
+                {
+                    yield return (drawing, duration);
+                    duration = 0;
+                }
+                drawing = next;
+                ++duration;
+            }
+            if (duration > 0) yield return (drawing, duration);
         }
 
         public static int GetContentLength(

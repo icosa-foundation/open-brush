@@ -16,6 +16,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using TiltBrush.FrameAnimation;
+using SQ = SharpQuill;
 
 namespace TiltBrush.Tests
 {
@@ -35,6 +36,35 @@ namespace TiltBrush.Tests
                 AnimationTimelineOperations.EnumerateDrawingHolds(new[] { 0, -1 }, 1).ToList());
             Assert.Throws<System.ArgumentOutOfRangeException>(() =>
                 AnimationTimelineOperations.EnumerateDrawingHolds(new[] { 0, 1 }, 1).ToList());
+        }
+
+        [Test]
+        public void PaintVisibilityRestartsTheSourceClockAndKeepsHiddenIntervalsBlank()
+        {
+            var paint = new SQ.LayerPaint("Ink") { Framerate = 10 };
+            paint.Frames.AddRange(new[] { 0, 0, 1, 1, 2, 2, 3, 3 });
+            var keys = paint.Animation.Keys;
+            keys.Visibility.Clear();
+            keys.Visibility.Add(new SQ.Keyframe<bool>(1260, true, SQ.Interpolation.None));
+            keys.Visibility.Add(new SQ.Keyframe<bool>(3780, false, SQ.Interpolation.None));
+            keys.Visibility.Add(new SQ.Keyframe<bool>(6300, true, SQ.Interpolation.None));
+            keys.Offset.Add(new SQ.Keyframe<int>(7560, 2520, SQ.Interpolation.None));
+            var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
+                paint.Frames, 4, sampleOrder: Quill.SamplePaintFrames(paint));
+            CollectionAssert.AreEqual(new[] { (-1, 1), (0, 2), (-1, 2), (0, 1), (1, 1), (2, 1) }, holds);
+            paint.Frames[3] = -1;
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => holds.ToList());
+        }
+
+        [Test]
+        public void PaintOffsetsWrapUntilTheRepeatLimitThenHoldTheLastFrame()
+        {
+            var paint = new SQ.LayerPaint("Ink") { Framerate = 16 };
+            paint.Frames.AddRange(new[] { 0, 1, 2, 3 });
+            paint.Animation.StartOffset = 1575; // Exactly two frames at 16 fps.
+            CollectionAssert.AreEqual(new[] { 2, 3, 0, 1 }, Quill.SamplePaintFrames(paint));
+            paint.MaxRepeatCount = 1;
+            CollectionAssert.AreEqual(new[] { 2, 3, 3, 3 }, Quill.SamplePaintFrames(paint));
         }
 
         private static bool IsFilled(AnimationTimelineModel.FrameValue value) =>
