@@ -603,6 +603,15 @@ namespace com.google.apps.peltzer.client.serialization
             return value;
         }
 
+        // For fixed-width fields that are obsolete or recomputed on import.
+        // Validate the count and payload against the same limits as a normal read.
+        internal void SkipFixedList(int maxCount, int elementBytes, string name)
+        {
+            int bytes = checked(ReadCount(0, maxCount, name) * elementBytes);
+            AssertCanRead(bytes);
+            curOffset += bytes;
+        }
+
         /// <summary>
         /// Reads a count, optionally with range checking. A count is just an integer, but it's annotated in a special
         /// way for sanity checking because reading the wrong thing as a count can lead to bizarre results (for example,

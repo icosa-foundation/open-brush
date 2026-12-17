@@ -968,20 +968,17 @@ namespace com.google.apps.peltzer.client.model.core
                 List<int> vertexIds =
                   PolySerializationUtils.ReadIntList(serializer, 0, SerializationConsts.MAX_VERTICES_PER_FACE, "vertexIds");
 
-                List<Vector3> normals =
-                  PolySerializationUtils.ReadVector3List(serializer, 0, SerializationConsts.MAX_VERTICES_PER_FACE, "normals");
-
-                // Holes are deprecated.  We read their data but don't do anything with it.
+                // Face recomputes the normal from the polygon. Older files can also
+                // contain deprecated hole lists. Neither needs a temporary array.
+                const int normalBytes = 3 * sizeof(float);
+                serializer.SkipFixedList(SerializationConsts.MAX_VERTICES_PER_FACE, normalBytes, "normals");
                 int holeCount = serializer.ReadCount(0, SerializationConsts.MAX_HOLES_PER_FACE, "holes");
                 for (int j = 0; j < holeCount; j++)
                 {
-                    PolySerializationUtils.ReadIntList(serializer, 0,
-                      SerializationConsts.MAX_VERTICES_PER_HOLE, "hole vertexIds");
-                    PolySerializationUtils.ReadVector3List(serializer, 0,
-                      SerializationConsts.MAX_VERTICES_PER_HOLE, "hole normals");
+                    serializer.SkipFixedList(SerializationConsts.MAX_VERTICES_PER_HOLE, sizeof(int), "hole vertexIds");
+                    serializer.SkipFixedList(SerializationConsts.MAX_VERTICES_PER_HOLE, normalBytes, "hole normals");
                 }
 
-                // Once normal fixes are backfilled after http://bug we can use the deserialized normals directly.
                 facesById[faceId] = new Face(faceId, vertexIds.AsReadOnly(), verticesById, new FaceProperties(materialId));
             }
 
