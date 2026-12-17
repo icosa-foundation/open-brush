@@ -72,6 +72,18 @@ namespace com.google.apps.peltzer.client.model.core
         private Dictionary<int, Vertex> verticesById;
         private Dictionary<int, Face> facesById;
 
+        // Only position-independent facts belong here. A clone shares the record
+        // until an edit changes its vertex IDs or face loops.
+        private sealed class TopologyInfo
+        {
+            internal bool? Closed;
+        }
+
+        private TopologyInfo m_Topology;
+        private TopologyInfo Topology => m_Topology ??= new TopologyInfo();
+        public bool SharesTopology(MMesh other) => other != null && Topology == other.Topology;
+        internal bool HasClosedTopology => Topology.Closed ??= MeshMath.CheckClosedTopology(this);
+
         // A surface drag validates many candidates against one source revision.
         // Open surfaces and collapsed solids both contribute no reference volume.
         private double? m_ClosedSixVolume;
@@ -241,7 +253,10 @@ namespace com.google.apps.peltzer.client.model.core
               localBounds,
               /* reverseTable */ null,
               newGroupId,
-              remixIds == null ? null : new HashSet<string>(remixIds));
+              remixIds == null ? null : new HashSet<string>(remixIds))
+            {
+                m_Topology = Topology
+            };
         }
 
         /// <summary>

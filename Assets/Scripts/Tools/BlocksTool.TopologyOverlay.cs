@@ -220,19 +220,6 @@ namespace TiltBrush
             private MMesh m_Revision;
             private Matrix4x4 m_Frame;
 
-            // Reshape clones share unchanged face loops. A weld or a planarity repair changes them.
-            private bool SameTopology(MMesh mesh)
-            {
-                if (m_Revision == null || mesh.vertexCount != m_Revision.vertexCount ||
-                    mesh.faceCount != m_Revision.faceCount) return false;
-                foreach (var face in mesh.GetFaces())
-                    if (!m_Revision.TryGetFace(face.id, out var previous) || previous.vertexIds != face.vertexIds)
-                        return false;
-                foreach (int id in mesh.GetVertexIds())
-                    if (!m_Indices.ContainsKey(id)) return false;
-                return true;
-            }
-
             internal static void IndexEdges(MMesh mesh, Dictionary<int, int> indices, HashSet<Vector2Int> edges)
             {
                 indices.Clear();
@@ -249,7 +236,7 @@ namespace TiltBrush
             private void UpdateGeometry(MMesh mesh, Matrix4x4 frame)
             {
                 if (m_Revision == mesh && m_Frame.Equals(frame)) return;
-                if (m_Revision != mesh && !SameTopology(mesh))
+                if (m_Revision != mesh && !mesh.SharesTopology(m_Revision))
                 {
                     IndexEdges(mesh, m_Indices, m_Edges);
                     m_Positions.Clear();

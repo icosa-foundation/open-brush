@@ -191,24 +191,30 @@ namespace com.google.apps.peltzer.client.model.core
             return volume;
         }
 
-        internal static double CalculateClosedSixVolume(MMesh mesh)
+        internal static bool CheckClosedTopology(MMesh mesh)
         {
-            double volume = 0;
             var edges = new HashSet<(int, int)>();
-            var center = mesh.localBounds.center;
             foreach (var face in mesh.GetFaces())
             {
                 var loop = face.vertexIds;
-                if (loop.Count < 3) return 0;
+                if (loop.Count < 3) return false;
                 for (int i = 0; i < loop.Count; ++i)
                 {
                     int left = loop[i], right = loop[(i + 1) % loop.Count];
-                    if (left == right || !edges.Add((left, right))) return 0;
+                    if (left == right || !edges.Add((left, right))) return false;
                 }
-                volume += FaceSixVolume(mesh, face, center);
             }
             foreach (var (a, b) in edges)
-                if (!edges.Contains((b, a))) return 0;
+                if (!edges.Contains((b, a))) return false;
+            return true;
+        }
+
+        internal static double CalculateClosedSixVolume(MMesh mesh)
+        {
+            if (!mesh.HasClosedTopology) return 0;
+            double volume = 0;
+            var center = mesh.localBounds.center;
+            foreach (var face in mesh.GetFaces()) volume += FaceSixVolume(mesh, face, center);
             return volume;
         }
 

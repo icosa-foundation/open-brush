@@ -437,6 +437,9 @@ namespace com.google.apps.peltzer.client.model.core
 #endif
                 committed = true;
                 targetMesh.m_ClosedSixVolume = null;
+                if (addedVertices.Count != 0 || deletedVertices.Count != 0 ||
+                    modifiedFaces.Count != 0 || deletedFaces.Count != 0)
+                    targetMesh.m_Topology = null;
 
                 foreach (int id in deletedFaces)
                 {
