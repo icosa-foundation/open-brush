@@ -75,7 +75,9 @@ namespace TiltBrush
         {
             m_ModeIcon = icon;
             if (Mode == mode) return;
-            CancelGesture(keepMeshes: MeshMode && (mode == EditMode.Move || mode == EditMode.Select));
+            bool keepMeshes = MeshMode && (mode == EditMode.Move || mode == EditMode.Select);
+            CancelGesture(keepMeshes);
+            if (!keepMeshes) ReleaseGeometryCaches();
             Mode = mode;
             ModeChanged?.Invoke();
         }
@@ -175,8 +177,8 @@ namespace TiltBrush
             base.OnDestroy();
         }
 
-        // Each panel tool has its own instance. Keep buffers across gestures, but do
-        // not pin the largest edited mesh and its GPU buffers in every inactive tool.
+        // Blocks panel buttons share one tool. Keep buffers across gestures, but
+        // release the last mesh and its GPU buffers when leaving the mode.
         private void ReleaseGeometryCaches()
         {
             m_TopologyOverlay?.Dispose();
