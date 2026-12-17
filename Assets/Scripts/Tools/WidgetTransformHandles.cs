@@ -43,7 +43,8 @@ namespace TiltBrush
 
         public void ReserveTrigger()
         {
-            if (!InputManager.Brush.IsTrackedObjectValid || !Eligible(m_Target) || InputManager.Wand.GetControllerGrip()) { return; }
+            if (!InputManager.Brush.IsTrackedObjectValid || !Eligible(m_Target) ||
+                (InputManager.Wand.IsTrackedObjectValid && InputManager.Wand.GetControllerGrip())) { return; }
             var point = Point(Controller.Brush);
             var orientation = m_Target.HandleOrientation_GS;
             var hit = PickHandle(point, Pivot, orientation, ScaleMask(), m_RingNormal);

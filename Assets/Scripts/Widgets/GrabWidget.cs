@@ -1397,7 +1397,7 @@ namespace TiltBrush
             }
             var other = m_InteractingController == InputManager.ControllerName.Brush
                 ? InputManager.Wand : InputManager.Brush;
-            return !other.GetControllerGrip() && other.IsTrigger();
+            return other.IsTrackedObjectValid && !other.GetControllerGrip() && other.IsTrigger();
         }
 
         private bool IsQuickSnapPressed()
