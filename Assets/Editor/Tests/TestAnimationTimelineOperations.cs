@@ -57,6 +57,24 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void SamplingOnePaintCycleAtSketchRateKeepsElapsedTimeAndCueOffsets()
+        {
+            var paint = new SQ.LayerPaint("Ink") { Framerate = 24 };
+            paint.Frames.AddRange(Enumerable.Range(0, 24));
+            CollectionAssert.AreEqual(paint.Frames, Quill.SamplePaintFrames(paint));
+            CollectionAssert.AreEqual(new[] { 0, 3, 6, 9, 12, 15, 18, 21 }, Quill.SamplePaintAtRate(paint, 8));
+            paint.Animation.Keys.Visibility.Clear();
+            paint.Animation.Keys.Visibility.Add(new SQ.Keyframe<bool>(1575, true, SQ.Interpolation.None));
+            paint.Animation.StartOffset = 525;
+            CollectionAssert.AreEqual(new[] { -1, 1, 4, 7, 10, 13, 16, 19 }, Quill.SamplePaintAtRate(paint, 8));
+            var slow = new SQ.LayerPaint("Slow") { Framerate = 3 };
+            slow.Frames.AddRange(new[] { 0, 1 });
+            var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
+                slow.Frames, 2, sampleOrder: Quill.SamplePaintAtRate(slow, 8));
+            CollectionAssert.AreEqual(new[] { (0, 3), (1, 3) }, holds);
+        }
+
+        [Test]
         public void PaintOffsetsWrapUntilTheRepeatLimitThenHoldTheLastFrame()
         {
             var paint = new SQ.LayerPaint("Ink") { Framerate = 16 };

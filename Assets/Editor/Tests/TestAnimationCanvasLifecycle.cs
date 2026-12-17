@@ -1422,8 +1422,15 @@ namespace TiltBrush.Tests
             keys.Add(new SQ.Keyframe<SQ.Transform>(18900, middle, SQ.Interpolation.Smoothstep));
             keys.Add(new SQ.Keyframe<SQ.Transform>(37800, SQ.Transform.Identity, SQ.Interpolation.None));
             root.Children.Add(paint);
-            Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 1, null,
-                Application.temporaryCachePath, new Dictionary<string, ReferenceImage>(), null, null);
+            var flash = new SQ.LayerPaint("Flash", addDrawing: true) { Framerate = 24 };
+            flash.Frames.Add(0);
+            flash.Drawings[0].Data.Strokes.Add(CreateQuillInk());
+            root.Children.Add(flash);
+            Quill.ImportPaintAnimation(root, App.Scene.transform.localToWorldMatrix, 2, null,
+                Application.temporaryCachePath, new Dictionary<string, ReferenceImage>(), null, null,
+                sampleAtSketchRate: true);
+            Assert.IsTrue(manager.GetFrameFilled(2, 0));
+            Assert.IsFalse(manager.GetFrameFilled(2, 1), "A resampled flash must not span the sketch");
             int duration = 3 * manager.PlaybackFrameRate;
             var path = manager.GetActiveMotionPath();
             Assert.IsTrue(path.AsSerializable().SmoothRotationKeys);

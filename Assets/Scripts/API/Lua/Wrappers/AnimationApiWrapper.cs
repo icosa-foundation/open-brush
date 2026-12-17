@@ -24,8 +24,10 @@ namespace TiltBrush
         [LuaDocsParameter("name", "Exact name from Animation.quillFiles")]
         [LuaDocsParameter("maxStrokes", "Optional stroke limit. Zero uses the normal importer limits.")]
         [LuaDocsParameter("layerName", "Optional layer or group to import")]
+        [LuaDocsParameter("sampleAtSketchRate", "Keep cycle timing by skipping or repeating paint frames. Defaults to keeping all source frames.")]
         [LuaDocsExample("Animation:ImportQuill('sample1.imm')")]
-        public static void ImportQuill(string name, int maxStrokes = 0, string layerName = null)
+        public static void ImportQuill(string name, int maxStrokes = 0, string layerName = null,
+            bool sampleAtSketchRate = false)
         {
             if (maxStrokes < 0) throw new ScriptRuntimeException("The stroke limit cannot be negative.");
             var catalog = QuillFileCatalog.Instance;
@@ -37,7 +39,8 @@ namespace TiltBrush
             {
                 var file = catalog.GetFileAtIndex(i);
                 if (System.IO.Path.GetFileName(file.FullPath) != name) continue;
-                ApiMethods.LoadQuill(file.FullPath, maxStrokes, loadAnimations: true, layerName: layerName);
+                ApiMethods.LoadQuill(file.FullPath, maxStrokes, loadAnimations: true, layerName: layerName,
+                    sampleAtSketchRate: sampleAtSketchRate);
                 return;
             }
             throw new ScriptRuntimeException("Choose a name from Animation.quillFiles.");

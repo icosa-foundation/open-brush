@@ -28,6 +28,8 @@ namespace TiltBrush.FrameAnimation
             internal readonly List<(int Duration, List<Stroke> Strokes,
                 System.Func<CanvasScript, GrabWidget> CreateWidget)> Holds = new();
             internal CameraPathMetadata Motion;
+            // A short paint cycle may sample to one frame without being a still.
+            internal bool HasSourceCycle;
 
             internal PaintTrack(string name) => Name = name;
             internal void AddBlank(int duration) => Holds.Add((duration, null, null));

@@ -4056,6 +4056,7 @@ namespace TiltBrush.FrameAnimation
             int length = GetTimelineLength();
             var before = CreateTimelineSnapshot();
             var added = new List<AnimationTimelineModel.EditableTrack>();
+            var stills = new List<AnimationTimelineModel.SparseFrameList>();
             var canvases = new List<CanvasScript>();
             var strokes = new List<Stroke>();
             var stored = new List<AnimationDrawingId>();
@@ -4137,8 +4138,9 @@ namespace TiltBrush.FrameAnimation
                         new CreateWidgetCommand(track.Motion, AnimationPathCanvas, paths, (firstTrack + added.Count, 0));
                     }
                     int id = m_NextTrackId++;
-                    added.Add(new AnimationTimelineModel.EditableTrack(id, true, false,
-                        new AnimationTimelineModel.SparseFrameList(start, spans)));
+                    var frames = new AnimationTimelineModel.SparseFrameList(start, spans);
+                    if (start == 1 && !track.HasSourceCycle) stills.Add(frames);
+                    added.Add(new AnimationTimelineModel.EditableTrack(id, true, false, frames));
                     m_TrackNames[id] = track.Name;
                 }
 
@@ -4147,9 +4149,9 @@ namespace TiltBrush.FrameAnimation
 
                 // Only successfully loaded tracks contribute to the cycle.
                 // Static media and paint span the sketch, animated tracks get a blank tail.
-                foreach (var track in added)
-                    if (track.Frames.Count == 1 && length > 1)
-                        track.Frames.InsertRepeat(1, length - 1, track.Frames[0]);
+                if (length > 1)
+                    foreach (var frames in stills)
+                        frames.InsertRepeat(1, length - 1, frames[0]);
 
                 // All holds entered sketch memory in source order. Render only
                 // those that need a canvas now, using the ordinary Quill renderer.

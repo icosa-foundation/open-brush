@@ -27,7 +27,8 @@ namespace TiltBrush
     {
         // Whole-project animation has its own reader and one history entry.
         // Converting an existing native widget always uses the evaluated frame.
-        internal static void LoadAnimation(string path, int maxStrokes, string layerName, int chapterIndex)
+        internal static void LoadAnimation(string path, int maxStrokes, string layerName, int chapterIndex,
+            bool sampleAtSketchRate = false)
         {
             LastLoadedBackgroundColor = null;
             LastLoaded360SkyboxName = null;
@@ -60,7 +61,7 @@ namespace TiltBrush
                 var globalCorrection = Matrix4x4.Scale(Vector3.one * 2f);
                 ImportPaintAnimation(sequence.RootLayer, globalCorrection, maxStrokes, layerName,
                     path, new Dictionary<string, ReferenceImage>(StringComparer.OrdinalIgnoreCase),
-                    GetQuillImageDirectory(path), GetQuillSoundDirectory(path), fromImm);
+                    GetQuillImageDirectory(path), GetQuillSoundDirectory(path), fromImm, sampleAtSketchRate);
             }
             finally
             {
@@ -105,24 +106,31 @@ namespace TiltBrush
         private const int kQuillTicksPerSecond = 12600;
 
         // Layer::SetStateAtImpl starts a paint clock at each visible key.
-        // Sample at the source frame rate even when Open Brush plays the cycle
-        // at a different rate. Keep time in ticks multiplied by FPS until the
-        // final division so rates that do not divide 12600 do not drift.
-        internal static IEnumerable<int> SamplePaintFrames(SQ.LayerPaint paint)
+        // By default retain every source frame. When matching elapsed time,
+        // sample the source directly at sketch frame boundaries. Keep time
+        // in ticks multiplied by FPS so non-divisors of 12600 do not drift.
+        internal static IEnumerable<int> SamplePaintFrames(SQ.LayerPaint paint) =>
+            SamplePaintAtRate(paint, paint.Framerate);
+
+        internal static IEnumerable<int> SamplePaintAtRate(SQ.LayerPaint paint, int rate)
         {
             var keys = paint.Animation?.Keys;
             var visibility = keys?.Visibility?.OrderBy(key => key.Time).ToArray()
                 ?? Array.Empty<SQ.Keyframe<bool>>();
             var offsets = keys?.Offset?.OrderBy(key => key.Time).ToArray()
                 ?? Array.Empty<SQ.Keyframe<int>>();
-            long fps = paint.Framerate;
+            long fps = rate;
             int count = paint.Frames.Count;
+            if (fps <= 0 || paint.Framerate <= 0) throw new InvalidDataException("Invalid paint frame rate.");
+            long samples = (count * fps + paint.Framerate - 1) / paint.Framerate;
+            if (rate != paint.Framerate && samples > (1 << 24))
+                throw new InvalidDataException($"Resampled paint cycle is too long in {paint.Name}.");
             long offset = (long)(paint.Animation?.StartOffset ?? 0);
             int nextVisibility = 0;
             int nextOffset = 0;
             bool visible = visibility.Length == 0;
             long start = 0;
-            for (int frame = 0; frame < count; ++frame)
+            for (int frame = 0; frame < samples; ++frame)
             {
                 long time = (long)frame * kQuillTicksPerSecond;
                 while (nextVisibility < visibility.Length && visibility[nextVisibility].Time * fps <= time)
@@ -142,7 +150,16 @@ namespace TiltBrush
                     yield return -1;
                     continue;
                 }
-                long source = (time - start + offset * fps) / kQuillTicksPerSecond;
+                long elapsed = time - start + offset * fps;
+                long source = elapsed / kQuillTicksPerSecond;
+                if (rate != paint.Framerate)
+                {
+                    // Split off whole seconds before multiplying by the source
+                    // rate. Long offsets can otherwise overflow the numerator.
+                    long second = kQuillTicksPerSecond * fps;
+                    source = elapsed / second * paint.Framerate +
+                        elapsed % second * paint.Framerate / second;
+                }
                 yield return paint.MaxRepeatCount > 0 && source / count >= paint.MaxRepeatCount
                     ? count - 1 : (int)(source % count);
             }
@@ -401,7 +418,7 @@ namespace TiltBrush
         internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 parentWorld,
             int maxStrokes, string layerName, string projectPath,
             Dictionary<string, ReferenceImage> imageCache, string imageDirectory, string soundDirectory,
-            bool fromImm = false)
+            bool fromImm = false, bool sampleAtSketchRate = false)
         {
             var manager = App.Scene.animationUI_manager;
             if (manager == null || manager.GetTimelineLength() == 0 || manager.GetChanging())
@@ -598,12 +615,19 @@ namespace TiltBrush
                     return;
                 }
 
-                var track = new ImportPaintAnimationCommand.PaintTrack(paint.Name ?? "Paint");
+                var track = new ImportPaintAnimationCommand.PaintTrack(paint.Name ?? "Paint")
+                {
+                    HasSourceCycle = paint.Frames.Count > 1
+                };
                 if (paint.Frames.Count == 0 && paint.Drawings.Count > 1)
                     throw new InvalidDataException($"Layer {track.Name} has drawings but no frame table.");
+                bool resample = sampleAtSketchRate && hasCycle && paint.Framerate != manager.PlaybackFrameRate &&
+                    (samplePaint || (!changingVisibility && !hasOffset));
+                int stepRate = resample || timedStill || paint.Framerate <= 0
+                    ? manager.PlaybackFrameRate : paint.Framerate;
                 var holds = AnimationTimelineOperations.EnumerateDrawingHolds(
-                    paint.Frames, paint.Drawings.Count, sampleOrder: samplePaint ? SamplePaintFrames(paint) : null);
-                int stepRate = timedStill || paint.Framerate <= 0 ? manager.PlaybackFrameRate : paint.Framerate;
+                    paint.Frames, paint.Drawings.Count,
+                    sampleOrder: resample || samplePaint ? SamplePaintAtRate(paint, stepRate) : null);
                 if (timedStill)
                 {
                     // Enumerate the original hold first so a malformed drawing index
@@ -646,7 +670,7 @@ namespace TiltBrush
                     else track.AddPaint(hold.Duration, strokes);
                 }
                 if (track.Holds.Count == 0) return;
-                speedChanged |= paint.Frames.Count > 1 && paint.Framerate != manager.PlaybackFrameRate;
+                speedChanged |= !resample && paint.Frames.Count > 1 && paint.Framerate != manager.PlaybackFrameRate;
                 tracks.Add(track);
             }
 
@@ -672,7 +696,7 @@ namespace TiltBrush
                 return;
             }
             if (speedChanged)
-                Debug.LogWarning($"[OB_QUILL_ANIMATION] Kept every source frame. Playback uses {manager.PlaybackFrameRate} fps.");
+                Debug.LogWarning($"[OB_QUILL_ANIMATION] Some paint uses its source frame count at {manager.PlaybackFrameRate} fps. Playback speed may differ.");
             try
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ImportPaintAnimationCommand(manager, tracks));
