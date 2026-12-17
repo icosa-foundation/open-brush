@@ -1800,7 +1800,15 @@ namespace TiltBrush.Tests
             Assert.AreEqual(3, App.Scene.LayerCanvasesSerialized().Length);
             Assert.AreEqual(2, App.Scene.GetLayerNumFromCanvas(last));
             Assert.AreSame(last, App.Scene.GetCanvasByLayerIndex(2));
+            var layers = SketchApiWrapper.layers;
+            Assert.AreEqual(3, layers.count);
+            Assert.AreSame(last, layers.last._CanvasScript);
+            Assert.AreEqual(2, layers.last.index);
             Assert.IsNull(hidden.Canvas);
+            var opened = layers[1];
+            Assert.AreSame(hidden.Canvas, opened._CanvasScript);
+            Assert.IsFalse(hidden.Canvas.gameObject.activeSelf);
+            Assert.AreEqual(1, opened.index);
             App.Scene.ShowLayer(1);
             Assert.IsNotNull(hidden.Canvas);
             Assert.IsTrue(hidden.Canvas.gameObject.activeSelf);

@@ -110,7 +110,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Gets the index of the layer in the layer canvases")]
-        public int index => App.Scene.LayerCanvases.ToList().IndexOf(_CanvasScript);
+        public int index => App.Scene.GetLayerNumFromCanvas(_CanvasScript);
 
         [LuaDocsDescription("Creates a new layer")]
         [LuaDocsExample(@"myLayer = Layer:New()")]

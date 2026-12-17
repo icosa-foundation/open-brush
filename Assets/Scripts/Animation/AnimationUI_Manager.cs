@@ -2365,6 +2365,21 @@ namespace TiltBrush.FrameAnimation
             return trackIndex >= 0 ? Timeline[trackIndex].Id : (int?)null;
         }
 
+        internal Func<CanvasScript> CaptureStoredDrawing(AnimationDrawingId id)
+        {
+            // A script can keep a layer list across edits. Resolve the original
+            // drawing after a move, never a new drawing occupying its old slot.
+            if (!m_Drawings.TryGet(id, out var source)) return null;
+            return () =>
+            {
+                EnsureSparseTimeline();
+                if (!m_Drawings.TryGet(id, out var current) || current != source ||
+                    !m_SparseTimeline.TryGetDrawingLocation(id, out var location) ||
+                    Timeline[location.Item1].Deleted) return null;
+                return GetTimelineCanvas(location.Item1, location.Item2);
+            };
+        }
+
         internal CanvasScript GetTrackCanvasAtPlayhead(int trackId)
         {
             EnsureSparseTimeline();

@@ -47,12 +47,10 @@ namespace TiltBrush
         );
 
         [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
-        public static LayerListApiWrapper layers => new(
-            App.Scene.LayerCanvases.ToList()
-        );
+        public static LayerListApiWrapper layers => LayerListApiWrapper.FromSketch();
 
-        [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
-        public static LayerApiWrapper mainLayer => new(App.Scene.MainCanvas);
+        [LuaDocsDescription(@"Returns the main layer at the current frame")]
+        public static LayerApiWrapper mainLayer => new(App.Scene.GetCanvasByLayerIndex(0));
 
         [LuaDocsDescription("All the groups in this sketch")]
         public static GroupListApiWrapper groups
