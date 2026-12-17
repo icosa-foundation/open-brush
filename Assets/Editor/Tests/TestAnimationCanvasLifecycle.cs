@@ -3385,6 +3385,13 @@ namespace TiltBrush.Tests
             Assert.Greater(motion.AsPath(0.25f).count, 0);
             Assert.AreEqual(-1, motion.index);
             CollectionAssert.DoesNotContain(SketchApiWrapper.cameraPaths._CameraPaths, createPath.Widget);
+            var copy = motion.Duplicate();
+            Assert.IsFalse(copy.isAnimationPath);
+            Assert.AreNotSame(motion.positionKnots[0]._Knot, copy.positionKnots[0]._Knot);
+            Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
+            SketchMemoryScript.m_Instance.StepBack();
+            Assert.AreEqual(-1, copy.index);
+            Assert.AreSame(createPath.Widget, AnimationApiWrapper.path._CameraPathWidget);
             var originalPathPose = motion.transform;
             var endKnot = motion.positionKnots.last;
             var startKnot = motion.positionKnots[0];

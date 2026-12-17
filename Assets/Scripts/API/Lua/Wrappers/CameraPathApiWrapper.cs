@@ -156,11 +156,17 @@ namespace TiltBrush
         [LuaDocsDescription("Creates a new empty camera path")]
         [LuaDocsExample("CameraPath:New()")]
         [LuaDocsReturnValue("The new CameraPath")]
-        public static CameraPathApiWrapper New()
+        public static CameraPathApiWrapper New() => new CameraPathApiWrapper();
+
+        private static CameraPathWidget CreateFromKnots(CameraPathMetadata metadata, CanvasScript canvas)
         {
-            var wrapper = new CameraPathApiWrapper();
-            wrapper._CameraPathWidget = CameraPathWidget.CreateEmpty();
-            return wrapper;
+            // A motion path belongs to its original hold. Loading that attachment
+            // on the copy would replace the original, possibly on another track.
+            metadata.belongsAnimation = false;
+            metadata.timelineLoc = default;
+            var command = new CreateWidgetCommand(metadata, canvas);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+            return (CameraPathWidget)command.Widget;
         }
 
         [LuaDocsDescription("Creates a camera path from a Path")]
@@ -179,10 +185,8 @@ namespace TiltBrush
             metadata.RotationKnots = Array.Empty<CameraPathRotationKnotMetadata>();
             metadata.FovKnots = Array.Empty<CameraPathFovKnotMetadata>();
             metadata.SpeedKnots = Array.Empty<CameraPathSpeedKnotMetadata>();
-            var widget = CameraPathWidget.CreateFromSaveData(metadata);
-            widget.SetCanvas(App.Scene.ActiveCanvas);
+            var widget = CreateFromKnots(metadata, App.Scene.ActiveCanvas);
             if (looped) widget.ExtendPath(Vector3.zero, CameraPathTool.ExtendPathType.Loop);
-            widget.Path.RefreshEntirePath();
             WidgetManager.m_Instance.SetCurrentCameraPath(widget);
             return new CameraPathApiWrapper(widget);
         }
@@ -221,15 +225,13 @@ namespace TiltBrush
         [LuaDocsReturnValue("The calculated bounds")]
         public BoundsApiWrapper GetBounds(float step = 0.1f) => AsPath(step).bounds;
 
-        [LuaDocsDescription("Duplicates the camera path")]
+        [LuaDocsDescription("Copies the knots into a separate camera path without replacing an animation")]
         [LuaDocsExample("mynewPath = myOldPath:Duplicate()")]
-        [LuaDocsReturnValue("The copy of the specied CameraPath")]
+        [LuaDocsReturnValue("An independent camera path")]
         public CameraPathApiWrapper Duplicate()
         {
-            CameraPathMetadata metadata = _CameraPathWidget.AsSerializable();
-            var widget = CameraPathWidget.CreateFromSaveData(metadata);
-            widget.Path.RefreshEntirePath();
-            return new CameraPathApiWrapper(widget);
+            var copy = CreateFromKnots(_CameraPathWidget.AsSerializable(), App.Scene.MainCanvas);
+            return new CameraPathApiWrapper(copy);
         }
 
         [LuaDocsDescription("Inserts a new position knot. (Position must be close to the existing path)")]

@@ -23,6 +23,7 @@ namespace TiltBrush
         private int m_TiltMeterCost;
         private bool m_TiltMeterCostUndone;
         private GrabWidget m_Prefab;
+        private CameraPathMetadata m_PathData;
         // The position the model spawns from
         private TrTransform m_SpawnXf;
         // Location where the model is grabbable by the brush controller
@@ -62,6 +63,14 @@ namespace TiltBrush
             m_ForceTransform = forceTransform;
             m_SnapGridSize = snapGrid;
             m_SnapAngle = snapAngle;
+        }
+
+        // Scripted paths already have world-space knots. Reuse the normal widget
+        // history without running a controller-relative spawn animation.
+        internal CreateWidgetCommand(CameraPathMetadata pathData, CanvasScript canvas)
+        {
+            m_PathData = pathData;
+            m_Canvas = canvas;
         }
 
         public GrabWidget Widget { get { return m_Widget; } }
@@ -116,6 +125,15 @@ namespace TiltBrush
                 m_Widget.RestoreFromToss();
                 if (m_VoxelTool != null)
                     m_VoxelTool.RestoreTargetWidget(m_Widget as ModelWidget, creatingNewModel: false);
+            }
+            else if (m_PathData != null)
+            {
+                var created = CameraPathWidget.CreateFromSaveData(m_PathData);
+                m_PathData = null;
+                if (created.Canvas != m_Canvas) created.SetCanvas(m_Canvas);
+                created.Path.RefreshEntirePath();
+                m_Widget = created;
+                m_TiltMeterCost = created.GetTiltMeterCost();
             }
             else
             {
