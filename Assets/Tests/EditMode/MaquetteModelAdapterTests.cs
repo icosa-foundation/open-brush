@@ -21,6 +21,18 @@ namespace TiltBrush.Tests
         }");
 
         [Test]
+        public void FbxMeshLocalPrimitiveRotatesGeometryAndCenterIntoMaquetteBasis()
+        {
+            var source = Model();
+            source["accessors"][0]["max"][2] = 30;
+            Assert.IsTrue(MaquetteModelAdapter.TryCreateMeshLocalSource(source, .1f,
+                out var result, out var center, fromFbx: true));
+            var node = result["nodes"][(int)result["scenes"][0]["nodes"][0]];
+            CollectionAssert.AreEqual(new[] { 0f, 1f, 0f, 0f }, node["rotation"].ToObject<float[]>());
+            CollectionAssert.AreEqual(new[] { -1f, 0f, -1f }, center);
+        }
+
+        [Test]
         public void MeshLocalPrimitiveDiscardsAuthoredPoseButKeepsUnitsAndSharedGeometry()
         {
             var source = Model();

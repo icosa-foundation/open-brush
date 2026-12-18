@@ -14,7 +14,7 @@ namespace TiltBrush.DocumentImport
         /// conversion here; retaining the source node transforms would apply them twice.
         /// Sources with multiple renderers or deformation need a separate mapping.
         public static bool TryCreateMeshLocalSource(JObject source, float meshUnitScale,
-            out JObject result, out float[] center)
+            out JObject result, out float[] center, bool fromFbx = false)
         {
             result = null;
             center = null;
@@ -79,6 +79,15 @@ namespace TiltBrush.DocumentImport
             var localNode = (JObject)meshNode.DeepClone();
             foreach (string key in new[] { "matrix", "translation", "rotation", "scale", "children" }) { localNode.Remove(key); }
             localNode["scale"] = new JArray(meshUnitScale, meshUnitScale, meshUnitScale);
+            if (fromFbx)
+            {
+                // FbxReader reflects X, whereas Maquette's Assimp loader reflects Z.
+                // Their difference is a local half turn about Y, before the instance
+                // transform. Rotate the glTF bounds center in the same basis.
+                localNode["rotation"] = new JArray(0f, 1f, 0f, 0f);
+                center[0] = -center[0];
+                center[2] = -center[2];
+            }
             var resultNodes = (JArray)result["nodes"];
             int localIndex = resultNodes.Count;
             resultNodes.Add(localNode);

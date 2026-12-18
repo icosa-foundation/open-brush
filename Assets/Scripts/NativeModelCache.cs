@@ -222,8 +222,9 @@ namespace TiltBrush
         {
             if (source.MaquetteSource != null) { return source.MaquetteSource; }
             var data = JObject.Parse(File.ReadAllText(source.Document.Path));
-            if (!MaquetteModelAdapter.TryCreateMeshLocalSource(data, GetMaquetteMeshUnitScale(source),
-                    out var local, out var center))
+            bool fromFbx = string.Equals(Path.GetExtension(source.OriginalPath), ".fbx", StringComparison.OrdinalIgnoreCase);
+            if (!MaquetteModelAdapter.TryCreateMeshLocalSource(data, GetMaquetteMeshUnitScale(source, fromFbx),
+                    out var local, out var center, fromFbx))
             {
                 // Keep the existing hierarchy for sources that are not one static mesh primitive.
                 return source.MaquetteSource = source;
@@ -238,10 +239,10 @@ namespace TiltBrush
             };
         }
 
-        private static float GetMaquetteMeshUnitScale(Source source)
+        private static float GetMaquetteMeshUnitScale(Source source, bool fromFbx)
         {
 #if FBX_SUPPORTED
-            if (Path.GetExtension(source.OriginalPath).Equals(".fbx", StringComparison.OrdinalIgnoreCase))
+            if (fromFbx)
             {
                 // FbxReader bakes declared file units into vertices. Maquette's mesh-local
                 // primitive uses the original vertex coordinates, with the saved instance
