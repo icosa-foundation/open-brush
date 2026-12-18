@@ -548,6 +548,7 @@ namespace TiltBrush
                 if (light.type == LightType.Point || light.type == LightType.Spot)
                 {
                     newEntry.Range = light.range;
+                    newEntry.SceneScaleAtSave = lightWidget.LightSceneScale;
                 }
 
                 lightIndex.Add(newEntry);

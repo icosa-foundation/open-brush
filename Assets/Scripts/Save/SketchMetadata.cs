@@ -711,6 +711,8 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public LightShadows? Shadows;
         public float? Range;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public float? SceneScaleAtSave;
         public float? InnerConeAngle;
         public float? OuterConeAngle;
 

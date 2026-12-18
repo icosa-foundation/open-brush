@@ -304,7 +304,8 @@ namespace TiltBrush
                             var light = lightWidget.SetLightType(data.IsSpot ? LightType.Spot : LightType.Point);
                             light.color = color;
                             light.intensity = data.Intensity;
-                            light.range = data.Range * canvas.Pose.scale;
+                            light.range = data.Range;
+                            lightWidget.ScaleLightWithScene(light, referenceScale: 1);
                             if (data.IsSpot) { light.spotAngle = data.SpotAngle; light.innerSpotAngle = 0; }
                             light.enabled = data.Enabled;
                             light.shadows = data.Shadows ? LightShadows.Hard : LightShadows.None;

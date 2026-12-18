@@ -20,6 +20,45 @@ namespace TiltBrush
 {
     public class LightWidget : MediaWidget
     {
+        // Only imported lights authored in scene units opt in. Unity does not
+        // scale Light.range or Light.intensity with the parent transform.
+        private SceneScript m_LightScene;
+        private Light m_SceneLight;
+        private float m_RangeAtUnitScale;
+        private float m_IntensityAtUnitScale;
+
+        internal float? LightSceneScale => m_LightScene != null ? m_LightScene.Pose.scale : (float?)null;
+
+        internal void ScaleLightWithScene(Light light, float referenceScale)
+        {
+            if (!(referenceScale > 0) || !float.IsFinite(referenceScale)) return;
+            if (m_LightScene != null) m_LightScene.PoseChanged -= OnLightScenePoseChanged;
+            m_SceneLight = light;
+            m_LightScene = App.Scene;
+            m_RangeAtUnitScale = light.range / referenceScale;
+            m_IntensityAtUnitScale = light.intensity / (referenceScale * referenceScale);
+            m_LightScene.PoseChanged += OnLightScenePoseChanged;
+            ApplyLightScale(m_LightScene.Pose.scale);
+        }
+
+        private void OnLightScenePoseChanged(TrTransform previous, TrTransform current)
+        {
+            if (previous.scale != current.scale && m_SceneLight != null) ApplyLightScale(current.scale);
+        }
+
+        private void ApplyLightScale(float scale)
+        {
+            // URP attenuates point and spot lights by inverse squared distance.
+            m_SceneLight.range = m_RangeAtUnitScale * scale;
+            m_SceneLight.intensity = m_IntensityAtUnitScale * scale * scale;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (m_LightScene != null) m_LightScene.PoseChanged -= OnLightScenePoseChanged;
+            base.OnDestroy();
+        }
+
         protected override void Awake()
         {
             base.Awake();
@@ -117,6 +156,7 @@ namespace TiltBrush
             light.shadows = sourceLight.shadows;
             clone.SetPinned(Pinned);
             clone.Group = Group;
+            if (LightSceneScale is float scale) clone.ScaleLightWithScene(light, scale);
             clone.RefreshLightGizmo();
 
             clone.TrySetCanvasKeywordsFromObject(transform);
@@ -149,6 +189,8 @@ namespace TiltBrush
                 lightWidget.PinFromSave();
             }
             lightWidget.Group = App.GroupManager.GetGroupFromId(tiltLight.GroupId);
+            if (tiltLight.SceneScaleAtSave is float scale && light.type != LightType.Directional)
+                lightWidget.ScaleLightWithScene(light, scale);
             lightWidget.RefreshLightGizmo();
             tiltLight.WidgetLink?.Attach(lightWidget);
 
