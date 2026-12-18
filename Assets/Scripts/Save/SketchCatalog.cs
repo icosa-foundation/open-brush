@@ -28,6 +28,7 @@ namespace TiltBrush
         Liked,
         Drive,
         SavedStrokes,
+        Maquette,
     }
 
     // SketchCatalog.Awake must come after App.Awake
@@ -98,7 +99,8 @@ namespace TiltBrush
                 featuredSketchSet,
                 new IcosaSketchSet(this, SketchSetType.Liked, needsLogin: true),
                 new GoogleDriveSketchSet(),
-                new FileSketchSet(SketchSetType.SavedStrokes)
+                new FileSketchSet(SketchSetType.SavedStrokes),
+                new MaquetteSketchSet()
             };
         }
 
@@ -275,7 +277,8 @@ namespace TiltBrush
         public void RequestForcedRefresh(SketchSetType setType)
         {
             var set = GetIcosaSketchSet(setType);
-            set.RequestForcedRefresh();
+            if (set != null) set.RequestForcedRefresh();
+            else GetSet(setType)?.RequestRefresh();
         }
 
         private void ForceRefreshPanel()

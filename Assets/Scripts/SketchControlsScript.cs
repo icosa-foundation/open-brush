@@ -4621,6 +4621,21 @@ namespace TiltBrush
             }
         }
 
+        private void LoadMaquette(SceneFileInfo file, bool merge)
+        {
+            try
+            {
+                NativeDocumentImporter.BeginMaquette(file.FullPath, merge: merge, quickload: merge);
+                if (m_PanelManager.SketchbookActive())
+                    m_PanelManager.ToggleSketchbookPanels(isLoadingSketch: true);
+                PointerManager.m_Instance.EnablePointerStrokeGeneration(true);
+            }
+            catch (InvalidOperationException error)
+            {
+                OutputWindowScript.Error(error.Message);
+            }
+        }
+
         private void MergeBrushStrokes(SceneFileInfo fileInfo)
         {
             if (m_PanelManager.SketchbookActive())
@@ -4805,7 +4820,8 @@ namespace TiltBrush
                         SceneFileInfo rInfo = sketchSet.GetSketchSceneFileInfo(index);
                         if (rInfo != null)
                         {
-                            MergeBrushStrokes(rInfo);
+                            if (sketchSetType == SketchSetType.Maquette) LoadMaquette(rInfo, merge: true);
+                            else MergeBrushStrokes(rInfo);
                             if (m_ControlsType != ControlsType.ViewingOnly)
                             {
                                 EatGazeObjectInput();
@@ -4821,7 +4837,8 @@ namespace TiltBrush
                         SceneFileInfo rInfo = sketchSet.GetSketchSceneFileInfo(index);
                         if (rInfo != null && rInfo.Available)
                         {
-                            LoadSketch(rInfo);
+                            if (sketchSetType == SketchSetType.Maquette) LoadMaquette(rInfo, merge: false);
+                            else LoadSketch(rInfo);
                             if (m_ControlsType != ControlsType.ViewingOnly)
                             {
                                 EatGazeObjectInput();

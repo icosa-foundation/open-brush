@@ -15,32 +15,23 @@ namespace TiltBrush
         internal static string Root => Path.Combine(
             System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments), "Maquette", "Projects");
 
-        internal static bool IsRoot(string path) => string.Equals(path, Root, StringComparison.OrdinalIgnoreCase);
-
-        internal static bool IsProjectFile(string path) =>
+        private static bool IsProjectFile(string path) =>
             path.EndsWith(".mqp", StringComparison.OrdinalIgnoreCase);
 
-        // Maquette keeps a recent-project index here even when the actual projects
-        // live elsewhere. Never promote a local Open Brush file into this view.
-        internal static List<string> ExternalProjects(string projects, string openBrushRoot)
+        internal static List<string> Projects(string models, string sketches)
         {
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var local = Path.GetFullPath(openBrushRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            bool IsLocal(string path) => path.Equals(local, StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith($"{local}{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase);
-
+            string projects = Root;
             void AddRecent(string path)
             {
                 if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return;
                 path = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (IsLocal(path)) return;
                 if ((IsProjectFile(path) && File.Exists(path)) || File.Exists(Path.Combine(path, "manifest.json.mq")))
                     paths.Add(path);
             }
 
             void Scan(string folder)
             {
-                if (IsLocal(folder)) return;
                 try
                 {
                     if (File.Exists(Path.Combine(folder, "manifest.json.mq")))
@@ -59,8 +50,8 @@ namespace TiltBrush
                 }
             }
 
-            if (!Directory.Exists(projects)) return new List<string>();
-            Scan(Path.GetFullPath(projects));
+            foreach (string root in new[] { projects, models, sketches })
+                if (Directory.Exists(root)) Scan(Path.GetFullPath(root));
             string recents = Path.Combine(projects, "Recents.json");
             if (File.Exists(recents))
             {

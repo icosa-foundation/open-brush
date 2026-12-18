@@ -290,10 +290,6 @@ namespace TiltBrush
                 {
                     displayPath = "Open Blocks";
                 }
-                else if (MaquetteProjectLibrary.IsRoot(currentDir))
-                {
-                    displayPath = "Maquette";
-                }
                 else if (currentDir.StartsWith(App.MediaLibraryPath()))
                 {
                     displayPath = currentDir.Substring(App.MediaLibraryPath().Length);
@@ -323,7 +319,7 @@ namespace TiltBrush
                     bool isBlocksRoot = !string.IsNullOrEmpty(blocksPath) &&
                                        currentDir.Equals(blocksPath, System.StringComparison.OrdinalIgnoreCase);
 
-                    // External libraries appear alongside local folders at the Models root.
+                    // At main root: show real subdirectories + Open Blocks as virtual subdirectory
                     if (isMainRoot)
                     {
                         var subdirList = new System.Collections.Generic.List<string>(m_CurrentSubdirectories);
@@ -334,12 +330,10 @@ namespace TiltBrush
                             subdirList.Add(blocksPath);
                         }
 
-                        if (Directory.Exists(MaquetteProjectLibrary.Root))
-                            subdirList.Add(MaquetteProjectLibrary.Root);
                         m_CurrentSubdirectories = subdirList.ToArray();
                     }
-                    // Both external libraries are flat.
-                    else if (isBlocksRoot || MaquetteProjectLibrary.IsRoot(currentDir))
+                    // At Blocks root: hide subdirectories (flat hierarchy)
+                    else if (isBlocksRoot)
                     {
                         m_CurrentSubdirectories = new string[0];
                     }
@@ -474,9 +468,9 @@ namespace TiltBrush
                     var homeDir = m_CurrentTab.Catalog.HomeDirectory;
                     var blocksRoot = App.BlocksModelLibraryPath();
 
-                    // Virtual folders have the Models root as their parent.
-                    if (MaquetteProjectLibrary.IsRoot(currentPath) || (!string.IsNullOrEmpty(blocksRoot) &&
-                        currentPath.Equals(blocksRoot, System.StringComparison.OrdinalIgnoreCase)))
+                    // If we're at the Blocks root, go back to home
+                    if (!string.IsNullOrEmpty(blocksRoot) &&
+                        currentPath.Equals(blocksRoot, System.StringComparison.OrdinalIgnoreCase))
                     {
                         ChangeDirectoryForCurrentTab(homeDir);
                     }

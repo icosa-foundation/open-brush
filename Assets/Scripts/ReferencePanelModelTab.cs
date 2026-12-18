@@ -28,10 +28,8 @@ namespace TiltBrush
             }
             public override void Refresh(int iCatalog)
             {
-                var catalog = ModelCatalog.m_Instance;
-                var project = catalog.MaquetteProjectAtIndex(iCatalog);
-                if (ModelButton is LocalModelButton local) local.SetMaquetteProject(project);
-                if (project == null) ModelButton.SetPreset(catalog.GetModelAtIndex(iCatalog), iCatalog);
+                var model = ModelCatalog.m_Instance.GetModelAtIndex(iCatalog);
+                ModelButton.SetPreset(model, iCatalog);
             }
         }
 
