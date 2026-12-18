@@ -338,7 +338,7 @@ namespace com.google.apps.peltzer.client.model.core
         // A disconnected solid can invert while the total volume stays positive.
         // Build the index once on the immutable drag source. For the common single
         // shell, discard the traversal data and use the normal whole-mesh check.
-        internal static Dictionary<int, Shell> FindReshapeShells(MMesh mesh)
+        internal static Dictionary<int, Shell> FindSolidShells(MMesh mesh)
         {
             var byVertex = new Dictionary<int, Shell>();
             var pending = new Stack<Face>();
@@ -372,10 +372,11 @@ namespace com.google.apps.peltzer.client.model.core
             return byVertex;
         }
 
-        internal static bool PreservesReshapeShells(MMesh source, MMesh candidate, HashSet<int> affected)
+        internal static bool PreservesSolidShells(MMesh source, MMesh candidate,
+            IReadOnlyCollection<int> affected, Dictionary<int, int> capSources = null)
         {
             if (!source.HasClosedTopology) return true;
-            var shells = source.ReshapeShells;
+            var shells = source.SolidShells;
             if (shells.Count == 0) return true;
             var volumes = new Dictionary<Shell, double>();
             foreach (int id in affected)
@@ -383,14 +384,22 @@ namespace com.google.apps.peltzer.client.model.core
                 source.TryGetFace(id, out var old);
                 candidate.TryGetFace(id, out var current);
                 if (old == null && current == null) continue;
-                // Reshape only introduces faces by splitting existing loops. A
-                // weld can replace one corner with a vertex from another shell.
                 var loop = (old ?? current).vertexIds;
-                // A previously unused weld target has no source shell. The
-                // other two corners of a new triangle still identify its owner.
-                shells.TryGetValue(loop[0], out var shell);
-                if (old == null && (!shells.TryGetValue(loop[1], out var second) || second != shell))
-                    shell = shells[loop[2]];
+                Shell shell;
+                if (old != null) shell = shells[loop[0]];
+                else if (capSources != null)
+                {
+                    // A new side or split cap can start on either rim.
+                    shell = shells[capSources.TryGetValue(loop[0], out int original) ? original : loop[0]];
+                }
+                else
+                {
+                    // Reshape only introduces triangles. A weld can replace one
+                    // corner with an isolated vertex or one from another shell.
+                    shells.TryGetValue(loop[0], out shell);
+                    if (!shells.TryGetValue(loop[1], out var second) || second != shell)
+                        shell = shells[loop[2]];
+                }
                 if (!volumes.TryGetValue(shell, out double volume)) volume = shell.Volume;
                 if (old != null) volume -= FaceSixVolume(source, old, shell.Origin);
                 if (current != null) volume += FaceSixVolume(candidate, current, shell.Origin);

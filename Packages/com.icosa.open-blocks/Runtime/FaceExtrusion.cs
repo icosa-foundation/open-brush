@@ -144,6 +144,8 @@ namespace com.google.apps.peltzer.client.model.core
             var mesh = source.Clone();
             var op = mesh.StartOperation();
             var originals = new HashSet<int>();
+            var capSources = source.HasClosedTopology && source.SolidShells.Count != 0
+                ? new Dictionary<int, int>() : null;
             foreach (var region in selection.Regions)
             {
                 var regionFaces = region.Faces;
@@ -175,6 +177,7 @@ namespace com.google.apps.peltzer.client.model.core
                     {
                         vertex = op.AddVertexMeshSpace(positions[id]).id;
                         capIds.Add(id, vertex);
+                        capSources?.Add(vertex, id);
                     }
                     return vertex;
                 }
@@ -235,8 +238,11 @@ namespace com.google.apps.peltzer.client.model.core
             }
             MeshFixer.RemoveUnusedOriginals(source, op, originals);
             op.Commit();
-            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces,
-                out affectedFaces, op, op.addedVertices) ? mesh : null;
+            if (!MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces,
+                out var changed, op, op.addedVertices)) return null;
+            if (capSources != null && !MeshMath.PreservesSolidShells(source, mesh, changed, capSources)) return null;
+            affectedFaces = changed;
+            return mesh;
         }
 
         private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,
