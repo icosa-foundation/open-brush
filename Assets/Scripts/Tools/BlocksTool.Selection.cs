@@ -346,16 +346,61 @@ namespace TiltBrush
             return same && released;
         }
 
-        private bool PrepareElementGrab(FaceHit hit, Vector3 tip, bool desktop)
+        private bool PrepareElementGrab(ref FaceHit hit, Vector3 tip, bool desktop)
         {
-            if (m_Selection.Any(item => SameElement(item, hit))) return true;
-
-            // A distant press only dismisses the selection. A drag needs a fresh press.
-            bool dismiss = !desktop && m_Selection.Count != 0 && !SelectionContainsTip(tip);
+            bool found = hit.Face != null;
+            if (found)
+            {
+                foreach (var item in m_Selection)
+                    if (SameElement(item, hit)) return true;
+            }
+            if (!desktop && m_Selection.Count > 0)
+            {
+                if (SelectionContainsTip(tip))
+                {
+                    // Reshape moves the existing mixed selection. Only Extrude needs a
+                    // reference face to choose the direction of a snapped pull.
+                    hit = Mode == EditMode.Extrude ? NearestSelectedFace(tip) : m_Selection[0];
+                    return true;
+                }
+                if (found)
+                {
+                    // A distant hit dismisses the selection without starting a drag.
+                    m_Selection.Clear();
+                    return false;
+                }
+            }
             m_Selection.Clear();
-            if (dismiss) return false;
+            if (!found)
+            {
+                m_Sweeping = true;
+                return false;
+            }
             AddElement(hit);
             return true;
+        }
+
+        private FaceHit NearestSelectedFace(Vector3 tip)
+        {
+            var nearest = m_Selection[0];
+            float best = float.PositiveInfinity;
+            foreach (var item in m_Selection)
+            {
+                var frame = item.NativeMeshToWorld;
+                var point = frame.inverse.MultiplyPoint3x4(tip);
+                var face = item.Face;
+                var origin = item.Mesh.VertexPositionInMeshCoords(face.vertexIds[0]);
+                var projection = point - Vector3.Dot(point - origin, face.normal) * face.normal;
+                if (!FaceSubdivision.ContainsPoint(item.Mesh, face, projection))
+                    projection = ClosestBoundaryPoint(item.Mesh, face, point);
+                var world = frame.MultiplyPoint3x4(projection);
+                float distance = (tip - world).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                nearest = item;
+                nearest.Point = world;
+            }
+            return nearest;
         }
 
         private bool SelectionContainsTip(Vector3 tip)
@@ -376,7 +421,11 @@ namespace TiltBrush
             // Match Open Blocks' scale-dependent padding in model coordinates.
             float worldScale = frame.MultiplyVector(Vector3.right).magnitude / App.METERS_TO_UNITS;
             bounds.size *= 1f + 0.1f * worldScale;
-            return bounds.Contains(frame.inverse.MultiplyPoint3x4(tip));
+            // Coplanar selections can have zero thickness. Allow the brush tip to
+            // touch the box without requiring the controller to be exactly on it.
+            var local = frame.inverse.MultiplyPoint3x4(tip);
+            var gap = frame.MultiplyVector(local - bounds.ClosestPoint(local));
+            return gap.sqrMagnitude <= TipRadius * TipRadius;
         }
 
         private void UpdateElements(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta)
@@ -403,11 +452,8 @@ namespace TiltBrush
             {
                 if (m_Selection.RemoveAll(item => SameElement(item, hit)) > 0) m_PreviewBatch?.ForgetSelection();
             }
-            if (down && !found)
-            {
-                m_Selection.Clear();
-                m_Sweeping = true;
-            }
+            var grab = hit;
+            bool startDrag = down && !m_Sweeping && PrepareElementGrab(ref grab, ray.origin, desktop);
             if (m_Sweeping)
             {
                 if (!held) EndSweep();
@@ -419,9 +465,9 @@ namespace TiltBrush
                     if (!desktop) RecordSweepStep(first, m_Selection.Count - first);
                 }
             }
-            else if (down && found && PrepareElementGrab(hit, ray.origin, desktop))
+            else if (startDrag)
             {
-                m_Target = hit;
+                m_Target = grab;
                 m_StartPosition = ray.origin;
                 m_StartRotation = rotation;
                 BeginSurfacePreview();
