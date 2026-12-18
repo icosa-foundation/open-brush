@@ -52,7 +52,7 @@ namespace TiltBrush
             }
             else
             {
-                m_FrameExpansion = Vector3.zero;
+                m_ProfileExpansion = Vector3.zero;
                 if (!TryShapeFrame(ray, rotation, down, held, desktop, out frame, blocked))
                 {
                     if (boolean) ClearBooleanPreview();
@@ -102,6 +102,8 @@ namespace TiltBrush
             for (int axis = 0; axis < 3; ++axis)
             {
                 if (Locked(axis) || size[axis] <= 0) continue;
+                // Tube diameter is a shape setting, not an independent stretch axis.
+                if (ShapePreset == TorusPreset && axis == 1) continue;
                 float extra = Mathf.Abs(delta[axis]) - size[axis] * 0.5f;
                 // Open Blocks uses a dead band to keep a one-axis drag from
                 // accidentally stretching the other two dimensions.
@@ -135,7 +137,7 @@ namespace TiltBrush
             {
                 float factor = Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z));
                 for (int axis = 0; axis < 3; ++axis)
-                    if (!Locked(axis)) scale[axis] = factor;
+                    if (!Locked(axis) && !(ShapePreset == TorusPreset && axis == 1)) scale[axis] = factor;
             }
             m_FillScale = scale;
             var shift = Vector3.Scale(size, scale - Vector3.one) * 0.5f;
@@ -153,12 +155,29 @@ namespace TiltBrush
                     m_FillDirection[axis] = Mathf.Sign(delta[axis]);
                 shift[axis] *= m_FillDirection[axis];
             }
-            if (ShapePreset == FramePreset)
+            if (m_Profile != null)
             {
-                // Preserve the anchor shift, but grow the XZ profile by translating
-                // each corner and its matching inner corner the same distance.
-                m_FrameExpansion = new Vector3(Mathf.Abs(shift.x), 0, Mathf.Abs(shift.z));
+                // Keep the anchor shift. The profile takes over the axes on which
+                // stretching the transform would distort a radius or border.
+                var expansion = new Vector3(Mathf.Abs(shift.x), 0, Mathf.Abs(shift.z));
+                if (m_Profile.Volume)
+                {
+                    expansion.y = Mathf.Abs(shift.y);
+                    scale.y = 1;
+                }
                 scale.x = scale.z = 1;
+                if (expansion != m_ProfileExpansion && m_Profile.Ring)
+                {
+                    // A partial sweep need not be centered on the ring origin.
+                    // Measure its actual sampled bounds once per change.
+                    m_RingBounds = m_Profile.Measure(ShapeMesh, expansion);
+                }
+                m_ProfileExpansion = expansion;
+                if (m_Profile.Ring && expansion != Vector3.zero)
+                {
+                    var growthDelta = m_RingBounds.extents - ShapeMesh.localBounds.extents;
+                    shift = Vector3.Scale(m_FillDirection, growthDelta) - m_RingBounds.center;
+                }
             }
             return m_InsertStart * Matrix4x4.TRS(shift, Quaternion.identity, scale);
         }
@@ -194,26 +213,101 @@ namespace TiltBrush
             return m_ShapeCells * WorldGridSize / ShapeDiameter;
         }
 
-        private Vector3 m_FrameExpansion;
-        private readonly FramePreview m_FrameSurface = new();
-        private readonly FramePreview m_FrameWire = new();
+        private Vector3 m_ProfileExpansion;
+        private readonly ProfilePreview m_ProfileSurface = new();
+        private readonly ProfilePreview m_ProfileWire = new();
 
-        // Frame contours are centered in XZ. The straight spans connect the four
-        // corner groups, so translating the groups also preserves corner radii.
-        private static Vector3 ExpandCorner(Vector3 point, Vector3 expansion)
+        private ShapeProfile m_Profile;
+        private Bounds m_RingBounds;
+
+        // Most shapes use an ordinary transform. For fixed-size details the same
+        // profile maps the original vertices for wire, surface, placement and CSG.
+        private sealed class ShapeProfile
         {
-            point.x += Mathf.Sign(point.x) * expansion.x;
-            point.z += Mathf.Sign(point.z) * expansion.z;
-            return point;
+            public readonly bool Volume;
+            public readonly bool Ring;
+            private readonly Vector2 m_Center, m_ArcMid, m_ArcExtent;
+            private readonly float m_InnerRadius;
+
+            public ShapeProfile(bool volume) => Volume = volume;
+
+            public ShapeProfile(ShapeOptions shape, Bounds bounds, float scale)
+            {
+                Ring = true;
+                m_Center = new Vector2(-bounds.center.x, -bounds.center.z) * scale;
+                // PartialTorus starts on +X and its first vertex is the outermost.
+                float ratio = shape[1] / 100f;
+                m_InnerRadius = bounds.max.x * scale * (1 - ratio) / (1 + ratio);
+                Vector2 min = Vector2.right, max = Vector2.right;
+                int steps = (int)shape[2];
+                for (int i = 1; i <= steps; ++i)
+                {
+                    float angle = shape[0] * Mathf.Deg2Rad * i / steps;
+                    var radial = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    min = Vector2.Min(min, radial);
+                    max = Vector2.Max(max, radial);
+                }
+                m_ArcMid = (min + max) * .5f;
+                m_ArcExtent = Vector2.Max((max - min) * .5f, Vector2.one * .00001f);
+            }
+
+            public Vector3 Expand(Vector3 point, Vector3 expansion)
+            {
+                if (!Ring)
+                {
+                    point.x += Mathf.Sign(point.x) * expansion.x;
+                    point.y += Mathf.Sign(point.y) * expansion.y;
+                    point.z += Mathf.Sign(point.z) * expansion.z;
+                    return point;
+                }
+
+                // Stretch the inner contour, then offset along its outward normal.
+                // This preserves the circular section even at tight bends.
+                var radial = new Vector2(point.x, point.z) - m_Center;
+                float distance = radial.magnitude;
+                var direction = radial / distance;
+                var growth = new Vector2(expansion.x / m_ArcExtent.x, expansion.z / m_ArcExtent.y);
+                var normal = new Vector2(direction.x * (m_InnerRadius + growth.y),
+                    direction.y * (m_InnerRadius + growth.x)).normalized;
+                var delta = Vector2.Scale(direction - m_ArcMid, growth)
+                    + (distance - m_InnerRadius) * (normal - direction);
+                return point + new Vector3(delta.x, 0, delta.y);
+            }
+
+            public Bounds Measure(MMesh mesh, Vector3 expansion)
+            {
+                var bounds = new Bounds();
+                bool first = true;
+                foreach (var vertex in mesh.GetVertices())
+                {
+                    Vector3 point = Expand(vertex.loc, expansion);
+                    if (first) bounds = new Bounds(point, Vector3.zero);
+                    else bounds.Encapsulate(point);
+                    first = false;
+                }
+                return bounds;
+            }
+        }
+
+        private Bounds PlacementBounds
+        {
+            get
+            {
+                var bounds = ShapeMesh.localBounds;
+                if (m_ProfileExpansion == Vector3.zero) return bounds;
+                if (m_Profile.Ring) return m_RingBounds;
+                bounds.extents += m_ProfileExpansion;
+                return bounds;
+            }
         }
 
         private MMesh PlacementGeometry()
         {
-            if (m_FrameExpansion == Vector3.zero) return ShapeMesh;
+            if (m_ProfileExpansion == Vector3.zero) return ShapeMesh;
             var result = ShapeMesh.Clone();
             var edit = result.StartOperation();
             foreach (var vertex in ShapeMesh.GetVertices())
-                edit.ModifyVertexMeshSpace(vertex.id, ExpandCorner(vertex.loc, m_FrameExpansion));
+                edit.ModifyVertexMeshSpace(vertex.id, m_Profile.Expand(vertex.loc, m_ProfileExpansion));
             edit.Commit();
             result.RecalcBounds();
             return result;
@@ -221,13 +315,13 @@ namespace TiltBrush
 
         // During a drag, update only vertex positions. Build the editable mesh
         // on placement or when the Boolean tool actually evaluates a cut.
-        private sealed class FramePreview
+        private sealed class ProfilePreview
         {
             private Mesh m_Mesh;
             private Vector3[] m_Original, m_Positions;
             private Vector3 m_Expansion;
 
-            public void Update(Mesh mesh, Vector3 expansion)
+            public void Update(Mesh mesh, ShapeProfile profile, Vector3 expansion, float units = 1)
             {
                 if (mesh != m_Mesh)
                 {
@@ -239,8 +333,10 @@ namespace TiltBrush
                 if (m_Expansion == expansion) return;
                 m_Expansion = expansion;
                 for (int i = 0; i < m_Original.Length; i++)
-                    m_Positions[i] = ExpandCorner(m_Original[i], expansion);
+                    m_Positions[i] = expansion == Vector3.zero ? m_Original[i] :
+                        profile.Expand(m_Original[i] / units, expansion) * units;
                 mesh.SetVertices(m_Positions);
+                if (profile.Ring && units != 1) mesh.RecalculateNormals();
             }
         }
 
@@ -250,6 +346,7 @@ namespace TiltBrush
 
         // Cone uses the cylinder generator with a zero top radius. Keep Panel's Lab preset ID free.
         private const int FramePreset = 2;
+        private const int TorusPreset = 6;
         private const int ConePreset = 9;
 
         internal sealed class ShapeParameter
@@ -302,7 +399,7 @@ namespace TiltBrush
                 new("Corners %", 0, 37, 0, 1)),
             new(3, Sides(), new("Top %", 0, 200, 100)),
             new(5, new("Latitudes", 4, 24, 12), new("Longitudes", 3, 24, 24)),
-            new(6, new("Sweep", 1, 360, 360),
+            new(TorusPreset, new("Sweep", 1, 360, 360),
                 new("Tube %", 1, 95, 36.4f, 1),
                 new("Ring sides", 3, 96, 32), new("Tube sides", 3, 32, 12)),
             new(ProceduralShapes.PlatonicPreset, new ShapeParameter("Solid", 0,
@@ -349,7 +446,7 @@ namespace TiltBrush
                     parameters["latitudeSegments"] = (int)shape[0];
                     parameters["longitudeSegments"] = (int)shape[1];
                     break;
-                case 6:
+                case TorusPreset:
                     parameters["sweepAngle"] = shape[0];
                     parameters["tubeRadius"] = (float)parameters["ringRadius"] * shape[1] / 100f;
                     parameters["pathSegments"] = (int)shape[2];
@@ -364,6 +461,7 @@ namespace TiltBrush
 
         private MMesh BuildShape(ShapeOptions shape)
         {
+            m_Profile = null;
             if (shape.Preset == 0 && shape[0] == 0)
             {
                 var halfSize = Vector3.one * (ShapeDiameter * .5f);
@@ -374,6 +472,10 @@ namespace TiltBrush
             var mesh = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
             var size = mesh.localBounds.size;
             float scale = ShapeDiameter / Mathf.Max(size.x, size.y, size.z);
+            if (shape.Preset == TorusPreset)
+                m_Profile = new ShapeProfile(shape, mesh.localBounds, scale);
+            else if (shape.Preset == FramePreset || shape.Preset == 0)
+                m_Profile = new ShapeProfile(volume: shape.Preset == 0);
             var normalize = Matrix4x4.Scale(Vector3.one * scale) * Matrix4x4.Translate(-mesh.localBounds.center);
             return mesh.CloneTransformed(normalize, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity);
         }
@@ -394,7 +496,8 @@ namespace TiltBrush
 
         private void InvalidateShapeMesh()
         {
-            m_FrameExpansion = Vector3.zero;
+            m_ProfileExpansion = Vector3.zero;
+            m_Profile = null;
             m_ShapeMesh = null;
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             m_ShapePreviewMesh = null;

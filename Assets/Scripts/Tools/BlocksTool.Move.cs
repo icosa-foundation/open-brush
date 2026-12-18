@@ -79,7 +79,7 @@ namespace TiltBrush
 
         private void DrawWire(MMesh source, Matrix4x4 frame, Material material = null)
         {
-            bool framePreview = ShapePreset == FramePreset && source == m_ShapeMesh;
+            bool profilePreview = m_Profile != null && source == m_ShapeMesh;
             m_Wires.TryGetValue(source, out var cached);
             var wire = cached.mesh;
             if (wire == null)
@@ -99,9 +99,9 @@ namespace TiltBrush
                 wire = new Mesh { name = "Blocks wire preview", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 wire.SetVertices(vertices);
                 wire.SetIndices(lines, MeshTopology.Lines, 0);
-                if (!framePreview) wire.UploadMeshData(true);
+                if (!profilePreview) wire.UploadMeshData(true);
             }
-            if (framePreview) m_FrameWire.Update(wire, m_FrameExpansion);
+            if (profilePreview) m_ProfileWire.Update(wire, m_Profile, m_ProfileExpansion);
             if (wire != cached.mesh || cached.frame != Time.frameCount)
                 m_Wires[source] = (wire, Time.frameCount);
             if (m_Material == null) BeginOutline(0, false);
