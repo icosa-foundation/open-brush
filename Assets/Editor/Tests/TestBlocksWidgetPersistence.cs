@@ -364,9 +364,13 @@ namespace TiltBrush
             tool.SelectMode(BlocksTool.EditMode.PlaceShape);
             var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
             tool.UpdateGesture(ray, Quaternion.identity, true, true, false, Vector2.zero);
-            tool.UpdateGesture(ray, Quaternion.identity, false, false, false, Vector2.zero);
+            Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Trigger down places the cube");
+            var placedDocument = hit.Widget.EditableBlocksDocument;
+            var away = new Ray(ray.origin + Vector3.right * 4, ray.direction);
+            tool.UpdateGesture(away, Quaternion.identity, false, true, false, Vector2.zero);
+            tool.UpdateGesture(away, Quaternion.identity, false, false, false, Vector2.zero);
+            Assert.AreSame(placedDocument, hit.Widget.EditableBlocksDocument, "Holding and releasing cannot place another cube");
             Assert.AreEqual(BlocksTool.EditMode.PlaceShape, tool.Mode);
-            Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Mouse ray picks the new cube");
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.IsNotNull(hit.Widget.EditableBlocksDocument);
             AssertBoundsMatchDisplay(hit.Widget);

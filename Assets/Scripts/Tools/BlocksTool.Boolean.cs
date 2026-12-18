@@ -56,19 +56,12 @@ namespace TiltBrush
         {
             int previousScale = m_ShapeScaleSteps;
             bool wasLocked = m_SnapLocked;
-            var center = desktop && FindTarget(ray, true, false, out var surface) ? surface.Point :
-                ray.GetPoint(0.6f * App.METERS_TO_UNITS);
-            var frame = ShapeFrame(ray, rotation, down, held, desktop, center);
-            BeginOutline(0, false);
-            if (!UpdatePlacementSnap(ShapeMesh, null, frame, MoveSnapPressure(desktop), false, desktop, out var correction))
+            if (!TryShapeFrame(ray, rotation, down, held, desktop, out var frame))
             {
                 ClearBooleanPreview();
-                ClearMoveSnap();
-                PreparePreviewLines(0, false);
                 return;
             }
-            frame = correction * frame;
-            center = frame.MultiplyPoint3x4(ShapeMesh.localBounds.center);
+            var center = frame.MultiplyPoint3x4(ShapeMesh.localBounds.center);
             DrawWire(ShapeMesh, frame);
             var bounds = BlocksSnapGeometry.TransformBounds(ShapeMesh.localBounds, frame);
             m_BooleanCandidates.Clear();

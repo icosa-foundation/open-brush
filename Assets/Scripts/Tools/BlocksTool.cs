@@ -187,9 +187,7 @@ namespace TiltBrush
             return scale;
         }
 
-        private CanvasScript m_PlacementCanvas;
         private int m_ShapeScaleSteps;
-        private Matrix4x4 m_PlacementFrame;
         private MMesh m_ShapeMesh;
         private Mesh m_ShapePreviewMesh;
         private Material m_ShapePreviewMaterial;
@@ -224,14 +222,36 @@ namespace TiltBrush
         }
 
         // Placement and Boolean use the same hand offset, size, orientation and native geometry.
-        private Matrix4x4 ShapeFrame(Ray ray, Quaternion rotation, bool down, bool held, bool desktop,
-            Vector3 desktopCenter)
+        private bool TryShapeFrame(Ray ray, Quaternion rotation, bool down, bool held, bool desktop,
+            out Matrix4x4 frame, bool blocked = false)
         {
             float scale = App.METERS_TO_UNITS * (desktop && Mode == EditMode.PlaceShape ? 1f :
                 PlacementScale(ref m_ShapeScaleSteps, down, held, desktop));
-            var center = desktop ? desktopCenter :
-                ray.GetPoint(0.11f * App.METERS_TO_UNITS + ShapeDiameter * 0.5f * scale);
-            return Matrix4x4.TRS(center, rotation, Vector3.one * scale);
+            var center = ray.GetPoint(0.11f * App.METERS_TO_UNITS + ShapeDiameter * 0.5f * scale);
+            if (desktop)
+            {
+                center = Mode == EditMode.Boolean && FindTarget(ray, true, false, out var surface)
+                    ? surface.Point : ray.GetPoint(0.6f * App.METERS_TO_UNITS);
+                if (Mode == EditMode.PlaceShape) rotation = App.Scene.ActiveCanvas.transform.rotation;
+            }
+            frame = Matrix4x4.TRS(center, rotation, Vector3.one * scale);
+            BeginOutline(0, false);
+            if (blocked)
+            {
+                ClearMoveSnap();
+                PreparePreviewLines(0, false);
+                return true;
+            }
+            if (desktop && Mode == EditMode.PlaceShape) return true;
+            if (!UpdatePlacementSnap(ShapeMesh, null, frame, MoveSnapPressure(desktop),
+                false, desktop, out var correction))
+            {
+                ClearMoveSnap();
+                PreparePreviewLines(0, false);
+                return false;
+            }
+            frame = correction * frame;
+            return true;
         }
 
         private Vector2 m_CutMouseDrag;
@@ -248,7 +268,7 @@ namespace TiltBrush
         public override bool AllowsWidgetManipulation() => !InputBlocked();
         public override bool AllowWorldTransformation() => !InputBlocked();
         public override bool InputBlocked() =>
-            Dragging || m_PlacementCanvas != null || m_Sweeping || m_StepTargets != null || m_SurfaceStroke != null;
+            Dragging || m_Sweeping || m_StepTargets != null || m_SurfaceStroke != null;
 
         public override void EnableTool(bool enable)
         {
@@ -358,7 +378,6 @@ namespace TiltBrush
             ClearMoveSnap();
             m_PendingRemoval = default;
             m_Target = default;
-            m_PlacementCanvas = null;
             m_CutMouseDrag = Vector2.zero;
             m_PlaneAxis = -1;
             m_CutPreview.Clear();
@@ -483,53 +502,17 @@ namespace TiltBrush
             }
 
             var canvas = App.Scene.ActiveCanvas;
-            if (m_PlacementCanvas != null && m_PlacementCanvas != canvas)
-            {
-                CancelGesture();
-                return;
-            }
-            if (!desktop && m_PlacementCanvas != null && !held)
-            {
-                // Trigger release may move the brush or drop the snap modifier.
-                FinishPlacement(desktop);
-                return;
-            }
-            var frame = ShapeFrame(ray, desktop ? canvas.transform.rotation : rotation, down, held, desktop,
-                ray.GetPoint(0.6f * App.METERS_TO_UNITS));
-            BeginOutline(0, false);
             bool blocked = !desktop && ModelWidget.LayerBlocksModel(canvas)?.ShapePlacementIssue(canvas) != null;
-            if (blocked)
-            {
-                ClearMoveSnap();
-                PreparePreviewLines(0, false);
-            }
-            else if (!desktop)
-            {
-                if (!UpdatePlacementSnap(ShapeMesh, null, frame, MoveSnapPressure(false),
-                    false, false, out var correction))
-                {
-                    CancelGesture();
-                    EatInput();
-                    return;
-                }
-                frame = correction * frame;
-            }
+            if (!TryShapeFrame(ray, rotation, down, held, desktop, out var frame, blocked)) return;
             ShowPlacement(frame, blocked);
-            if (down) m_PlacementCanvas = canvas;
-            if (m_PlacementCanvas == null) return;
-            m_PlacementFrame = frame;
-            if (!held) FinishPlacement(desktop);
-        }
 
-        private void FinishPlacement(bool desktop)
-        {
-            if (SnapReferenceValid())
-            {
-                var placed = ModelWidget.PlaceBlocksShape(ShapeMesh, m_PlacementFrame);
-                if (placed != null && !desktop)
-                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
-            }
-            CancelGesture();
+            // Stamp the exact preview pose once per press. Subsequent motion only
+            // positions the next preview, even while the trigger remains held.
+            if (!down) return;
+            var placed = ModelWidget.PlaceBlocksShape(ShapeMesh, frame);
+            if (placed == null) return;
+            if (m_HasSnapPreview && !RefreshSnapReference()) ClearMoveSnap();
+            if (!desktop) InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
 
         internal static bool CanTarget(ModelWidget widget, CanvasScript canvas, bool sample = false) =>
