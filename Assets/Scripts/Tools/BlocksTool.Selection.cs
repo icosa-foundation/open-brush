@@ -649,6 +649,9 @@ namespace TiltBrush
             }
             bool wasValid = m_PreviewValid;
             var previous = wasValid ? m_VertexContact : null;
+            var singleVertex = !desktop && held && Mode == EditMode.Reshape &&
+                m_Selection.Count == 1 && m_Target.Kind == Element.Vertex ? m_PreviewParts[0] : null;
+            bool wasAutoWeld = wasValid && singleVertex != null && singleVertex.AutoWelded;
             var motion = DragMotion(ray, rotation, desktop, delta, out _);
             int previousTaperSteps = m_TaperSteps;
             float taper = 1;
@@ -671,6 +674,12 @@ namespace TiltBrush
             {
                 ShowPoint(contact.Point, weld: WeldVertexId.HasValue);
                 if (!previous.HasValue || !previous.Value.SameFeature(contact.Mesh, contact.Kind, contact.Id, contact.End))
+                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.025f);
+            }
+            else if (m_PreviewValid && singleVertex != null && singleVertex.AutoWelded)
+            {
+                ShowPoint(singleVertex.MovedVertex(singleVertex.Vertices[0]), weld: true);
+                if (!wasAutoWeld && !previous.HasValue)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.025f);
             }
         }

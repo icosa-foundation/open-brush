@@ -155,6 +155,10 @@ namespace TiltBrush
             public MMesh Candidate;
             public MMesh Accepted;
             public int? AcceptedWeld;
+            // An automatic join removes the stationary corner. Read the accepted
+            // result so feedback follows the actual repair, including at tiny scales.
+            public bool AutoWelded => AcceptedWeld == null && Accepted != null &&
+                Accepted.vertexCount < Hit.Mesh.vertexCount;
             public Mesh RejectedSurface;
             private Vector3[] m_RejectedPositions;
             private Dictionary<int, int> m_RejectedIndices;
