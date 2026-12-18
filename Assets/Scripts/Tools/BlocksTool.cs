@@ -477,16 +477,21 @@ namespace TiltBrush
             }
             // A missed sample removes the preview and must also disarm the previous cut.
             m_CutPreview.Clear();
+            void SetCutValidity(bool valid)
+            {
+                if (!desktop && Dragging && !valid && (down || m_CutValid)) SignalRejectedEdit();
+                m_CutValid = valid;
+            }
+
             void ShowMissingCut()
             {
                 if (!desktop)
                 {
                     ShowPoint(ray.origin);
                     m_Material.color = Dragging ? Color.red : Color.cyan;
-                    if (Dragging && (down || m_CutValid)) SignalRejectedEdit();
                 }
                 else if (m_Outline != null) m_Outline.enabled = false;
-                m_CutValid = false;
+                SetCutValidity(false);
             }
 
             FaceHit hit;
@@ -610,7 +615,7 @@ namespace TiltBrush
                 }
             }
             if (gpu) m_PreviewBatch.Flush(gameObject.layer, !valid && held);
-            m_CutValid = valid;
+            SetCutValidity(valid);
             if (!Dragging) m_CutPreview.Clear();
         }
 
@@ -640,7 +645,8 @@ namespace TiltBrush
             });
             if (!desktop && !applied)
             {
-                SignalRejectedEdit();
+                // An invalid preview already pulsed when it turned red.
+                if (m_CutValid) SignalRejectedEdit();
                 OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
                     "Couldn’t apply this cut. Try moving or rotating the cut.");
             }
