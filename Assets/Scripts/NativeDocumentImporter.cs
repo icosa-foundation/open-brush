@@ -127,7 +127,11 @@ namespace TiltBrush
             var states = await Task.Run(() => document.ReadComposedStates(scene));
             report.TotalObjects = states.Count;
             report.SourceScene = scene.Name;
-            if (!merge) SketchControlsScript.m_Instance.NewSketch(fade: false);
+            if (!merge)
+            {
+                SketchControlsScript.m_Instance.NewSketch(fade: false);
+                SaveLoadScript.m_Instance.SetPreferredNewSketchFilenameFromPath(path);
+            }
             var canvas = merge ? App.Scene.AddLayerNow() : App.Scene.MainCanvas;
             if (merge) App.Scene.RenameLayer(canvas, Path.GetFileNameWithoutExtension(path));
             var groups = new Dictionary<string, SketchGroupTag>(StringComparer.OrdinalIgnoreCase);

@@ -1370,9 +1370,9 @@ namespace TiltBrush
                     OutputWindowScript.m_Instance.AddNewLine(
                         OutputWindowScript.LineType.Special, "Sketch Loaded!");
                 }
-
             }
-            OnPlaybackComplete();
+            // Only .tilt playback should trigger legacy resaves or reset the stroke clock.
+            if (!maquette) OnPlaybackComplete();
             m_SketchSurfacePanel.EnableRenderer(true);
 
             //turn off quick load tutorial
