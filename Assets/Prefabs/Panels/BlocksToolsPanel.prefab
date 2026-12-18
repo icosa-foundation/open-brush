@@ -1038,7 +1038,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Place a cube on the active layer. Squeeze the wand trigger halfway to preview a snap or fully to lock.
+  m_DescriptionTextExtra: Place a cube on the active layer. Stick up/down resizes before placement. Half-squeeze the wand trigger to preview a snap, fully to lock.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:

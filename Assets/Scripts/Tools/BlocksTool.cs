@@ -94,7 +94,7 @@ namespace TiltBrush
             ModeChanged?.Invoke();
         }
 
-        private const float CubeHalfSize = 0.05f * App.METERS_TO_UNITS;
+        private const float DefaultCubeHalfSize = 0.05f * App.METERS_TO_UNITS;
         private const float HandJitter = 0.001f * App.METERS_TO_UNITS;
         private const float FaceDepth = 0.015f * App.METERS_TO_UNITS;
         private static readonly int[] CubeOutline = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
@@ -165,7 +165,30 @@ namespace TiltBrush
             return m_ScaleRepeat;
         }
 
+        private float PlacementScale(ref int steps, bool down, bool held, bool desktop)
+        {
+            int previousScale = steps;
+            float step = StickStep(desktop).y;
+            if (!desktop)
+            {
+                // Commit the displayed size even if a repeat falls on trigger-down.
+                // Consume deflections while held so release cannot restart scaling.
+                if (down || held)
+                {
+                    m_ScaleRepeat = 0;
+                    step = 0;
+                }
+                else step = RepeatScaleStep((int)step, 1);
+            }
+            float scale = StepScale(ref steps, step);
+            if (!desktop && previousScale != steps)
+                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+            return scale;
+        }
+
         private CanvasScript m_PlacementCanvas;
+        private int m_CubeScaleSteps;
+        private float m_CubeHalfSize;
         private Pose m_CubePose;
         private MMesh m_CubeSnapSource;
         private Mesh m_CubePreviewMesh;
@@ -418,7 +441,6 @@ namespace TiltBrush
                 return;
             }
 
-            var center = ray.GetPoint((desktop ? 0.6f : 0.16f) * App.METERS_TO_UNITS);
             var canvas = App.Scene.ActiveCanvas;
             var axes = canvas.transform.rotation;
             if (m_PlacementCanvas != null && m_PlacementCanvas != canvas)
@@ -432,6 +454,11 @@ namespace TiltBrush
                 FinishCube(desktop);
                 return;
             }
+            // Keep the default reach and move larger cubes away from the hand.
+            m_CubeHalfSize = DefaultCubeHalfSize *
+                (desktop ? 1f : PlacementScale(ref m_CubeScaleSteps, down, held, desktop));
+            var center = ray.GetPoint(desktop ? 0.6f * App.METERS_TO_UNITS :
+                0.11f * App.METERS_TO_UNITS + m_CubeHalfSize);
             BeginOutline(CubeOutline.Length, false);
             bool blocked = !desktop && ModelWidget.LayerBlocksModel(canvas)?.CubePlacementIssue(canvas) != null;
             if (blocked)
@@ -444,7 +471,7 @@ namespace TiltBrush
                 // Use the same pressure thresholds, target lock and guides as Move.
                 // The native box is centered at zero with unit half-extents.
                 m_CubeSnapSource ??= Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one, 0);
-                var frame = Matrix4x4.TRS(center, axes, Vector3.one * CubeHalfSize);
+                var frame = Matrix4x4.TRS(center, axes, Vector3.one * m_CubeHalfSize);
                 if (!UpdatePlacementSnap(m_CubeSnapSource, null, frame, MoveSnapPressure(false),
                     false, false, out var correction))
                 {
@@ -466,7 +493,7 @@ namespace TiltBrush
         {
             if (SnapReferenceValid())
             {
-                var placed = ModelWidget.PlaceBlocksCube(m_CubePose.position, CubeHalfSize, m_CubePose.rotation);
+                var placed = ModelWidget.PlaceBlocksCube(m_CubePose.position, m_CubeHalfSize, m_CubePose.rotation);
                 if (placed != null && !desktop)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
             }
@@ -916,12 +943,12 @@ namespace TiltBrush
                 tint.a = 0.6f;
                 material.SetColor("_Tint", tint);
             }
-            Graphics.DrawMesh(m_CubePreviewMesh, Matrix4x4.TRS(center, rotation, Vector3.one * (2 * CubeHalfSize)),
+            Graphics.DrawMesh(m_CubePreviewMesh, Matrix4x4.TRS(center, rotation, Vector3.one * (2 * m_CubeHalfSize)),
                 material, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
             for (int i = 0; i < CubeOutline.Length; i++)
             {
                 var sign = BoxCorner(-Vector3.one, Vector3.one, CubeOutline[i]);
-                m_Outline.SetPosition(i, center + rotation * (sign * CubeHalfSize));
+                m_Outline.SetPosition(i, center + rotation * (sign * m_CubeHalfSize));
             }
         }
     }
