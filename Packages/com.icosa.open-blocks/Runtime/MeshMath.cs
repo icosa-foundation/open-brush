@@ -196,7 +196,13 @@ namespace com.google.apps.peltzer.client.model.core
             // Open surfaces are supported. Require a closed, consistently wound input before
             // treating a zero or reversed signed volume as evidence of a broken solid.
             double before = source.ClosedSixVolume;
-            if (before == 0) return true;
+            if (before == 0)
+            {
+                // Oppositely wound closed shells can cancel exactly. Their
+                // combined sign carries no information, but a hole is still invalid.
+                return !source.HasClosedTopology || source.ShellByVertex.Count == 0 ||
+                    candidate.HasClosedTopology;
+            }
 
             // Use the same origin as the cached source sum so unchanged terms
             // cancel. Never carry a delta forward into the committed revision.
