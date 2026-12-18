@@ -64,7 +64,7 @@ namespace TiltBrush
             string label = Mode switch
             {
                 EditMode.Boolean => BooleanNames[m_BooleanMode],
-                EditMode.Erase => m_DeletePart ? "Delete part" : "Erase mesh",
+                EditMode.Erase => m_DeletePart ? "Delete part" : "Erase mesh or group",
                 EditMode.Paint => m_PaintWhole ? "Paint mesh" : "Paint face",
                 EditMode.Eyedropper => "Pick face color",
                 EditMode.Select => m_MovePivot ? "Move pivot" : "Select meshes",

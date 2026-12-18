@@ -1203,7 +1203,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Erase a mesh. Switch mode to dissolve a face, edge or vertex.
+  m_DescriptionTextExtra: Erase a mesh or its entire group. Switch mode to dissolve a face, edge or vertex.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:

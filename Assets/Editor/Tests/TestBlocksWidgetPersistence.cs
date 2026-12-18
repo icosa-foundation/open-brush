@@ -231,7 +231,7 @@ namespace TiltBrush
             Assert.AreEqual(2, widget.GetMeshes().Length);
             AssertExportMatchesInstances(widget, duplicate, untouched);
             hit.Mesh = widget.EditableBlocksDocument.meshes[0];
-            Assert.IsTrue(widget.EraseBlocksMesh(hit));
+            Assert.IsTrue(widget.EraseBlocksMeshes(new[] { hit }));
             Assert.AreEqual(1, widget.GetMeshes().Length);
             AssertExportMatchesInstances(widget, duplicate, untouched);
             CollectionAssert.AreEqual(vertices, template.vertices, "Shared template geometry is unchanged");

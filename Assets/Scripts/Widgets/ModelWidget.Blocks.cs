@@ -244,8 +244,22 @@ namespace TiltBrush
                 material, stroke);
         }
 
-        internal bool EraseBlocksMesh(BlocksTool.FaceHit hit, BlocksSurfaceStroke stroke = null) =>
-            EditPickedMesh(hit, mesh => mesh.faceCount == 0 ? null : mesh.EmptyCopy(), stroke: stroke);
+        internal bool EraseBlocksMeshes(IReadOnlyList<BlocksTool.FaceHit> parts, BlocksSurfaceStroke stroke = null)
+        {
+            if (parts.Count == 0) return false;
+            return EditBlocksMeshes(source =>
+            {
+                // Keep the original slots and offsets. Reject the whole group if
+                // even one target no longer belongs to the displayed revision.
+                var meshes = new List<MMesh>(source.meshes);
+                foreach (var part in parts)
+                {
+                    if (part.Widget != this || !part.Matches(source) || part.Mesh.faceCount == 0) return null;
+                    meshes[part.DocumentIndex] = part.Mesh.EmptyCopy();
+                }
+                return meshes;
+            }, stroke: stroke);
+        }
 
         internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) =>
             EditPickedMesh(hit, _ => result);

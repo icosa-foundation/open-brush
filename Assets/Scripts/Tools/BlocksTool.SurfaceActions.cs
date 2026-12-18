@@ -77,17 +77,20 @@ namespace TiltBrush
                     return;
                 }
                 if (!hit.Widget.DissolveBlocksPart(hit, result)) return;
+                m_SnapGeometry.Remove(hit.Mesh);
             }
             else
             {
+                var parts = HoverGroup(hit);
                 if (!down && !held)
                 {
-                    m_SurfaceTarget.Draw(hit, true, new Color(1, 0.15f, 0.07f, 0.55f));
+                    foreach (var part in parts)
+                        m_SurfaceTarget.Draw(part, true, new Color(1, 0.15f, 0.07f, 0.55f));
                     return;
                 }
-                if (!hit.Widget.EraseBlocksMesh(hit, m_SurfaceStroke ??= new BlocksSurfaceStroke())) return;
+                if (!hit.Widget.EraseBlocksMeshes(parts, m_SurfaceStroke ??= new BlocksSurfaceStroke())) return;
+                foreach (var part in parts) m_SnapGeometry.Remove(part.Mesh);
             }
-            m_SnapGeometry.Remove(hit.Mesh);
             AudioManager.m_Instance.ShowHideWidget(false, hit.Point);
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
