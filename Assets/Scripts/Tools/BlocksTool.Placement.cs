@@ -13,7 +13,7 @@ namespace TiltBrush
         private const float FillDelay = 0.3f;
         private CanvasScript m_InsertionCanvas;
         private Matrix4x4 m_InsertStart, m_InsertPreview;
-        private Vector3 m_InsertTip, m_FillScale;
+        private Vector3 m_InsertTip, m_FillScale, m_FillDirection;
         private float m_InsertTime;
         private bool m_UniformFill;
 
@@ -62,6 +62,7 @@ namespace TiltBrush
                     m_InsertTip = ray.origin;
                     m_InsertTime = Time.unscaledTime;
                     m_FillScale = Vector3.one;
+                    m_FillDirection = Vector3.zero;
                     m_UniformFill = m_SnapLocked;
                     PreparePreviewLines(0, false);
                     commit = false;
@@ -119,7 +120,18 @@ namespace TiltBrush
             m_FillScale = scale;
             var shift = Vector3.Scale(size, scale - Vector3.one) * 0.5f;
             for (int axis = 0; axis < 3; ++axis)
-                if (delta[axis] < 0) shift[axis] = -shift[axis];
+            {
+                if (scale[axis] == 1f)
+                {
+                    m_FillDirection[axis] = 0;
+                    continue;
+                }
+                // Proportional fill also grows axes the hand barely moved along.
+                // Keep their anchors until the hand leaves the starting bounds.
+                if (m_FillDirection[axis] == 0 || Mathf.Abs(delta[axis]) > size[axis] * 0.5f)
+                    m_FillDirection[axis] = Mathf.Sign(delta[axis]);
+                shift[axis] *= m_FillDirection[axis];
+            }
             return m_InsertStart * Matrix4x4.TRS(shift, Quaternion.identity, scale);
         }
 
