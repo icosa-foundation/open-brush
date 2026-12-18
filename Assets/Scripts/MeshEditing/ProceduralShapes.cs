@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using Polyhydra.Wythoff;
 using TiltBrush.DocumentImport;
 using UnityEngine;
 
@@ -19,8 +20,24 @@ namespace TiltBrush.MeshEditing
 
         internal const int PlatonicPreset = 7;
         internal const int DefaultSolid = 3;
-        internal static readonly string[] SolidNames =
-            { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron" };
+        // Preserve the original five indices and recipe names.
+        internal static readonly UniformTypes[] SolidTypes =
+        {
+            UniformTypes.Tetrahedron, UniformTypes.Cube, UniformTypes.Octahedron,
+            UniformTypes.Dodecahedron, UniformTypes.Icosahedron,
+            UniformTypes.Truncated_Tetrahedron, UniformTypes.Cuboctahedron,
+            UniformTypes.Truncated_Cube, UniformTypes.Truncated_Octahedron,
+            UniformTypes.Rhombicuboctahedron, UniformTypes.Truncated_Cuboctahedron,
+            UniformTypes.Snub_Cube, UniformTypes.Icosidodecahedron,
+            UniformTypes.Truncated_Dodecahedron, UniformTypes.Truncated_Icosahedron,
+            UniformTypes.Rhombicosidodecahedron, UniformTypes.Truncated_Icosidodechedon,
+            UniformTypes.Snub_Dodecahedron
+        };
+
+        internal static readonly string[] SolidNames = SolidTypes.Select(type =>
+            type == UniformTypes.Truncated_Icosidodechedon
+                ? "Truncated Icosidodecahedron"
+                : type.ToString().Replace('_', ' ')).ToArray();
 
         public static readonly string[] PresetNames =
         {
@@ -448,7 +465,7 @@ namespace TiltBrush.MeshEditing
                 case "uniform":
                     result.Add(new Parameter
                     {
-                        Name = "solid", Label = "Solid", Min = 0, Max = 4, Integer = true,
+                        Name = "solid", Label = "Solid", Min = 0, Max = SolidNames.Length - 1, Integer = true,
                         Default = DefaultSolid,
                         Choices = SolidNames
                     });

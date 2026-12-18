@@ -62,13 +62,12 @@ namespace TiltBrush.MeshEditing
             if (step.Type == "uniform" && p.ContainsKey("radius"))
             {
                 string solid = Setting(p, "solid", "Dodecahedron");
-                if (!Enum.TryParse(solid, out UniformTypes type) ||
-                    (type != UniformTypes.Tetrahedron && type != UniformTypes.Cube &&
-                     type != UniformTypes.Octahedron && type != UniformTypes.Dodecahedron && type != UniformTypes.Icosahedron))
+                int index = Array.IndexOf(ProceduralShapes.SolidNames, solid);
+                if (index < 0)
                 {
-                    throw new NotSupportedException($"Unsupported regular solid '{solid}'");
+                    throw new NotSupportedException($"Unsupported uniform solid '{solid}'");
                 }
-                var poly = new WythoffPoly(type).Build();
+                var poly = new WythoffPoly(ProceduralShapes.SolidTypes[index]).Build();
                 float radius = poly.Vertices.Max(vertex => vertex.Position.magnitude);
                 return poly.Duplicate(Matrix4x4.Scale(Vector3.one *
                     (Mathf.Max(.0001f, Setting(p, "radius", .15f)) / radius)));
