@@ -249,9 +249,10 @@ namespace TiltBrush
             EditPickedMesh(hit, _ => result);
 
         internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, out IReadOnlyCollection<int> changed,
-            bool reportError = false)
+            out (string limit, string warning) rejection)
         {
             changed = null;
+            rejection = default;
             var source = hit.Mesh;
             MMesh mesh;
             var ids = hit.Face.vertexIds;
@@ -271,11 +272,12 @@ namespace TiltBrush
                     mesh = MeshDissolve.PreviewDeleteEdge(source, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
                         allowNoncoplanar, out changed);
                 }
-                return mesh != null && mesh.SerializationLimitError() == null ? mesh : null;
+                rejection.limit = mesh?.SerializationLimitError();
+                return rejection.limit == null ? mesh : null;
             }
             catch (Exception ex)
             {
-                if (reportError) Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {ex.Message}");
+                rejection.warning = ex.Message;
                 return null;
             }
         }

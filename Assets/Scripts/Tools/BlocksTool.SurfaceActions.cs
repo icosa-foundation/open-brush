@@ -20,6 +20,7 @@ namespace TiltBrush
         private MMesh m_DissolveResult;
         private IReadOnlyCollection<int> m_DissolveChanged;
         private bool m_DissolveAllowNoncoplanar;
+        private (string limit, string warning) m_DissolveRejection;
 
         private void ClearDissolvePreview()
         {
@@ -27,6 +28,7 @@ namespace TiltBrush
             m_DissolveHover = default;
             m_DissolveResult = null;
             m_DissolveChanged = null;
+            m_DissolveRejection = default;
         }
 
         private MMesh ResolveDissolve(FaceHit hit, bool preview)
@@ -38,7 +40,8 @@ namespace TiltBrush
                 ClearDissolvePreview();
                 m_DissolveAllowNoncoplanar = allowNoncoplanar;
                 m_DissolveHover = hit;
-                m_DissolveResult = ModelWidget.PreviewDissolve(hit, out m_DissolveChanged, reportError: !preview);
+                m_DissolveResult = ModelWidget.PreviewDissolve(hit, out m_DissolveChanged,
+                    out m_DissolveRejection);
             }
             if (preview && m_DissolveResult != null)
             {
@@ -60,12 +63,15 @@ namespace TiltBrush
             {
                 if (!down) return;
                 var result = ResolveDissolve(hit, preview: false);
+                var rejection = m_DissolveRejection;
                 ClearDissolvePreview();
                 if (result == null)
                 {
                     SignalRejectedEdit();
+                    if (rejection.warning != null)
+                        Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {rejection.warning}");
                     OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                        "This part can’t be removed. Try a different vertex, edge or face.");
+                        rejection.limit ?? "This part can’t be removed. Try a different vertex, edge or face.");
                     return;
                 }
                 if (!hit.Widget.DissolveBlocksPart(hit, result)) return;
