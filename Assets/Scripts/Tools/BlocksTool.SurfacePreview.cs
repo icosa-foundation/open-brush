@@ -153,6 +153,7 @@ namespace TiltBrush
             public Material[] Materials;
             public int[] Slots;
             public MMesh Candidate;
+            public IReadOnlyCollection<int> CandidateFaces;
             public MMesh Accepted;
             public int? AcceptedWeld;
             // An automatic join removes the stationary corner. Read the accepted
@@ -340,9 +341,8 @@ namespace TiltBrush
                                 hover.Face = null;
                         }
                         // Invalid samples keep the previous accepted revision on screen.
-                        var changed = m_PreviewValid && part.Accepted != null ? part.AffectedFaces : null;
                         drewGrab = DrawTopology(m_Target, revision, tip, hover, part.AcceptedWeld,
-                            changed: changed) && hover.Face != null;
+                            changed: part.AffectedFaces) && hover.Face != null;
                     }
                     if (!m_PreviewValid && part.RejectedSurface != null && !part.WasHidden)
                         m_RejectedPreview.DrawMesh(part.RejectedSurface, part.Frame,
@@ -443,10 +443,10 @@ namespace TiltBrush
                 if (Mode != EditMode.Extrude)
                 {
                     part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion,
-                        m_PreviewWeld, m_PreviewAllowNoncoplanar, out part.AffectedFaces);
+                        m_PreviewWeld, m_PreviewAllowNoncoplanar, out part.CandidateFaces);
                     // A rigid group motion can leave individual parts fixed on the pivot.
                     // Keep those revisions intact without rejecting the rest of the grab.
-                    if (part.AffectedFaces?.Count == 0)
+                    if (part.CandidateFaces?.Count == 0)
                     {
                         part.Candidate = null;
                         continue;
@@ -458,7 +458,7 @@ namespace TiltBrush
                     var transform = part.NormalDistance.HasValue ? part.Taper : part.Motion.Transform;
                     part.Candidate = FaceExtrusion.Extrude(part.Extrusion, transform,
                         mergeDistance, part.NormalDistance, m_PreviewAllowNoncoplanar, part.CollapsedCaps,
-                        out part.AffectedFaces);
+                        out part.CandidateFaces);
                 }
                 if (part.Candidate == null || part.Candidate.SerializationLimitError() != null) return false;
             }
@@ -467,6 +467,7 @@ namespace TiltBrush
             {
                 part.Accepted = part.Candidate;
                 bool moved = part.Accepted != null;
+                part.AffectedFaces = moved ? part.CandidateFaces : null;
                 part.AcceptedWeld = moved ? WeldVertexId : null;
                 if (!preview) continue;
                 if (moved && !part.WasHidden)
