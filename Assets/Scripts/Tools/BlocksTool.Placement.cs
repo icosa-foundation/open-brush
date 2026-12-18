@@ -22,7 +22,7 @@ namespace TiltBrush
             var canvas = App.Scene.ActiveCanvas;
             bool boolean = Mode == EditMode.Boolean;
             bool blocked = !desktop && !boolean && ModelWidget.LayerBlocksModel(canvas)?.ShapePlacementIssue(canvas) != null;
-            int previousScale = m_ShapeScaleSteps;
+            int previousScale = desktop ? m_DesktopCutterSteps : m_ShapeCells;
             bool wasLocked = m_SnapLocked;
             bool commit = down;
             Matrix4x4 frame;
@@ -35,6 +35,8 @@ namespace TiltBrush
                     EatInput();
                     return;
                 }
+                // Consume deflections while the gesture owns the controller.
+                if (ReadStick().sqrMagnitude >= 0.36f) m_StickLatched = true;
                 // Ignore release jitter and commit the last preview the user saw.
                 if (held && Time.unscaledTime - m_InsertTime >= FillDelay)
                 {
@@ -68,8 +70,8 @@ namespace TiltBrush
 
             if (boolean)
             {
-                UpdateBoolean(frame, commit, commit || down || previousScale != m_ShapeScaleSteps ||
-                    wasLocked != m_SnapLocked);
+                bool resized = previousScale != (desktop ? m_DesktopCutterSteps : m_ShapeCells);
+                UpdateBoolean(frame, commit, commit || down || resized || wasLocked != m_SnapLocked);
                 return;
             }
             ShowPlacement(frame, blocked);
@@ -86,17 +88,34 @@ namespace TiltBrush
             // from its opposite face, switching anchors when the hand crosses back.
             var delta = m_InsertStart.inverse.MultiplyVector(tip - m_InsertTip);
             var size = ShapeMesh.localBounds.size;
+            var settings = SelectionManager.m_Instance;
             var scale = Vector3.one;
+            bool Locked(int axis) => axis == 0 ? settings.m_LockTranslationX :
+                axis == 1 ? settings.m_LockTranslationY : settings.m_LockTranslationZ;
+            // Work in the shape's frozen axes. A Y lock keeps a slab's thickness
+            // even when the slab is tilted relative to the canvas.
+            var growth = Vector3.zero;
             for (int axis = 0; axis < 3; ++axis)
             {
-                if (size[axis] <= 0) continue;
+                if (Locked(axis) || size[axis] <= 0) continue;
                 float extra = Mathf.Abs(delta[axis]) - size[axis] * 0.5f;
                 // Open Blocks uses a dead band to keep a one-axis drag from
                 // accidentally stretching the other two dimensions.
                 float threshold = m_FillScale[axis] < 1.1f ? 0.2f : 0f;
-                if (extra > size[axis] * threshold) scale[axis] += extra / size[axis];
+                if (extra > size[axis] * threshold) growth[axis] = extra;
             }
-            if (m_UniformFill) scale = Vector3.one * Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z));
+            float toCanvas = m_InsertStart.MultiplyVector(Vector3.right).magnitude / m_InsertionCanvas.Pose.scale;
+            var snapped = settings.SnapToGrid_CS((size + growth) * toCanvas) / toCanvas;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                if (growth[axis] > 0) scale[axis] = Mathf.Max(1, snapped[axis] / size[axis]);
+            }
+            if (m_UniformFill)
+            {
+                float factor = Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z));
+                for (int axis = 0; axis < 3; ++axis)
+                    if (!Locked(axis)) scale[axis] = factor;
+            }
             m_FillScale = scale;
             var shift = Vector3.Scale(size, scale - Vector3.one) * 0.5f;
             for (int axis = 0; axis < 3; ++axis)
@@ -104,28 +123,36 @@ namespace TiltBrush
             return m_InsertStart * Matrix4x4.TRS(shift, Quaternion.identity, scale);
         }
 
-        private float PlacementScale(ref int steps, bool down, bool held, bool desktop)
+        // Open Blocks uses (scaleDelta + 6) grid cells, with a default of 8.
+        private int m_ShapeCells = 8;
+        private int m_DesktopCutterSteps;
+
+        private float PlacementScale(bool down, bool held, bool desktop)
         {
-            int previousScale = steps;
-            float step = StickStep(desktop).y;
-            if (!desktop)
+            if (desktop)
+                return App.METERS_TO_UNITS * (Mode == EditMode.PlaceShape ? 1f :
+                    StepScale(ref m_DesktopCutterSteps, StickStep(true).y));
+
+            var stick = StickStep(false);
+            if (down || held) m_ScaleRepeat = 0;
+            else if (stick.x != 0)
             {
-                // Commit the displayed size even if a repeat falls on trigger-down.
-                // Consume deflections while held so release cannot restart scaling.
-                if (down || held)
-                {
-                    m_ScaleRepeat = 0;
-                    step = 0;
-                }
-                else step = RepeatScaleStep((int)step, 1);
+                int count = ProceduralShapes.PresetNames.Length;
+                SelectShape((ShapePreset + (int)stick.x + count) % count);
             }
-            float scale = StepScale(ref steps, step);
-            if (!desktop && previousScale != steps)
-                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
-            return scale;
+            else
+            {
+                int step = RepeatScaleStep((int)stick.y, 4);
+                int cells = Mathf.Clamp(m_ShapeCells + step, 2, 226);
+                if (cells != m_ShapeCells)
+                {
+                    m_ShapeCells = cells;
+                    InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+                }
+            }
+            return m_ShapeCells * WorldGridSize / ShapeDiameter;
         }
 
-        private int m_ShapeScaleSteps;
         private MMesh m_ShapeMesh;
         private Mesh m_ShapePreviewMesh;
         private Material m_ShapePreviewMaterial;
@@ -163,8 +190,7 @@ namespace TiltBrush
         private bool TryShapeFrame(Ray ray, Quaternion rotation, bool down, bool held, bool desktop,
             out Matrix4x4 frame, bool blocked = false)
         {
-            float scale = App.METERS_TO_UNITS * (desktop && Mode == EditMode.PlaceShape ? 1f :
-                PlacementScale(ref m_ShapeScaleSteps, down, held, desktop));
+            float scale = PlacementScale(down, held, desktop);
             var center = ray.GetPoint(0.25f * ShapeMesh.localBounds.size.magnitude * scale);
             if (desktop)
             {
@@ -172,7 +198,25 @@ namespace TiltBrush
                     ? surface.Point : ray.GetPoint(0.6f * App.METERS_TO_UNITS);
                 if (Mode == EditMode.PlaceShape) rotation = App.Scene.ActiveCanvas.transform.rotation;
             }
+            var canvas = App.Scene.ActiveCanvas;
+            var settings = SelectionManager.m_Instance;
+            if (!desktop && settings.SnappingAngle > 0)
+            {
+                var axes = canvas.Pose.rotation;
+                rotation = axes * settings.QuantizeAngle_CS(Quaternion.Inverse(axes) * rotation);
+            }
             frame = Matrix4x4.TRS(center, rotation, Vector3.one * scale);
+            if (!desktop && settings.SnappingGridSize > 0)
+            {
+                // Snap the closest side of each bound, respecting the canvas axis toggles.
+                var bounds = BlocksSnapGeometry.TransformBounds(ShapeMesh.localBounds,
+                    canvas.transform.worldToLocalMatrix * frame);
+                var offset = BlocksSnapPose.GridOffset(bounds, settings.SnappingGridSize);
+                if (!settings.m_EnableSnapTranslationX) offset.x = 0;
+                if (!settings.m_EnableSnapTranslationY) offset.y = 0;
+                if (!settings.m_EnableSnapTranslationZ) offset.z = 0;
+                frame = Matrix4x4.Translate(canvas.transform.TransformVector(offset)) * frame;
+            }
             BeginOutline(0, false);
             if (blocked)
             {
