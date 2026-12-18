@@ -158,15 +158,16 @@ namespace TiltBrush
         private Material m_ShapePreviewMaterial;
 
         internal int ShapePreset { get; private set; }
+        internal int SolidIndex { get; private set; } = ProceduralShapes.DefaultSolid;
         internal event Action ShapeChanged;
 
-        private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(ShapePreset);
+        private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(ShapePreset, SolidIndex);
 
-        private static MMesh BuildShape(int preset)
+        private static MMesh BuildShape(int preset, int solid)
         {
             if (preset == 0)
                 return Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * (ShapeDiameter * 0.5f), 0);
-            var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset));
+            var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset, solid));
             var mesh = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
             var size = mesh.localBounds.size;
             float scale = ShapeDiameter / Mathf.Max(size.x, size.y, size.z);
@@ -174,12 +175,15 @@ namespace TiltBrush
             return mesh.CloneTransformed(normalize, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity);
         }
 
-        internal void SelectShape(int preset)
+        internal void SelectShape(int preset, int? solid = null)
         {
-            if (!ProceduralShapes.IsPresetVisible(preset) || preset == ShapePreset) return;
-            var mesh = BuildShape(preset);
+            int index = solid ?? SolidIndex;
+            if (!ProceduralShapes.IsPresetVisible(preset) || (uint)index >= ProceduralShapes.SolidNames.Length ||
+                (preset == ShapePreset && index == SolidIndex)) return;
+            var mesh = BuildShape(preset, index);
             SuspendGesture();
             ShapePreset = preset;
+            SolidIndex = index;
             m_ShapeMesh = mesh;
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             m_ShapePreviewMesh = null;

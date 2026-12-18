@@ -1629,12 +1629,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 850000000000000701}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 402754c051324fc69fb089b6a32dc673, type: 3}
+  m_Script: {fileID: 11500000, guid: 1b7c406d7a2f420aa956968192c02240, type: 3}
   m_Name:
   m_EditorClassIdentifier:
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
-  m_DescriptionText: Dodecahedron
+  m_DescriptionText: Platonic solid
   m_LocalizedDescription:
     m_TableReference:
       m_TableCollectionName:
@@ -1666,7 +1666,9 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
-  m_Preset: 7
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
+  m_PropertyName: solid
+  m_Items: []
   references:
     version: 2
     RefIds: []

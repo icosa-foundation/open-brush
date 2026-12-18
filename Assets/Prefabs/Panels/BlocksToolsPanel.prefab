@@ -874,7 +874,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Choose a shape in the tray. Stick up/down resizes. Squeeze the wand trigger to snap and the brush trigger to place.
+  m_DescriptionTextExtra: Stick left/right changes shape, up/down resizes. Click to place or hold and drag to fill. Squeeze the wand to keep proportions during fill.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1864,7 +1864,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Choose a shape in the tray. Switch operation and pull the trigger to apply.
+  m_DescriptionTextExtra: Stick left/right changes shape, up/down resizes. Click to apply or hold and drag to fill. Squeeze the wand to keep proportions during fill.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:

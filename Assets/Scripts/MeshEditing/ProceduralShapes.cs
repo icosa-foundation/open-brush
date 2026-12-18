@@ -17,6 +17,11 @@ namespace TiltBrush.MeshEditing
         private const string FilletOperator = "FilletEdges";
         private const int DefaultFilletSegments = 8;
 
+        internal const int PlatonicPreset = 7;
+        internal const int DefaultSolid = 3;
+        internal static readonly string[] SolidNames =
+            { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron" };
+
         public static readonly string[] PresetNames =
         {
             "Box", "Panel", "Frame",
@@ -359,7 +364,9 @@ namespace TiltBrush.MeshEditing
             }
         }
 
-        public static GeometryRecipeData CreateRecipe(int preset)
+        public static GeometryRecipeData CreateRecipe(int preset) => CreateRecipe(preset, DefaultSolid);
+
+        internal static GeometryRecipeData CreateRecipe(int preset, int solid)
         {
             string type;
             JObject p;
@@ -372,7 +379,7 @@ namespace TiltBrush.MeshEditing
                 case 4: type = "capsule"; p = new JObject { ["cylinderHeight"] = .2f, ["radius"] = .1f }; break;
                 case 5: type = "uvSphere"; p = new JObject { ["radius"] = .15f, ["longitudeSegments"] = 24, ["latitudeSegments"] = 12, ["hemisphere"] = false }; break;
                 case 6: type = "torus"; p = new JObject { ["ringRadius"] = .11f, ["tubeRadius"] = .04f, ["sweepAngle"] = 360f, ["pathSegments"] = 32, ["tubeSegments"] = 12 }; break;
-                case 7: type = "uniform"; p = new JObject { ["solid"] = "Dodecahedron", ["radius"] = .15f }; break;
+                case PlatonicPreset: type = "uniform"; p = new JObject { ["solid"] = SolidNames[solid], ["radius"] = .15f }; break;
                 case 8: type = "stairs"; p = new JObject { ["width"] = .3f, ["height"] = .3f, ["depth"] = .4f, ["steps"] = 6 }; break;
                 default: throw new ArgumentOutOfRangeException(nameof(preset));
             }
@@ -442,8 +449,8 @@ namespace TiltBrush.MeshEditing
                     result.Add(new Parameter
                     {
                         Name = "solid", Label = "Solid", Min = 0, Max = 4, Integer = true,
-                        Default = 3, // The uniform generator uses Dodecahedron when solid is omitted.
-                        Choices = new[] { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron" }
+                        Default = DefaultSolid,
+                        Choices = SolidNames
                     });
                     result.Add(Operation("operator", "amount", "Bevel amount", 0, .5f, FilletOperator));
                     var edgeSegments = Operation("operator", "amount2", "Edge segments", 1, 16, FilletOperator);
