@@ -129,7 +129,19 @@ namespace TiltBrush
             report.SourceScene = scene.Name;
             if (!merge)
             {
+                // Use the Black preset's gradient, fog and two directional light slots.
+                // SceneSettings omits its ambient dust for Maquette scenes.
+                var preset = EnvironmentCatalog.m_Instance.GetEnvironment(
+                    new Guid("580b4529-ac50-4fe9-b8d2-635765a14893"));
+                if (preset == null) throw new InvalidOperationException("Missing Black environment preset");
+                bool floor = MaquetteEnvironmentAdapter.ReadFloorVisibility(document, scene);
                 SketchControlsScript.m_Instance.NewSketch(fade: false);
+                var settings = SceneSettings.m_Instance;
+                settings.SetDesiredPreset(preset, forceTransition: true, skipFade: true, maquetteFloorVisible: floor);
+                // Even an instant transition installs the sky and lights on subsequent frames.
+                while (settings.IsTransitioning) await Awaitable.NextFrameAsync();
+                if (settings.CurrentEnvironment != preset)
+                    throw new InvalidOperationException("Unable to switch to the Maquette environment");
                 SaveLoadScript.m_Instance.SetPreferredNewSketchFilenameFromPath(path);
             }
             var canvas = merge ? App.Scene.AddLayerNow() : App.Scene.MainCanvas;

@@ -610,6 +610,11 @@ namespace TiltBrush
         // Bottom, horizon, top. Absent in legacy skies; preserves authored float precision.
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Color[] GradientColorsHdr { get; set; }
+
+        // Null for ordinary Open Brush environments. Maquette has a separate
+        // floor switch even when its sky and lighting are unchanged.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? MaquetteFloorVisible { get; set; }
         public Color32 FogColor { get; set; }
         public float FogDensity { get; set; }
         public float ReflectionIntensity { get; set; }

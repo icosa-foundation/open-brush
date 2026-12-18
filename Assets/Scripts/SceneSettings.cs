@@ -106,6 +106,7 @@ namespace TiltBrush
         private bool m_HasCustomLights;
 
         private bool m_LoadingCustomEnvironment;
+        private bool? m_MaquetteFloorVisible;
         private Color m_CustomFogColor;
         private float m_CustomFogDensity;
         private float m_CustomReflectionIntensity;
@@ -471,7 +472,7 @@ namespace TiltBrush
                     m_GradientSkew != Quaternion.identity ||
                     m_SkyHorizonColor.HasValue ||
                     HasCustomSkybox();
-                return skyboxChanged ||
+                return m_MaquetteFloorVisible.HasValue || skyboxChanged ||
                     m_CurrentEnvironment.m_RenderSettings.m_FogColor != RenderSettings.fogColor ||
                     m_CurrentEnvironment.m_RenderSettings.m_FogDensity != FogDensity ||
                     m_CurrentEnvironment.m_RenderSettings.m_ReflectionIntensity != RenderSettings.reflectionIntensity;
@@ -526,6 +527,7 @@ namespace TiltBrush
         public void SetCustomEnvironment(CustomEnvironment custom, Environment env)
         {
             m_LoadingCustomEnvironment = true;
+            m_MaquetteFloorVisible = custom.MaquetteFloorVisible;
             m_CustomFogColor = (Color)custom.FogColor;
             m_CustomFogDensity = custom.FogDensity;
             m_CustomReflectionIntensity = custom.ReflectionIntensity;
@@ -904,11 +906,12 @@ namespace TiltBrush
         void CreateEnvironment(Environment.RenderSettingsLite env)
         {
             //change lightning environment if requested is different from current
-            if (m_RoomGeometryName != env.m_EnvironmentPrefab)
+            string prefab = m_MaquetteFloorVisible.HasValue ? null : env.m_EnvironmentPrefab;
+            if (m_RoomGeometryName != prefab)
             {
                 Destroy(m_RoomGeometry);
                 Destroy(m_RoomReverbZone);
-                GameObject rNewEnvironment = Resources.Load<GameObject>(env.m_EnvironmentPrefab);
+                GameObject rNewEnvironment = prefab == null ? null : Resources.Load<GameObject>(prefab);
                 if (rNewEnvironment != null)
                 {
                     m_RoomGeometry = Instantiate(rNewEnvironment);
@@ -947,7 +950,7 @@ namespace TiltBrush
                 System.Console.WriteLine("Setenv: Unload 1");
                 Resources.UnloadUnusedAssets();
                 System.Console.WriteLine("Setenv: Unload 2");
-                m_RoomGeometryName = env.m_EnvironmentPrefab;
+                m_RoomGeometryName = prefab;
             }
         }
 
@@ -967,7 +970,8 @@ namespace TiltBrush
             bool forceTransition = false,
             bool keepSceneTransform = false,
             bool hasCustomLights = false,
-            bool skipFade = false)
+            bool skipFade = false,
+            bool? maquetteFloorVisible = null)
         {
             m_SkipFade = skipFade;
             if (m_RequestInstantSceneSwitch > 0)
@@ -996,6 +1000,7 @@ namespace TiltBrush
 
                 if (!m_LoadingCustomEnvironment)
                 {
+                    m_MaquetteFloorVisible = maquetteFloorVisible;
                     InGradient = (CurrentEnvironment == null) ? false :
                         (env.m_RenderSettings.m_SkyboxCubemap == null);
                     m_CustomFogColor = env.m_RenderSettings.m_FogColor;
@@ -1096,6 +1101,7 @@ namespace TiltBrush
                         FogColor = (Color32)RenderSettings.fogColor,
                         FogDensity = SceneSettings.m_Instance.FogDensity,
                         ReflectionIntensity = RenderSettings.reflectionIntensity,
+                        MaquetteFloorVisible = m_MaquetteFloorVisible,
                         Skybox = m_CustomSkyboxTextureName
                     };
             }

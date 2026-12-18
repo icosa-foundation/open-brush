@@ -63,6 +63,12 @@ namespace TiltBrush.DocumentImport
             };
         }
 
+        public static bool ReadFloorVisibility(MaquetteDocument document, MaquetteScene scene)
+        {
+            var lighting = ReadSource(document, scene).Lighting;
+            return Boolean(lighting?["FloorVisibility"], true);
+        }
+
         public static float[][] ReadBackgroundColors(MaquetteDocument document, MaquetteScene scene)
         {
             var lighting = ReadSource(document, scene).Lighting;
