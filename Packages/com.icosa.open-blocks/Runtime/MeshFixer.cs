@@ -254,7 +254,8 @@ namespace com.google.apps.peltzer.client.model.core
                 if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face, reshape ? source : null)) return false;
             if (collapsed && CreatesDuplicateFace(source, mesh, affected)) return false;
             mesh.RecalcBounds();
-            return MeshMath.PreservesClosedVolume(source, mesh, completePatch ? affected : null);
+            return MeshMath.PreservesClosedVolume(source, mesh, completePatch ? affected : null) &&
+                (!reshape || MeshMath.PreservesReshapeShells(source, mesh, affected));
         }
 
         internal static bool ValidFace(MMesh mesh, Face face, MMesh reshapeSource = null)

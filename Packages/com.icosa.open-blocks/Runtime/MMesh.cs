@@ -109,6 +109,10 @@ namespace com.google.apps.peltzer.client.model.core
 
         // A surface drag validates many candidates against one source revision.
         // Open surfaces and collapsed solids both contribute no reference volume.
+        private Dictionary<int, MeshMath.Shell> m_ReshapeShells;
+        internal Dictionary<int, MeshMath.Shell> ReshapeShells =>
+            m_ReshapeShells ??= MeshMath.FindReshapeShells(this);
+
         private double? m_ClosedSixVolume;
         internal double ClosedSixVolume => m_ClosedSixVolume ??= MeshMath.CalculateClosedSixVolume(this);
 
@@ -624,6 +628,7 @@ namespace com.google.apps.peltzer.client.model.core
         public void RecalcBounds()
         {
             m_ClosedSixVolume = null;
+            m_ReshapeShells = null;
             bounds = MeasureBounds(_offset, _rotation, out var local);
             localBounds = local;
         }

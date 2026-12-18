@@ -329,6 +329,78 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
+        internal sealed class Shell
+        {
+            internal Vector3 Origin;
+            internal double Volume;
+        }
+
+        // A disconnected solid can invert while the total volume stays positive.
+        // Build the index once on the immutable drag source. For the common single
+        // shell, discard the traversal data and use the normal whole-mesh check.
+        internal static Dictionary<int, Shell> FindReshapeShells(MMesh mesh)
+        {
+            var byVertex = new Dictionary<int, Shell>();
+            var pending = new Stack<Face>();
+            var visited = new HashSet<int>();
+            int count = 0;
+            foreach (var seed in mesh.GetFaces())
+            {
+                if (!visited.Add(seed.id)) continue;
+                count++;
+                var shell = new Shell { Origin = mesh.VertexPositionInMeshCoords(seed.vertexIds[0]) };
+                pending.Push(seed);
+                while (pending.Count != 0)
+                {
+                    var face = pending.Pop();
+                    var loop = face.vertexIds;
+                    for (int i = 0; i < loop.Count; i++)
+                    {
+                        int id = loop[i];
+                        if (!byVertex.TryAdd(id, shell)) continue;
+                        foreach (int next in mesh.reverseTable[id])
+                            if (visited.Add(next)) pending.Push(mesh.GetFace(next));
+                    }
+                }
+            }
+            if (count <= 1) return new Dictionary<int, Shell>();
+            foreach (var face in mesh.GetFaces())
+            {
+                var shell = byVertex[face.vertexIds[0]];
+                shell.Volume += FaceSixVolume(mesh, face, shell.Origin);
+            }
+            return byVertex;
+        }
+
+        internal static bool PreservesReshapeShells(MMesh source, MMesh candidate, HashSet<int> affected)
+        {
+            if (!source.HasClosedTopology) return true;
+            var shells = source.ReshapeShells;
+            if (shells.Count == 0) return true;
+            var volumes = new Dictionary<Shell, double>();
+            foreach (int id in affected)
+            {
+                source.TryGetFace(id, out var old);
+                candidate.TryGetFace(id, out var current);
+                if (old == null && current == null) continue;
+                // Reshape only introduces faces by splitting existing loops. A
+                // weld can replace one corner with a vertex from another shell.
+                var loop = (old ?? current).vertexIds;
+                // A previously unused weld target has no source shell. The
+                // other two corners of a new triangle still identify its owner.
+                shells.TryGetValue(loop[0], out var shell);
+                if (old == null && (!shells.TryGetValue(loop[1], out var second) || second != shell))
+                    shell = shells[loop[2]];
+                if (!volumes.TryGetValue(shell, out double volume)) volume = shell.Volume;
+                if (old != null) volume -= FaceSixVolume(source, old, shell.Origin);
+                if (current != null) volume += FaceSixVolume(candidate, current, shell.Origin);
+                volumes[shell] = volume;
+            }
+            foreach (var pair in volumes)
+                if (pair.Key.Volume != 0 && pair.Value / pair.Key.Volume <= 1e-6) return false;
+            return true;
+        }
+
         internal static double CalculateClosedSixVolume(MMesh mesh)
         {
             if (!mesh.HasClosedTopology) return 0;
