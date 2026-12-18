@@ -104,7 +104,8 @@ namespace TiltBrush
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
                 new List<PeltzerMaterial>(), new List<MMesh>());
-            var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor);
+            var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor,
+                choice: App.BrushColor.BlocksMaterial);
             document.materials.Add(material);
             document.meshes.Add(Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, material.materialId));
             return PlaceBlocksDocument(document, "Blocks Model", canvas,
@@ -161,7 +162,8 @@ namespace TiltBrush
             var source = EditableBlocksDocument ?? Model.BlocksSource;
             var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
             var frame = worldToNative * Matrix4x4.TRS(center, rotation, Vector3.one * halfSize);
-            var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor);
+            var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor,
+                choice: App.BrushColor.BlocksMaterial);
             return EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);

@@ -15,7 +15,8 @@ using Object = UnityEngine.Object;
 
 namespace TiltBrush
 {
-    internal enum BlocksMaterialChoice { Color, Glass, Gem }
+    // Values match the panel command parameters and mesh renderer slots.
+    internal enum BlocksMaterialChoice { Color = 0, Glass = 1, Gem = 2 }
 
     internal static class BlocksModelImporter
     {
@@ -81,7 +82,7 @@ namespace TiltBrush
         {
             if (choice != BlocksMaterialChoice.Color)
             {
-                int nativeId = choice == BlocksMaterialChoice.Glass ? Palette.Length : Palette.Length + 1;
+                int nativeId = Palette.Length + (int)choice - 1;
                 return document.materials.Find(m => m.materialId == nativeId) ?? new PeltzerMaterial(nativeId, 0xffffff);
             }
             int rgb = (color.r << 16) | (color.g << 8) | color.b;

@@ -37,6 +37,7 @@ namespace TiltBrush
         private float m_NextOverlapCheck;
         private Operation m_CheckedOperation;
         private Color32 m_CheckedColor;
+        private BlocksMaterialChoice m_CheckedMaterial;
         private PeltzerMaterial m_CutterMaterial;
         private PeltzerFile m_CutterMaterialSource;
         private List<MMesh> m_BooleanResult;
@@ -132,12 +133,15 @@ namespace TiltBrush
                 // A discrete size or lock change should update the cut at the
                 // same time as the wireframe, even inside the motion throttle.
                 bool immediate = down || previousScale != m_CutterScaleSteps || wasLocked != m_SnapLocked;
-                if (NeedsBooleanCheck(operation, color, immediate))
+                var choice = App.BrushColor.BlocksMaterial;
+                bool materialChanged = choice != m_CheckedMaterial || !color.Equals(m_CheckedColor);
+                if (materialChanged || NeedsBooleanCheck(operation, immediate))
                 {
                     ResetBooleanCheck();
-                    if (!color.Equals(m_CheckedColor)) m_CutterMaterialSource = null;
+                    if (materialChanged) m_CutterMaterialSource = null;
                     m_CheckedOperation = operation;
                     m_CheckedColor = color;
+                    m_CheckedMaterial = choice;
                     m_NextOverlapCheck = Time.unscaledTime + 0.1f;
                     PeltzerFile cutterDocument = null;
                     Matrix4x4 cutterFrame = default;
@@ -154,7 +158,7 @@ namespace TiltBrush
                             // cutter alone changes neither color nor document revision.
                             if (m_CutterMaterialSource != cutterDocument)
                             {
-                                m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color);
+                                m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color, choice: choice);
                                 m_CutterMaterialSource = cutterDocument;
                             }
                             cutter = m_Cutter.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
@@ -203,7 +207,7 @@ namespace TiltBrush
                     if (!hasTarget) ShowCutterHint();
                     else if (unchanged)
                         OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                            "Move the cutter across a surface with a different color.");
+                            "Move the cutter across a surface with a different material.");
                     else if (result == null)
                     {
                         SignalRejectedEdit();
@@ -251,11 +255,11 @@ namespace TiltBrush
             DrawWire(part, frame, m_BooleanTargetMaterial);
         }
 
-        private bool NeedsBooleanCheck(Operation operation, Color32 color, bool immediate)
+        private bool NeedsBooleanCheck(Operation operation, bool immediate)
         {
             // Only candidates up to the first real hit can influence the result.
             // Throttle moving previews, but always check the exact pose on apply.
-            if (operation != m_CheckedOperation || !color.Equals(m_CheckedColor) ||
+            if (operation != m_CheckedOperation ||
                 m_CheckedCandidates.Count == 0 || m_CheckedCandidates.Count > m_BooleanCandidates.Count ||
                 (m_BooleanTargetIndex < 0 && m_CheckedCandidates.Count != m_BooleanCandidates.Count)) return true;
             for (int i = 0; i < m_CheckedCandidates.Count; i++)

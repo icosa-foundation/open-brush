@@ -897,11 +897,20 @@ namespace TiltBrush
             if (m_CubePreviewMaterial == null)
                 m_CubePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
             m_Material.color = blocked ? Color.red : Color.cyan;
-            Color tint = blocked ? Color.red : App.BrushColor.CurrentColor;
-            tint.a = 0.6f;
-            m_CubePreviewMaterial.SetColor("_Tint", tint);
+            var material = m_CubePreviewMaterial;
+            var choice = App.BrushColor.BlocksMaterial;
+            if (!blocked && choice != BlocksMaterialChoice.Color)
+            {
+                material = BlocksModelImporter.SlotMaterial((int)choice);
+            }
+            else
+            {
+                Color tint = blocked ? Color.red : App.BrushColor.CurrentColor;
+                tint.a = 0.6f;
+                material.SetColor("_Tint", tint);
+            }
             Graphics.DrawMesh(m_CubePreviewMesh, Matrix4x4.TRS(center, rotation, Vector3.one * (2 * CubeHalfSize)),
-                m_CubePreviewMaterial, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+                material, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
             for (int i = 0; i < CubeOutline.Length; i++)
             {
                 var sign = BoxCorner(-Vector3.one, Vector3.one, CubeOutline[i]);
