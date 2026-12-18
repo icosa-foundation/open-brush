@@ -107,6 +107,7 @@ namespace TiltBrush
 
         private bool m_LoadingCustomEnvironment;
         private bool? m_MaquetteFloorVisible;
+        private bool m_RefreshMaquetteSky;
         private Color m_CustomFogColor;
         private float m_CustomFogDensity;
         private float m_CustomReflectionIntensity;
@@ -559,6 +560,8 @@ namespace TiltBrush
 
         public void UpdateReflectionIntensity()
         {
+            // The captured sky still contributes in scenes with the sun switched off.
+            if (m_MaquetteFloorVisible.HasValue) return;
             float h, s, v1, v2;
             Color.RGBToHSV(App.Scene.GetLight(0).color, out h, out s, out v1);
             if (v1 < m_ReflectionIntensityFallOff)
@@ -664,7 +667,12 @@ namespace TiltBrush
             CreateEnvironment(rDesired);
 
             // Set the reflection cubemap
-            RenderSettings.customReflection = rDesired.m_ReflectionCubemap;
+            // Maquette captures its sky rather than using a fixed environment map.
+            // Use Unity's default sky reflection so this also works on quality levels
+            // which disable real-time reflection probes.
+            RenderSettings.defaultReflectionMode = m_MaquetteFloorVisible.HasValue
+                ? DefaultReflectionMode.Skybox : DefaultReflectionMode.Custom;
+            RenderSettings.customReflection = m_MaquetteFloorVisible.HasValue ? null : rDesired.m_ReflectionCubemap;
             if (!m_LoadingCustomEnvironment)
             {
                 if (rDesired.m_SkyboxCubemap)
@@ -738,6 +746,10 @@ namespace TiltBrush
             {
                 rDesired.m_AmbientColor = LightsControlScript.m_Instance.m_EnvLights[0].color;
             }
+            else if (m_MaquetteFloorVisible.HasValue)
+            {
+                rDesired.m_AmbientColor = new Color(.30f, .30f, .30f);
+            }
 
             if (m_SkipFade)
             {
@@ -755,7 +767,8 @@ namespace TiltBrush
             m_InterimValues.m_FogColor = Color.Lerp(m_CurrentValues.m_FogColor,
                 m_LoadingCustomEnvironment ? m_CustomFogColor : rDesired.m_FogColor, m_TransitionValue);
             m_InterimValues.m_ReflectionIntensity = Mathf.Lerp(m_CurrentValues.m_ReflectionIntensity,
-                m_LoadingCustomEnvironment ? m_CustomReflectionIntensity : rDesired.m_ReflectionIntensity, m_TransitionValue);
+                m_LoadingCustomEnvironment ? m_CustomReflectionIntensity :
+                    (m_MaquetteFloorVisible.HasValue ? 1f : rDesired.m_ReflectionIntensity), m_TransitionValue);
             m_InterimValues.m_SkyboxTint = Color.Lerp(m_CurrentValues.m_SkyboxTint, rDesired.m_SkyboxTint, m_TransitionValue);
 
             //fade in lights
@@ -832,7 +845,6 @@ namespace TiltBrush
                 RenderSettings.fogColor = m_InterimValues.m_FogColor;
                 RenderSettings.fogMode = m_InterimValues.m_FogMode;
                 RenderSettings.reflectionIntensity = m_InterimValues.m_ReflectionIntensity;
-                RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
 
                 // Set our lights
                 for (int i = 0; i < m_TransitionLights.Count; ++i)
@@ -857,6 +869,15 @@ namespace TiltBrush
 
                 if (m_CurrentState == TransitionState.Scene)
                 {
+                    if (m_MaquetteFloorVisible.HasValue && !HasCustomSkybox())
+                    {
+                        // The Maquette application supplies these three ambient levels.
+                        // Its project gradient is the visible sky, independent of ambient light.
+                        RenderSettings.ambientMode = AmbientMode.Trilight;
+                        RenderSettings.ambientEquatorColor = new Color(.25f, .25f, .25f);
+                        RenderSettings.ambientGroundColor = new Color(.40f, .40f, .40f);
+                        m_RefreshMaquetteSky = true;
+                    }
                     // Update the state of lights and environment upon completion of fade to scene.
                     PanelManager.m_Instance.ExecuteOnPanel<LightsPanel>(x => x.Refresh());
                 }
@@ -867,6 +888,12 @@ namespace TiltBrush
                 FogDensity = FogDensity;
             }
 
+            // Coalesce the three colour and orientation changes into one sky capture.
+            if (m_RefreshMaquetteSky && !IsTransitioning)
+            {
+                m_RefreshMaquetteSky = false;
+                if (m_MaquetteFloorVisible.HasValue) DynamicGI.UpdateEnvironment();
+            }
             UpdateEnvironment();
         }
 
@@ -1142,6 +1169,7 @@ namespace TiltBrush
 
         void TriggerSkyboxChanged()
         {
+            if (m_MaquetteFloorVisible.HasValue) m_RefreshMaquetteSky = true;
             ApplySkyHorizon(RenderSettings.skybox);
             if (SkyboxChanged != null)
             {

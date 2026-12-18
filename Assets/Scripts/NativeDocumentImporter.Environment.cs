@@ -18,12 +18,6 @@ namespace TiltBrush
             {
                 var environment = MaquetteEnvironmentAdapter.Read(document, scene);
                 if (environment == null) { return; }
-                // These source settings are not represented by importing the sun. Keep them
-                // visible in the result rather than claiming an environment match.
-                foreach (string feature in new[] { "Maquette floor", "Maquette ambient and reflections" })
-                {
-                    report.UnmappedEnvironment[feature] = 1;
-                }
                 var mode = environment.Shadows ? LightMode.Shadow : LightMode.NoShadow;
                 var target = App.Scene.GetLight((int)mode);
                 if (target.type != LightType.Directional || !target.enabled || target.intensity != 1)
