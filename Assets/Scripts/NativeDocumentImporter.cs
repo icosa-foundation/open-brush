@@ -146,9 +146,9 @@ namespace TiltBrush
                 double sliceStart = Time.realtimeSinceStartupAsDouble;
                 // Overlap local glTF loads on Unity's synchronization context, but apply
                 // commands in document order. Keep the number of live importers bounded.
-                var pending = new Dictionary<int, Task<(Model Model, Vector3 CanvasOffset)>>();
+                var pending = new Dictionary<int, Task<(Model Model, Vector3 CanvasOffset, float Scale)>>();
                 int next = 0;
-                async Task<(Model Model, Vector3 CanvasOffset)> PrepareModel(MaquetteState item)
+                async Task<(Model Model, Vector3 CanvasOffset, float Scale)> PrepareModel(MaquetteState item)
                 {
                     int version = (int)document.Sections["primitives.json"]["version"];
                     var data = assets.Primitive(item.Entity.Data, version);
@@ -417,7 +417,7 @@ namespace TiltBrush
                                 if (canvas == null) { throw new InvalidOperationException("The import canvas was removed while loading a model"); }
                                 var pose = Pose(placement);
                                 pose.translation += imported.CanvasOffset * App.METERS_TO_UNITS;
-                                pose.scale = App.METERS_TO_UNITS / imported.Model.UnitsPerMetre;
+                                pose.scale = imported.Scale * App.METERS_TO_UNITS / imported.Model.UnitsPerMetre;
                                 var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab,
                                     canvas.Pose * pose, forceTransform: true, skipIntroAnimation: true);
                                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);

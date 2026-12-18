@@ -33,6 +33,31 @@ namespace TiltBrush.DocumentImport
             return result;
         }
 
+        // The widget already carries the world rotation. When every parent scale
+        // commutes with rotation, only the leaf scale remains after removing it.
+        // Avoid multiplying by inverse rotations in that case: roundoff alone
+        // would give identical instances different glTF cache keys.
+        public NativePlacement ModelGeometry(out float widgetScale)
+        {
+            widgetScale = 1;
+            Vector3 scale = Vector3.One;
+            for (int i = 0; i < m_LinearSteps.Count; ++i)
+            {
+                var s = m_LinearSteps[i].Scale;
+                if (i > 0 && (s.X != s.Y || s.Y != s.Z)) return this;
+                scale *= s;
+            }
+            if (scale.X == scale.Y && scale.Y == scale.Z && scale.X > 0 && !float.IsInfinity(scale.X))
+            {
+                widgetScale = scale.X;
+                return s_Identity;
+            }
+            return new NativePlacement(new[] { (Vector3.Zero, Quaternion.Identity, scale) });
+        }
+
+        private static readonly NativePlacement s_Identity =
+            new NativePlacement(new[] { (Vector3.Zero, Quaternion.Identity, Vector3.One) });
+
         public IEnumerable<GeometryStepData> LinearTransforms
         {
             get

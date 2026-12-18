@@ -71,7 +71,7 @@ namespace TiltBrush
             return resource;
         }
 
-        public async Task<(Model Model, Vector3 CanvasOffset)> MaquetteModel(ImportResource resource,
+        public async Task<(Model Model, Vector3 CanvasOffset, float Scale)> MaquetteModel(ImportResource resource,
             MaquettePrimitiveData primitive, MaquettePlacement placement, Color color, string materialId)
         {
             if (resource == null) { throw new FileNotFoundException($"Missing Maquette model: {primitive.Path}"); }
@@ -90,7 +90,8 @@ namespace TiltBrush
             Color linear = color.linear;
             float[] appearance = original ? null : new[] { linear.r, linear.g, linear.b, linear.a };
             var colorMaterial = original ? null : MaquetteMaterialAdapter.ModelMaterial(materialId, appearance);
-            var model = await GetVariant(resource, source, placement, -source.Center, appearance, original ? null : materialId,
+            var geometry = placement.ModelGeometry(out float widgetScale);
+            var model = await GetVariant(resource, source, geometry, -source.Center, appearance, original ? null : materialId,
                 colorMaterial: colorMaterial, contentScale: contentScale);
             Vector3 offset = Vector3.zero;
             if (primitive.UsesLegacyMeshOrigin && primitive.Type != "GooglePoly")
@@ -103,7 +104,7 @@ namespace TiltBrush
                 var r = placement.Rotation;
                 offset = new Quaternion(r[0], r[1], r[2], r[3]) * matrix.MultiplyPoint3x4(source.Center);
             }
-            return (model, offset);
+            return (model, offset, widgetScale);
         }
 
         public async Task<(Model Model, string[] Unmapped)> ShapesXrModel(ImportResource resource, NativePlacement placement,
