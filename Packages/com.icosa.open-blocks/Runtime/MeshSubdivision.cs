@@ -186,6 +186,7 @@ namespace com.google.apps.peltzer.client.model.core
             var affected = new HashSet<int>();
             var vertices = new Dictionary<(int,int), int>();
             var previewVertices = op == null ? new Dictionary<int, Vertex>() : null;
+            var pieces = op == null ? new List<Face>() : null;
             MMesh patch = null;
             var chords = new Dictionary<int,List<(int,int)>>();
             int Resolve(Endpoint p)
@@ -225,12 +226,6 @@ namespace com.google.apps.peltzer.client.model.core
             {
                 if (polygon.Count < 3 || polygon.Count > SerializationConsts.MAX_VERTICES_PER_FACE) return false;
                 if (op != null) return true; // The committed revision goes through TryFinishTopology.
-                if (polygon.Count == 3)
-                {
-                    var normal = new MeshMath.PolygonNormal(Position(polygon[0]), Position(polygon[1]));
-                    normal.Add(Position(polygon[2]));
-                    return normal.Normal.sqrMagnitude >= 0.5f;
-                }
 
                 // Only the touched loops need a vertex lookup for triangulation.
                 // The patch never owns source face loops or builds a reverse table.
@@ -239,8 +234,9 @@ namespace com.google.apps.peltzer.client.model.core
                 foreach (int id in polygon)
                     if (!previewVertices.ContainsKey(id)) previewVertices.Add(id, source.GetVertex(id));
                 var face = new Face(original.id, polygon.AsReadOnly(), previewVertices, original.properties);
-                if (!MeshFixer.PreviewCutFace(source, patch, face, allowNoncoplanarFaces, out int extra)) return false;
-                faceCount += extra;
+                int start = pieces.Count;
+                if (!MeshFixer.PreviewCutFace(source, patch, face, allowNoncoplanarFaces, pieces)) return false;
+                faceCount += pieces.Count - start - 1;
                 return faceCount <= SerializationConsts.MAX_FACES_PER_MESH;
             }
 
@@ -319,7 +315,7 @@ namespace com.google.apps.peltzer.client.model.core
                 op.ModifyFace(face.id, loop, face.properties);
                 foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);
             }
-            return true;
+            return op != null || MeshMath.ValidCutPatch(source, pieces);
         }
     }
 }

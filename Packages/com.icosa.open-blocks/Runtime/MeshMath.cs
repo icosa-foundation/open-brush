@@ -305,6 +305,28 @@ namespace com.google.apps.peltzer.client.model.core
                 if (source.TryGetFace(id, out var old) && !AddDirectedEdges(old, before)) return false;
                 if (candidate.TryGetFace(id, out var current) && !AddDirectedEdges(current, after)) return false;
             }
+            return MatchesBoundary(source, before, after);
+        }
+
+        // Preview pieces retain their original face ID and are emitted together,
+        // including extra triangles introduced by planar repair.
+        internal static bool ValidCutPatch(MMesh source, List<Face> pieces)
+        {
+            if (!source.HasClosedTopology) return true;
+            var before = new HashSet<(int, int)>();
+            var after = new HashSet<(int, int)>();
+            int? previous = null;
+            foreach (var piece in pieces)
+            {
+                if (piece.id != previous && !AddDirectedEdges(source.GetFace(piece.id), before)) return false;
+                if (!AddDirectedEdges(piece, after)) return false;
+                previous = piece.id;
+            }
+            return MatchesBoundary(source, before, after);
+        }
+
+        private static bool MatchesBoundary(MMesh source, HashSet<(int, int)> before, HashSet<(int, int)> after)
+        {
             foreach (var (a, b) in before)
             {
                 if (after.Contains((a, b))) continue;
