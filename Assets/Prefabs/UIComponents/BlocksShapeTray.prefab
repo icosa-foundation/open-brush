@@ -516,7 +516,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: 5ee3d2fc6f002374eba64243efe2a149, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -524,6 +524,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
   m_Preset: 0
   references:
     version: 2
@@ -679,7 +680,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: d5133db99d7b8724b9a844f44753ee83, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -687,6 +688,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
   m_Preset: 1
   references:
     version: 2
@@ -842,7 +844,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: 175d81c9f5f9a184bbfd668dd7a0c6d2, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -850,6 +852,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
   m_Preset: 2
   references:
     version: 2
@@ -1005,7 +1008,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: 0f301f87dcbf442e8ccb724b151b9f56, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -1013,6 +1016,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
   m_Preset: 3
   references:
     version: 2
@@ -1168,7 +1172,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: 007c1059d8fd84e499d8042ca5ba016f, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -1176,6 +1180,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
   m_Preset: 5
   references:
     version: 2
@@ -1331,7 +1336,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: 92e54d26f20844cd90ebd63ed9363b20, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -1339,6 +1344,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
   m_Preset: 6
   references:
     version: 2
@@ -1465,7 +1471,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 850000000000000701}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1b7c406d7a2f420aa956968192c02240, type: 3}
+  m_Script: {fileID: 11500000, guid: 402754c051324fc69fb089b6a32dc673, type: 3}
   m_Name:
   m_EditorClassIdentifier:
   m_DescriptionType: 0
@@ -1494,7 +1500,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: 101038ffb5954278822ab1248b2c83ce, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -1503,8 +1509,7 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
   m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
-  m_PropertyName: solid
-  m_Items: []
+  m_Preset: 7
   references:
     version: 2
     RefIds: []
@@ -1659,7 +1664,7 @@ MonoBehaviour:
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 2800000, guid: 188e5ecca468404eb6e12e2ac468c08c, type: 3}
   m_AtlasTexture: 0
-  m_ToggleButton: 1
+  m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
@@ -1667,6 +1672,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
+  m_ListPickerPopup: {fileID: 4748877539295634, guid: 1d960999490134d42bdd39014d459ec2, type: 3}
   m_Preset: 8
   references:
     version: 2

@@ -66,7 +66,7 @@ namespace TiltBrush
             }
         }
 
-        public virtual void OnItemSelected(int itemIndex)
+        public void OnItemSelected(int itemIndex)
         {
             ItemIndex = itemIndex;
             ButtonLabel = m_Items[itemIndex];

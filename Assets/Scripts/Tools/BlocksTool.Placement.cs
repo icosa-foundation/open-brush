@@ -149,9 +149,9 @@ namespace TiltBrush
             if (down || held) m_ScaleRepeat = 0;
             else if (stick.x != 0)
             {
-                int index = Array.IndexOf(TrayPresets, ShapePreset);
-                int count = TrayPresets.Length;
-                SelectShape(TrayPresets[(index + (int)stick.x + count) % count]);
+                int index = Array.IndexOf(m_Shapes, OptionsFor(ShapePreset));
+                int count = m_Shapes.Length;
+                SelectShape(m_Shapes[(index + (int)stick.x + count) % count].Preset);
             }
             else
             {
@@ -170,19 +170,77 @@ namespace TiltBrush
         private Mesh m_ShapePreviewMesh;
         private Material m_ShapePreviewMaterial;
 
-        // Keep the tray order independent of the procedural Shapes panel (which includes Capsule).
-        private static readonly int[] TrayPresets = { 0, 1, 2, 3, 5, 6, ProceduralShapes.PlatonicPreset, 8 };
+        internal sealed class ShapeOptions
+        {
+            public readonly int Preset;
+            public readonly string Parameter;
+            public readonly string[] Labels;
+            public readonly float[] Values;
+            public int Selected { get; private set; }
+
+            public ShapeOptions(int preset, int selected, string parameter, string[] labels, params float[] values)
+            {
+                Preset = preset;
+                Selected = selected;
+                Parameter = parameter;
+                Labels = labels;
+                Values = values;
+            }
+
+            public void Select(int index) => Selected = index;
+        }
+
+        // Same order as BlocksShapeTray. Keep the procedural recipe IDs stable for Labs and imports.
+        private readonly ShapeOptions[] m_Shapes =
+        {
+            new(0, 2, null, new[] { "1/4 height", "1/2 height", "Cube", "2x height", "4x height" },
+                .25f, .5f, 1, 2, 4),
+            new(1, 1, "cornerRadius", new[] { "Square corners", "Small corners", "Medium corners", "Large corners" },
+                0, .025f, .05f, .1f),
+            new(2, 1, "borderWidth", new[] { "Thin border", "Normal border", "Wide border", "Thick border" },
+                .015f, .03f, .05f, .075f),
+            new(3, 4, "sides", new[] { "3 sides", "6 sides", "8 sides", "12 sides", "24 sides" },
+                3, 6, 8, 12, 24),
+            new(5, 3, "longitudeSegments", new[] { "8 x 4", "12 x 6", "16 x 8", "24 x 12" },
+                8, 12, 16, 24),
+            new(6, 4, "sweepAngle", new[] { "90 degrees", "180 degrees", "270 degrees", "315 degrees", "Full ring" },
+                90, 180, 270, 315, 360),
+            new(ProceduralShapes.PlatonicPreset, ProceduralShapes.DefaultSolid, null, ProceduralShapes.SolidNames),
+            new(8, 2, "steps", new[] { "2 steps", "4 steps", "6 steps", "8 steps", "12 steps" },
+                2, 4, 6, 8, 12)
+        };
+
+        internal ShapeOptions OptionsFor(int preset) => Array.Find(m_Shapes, shape => shape.Preset == preset);
         internal int ShapePreset { get; private set; }
-        internal int SolidIndex { get; private set; } = ProceduralShapes.DefaultSolid;
         internal event Action ShapeChanged;
 
-        private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(ShapePreset, SolidIndex);
+        private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(OptionsFor(ShapePreset));
 
-        private static MMesh BuildShape(int preset, int solid)
+        private static MMesh BuildShape(ShapeOptions shape, int? choice = null)
         {
-            if (preset == 0)
-                return Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * (ShapeDiameter * 0.5f), 0);
-            var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset, solid));
+            int index = choice ?? shape.Selected;
+            if (shape.Preset == 0)
+            {
+                float height = shape.Values[index];
+                var halfSize = new Vector3(1, height, 1) * (ShapeDiameter * .5f / Mathf.Max(1, height));
+                return Primitives.AxisAlignedBox(0, Vector3.zero, halfSize, 0);
+            }
+
+            var recipe = shape.Preset == ProceduralShapes.PlatonicPreset
+                ? ProceduralShapes.CreateRecipe(shape.Preset, index)
+                : ProceduralShapes.CreateRecipe(shape.Preset);
+            if (shape.Parameter != null)
+            {
+                var parameters = ProceduralShapes.GetParameters(recipe);
+                float value = shape.Values[index];
+                recipe = ProceduralShapes.WithValue(recipe, parameters.Find(p => p.Name == shape.Parameter), value);
+                if (shape.Preset == 5)
+                {
+                    recipe = ProceduralShapes.WithValue(recipe, parameters.Find(p => p.Name == "latitudeSegments"),
+                        value / 2);
+                }
+            }
+            var poly = EditableModelManager.Evaluate(recipe);
             var mesh = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
             var size = mesh.localBounds.size;
             float scale = ShapeDiameter / Mathf.Max(size.x, size.y, size.z);
@@ -190,15 +248,16 @@ namespace TiltBrush
             return mesh.CloneTransformed(normalize, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity);
         }
 
-        internal void SelectShape(int preset, int? solid = null)
+        internal void SelectShape(int preset, int? choice = null)
         {
-            int index = solid ?? SolidIndex;
-            if (Array.IndexOf(TrayPresets, preset) < 0 || (uint)index >= ProceduralShapes.SolidNames.Length ||
-                (preset == ShapePreset && index == SolidIndex)) return;
-            var mesh = BuildShape(preset, index);
+            var shape = OptionsFor(preset);
+            if (shape == null) return;
+            int index = choice ?? shape.Selected;
+            if ((uint)index >= shape.Labels.Length || (preset == ShapePreset && index == shape.Selected)) return;
+            var mesh = BuildShape(shape, index);
             SuspendGesture();
             ShapePreset = preset;
-            SolidIndex = index;
+            shape.Select(index);
             m_ShapeMesh = mesh;
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             m_ShapePreviewMesh = null;
