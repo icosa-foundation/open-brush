@@ -225,8 +225,11 @@ namespace com.google.apps.peltzer.client.model.core
                     return true;
             }
             double after = candidate.ClosedSixVolume;
-            return after / before > 1e-6 && HasSignificantVolume(candidate, after);
+            return ValidVolumeChange(candidate, before, after);
         }
+
+        private static bool ValidVolumeChange(MMesh mesh, double before, double after) =>
+            after / before > 1e-6 && HasSignificantVolume(mesh, after);
 
         public static bool HasClosedVolume(MMesh mesh) =>
             HasSignificantVolume(mesh, mesh.ClosedSixVolume);
@@ -310,19 +313,39 @@ namespace com.google.apps.peltzer.client.model.core
 
         // Preview pieces retain their original face ID and are emitted together,
         // including extra triangles introduced by planar repair.
-        internal static bool ValidCutPatch(MMesh source, List<Face> pieces)
+        internal static bool ValidCutPatch(MMesh source, MMesh patch, List<Face> pieces)
         {
             if (!source.HasClosedTopology) return true;
+            var byVertex = source.ShellByVertex;
+            double original = source.ClosedSixVolume;
+            // Match the release policy for a single zero-volume surface,
+            // including double-sided sheets that share boundary vertices.
+            if (original == 0 && byVertex.Count == 0) return true;
             var before = new HashSet<(int, int)>();
             var after = new HashSet<(int, int)>();
-            int? previous = null;
+            var volumes = byVertex.Count == 0 ? null : new Dictionary<Shell, double>();
+            double volume = original;
+            var center = source.localBounds.center;
+            Face previous = null;
+            Shell shell = null;
             foreach (var piece in pieces)
             {
-                if (piece.id != previous && !AddDirectedEdges(source.GetFace(piece.id), before)) return false;
+                Face removed = null;
+                if (piece.id != previous?.id)
+                {
+                    previous = removed = source.GetFace(piece.id);
+                    if (!AddDirectedEdges(removed, before)) return false;
+                    if (volumes != null) shell = source.SolidShells[byVertex[removed.vertexIds[0]]];
+                    if (original != 0) volume -= FaceSixVolume(source, removed, center);
+                }
                 if (!AddDirectedEdges(piece, after)) return false;
-                previous = piece.id;
+                if (original != 0) volume += FaceSixVolume(patch, piece, center);
+                if (shell != null) UpdateShellVolume(volumes, shell, source, removed, patch, piece);
             }
-            return MatchesBoundary(source, before, after);
+            // Cuts only insert points on existing edges, so the bounds are unchanged.
+            return MatchesBoundary(source, before, after) &&
+                (original == 0 || ValidVolumeChange(source, original, volume)) &&
+                (volumes == null || ValidShellVolumes(volumes));
         }
 
         private static bool MatchesBoundary(MMesh source, HashSet<(int, int)> before, HashSet<(int, int)> after)
@@ -440,12 +463,22 @@ namespace com.google.apps.peltzer.client.model.core
                          !byVertex.TryGetValue(loop[1], out var second) || second != seed) &&
                         !byVertex.TryGetValue(loop[2], out seed)) return false;
                 }
-                var shell = shells[seed];
-                if (!volumes.TryGetValue(shell, out double volume)) volume = shell.Volume;
-                if (old != null) volume -= FaceSixVolume(source, old, shell.Origin);
-                if (current != null) volume += FaceSixVolume(candidate, current, shell.Origin);
-                volumes[shell] = volume;
+                UpdateShellVolume(volumes, shells[seed], source, old, candidate, current);
             }
+            return ValidShellVolumes(volumes);
+        }
+
+        private static void UpdateShellVolume(Dictionary<Shell, double> volumes, Shell shell,
+            MMesh source, Face old, MMesh candidate, Face current)
+        {
+            if (!volumes.TryGetValue(shell, out double volume)) volume = shell.Volume;
+            if (old != null) volume -= FaceSixVolume(source, old, shell.Origin);
+            if (current != null) volume += FaceSixVolume(candidate, current, shell.Origin);
+            volumes[shell] = volume;
+        }
+
+        private static bool ValidShellVolumes(Dictionary<Shell, double> volumes)
+        {
             foreach (var pair in volumes)
                 if (pair.Key.Volume != 0 && pair.Value / pair.Key.Volume <= 1e-6) return false;
             return true;

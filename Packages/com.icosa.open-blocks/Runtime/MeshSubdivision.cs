@@ -315,7 +315,7 @@ namespace com.google.apps.peltzer.client.model.core
                 op.ModifyFace(face.id, loop, face.properties);
                 foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);
             }
-            return op != null || MeshMath.ValidCutPatch(source, pieces);
+            return op != null || MeshMath.ValidCutPatch(source, patch, pieces);
         }
     }
 }
