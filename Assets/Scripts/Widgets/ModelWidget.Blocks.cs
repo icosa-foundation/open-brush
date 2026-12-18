@@ -107,11 +107,15 @@ namespace TiltBrush
             var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor,
                 choice: App.BrushColor.BlocksMaterial);
             document.materials.Add(material);
-            document.meshes.Add(shape.CloneTransformed(Matrix4x4.identity, 0, MMesh.GROUP_NONE,
+            // The widget carries uniform scale. Bake Fill's unequal dimensions into
+            // the first mesh, just as AppendBlocksShape does for an existing layer.
+            var size = frame.lossyScale;
+            float uniform = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+            document.meshes.Add(shape.CloneTransformed(Matrix4x4.Scale(size / uniform), 0, MMesh.GROUP_NONE,
                 Vector3.zero, Quaternion.identity, _ => material.materialId));
             return PlaceBlocksDocument(document, "Blocks Model", canvas,
                 TrTransform.TRS(frame.MultiplyPoint3x4(Vector3.zero), frame.rotation, 1),
-                frame.MultiplyVector(Vector3.right).magnitude / (canvas.Pose.scale * App.METERS_TO_UNITS));
+                uniform / (canvas.Pose.scale * App.METERS_TO_UNITS));
         }
 
         // Includes the X reflection on paired OBJ imports. Individual part

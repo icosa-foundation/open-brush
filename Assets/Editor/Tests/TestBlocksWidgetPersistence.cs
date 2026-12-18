@@ -364,12 +364,13 @@ namespace TiltBrush
             tool.SelectMode(BlocksTool.EditMode.PlaceShape);
             var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
             tool.UpdateGesture(ray, Quaternion.identity, true, true, false, Vector2.zero);
-            Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Trigger down places the cube");
-            var placedDocument = hit.Widget.EditableBlocksDocument;
+            Assert.IsTrue(tool.InputBlocked(), "The held preview owns the insertion");
             var away = new Ray(ray.origin + Vector3.right * 4, ray.direction);
             tool.UpdateGesture(away, Quaternion.identity, false, true, false, Vector2.zero);
             tool.UpdateGesture(away, Quaternion.identity, false, false, false, Vector2.zero);
-            Assert.AreSame(placedDocument, hit.Widget.EditableBlocksDocument, "Holding and releasing cannot place another cube");
+            // The controller tip can sit inside the preview at the native placement offset.
+            ray.origin -= ray.direction * App.METERS_TO_UNITS;
+            Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "A short click uses the press pose");
             Assert.AreEqual(BlocksTool.EditMode.PlaceShape, tool.Mode);
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.IsNotNull(hit.Widget.EditableBlocksDocument);

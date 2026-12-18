@@ -52,15 +52,8 @@ namespace TiltBrush
                 "Move the cutter inside a Blocks mesh on the active layer.");
         }
 
-        private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool held, bool desktop)
+        private void UpdateBoolean(Matrix4x4 frame, bool commit, bool immediate)
         {
-            int previousScale = m_ShapeScaleSteps;
-            bool wasLocked = m_SnapLocked;
-            if (!TryShapeFrame(ray, rotation, down, held, desktop, out var frame))
-            {
-                ClearBooleanPreview();
-                return;
-            }
             var center = frame.MultiplyPoint3x4(ShapeMesh.localBounds.center);
             DrawWire(ShapeMesh, frame);
             var bounds = BlocksSnapGeometry.TransformBounds(ShapeMesh.localBounds, frame);
@@ -79,7 +72,7 @@ namespace TiltBrush
             if (m_BooleanCandidates.Count == 0)
             {
                 ClearBooleanPreview(keepBuffers: true);
-                if (down) ShowCutterHint();
+                if (commit) ShowCutterHint();
                 return;
             }
             try
@@ -92,7 +85,6 @@ namespace TiltBrush
                 Color32 color = App.BrushColor.CurrentColor;
                 // A discrete size or lock change should update the cut at the
                 // same time as the wireframe, even inside the motion throttle.
-                bool immediate = down || previousScale != m_ShapeScaleSteps || wasLocked != m_SnapLocked;
                 var choice = App.BrushColor.BlocksMaterial;
                 bool materialChanged = choice != m_CheckedMaterial || !color.Equals(m_CheckedColor);
                 if (materialChanged || NeedsBooleanCheck(operation, immediate))
@@ -138,7 +130,7 @@ namespace TiltBrush
                             m_BooleanFailure = ex.Message;
                         }
                         m_BooleanTargetIndex = i;
-                        if (!down && m_BooleanResult != null)
+                        if (!commit && m_BooleanResult != null)
                         {
                             m_BooleanPreview.Build(candidate.Widget, candidate.Document, m_BooleanResult, m_CutterMaterial,
                                 operation == Operation.SPLIT);
@@ -156,7 +148,7 @@ namespace TiltBrush
                     if (m_BooleanResult == null) m_BooleanPreview.ResetPieces();
                 }
                 var selected = m_BooleanCandidates[Math.Max(0, m_BooleanTargetIndex)];
-                if (down)
+                if (commit)
                 {
                     bool hasTarget = m_BooleanTargetIndex >= 0;
                     var result = m_BooleanResult;
@@ -200,7 +192,7 @@ namespace TiltBrush
             {
                 ClearBooleanPreview();
                 Debug.LogWarning($"[BlocksBoolean] Rejected operation: {ex.Message}");
-                if (down) OutputWindowScript.Error("Could not apply the Boolean operation to this geometry.");
+                if (commit) OutputWindowScript.Error("Could not apply the Boolean operation to this geometry.");
             }
             finally
             {
