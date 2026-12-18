@@ -17,6 +17,7 @@ namespace TiltBrush
         private Vector3 m_InsertTip, m_FillScale, m_FillDirection;
         private float m_InsertTime;
         private bool m_UniformFill;
+        private bool m_SquareFrameStamp;
 
         private void UpdateShape(Ray ray, Quaternion rotation, bool down, bool held, bool desktop)
         {
@@ -65,7 +66,7 @@ namespace TiltBrush
                     m_InsertTime = Time.unscaledTime;
                     m_FillScale = Vector3.one;
                     m_FillDirection = Vector3.zero;
-                    m_UniformFill = m_SnapLocked;
+                    m_UniformFill = ShapePreset == FramePreset ? m_SquareFrameStamp : m_SnapLocked;
                     PreparePreviewLines(0, false);
                     commit = false;
                 }
@@ -121,7 +122,16 @@ namespace TiltBrush
             {
                 if (growth[axis] > 0) scale[axis] = Mathf.Max(1, snapped[axis] / size[axis]);
             }
-            if (m_UniformFill)
+            bool square = m_UniformFill && ShapePreset == FramePreset;
+            if (square)
+            {
+                // Match physical side lengths, not scale factors on a rectangular seed.
+                float side = Mathf.Max(size.x * scale.x, size.z * scale.z);
+                if (!Locked(0)) scale.x = side / size.x;
+                if (!Locked(2)) scale.z = side / size.z;
+                scale.y = m_FillScale.y;
+            }
+            else if (m_UniformFill)
             {
                 float factor = Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z));
                 for (int axis = 0; axis < 3; ++axis)
@@ -138,7 +148,8 @@ namespace TiltBrush
                 }
                 // Proportional fill also grows axes the hand barely moved along.
                 // Keep their anchors until the hand leaves the starting bounds.
-                if (m_FillDirection[axis] == 0 || Mathf.Abs(delta[axis]) > size[axis] * 0.5f)
+                if (!(square && axis == 1) &&
+                    (m_FillDirection[axis] == 0 || Mathf.Abs(delta[axis]) > size[axis] * 0.5f))
                     m_FillDirection[axis] = Mathf.Sign(delta[axis]);
                 shift[axis] *= m_FillDirection[axis];
             }
@@ -305,7 +316,7 @@ namespace TiltBrush
 
         private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(OptionsFor(ShapePreset));
 
-        private static GeometryRecipeData ShapeRecipe(ShapeOptions shape)
+        private GeometryRecipeData ShapeRecipe(ShapeOptions shape)
         {
             int preset = shape.Preset;
             if (preset == ProceduralShapes.PlatonicPreset)
@@ -330,6 +341,7 @@ namespace TiltBrush
                     break;
                 case FramePreset:
                     float width = (float)parameters["width"];
+                    if (m_SquareFrameStamp) parameters["height"] = width;
                     parameters["borderWidth"] = width * shape[0] / 100f;
                     parameters["radius"] = width * shape[1] / 100f;
                     break;
@@ -350,7 +362,7 @@ namespace TiltBrush
             return new GeometryRecipeData(data);
         }
 
-        private static MMesh BuildShape(ShapeOptions shape)
+        private MMesh BuildShape(ShapeOptions shape)
         {
             if (shape.Preset == 0 && shape[0] == 0)
             {
@@ -376,11 +388,16 @@ namespace TiltBrush
             SuspendGesture();
             ShapePreset = preset;
             // Slider drags can change the value many times before the next placement preview.
+            InvalidateShapeMesh();
+            if (switched || shape.Preset == ProceduralShapes.PlatonicPreset) ShapeChanged?.Invoke();
+        }
+
+        private void InvalidateShapeMesh()
+        {
             m_FrameExpansion = Vector3.zero;
             m_ShapeMesh = null;
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             m_ShapePreviewMesh = null;
-            if (switched || shape.Preset == ProceduralShapes.PlatonicPreset) ShapeChanged?.Invoke();
         }
 
         // Placement and Boolean use the same hand offset, size, orientation and native geometry.
@@ -388,6 +405,18 @@ namespace TiltBrush
             out Matrix4x4 frame, bool blocked = false)
         {
             float scale = PlacementScale(down, held, desktop);
+            if (ShapePreset == FramePreset && !desktop)
+            {
+                // Square the stamp before snapping so a tap and its preview agree.
+                bool square = BlocksSnapPose.GetPhase(MoveSnapPressure(false), m_SquareFrameStamp, false)
+                    == BlocksSnapPose.Phase.Locked;
+                if (square != m_SquareFrameStamp)
+                {
+                    m_SquareFrameStamp = square;
+                    InvalidateShapeMesh();
+                    ClearBooleanPreview();
+                }
+            }
             var center = ray.GetPoint(0.25f * ShapeMesh.localBounds.size.magnitude * scale);
             if (desktop)
             {
