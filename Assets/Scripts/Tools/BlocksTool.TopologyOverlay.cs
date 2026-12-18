@@ -200,31 +200,21 @@ namespace TiltBrush
                 AddFace(hit.Mesh, hit.Face, hit.NativeMeshToWorld);
             }
 
-            public void AddFace(MMesh mesh, Face face, Matrix4x4 frame)
+            public void AddFace(MMesh mesh, Face face, Matrix4x4 frame, PreviewPart rejected = null)
             {
+                int Corner(int id) => Index(rejected != null ? rejected.RejectedVertex(id) :
+                    frame.MultiplyPoint3x4(mesh.VertexPositionInMeshCoords(id)));
+
                 var ids = face.vertexIds;
-                int first = Index(frame.MultiplyPoint3x4(mesh.VertexPositionInMeshCoords(ids[0])));
+                int first = Corner(ids[0]);
                 int previous = first;
                 for (int i = 1; i < ids.Count; i++)
                 {
-                    int current = Index(frame.MultiplyPoint3x4(mesh.VertexPositionInMeshCoords(ids[i])));
+                    int current = Corner(ids[i]);
                     Connect(previous, current);
                     previous = current;
                 }
                 Connect(previous, first);
-            }
-
-            public void AddPath(IEnumerable<Vector3> points, bool loop)
-            {
-                int first = -1, previous = -1;
-                foreach (var point in points)
-                {
-                    int current = Index(point);
-                    if (previous >= 0) Connect(previous, current);
-                    else first = current;
-                    previous = current;
-                }
-                if (loop && first >= 0) Connect(previous, first);
             }
 
             public void Flush(int layer, bool rejected)

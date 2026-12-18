@@ -753,8 +753,12 @@ namespace TiltBrush
                     }
                     if (!m_PreviewValid)
                     {
-                        foreach (int face in part.OriginalFaces)
-                            Draw(hit.Mesh.GetFace(face).vertexIds.Select(part.RejectedVertex), true);
+                        foreach (int id in part.OriginalFaces)
+                        {
+                            var face = hit.Mesh.GetFace(id);
+                            if (gpu) m_PreviewBatch.AddFace(hit.Mesh, face, part.Frame, part);
+                            else Draw(face.vertexIds.Select(part.RejectedVertex), true);
+                        }
                         continue;
                     }
                     // Resolve split faces and surviving caps against the same revision as the fill.
@@ -807,11 +811,6 @@ namespace TiltBrush
 
             void Draw(IEnumerable<Vector3> points, bool loop)
             {
-                if (gpu)
-                {
-                    m_PreviewBatch.AddPath(points, loop);
-                    return;
-                }
                 if (index >= m_PreviewLines.Count) GrowPreviewLines(index + 1);
                 var line = m_PreviewLines[index++];
                 var positions = points.ToArray();
