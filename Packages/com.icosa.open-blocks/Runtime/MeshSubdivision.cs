@@ -183,42 +183,51 @@ namespace com.google.apps.peltzer.client.model.core
             if (source.faceCount + cuts.Count > SerializationConsts.MAX_FACES_PER_MESH) return false;
             int previewId = int.MaxValue;
             var affected = new HashSet<int>();
-            var vertices = new Dictionary<(int,int), (int id, Vector3 position)>();
+            var vertices = new Dictionary<(int,int), int>();
+            var previewPositions = op == null ? new Dictionary<int, Vector3>() : null;
             var chords = new Dictionary<int,List<(int,int)>>();
             int Resolve(Endpoint p)
             {
                 if (p.Start == p.End) return p.Start;
                 var key = Key(p.Start,p.End);
-                if (!vertices.TryGetValue(key, out var vertex))
+                if (!vertices.TryGetValue(key, out int id))
                 {
-                    int id;
                     if (op == null)
                     {
                         while (source.HasVertex(previewId)) --previewId;
                         id = previewId--;
+                        previewPositions.Add(id, p.Position);
                     }
                     else
                     {
                         id = op.AddVertexMeshSpace(p.Position).id;
                         vertexSources?.Add(id, p.Start);
                     }
-                    vertices[key] = vertex = (id, p.Position);
+                    vertices.Add(key, id);
                     // Insert the new vertex into every face sharing the edge, including
                     // neighbors outside the cut, so no T-junction is left behind.
                     var (candidates, other) = source.EdgeFaceCandidates(p.Start, p.End);
                     foreach (int neighbor in candidates)
                         if (other.Contains(neighbor)) affected.Add(neighbor);
                 }
-                return vertex.id;
+                return id;
             }
 
             Vector3 Position(int id)
             {
-                if (source.HasVertex(id)) return source.VertexPositionInMeshCoords(id);
-                // Only needed for ambiguous corners on a loop with a bridge.
-                foreach (var added in vertices.Values)
-                    if (added.id == id) return added.position;
-                throw new System.InvalidOperationException($"Missing cut vertex {id}");
+                if (op != null) return op.GetCurrentVertexPositionMeshSpace(id);
+                return previewPositions.TryGetValue(id, out var point) ? point : source.VertexPositionInMeshCoords(id);
+            }
+
+            bool ValidLoop(List<int> polygon)
+            {
+                if (polygon.Count < 3 || polygon.Count > SerializationConsts.MAX_VERTICES_PER_FACE) return false;
+                // Commit recalculates normals in GeometryOperation. Check preview
+                // loops directly so a collapsed cut is rejected before release.
+                if (op != null) return true;
+                var normal = new MeshMath.PolygonNormal(Position(polygon[0]), Position(polygon[1]));
+                for (int i = 2; i < polygon.Count; i++) normal.Add(Position(polygon[i]));
+                return normal.Normal.sqrMagnitude >= 0.5f;
             }
 
             int Corner(List<int> polygon, int id, int other, Vector3 normal)
@@ -261,12 +270,13 @@ namespace com.google.apps.peltzer.client.model.core
                 for (int i = 0; i < ids.Count; i++)
                 {
                     loop.Add(ids[i]);
-                    if (vertices.TryGetValue(Key(ids[i],ids[(i+1)%ids.Count]), out var added)) loop.Add(added.id);
+                    if (vertices.TryGetValue(Key(ids[i],ids[(i+1)%ids.Count]), out var added)) loop.Add(added);
                 }
                 if (!chords.TryGetValue(face.id, out var splits))
                 {
-                    if (loop.Count > SerializationConsts.MAX_VERTICES_PER_FACE) return false;
-                    if (loop.Count != ids.Count) op?.ModifyFace(face.id, loop, face.properties);
+                    if (loop.Count == ids.Count) continue;
+                    if (!ValidLoop(loop)) return false;
+                    op?.ModifyFace(face.id, loop, face.properties);
                     continue;
                 }
                 var polygons = new List<List<int>> { loop };
@@ -289,7 +299,8 @@ namespace com.google.apps.peltzer.client.model.core
                     polygons.Add(part.GetRange(i,j-i+1));
                     part.RemoveRange(i+1,j-i-1);
                 }
-                if (polygons.Any(p => p.Count > SerializationConsts.MAX_VERTICES_PER_FACE)) return false;
+                foreach (var polygon in polygons)
+                    if (!ValidLoop(polygon)) return false;
                 if (op == null) continue;
                 op.ModifyFace(face.id, loop, face.properties);
                 foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);
