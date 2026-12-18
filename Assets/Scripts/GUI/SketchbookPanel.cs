@@ -466,14 +466,8 @@ namespace TiltBrush
 
             switch (m_CurrentSketchSet)
             {
+                case SketchSetType.Maquette:
                 case SketchSetType.Curated:
-                    m_LoadingGallery.SetActive(m_SketchSet.IsActivelyRefreshingSketches);
-                    m_DriveSyncProgress.SetActive(false);
-                    m_SyncingDriveIcon.SetActive(false);
-                    m_DriveEnabledIcon.SetActive(false);
-                    m_DriveDisabledIcon.SetActive(false);
-                    m_DriveFullIcon.SetActive(false);
-                    break;
                 case SketchSetType.Liked:
                     m_LoadingGallery.SetActive(m_SketchSet.IsActivelyRefreshingSketches);
                     m_DriveSyncProgress.SetActive(false);
@@ -481,9 +475,6 @@ namespace TiltBrush
                     m_DriveEnabledIcon.SetActive(false);
                     m_DriveDisabledIcon.SetActive(false);
                     m_DriveFullIcon.SetActive(false);
-                    break;
-                case SketchSetType.Maquette:
-                    m_LoadingGallery.SetActive(m_SketchSet.IsActivelyRefreshingSketches);
                     break;
                 case SketchSetType.User:
                 case SketchSetType.Drive:

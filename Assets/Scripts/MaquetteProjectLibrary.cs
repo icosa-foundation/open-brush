@@ -30,6 +30,8 @@ namespace TiltBrush
                     paths.Add(path);
             }
 
+            // Generated model variants can include thousands of files, none of them projects.
+            string generated = Path.GetFullPath(Path.Combine(models, "Native Imports"));
             void Scan(string folder)
             {
                 try
@@ -42,7 +44,8 @@ namespace TiltBrush
                     foreach (var file in Directory.EnumerateFiles(folder))
                         if (IsProjectFile(file)) paths.Add(file);
                     foreach (var child in Directory.EnumerateDirectories(folder))
-                        if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) == 0) Scan(child);
+                        if (!string.Equals(child, generated, StringComparison.OrdinalIgnoreCase) &&
+                            (File.GetAttributes(child) & FileAttributes.ReparsePoint) == 0) Scan(child);
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {

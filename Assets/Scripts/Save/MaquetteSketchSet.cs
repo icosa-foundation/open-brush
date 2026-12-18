@@ -14,7 +14,7 @@ namespace TiltBrush
     // Read-only sources. Neither opening nor merging adopts the project as a save target.
     internal sealed class MaquetteSketchSet : SketchSet
     {
-        private List<DiskSceneFileInfo> m_Projects = new();
+        private List<SceneFileInfo> m_Projects = new();
         private readonly Dictionary<int, Texture2D> m_Icons = new();
         private readonly Queue<int> m_PendingIcons = new();
         private Task<List<string>> m_Refresh;
@@ -48,7 +48,7 @@ namespace TiltBrush
                 else
                 {
                     RequestOnlyLoadedMetadata(new List<int>());
-                    m_Projects = refresh.Result.ConvertAll(path => new DiskSceneFileInfo(path, readOnly: true));
+                    m_Projects = refresh.Result.ConvertAll<SceneFileInfo>(path => new DiskSceneFileInfo(path, readOnly: true));
                     OnChanged?.Invoke();
                 }
                 OnSketchRefreshingChanged?.Invoke();

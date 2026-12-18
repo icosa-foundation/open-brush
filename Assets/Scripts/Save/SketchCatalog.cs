@@ -276,9 +276,9 @@ namespace TiltBrush
 
         public void RequestForcedRefresh(SketchSetType setType)
         {
-            var set = GetIcosaSketchSet(setType);
-            if (set != null) set.RequestForcedRefresh();
-            else GetSet(setType)?.RequestRefresh();
+            var set = GetSet(setType);
+            if (set is IcosaSketchSet icosa) icosa.RequestForcedRefresh();
+            else set?.RequestRefresh();
         }
 
         private void ForceRefreshPanel()
