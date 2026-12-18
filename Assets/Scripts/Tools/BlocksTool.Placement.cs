@@ -149,8 +149,9 @@ namespace TiltBrush
             if (down || held) m_ScaleRepeat = 0;
             else if (stick.x != 0)
             {
-                int count = ProceduralShapes.PresetNames.Length;
-                SelectShape((ShapePreset + (int)stick.x + count) % count);
+                int index = Array.IndexOf(TrayPresets, ShapePreset);
+                int count = TrayPresets.Length;
+                SelectShape(TrayPresets[(index + (int)stick.x + count) % count]);
             }
             else
             {
@@ -169,6 +170,8 @@ namespace TiltBrush
         private Mesh m_ShapePreviewMesh;
         private Material m_ShapePreviewMaterial;
 
+        // Keep the tray order independent of the procedural Shapes panel (which includes Capsule).
+        private static readonly int[] TrayPresets = { 0, 1, 2, 3, 5, 6, ProceduralShapes.PlatonicPreset, 8 };
         internal int ShapePreset { get; private set; }
         internal int SolidIndex { get; private set; } = ProceduralShapes.DefaultSolid;
         internal event Action ShapeChanged;
@@ -190,7 +193,7 @@ namespace TiltBrush
         internal void SelectShape(int preset, int? solid = null)
         {
             int index = solid ?? SolidIndex;
-            if (!ProceduralShapes.IsPresetVisible(preset) || (uint)index >= ProceduralShapes.SolidNames.Length ||
+            if (Array.IndexOf(TrayPresets, preset) < 0 || (uint)index >= ProceduralShapes.SolidNames.Length ||
                 (preset == ShapePreset && index == SolidIndex)) return;
             var mesh = BuildShape(preset, index);
             SuspendGesture();
