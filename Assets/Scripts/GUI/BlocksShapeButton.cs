@@ -12,13 +12,13 @@ namespace TiltBrush
         [SerializeField] private Transform m_OptionsPopup;
         private BlocksTool m_Tool;
         private BlocksTool.ShapeOptions m_Options;
-        private float m_DescribedValue = float.NaN;
 
         protected override void Start()
         {
             base.Start();
             m_Tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
             m_Options = m_Tool.OptionsFor(m_Preset);
+            if (m_Preset != ProceduralShapes.PlatonicPreset) SetExtraDescriptionText("Hold for settings");
             m_Tool.ShapeChanged += RefreshSelection;
             RefreshSelection();
         }
@@ -32,9 +32,10 @@ namespace TiltBrush
         private void RefreshSelection()
         {
             SetButtonSelected(m_Tool.ShapePreset == m_Preset);
-            if (m_DescribedValue == m_Options.Value) return;
-            m_DescribedValue = m_Options.Value;
-            SetExtraDescriptionText($"{m_Options.Description} (hold to change)");
+            if (m_Preset == ProceduralShapes.PlatonicPreset)
+            {
+                SetExtraDescriptionText($"{ProceduralShapes.SolidNames[(int)m_Options[0]]} (hold to change)");
+            }
         }
 
         protected override void OnLongPress()
@@ -46,20 +47,14 @@ namespace TiltBrush
             ResetState();
             if (panel.PanelPopUp is StringItemPickerPopup popup)
             {
-                popup.Configure(ProceduralShapes.SolidNames, (int)m_Options.Value, OnOptionSelected);
+                popup.Configure(ProceduralShapes.SolidNames, (int)m_Options[0], OnOptionSelected);
                 return;
             }
 
-            var window = panel.PanelPopUp;
-            window.GetComponentInChildren<TextMesh>().text = m_Options.Label;
-            var slider = window.GetComponentInChildren<AdvancedSlider>();
-            slider.SliderType = m_Options.Decimals == 0 ? SliderTypes.Int : SliderTypes.Float;
-            slider.m_DisplayDecimalPlaces = m_Options.Decimals;
-            slider.SetMin(m_Options.Min);
-            slider.SetMax(m_Options.Max);
-            slider.SetDescriptionText(m_Options.Label);
-            slider.SetInitialValueAndUpdate(m_Options.Value);
-            slider.onUpdateValue.AddListener(input => m_Tool.SelectShape(m_Preset, input.z));
+            if (panel.PanelPopUp is BlocksShapeSliderPopup settings)
+            {
+                settings.Configure(m_Options, m_Tool);
+            }
         }
 
         private void OnOptionSelected(int index)

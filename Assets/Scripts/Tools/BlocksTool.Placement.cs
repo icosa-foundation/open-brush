@@ -183,20 +183,16 @@ namespace TiltBrush
         private const int FramePreset = 2;
         private const int ConePreset = 9;
 
-        internal sealed class ShapeOptions
+        internal sealed class ShapeParameter
         {
-            public readonly int Preset;
             public readonly string Label;
             public readonly float Min;
             public readonly float Max;
             public readonly int Decimals;
             public float Value { get; private set; }
-            public bool IsPlatonic => Preset == ProceduralShapes.PlatonicPreset;
-            public string Description => IsPlatonic ? ProceduralShapes.SolidNames[(int)Value] : $"{Label} {Value:g}";
 
-            public ShapeOptions(int preset, string label, float min, float max, float initial, int decimals = 0)
+            public ShapeParameter(string label, float min, float max, float initial, int decimals = 0)
             {
-                Preset = preset;
                 Label = label;
                 Min = min;
                 Max = max;
@@ -204,22 +200,47 @@ namespace TiltBrush
                 Decimals = decimals;
             }
 
-            public float Clamp(float input) => Mathf.Clamp((float)Math.Round(input, Decimals), Min, Max);
-            public void Select(float value) => Value = value;
+            public bool SetValue(float input)
+            {
+                float next = Mathf.Clamp((float)Math.Round(input, Decimals), Min, Max);
+                if (Value == next) return false;
+                Value = next;
+                return true;
+            }
         }
 
-        // Values are in display units. Proportions are relative to the unscaled shape width.
+        internal sealed class ShapeOptions
+        {
+            public readonly int Preset;
+            public readonly ShapeParameter[] Parameters;
+            public float this[int index] => Parameters[index].Value;
+
+            public ShapeOptions(int preset, params ShapeParameter[] parameters)
+            {
+                Preset = preset;
+                Parameters = parameters;
+            }
+        }
+
+        private static ShapeParameter Height() => new("Height (% of width)", 10, 400, 100);
+        private static ShapeParameter Sides() => new("Sides", 3, 64, 24);
+
         private readonly ShapeOptions[] m_Shapes =
         {
-            new(0, "Height (% of width)", 10, 400, 100),
-            new(ConePreset, "Cone sides", 3, 64, 24),
-            new(FramePreset, "Border (% of width)", 1, 30, 7.5f, 1),
-            new(3, "Cylinder sides", 3, 64, 24),
-            new(5, "Latitude segments", 4, 12, 12),
-            new(6, "Sweep (degrees)", 1, 360, 360),
-            new(ProceduralShapes.PlatonicPreset, "Solid", 0, ProceduralShapes.SolidNames.Length - 1,
-                ProceduralShapes.DefaultSolid),
-            new(8, "Steps", 1, 32, 6)
+            new(0, Height(), new("Depth (% of width)", 10, 400, 100)),
+            new(ConePreset, Sides(), Height()),
+            new(FramePreset,
+                new("Border (% of width)", 1, 30, 7.5f, 1),
+                new("Thickness (% of width)", 1, 50, 5, 1),
+                new("Corner radius (% of width)", 0, 37, 0, 1)),
+            new(3, Sides(), Height(), new("Top diameter (% of base)", 0, 200, 100)),
+            new(5, new("Latitude segments", 4, 24, 12), new("Longitude segments", 3, 24, 24)),
+            new(6, new("Sweep (degrees)", 1, 360, 360),
+                new("Tube radius (% of ring)", 1, 95, 36.4f, 1),
+                new("Ring segments", 3, 96, 32), new("Tube segments", 3, 32, 12)),
+            new(ProceduralShapes.PlatonicPreset, new ShapeParameter("Solid", 0,
+                ProceduralShapes.SolidNames.Length - 1, ProceduralShapes.DefaultSolid)),
+            new(8, new("Steps", 1, 32, 6), Height(), new("Depth (% of width)", 10, 400, 133.3f, 1))
         };
 
         internal ShapeOptions OptionsFor(int preset) => Array.Find(m_Shapes, shape => shape.Preset == preset);
@@ -228,34 +249,43 @@ namespace TiltBrush
 
         private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(OptionsFor(ShapePreset));
 
-        private static GeometryRecipeData ShapeRecipe(int preset, float value)
+        private static GeometryRecipeData ShapeRecipe(ShapeOptions shape)
         {
+            int preset = shape.Preset;
             if (preset == ProceduralShapes.PlatonicPreset)
-                return ProceduralShapes.CreateRecipe(preset, (int)value);
+                return ProceduralShapes.CreateRecipe(preset, (int)shape[0]);
 
             var data = ProceduralShapes.CreateRecipe(preset == ConePreset ? 3 : preset).ToJson();
             var parameters = data["Generator"]["Parameters"];
             switch (preset)
             {
                 case ConePreset:
-                    parameters["topRadius"] = 0f;
-                    goto case 3;
                 case 3:
-                    parameters["sides"] = (int)value;
+                    float radius = (float)parameters["bottomRadius"];
+                    parameters["sides"] = (int)shape[0];
+                    parameters["height"] = 2 * radius * shape[1] / 100f;
+                    parameters["topRadius"] = preset == ConePreset ? 0f : radius * shape[2] / 100f;
                     break;
                 case FramePreset:
-                    parameters["radius"] = 0f;
-                    parameters["borderWidth"] = (float)parameters["width"] * value / 100f;
+                    float width = (float)parameters["width"];
+                    parameters["borderWidth"] = width * shape[0] / 100f;
+                    data["Modifiers"][0]["Parameters"]["amount"] = width * shape[1] / 100f;
+                    parameters["radius"] = width * shape[2] / 100f;
                     break;
                 case 5:
-                    parameters["latitudeSegments"] = (int)value;
-                    parameters["longitudeSegments"] = 2 * (int)value;
+                    parameters["latitudeSegments"] = (int)shape[0];
+                    parameters["longitudeSegments"] = (int)shape[1];
                     break;
                 case 6:
-                    parameters["sweepAngle"] = value;
+                    parameters["sweepAngle"] = shape[0];
+                    parameters["tubeRadius"] = (float)parameters["ringRadius"] * shape[1] / 100f;
+                    parameters["pathSegments"] = (int)shape[2];
+                    parameters["tubeSegments"] = (int)shape[3];
                     break;
                 case 8:
-                    parameters["steps"] = (int)value;
+                    parameters["steps"] = (int)shape[0];
+                    parameters["height"] = (float)parameters["width"] * shape[1] / 100f;
+                    parameters["depth"] = (float)parameters["width"] * shape[2] / 100f;
                     break;
             }
             return new GeometryRecipeData(data);
@@ -263,15 +293,14 @@ namespace TiltBrush
 
         private static MMesh BuildShape(ShapeOptions shape)
         {
-            float value = shape.Value;
             if (shape.Preset == 0)
             {
-                float height = value / 100f;
-                var halfSize = new Vector3(1, height, 1) * (ShapeDiameter * .5f / Mathf.Max(1, height));
+                var ratio = new Vector3(1, shape[0] / 100f, shape[1] / 100f);
+                var halfSize = ratio * (ShapeDiameter * .5f / Mathf.Max(1, Mathf.Max(ratio.y, ratio.z)));
                 return Primitives.AxisAlignedBox(0, Vector3.zero, halfSize, 0);
             }
 
-            var poly = EditableModelManager.Evaluate(ShapeRecipe(shape.Preset, value));
+            var poly = EditableModelManager.Evaluate(ShapeRecipe(shape));
             var mesh = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
             var size = mesh.localBounds.size;
             float scale = ShapeDiameter / Mathf.Max(size.x, size.y, size.z);
@@ -279,20 +308,20 @@ namespace TiltBrush
             return mesh.CloneTransformed(normalize, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity);
         }
 
-        internal void SelectShape(int preset, float? choice = null)
+        internal void SelectShape(int preset, float? choice = null, int parameter = 0)
         {
             var shape = OptionsFor(preset);
             if (shape == null) return;
-            float value = shape.Clamp(choice ?? shape.Value);
-            if (preset == ShapePreset && value == shape.Value) return;
+            bool changed = choice.HasValue && shape.Parameters[parameter].SetValue(choice.Value);
+            bool switched = preset != ShapePreset;
+            if (!switched && !changed) return;
             SuspendGesture();
             ShapePreset = preset;
-            shape.Select(value);
             // Slider drags can change the value many times before the next placement preview.
             m_ShapeMesh = null;
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             m_ShapePreviewMesh = null;
-            ShapeChanged?.Invoke();
+            if (switched || shape.Preset == ProceduralShapes.PlatonicPreset) ShapeChanged?.Invoke();
         }
 
         // Placement and Boolean use the same hand offset, size, orientation and native geometry.
