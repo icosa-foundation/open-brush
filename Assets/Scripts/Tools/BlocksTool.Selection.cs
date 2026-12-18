@@ -346,6 +346,39 @@ namespace TiltBrush
             return same && released;
         }
 
+        private bool PrepareElementGrab(FaceHit hit, Vector3 tip, bool desktop)
+        {
+            if (m_Selection.Any(item => SameElement(item, hit))) return true;
+
+            // A distant press only dismisses the selection. A drag needs a fresh press.
+            bool dismiss = !desktop && m_Selection.Count != 0 && !SelectionContainsTip(tip);
+            m_Selection.Clear();
+            if (dismiss) return false;
+            AddElement(hit);
+            return true;
+        }
+
+        private bool SelectionContainsTip(Vector3 tip)
+        {
+            // Rebuild on demand so partial deselection and mesh edits can shrink the bounds.
+            var first = m_Selection[0];
+            var frame = first.NativeModelToWorld;
+            int seed = first.Face.vertexIds[first.Kind == Element.Face ? 0 : first.Index];
+            var bounds = new Bounds(first.Mesh.VertexPositionInModelCoords(seed), Vector3.zero);
+            foreach (var item in m_Selection)
+            {
+                foreach (int id in ElementIds(item))
+                {
+                    bounds.Encapsulate(item.Mesh.VertexPositionInModelCoords(id));
+                }
+            }
+
+            // Match Open Blocks' scale-dependent padding in model coordinates.
+            float worldScale = frame.MultiplyVector(Vector3.right).magnitude / App.METERS_TO_UNITS;
+            bounds.size *= 1f + 0.1f * worldScale;
+            return bounds.Contains(frame.inverse.MultiplyPoint3x4(tip));
+        }
+
         private void UpdateElements(Ray ray, Quaternion rotation, bool down, bool held, bool desktop, Vector2 delta)
         {
             if (Dragging)
@@ -386,13 +419,8 @@ namespace TiltBrush
                     if (!desktop) RecordSweepStep(first, m_Selection.Count - first);
                 }
             }
-            else if (down && found)
+            else if (down && found && PrepareElementGrab(hit, ray.origin, desktop))
             {
-                if (!m_Selection.Any(item => SameElement(item, hit)))
-                {
-                    m_Selection.Clear();
-                    AddElement(hit);
-                }
                 m_Target = hit;
                 m_StartPosition = ray.origin;
                 m_StartRotation = rotation;
