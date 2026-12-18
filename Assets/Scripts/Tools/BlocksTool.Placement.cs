@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
 using com.google.apps.peltzer.client.model.core;
 using TiltBrush.DocumentImport;
 using TiltBrush.MeshEditing;
@@ -176,7 +177,9 @@ namespace TiltBrush
                 if (m_Profile.Ring && expansion != Vector3.zero)
                 {
                     var growthDelta = m_RingBounds.extents - ShapeMesh.localBounds.extents;
-                    shift = Vector3.Scale(m_FillDirection, growthDelta) - m_RingBounds.center;
+                    // Height remains a normal transform for a hollow cylinder.
+                    shift.x = m_FillDirection.x * growthDelta.x - m_RingBounds.center.x;
+                    shift.z = m_FillDirection.z * growthDelta.z - m_RingBounds.center.z;
                 }
             }
             return m_InsertStart * Matrix4x4.TRS(shift, Quaternion.identity, scale);
@@ -228,6 +231,9 @@ namespace TiltBrush
             public readonly bool Ring;
             private readonly Vector2 m_Center, m_ArcMid, m_ArcExtent;
             private readonly float m_InnerRadius;
+            private readonly float m_HalfCos, m_HalfSin, m_Wall;
+            private readonly Vector2 m_Left, m_Top;
+            private Vector2 m_TubeGrowth;
 
             public ShapeProfile(bool volume) => Volume = volume;
 
@@ -235,15 +241,25 @@ namespace TiltBrush
             {
                 Ring = true;
                 m_Center = new Vector2(-bounds.center.x, -bounds.center.z) * scale;
-                // PartialTorus starts on +X and its first vertex is the outermost.
+                // Both generators start at the outermost point on +X.
+                bool tube = shape.Preset == CylinderPreset;
                 float ratio = shape[1] / 100f;
-                m_InnerRadius = bounds.max.x * scale * (1 - ratio) / (1 + ratio);
+                m_InnerRadius = bounds.max.x * scale * (tube ? ratio : (1 - ratio) / (1 + ratio));
                 Vector2 min = Vector2.right, max = Vector2.right;
-                int steps = (int)shape[2];
+                int steps = tube ? (int)shape[0] : (int)shape[2];
+                float sweep = tube ? 360 : shape[0];
+                if (tube)
+                {
+                    m_Wall = bounds.max.x * scale - m_InnerRadius;
+                    m_HalfCos = Mathf.Cos(Mathf.PI / steps);
+                    m_HalfSin = Mathf.Sin(Mathf.PI / steps);
+                }
                 for (int i = 1; i <= steps; ++i)
                 {
-                    float angle = shape[0] * Mathf.Deg2Rad * i / steps;
+                    float angle = sweep * Mathf.Deg2Rad * i / steps;
                     var radial = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    if (radial.x < min.x) m_Left = radial;
+                    if (radial.y > max.y) m_Top = radial;
                     min = Vector2.Min(min, radial);
                     max = Vector2.Max(max, radial);
                 }
@@ -266,16 +282,51 @@ namespace TiltBrush
                 var radial = new Vector2(point.x, point.z) - m_Center;
                 float distance = radial.magnitude;
                 var direction = radial / distance;
-                var growth = new Vector2(expansion.x / m_ArcExtent.x, expansion.z / m_ArcExtent.y);
-                var normal = new Vector2(direction.x * (m_InnerRadius + growth.y),
-                    direction.y * (m_InnerRadius + growth.x)).normalized;
+                var growth = m_Wall > 0 ? m_TubeGrowth :
+                    new Vector2(expansion.x / m_ArcExtent.x, expansion.z / m_ArcExtent.y);
+                var axes = new Vector2(m_InnerRadius + growth.y, m_InnerRadius + growth.x);
+                var normal = m_Wall > 0 ? TubeCorner(direction, axes) : Vector2.Scale(direction, axes).normalized;
                 var delta = Vector2.Scale(direction - m_ArcMid, growth)
                     + (distance - m_InnerRadius) * (normal - direction);
                 return point + new Vector3(delta.x, 0, delta.y);
             }
 
+            // Intersect adjacent offset edges. The perpendicular wall width is
+            // the radial difference times cos(pi / sides), including on triangles.
+            private Vector2 TubeCorner(Vector2 direction, Vector2 axes)
+            {
+                var tangent = new Vector2(-direction.y, direction.x);
+                var a = Vector2.Scale(direction * m_HalfCos - tangent * m_HalfSin, axes).normalized;
+                var b = Vector2.Scale(direction * m_HalfCos + tangent * m_HalfSin, axes).normalized;
+                var bisector = (a + b).normalized;
+                return bisector * (m_HalfCos / Mathf.Max(.00001f, Vector2.Dot(a, bisector)));
+            }
+
+            private Vector2 FitTube(Vector3 expansion)
+            {
+                // The offset at each corner depends only on the inner aspect ratio.
+                // Solve that one variable once per resize, using the outer bounds
+                // as the target. Otherwise narrow holes exaggerate the drag.
+                var outer = (m_InnerRadius + m_Wall) * m_ArcExtent + new Vector2(expansion.x, expansion.z);
+                float low = 0, high = 1;
+                var inner = Vector2.zero;
+                for (int i = 0; i < 20; ++i)
+                {
+                    float fraction = (low + high) * .5f;
+                    var axes = new Vector2(1 - fraction, fraction);
+                    float x = (TubeCorner(Vector2.right, axes).x - TubeCorner(m_Left, axes).x) * .5f;
+                    float z = TubeCorner(m_Top, axes).y;
+                    inner.x = (outer.x - m_Wall * x) / m_ArcExtent.x;
+                    inner.y = (outer.y - m_Wall * z) / m_ArcExtent.y;
+                    if (inner.x * axes.x > inner.y * axes.y) low = fraction;
+                    else high = fraction;
+                }
+                return inner - Vector2.one * m_InnerRadius;
+            }
+
             public Bounds Measure(MMesh mesh, Vector3 expansion)
             {
+                if (m_Wall > 0) m_TubeGrowth = FitTube(expansion);
                 var bounds = new Bounds();
                 bool first = true;
                 foreach (var vertex in mesh.GetVertices())
@@ -346,6 +397,7 @@ namespace TiltBrush
 
         // Cone uses the cylinder generator with a zero top radius. Keep Panel's Lab preset ID free.
         private const int FramePreset = 2;
+        private const int CylinderPreset = 3;
         private const int TorusPreset = 6;
         private const int ConePreset = 9;
 
@@ -393,11 +445,11 @@ namespace TiltBrush
         private readonly ShapeOptions[] m_Shapes =
         {
             new(0, new("Rounding %", 0, 45, 0), new("Segments", 1, 8, 3)),
-            new(ConePreset, Sides()),
+            new(ConePreset, Sides(), new("Taper %", 0, 100, 100)),
             new(FramePreset,
                 new("Border %", 1, 30, 7.5f, 1),
                 new("Corners %", 0, 37, 0, 1)),
-            new(3, Sides(), new("Top %", 0, 200, 100)),
+            new(CylinderPreset, Sides(), new("Hole %", 0, 95, 0)),
             new(5, new("Latitudes", 4, 24, 12), new("Longitudes", 3, 24, 24)),
             new(TorusPreset, new("Sweep", 1, 360, 360),
                 new("Tube %", 1, 95, 36.4f, 1),
@@ -419,7 +471,7 @@ namespace TiltBrush
             if (preset == ProceduralShapes.PlatonicPreset)
                 return ProceduralShapes.CreateRecipe(preset, (int)shape[0]);
 
-            var data = ProceduralShapes.CreateRecipe(preset == ConePreset ? 3 : preset).ToJson();
+            var data = ProceduralShapes.CreateRecipe(preset == ConePreset ? CylinderPreset : preset).ToJson();
             var parameters = data["Generator"]["Parameters"];
             switch (preset)
             {
@@ -431,10 +483,10 @@ namespace TiltBrush
                     parameters["edgeSegments"] = (int)shape[1];
                     break;
                 case ConePreset:
-                case 3:
+                case CylinderPreset:
                     float radius = (float)parameters["bottomRadius"];
                     parameters["sides"] = (int)shape[0];
-                    parameters["topRadius"] = preset == ConePreset ? 0f : radius * shape[1] / 100f;
+                    parameters["topRadius"] = preset == ConePreset ? radius * (1f - shape[1] / 100f) : radius;
                     break;
                 case FramePreset:
                     float width = (float)parameters["width"];
@@ -459,6 +511,34 @@ namespace TiltBrush
             return new GeometryRecipeData(data);
         }
 
+        // Revolve a rectangular wall section. Shared vertices join the outer
+        // wall, top rim, inner wall and bottom rim into a closed manifold.
+        private static MMesh BuildTube(int sides, float hole)
+        {
+            var vertices = new List<Vector3>(4 * sides);
+            var faces = new List<List<int>>(4 * sides);
+            var properties = new List<FaceProperties>(4 * sides);
+            for (int i = 0; i < sides; ++i)
+            {
+                float angle = 2 * Mathf.PI * i / sides;
+                var radial = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                vertices.Add(radial - Vector3.up);
+                vertices.Add(radial + Vector3.up);
+                vertices.Add(radial * hole + Vector3.up);
+                vertices.Add(radial * hole - Vector3.up);
+
+                int current = 4 * i;
+                int next = 4 * ((i + 1) % sides);
+                for (int j = 0; j < 4; ++j)
+                {
+                    int k = (j + 1) % 4;
+                    faces.Add(new List<int>(4) { current + j, current + k, next + k, next + j });
+                    properties.Add(new FaceProperties(0));
+                }
+            }
+            return new MMesh(0, Vector3.zero, Quaternion.identity, vertices, faces, properties);
+        }
+
         private MMesh BuildShape(ShapeOptions shape)
         {
             m_Profile = null;
@@ -468,11 +548,13 @@ namespace TiltBrush
                 return Primitives.AxisAlignedBox(0, Vector3.zero, halfSize, 0);
             }
 
-            var poly = EditableModelManager.Evaluate(ShapeRecipe(shape));
-            var mesh = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
+            bool tube = shape.Preset == CylinderPreset && shape[1] > 0;
+            var mesh = tube
+                ? BuildTube((int)shape[0], shape[1] / 100f)
+                : EditableModelWidget.BuildBlocksMesh(EditableModelManager.Evaluate(ShapeRecipe(shape)), Vector3.one, 0);
             var size = mesh.localBounds.size;
             float scale = ShapeDiameter / Mathf.Max(size.x, size.y, size.z);
-            if (shape.Preset == TorusPreset)
+            if (tube || shape.Preset == TorusPreset)
                 m_Profile = new ShapeProfile(shape, mesh.localBounds, scale);
             else if (shape.Preset == FramePreset || shape.Preset == 0)
                 m_Profile = new ShapeProfile(volume: shape.Preset == 0);
