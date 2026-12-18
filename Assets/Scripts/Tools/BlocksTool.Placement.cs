@@ -284,16 +284,16 @@ namespace TiltBrush
 
         private readonly ShapeOptions[] m_Shapes =
         {
-            new(0),
+            new(0, new("Rounding %", 0, 45, 0), new("Segments", 1, 8, 3)),
             new(ConePreset, Sides()),
             new(FramePreset,
-                new("Border (% of width)", 1, 30, 7.5f, 1),
-                new("Corner radius (% of width)", 0, 37, 0, 1)),
-            new(3, Sides(), new("Top diameter (% of base)", 0, 200, 100)),
-            new(5, new("Latitude segments", 4, 24, 12), new("Longitude segments", 3, 24, 24)),
-            new(6, new("Sweep (degrees)", 1, 360, 360),
-                new("Tube radius (% of ring)", 1, 95, 36.4f, 1),
-                new("Ring segments", 3, 96, 32), new("Tube segments", 3, 32, 12)),
+                new("Border %", 1, 30, 7.5f, 1),
+                new("Corners %", 0, 37, 0, 1)),
+            new(3, Sides(), new("Top %", 0, 200, 100)),
+            new(5, new("Latitudes", 4, 24, 12), new("Longitudes", 3, 24, 24)),
+            new(6, new("Sweep", 1, 360, 360),
+                new("Tube %", 1, 95, 36.4f, 1),
+                new("Ring sides", 3, 96, 32), new("Tube sides", 3, 32, 12)),
             new(ProceduralShapes.PlatonicPreset, new ShapeParameter("Solid", 0,
                 ProceduralShapes.SolidNames.Length - 1, ProceduralShapes.DefaultSolid)),
             new(8, new ShapeParameter("Steps", 1, 32, 6))
@@ -315,6 +315,13 @@ namespace TiltBrush
             var parameters = data["Generator"]["Parameters"];
             switch (preset)
             {
+                case 0:
+                    float rounding = (float)parameters["width"] * shape[0] / 100f;
+                    parameters["cornerRadius"] = rounding;
+                    parameters["edgeRadius"] = rounding;
+                    parameters["cornerSegments"] = (int)shape[1];
+                    parameters["edgeSegments"] = (int)shape[1];
+                    break;
                 case ConePreset:
                 case 3:
                     float radius = (float)parameters["bottomRadius"];
@@ -345,7 +352,7 @@ namespace TiltBrush
 
         private static MMesh BuildShape(ShapeOptions shape)
         {
-            if (shape.Preset == 0)
+            if (shape.Preset == 0 && shape[0] == 0)
             {
                 var halfSize = Vector3.one * (ShapeDiameter * .5f);
                 return Primitives.AxisAlignedBox(0, Vector3.zero, halfSize, 0);

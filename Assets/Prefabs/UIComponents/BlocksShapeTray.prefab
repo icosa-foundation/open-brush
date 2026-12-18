@@ -524,7 +524,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
-  m_OptionsPopup: {fileID: 0}
+  m_OptionsPopup: {fileID: 4748877539295634, guid: 4183ab6007e84f87a227a883abf053db, type: 3}
   m_Preset: 0
   references:
     version: 2

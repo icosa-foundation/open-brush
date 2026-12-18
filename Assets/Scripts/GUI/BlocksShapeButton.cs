@@ -18,7 +18,7 @@ namespace TiltBrush
             base.Start();
             m_Tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
             m_Options = m_Tool.OptionsFor(m_Preset);
-            if (m_OptionsPopup != null && m_Preset != ProceduralShapes.PlatonicPreset)
+            if (m_Preset != ProceduralShapes.PlatonicPreset)
                 SetExtraDescriptionText("Hold for settings");
             m_Tool.ShapeChanged += RefreshSelection;
             RefreshSelection();
@@ -41,12 +41,6 @@ namespace TiltBrush
 
         protected override void OnLongPress()
         {
-            if (m_OptionsPopup == null)
-            {
-                OnButtonPressed();
-                ResetState();
-                return;
-            }
             var panel = m_Manager.GetPanelForPopUps();
             if (panel == null) return;
             panel.CreatePopUp(m_OptionsPopup.gameObject, Vector3.zero, false, true);
