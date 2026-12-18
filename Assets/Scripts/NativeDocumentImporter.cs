@@ -18,6 +18,8 @@ namespace TiltBrush
     {
         public string Status { get; internal set; } = "running";
         public string Error { get; internal set; }
+        public int ProcessedObjects { get; internal set; }
+        public int TotalObjects { get; internal set; }
         public string SourceScene { get; internal set; }
         public int ProceduralObjects { get; internal set; }
         public int TextObjects { get; internal set; }
@@ -49,20 +51,61 @@ namespace TiltBrush
         private static Task m_ImportTask;
         public static NativeDocumentImportReport LastReport { get; private set; }
 
-        public static NativeDocumentImportReport BeginMaquette(string path, string contentDirectory = null, string userLibrary = null)
+        // App owns input, overlays and the transition back to Standard, just as for .tilt.
+        private static TaskCompletionSource<bool> m_LoadReady;
+        private static bool m_StartQuick;
+        internal static bool LoadingMaquette => m_LoadReady != null;
+
+        public static NativeDocumentImportReport BeginMaquette(string path, string contentDirectory = null,
+            string userLibrary = null, bool merge = true, bool quickload = true)
         {
-            if (m_ImportTask != null && !m_ImportTask.IsCompleted) { throw new InvalidOperationException("A native import is already running"); }
+            if (LoadingMaquette || (m_ImportTask != null && !m_ImportTask.IsCompleted))
+                throw new InvalidOperationException("A native import is already running");
+            if (App.CurrentState != App.AppState.Standard)
+                throw new InvalidOperationException("Wait for the current operation to finish before loading Maquette");
+
             var report = new NativeDocumentImportReport();
             LastReport = report;
-            m_ImportTask = RunMaquette(path, contentDirectory, userLibrary, report);
+            m_StartQuick = quickload;
+            m_LoadReady = new TaskCompletionSource<bool>();
+            m_ImportTask = RunMaquette(path, contentDirectory, userLibrary, report, merge);
+            App.Instance.ExitIntroSketch();
+            App.Instance.SetDesiredState(App.AppState.Loading);
             return report;
         }
 
-        private static async Task RunMaquette(string path, string contentDirectory, string userLibrary, NativeDocumentImportReport report)
+        internal static bool ContinueLoading()
+        {
+            if (m_StartQuick && App.CurrentState == App.AppState.Loading)
+            {
+                App.Instance.SetDesiredState(App.AppState.QuickLoad);
+                return true;
+            }
+            m_LoadReady.TrySetResult(true);
+            if (App.CurrentState == App.AppState.QuickLoad && LastReport.TotalObjects > 0)
+                OverlayManager.m_Instance.UpdateProgress((float)LastReport.ProcessedObjects / LastReport.TotalObjects);
+            return !m_ImportTask.IsCompleted;
+        }
+
+        internal static bool FinishMaquette()
+        {
+            m_LoadReady = null;
+            if (LastReport.Status == "failed")
+            {
+                OutputWindowScript.Error("Maquette import failed", LastReport.Error);
+                return false;
+            }
+            if (LastReport.Status == "partial")
+                OutputWindowScript.m_Instance.AddNewLine("Maquette partially loaded: {0}", LastReport.SourceScene);
+            return true;
+        }
+
+        private static async Task RunMaquette(string path, string contentDirectory, string userLibrary, NativeDocumentImportReport report, bool merge)
         {
             try
             {
-                await ImportMaquetteAsync(path, contentDirectory, userLibrary, report);
+                await m_LoadReady.Task;
+                await ImportMaquetteAsync(path, contentDirectory, userLibrary, report, merge);
                 report.Status = report.FailedObjects > 0 || report.FontSubstitutions > 0 ||
                                 report.UnsupportedObjects.Count > 0 || report.UnmappedMaterials.Count > 0 ||
                                 report.UnmappedEnvironment.Count > 0 ? "partial" : "completed";
@@ -75,28 +118,43 @@ namespace TiltBrush
             Debug.Log($"[OB_NATIVE_IMPORT] Maquette {report.Status}: procedural={report.ProceduralObjects}, text={report.TextObjects}, models={report.ModelObjects}, images={report.ImageObjects}, lights={report.LightObjects}, failed={report.FailedObjects}");
         }
 
-        private static async Task ImportMaquetteAsync(string path, string contentDirectory, string userLibrary, NativeDocumentImportReport report)
+        private static async Task ImportMaquetteAsync(string path, string contentDirectory, string userLibrary,
+            NativeDocumentImportReport report, bool merge)
         {
-            var canvas = App.ActiveCanvas;
-            if (canvas == null) { throw new InvalidOperationException("No canvas is available for native document import"); }
+            // Read and resolve the document before replacing anything in the current sketch.
+            using var document = await Task.Run(() => new MaquetteDocument(path));
+            var scene = document.SelectScene();
+            var states = await Task.Run(() => document.ReadComposedStates(scene));
+            report.TotalObjects = states.Count;
+            report.SourceScene = scene.Name;
+            if (!merge) SketchControlsScript.m_Instance.NewSketch(fade: false);
+            var canvas = merge ? App.Scene.AddLayerNow() : App.Scene.MainCanvas;
+            if (merge) App.Scene.RenameLayer(canvas, Path.GetFileNameWithoutExtension(path));
             var groups = new Dictionary<string, SketchGroupTag>(StringComparer.OrdinalIgnoreCase);
             CanvasScript hiddenCanvas = null;
             TMP_FontAsset font = null;
             string fontReference = null;
             bool fontPrepared = false;
-            using (var document = new MaquetteDocument(path))
             using (var workspace = new NativeAssetWorkspace(document.Source, Path.Combine(Application.temporaryCachePath, "Native Imports")))
             using (var models = new NativeModelCache(workspace))
             {
-                var scene = document.SelectScene();
-                report.SourceScene = scene.Name;
-                ImportMaquetteEnvironment(document, scene, canvas, report);
+                if (!merge) ImportMaquetteEnvironment(document, scene, canvas, report);
                 userLibrary = userLibrary ?? Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments), "Maquette");
                 contentDirectory = contentDirectory ?? DefaultMaquetteContent();
                 var assets = new MaquetteAssetResolver(document.Source, userLibrary, contentDirectory);
                 var images = new NativeImageCache();
-                foreach (var state in document.ReadComposedStates(scene))
+                double sliceStart = Time.realtimeSinceStartupAsDouble;
+                foreach (var state in states)
                 {
+                    // Allow the controller to engage Quick Load during import. Even the
+                    // fast path yields periodically for compositor and asset callbacks.
+                    double budget = App.CurrentState == App.AppState.QuickLoad ? .032 : .004;
+                    if (Time.realtimeSinceStartupAsDouble - sliceStart >= budget)
+                    {
+                        await Awaitable.NextFrameAsync();
+                        sliceStart = Time.realtimeSinceStartupAsDouble;
+                    }
+                    report.ProcessedObjects++;
                     if (state.Entity?.Kind == MaquetteEntityKind.Group) { continue; }
                     if (state.Entity == null && state.Data["children"] is JArray children && children.Count > 0) { continue; }
                     if (state.Entity == null)
@@ -120,7 +178,7 @@ namespace TiltBrush
                         {
                             var ribbon = MaquetteStrokeAdapter.Read(document, state, App.METERS_TO_UNITS);
                             var strokeCanvas = canvas;
-                            if (!state.Visible)
+                            if (!merge && !state.Visible)
                             {
                                 if (hiddenCanvas == null)
                                 {
@@ -148,7 +206,7 @@ namespace TiltBrush
                                 lit ? NativeRibbonAppearance.Lit : NativeRibbonAppearance.Unlit;
                             CreateNativeRibbon(ribbon, strokeCanvas, strokeColor, group, appearance);
                             report.StrokeObjects++;
-                            if (!state.Visible) { report.HiddenObjects++; }
+                            if (!merge && !state.Visible) { report.HiddenObjects++; }
                             if (!lit && !alphaBlend && !additive && material != "Unlit" && material != "DefaultUnlit")
                             {
                                 string feature = $"Maquette ribbon material {material ?? "default"}";
@@ -375,7 +433,7 @@ namespace TiltBrush
                             }
                             widget.Group = group;
                         }
-                        if (!state.Visible)
+                        if (!merge && !state.Visible)
                         {
                             if (hiddenCanvas == null)
                             {

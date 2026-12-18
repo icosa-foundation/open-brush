@@ -1136,7 +1136,9 @@ namespace TiltBrush
                         bool bContinueDrawing = true;
                         if (Config.m_SdkMode != SdkMode.Ods || m_OdsPivot.GetComponent<OdsDriver>().IsRendering)
                         {
-                            bContinueDrawing = SketchMemoryScript.m_Instance.ContinueDrawingFromMemory();
+                            bContinueDrawing = NativeDocumentImporter.LoadingMaquette
+                                ? NativeDocumentImporter.ContinueLoading()
+                                : SketchMemoryScript.m_Instance.ContinueDrawingFromMemory();
                         }
                         if (!bContinueDrawing)
                         {
@@ -1155,7 +1157,9 @@ namespace TiltBrush
                         // is complete.
                         if (m_QuickloadStallFrames-- < 0)
                         {
-                            bool bContinueDrawing = SketchMemoryScript.m_Instance.ContinueDrawingFromMemory();
+                            bool bContinueDrawing = NativeDocumentImporter.LoadingMaquette
+                                ? NativeDocumentImporter.ContinueLoading()
+                                : SketchMemoryScript.m_Instance.ContinueDrawingFromMemory();
                             if (!bContinueDrawing)
                             {
                                 FinishLoading();
@@ -1352,24 +1356,29 @@ namespace TiltBrush
             }
 
             m_DesiredAppState = AppState.Standard;
-            if (VrSdk.GetControllerDof() == TiltBrush.VrSdk.DoF.Six)
+            bool maquette = NativeDocumentImporter.LoadingMaquette;
+            bool loaded = !maquette || NativeDocumentImporter.FinishMaquette();
+            if (loaded)
             {
-                float holdDelay = (m_CurrentAppState == AppState.QuickLoad) ? 1.0f : 0.0f;
-                StartCoroutine(DelayedSketchLoadedCard(holdDelay));
-            }
-            else
-            {
-                OutputWindowScript.m_Instance.AddNewLine(
-                    OutputWindowScript.LineType.Special, "Sketch Loaded!");
-            }
+                if (VrSdk.GetControllerDof() == TiltBrush.VrSdk.DoF.Six)
+                {
+                    float holdDelay = (m_CurrentAppState == AppState.QuickLoad) ? 1.0f : 0.0f;
+                    StartCoroutine(DelayedSketchLoadedCard(holdDelay));
+                }
+                else
+                {
+                    OutputWindowScript.m_Instance.AddNewLine(
+                        OutputWindowScript.LineType.Special, "Sketch Loaded!");
+                }
 
+            }
             OnPlaybackComplete();
             m_SketchSurfacePanel.EnableRenderer(true);
 
             //turn off quick load tutorial
             TutorialManager.m_Instance.EnableQuickLoadTutorial(false);
 
-            AudioManager.m_Instance.PlaySketchLoadedSound(
+            if (loaded) AudioManager.m_Instance.PlaySketchLoadedSound(
                 InputManager.m_Instance.GetControllerPosition(InputManager.ControllerName.Brush));
 
             SketchControlsScript.m_Instance.RequestPanelsVisibility(true);
@@ -1509,7 +1518,7 @@ namespace TiltBrush
                     WidgetManager.m_Instance.StencilsDisabled = true;
                     break;
                 case AppState.QuickLoad:
-                    SketchMemoryScript.m_Instance.QuickLoadDrawingMemory();
+                    if (!NativeDocumentImporter.LoadingMaquette) SketchMemoryScript.m_Instance.QuickLoadDrawingMemory();
                     break;
                 case AppState.MemoryExceeded:
                     if (!PanelManager.m_Instance.MemoryWarningActive())
