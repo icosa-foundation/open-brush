@@ -179,10 +179,17 @@ namespace com.google.apps.peltzer.client.model.core
             HashSet<int> affected = null;
             if (project)
             {
-                op.ModifyVertexMeshSpace(a, ProjectPointOntoPlane(source.VertexPositionInMeshCoords(a), plane));
-                op.ModifyVertexMeshSpace(b, ProjectPointOntoPlane(source.VertexPositionInMeshCoords(b), plane));
-                affected = new HashSet<int>(source.reverseTable[a]);
-                affected.UnionWith(source.reverseTable[b]);
+                void ProjectEndpoint(int id)
+                {
+                    var original = source.VertexPositionInMeshCoords(id);
+                    var projected = ProjectPointOntoPlane(original, plane);
+                    if (projected.Equals(original)) return;
+                    op.ModifyVertexMeshSpace(id, projected);
+                    affected ??= new HashSet<int>();
+                    affected.UnionWith(source.reverseTable[id]);
+                }
+                ProjectEndpoint(a);
+                ProjectEndpoint(b);
             }
             op.DeleteFace(second.id);
             op.ModifyFace(first.id, merged, first.properties);

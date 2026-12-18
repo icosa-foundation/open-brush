@@ -249,7 +249,7 @@ namespace com.google.apps.peltzer.client.model.core
             bool allowNoncoplanarFaces, bool reshape, bool completePatch)
         {
             bool collapsed = mesh.vertexCount < source.vertexCount || mesh.faceCount < source.faceCount;
-            if (!allowNoncoplanarFaces && !SplitWarpedFaces(mesh, affected, moved)) return false;
+            if (!allowNoncoplanarFaces && !SplitWarpedFaces(source, mesh, affected, moved)) return false;
             foreach (int id in affected)
                 if (mesh.TryGetFace(id, out var face) && !ValidFace(mesh, face, reshape ? source : null)) return false;
             if (collapsed && CreatesDuplicateFace(source, mesh, affected)) return false;
@@ -316,14 +316,14 @@ namespace com.google.apps.peltzer.client.model.core
             return affected;
         }
 
-        internal static bool SplitWarpedFaces(MMesh mesh, HashSet<int> affected, HashSet<int> moved = null)
+        private static bool SplitWarpedFaces(MMesh source, MMesh mesh, HashSet<int> affected, HashSet<int> moved)
         {
             MMesh.GeometryOperation repair = null;
             foreach (int id in affected)
             {
                 if (!mesh.TryGetFace(id, out var face) || MeshMath.AreVerticesCoplanar(mesh, face.vertexIds)) continue;
                 repair ??= mesh.StartOperation();
-                if (!SplitWarpedFace(mesh, repair, face, moved)) return false;
+                if (!SplitWarpedFace(source, mesh, repair, face, moved)) return false;
             }
             if (repair == null) return true;
             repair.Commit();
@@ -350,7 +350,8 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        private static bool SplitWarpedFace(MMesh mesh, MMesh.GeometryOperation op, Face face, HashSet<int> moved)
+        private static bool SplitWarpedFace(MMesh source, MMesh mesh, MMesh.GeometryOperation op,
+            Face face, HashSet<int> moved)
         {
             var loop = face.vertexIds;
             List<int> remainder = null;
@@ -361,7 +362,12 @@ namespace com.google.apps.peltzer.client.model.core
                 int index = -1;
                 for (int i = 0; i < loop.Count; ++i)
                 {
-                    if (moved != null && !moved.Contains(loop[i])) continue;
+                    // Dissolve can project an endpoint or introduce a shared corner.
+                    // Without an explicit drag set, find that corner on the warped loop.
+                    int id = loop[i];
+                    if (moved != null ? !moved.Contains(id) :
+                        source.HasVertex(id) && source.VertexPositionInMeshCoords(id).Equals(
+                            mesh.VertexPositionInMeshCoords(id))) continue;
                     index = i;
                     break;
                 }
