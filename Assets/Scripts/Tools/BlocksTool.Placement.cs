@@ -104,7 +104,15 @@ namespace TiltBrush
                 // Open Blocks uses a dead band to keep a one-axis drag from
                 // accidentally stretching the other two dimensions.
                 float threshold = m_FillScale[axis] < 1.1f ? 0.2f : 0f;
-                if (extra > size[axis] * threshold) growth[axis] = extra;
+                // A frame lies in XZ. A small wobble normal to the profile can be
+                // several times its shell thickness, especially with grid snapping.
+                float span = size[axis];
+                if (ShapePreset == FramePreset && axis == 1)
+                {
+                    if (m_UniformFill) continue;
+                    span = Mathf.Max(span, Mathf.Min(size.x, size.z));
+                }
+                if (extra > span * threshold) growth[axis] = extra;
             }
             float toCanvas = m_InsertStart.MultiplyVector(Vector3.right).magnitude / m_InsertionCanvas.Pose.scale;
             var snapped = settings.SnapToGrid_CS((size + growth) * toCanvas) / toCanvas;
@@ -172,6 +180,7 @@ namespace TiltBrush
         private Material m_ShapePreviewMaterial;
 
         // Cone uses the cylinder generator with a zero top radius. Keep Panel's Lab preset ID free.
+        private const int FramePreset = 2;
         private const int ConePreset = 9;
 
         internal sealed class ShapeOptions
@@ -204,7 +213,7 @@ namespace TiltBrush
         {
             new(0, "Height (% of width)", 10, 400, 100),
             new(ConePreset, "Cone sides", 3, 64, 24),
-            new(2, "Border (% of width)", 1, 30, 7.5f, 1),
+            new(FramePreset, "Border (% of width)", 1, 30, 7.5f, 1),
             new(3, "Cylinder sides", 3, 64, 24),
             new(5, "Latitude segments", 4, 12, 12),
             new(6, "Sweep (degrees)", 1, 360, 360),
@@ -234,7 +243,7 @@ namespace TiltBrush
                 case 3:
                     parameters["sides"] = (int)value;
                     break;
-                case 2:
+                case FramePreset:
                     parameters["radius"] = 0f;
                     parameters["borderWidth"] = (float)parameters["width"] * value / 100f;
                     break;
