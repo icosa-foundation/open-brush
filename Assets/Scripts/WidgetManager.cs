@@ -1768,8 +1768,7 @@ namespace TiltBrush
             m_LoadingMedia = true;
             try
             {
-                while (m_LoadingModelBatches.Count > 0 || m_loadingTiltLights != null ||
-                       m_loadingTiltImages75 != null || m_loadingTiltVideos != null)
+                while (HasPendingMediaWidgets)
                 {
 
                     // TODO reduce code duplication with the next two if blocks
@@ -1862,16 +1861,17 @@ namespace TiltBrush
             yield break;
         }
 
-        /// Returns true when all media widgets have finished getting created.
-        /// Note that:
-        /// - ImageWidgets may have low-res textures
-        /// - ModelWidgets may not have a model yet (depending on Config.kModelWidgetsWaitForLoad)
-        public bool CreatingMediaWidgets =>
-            m_LoadingMedia ||
+        // An empty array is not pending work. Native imports share the loading
+        // state but do not run the .tilt coroutine that clears these fields.
+        private bool HasPendingMediaWidgets =>
             m_LoadingModelBatches.Count > 0 ||
-            m_loadingTiltLights != null ||
-            m_loadingTiltImages75 != null ||
-            m_loadingTiltVideos != null;
+            m_loadingTiltLights?.Length > 0 ||
+            m_loadingTiltImages75?.Length > 0 ||
+            m_loadingTiltVideos?.Length > 0;
+
+        /// True while media widgets are queued or being created. Their images
+        /// and models may still be loading after widget creation completes.
+        public bool CreatingMediaWidgets => m_LoadingMedia || HasPendingMediaWidgets;
 
         /// Returns true if any widgets are still waiting for their data.
         public bool AreMediaWidgetsStillLoading()
