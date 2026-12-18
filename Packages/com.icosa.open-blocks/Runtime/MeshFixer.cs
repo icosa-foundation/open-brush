@@ -227,7 +227,8 @@ namespace com.google.apps.peltzer.client.model.core
         // Open Blocks repairs edited faces before publishing a topology change.
         // Only split changed polygons so toggling the preference is not retroactive.
         internal static bool TryFinishTopology(MMesh source, MMesh mesh, bool allowNoncoplanarFaces,
-            out IReadOnlyCollection<int> changed, MMesh.GeometryOperation operation = null, HashSet<int> moved = null)
+            out IReadOnlyCollection<int> changed, MMesh.GeometryOperation operation = null, HashSet<int> moved = null,
+            Dictionary<int, int> vertexSources = null)
         {
             changed = null;
             if (mesh.faceCount == 0) return false;
@@ -240,13 +241,13 @@ namespace com.google.apps.peltzer.client.model.core
                     if (!operation.addedVertices.Contains(id)) affected.UnionWith(source.reverseTable[id]);
             if (operation != null) affected.UnionWith(operation.deletedFaces);
             if (!RepairAndValidate(source, mesh, affected, moved, allowNoncoplanarFaces,
-                reshape: false, completePatch: operation != null)) return false;
+                reshape: false, completePatch: operation != null, vertexSources: vertexSources)) return false;
             changed = affected;
             return true;
         }
 
         internal static bool RepairAndValidate(MMesh source, MMesh mesh, HashSet<int> affected, HashSet<int> moved,
-            bool allowNoncoplanarFaces, bool reshape, bool completePatch)
+            bool allowNoncoplanarFaces, bool reshape, bool completePatch, Dictionary<int, int> vertexSources = null)
         {
             bool collapsed = mesh.vertexCount < source.vertexCount || mesh.faceCount < source.faceCount;
             if (!allowNoncoplanarFaces && !SplitWarpedFaces(source, mesh, affected, moved)) return false;
@@ -255,7 +256,7 @@ namespace com.google.apps.peltzer.client.model.core
             if (collapsed && CreatesDuplicateFace(source, mesh, affected)) return false;
             mesh.RecalcBounds();
             return MeshMath.PreservesClosedVolume(source, mesh, completePatch ? affected : null) &&
-                (!reshape || MeshMath.PreservesSolidShells(source, mesh, affected));
+                MeshMath.PreservesSolidShells(source, mesh, affected, vertexSources);
         }
 
         internal static bool ValidFace(MMesh mesh, Face face, MMesh reshapeSource = null)

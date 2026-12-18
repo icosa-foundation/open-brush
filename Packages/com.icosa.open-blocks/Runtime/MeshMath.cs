@@ -390,7 +390,7 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         internal static bool PreservesSolidShells(MMesh source, MMesh candidate,
-            IReadOnlyCollection<int> affected, Dictionary<int, int> capSources = null)
+            IReadOnlyCollection<int> affected, Dictionary<int, int> vertexSources = null)
         {
             if (!source.HasClosedTopology) return true;
             var byVertex = source.ShellByVertex;
@@ -405,10 +405,10 @@ namespace com.google.apps.peltzer.client.model.core
                 var loop = (old ?? current).vertexIds;
                 int seed;
                 if (old != null) seed = byVertex[loop[0]];
-                else if (capSources != null)
+                else if (vertexSources != null)
                 {
-                    // A new side or split cap can start on either rim.
-                    seed = byVertex[capSources.TryGetValue(loop[0], out int original) ? original : loop[0]];
+                    // New walls, caps and cut faces may start at an inserted vertex.
+                    seed = byVertex[vertexSources.TryGetValue(loop[0], out int original) ? original : loop[0]];
                 }
                 else
                 {

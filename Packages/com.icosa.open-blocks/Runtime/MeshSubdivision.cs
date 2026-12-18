@@ -164,9 +164,12 @@ namespace com.google.apps.peltzer.client.model.core
             if (cuts.Count == 0) return null;
             var mesh = source.Clone();
             var op = mesh.StartOperation();
-            if (!Split(source, cuts, op)) return null;
+            var vertexSources = source.HasClosedTopology && source.ShellByVertex.Count != 0
+                ? new Dictionary<int, int>() : null;
+            if (!Split(source, cuts, op, vertexSources)) return null;
             op.Commit();
-            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out _, op) ? mesh : null;
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out _, op,
+                vertexSources: vertexSources) ? mesh : null;
         }
 
         // During a drag only split the affected loops. Do not clone the entire
@@ -174,7 +177,8 @@ namespace com.google.apps.peltzer.client.model.core
         public static bool CanApply(MMesh source, IReadOnlyList<Cut> cuts) =>
             cuts.Count > 0 && Split(source, cuts, null);
 
-        private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh.GeometryOperation op)
+        private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh.GeometryOperation op,
+            Dictionary<int, int> vertexSources = null)
         {
             if (source.faceCount + cuts.Count > SerializationConsts.MAX_FACES_PER_MESH) return false;
             int previewId = int.MaxValue;
@@ -193,7 +197,11 @@ namespace com.google.apps.peltzer.client.model.core
                         while (source.HasVertex(previewId)) --previewId;
                         id = previewId--;
                     }
-                    else id = op.AddVertexMeshSpace(p.Position).id;
+                    else
+                    {
+                        id = op.AddVertexMeshSpace(p.Position).id;
+                        vertexSources?.Add(id, p.Start);
+                    }
                     vertices[key] = vertex = (id, p.Position);
                     // Insert the new vertex into every face sharing the edge, including
                     // neighbors outside the cut, so no T-junction is left behind.

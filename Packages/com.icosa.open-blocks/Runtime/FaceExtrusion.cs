@@ -238,11 +238,8 @@ namespace com.google.apps.peltzer.client.model.core
             }
             MeshFixer.RemoveUnusedOriginals(source, op, originals);
             op.Commit();
-            if (!MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces,
-                out var changed, op, op.addedVertices)) return null;
-            if (capSources != null && !MeshMath.PreservesSolidShells(source, mesh, changed, capSources)) return null;
-            affectedFaces = changed;
-            return mesh;
+            return MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces,
+                out affectedFaces, op, op.addedVertices, capSources) ? mesh : null;
         }
 
         private static Dictionary<int, int> MergeCapVertices(List<Face> faces, Dictionary<int, Vector3> positions,
