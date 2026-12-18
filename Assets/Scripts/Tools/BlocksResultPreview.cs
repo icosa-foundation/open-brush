@@ -28,8 +28,8 @@ namespace TiltBrush
             m_Layer = renderer.gameObject.layer;
         }
 
-        // A dissolve changes one known part, including the case where nothing survives.
-        internal void BuildDissolve(BlocksTool.FaceHit hit, PeltzerFile source, MMesh result)
+        // Paint and dissolve replace a single part. A dissolve can remove it entirely.
+        internal void BuildPart(BlocksTool.FaceHit hit, PeltzerFile source, MMesh result)
         {
             ResetPieces();
             ReplaceRenderer(hit.Part.GetComponent<Renderer>());

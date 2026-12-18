@@ -15,16 +15,18 @@ namespace TiltBrush
         private float m_NextPaintFeedback;
         private (ModelWidget widget, MMesh mesh, int? face, Color32 color, BlocksMaterialChoice material) m_LastPaint;
         private bool m_DeletePart;
-        private readonly BlocksResultPreview m_DissolvePreview = new();
+        private readonly BlocksResultPreview m_PartPreview = new();
+        private (Transform part, MMesh mesh, int? face, BlocksMaterialChoice material) m_PaintHover;
         private FaceHit m_DissolveHover;
         private MMesh m_DissolveResult;
         private IReadOnlyCollection<int> m_DissolveChanged;
         private bool m_DissolveAllowNoncoplanar;
         private (string limit, string warning) m_DissolveRejection;
 
-        private void ClearDissolvePreview()
+        private void ClearPartPreview()
         {
-            m_DissolvePreview.ResetPieces();
+            m_PartPreview.ResetPieces();
+            m_PaintHover = default;
             m_DissolveHover = default;
             m_DissolveResult = null;
             m_DissolveChanged = null;
@@ -37,7 +39,7 @@ namespace TiltBrush
             if (allowNoncoplanar != m_DissolveAllowNoncoplanar ||
                 hit.Part != m_DissolveHover.Part || !SameElement(hit, m_DissolveHover))
             {
-                ClearDissolvePreview();
+                ClearPartPreview();
                 m_DissolveAllowNoncoplanar = allowNoncoplanar;
                 m_DissolveHover = hit;
                 m_DissolveResult = ModelWidget.PreviewDissolve(hit, out m_DissolveChanged,
@@ -45,13 +47,13 @@ namespace TiltBrush
             }
             if (preview && m_DissolveResult != null)
             {
-                if (!m_DissolvePreview.HasPreview)
+                if (!m_PartPreview.HasPreview)
                 {
                     var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
                     if (!hit.Matches(doc)) return null;
-                    m_DissolvePreview.BuildDissolve(hit, doc, m_DissolveResult);
+                    m_PartPreview.BuildPart(hit, doc, m_DissolveResult);
                 }
-                m_DissolvePreview.Draw(hit.NativeModelToWorld);
+                m_PartPreview.Draw(hit.NativeModelToWorld);
             }
             return m_DissolveResult;
         }
@@ -64,7 +66,7 @@ namespace TiltBrush
                 if (!down) return;
                 var result = ResolveDissolve(hit, preview: false);
                 var rejection = m_DissolveRejection;
-                ClearDissolvePreview();
+                ClearPartPreview();
                 if (result == null)
                 {
                     SignalRejectedEdit();
@@ -101,11 +103,8 @@ namespace TiltBrush
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
                 sample: sample, includeShapes: false, index: m_SnapGeometry, reuseIndexOnly: erasing))
             {
-                if (dissolve)
-                {
-                    ClearDissolvePreview();
-                    if (!held && !down) DrawNearbyTopology(ray, desktop, default);
-                }
+                ClearPartPreview();
+                if (dissolve && !held && !down) DrawNearbyTopology(ray, desktop, default);
                 if (m_Material != null) m_Material.color = Color.cyan;
                 if (!desktop) ShowPoint(ray.origin);
                 else if (m_Outline != null) m_Outline.enabled = false;
@@ -155,10 +154,37 @@ namespace TiltBrush
             }
 
             Color32 paint = App.BrushColor.CurrentColor;
+            var material = App.BrushColor.BlocksMaterial;
             m_Material.color = Color.cyan;
+            if (!held && !down && material != BlocksMaterialChoice.Color)
+            {
+                PreviewMaterial(hit, paint, material);
+                return;
+            }
+
+            if (m_PaintHover.part != null) ClearPartPreview();
             if (!held && !down)
                 m_SurfaceTarget.Draw(hit, m_PaintWhole, new Color32(paint.r, paint.g, paint.b, 210));
-            else PaintTarget(hit, paint, App.BrushColor.BlocksMaterial);
+            else PaintTarget(hit, paint, material);
+        }
+
+        private void PreviewMaterial(FaceHit hit, Color32 paint, BlocksMaterialChoice material)
+        {
+            // A tint over the opaque original cannot show transmission. Replace
+            // the renderer just for this hover, using the committed material slots.
+            int? face = m_PaintWhole ? null : hit.Face.id;
+            var key = (hit.Part, hit.Mesh, face, material);
+            if (m_PaintHover != key)
+            {
+                ClearPartPreview();
+                var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+                if (!hit.Matches(doc)) return;
+                var selected = BlocksModelImporter.PaintMaterial(doc, paint, choice: material);
+                var result = hit.Mesh.Paint(selected.materialId, face);
+                if (result != null) m_PartPreview.BuildPart(hit, doc, result);
+                m_PaintHover = key;
+            }
+            if (m_PartPreview.HasPreview) m_PartPreview.Draw(hit.NativeModelToWorld);
         }
 
         private void EndSurfaceStroke()

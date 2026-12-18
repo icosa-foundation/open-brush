@@ -225,7 +225,7 @@ namespace TiltBrush
             m_RejectedPreview.Dispose();
             m_SurfaceTarget.Dispose();
             m_SurfaceBuffers = null;
-            m_DissolvePreview.Dispose();
+            m_PartPreview.Dispose();
             ClearWireMeshes();
         }
 
@@ -270,7 +270,7 @@ namespace TiltBrush
             keepMeshes = keepMeshes && !InputBlocked() && m_Selection.Count > 0 &&
                 !(m_Selection[0].Widget is EditableModelWidget);
             EndSurfaceStroke();
-            ClearDissolvePreview();
+            ClearPartPreview();
             ClearBooleanPreview();
             ClearSurfacePreview();
             m_PreviewBatch?.ForgetSelection();
@@ -348,7 +348,7 @@ namespace TiltBrush
                 }
                 else if (Mode == EditMode.Erase)
                 {
-                    ClearDissolvePreview();
+                    ClearPartPreview();
                     m_DeletePart = !m_DeletePart;
                 }
                 else if (Mode == EditMode.Paint) m_PaintWhole = !m_PaintWhole;
