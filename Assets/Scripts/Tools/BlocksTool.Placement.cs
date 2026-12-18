@@ -3,6 +3,7 @@
 
 using System;
 using com.google.apps.peltzer.client.model.core;
+using TiltBrush.DocumentImport;
 using TiltBrush.MeshEditing;
 using UnityEngine;
 
@@ -170,44 +171,46 @@ namespace TiltBrush
         private Mesh m_ShapePreviewMesh;
         private Material m_ShapePreviewMaterial;
 
+        // Cone uses the cylinder generator with a zero top radius. Keep Panel's Lab preset ID free.
+        private const int ConePreset = 9;
+
         internal sealed class ShapeOptions
         {
             public readonly int Preset;
-            public readonly string Parameter;
-            public readonly string[] Labels;
-            public readonly float[] Values;
-            public int Selected { get; private set; }
+            public readonly string Label;
+            public readonly float Min;
+            public readonly float Max;
+            public readonly int Decimals;
+            public float Value { get; private set; }
+            public bool IsPlatonic => Preset == ProceduralShapes.PlatonicPreset;
+            public string Description => IsPlatonic ? ProceduralShapes.SolidNames[(int)Value] : $"{Label} {Value:g}";
 
-            public ShapeOptions(int preset, int selected, string parameter, string[] labels, params float[] values)
+            public ShapeOptions(int preset, string label, float min, float max, float initial, int decimals = 0)
             {
                 Preset = preset;
-                Selected = selected;
-                Parameter = parameter;
-                Labels = labels;
-                Values = values;
+                Label = label;
+                Min = min;
+                Max = max;
+                Value = initial;
+                Decimals = decimals;
             }
 
-            public void Select(int index) => Selected = index;
+            public float Clamp(float input) => Mathf.Clamp((float)Math.Round(input, Decimals), Min, Max);
+            public void Select(float value) => Value = value;
         }
 
-        // Same order as BlocksShapeTray. Keep the procedural recipe IDs stable for Labs and imports.
+        // Values are in display units. Proportions are relative to the unscaled shape width.
         private readonly ShapeOptions[] m_Shapes =
         {
-            new(0, 2, null, new[] { "1/4 height", "1/2 height", "Cube", "2x height", "4x height" },
-                .25f, .5f, 1, 2, 4),
-            new(1, 1, "cornerRadius", new[] { "Square corners", "Small corners", "Medium corners", "Large corners" },
-                0, .025f, .05f, .1f),
-            new(2, 1, "borderWidth", new[] { "Thin border", "Normal border", "Wide border", "Thick border" },
-                .015f, .03f, .05f, .075f),
-            new(3, 4, "sides", new[] { "3 sides", "6 sides", "8 sides", "12 sides", "24 sides" },
-                3, 6, 8, 12, 24),
-            new(5, 3, "longitudeSegments", new[] { "8 x 4", "12 x 6", "16 x 8", "24 x 12" },
-                8, 12, 16, 24),
-            new(6, 4, "sweepAngle", new[] { "90 degrees", "180 degrees", "270 degrees", "315 degrees", "Full ring" },
-                90, 180, 270, 315, 360),
-            new(ProceduralShapes.PlatonicPreset, ProceduralShapes.DefaultSolid, null, ProceduralShapes.SolidNames),
-            new(8, 2, "steps", new[] { "2 steps", "4 steps", "6 steps", "8 steps", "12 steps" },
-                2, 4, 6, 8, 12)
+            new(0, "Height (% of width)", 10, 400, 100),
+            new(ConePreset, "Cone sides", 3, 64, 24),
+            new(2, "Border (% of width)", 1, 30, 7.5f, 1),
+            new(3, "Cylinder sides", 3, 64, 24),
+            new(5, "Latitude segments", 4, 12, 12),
+            new(6, "Sweep (degrees)", 1, 360, 360),
+            new(ProceduralShapes.PlatonicPreset, "Solid", 0, ProceduralShapes.SolidNames.Length - 1,
+                ProceduralShapes.DefaultSolid),
+            new(8, "Steps", 1, 32, 6)
         };
 
         internal ShapeOptions OptionsFor(int preset) => Array.Find(m_Shapes, shape => shape.Preset == preset);
@@ -216,31 +219,50 @@ namespace TiltBrush
 
         private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(OptionsFor(ShapePreset));
 
-        private static MMesh BuildShape(ShapeOptions shape, int? choice = null)
+        private static GeometryRecipeData ShapeRecipe(int preset, float value)
         {
-            int index = choice ?? shape.Selected;
+            if (preset == ProceduralShapes.PlatonicPreset)
+                return ProceduralShapes.CreateRecipe(preset, (int)value);
+
+            var data = ProceduralShapes.CreateRecipe(preset == ConePreset ? 3 : preset).ToJson();
+            var parameters = data["Generator"]["Parameters"];
+            switch (preset)
+            {
+                case ConePreset:
+                    parameters["topRadius"] = 0f;
+                    goto case 3;
+                case 3:
+                    parameters["sides"] = (int)value;
+                    break;
+                case 2:
+                    parameters["radius"] = 0f;
+                    parameters["borderWidth"] = (float)parameters["width"] * value / 100f;
+                    break;
+                case 5:
+                    parameters["latitudeSegments"] = (int)value;
+                    parameters["longitudeSegments"] = 2 * (int)value;
+                    break;
+                case 6:
+                    parameters["sweepAngle"] = value;
+                    break;
+                case 8:
+                    parameters["steps"] = (int)value;
+                    break;
+            }
+            return new GeometryRecipeData(data);
+        }
+
+        private static MMesh BuildShape(ShapeOptions shape)
+        {
+            float value = shape.Value;
             if (shape.Preset == 0)
             {
-                float height = shape.Values[index];
+                float height = value / 100f;
                 var halfSize = new Vector3(1, height, 1) * (ShapeDiameter * .5f / Mathf.Max(1, height));
                 return Primitives.AxisAlignedBox(0, Vector3.zero, halfSize, 0);
             }
 
-            var recipe = shape.Preset == ProceduralShapes.PlatonicPreset
-                ? ProceduralShapes.CreateRecipe(shape.Preset, index)
-                : ProceduralShapes.CreateRecipe(shape.Preset);
-            if (shape.Parameter != null)
-            {
-                var parameters = ProceduralShapes.GetParameters(recipe);
-                float value = shape.Values[index];
-                recipe = ProceduralShapes.WithValue(recipe, parameters.Find(p => p.Name == shape.Parameter), value);
-                if (shape.Preset == 5)
-                {
-                    recipe = ProceduralShapes.WithValue(recipe, parameters.Find(p => p.Name == "latitudeSegments"),
-                        value / 2);
-                }
-            }
-            var poly = EditableModelManager.Evaluate(recipe);
+            var poly = EditableModelManager.Evaluate(ShapeRecipe(shape.Preset, value));
             var mesh = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
             var size = mesh.localBounds.size;
             float scale = ShapeDiameter / Mathf.Max(size.x, size.y, size.z);
@@ -248,17 +270,17 @@ namespace TiltBrush
             return mesh.CloneTransformed(normalize, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity);
         }
 
-        internal void SelectShape(int preset, int? choice = null)
+        internal void SelectShape(int preset, float? choice = null)
         {
             var shape = OptionsFor(preset);
             if (shape == null) return;
-            int index = choice ?? shape.Selected;
-            if ((uint)index >= shape.Labels.Length || (preset == ShapePreset && index == shape.Selected)) return;
-            var mesh = BuildShape(shape, index);
+            float value = shape.Clamp(choice ?? shape.Value);
+            if (preset == ShapePreset && value == shape.Value) return;
             SuspendGesture();
             ShapePreset = preset;
-            shape.Select(index);
-            m_ShapeMesh = mesh;
+            shape.Select(value);
+            // Slider drags can change the value many times before the next placement preview.
+            m_ShapeMesh = null;
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             m_ShapePreviewMesh = null;
             ShapeChanged?.Invoke();

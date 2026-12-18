@@ -1,6 +1,7 @@
 // Copyright 2026 The Open Brush Authors
 // SPDX-License-Identifier: Apache-2.0
 
+using TiltBrush.MeshEditing;
 using UnityEngine;
 
 namespace TiltBrush
@@ -8,9 +9,10 @@ namespace TiltBrush
     public sealed class BlocksShapeButton : LongPressButton
     {
         [SerializeField] private int m_Preset;
-        [SerializeField] private Transform m_ListPickerPopup;
+        [SerializeField] private Transform m_OptionsPopup;
         private BlocksTool m_Tool;
         private BlocksTool.ShapeOptions m_Options;
+        private float m_DescribedValue = float.NaN;
 
         protected override void Start()
         {
@@ -30,20 +32,34 @@ namespace TiltBrush
         private void RefreshSelection()
         {
             SetButtonSelected(m_Tool.ShapePreset == m_Preset);
-            SetExtraDescriptionText($"{m_Options.Labels[m_Options.Selected]} (hold to change)");
+            if (m_DescribedValue == m_Options.Value) return;
+            m_DescribedValue = m_Options.Value;
+            SetExtraDescriptionText($"{m_Options.Description} (hold to change)");
         }
 
         protected override void OnLongPress()
         {
             var panel = m_Manager.GetPanelForPopUps();
             if (panel == null) return;
-            panel.CreatePopUp(m_ListPickerPopup.gameObject, Vector3.zero, false, true);
+            panel.CreatePopUp(m_OptionsPopup.gameObject, Vector3.zero, false, true);
             panel.PositionPopUp(transform.position + transform.forward * panel.PopUpOffset);
             ResetState();
             if (panel.PanelPopUp is StringItemPickerPopup popup)
             {
-                popup.Configure(m_Options.Labels, m_Options.Selected, OnOptionSelected);
+                popup.Configure(ProceduralShapes.SolidNames, (int)m_Options.Value, OnOptionSelected);
+                return;
             }
+
+            var window = panel.PanelPopUp;
+            window.GetComponentInChildren<TextMesh>().text = m_Options.Label;
+            var slider = window.GetComponentInChildren<AdvancedSlider>();
+            slider.SliderType = m_Options.Decimals == 0 ? SliderTypes.Int : SliderTypes.Float;
+            slider.m_DisplayDecimalPlaces = m_Options.Decimals;
+            slider.SetMin(m_Options.Min);
+            slider.SetMax(m_Options.Max);
+            slider.SetDescriptionText(m_Options.Label);
+            slider.SetInitialValueAndUpdate(m_Options.Value);
+            slider.onUpdateValue.AddListener(input => m_Tool.SelectShape(m_Preset, input.z));
         }
 
         private void OnOptionSelected(int index)
