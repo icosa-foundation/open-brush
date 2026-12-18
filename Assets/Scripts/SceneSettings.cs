@@ -108,6 +108,8 @@ namespace TiltBrush
         private bool m_LoadingCustomEnvironment;
         private bool? m_MaquetteFloorVisible;
         private bool m_RefreshMaquetteSky;
+        private GameObject m_MaquetteFloor;
+        private Material m_MaquetteFloorMaterial;
         private Color m_CustomFogColor;
         private float m_CustomFogDensity;
         private float m_CustomReflectionIntensity;
@@ -427,6 +429,8 @@ namespace TiltBrush
 
         private void OnDestroy()
         {
+            if (m_MaquetteFloor != null) Destroy(m_MaquetteFloor);
+            if (m_MaquetteFloorMaterial != null) Destroy(m_MaquetteFloorMaterial);
             if (m_CustomSkyboxMaterial != null)
             {
                 Destroy(m_CustomSkyboxMaterial);
@@ -930,8 +934,38 @@ namespace TiltBrush
             }
         }
 
+        // Maquette uses 30 by 30 one-metre tiles and a small origin ring.
+        // Draw both on one quad without making a selectable object or collider.
+        private void SetMaquetteFloor(bool visible)
+        {
+            if (visible && m_MaquetteFloor == null)
+            {
+                var shader = Resources.Load<Shader>("Shaders/MaquetteFloor");
+                if (shader == null)
+                {
+                    Debug.LogError("[MaquetteFloor] Missing floor shader");
+                    return;
+                }
+                m_MaquetteFloorMaterial = new Material(shader);
+                m_MaquetteFloor = new GameObject("Maquette Floor");
+                var floor = m_MaquetteFloor.transform;
+                floor.SetParent(App.Scene.transform, false);
+                floor.localRotation = Quaternion.Euler(90, 0, 0);
+                floor.localScale = Vector3.one * (30 * App.METERS_TO_UNITS);
+                m_MaquetteFloor.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                var renderer = m_MaquetteFloor.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = m_MaquetteFloorMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.lightProbeUsage = LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+            if (m_MaquetteFloor != null) m_MaquetteFloor.SetActive(visible);
+        }
+
         void CreateEnvironment(Environment.RenderSettingsLite env)
         {
+            SetMaquetteFloor(m_MaquetteFloorVisible == true);
             //change lightning environment if requested is different from current
             string prefab = m_MaquetteFloorVisible.HasValue ? null : env.m_EnvironmentPrefab;
             if (m_RoomGeometryName != prefab)
