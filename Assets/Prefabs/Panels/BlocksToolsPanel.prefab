@@ -150,7 +150,7 @@ MonoBehaviour:
   m_WandAttachHalfHeight: 1
   m_BeginFixed: 0
   m_CanBeFixedToWand: 1
-  m_CanBeDetachedFromWand: 0
+  m_CanBeDetachedFromWand: 1
   m_PopUpGazeDuration: 0.2
   m_PromoBorders:
   - {fileID: 23000014277342512}
