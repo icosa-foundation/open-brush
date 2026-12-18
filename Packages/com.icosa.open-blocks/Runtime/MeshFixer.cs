@@ -299,6 +299,10 @@ namespace com.google.apps.peltzer.client.model.core
         private static HashSet<int> ChangedFaces(MMesh source, MMesh mesh)
         {
             var affected = new HashSet<int>();
+            // Standalone edits have no operation log. Include the old loops so
+            // signed volume updates subtract faces removed by the dissolve.
+            foreach (var face in source.GetFaces())
+                if (!mesh.HasFace(face.id)) affected.Add(face.id);
             foreach (var face in mesh.GetFaces())
             {
                 // MMesh.Clone shares immutable loops and vertices until edited.

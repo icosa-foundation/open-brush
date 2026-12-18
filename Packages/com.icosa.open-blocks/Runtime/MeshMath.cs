@@ -406,11 +406,11 @@ namespace com.google.apps.peltzer.client.model.core
                 }
                 else
                 {
-                    // Reshape only introduces triangles. A weld can replace one
-                    // corner with an isolated vertex or one from another shell.
-                    if (!byVertex.TryGetValue(loop[0], out seed) ||
-                        !byVertex.TryGetValue(loop[1], out var second) || second != seed)
-                        seed = byVertex[loop[2]];
+                    // Split triangles have at least two original corners. The
+                    // third can be a new dissolve center or a cross-shell weld.
+                    if ((!byVertex.TryGetValue(loop[0], out seed) ||
+                         !byVertex.TryGetValue(loop[1], out var second) || second != seed) &&
+                        !byVertex.TryGetValue(loop[2], out seed)) return false;
                 }
                 var shell = shells[seed];
                 if (!volumes.TryGetValue(shell, out double volume)) volume = shell.Volume;

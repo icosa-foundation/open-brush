@@ -22,7 +22,17 @@ namespace com.google.apps.peltzer.client.model.core
     public static class MeshDissolve
     {
         public static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces) =>
-            MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out _);
+            TryFinish(source, mesh, allowNoncoplanarFaces, out _, null);
+
+        private static bool TryFinish(MMesh source, MMesh mesh, bool allowNoncoplanarFaces,
+            out IReadOnlyCollection<int> changed, MMesh.GeometryOperation operation)
+        {
+            changed = null;
+            if (!MeshFixer.TryFinishTopology(source, mesh, allowNoncoplanarFaces, out var patch, operation) ||
+                !MeshMath.PreservesSolidShells(source, mesh, patch)) return false;
+            changed = patch;
+            return true;
+        }
 
         public static MMesh PreviewDeleteEdge(MMesh source, int a, int b, bool allowNoncoplanarFaces,
             out IReadOnlyCollection<int> changed) =>
@@ -37,7 +47,7 @@ namespace com.google.apps.peltzer.client.model.core
             changed = null;
             if (op == null) return null;
             var result = op.GetMesh();
-            return MeshFixer.TryFinishTopology(source, result, allowNoncoplanarFaces, out changed, op) ? result : null;
+            return TryFinish(source, result, allowNoncoplanarFaces, out changed, op) ? result : null;
         }
 
         public static bool DeleteEdge(MMesh mesh, int a, int b, bool allowNoncoplanarFaces = false) =>
