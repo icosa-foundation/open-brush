@@ -25,7 +25,7 @@ namespace TiltBrush
             var canvas = App.Scene.ActiveCanvas;
             bool boolean = Mode == EditMode.Boolean;
             bool blocked = !desktop && !boolean && ModelWidget.LayerBlocksModel(canvas)?.ShapePlacementIssue(canvas) != null;
-            int previousScale = desktop ? m_DesktopCutterSteps : m_ShapeCells;
+            int previousScale = desktop ? m_DesktopCutterSteps : m_ShapeSizeCm;
             bool wasLocked = m_SnapLocked;
             bool commit = down;
             Matrix4x4 frame;
@@ -75,7 +75,7 @@ namespace TiltBrush
 
             if (boolean)
             {
-                bool resized = previousScale != (desktop ? m_DesktopCutterSteps : m_ShapeCells);
+                bool resized = previousScale != (desktop ? m_DesktopCutterSteps : m_ShapeSizeCm);
                 UpdateBoolean(frame, commit, commit || down || resized || wasLocked != m_SnapLocked);
                 return;
             }
@@ -185,8 +185,8 @@ namespace TiltBrush
             return m_InsertStart * Matrix4x4.TRS(shift, Quaternion.identity, scale);
         }
 
-        // Open Blocks uses (scaleDelta + 6) grid cells, with a default of 8.
-        private int m_ShapeCells = 8;
+        // Keep the controller preview at a physical size. Grid snapping applies to placement and drag extents.
+        private int m_ShapeSizeCm = 8;
         private int m_DesktopCutterSteps;
 
         private float PlacementScale(bool down, bool held, bool desktop)
@@ -206,14 +206,14 @@ namespace TiltBrush
             else
             {
                 int step = RepeatScaleStep((int)stick.y, 4);
-                int cells = Mathf.Clamp(m_ShapeCells + step, 2, 226);
-                if (cells != m_ShapeCells)
+                int sizeCm = Mathf.Clamp(m_ShapeSizeCm + step, 2, 226);
+                if (sizeCm != m_ShapeSizeCm)
                 {
-                    m_ShapeCells = cells;
+                    m_ShapeSizeCm = sizeCm;
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
                 }
             }
-            return m_ShapeCells * WorldGridSize / ShapeDiameter;
+            return m_ShapeSizeCm * 0.01f * App.METERS_TO_UNITS / ShapeDiameter;
         }
 
         private Vector3 m_ProfileExpansion;
