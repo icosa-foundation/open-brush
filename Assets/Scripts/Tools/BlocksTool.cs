@@ -170,6 +170,7 @@ namespace TiltBrush
         private int m_PlaneAxis = -1;
         private readonly List<(FaceHit part, List<MeshSubdivision.Cut> cuts)> m_CutPreview = new();
         private (CutMode mode, (int, int) first, (int, int) second, bool allowNoncoplanar)? m_SnappedCutKey;
+        private MeshSubdivision.PreviewBuffers m_CutBuffers;
         private bool m_CutValid;
         private bool Dragging => m_Target.Face != null;
 
@@ -291,6 +292,7 @@ namespace TiltBrush
             m_PlaneAxis = -1;
             m_CutPreview.Clear();
             m_SnappedCutKey = null;
+            m_CutBuffers = null;
             m_Pull = 0;
             m_TaperSteps = 0;
             EndSweep();
@@ -592,9 +594,10 @@ namespace TiltBrush
             if (reuseCut) valid = m_CutValid;
             else if (held || down)
             {
+                m_CutBuffers ??= new MeshSubdivision.PreviewBuffers();
                 foreach (var batch in batches)
                 {
-                    if (MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts, allowNoncoplanar)) continue;
+                    if (MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts, allowNoncoplanar, m_CutBuffers)) continue;
                     valid = false;
                     break;
                 }

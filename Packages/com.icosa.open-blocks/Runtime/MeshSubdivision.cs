@@ -172,23 +172,58 @@ namespace com.google.apps.peltzer.client.model.core
                 vertexSources: vertexSources) ? mesh : null;
         }
 
-        // During a drag only split the affected loops. Do not clone the entire
-        // model or consume real vertex IDs on every controller sample.
-        public static bool CanApply(MMesh source, IReadOnlyList<Cut> cuts, bool allowNoncoplanarFaces = false) =>
-            cuts.Count > 0 && Split(source, cuts, null, allowNoncoplanarFaces: allowNoncoplanarFaces);
+        // One per drag. Group members are checked sequentially and can reuse
+        // the same storage. No preview vertices or faces escape into Apply.
+        public sealed class PreviewBuffers
+        {
+            internal readonly HashSet<int> Affected = new();
+            internal readonly Dictionary<(int, int), int> EdgeVertices = new();
+            internal readonly Dictionary<int, List<(int, int)>> Chords = new();
+            internal readonly Dictionary<int, Vertex> Vertices = new();
+            internal readonly List<Face> Pieces = new();
+            internal readonly HashSet<(int, int)> Before = new();
+            internal readonly HashSet<(int, int)> After = new();
+            internal readonly MMesh Patch;
+
+            public PreviewBuffers()
+            {
+                // This mesh is only a vertex lookup for triangulation and repair.
+                Patch = new MMesh(0, Vector3.zero, Quaternion.identity, Vertices,
+                    new Dictionary<int, Face>(), default, default, null);
+            }
+
+            internal void Clear()
+            {
+                Affected.Clear();
+                EdgeVertices.Clear();
+                Chords.Clear();
+                Vertices.Clear();
+                Pieces.Clear();
+                Before.Clear();
+                After.Clear();
+            }
+        }
+
+        public static bool CanApply(MMesh source, IReadOnlyList<Cut> cuts, bool allowNoncoplanarFaces = false,
+            PreviewBuffers buffers = null)
+        {
+            if (cuts.Count == 0) return false;
+            buffers ??= new PreviewBuffers();
+            buffers.Clear();
+            return Split(source, cuts, null, allowNoncoplanarFaces: allowNoncoplanarFaces, preview: buffers);
+        }
 
         private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh.GeometryOperation op,
-            Dictionary<int, int> vertexSources = null, bool allowNoncoplanarFaces = false)
+            Dictionary<int, int> vertexSources = null, bool allowNoncoplanarFaces = false, PreviewBuffers preview = null)
         {
             int faceCount = source.faceCount + cuts.Count;
             if (faceCount > SerializationConsts.MAX_FACES_PER_MESH) return false;
             int previewId = int.MaxValue;
-            var affected = new HashSet<int>();
-            var vertices = new Dictionary<(int,int), int>();
-            var previewVertices = op == null ? new Dictionary<int, Vertex>() : null;
-            var pieces = op == null ? new List<Face>() : null;
-            MMesh patch = null;
-            var chords = new Dictionary<int,List<(int,int)>>();
+            var affected = preview?.Affected ?? new HashSet<int>();
+            var vertices = preview?.EdgeVertices ?? new Dictionary<(int, int), int>();
+            var previewVertices = preview?.Vertices;
+            var pieces = preview?.Pieces;
+            var chords = preview?.Chords ?? new Dictionary<int, List<(int, int)>>();
             int Resolve(Endpoint p)
             {
                 if (p.Start == p.End) return p.Start;
@@ -227,15 +262,11 @@ namespace com.google.apps.peltzer.client.model.core
                 if (polygon.Count < 3 || polygon.Count > SerializationConsts.MAX_VERTICES_PER_FACE) return false;
                 if (op != null) return true; // The committed revision goes through TryFinishTopology.
 
-                // Only the touched loops need a vertex lookup for triangulation.
-                // The patch never owns source face loops or builds a reverse table.
-                patch ??= new MMesh(source.id, Vector3.zero, Quaternion.identity, previewVertices,
-                    new Dictionary<int, Face>(), default, default, null);
                 foreach (int id in polygon)
                     if (!previewVertices.ContainsKey(id)) previewVertices.Add(id, source.GetVertex(id));
                 var face = new Face(original.id, polygon.AsReadOnly(), previewVertices, original.properties);
                 int start = pieces.Count;
-                if (!MeshFixer.PreviewCutFace(source, patch, face, allowNoncoplanarFaces, pieces)) return false;
+                if (!MeshFixer.PreviewCutFace(source, preview.Patch, face, allowNoncoplanarFaces, pieces)) return false;
                 faceCount += pieces.Count - start - 1;
                 return faceCount <= SerializationConsts.MAX_FACES_PER_MESH;
             }
@@ -315,7 +346,7 @@ namespace com.google.apps.peltzer.client.model.core
                 op.ModifyFace(face.id, loop, face.properties);
                 foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);
             }
-            return op != null || MeshMath.ValidCutPatch(source, patch, pieces);
+            return op != null || MeshMath.ValidCutPatch(source, preview.Patch, pieces, preview.Before, preview.After);
         }
     }
 }

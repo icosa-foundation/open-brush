@@ -313,7 +313,8 @@ namespace com.google.apps.peltzer.client.model.core
 
         // Preview pieces retain their original face ID and are emitted together,
         // including extra triangles introduced by planar repair.
-        internal static bool ValidCutPatch(MMesh source, MMesh patch, List<Face> pieces)
+        internal static bool ValidCutPatch(MMesh source, MMesh patch, List<Face> pieces,
+            HashSet<(int, int)> before, HashSet<(int, int)> after)
         {
             if (!source.HasClosedTopology) return true;
             var byVertex = source.ShellByVertex;
@@ -321,8 +322,6 @@ namespace com.google.apps.peltzer.client.model.core
             // Match the release policy for a single zero-volume surface,
             // including double-sided sheets that share boundary vertices.
             if (original == 0 && byVertex.Count == 0) return true;
-            var before = new HashSet<(int, int)>();
-            var after = new HashSet<(int, int)>();
             var volumes = byVertex.Count == 0 ? null : new Dictionary<Shell, double>();
             double volume = original;
             var center = source.localBounds.center;
