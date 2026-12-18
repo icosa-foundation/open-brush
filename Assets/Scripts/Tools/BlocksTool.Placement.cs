@@ -222,25 +222,23 @@ namespace TiltBrush
             }
         }
 
-        private static ShapeParameter Height() => new("Height (% of width)", 10, 400, 100);
         private static ShapeParameter Sides() => new("Sides", 3, 64, 24);
 
         private readonly ShapeOptions[] m_Shapes =
         {
-            new(0, Height(), new("Depth (% of width)", 10, 400, 100)),
-            new(ConePreset, Sides(), Height()),
+            new(0),
+            new(ConePreset, Sides()),
             new(FramePreset,
                 new("Border (% of width)", 1, 30, 7.5f, 1),
-                new("Thickness (% of width)", 1, 50, 5, 1),
                 new("Corner radius (% of width)", 0, 37, 0, 1)),
-            new(3, Sides(), Height(), new("Top diameter (% of base)", 0, 200, 100)),
+            new(3, Sides(), new("Top diameter (% of base)", 0, 200, 100)),
             new(5, new("Latitude segments", 4, 24, 12), new("Longitude segments", 3, 24, 24)),
             new(6, new("Sweep (degrees)", 1, 360, 360),
                 new("Tube radius (% of ring)", 1, 95, 36.4f, 1),
                 new("Ring segments", 3, 96, 32), new("Tube segments", 3, 32, 12)),
             new(ProceduralShapes.PlatonicPreset, new ShapeParameter("Solid", 0,
                 ProceduralShapes.SolidNames.Length - 1, ProceduralShapes.DefaultSolid)),
-            new(8, new("Steps", 1, 32, 6), Height(), new("Depth (% of width)", 10, 400, 133.3f, 1))
+            new(8, new ShapeParameter("Steps", 1, 32, 6))
         };
 
         internal ShapeOptions OptionsFor(int preset) => Array.Find(m_Shapes, shape => shape.Preset == preset);
@@ -263,14 +261,12 @@ namespace TiltBrush
                 case 3:
                     float radius = (float)parameters["bottomRadius"];
                     parameters["sides"] = (int)shape[0];
-                    parameters["height"] = 2 * radius * shape[1] / 100f;
-                    parameters["topRadius"] = preset == ConePreset ? 0f : radius * shape[2] / 100f;
+                    parameters["topRadius"] = preset == ConePreset ? 0f : radius * shape[1] / 100f;
                     break;
                 case FramePreset:
                     float width = (float)parameters["width"];
                     parameters["borderWidth"] = width * shape[0] / 100f;
-                    data["Modifiers"][0]["Parameters"]["amount"] = width * shape[1] / 100f;
-                    parameters["radius"] = width * shape[2] / 100f;
+                    parameters["radius"] = width * shape[1] / 100f;
                     break;
                 case 5:
                     parameters["latitudeSegments"] = (int)shape[0];
@@ -284,8 +280,6 @@ namespace TiltBrush
                     break;
                 case 8:
                     parameters["steps"] = (int)shape[0];
-                    parameters["height"] = (float)parameters["width"] * shape[1] / 100f;
-                    parameters["depth"] = (float)parameters["width"] * shape[2] / 100f;
                     break;
             }
             return new GeometryRecipeData(data);
@@ -295,8 +289,7 @@ namespace TiltBrush
         {
             if (shape.Preset == 0)
             {
-                var ratio = new Vector3(1, shape[0] / 100f, shape[1] / 100f);
-                var halfSize = ratio * (ShapeDiameter * .5f / Mathf.Max(1, Mathf.Max(ratio.y, ratio.z)));
+                var halfSize = Vector3.one * (ShapeDiameter * .5f);
                 return Primitives.AxisAlignedBox(0, Vector3.zero, halfSize, 0);
             }
 

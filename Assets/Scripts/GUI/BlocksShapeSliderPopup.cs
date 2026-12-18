@@ -64,7 +64,8 @@ namespace TiltBrush
         {
             const float rowHeight = .55f;
             int count = shape.Parameters.Length;
-            float height = rowHeight * count + .14f;
+            // Leave room for both fixed-height border caps even on a single row.
+            float height = Mathf.Max(1f, rowHeight * count + .14f);
             FitBorder(height);
             FitBackplate(m_WindowCollider.size.x, height);
             var size = m_WindowCollider.size;
