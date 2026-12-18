@@ -99,6 +99,7 @@ namespace com.google.apps.peltzer.client.model.core
         private sealed class TopologyInfo
         {
             internal bool? Closed;
+            internal Dictionary<int, int> ShellByVertex;
             internal bool? FaceSizesValid;
         }
 
@@ -107,14 +108,23 @@ namespace com.google.apps.peltzer.client.model.core
         public bool SharesTopology(MMesh other) => other != null && Topology == other.Topology;
         internal bool HasClosedTopology => Topology.Closed ??= MeshMath.CheckClosedTopology(this);
 
-        // A surface drag validates many candidates against one source revision.
-        // Open surfaces and collapsed solids both contribute no reference volume.
+        internal Dictionary<int, int> ShellByVertex =>
+            Topology.ShellByVertex ??= MeshMath.FindSolidShells(this);
+
+        // Connectivity survives a position-only edit. Volumes and origins belong
+        // to one geometry revision and are reused across its drag samples.
         private Dictionary<int, MeshMath.Shell> m_SolidShells;
         internal Dictionary<int, MeshMath.Shell> SolidShells =>
-            m_SolidShells ??= MeshMath.FindSolidShells(this);
+            m_SolidShells ??= MeshMath.MeasureShells(this);
 
         private double? m_ClosedSixVolume;
         internal double ClosedSixVolume => m_ClosedSixVolume ??= MeshMath.CalculateClosedSixVolume(this);
+
+        private void InvalidateVolumes()
+        {
+            m_ClosedSixVolume = null;
+            m_SolidShells = null;
+        }
 
         public string SerializationLimitError()
         {
@@ -627,8 +637,7 @@ namespace com.google.apps.peltzer.client.model.core
         /// </summary>
         public void RecalcBounds()
         {
-            m_ClosedSixVolume = null;
-            m_SolidShells = null;
+            InvalidateVolumes();
             bounds = MeasureBounds(_offset, _rotation, out var local);
             localBounds = local;
         }

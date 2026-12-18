@@ -144,7 +144,7 @@ namespace com.google.apps.peltzer.client.model.core
             var mesh = source.Clone();
             var op = mesh.StartOperation();
             var originals = new HashSet<int>();
-            var capSources = source.HasClosedTopology && source.SolidShells.Count != 0
+            var capSources = source.HasClosedTopology && source.ShellByVertex.Count != 0
                 ? new Dictionary<int, int>() : null;
             foreach (var region in selection.Regions)
             {

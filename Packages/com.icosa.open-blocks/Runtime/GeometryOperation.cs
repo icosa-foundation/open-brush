@@ -441,7 +441,7 @@ namespace com.google.apps.peltzer.client.model.core
                 targetMesh.EnsureWritableFaces();
                 if (modifiedVertices.Count != 0 || deletedVertices.Count != 0)
                     targetMesh.EnsureWritableVertices();
-                targetMesh.m_ClosedSixVolume = null;
+                targetMesh.InvalidateVolumes();
                 if (addedVertices.Count != 0 || deletedVertices.Count != 0 ||
                     modifiedFaces.Count != 0 || deletedFaces.Count != 0)
                 {

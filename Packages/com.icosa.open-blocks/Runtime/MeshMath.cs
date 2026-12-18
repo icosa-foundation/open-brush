@@ -336,11 +336,11 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         // A disconnected solid can invert while the total volume stays positive.
-        // Build the index once on the immutable drag source. For the common single
+        // Build the index once per topology. For the common single
         // shell, discard the traversal data and use the normal whole-mesh check.
-        internal static Dictionary<int, Shell> FindSolidShells(MMesh mesh)
+        internal static Dictionary<int, int> FindSolidShells(MMesh mesh)
         {
-            var byVertex = new Dictionary<int, Shell>();
+            var byVertex = new Dictionary<int, int>(mesh.vertexCount);
             var pending = new Stack<Face>();
             var visited = new HashSet<int>();
             int count = 0;
@@ -348,7 +348,7 @@ namespace com.google.apps.peltzer.client.model.core
             {
                 if (!visited.Add(seed.id)) continue;
                 count++;
-                var shell = new Shell { Origin = mesh.VertexPositionInMeshCoords(seed.vertexIds[0]) };
+                int shell = seed.vertexIds[0];
                 pending.Push(seed);
                 while (pending.Count != 0)
                 {
@@ -363,21 +363,33 @@ namespace com.google.apps.peltzer.client.model.core
                     }
                 }
             }
-            if (count <= 1) return new Dictionary<int, Shell>();
+            return count <= 1 ? new Dictionary<int, int>() : byVertex;
+        }
+
+        internal static Dictionary<int, Shell> MeasureShells(MMesh mesh)
+        {
+            var byVertex = mesh.ShellByVertex;
+            var shells = new Dictionary<int, Shell>();
             foreach (var face in mesh.GetFaces())
             {
-                var shell = byVertex[face.vertexIds[0]];
+                int seed = byVertex[face.vertexIds[0]];
+                if (!shells.TryGetValue(seed, out var shell))
+                {
+                    shell = new Shell { Origin = mesh.VertexPositionInMeshCoords(seed) };
+                    shells.Add(seed, shell);
+                }
                 shell.Volume += FaceSixVolume(mesh, face, shell.Origin);
             }
-            return byVertex;
+            return shells;
         }
 
         internal static bool PreservesSolidShells(MMesh source, MMesh candidate,
             IReadOnlyCollection<int> affected, Dictionary<int, int> capSources = null)
         {
             if (!source.HasClosedTopology) return true;
+            var byVertex = source.ShellByVertex;
+            if (byVertex.Count == 0) return true;
             var shells = source.SolidShells;
-            if (shells.Count == 0) return true;
             var volumes = new Dictionary<Shell, double>();
             foreach (int id in affected)
             {
@@ -385,21 +397,22 @@ namespace com.google.apps.peltzer.client.model.core
                 candidate.TryGetFace(id, out var current);
                 if (old == null && current == null) continue;
                 var loop = (old ?? current).vertexIds;
-                Shell shell;
-                if (old != null) shell = shells[loop[0]];
+                int seed;
+                if (old != null) seed = byVertex[loop[0]];
                 else if (capSources != null)
                 {
                     // A new side or split cap can start on either rim.
-                    shell = shells[capSources.TryGetValue(loop[0], out int original) ? original : loop[0]];
+                    seed = byVertex[capSources.TryGetValue(loop[0], out int original) ? original : loop[0]];
                 }
                 else
                 {
                     // Reshape only introduces triangles. A weld can replace one
                     // corner with an isolated vertex or one from another shell.
-                    shells.TryGetValue(loop[0], out shell);
-                    if (!shells.TryGetValue(loop[1], out var second) || second != shell)
-                        shell = shells[loop[2]];
+                    if (!byVertex.TryGetValue(loop[0], out seed) ||
+                        !byVertex.TryGetValue(loop[1], out var second) || second != seed)
+                        seed = byVertex[loop[2]];
                 }
+                var shell = shells[seed];
                 if (!volumes.TryGetValue(shell, out double volume)) volume = shell.Volume;
                 if (old != null) volume -= FaceSixVolume(source, old, shell.Origin);
                 if (current != null) volume += FaceSixVolume(candidate, current, shell.Origin);
