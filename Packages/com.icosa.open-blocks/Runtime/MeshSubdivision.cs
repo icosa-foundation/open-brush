@@ -174,17 +174,19 @@ namespace com.google.apps.peltzer.client.model.core
 
         // During a drag only split the affected loops. Do not clone the entire
         // model or consume real vertex IDs on every controller sample.
-        public static bool CanApply(MMesh source, IReadOnlyList<Cut> cuts) =>
-            cuts.Count > 0 && Split(source, cuts, null);
+        public static bool CanApply(MMesh source, IReadOnlyList<Cut> cuts, bool allowNoncoplanarFaces = false) =>
+            cuts.Count > 0 && Split(source, cuts, null, allowNoncoplanarFaces: allowNoncoplanarFaces);
 
         private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh.GeometryOperation op,
-            Dictionary<int, int> vertexSources = null)
+            Dictionary<int, int> vertexSources = null, bool allowNoncoplanarFaces = false)
         {
-            if (source.faceCount + cuts.Count > SerializationConsts.MAX_FACES_PER_MESH) return false;
+            int faceCount = source.faceCount + cuts.Count;
+            if (faceCount > SerializationConsts.MAX_FACES_PER_MESH) return false;
             int previewId = int.MaxValue;
             var affected = new HashSet<int>();
             var vertices = new Dictionary<(int,int), int>();
-            var previewPositions = op == null ? new Dictionary<int, Vector3>() : null;
+            var previewVertices = op == null ? new Dictionary<int, Vertex>() : null;
+            MMesh patch = null;
             var chords = new Dictionary<int,List<(int,int)>>();
             int Resolve(Endpoint p)
             {
@@ -196,7 +198,7 @@ namespace com.google.apps.peltzer.client.model.core
                     {
                         while (source.HasVertex(previewId)) --previewId;
                         id = previewId--;
-                        previewPositions.Add(id, p.Position);
+                        previewVertices.Add(id, new Vertex(id, p.Position));
                     }
                     else
                     {
@@ -216,18 +218,30 @@ namespace com.google.apps.peltzer.client.model.core
             Vector3 Position(int id)
             {
                 if (op != null) return op.GetCurrentVertexPositionMeshSpace(id);
-                return previewPositions.TryGetValue(id, out var point) ? point : source.VertexPositionInMeshCoords(id);
+                return previewVertices.TryGetValue(id, out var vertex) ? vertex.loc : source.VertexPositionInMeshCoords(id);
             }
 
-            bool ValidLoop(List<int> polygon)
+            bool ValidLoop(Face original, List<int> polygon)
             {
                 if (polygon.Count < 3 || polygon.Count > SerializationConsts.MAX_VERTICES_PER_FACE) return false;
-                // Commit recalculates normals in GeometryOperation. Check preview
-                // loops directly so a collapsed cut is rejected before release.
-                if (op != null) return true;
-                var normal = new MeshMath.PolygonNormal(Position(polygon[0]), Position(polygon[1]));
-                for (int i = 2; i < polygon.Count; i++) normal.Add(Position(polygon[i]));
-                return normal.Normal.sqrMagnitude >= 0.5f;
+                if (op != null) return true; // The committed revision goes through TryFinishTopology.
+                if (polygon.Count == 3)
+                {
+                    var normal = new MeshMath.PolygonNormal(Position(polygon[0]), Position(polygon[1]));
+                    normal.Add(Position(polygon[2]));
+                    return normal.Normal.sqrMagnitude >= 0.5f;
+                }
+
+                // Only the touched loops need a vertex lookup for triangulation.
+                // The patch never owns source face loops or builds a reverse table.
+                patch ??= new MMesh(source.id, Vector3.zero, Quaternion.identity, previewVertices,
+                    new Dictionary<int, Face>(), default, default, null);
+                foreach (int id in polygon)
+                    if (!previewVertices.ContainsKey(id)) previewVertices.Add(id, source.GetVertex(id));
+                var face = new Face(original.id, polygon.AsReadOnly(), previewVertices, original.properties);
+                if (!MeshFixer.PreviewCutFace(source, patch, face, allowNoncoplanarFaces, out int extra)) return false;
+                faceCount += extra;
+                return faceCount <= SerializationConsts.MAX_FACES_PER_MESH;
             }
 
             int Corner(List<int> polygon, int id, int other, Vector3 normal)
@@ -275,7 +289,7 @@ namespace com.google.apps.peltzer.client.model.core
                 if (!chords.TryGetValue(face.id, out var splits))
                 {
                     if (loop.Count == ids.Count) continue;
-                    if (!ValidLoop(loop)) return false;
+                    if (!ValidLoop(face, loop)) return false;
                     op?.ModifyFace(face.id, loop, face.properties);
                     continue;
                 }
@@ -300,7 +314,7 @@ namespace com.google.apps.peltzer.client.model.core
                     part.RemoveRange(i+1,j-i-1);
                 }
                 foreach (var polygon in polygons)
-                    if (!ValidLoop(polygon)) return false;
+                    if (!ValidLoop(face, polygon)) return false;
                 if (op == null) continue;
                 op.ModifyFace(face.id, loop, face.properties);
                 foreach (var part in polygons.Skip(1)) op.AddFace(part, face.properties);

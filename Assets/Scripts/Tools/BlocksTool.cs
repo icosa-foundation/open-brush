@@ -574,7 +574,7 @@ namespace TiltBrush
             }
             BeginOutline(0, false);
             bool valid = !(held || down) ||
-                batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts));
+                batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts, Config.AllowNoncoplanarFaces));
             m_Material.color = valid || !held ? Color.cyan : Color.red;
             bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
             // Mark just the grabbed chord of a snapped loop, so a long cut

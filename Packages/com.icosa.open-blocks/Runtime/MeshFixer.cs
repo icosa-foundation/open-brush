@@ -329,7 +329,7 @@ namespace com.google.apps.peltzer.client.model.core
             {
                 if (!mesh.TryGetFace(id, out var face) || MeshMath.AreVerticesCoplanar(mesh, face.vertexIds)) continue;
                 repair ??= mesh.StartOperation();
-                if (!SplitWarpedFace(source, mesh, repair, face, moved)) return false;
+                if (!SplitWarpedFace(source, mesh, repair, face, moved, out _)) return false;
             }
             if (repair == null) return true;
             repair.Commit();
@@ -356,9 +356,34 @@ namespace com.google.apps.peltzer.client.model.core
             return true;
         }
 
-        private static bool SplitWarpedFace(MMesh source, MMesh mesh, MMesh.GeometryOperation op,
-            Face face, HashSet<int> moved)
+        internal static bool PreviewCutFace(MMesh source, MMesh patch, Face face,
+            bool allowNoncoplanarFaces, out int extraFaces)
         {
+            extraFaces = 0;
+            if (allowNoncoplanarFaces || MeshMath.AreVerticesCoplanar(patch, face.vertexIds))
+                return ValidFace(patch, face);
+            return SplitWarpedFace(source, patch, null, face, null, out extraFaces);
+        }
+
+        private static bool SplitWarpedFace(MMesh source, MMesh mesh, MMesh.GeometryOperation op,
+            Face face, HashSet<int> moved, out int extraFaces)
+        {
+            // A held cut validates the same pieces without allocating persistent
+            // face IDs or committing changes to the source.
+            bool Emit(List<int> ids, bool keepId)
+            {
+                if (op == null)
+                {
+                    var corners = ids.AsReadOnly();
+                    return ValidFace(mesh, new Face(face.id, corners,
+                        mesh.CalculateLoopNormal(corners), face.properties));
+                }
+                if (keepId) op.ModifyFace(face.id, ids, face.properties);
+                else op.AddFace(ids, face.properties);
+                return true;
+            }
+
+            extraFaces = 0;
             var loop = face.vertexIds;
             List<int> remainder = null;
             do
@@ -392,12 +417,13 @@ namespace com.google.apps.peltzer.client.model.core
                     {
                         var tri = triangles[i];
                         var ids = new List<int> { tri.vertId0, tri.vertId1, tri.vertId2 };
-                        if (i == 0) op.ModifyFace(face.id, ids, face.properties);
-                        else op.AddFace(ids, face.properties);
+                        if (!Emit(ids, i == 0)) return false;
+                        if (i > 0) extraFaces++;
                     }
                     return true;
                 }
-                op.AddFace(new List<int> { previous, loop[index], next }, face.properties);
+                if (!Emit(new List<int> { previous, loop[index], next }, false)) return false;
+                extraFaces++;
                 // Keep one private working loop. Publish only the final remainder
                 // so an immutable face never refers to an intermediate edit.
                 if (remainder == null)
@@ -407,8 +433,7 @@ namespace com.google.apps.peltzer.client.model.core
                 }
                 remainder.RemoveAt(index);
             } while (!MeshMath.AreVerticesCoplanar(mesh, loop));
-            op.ModifyFace(face.id, loop, face.properties);
-            return true;
+            return Emit(remainder, true);
         }
     }
 }
