@@ -8,7 +8,6 @@ using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.csg;
 using com.google.apps.peltzer.client.model.export;
 using com.google.apps.peltzer.client.serialization;
-using TiltBrush.MeshEditing;
 using UnityEngine;
 using Operation = com.google.apps.peltzer.client.model.csg.CsgOperations.CsgOperation;
 
@@ -19,8 +18,6 @@ namespace TiltBrush
         private static readonly Operation[] BooleanModes =
             { Operation.SUBTRACT, Operation.INTERSECT, Operation.UNION, Operation.SPLIT, Operation.PAINT_INTERSECT };
         private int m_BooleanMode;
-        private MMesh m_Cutter;
-        private int m_CutterScaleSteps;
         private struct BooleanCandidate
         {
             public ModelWidget Widget;
@@ -49,37 +46,21 @@ namespace TiltBrush
 
         private static readonly string[] BooleanNames = { "Subtract", "Intersect", "Union", "Split", "Paint overlap" };
 
-        internal void SetBooleanShape(int preset)
-        {
-            ClearBooleanPreview();
-            var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset));
-            m_Cutter = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
-            m_CutterScaleSteps = 0;
-            m_ScaleRepeat = 0;
-            ClearMoveSnap();
-        }
-
         private static void ShowCutterHint()
         {
             OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                "Move the cutter inside a Blocks mesh or shape on the active layer.");
+                "Move the cutter inside a Blocks mesh on the active layer.");
         }
 
         private void UpdateBoolean(Ray ray, Quaternion rotation, bool down, bool held, bool desktop)
         {
-            if (m_Cutter == null) SetBooleanShape(0);
-            int previousScale = m_CutterScaleSteps;
+            int previousScale = m_ShapeScaleSteps;
             bool wasLocked = m_SnapLocked;
-            float cutterScale = PlacementScale(ref m_CutterScaleSteps, down, held, desktop);
             var center = desktop && FindTarget(ray, true, false, out var surface) ? surface.Point :
-                ray.GetPoint((desktop ? 0.6f : 0.08f) * App.METERS_TO_UNITS);
-            var size = m_Cutter.localBounds.size;
-            float scale = 0.15f * App.METERS_TO_UNITS * App.Scene.ActiveCanvas.Pose.scale * cutterScale /
-                Mathf.Max(size.x, size.y, size.z);
-            var frame = Matrix4x4.TRS(center, rotation, Vector3.one * scale) *
-                Matrix4x4.Translate(-m_Cutter.localBounds.center);
+                ray.GetPoint(0.6f * App.METERS_TO_UNITS);
+            var frame = ShapeFrame(ray, rotation, down, held, desktop, center);
             BeginOutline(0, false);
-            if (!UpdatePlacementSnap(m_Cutter, null, frame, MoveSnapPressure(desktop), false, desktop, out var correction))
+            if (!UpdatePlacementSnap(ShapeMesh, null, frame, MoveSnapPressure(desktop), false, desktop, out var correction))
             {
                 ClearBooleanPreview();
                 ClearMoveSnap();
@@ -87,9 +68,9 @@ namespace TiltBrush
                 return;
             }
             frame = correction * frame;
-            center = frame.MultiplyPoint3x4(m_Cutter.localBounds.center);
-            DrawWire(m_Cutter, frame);
-            var bounds = BlocksSnapGeometry.TransformBounds(m_Cutter.localBounds, frame);
+            center = frame.MultiplyPoint3x4(ShapeMesh.localBounds.center);
+            DrawWire(ShapeMesh, frame);
+            var bounds = BlocksSnapGeometry.TransformBounds(ShapeMesh.localBounds, frame);
             m_BooleanCandidates.Clear();
             foreach (var part in TargetParts())
             {
@@ -118,7 +99,7 @@ namespace TiltBrush
                 Color32 color = App.BrushColor.CurrentColor;
                 // A discrete size or lock change should update the cut at the
                 // same time as the wireframe, even inside the motion throttle.
-                bool immediate = down || previousScale != m_CutterScaleSteps || wasLocked != m_SnapLocked;
+                bool immediate = down || previousScale != m_ShapeScaleSteps || wasLocked != m_SnapLocked;
                 var choice = App.BrushColor.BlocksMaterial;
                 bool materialChanged = choice != m_CheckedMaterial || !color.Equals(m_CheckedColor);
                 if (materialChanged || NeedsBooleanCheck(operation, immediate))
@@ -147,7 +128,7 @@ namespace TiltBrush
                                 m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color, choice: choice);
                                 m_CutterMaterialSource = cutterDocument;
                             }
-                            cutter = m_Cutter.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
+                            cutter = ShapeMesh.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
                                 Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
                         }
                         try

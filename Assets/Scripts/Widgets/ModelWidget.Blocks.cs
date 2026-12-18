@@ -78,7 +78,7 @@ namespace TiltBrush
             return false;
         }
 
-        internal string CubePlacementIssue(CanvasScript canvas)
+        internal string ShapePlacementIssue(CanvasScript canvas)
         {
             var issue = LayerEditIssue(canvas);
             if (issue != null) return issue;
@@ -87,19 +87,19 @@ namespace TiltBrush
                 ? "This Blocks model has reached its mesh limit." : null;
         }
 
-        internal static ModelWidget PlaceBlocksCube(Vector3 worldCenter, float worldHalfSize, Quaternion worldRotation)
+        internal static ModelWidget PlaceBlocksShape(MMesh shape, Matrix4x4 frame)
         {
             var canvas = App.Scene.ActiveCanvas;
             var layerModel = LayerBlocksModel(canvas);
             if (layerModel != null)
             {
-                var issue = layerModel.CubePlacementIssue(canvas);
+                var issue = layerModel.ShapePlacementIssue(canvas);
                 if (issue != null)
                 {
                     OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush, issue);
                     return null;
                 }
-                return layerModel.AppendBlocksCube(worldCenter, worldHalfSize, worldRotation) ? layerModel : null;
+                return layerModel.AppendBlocksShape(shape, frame) ? layerModel : null;
             }
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
@@ -107,10 +107,11 @@ namespace TiltBrush
             var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor,
                 choice: App.BrushColor.BlocksMaterial);
             document.materials.Add(material);
-            document.meshes.Add(Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * 0.05f, material.materialId));
+            document.meshes.Add(shape.CloneTransformed(Matrix4x4.identity, 0, MMesh.GROUP_NONE,
+                Vector3.zero, Quaternion.identity, _ => material.materialId));
             return PlaceBlocksDocument(document, "Blocks Model", canvas,
-                TrTransform.TRS(worldCenter, worldRotation, 1),
-                worldHalfSize / (canvas.Pose.scale * 0.05f * App.METERS_TO_UNITS));
+                TrTransform.TRS(frame.MultiplyPoint3x4(Vector3.zero), frame.rotation, 1),
+                frame.MultiplyVector(Vector3.right).magnitude / (canvas.Pose.scale * App.METERS_TO_UNITS));
         }
 
         // Includes the X reflection on paired OBJ imports. Individual part
@@ -157,21 +158,20 @@ namespace TiltBrush
                 if (selectedSlots[i] >= originalCount) selectedSlots[i] = remap[selectedSlots[i] - originalCount];
         }
 
-        private bool AppendBlocksCube(Vector3 center, float halfSize, Quaternion rotation)
+        private bool AppendBlocksShape(MMesh shape, Matrix4x4 shapeToWorld)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
             var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
-            var frame = worldToNative * Matrix4x4.TRS(center, rotation, Vector3.one * halfSize);
+            var frame = worldToNative * shapeToWorld;
             var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor,
                 choice: App.BrushColor.BlocksMaterial);
             return EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
                 int id = BlocksModelImporter.MeshIds(doc).Next();
-                var cube = Primitives.AxisAlignedBox(id, Vector3.zero, Vector3.one, material.materialId);
                 // Preserve the import origin on save/reopen, just as Move/Clone does.
                 var origin = doc.GetModelOrigin();
-                meshes.Add(CopyBlocksPart(cube, id, MMesh.GROUP_NONE, frame, _ => material.materialId, origin));
+                meshes.Add(CopyBlocksPart(shape, id, MMesh.GROUP_NONE, frame, _ => material.materialId, origin));
                 return meshes;
             }, material);
         }

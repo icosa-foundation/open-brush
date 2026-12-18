@@ -361,11 +361,11 @@ namespace TiltBrush
         private static void CheckBlocksGestures()
         {
             var tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
-            tool.SelectMode(BlocksTool.EditMode.Cube);
+            tool.SelectMode(BlocksTool.EditMode.PlaceShape);
             var ray = new Ray(new Vector3(10, 10, 0), Vector3.forward);
             tool.UpdateGesture(ray, Quaternion.identity, true, true, false, Vector2.zero);
             tool.UpdateGesture(ray, Quaternion.identity, false, false, false, Vector2.zero);
-            Assert.AreEqual(BlocksTool.EditMode.Cube, tool.Mode);
+            Assert.AreEqual(BlocksTool.EditMode.PlaceShape, tool.Mode);
             Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit), "Mouse ray picks the new cube");
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.IsNotNull(hit.Widget.EditableBlocksDocument);

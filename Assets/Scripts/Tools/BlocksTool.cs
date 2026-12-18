@@ -9,16 +9,17 @@ using System.Collections.Generic;
 using OpenBrush.Multiplayer;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TiltBrush.MeshEditing;
 
 namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { Cube, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper, Erase, Select }
+        public enum EditMode { PlaceShape, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper, Erase, Select }
         internal enum Element { Face, Edge, Vertex }
         private enum CutMode { Face, Loop, Plane }
         private CutMode m_CutMode;
-        public EditMode Mode { get; private set; } = EditMode.Cube;
+        public EditMode Mode { get; private set; } = EditMode.PlaceShape;
         internal event Action ModeChanged;
         private Texture2D m_ModeIcon;
 
@@ -94,7 +95,7 @@ namespace TiltBrush
             ModeChanged?.Invoke();
         }
 
-        private const float DefaultCubeHalfSize = 0.05f * App.METERS_TO_UNITS;
+        private const float ShapeDiameter = 0.1f; // Native metres, before thumbstick scaling.
         private const float HandJitter = 0.001f * App.METERS_TO_UNITS;
         private const float FaceDepth = 0.015f * App.METERS_TO_UNITS;
         private static readonly int[] CubeOutline = { 0, 1, 3, 2, 0, 4, 5, 1, 5, 7, 3, 7, 6, 2, 6, 4 };
@@ -187,12 +188,52 @@ namespace TiltBrush
         }
 
         private CanvasScript m_PlacementCanvas;
-        private int m_CubeScaleSteps;
-        private float m_CubeHalfSize;
-        private Pose m_CubePose;
-        private MMesh m_CubeSnapSource;
-        private Mesh m_CubePreviewMesh;
-        private Material m_CubePreviewMaterial;
+        private int m_ShapeScaleSteps;
+        private Matrix4x4 m_PlacementFrame;
+        private MMesh m_ShapeMesh;
+        private Mesh m_ShapePreviewMesh;
+        private Material m_ShapePreviewMaterial;
+
+        internal int ShapePreset { get; private set; }
+        internal event Action ShapeChanged;
+
+        private MMesh ShapeMesh => m_ShapeMesh ??= BuildShape(ShapePreset);
+
+        private static MMesh BuildShape(int preset)
+        {
+            if (preset == 0)
+                return Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one * (ShapeDiameter * 0.5f), 0);
+            var poly = EditableModelManager.Evaluate(ProceduralShapes.CreateRecipe(preset));
+            var mesh = EditableModelWidget.BuildBlocksMesh(poly, Vector3.one, 0);
+            var size = mesh.localBounds.size;
+            float scale = ShapeDiameter / Mathf.Max(size.x, size.y, size.z);
+            var normalize = Matrix4x4.Scale(Vector3.one * scale) * Matrix4x4.Translate(-mesh.localBounds.center);
+            return mesh.CloneTransformed(normalize, 0, MMesh.GROUP_NONE, Vector3.zero, Quaternion.identity);
+        }
+
+        internal void SelectShape(int preset)
+        {
+            if (!ProceduralShapes.IsPresetVisible(preset) || preset == ShapePreset) return;
+            var mesh = BuildShape(preset);
+            SuspendGesture();
+            ShapePreset = preset;
+            m_ShapeMesh = mesh;
+            if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
+            m_ShapePreviewMesh = null;
+            ShapeChanged?.Invoke();
+        }
+
+        // Placement and Boolean use the same hand offset, size, orientation and native geometry.
+        private Matrix4x4 ShapeFrame(Ray ray, Quaternion rotation, bool down, bool held, bool desktop,
+            Vector3 desktopCenter)
+        {
+            float scale = App.METERS_TO_UNITS * (desktop && Mode == EditMode.PlaceShape ? 1f :
+                PlacementScale(ref m_ShapeScaleSteps, down, held, desktop));
+            var center = desktop ? desktopCenter :
+                ray.GetPoint(0.11f * App.METERS_TO_UNITS + ShapeDiameter * 0.5f * scale);
+            return Matrix4x4.TRS(center, rotation, Vector3.one * scale);
+        }
+
         private Vector2 m_CutMouseDrag;
         private int m_PlaneAxis = -1;
         // Release must use the same face repair policy as the last displayed cut.
@@ -233,7 +274,8 @@ namespace TiltBrush
             ReleaseGeometryCaches();
             if (m_SnapPreviewMaterial != null) Destroy(m_SnapPreviewMaterial);
             if (m_BooleanTargetMaterial != null) Destroy(m_BooleanTargetMaterial);
-            if (m_CubePreviewMaterial != null) Destroy(m_CubePreviewMaterial);
+            if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
+            if (m_ShapePreviewMaterial != null) Destroy(m_ShapePreviewMaterial);
             if (m_Material != null) Destroy(m_Material);
             base.OnDestroy();
         }
@@ -434,14 +476,13 @@ namespace TiltBrush
                 UpdateSubdivision(ray, rotation, down, held, desktop, mouseDelta);
                 return;
             }
-            if (Mode != EditMode.Cube)
+            if (Mode != EditMode.PlaceShape)
             {
                 UpdateElements(ray, rotation, down, held, desktop, mouseDelta);
                 return;
             }
 
             var canvas = App.Scene.ActiveCanvas;
-            var axes = canvas.transform.rotation;
             if (m_PlacementCanvas != null && m_PlacementCanvas != canvas)
             {
                 CancelGesture();
@@ -450,16 +491,13 @@ namespace TiltBrush
             if (!desktop && m_PlacementCanvas != null && !held)
             {
                 // Trigger release may move the brush or drop the snap modifier.
-                FinishCube(desktop);
+                FinishPlacement(desktop);
                 return;
             }
-            // Keep the default reach and move larger cubes away from the hand.
-            m_CubeHalfSize = DefaultCubeHalfSize *
-                (desktop ? 1f : PlacementScale(ref m_CubeScaleSteps, down, held, desktop));
-            var center = ray.GetPoint(desktop ? 0.6f * App.METERS_TO_UNITS :
-                0.11f * App.METERS_TO_UNITS + m_CubeHalfSize);
-            BeginOutline(CubeOutline.Length, false);
-            bool blocked = !desktop && ModelWidget.LayerBlocksModel(canvas)?.CubePlacementIssue(canvas) != null;
+            var frame = ShapeFrame(ray, desktop ? canvas.transform.rotation : rotation, down, held, desktop,
+                ray.GetPoint(0.6f * App.METERS_TO_UNITS));
+            BeginOutline(0, false);
+            bool blocked = !desktop && ModelWidget.LayerBlocksModel(canvas)?.ShapePlacementIssue(canvas) != null;
             if (blocked)
             {
                 ClearMoveSnap();
@@ -467,32 +505,27 @@ namespace TiltBrush
             }
             else if (!desktop)
             {
-                // Use the same pressure thresholds, target lock and guides as Move.
-                // The native box is centered at zero with unit half-extents.
-                m_CubeSnapSource ??= Primitives.AxisAlignedBox(0, Vector3.zero, Vector3.one, 0);
-                var frame = Matrix4x4.TRS(center, axes, Vector3.one * m_CubeHalfSize);
-                if (!UpdatePlacementSnap(m_CubeSnapSource, null, frame, MoveSnapPressure(false),
+                if (!UpdatePlacementSnap(ShapeMesh, null, frame, MoveSnapPressure(false),
                     false, false, out var correction))
                 {
                     CancelGesture();
                     EatInput();
                     return;
                 }
-                center = correction.MultiplyPoint3x4(center);
-                axes = correction.rotation * axes;
+                frame = correction * frame;
             }
-            ShowCube(center, axes, blocked);
+            ShowPlacement(frame, blocked);
             if (down) m_PlacementCanvas = canvas;
             if (m_PlacementCanvas == null) return;
-            m_CubePose = new Pose(center, axes);
-            if (!held) FinishCube(desktop);
+            m_PlacementFrame = frame;
+            if (!held) FinishPlacement(desktop);
         }
 
-        private void FinishCube(bool desktop)
+        private void FinishPlacement(bool desktop)
         {
             if (SnapReferenceValid())
             {
-                var placed = ModelWidget.PlaceBlocksCube(m_CubePose.position, m_CubeHalfSize, m_CubePose.rotation);
+                var placed = ModelWidget.PlaceBlocksShape(ShapeMesh, m_PlacementFrame);
                 if (placed != null && !desktop)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
             }
@@ -925,13 +958,17 @@ namespace TiltBrush
         private static Vector3 BoxCorner(Vector3 min, Vector3 max, int i) =>
             new Vector3((i & 1) == 0 ? min.x : max.x, (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
 
-        private void ShowCube(Vector3 center, Quaternion rotation, bool blocked)
+        private void ShowPlacement(Matrix4x4 frame, bool blocked)
         {
-            if (m_CubePreviewMesh == null) m_CubePreviewMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            if (m_CubePreviewMaterial == null)
-                m_CubePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
+            if (m_ShapePreviewMesh == null)
+            {
+                m_ShapePreviewMesh = new Mesh { name = "Blocks placement preview" };
+                BlocksModelImporter.FillMesh(m_ShapePreviewMesh, ShapeMesh, new Dictionary<int, int>());
+            }
+            if (m_ShapePreviewMaterial == null)
+                m_ShapePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
             m_Material.color = blocked ? Color.red : Color.cyan;
-            var material = m_CubePreviewMaterial;
+            var material = m_ShapePreviewMaterial;
             var choice = App.BrushColor.BlocksMaterial;
             if (!blocked && choice != BlocksMaterialChoice.Color)
             {
@@ -943,13 +980,10 @@ namespace TiltBrush
                 tint.a = 0.6f;
                 material.SetColor("_Tint", tint);
             }
-            Graphics.DrawMesh(m_CubePreviewMesh, Matrix4x4.TRS(center, rotation, Vector3.one * (2 * m_CubeHalfSize)),
+            // FillMesh emits Open Brush units. The topology wire uses native metres.
+            Graphics.DrawMesh(m_ShapePreviewMesh, frame * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS),
                 material, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
-            for (int i = 0; i < CubeOutline.Length; i++)
-            {
-                var sign = BoxCorner(-Vector3.one, Vector3.one, CubeOutline[i]);
-                m_Outline.SetPosition(i, center + rotation * (sign * m_CubeHalfSize));
-            }
+            DrawWire(ShapeMesh, frame);
         }
     }
 }
