@@ -168,7 +168,8 @@ namespace TiltBrush
         private Material m_CubePreviewMaterial;
         private Vector2 m_CutMouseDrag;
         private int m_PlaneAxis = -1;
-        private readonly List<(FaceHit part, List<MeshSubdivision.Cut> cuts)> m_CutPreview = new();
+        // Release must use the same face repair policy as the last displayed cut.
+        private readonly List<(FaceHit part, List<MeshSubdivision.Cut> cuts, bool allowNoncoplanar)> m_CutPreview = new();
         private (CutMode mode, (int, int) first, (int, int) second, bool allowNoncoplanar)? m_SnappedCutKey;
         private MeshSubdivision.PreviewBuffers m_CutBuffers;
         private bool m_CutValid;
@@ -557,7 +558,7 @@ namespace TiltBrush
                     var candidates = part.Mesh.faceCount <= DirectPickFaceLimit ? null :
                         BlocksSnapGeometry.Get(m_SnapGeometry, part.Mesh).PlaneFaces(plane);
                     var cuts = MeshSubdivision.Plane(part.Mesh, plane, candidates);
-                    if (cuts.Count > 0) batches.Add((part, cuts));
+                    if (cuts.Count > 0) batches.Add((part, cuts, allowNoncoplanar));
                 }
             }
             else
@@ -582,7 +583,7 @@ namespace TiltBrush
                 var cuts = reuseCut ? previousCuts :
                     m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
                     new List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
-                if (cuts.Count > 0) batches.Add((hit, cuts));
+                if (cuts.Count > 0) batches.Add((hit, cuts, allowNoncoplanar));
             }
             if (batches.Count == 0)
             {
@@ -597,7 +598,7 @@ namespace TiltBrush
                 m_CutBuffers ??= new MeshSubdivision.PreviewBuffers();
                 foreach (var batch in batches)
                 {
-                    if (MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts, allowNoncoplanar, m_CutBuffers)) continue;
+                    if (MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts, batch.allowNoncoplanar, m_CutBuffers)) continue;
                     valid = false;
                     break;
                 }
@@ -609,7 +610,7 @@ namespace TiltBrush
             bool mark = snapped && valid && !desktop;
             PreparePreviewLines(gpu ? 0 : batches.Sum(batch => batch.cuts.Count) + (mark ? 2 : 0), false);
             int index = 0;
-            foreach (var (part, cuts) in batches)
+            foreach (var (part, cuts, _) in batches)
             {
                 var frame = part.NativeMeshToWorld;
                 foreach (var cut in cuts)
@@ -656,12 +657,11 @@ namespace TiltBrush
         private void CommitSubdivision(bool desktop)
         {
             if (m_CutPreview.Count == 0) return;
-            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             bool applied = m_CutValid && m_Target.Widget.EditBlocksMeshes(doc =>
             {
                 // All parts must still belong to this revision. Keep the operation atomic.
                 var result = new List<MMesh>(doc.meshes);
-                foreach (var (part, cuts) in m_CutPreview)
+                foreach (var (part, cuts, allowNoncoplanar) in m_CutPreview)
                 {
                     if (!part.Matches(doc)) return null;
                     var revision = MeshSubdivision.Apply(part.Mesh, cuts, allowNoncoplanar);
