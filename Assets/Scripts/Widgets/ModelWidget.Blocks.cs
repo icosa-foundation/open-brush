@@ -226,8 +226,12 @@ namespace TiltBrush
                 Config.AllowNoncoplanarFaces));
 
         internal bool MoveBlocksVertices(int meshId, IReadOnlyList<int> vertices, Matrix4x4 motion)
-            => EditBlocksMesh(meshId, mesh => MeshReshape.MoveVertices(mesh, vertices, motion,
-                null, Config.AllowNoncoplanarFaces));
+            => EditBlocksMesh(meshId, mesh =>
+            {
+                var result = MeshReshape.MoveVertices(mesh, vertices, new MeshReshape.Motion(motion),
+                    null, Config.AllowNoncoplanarFaces, out var affected);
+                return affected?.Count > 0 ? result : null;
+            });
 
         internal bool PaintBlocksFace(BlocksTool.FaceHit hit, Color32 color, bool wholeMesh = false,
             BlocksSurfaceStroke stroke = null)

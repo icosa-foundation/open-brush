@@ -441,8 +441,17 @@ namespace TiltBrush
                     continue;
                 }
                 if (Mode != EditMode.Extrude)
+                {
                     part.Candidate = MeshReshape.MoveVertices(part.Hit.Mesh, part.Vertices, part.Motion,
                         m_PreviewWeld, m_PreviewAllowNoncoplanar, out part.AffectedFaces);
+                    // A rigid group motion can leave individual parts fixed on the pivot.
+                    // Keep those revisions intact without rejecting the rest of the grab.
+                    if (part.AffectedFaces?.Count == 0)
+                    {
+                        part.Candidate = null;
+                        continue;
+                    }
+                }
                 else
                 {
                     if (preview && mergeDistance > 0) part.CollapsedCaps ??= new HashSet<(int, int)>();
