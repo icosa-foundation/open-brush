@@ -650,6 +650,7 @@ namespace TiltBrush
             bool wasValid = m_PreviewValid;
             var previous = wasValid ? m_VertexContact : null;
             var motion = DragMotion(ray, rotation, desktop, delta, out _);
+            int previousTaperSteps = m_TaperSteps;
             float taper = 1;
             if (Mode == EditMode.Extrude)
             {
@@ -660,6 +661,12 @@ namespace TiltBrush
             // Signal the transition only. The last accepted pose is still the
             // one that will be committed if the controller releases here.
             if (!desktop && held && wasValid && !m_PreviewValid) SignalRejectedEdit();
+            if (!desktop && held && m_PreviewValid && m_TaperSteps != previousTaperSteps)
+            {
+                // Distinguish a point and a straight extrusion from intermediate taper steps.
+                float duration = taper == 0 || taper == 1 ? 0.05f : 0.025f;
+                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, duration);
+            }
             if (!desktop && held && m_PreviewValid && m_VertexContact is { } contact)
             {
                 ShowPoint(contact.Point, weld: WeldVertexId.HasValue);
