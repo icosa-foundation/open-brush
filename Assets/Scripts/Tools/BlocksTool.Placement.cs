@@ -51,6 +51,7 @@ namespace TiltBrush
             }
             else
             {
+                m_FrameExpansion = Vector3.zero;
                 if (!TryShapeFrame(ray, rotation, down, held, desktop, out frame, blocked))
                 {
                     if (boolean) ClearBooleanPreview();
@@ -78,7 +79,7 @@ namespace TiltBrush
             }
             ShowPlacement(frame, blocked);
             if (!commit) return;
-            var placed = ModelWidget.PlaceBlocksShape(ShapeMesh, frame);
+            var placed = ModelWidget.PlaceBlocksShape(PlacementGeometry(), frame);
             if (placed == null) return;
             if (m_HasSnapPreview && !RefreshSnapReference()) ClearMoveSnap();
             if (!desktop) InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
@@ -141,6 +142,13 @@ namespace TiltBrush
                     m_FillDirection[axis] = Mathf.Sign(delta[axis]);
                 shift[axis] *= m_FillDirection[axis];
             }
+            if (ShapePreset == FramePreset)
+            {
+                // Preserve the anchor shift, but grow the XZ profile by translating
+                // each corner and its matching inner corner the same distance.
+                m_FrameExpansion = new Vector3(Mathf.Abs(shift.x), 0, Mathf.Abs(shift.z));
+                scale.x = scale.z = 1;
+            }
             return m_InsertStart * Matrix4x4.TRS(shift, Quaternion.identity, scale);
         }
 
@@ -173,6 +181,56 @@ namespace TiltBrush
                 }
             }
             return m_ShapeCells * WorldGridSize / ShapeDiameter;
+        }
+
+        private Vector3 m_FrameExpansion;
+        private readonly FramePreview m_FrameSurface = new();
+        private readonly FramePreview m_FrameWire = new();
+
+        // Frame contours are centered in XZ. The straight spans connect the four
+        // corner groups, so translating the groups also preserves corner radii.
+        private static Vector3 ExpandCorner(Vector3 point, Vector3 expansion)
+        {
+            point.x += Mathf.Sign(point.x) * expansion.x;
+            point.z += Mathf.Sign(point.z) * expansion.z;
+            return point;
+        }
+
+        private MMesh PlacementGeometry()
+        {
+            if (m_FrameExpansion == Vector3.zero) return ShapeMesh;
+            var result = ShapeMesh.Clone();
+            var edit = result.StartOperation();
+            foreach (var vertex in ShapeMesh.GetVertices())
+                edit.ModifyVertexMeshSpace(vertex.id, ExpandCorner(vertex.loc, m_FrameExpansion));
+            edit.Commit();
+            result.RecalcBounds();
+            return result;
+        }
+
+        // During a drag, update only vertex positions. Build the editable mesh
+        // on placement or when the Boolean tool actually evaluates a cut.
+        private sealed class FramePreview
+        {
+            private Mesh m_Mesh;
+            private Vector3[] m_Original, m_Positions;
+            private Vector3 m_Expansion;
+
+            public void Update(Mesh mesh, Vector3 expansion)
+            {
+                if (mesh != m_Mesh)
+                {
+                    m_Mesh = mesh;
+                    m_Original = mesh.vertices;
+                    m_Positions = new Vector3[m_Original.Length];
+                    m_Expansion = Vector3.zero;
+                }
+                if (m_Expansion == expansion) return;
+                m_Expansion = expansion;
+                for (int i = 0; i < m_Original.Length; i++)
+                    m_Positions[i] = ExpandCorner(m_Original[i], expansion);
+                mesh.SetVertices(m_Positions);
+            }
         }
 
         private MMesh m_ShapeMesh;
@@ -311,6 +369,7 @@ namespace TiltBrush
             SuspendGesture();
             ShapePreset = preset;
             // Slider drags can change the value many times before the next placement preview.
+            m_FrameExpansion = Vector3.zero;
             m_ShapeMesh = null;
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             m_ShapePreviewMesh = null;

@@ -843,6 +843,8 @@ namespace TiltBrush
                 m_ShapePreviewMesh = new Mesh { name = "Blocks placement preview" };
                 BlocksModelImporter.FillMesh(m_ShapePreviewMesh, ShapeMesh, new Dictionary<int, int>());
             }
+            if (ShapePreset == FramePreset)
+                m_FrameSurface.Update(m_ShapePreviewMesh, m_FrameExpansion * App.METERS_TO_UNITS);
             if (m_ShapePreviewMaterial == null)
                 m_ShapePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
             m_Material.color = blocked ? Color.red : Color.cyan;

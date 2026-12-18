@@ -42,6 +42,7 @@ namespace TiltBrush
         private string m_BooleanFailure;
         private readonly BlocksResultPreview m_BooleanPreview = new();
         private Material m_BooleanTargetMaterial;
+        private Vector3 m_CheckedFrameExpansion;
         private readonly List<MMesh> m_SubtractedParts = new();
 
         private static readonly string[] BooleanNames = { "Subtract", "Intersect", "Union", "Split", "Paint overlap" };
@@ -56,7 +57,9 @@ namespace TiltBrush
         {
             var center = frame.MultiplyPoint3x4(ShapeMesh.localBounds.center);
             DrawWire(ShapeMesh, frame);
-            var bounds = BlocksSnapGeometry.TransformBounds(ShapeMesh.localBounds, frame);
+            var localBounds = ShapeMesh.localBounds;
+            localBounds.extents += m_FrameExpansion;
+            var bounds = BlocksSnapGeometry.TransformBounds(localBounds, frame);
             m_BooleanCandidates.Clear();
             foreach (var part in TargetParts())
             {
@@ -92,6 +95,7 @@ namespace TiltBrush
                     ResetBooleanCheck();
                     if (materialChanged) m_CutterMaterialSource = null;
                     m_CheckedOperation = operation;
+                    m_CheckedFrameExpansion = m_FrameExpansion;
                     m_CheckedColor = color;
                     m_CheckedMaterial = choice;
                     m_NextOverlapCheck = Time.unscaledTime + 0.1f;
@@ -113,7 +117,7 @@ namespace TiltBrush
                                 m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color, choice: choice);
                                 m_CutterMaterialSource = cutterDocument;
                             }
-                            cutter = ShapeMesh.CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
+                            cutter = PlacementGeometry().CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
                                 Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
                         }
                         try
@@ -211,6 +215,8 @@ namespace TiltBrush
         {
             // Only candidates up to the first real hit can influence the result.
             // Throttle moving previews, but always check the exact pose on apply.
+            if ((immediate || Time.unscaledTime >= m_NextOverlapCheck) &&
+                m_CheckedFrameExpansion != m_FrameExpansion) return true;
             if (operation != m_CheckedOperation ||
                 m_CheckedCandidates.Count == 0 || m_CheckedCandidates.Count > m_BooleanCandidates.Count ||
                 (m_BooleanTargetIndex < 0 && m_CheckedCandidates.Count != m_BooleanCandidates.Count)) return true;
