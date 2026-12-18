@@ -169,6 +169,7 @@ namespace TiltBrush
         private Vector2 m_CutMouseDrag;
         private int m_PlaneAxis = -1;
         private readonly List<(FaceHit part, List<MeshSubdivision.Cut> cuts)> m_CutPreview = new();
+        private (CutMode mode, (int, int) first, (int, int) second, bool allowNoncoplanar)? m_SnappedCutKey;
         private bool m_CutValid;
         private bool Dragging => m_Target.Face != null;
 
@@ -289,6 +290,7 @@ namespace TiltBrush
             m_CutMouseDrag = Vector2.zero;
             m_PlaneAxis = -1;
             m_CutPreview.Clear();
+            m_SnappedCutKey = null;
             m_Pull = 0;
             m_TaperSteps = 0;
             EndSweep();
@@ -476,6 +478,9 @@ namespace TiltBrush
                 return;
             }
             // A missed sample removes the preview and must also disarm the previous cut.
+            var previousKey = m_SnappedCutKey;
+            var previousCuts = previousKey.HasValue && m_CutPreview.Count == 1 ? m_CutPreview[0].cuts : null;
+            m_SnappedCutKey = null;
             m_CutPreview.Clear();
             void SetCutValidity(bool valid)
             {
@@ -523,6 +528,8 @@ namespace TiltBrush
             var inverse = hit.LocalToWorld.inverse;
             var batches = m_CutPreview;
             bool snapped = false;
+            bool reuseCut = false;
+            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             if (m_CutMode == CutMode.Plane)
             {
                 Vector3 point = desktop ? hit.Point : ray.origin;
@@ -563,7 +570,15 @@ namespace TiltBrush
                 bool snap = SnapHeld(desktop);
                 snapped = snap && (m_CutMode == CutMode.Loop ||
                     FaceSubdivision.TrySnapCut(hit.Mesh, hit.Face, ref first, ref second));
-                var cuts = m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
+                // The gesture locks the mesh revision and face. While snapped,
+                // the endpoint IDs determine the corners or exact edge midpoints.
+                if (Dragging && snapped)
+                {
+                    m_SnappedCutKey = (m_CutMode, first.Edge, second.Edge, allowNoncoplanar);
+                    reuseCut = previousCuts != null && previousKey == m_SnappedCutKey;
+                }
+                var cuts = reuseCut ? previousCuts :
+                    m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
                     new List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
                 if (cuts.Count > 0) batches.Add((hit, cuts));
             }
@@ -573,8 +588,17 @@ namespace TiltBrush
                 return;
             }
             BeginOutline(0, false);
-            bool valid = !(held || down) ||
-                batches.All(batch => MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts, Config.AllowNoncoplanarFaces));
+            bool valid = true;
+            if (reuseCut) valid = m_CutValid;
+            else if (held || down)
+            {
+                foreach (var batch in batches)
+                {
+                    if (MeshSubdivision.CanApply(batch.part.Mesh, batch.cuts, allowNoncoplanar)) continue;
+                    valid = false;
+                    break;
+                }
+            }
             m_Material.color = valid || !held ? Color.cyan : Color.red;
             bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
             // Mark just the grabbed chord of a snapped loop, so a long cut

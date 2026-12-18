@@ -10,7 +10,9 @@ namespace com.google.apps.peltzer.client.model.core
         public struct Endpoint
         {
             public Vector3 Position { get; internal set; }
-            internal int Start, End; // Equal IDs indicate an existing corner.
+            internal int Start, End;
+            // Equal IDs indicate an existing corner. Preserve traversal order for loop cuts.
+            public (int start, int end) Edge => (Start, End);
         }
 
         // Use the nearest end of this edge within Open Blocks' reuse tolerance.
