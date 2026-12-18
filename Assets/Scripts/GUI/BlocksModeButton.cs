@@ -14,6 +14,7 @@ namespace TiltBrush
         {
             base.Start();
             m_Tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
+            if (m_Mode == BlocksTool.EditMode.Select) m_Tool.SelectionIcon = m_ButtonTexture;
             m_Tool.ModeChanged += UpdateVisuals;
             UpdateVisuals();
         }

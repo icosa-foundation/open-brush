@@ -738,6 +738,24 @@ namespace TiltBrush
             return ResolveMeshSelection(canvas, indices, stamp ? targets[0].Mesh : null);
         }
 
+        internal bool HasMeshSelection => MeshMode && m_Selection.Count > 0;
+        internal Texture2D SelectionIcon { get; set; }
+
+        internal static void SelectConvertedMeshes(CanvasScript canvas, List<int> slots)
+        {
+            var panel = SketchSurfacePanel.m_Instance;
+            panel.RequestHideActiveTool(true);
+            panel.EnableSpecificTool(ToolType.BlocksTool);
+            var tool = (BlocksTool)panel.GetToolOfType(ToolType.BlocksTool);
+            tool.CancelGesture();
+            tool.SelectMode(EditMode.Select, tool.SelectionIcon);
+            var picks = tool.ResolveMeshSelection(canvas, slots);
+            if (picks == null) return;
+            // Removal and sweep history operate on contiguous groups.
+            tool.m_Selection.AddRange(picks.OrderBy(hit => hit.Mesh.groupId));
+            tool.EatInput();
+        }
+
         private List<FaceHit> ResolveMeshSelection(CanvasScript canvas, List<int> indices, MMesh stampSource = null)
         {
             // The edit can replace the owning widget, the part transforms and the meshes.

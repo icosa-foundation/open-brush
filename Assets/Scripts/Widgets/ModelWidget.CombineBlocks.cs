@@ -14,99 +14,206 @@ namespace TiltBrush
 {
     public partial class ModelWidget
     {
-        internal static bool CanCombineBlocksSelection()
+        internal struct ConversionSummary
+        {
+            internal int Models, Shapes, Native, Editable, Images, Videos, Strokes, Other;
+            internal bool Blocked;
+            internal int Count => Models + Shapes + Native;
+            internal int Total => Count + Editable + Images + Videos + Strokes + Other;
+            internal bool Available => !Blocked && Count > 0;
+        }
+
+        internal static ConversionSummary InspectBlocksSelection(List<GrabWidget> sources = null)
         {
             var selection = SelectionManager.m_Instance;
-            if (selection == null || !selection.HasSelection || selection.SelectedStrokeCount != 0 ||
-                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
-
-            int count = 0;
-            foreach (var selected in selection.SelectedWidgets)
+            if (selection == null || !selection.HasSelection) return default;
+            var summary = new ConversionSummary { Strokes = selection.SelectedStrokeCount };
+            foreach (var item in selection.SelectedWidgets)
             {
-                if (!(selected is ModelWidget widget) || widget.Pinned || !widget.gameObject.activeInHierarchy ||
-                    !string.IsNullOrEmpty(widget.Subtree) || widget.SymmetryPeerGroup != null) return false;
-                bool hasTopology = widget is EditableModelWidget shape ? shape.m_PolyMesh != null :
-                    (widget.EditableBlocksDocument ?? widget.Model?.BlocksSource) != null;
-                if (!hasTopology) return false;
-                ++count;
+                if (item is ImageWidget) { ++summary.Images; continue; }
+                if (item is VideoWidget) { ++summary.Videos; continue; }
+                if (item is not ModelWidget widget || widget.Pinned || !widget.gameObject.activeInHierarchy ||
+                    !string.IsNullOrEmpty(widget.Subtree) || widget.SymmetryPeerGroup != null)
+                {
+                    ++summary.Other;
+                    continue;
+                }
+                if (widget.EditableBlocksDocument != null && !widget.BlocksSnapshotOnly)
+                {
+                    ++summary.Editable;
+                    continue;
+                }
+                if (widget is EditableModelWidget shape)
+                {
+                    if (shape.m_PolyMesh == null) { ++summary.Other; continue; }
+                    ++summary.Shapes;
+                }
+                else if (widget.EditableBlocksDocument != null || widget.Model?.BlocksSource != null)
+                    ++summary.Native;
+                else if (widget.HasConvertibleGeometry()) ++summary.Models;
+                else { ++summary.Other; continue; }
+                sources?.Add(widget);
             }
-            return count >= 2;
+            if (summary.Count > 0)
+            {
+                var owner = LayerBlocksModel(App.Scene.ActiveCanvas);
+                summary.Blocked = MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM ||
+                    (owner != null && (owner.Pinned || owner.SymmetryPeerGroup != null));
+            }
+            return summary;
         }
+
+        private bool HasConvertibleGeometry()
+        {
+            if (Model == null || IsVoxModel() || m_ObjModelScript?.m_SkinnedMeshChildren?.Length > 0) return false;
+            bool any = false;
+            foreach (var filter in GetMeshes())
+            {
+                if (filter == null || !filter.gameObject.activeInHierarchy) continue;
+                var mesh = filter.sharedMesh;
+                if (mesh == null || !mesh.isReadable || !filter.TryGetComponent<MeshRenderer>(out _)) return false;
+                for (int slot = 0; slot < mesh.subMeshCount; ++slot)
+                {
+                    if (mesh.GetIndexCount(slot) == 0) continue;
+                    if (mesh.GetTopology(slot) != MeshTopology.Triangles) return false;
+                    any = true;
+                }
+            }
+            return any;
+        }
+
+        internal static bool CanCombineBlocksSelection() => InspectBlocksSelection().Available;
 
         internal static void CombineBlocksSelection()
         {
-            if (!CanCombineBlocksSelection()) return;
-            var selected = SelectionManager.m_Instance.SelectedWidgets.ToList();
+            var selected = new List<GrabWidget>();
+            if (!InspectBlocksSelection(selected).Available) return;
             var canvas = App.Scene.ActiveCanvas;
             var rotation = canvas.transform.rotation;
             var origin = selected[0].transform.position;
             float units = App.METERS_TO_UNITS;
             var modelToWorld = Matrix4x4.TRS(origin, rotation, Vector3.one * (canvas.Pose.scale * units));
-            var worldToModel = modelToWorld.inverse;
+            PeltzerFile result;
+            try
+            {
+                result = BuildBlocksSelection(selected, modelToWorld.inverse);
+                string limitError = result.SerializationLimitError();
+                if (limitError != null) throw new InvalidOperationException(limitError);
+            }
+            catch (Exception error)
+            {
+                OutputWindowScript.Error($"Cannot convert selection to Blocks. {error.Message}");
+                return;
+            }
+
+            var slots = Enumerable.Range(0, result.meshes.Count).ToList();
+            var destination = LayerBlocksModel(canvas);
+            if (destination != null)
+            {
+                var command = destination.AppendBlocksCommand(result, modelToWorld, slots);
+                if (command == null) return;
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ConvertSelectionCommand(selected, command));
+            }
+            else
+            {
+                var center = result.GetModelOrigin();
+                var pose = TrTransform.TRS(modelToWorld.MultiplyPoint3x4(center), rotation, 1);
+                PlaceBlocksDocument(result, "Blocks Model", canvas, pose, 1, combinedSelection: selected);
+            }
+            SelectionManager.m_Instance.RemoveFromSelection(false);
+            BlocksTool.SelectConvertedMeshes(canvas, slots);
+        }
+
+        // End the entire Open Brush selection first, baking its transform on the original
+        // layer. Hide only the converted sources. Undo restores them before reselecting.
+        private sealed class ConvertSelectionCommand : BaseCommand
+        {
+            internal ConvertSelectionCommand(List<GrabWidget> selected, BaseCommand edit)
+            {
+                var end = SelectionManager.m_Instance.CreateEndSelectionCommand();
+                end.SetParent(this);
+                m_Children.Add(end);
+                new HideSources(this, selected);
+                edit.SetParent(this);
+                m_Children.Add(edit);
+            }
+
+            private sealed class HideSources : BaseCommand
+            {
+                private readonly List<GrabWidget> m_Sources;
+                internal HideSources(BaseCommand parent, List<GrabWidget> sources) : base(parent) =>
+                    m_Sources = sources;
+
+                protected override void OnRedo()
+                {
+                    // HideWidgetCommand snapshots local pose and signed size in its constructor.
+                    if (HasChildren) return;
+                    foreach (var source in m_Sources) new HideWidgetCommand(source, this, propagate: false);
+                }
+            }
+        }
+
+        private static PeltzerFile BuildBlocksSelection(List<GrabWidget> selected, Matrix4x4 worldToModel)
+        {
             var result = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
             var reserved = BlocksModelImporter.ReservedMaterialIds(result);
+            var widgetGroups = new Dictionary<SketchGroupTag, int>();
             int nextGroup = 1;
             foreach (ModelWidget widget in selected)
             {
-                var shape = widget as EditableModelWidget;
-                var source = shape != null ? shape.GetBlocksTopology() : widget.EditableBlocksDocument ?? widget.Model.BlocksSource;
-                var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = MMesh.GROUP_NONE };
-                var mapMaterial = BlocksModelImporter.MaterialMap(source, result, reserved);
                 int firstMesh = result.meshes.Count;
-
-                void AddPart(MMesh mesh, Matrix4x4 partToWorld)
+                int outerGroup = MMesh.GROUP_NONE;
+                if (widget.Group != SketchGroupTag.None && !widgetGroups.TryGetValue(widget.Group, out outerGroup))
                 {
-                    if (mesh.faceCount == 0) return;
-                    var frame = worldToModel * partToWorld * Matrix4x4.Scale(Vector3.one * units);
-                    if (!groups.TryGetValue(mesh.groupId, out int group))
-                    {
-                        group = nextGroup++;
-                        groups.Add(mesh.groupId, group);
-                    }
-                    result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, group, frame, mapMaterial));
+                    outerGroup = nextGroup++;
+                    widgetGroups.Add(widget.Group, outerGroup);
                 }
 
-                if (shape != null) AddPart(source.meshes[0], shape.BlocksLocalToWorld);
-                else
+                var shape = widget as EditableModelWidget;
+                var source = shape != null ? shape.GetBlocksTopology() :
+                    widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
+                if (source == null)
                 {
+                    if (shape != null) throw new InvalidOperationException("Shape geometry is unavailable.");
                     foreach (var filter in widget.GetMeshes())
                     {
-                        if (filter.TryGetComponent(out BlocksMeshPart part))
-                            AddPart(source.meshes[part.DocumentIndex], filter.transform.localToWorldMatrix);
+                        if (filter == null || !filter.gameObject.activeInHierarchy) continue;
+                        var renderer = filter.GetComponent<MeshRenderer>();
+                        var materials = widget.GetEditableVoxExportMaterials(renderer);
+                        var mesh = BlocksPolygonImport.Convert(filter.sharedMesh, materials, result, reserved);
+                        var frame = worldToModel * filter.transform.localToWorldMatrix;
+                        result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, outerGroup, frame,
+                            face => face.properties.materialId));
                     }
                 }
-                if (result.meshes.Count == firstMesh ||
-                    result.meshes.Count - firstMesh != source.meshes.Count(mesh => mesh.faceCount > 0))
+                else
                 {
-                    OutputWindowScript.Error("Could not read all parts of the selected Blocks models.");
-                    return;
+                    var groups = new Dictionary<int, int> { [MMesh.GROUP_NONE] = outerGroup };
+                    var mapMaterial = BlocksModelImporter.MaterialMap(source, result, reserved);
+                    void AddPart(MMesh mesh, Matrix4x4 partToWorld)
+                    {
+                        if (mesh.faceCount == 0) return;
+                        var frame = worldToModel * partToWorld * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS);
+                        if (!groups.TryGetValue(mesh.groupId, out int group))
+                            groups.Add(mesh.groupId, group = nextGroup++);
+                        result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, group, frame, mapMaterial));
+                    }
+
+                    if (shape != null) AddPart(source.meshes[0], shape.BlocksLocalToWorld);
+                    else
+                    {
+                        foreach (var filter in widget.GetMeshes())
+                        {
+                            if (filter.TryGetComponent(out BlocksMeshPart part))
+                                AddPart(source.meshes[part.DocumentIndex], filter.transform.localToWorldMatrix);
+                        }
+                    }
+                    if (result.meshes.Count - firstMesh != source.meshes.Count(mesh => mesh.faceCount > 0))
+                        throw new InvalidOperationException("Could not read all parts of the selected Blocks models.");
                 }
+                if (result.meshes.Count == firstMesh) throw new InvalidOperationException("Empty model.");
             }
-            string limitError = result.SerializationLimitError();
-            if (limitError != null)
-            {
-                OutputWindowScript.Error(limitError);
-                return;
-            }
-
-            // Combining the layer model itself replaces it. Otherwise add the
-            // selected geometry to the existing model, in its own display frame.
-            var destination = LayerBlocksModel(canvas);
-            if (destination != null && !selected.Contains(destination))
-            {
-                if (!destination.CanExtendBlocksModel(canvas)) return;
-                var command = destination.AppendBlocksCommand(result, modelToWorld);
-                if (command == null) return;
-                command.ReplaceSelection(selected);
-                SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
-                SelectionManager.m_Instance.RemoveFromSelection(false);
-                return;
-            }
-
-            // The native importer subtracts the mean part offset. Place the widget at that same point.
-            var center = result.GetModelOrigin();
-            var pose = TrTransform.TRS(modelToWorld.MultiplyPoint3x4(center), rotation, 1);
-            PlaceBlocksDocument(result, "Combined Blocks Model", canvas, pose, 1, combinedSelection: selected);
+            return result;
         }
 
         private bool AbsorbBlocksDocument(PeltzerFile source, Matrix4x4 displayFrame, ModelWidget original,

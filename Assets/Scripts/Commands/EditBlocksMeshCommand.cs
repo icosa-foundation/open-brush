@@ -77,26 +77,9 @@ namespace TiltBrush
             return true;
         }
 
-        private int m_ReplacedCost;
-
-        internal void ReplaceSelection(List<GrabWidget> selected)
-        {
-            // DeleteSelection leaves ordinary widget costs counted. SetBlocksDocument
-            // already accounts for the change in the destination mesh cost.
-            m_ReplacedCost = selected.Sum(widget => widget.GetTiltMeterCost());
-            new DeleteSelectionCommand(Array.Empty<Stroke>(), selected, this);
-        }
-
         public override bool NeedsSave => true;
         public override bool IsAvailable => m_Widget != null;
-        protected override void OnRedo() => Apply(m_After, false);
-        protected override void OnUndo() => Apply(m_Before, true);
-
-        private void Apply(PeltzerFile document, bool undo)
-        {
-            m_Widget.SetBlocksDocument(document, snapshotOnly: undo && m_WasSnapshot);
-            if (m_ReplacedCost != 0)
-                TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_ReplacedCost, up: undo);
-        }
+        protected override void OnRedo() => m_Widget.SetBlocksDocument(m_After);
+        protected override void OnUndo() => m_Widget.SetBlocksDocument(m_Before, snapshotOnly: m_WasSnapshot);
     }
 }

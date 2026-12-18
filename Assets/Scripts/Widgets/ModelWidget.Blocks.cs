@@ -186,9 +186,8 @@ namespace TiltBrush
                 var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, pose,
                     forceTransform: true, skipIntroAnimation: convertedShape != null || combinedSelection != null);
                 if (convertedShape != null) new HideWidgetCommand(convertedShape, command, propagate: false);
-                if (combinedSelection != null)
-                    new DeleteSelectionCommand(Array.Empty<Stroke>(), combinedSelection, command);
-                SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(combinedSelection == null
+                    ? (BaseCommand)command : new ConvertSelectionCommand(combinedSelection, command));
                 var widget = (ModelWidget)command.Widget;
                 widget.LoadingFromSketch = true;
                 widget.Model = model;
@@ -206,12 +205,9 @@ namespace TiltBrush
                     widget.RestoreSignedWidgetSize(size);
                     var group = combinedSelection[0].Group;
                     if (combinedSelection.All(source => source.Group == group)) widget.Group = group;
-                    SelectionManager.m_Instance.RemoveFromSelection(false);
                 }
                 else widget.SetSignedWidgetSize(size);
-                // Ordinary widgets hidden by DeleteSelection remain counted. Record the net cost of replacement.
-                int replacedCost = combinedSelection?.Sum(source => source.GetTiltMeterCost()) ?? 0;
-                command.SetWidgetCost(widget.GetTiltMeterCost() - replacedCost);
+                command.SetWidgetCost(widget.GetTiltMeterCost());
                 return widget;
             }
             finally

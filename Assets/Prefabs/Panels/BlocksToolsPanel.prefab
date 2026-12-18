@@ -560,7 +560,7 @@ GameObject:
   - component: {fileID: 913470227911290278}
   - component: {fileID: 7671577249894393873}
   m_Layer: 16
-  m_Name: CombineSelection
+  m_Name: ConvertToBlocks
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -668,12 +668,12 @@ MonoBehaviour:
   m_GameObject: {fileID: 139228235018268502}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6c6859eec74651247968d56b594ac313, type: 3}
+  m_Script: {fileID: 11500000, guid: eae2b90fe4f748f1b16d7c6bc75afd03, type: 3}
   m_Name:
   m_EditorClassIdentifier:
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
-  m_DescriptionText: Combine into Blocks Model
+  m_DescriptionText: Convert to Blocks
   m_LocalizedDescription:
     m_TableReference:
       m_TableCollectionName:
@@ -683,7 +683,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Use Open Brush Select to select two or more whole Blocks models or shapes.
+  m_DescriptionTextExtra: Use Open Brush Select to choose models or shapes.
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -698,7 +698,7 @@ MonoBehaviour:
   m_ButtonTexture: {fileID: 2800000, guid: 342cbde45e0e65b418f9323d0dfdf3b3, type: 3}
   m_AtlasTexture: 1
   m_ToggleButton: 0
-  m_LongPressReleaseButton: 1
+  m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.04
   m_ZAdjustClick: -0.04
