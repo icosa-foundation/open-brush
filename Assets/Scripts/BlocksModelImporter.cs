@@ -15,6 +15,8 @@ using Object = UnityEngine.Object;
 
 namespace TiltBrush
 {
+    internal enum BlocksMaterialChoice { Color, Glass, Gem }
+
     internal static class BlocksModelImporter
     {
         internal const string ObjCoordinateRoot = "Blocks OBJ coordinates";
@@ -74,8 +76,14 @@ namespace TiltBrush
             };
         }
 
-        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color, HashSet<int> reserved = null)
+        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color, HashSet<int> reserved = null,
+            BlocksMaterialChoice choice = BlocksMaterialChoice.Color)
         {
+            if (choice != BlocksMaterialChoice.Color)
+            {
+                int nativeId = choice == BlocksMaterialChoice.Glass ? Palette.Length : Palette.Length + 1;
+                return document.materials.Find(m => m.materialId == nativeId) ?? new PeltzerMaterial(nativeId, 0xffffff);
+            }
             int rgb = (color.r << 16) | (color.g << 8) | color.b;
             int id = Array.IndexOf(Palette, rgb);
             if (id >= 0) return document.materials.Find(m => m.materialId == id) ?? new PeltzerMaterial(id, rgb);

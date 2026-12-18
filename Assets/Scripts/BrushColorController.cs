@@ -22,11 +22,15 @@ namespace TiltBrush
         private float m_BrushLuminanceMin;
         private float m_BrushSaturationMax;
 
+        // A Blocks finish is independent of the ordinary brush's RGB value.
+        internal BlocksMaterialChoice BlocksMaterial { get; set; }
+
         override public Color CurrentColor
         {
             get { return m_CurrentColor; }
             set
             {
+                BlocksMaterial = BlocksMaterialChoice.Color;
                 m_CurrentColor = ColorPickerUtils.ClampLuminance(value, m_BrushLuminanceMin);
                 PointerManager.m_Instance.PointerColor = CurrentColor;
                 var mode = CustomColorPaletteStorage.m_Instance.Mode;
@@ -40,6 +44,7 @@ namespace TiltBrush
 
         override public void SetCurrentColorSilently(Color color)
         {
+            BlocksMaterial = BlocksMaterialChoice.Color;
             base.SetCurrentColorSilently(color);
             PointerManager.m_Instance.PointerColor = CurrentColor;
         }

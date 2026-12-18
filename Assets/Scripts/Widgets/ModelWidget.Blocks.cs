@@ -234,10 +234,10 @@ namespace TiltBrush
             });
 
         internal bool PaintBlocksFace(BlocksTool.FaceHit hit, Color32 color, bool wholeMesh = false,
-            BlocksSurfaceStroke stroke = null)
+            BlocksSurfaceStroke stroke = null, BlocksMaterialChoice choice = BlocksMaterialChoice.Color)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
-            var material = BlocksModelImporter.PaintMaterial(source, color);
+            var material = BlocksModelImporter.PaintMaterial(source, color, choice: choice);
             return EditPickedMesh(hit, mesh => mesh.Paint(material.materialId, wholeMesh ? null : hit.Face.id),
                 material, stroke);
         }

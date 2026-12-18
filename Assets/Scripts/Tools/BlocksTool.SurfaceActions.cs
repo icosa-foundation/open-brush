@@ -13,7 +13,7 @@ namespace TiltBrush
         private BlocksSurfaceStroke m_SurfaceStroke;
         private bool m_PaintWhole;
         private float m_NextPaintFeedback;
-        private (ModelWidget widget, MMesh mesh, int? face, Color32 color) m_LastPaint;
+        private (ModelWidget widget, MMesh mesh, int? face, Color32 color, BlocksMaterialChoice material) m_LastPaint;
         private bool m_DeletePart;
         private readonly BlocksResultPreview m_DissolvePreview = new();
         private FaceHit m_DissolveHover;
@@ -158,7 +158,7 @@ namespace TiltBrush
             m_Material.color = Color.cyan;
             if (!held && !down)
                 m_SurfaceTarget.Draw(hit, m_PaintWhole, new Color32(paint.r, paint.g, paint.b, 210));
-            else PaintTarget(hit, paint);
+            else PaintTarget(hit, paint, App.BrushColor.BlocksMaterial);
         }
 
         private void EndSurfaceStroke()
@@ -167,21 +167,21 @@ namespace TiltBrush
             m_LastPaint = default;
         }
 
-        private void PaintTarget(FaceHit hit, Color32 paint)
+        private void PaintTarget(FaceHit hit, Color32 paint, BlocksMaterialChoice material)
         {
             // A stationary whole-mesh brush would otherwise scan every face each frame.
             // An edit replaces the native mesh, so revisiting a changed part still works.
             int? face = m_PaintWhole ? null : hit.Face.id;
             if (m_LastPaint.widget == hit.Widget && m_LastPaint.mesh == hit.Mesh &&
-                m_LastPaint.face == face && m_LastPaint.color.Equals(paint))
+                m_LastPaint.face == face && m_LastPaint.material == material && m_LastPaint.color.Equals(paint))
                 return;
 
             bool changed = hit.Widget.PaintBlocksFace(hit, paint, m_PaintWhole,
-                m_SurfaceStroke ??= new BlocksSurfaceStroke());
+                m_SurfaceStroke ??= new BlocksSurfaceStroke(), material);
             var current = hit.Widget.EditableBlocksDocument;
             var painted = changed && current != null && (uint)hit.DocumentIndex < current.meshes.Count
                 ? current.meshes[hit.DocumentIndex] : hit.Mesh;
-            m_LastPaint = (hit.Widget, painted, face, paint);
+            m_LastPaint = (hit.Widget, painted, face, paint, material);
             if (!changed) return;
             if (painted != hit.Mesh) BlocksSnapGeometry.AfterPaint(m_SnapGeometry, hit.Mesh, painted);
             else m_SnapGeometry.Remove(hit.Mesh);

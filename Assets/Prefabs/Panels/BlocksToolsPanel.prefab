@@ -45,6 +45,8 @@ Transform:
   - {fileID: 4879604386201579309}
   - {fileID: 3012090550799130417}
   - {fileID: 4454096630004393347}
+  - {fileID: 4454096630004393346}
+  - {fileID: 4454096630004393345}
   m_Father: {fileID: 464110}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &162374
@@ -2575,7 +2577,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.9
+      value: 0.525
       objectReference: {fileID: 0}
     - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_LocalScale.y
@@ -2591,7 +2593,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_ButtonLabel
-      value: Non-planar faces
+      value: Non-planar
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_DescriptionText
@@ -2599,7 +2601,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_text
-      value: 'Non-planar faces: Off'
+      value: 'Non-planar: Off'
       objectReference: {fileID: 0}
     - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_fontSize
@@ -2608,6 +2610,10 @@ PrefabInstance:
     - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_fontSizeBase
       value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 4774244057288012162, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.117
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2618,4 +2624,160 @@ PrefabInstance:
 Transform:
   m_CorrespondingSourceObject: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
   m_PrefabInstance: {fileID: 1827527650117690984}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1827527650117690985
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 417900}
+    m_Modifications:
+    - target: {fileID: 2630224399012238907, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_Name
+      value: ToggleBlocksGlass
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.421
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.528
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.05
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.335
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.74
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_ToggleButton
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_Command
+      value: 15003
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_ButtonLabel
+      value: Glass
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_DescriptionText
+      value: Use Glass for Blocks. Press again to use the brush color.
+      objectReference: {fileID: 0}
+    - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_text
+      value: 'Glass: Off'
+      objectReference: {fileID: 0}
+    - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_fontSize
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_fontSizeBase
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 4774244057288012162, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.14
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_CommandParam
+      value: 1
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+--- !u!4 &4454096630004393346 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+  m_PrefabInstance: {fileID: 1827527650117690985}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1827527650117690986
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 417900}
+    m_Modifications:
+    - target: {fileID: 2630224399012238907, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_Name
+      value: ToggleBlocksGem
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.421
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.528
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.05
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.335
+      objectReference: {fileID: 0}
+    - target: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.74
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_ToggleButton
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_Command
+      value: 15003
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_ButtonLabel
+      value: Gem
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_DescriptionText
+      value: Use Gem for Blocks. Press again to use the brush color.
+      objectReference: {fileID: 0}
+    - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_text
+      value: 'Gem: Off'
+      objectReference: {fileID: 0}
+    - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_fontSize
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_fontSizeBase
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 4774244057288012162, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.14
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+      propertyPath: m_CommandParam
+      value: 2
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+--- !u!4 &4454096630004393345 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2633638204545500139, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
+  m_PrefabInstance: {fileID: 1827527650117690986}
   m_PrefabAsset: {fileID: 0}

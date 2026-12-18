@@ -213,6 +213,7 @@ namespace TiltBrush
             ToggleExplicitHandGrab = 15000,
             CombineBlocksSelection = 15001,
             ToggleNoncoplanarFaces = 15002,
+            ToggleBlocksMaterial = 15003,
         }
 
         public enum ControlsType
@@ -5044,6 +5045,14 @@ namespace TiltBrush
                 case GlobalCommands.StraightEdgeMeterDisplay:
                     PointerManager.m_Instance.StraightEdgeGuide.FlipMeter();
                     break;
+                case GlobalCommands.ToggleBlocksMaterial:
+                    var choice = (BlocksMaterialChoice)iParam1;
+                    if (choice == BlocksMaterialChoice.Glass || choice == BlocksMaterialChoice.Gem)
+                    {
+                        App.BrushColor.BlocksMaterial = App.BrushColor.BlocksMaterial == choice
+                            ? BlocksMaterialChoice.Color : choice;
+                    }
+                    break;
                 case GlobalCommands.ToggleNoncoplanarFaces:
                     Config.AllowNoncoplanarFaces = !Config.AllowNoncoplanarFaces;
                     break;
@@ -5667,6 +5676,7 @@ namespace TiltBrush
             {
                 case GlobalCommands.StraightEdge: return PointerManager.m_Instance.StraightEdgeModeEnabled;
                 case GlobalCommands.StraightEdgeMeterDisplay: return PointerManager.m_Instance.StraightEdgeGuide.IsShowingMeter();
+                case GlobalCommands.ToggleBlocksMaterial: return App.BrushColor.BlocksMaterial == (BlocksMaterialChoice)iParam;
                 case GlobalCommands.ToggleNoncoplanarFaces: return Config.AllowNoncoplanarFaces;
                 case GlobalCommands.ToggleExplicitHandGrab: return App.Instance.UseExplicitHandGrab;
                 case GlobalCommands.SymmetryPlane: return PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.SinglePlane;
