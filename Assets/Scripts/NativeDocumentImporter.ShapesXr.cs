@@ -18,7 +18,7 @@ namespace TiltBrush
     {
         public static NativeDocumentImportReport BeginShapesXr(string path)
         {
-            if (m_ImportTask != null && !m_ImportTask.IsCompleted) { throw new InvalidOperationException("A native import is already running"); }
+            if (LoadingMaquette || (m_ImportTask != null && !m_ImportTask.IsCompleted)) { throw new InvalidOperationException("A native import is already running"); }
             var report = new NativeDocumentImportReport();
             report.Detail("Experimental compatibility import using shared Open Brush capabilities; unsupported content is reported.");
             LastReport = report;

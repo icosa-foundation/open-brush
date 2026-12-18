@@ -144,8 +144,24 @@ namespace TiltBrush
                 var assets = new MaquetteAssetResolver(document.Source, userLibrary, contentDirectory);
                 var images = new NativeImageCache();
                 double sliceStart = Time.realtimeSinceStartupAsDouble;
-                foreach (var state in states)
+                // Overlap local glTF loads on Unity's synchronization context, but apply
+                // commands in document order. Keep the number of live importers bounded.
+                var pending = new Dictionary<int, Task<(Model Model, Vector3 CanvasOffset)>>();
+                int next = 0;
+                async Task<(Model Model, Vector3 CanvasOffset)> PrepareModel(MaquetteState item)
                 {
+                    int version = (int)document.Sections["primitives.json"]["version"];
+                    var data = assets.Primitive(item.Entity.Data, version);
+                    var resource = data.Type == "GooglePoly"
+                        ? await models.IcosaResource(data.IcosaAssetId)
+                        : assets.Resolve(data.Path);
+                    return await models.MaquetteModel(resource, data, new MaquettePlacement(item),
+                        ReadColor(item.Data["color"]), (string)item.Data["materialId"]);
+                }
+
+                for (int index = 0; index < states.Count; ++index)
+                {
+                    var state = states[index];
                     // Allow the controller to engage Quick Load during import. Even the
                     // fast path yields periodically for compositor and asset callbacks.
                     double budget = App.CurrentState == App.AppState.QuickLoad ? .032 : .004;
@@ -153,6 +169,18 @@ namespace TiltBrush
                     {
                         await Awaitable.NextFrameAsync();
                         sliceStart = Time.realtimeSinceStartupAsDouble;
+                    }
+                    int window = App.CurrentState == App.AppState.QuickLoad ? 8 : 4;
+                    if (Application.isMobilePlatform) window /= 2;
+                    while (next < states.Count && next < index + window)
+                    {
+                        var candidate = states[next];
+                        if (candidate.Entity?.Kind == MaquetteEntityKind.Primitive &&
+                            candidate.Entity.Data?["primitiveType"]?.ToString() == "ModelFile")
+                        {
+                            pending.Add(next, PrepareModel(candidate));
+                        }
+                        ++next;
                     }
                     report.ProcessedObjects++;
                     if (state.Entity?.Kind == MaquetteEntityKind.Group) { continue; }
@@ -241,6 +269,9 @@ namespace TiltBrush
                             }
                             continue;
                         }
+                        // Observe failures here so one missing asset only skips its own widget.
+                        bool prepared = pending.TryGetValue(index, out var load);
+                        var loaded = prepared ? await load : default;
                         GrabWidget widget;
                         Color color = ReadColor(state.Data["color"]);
                         if (state.Entity.Kind == MaquetteEntityKind.Light)
@@ -382,10 +413,7 @@ namespace TiltBrush
                                 }
                                 var placement = new MaquettePlacement(state);
                                 string materialId = (string)state.Data["materialId"];
-                                var resource = primitive.Type == "GooglePoly"
-                                    ? await models.IcosaResource(primitive.IcosaAssetId)
-                                    : assets.Resolve(primitive.Path);
-                                var imported = await models.MaquetteModel(resource, primitive, placement, color, materialId);
+                                var imported = prepared ? loaded : await PrepareModel(state);
                                 if (canvas == null) { throw new InvalidOperationException("The import canvas was removed while loading a model"); }
                                 var pose = Pose(placement);
                                 pose.translation += imported.CanvasOffset * App.METERS_TO_UNITS;
@@ -455,6 +483,10 @@ namespace TiltBrush
                     {
                         report.FailedObjects++;
                         report.Detail($"{state.Entity.Kind} {state.EntityId}: {exception.Message}");
+                    }
+                    finally
+                    {
+                        pending.Remove(index);
                     }
                 }
             }

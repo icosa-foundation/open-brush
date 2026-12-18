@@ -30,8 +30,8 @@ namespace TiltBrush
             public Source MaquetteSource;
         }
         private readonly Dictionary<string, ImportResource> m_IcosaResources = new Dictionary<string, ImportResource>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Source> m_Sources = new Dictionary<string, Source>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Model> m_Variants = new Dictionary<string, Model>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Task<Source>> m_Sources = new Dictionary<string, Task<Source>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Task<Model>> m_Variants = new Dictionary<string, Task<Model>>(StringComparer.Ordinal);
         private readonly string m_RelativeDirectory = $"Native Imports/{Guid.NewGuid():N}";
         private readonly NativeAssetWorkspace m_Workspace;
 
@@ -61,12 +61,12 @@ namespace TiltBrush
             ExportSource(model, assetId, directory);
             string path = Path.Combine(directory, "source.gltf");
             resource = ImportResource.FromFile(path);
-            m_Sources.Add(resource.Origin, new Source
+            m_Sources.Add(resource.Origin, Task.FromResult(new Source
             {
                 Document = new GltfAssetDocument(path),
                 Center = model.m_MeshBounds.center / model.UnitsPerMetre,
                 Size = model.m_MeshBounds.size / model.UnitsPerMetre
-            });
+            }));
             m_IcosaResources.Add(assetId, resource);
             return resource;
         }
@@ -121,7 +121,7 @@ namespace TiltBrush
             return (model, unmapped);
         }
 
-        private async Task<Model> GetVariant(ImportResource resource, Source source, NativePlacement placement,
+        private Task<Model> GetVariant(ImportResource resource, Source source, NativePlacement placement,
             Vector3 contentOffset, float[] appearance, string materialId, IEnumerable<int> excludedNodes = null, float opacity = 1,
             IReadOnlyList<GltfMaterialOverride> materialOverrides = null, JObject colorMaterial = null, float contentScale = 1)
         {
@@ -138,7 +138,14 @@ namespace TiltBrush
                 ["materialOverrides"] = materialOverrides == null ? null : new JArray(System.Linq.Enumerable.Select(materialOverrides, value => value.ToJson())),
                 ["colorMaterial"] = colorMaterial?.DeepClone()
             }.ToString(Formatting.None);
-            if (!m_Variants.TryGetValue(key, out var model))
+            if (!m_Variants.TryGetValue(key, out var load))
+            {
+                load = LoadVariant();
+                m_Variants.Add(key, load);
+            }
+            return load;
+
+            async Task<Model> LoadVariant()
             {
                 string relative = $"{m_RelativeDirectory}/variants/{Guid.NewGuid():N}.gltf";
                 string path = Path.Combine(App.ModelLibraryPath(), relative);
@@ -155,21 +162,29 @@ namespace TiltBrush
                 transforms.AddRange(placement.LinearTransforms);
                 source.Document.WriteVariant(path, transforms,
                     new[] { contentOffset.x, contentOffset.y, contentOffset.z }, appearance, excludedNodes, opacity, materialOverrides, colorMaterial);
-                model = new Model(relative);
+                var model = new Model(relative);
                 try
                 {
                     await model.LoadModelAsync();
                     if (!model.m_Valid) { throw new InvalidDataException($"Cached model could not be loaded: {model.Error?.message}"); }
-                    m_Variants.Add(key, model);
+                    return model;
                 }
                 catch { model.ReleaseFromCatalog(); throw; }
             }
-            return model;
         }
 
-        private async Task<Source> GetSource(ImportResource resource)
+        private Task<Source> GetSource(ImportResource resource)
         {
-            if (m_Sources.TryGetValue(resource.Origin, out var source)) { return source; }
+            if (!m_Sources.TryGetValue(resource.Origin, out var load))
+            {
+                load = LoadSource(resource);
+                m_Sources.Add(resource.Origin, load);
+            }
+            return load;
+        }
+
+        private async Task<Source> LoadSource(ImportResource resource)
+        {
             string path = m_Workspace.LocalPath(resource);
             var model = new Model(Model.Location.FilePath(path));
             try
@@ -189,7 +204,7 @@ namespace TiltBrush
                     ExportSource(model, resource.Name, directory);
                     document = new GltfAssetDocument(Path.Combine(directory, "source.gltf"));
                 }
-                source = new Source
+                var source = new Source
                 {
                     Model = model, Document = document,
                     Center = model.m_MeshBounds.center / model.UnitsPerMetre,
@@ -197,7 +212,6 @@ namespace TiltBrush
                     MeshUnitScale = nativeGltf ? 1 : 1 / model.UnitsPerMetre,
                     OriginalPath = path
                 };
-                m_Sources.Add(resource.Origin, source);
                 return source;
             }
             catch { model.ReleaseFromCatalog(); throw; }
@@ -294,8 +308,14 @@ namespace TiltBrush
 
         public void Dispose()
         {
-            foreach (var model in m_Variants.Values) { model.ReleaseFromCatalog(); }
-            foreach (var source in m_Sources.Values) { source.Model?.ReleaseFromCatalog(); }
+            foreach (var load in m_Variants.Values)
+            {
+                if (load.Status == TaskStatus.RanToCompletion) load.Result.ReleaseFromCatalog();
+            }
+            foreach (var load in m_Sources.Values)
+            {
+                if (load.Status == TaskStatus.RanToCompletion) load.Result.Model?.ReleaseFromCatalog();
+            }
             m_Variants.Clear();
             m_Sources.Clear();
             m_IcosaResources.Clear();
