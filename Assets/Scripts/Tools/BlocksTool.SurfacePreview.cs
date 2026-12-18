@@ -234,8 +234,7 @@ namespace TiltBrush
 
         private void BeginSurfacePreview()
         {
-            var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
+            var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
             m_PreviewColors = document.materials.ToDictionary(m => m.materialId, m => m.color);
             foreach (var group in m_Selection.GroupBy(h => h.Mesh))
             {

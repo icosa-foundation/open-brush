@@ -593,8 +593,7 @@ namespace TiltBrush
             var modelTip = inverse.MultiplyPoint3x4(tip);
             float reach = retained?.Kind == Element.Vertex ? PickRadius * BlocksSnapPose.ContactRetention : PickRadius;
             var region = TipRegion(modelTip, inverse, reach);
-            var document = m_Target.Widget is EditableModelWidget shape ? shape.GetBlocksTopology() :
-                m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
+            var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
             float best = PickRadius * PickRadius;
             // Progressively narrower capture regions keep grid snapping accessible.
             const float faceRadius = 0.003f * App.METERS_TO_UNITS;

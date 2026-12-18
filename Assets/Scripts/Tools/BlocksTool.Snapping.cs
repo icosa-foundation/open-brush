@@ -51,7 +51,7 @@ namespace TiltBrush
             float reach = Mathf.Max(box.extents.x, Mathf.Max(box.extents.y, box.extents.z)) + margin;
             var best = new SnapTarget();
             // Pinned meshes are valid references. Only the held mesh changes.
-            foreach (var part in TargetParts(sample: true))
+            foreach (var part in TargetParts(sample: true, snapReferences: true))
             {
                 // Preserve the center search for thin parts. A corner can extend
                 // outside that sphere, so also check the gap between the bounds.

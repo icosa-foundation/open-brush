@@ -17,7 +17,7 @@ namespace TiltBrush
         {
             var nearby = hit;
             if (nearby.Face == null && (desktop ||
-                !FindTarget(ray, false, false, out nearby, RevealRadius, includeShapes: Mode != EditMode.Erase,
+                !FindTarget(ray, false, false, out nearby, RevealRadius,
                     index: m_SnapGeometry))) return false;
             // A cut highlights its proposed path. The surrounding polygon edges provide context.
             return DrawTopology(nearby, nearby.Mesh, desktop ? hit.Point : ray.origin,

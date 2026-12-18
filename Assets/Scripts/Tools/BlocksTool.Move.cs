@@ -119,7 +119,7 @@ namespace TiltBrush
         private static void AppendMeshGroup(FaceHit hit, List<FaceHit> parts)
         {
             parts.Add(hit);
-            if (hit.Mesh.groupId == MMesh.GROUP_NONE || hit.Widget is EditableModelWidget) return;
+            if (hit.Mesh.groupId == MMesh.GROUP_NONE) return;
             var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
             foreach (var filter in hit.Widget.GetMeshes())
             {
@@ -352,7 +352,7 @@ namespace TiltBrush
             }
             bool selecting = Mode == EditMode.Select;
             bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover,
-                includeShapes: !selecting, index: m_SnapGeometry));
+                index: m_SnapGeometry));
             bool overMesh = idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found;
             if (RemovePickReleased(desktop, overMesh && m_Selection.Count > 0 ? hover : default))
                 RemoveMeshGroup(hover);

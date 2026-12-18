@@ -177,15 +177,14 @@ namespace TiltBrush
         }
 
         private static ModelWidget PlaceBlocksDocument(PeltzerFile document, string name, CanvasScript canvas,
-            TrTransform pose, float size, ModelWidget convertedShape = null, List<GrabWidget> combinedSelection = null)
+            TrTransform pose, float size, List<GrabWidget> combinedSelection = null)
         {
             var model = new Model($"{name} {Guid.NewGuid():N}.blocks");
             try
             {
                 model.LoadBlocks(document, new List<string>());
                 var command = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, pose,
-                    forceTransform: true, skipIntroAnimation: convertedShape != null || combinedSelection != null);
-                if (convertedShape != null) new HideWidgetCommand(convertedShape, command, propagate: false);
+                    forceTransform: true, skipIntroAnimation: combinedSelection != null);
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(combinedSelection == null
                     ? (BaseCommand)command : new ConvertSelectionCommand(combinedSelection, command));
                 var widget = (ModelWidget)command.Widget;
@@ -195,12 +194,7 @@ namespace TiltBrush
                 widget.Show(true, false);
                 widget.SetCanvas(canvas);
                 widget.transform.SetPositionAndRotation(pose.translation, pose.rotation);
-                if (convertedShape != null)
-                {
-                    widget.RestoreSignedWidgetSize(size);
-                    widget.Group = convertedShape.Group;
-                }
-                else if (combinedSelection != null)
+                if (combinedSelection != null)
                 {
                     widget.RestoreSignedWidgetSize(size);
                     var group = combinedSelection[0].Group;
@@ -332,8 +326,8 @@ namespace TiltBrush
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
-            var shape = this as EditableModelWidget;
-            var source = shape != null ? shape.GetBlocksTopology() : EditableBlocksDocument ?? Model?.BlocksSource;
+            if (this is EditableModelWidget) return false;
+            var source = EditableBlocksDocument ?? Model?.BlocksSource;
             if (source == null) return false;
             var meshes = edit(source);
             if (meshes == null) return false;
@@ -352,7 +346,7 @@ namespace TiltBrush
                 PruneUnusedBlocksMaterials(materials, meshes);
             }
             var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
-            string limitError = after.SerializationLimitError(shape == null ? source : null);
+            string limitError = after.SerializationLimitError(source);
             if (limitError != null)
             {
                 OutputWindowScript.Error(limitError);
@@ -362,16 +356,11 @@ namespace TiltBrush
             if (destination != null && destination != this)
             {
                 if (!destination.CanExtendBlocksModel(Canvas)) return false;
-                var frame = shape != null ? shape.BlocksLocalToWorld : BlocksDisplayFrame();
+                var frame = BlocksDisplayFrame();
                 return destination.AbsorbBlocksDocument(after, frame, this, selectedSlots, stroke);
             }
-            // The first native import can become the layer model in place. Undo
-            // restores its unedited catalog geometry. Shapes retain their recipe on undo.
-            if (shape != null)
-                PlaceBlocksDocument(after, "Blocks Shape", Canvas,
-                    TrTransform.TRS(transform.position, transform.rotation, 1), GetSignedWidgetSize(), shape);
-            else
-                BlocksSurfaceStroke.Record(new EditBlocksMeshCommand(this, after), stroke);
+            // Native imports already carry their original polygon topology.
+            BlocksSurfaceStroke.Record(new EditBlocksMeshCommand(this, after), stroke);
             return true;
         }
 

@@ -297,19 +297,24 @@ namespace TiltBrush
             shape.RestoreSignedWidgetSize(0.75f);
             yield return null;
             var ray = new Ray(shape.transform.position - pose.rotation * Vector3.forward * 6, pose.rotation * Vector3.forward);
+            Assert.IsFalse(BlocksTool.FindTarget(ray, true, false, out _));
+            SelectionManager.m_Instance.SelectWidget(shape);
+            SelectionManager.m_Instance.UpdateSelectionWidget();
+            ModelWidget.CombineBlocksSelection();
             Assert.IsTrue(BlocksTool.FindTarget(ray, true, false, out var hit));
-            Assert.AreSame(shape, hit.Widget);
+            Assert.AreNotSame(shape, hit.Widget);
             Assert.AreEqual(6, hit.Mesh.faceCount);
             Assert.AreEqual(4, hit.Face.vertexIds.Count);
             Assert.Greater(Vector3.Dot(hit.PullVector.normalized, -ray.direction), 0.99f);
             var tool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
+            Assert.IsTrue(tool.HasMeshSelection);
             tool.SelectMode(BlocksTool.EditMode.Extrude);
             var tip = new Ray(hit.Point, ray.direction);
             var pulled = new Ray(hit.Point + hit.PullVector.normalized * 0.25f, ray.direction);
             tool.UpdateGesture(tip, Quaternion.identity, true, true, false, Vector2.zero);
             tool.UpdateGesture(pulled, Quaternion.identity, false, true, false, Vector2.zero);
             tool.SelectMode(BlocksTool.EditMode.Reshape);
-            Assert.IsTrue(shape.Showing);
+            Assert.IsFalse(shape.Showing);
             Assert.AreSame(recipe, shape.m_PolyRecipe);
 
             tool.SelectMode(BlocksTool.EditMode.Extrude);
@@ -327,14 +332,15 @@ namespace TiltBrush
 
             var memory = SketchMemoryScript.m_Instance;
             memory.StepBack();
+            Assert.AreEqual(6, hit.Widget.EditableBlocksDocument.meshes.Single().faceCount);
+            memory.StepBack();
             Assert.IsTrue(shape.gameObject.activeSelf);
             Assert.AreSame(recipe, shape.m_PolyRecipe);
             memory.StepForward();
             Assert.IsFalse(shape.gameObject.activeSelf);
-            memory.StepBack();
             tool.SelectMode(BlocksTool.EditMode.SubdivideFace);
             tool.UpdateGesture(tip, pose.rotation, true, true, false, Vector2.zero);
-            Assert.IsTrue(shape.gameObject.activeSelf);
+            Assert.IsFalse(shape.gameObject.activeSelf);
             tool.UpdateGesture(tip, pose.rotation, false, false, false, Vector2.zero);
             Assert.IsFalse(shape.gameObject.activeSelf);
             var halfRay = new Ray(ray.origin + pose.rotation * Vector3.up * 0.1f, ray.direction);
@@ -343,7 +349,9 @@ namespace TiltBrush
             Assert.AreEqual(4, half.Face.vertexIds.Count);
             Assert.AreEqual((Color32)Color.cyan, BlocksModelImporter.FaceColor(half.Widget.EditableBlocksDocument, half.Face));
             memory.StepBack();
+            memory.StepBack();
             Assert.IsTrue(shape.gameObject.activeSelf);
+            SelectionManager.m_Instance.CreateEndSelectionCommand().Redo();
             var radius = ProceduralShapes.GetParameters(recipe).Single(p => p.Name == "cornerRadius");
             memory.PerformAndRecordCommand(new ModifyShapeCommand(shape, ProceduralShapes.WithValue(recipe, radius, 0.03f),
                 ShapeEditScope.Instance, new object()));

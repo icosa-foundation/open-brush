@@ -104,7 +104,7 @@ namespace TiltBrush
             // so avoid building new indices for a single erase sample.
             bool erasing = Mode == EditMode.Erase && !dissolve && (down || held);
             if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
-                sample: sample, includeShapes: false, index: m_SnapGeometry, reuseIndexOnly: erasing))
+                sample: sample, index: m_SnapGeometry, reuseIndexOnly: erasing))
             {
                 ClearPartPreview();
                 if (dissolve && !held && !down) DrawNearbyTopology(ray, desktop, default);

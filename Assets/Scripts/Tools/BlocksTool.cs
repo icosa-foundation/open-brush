@@ -296,8 +296,7 @@ namespace TiltBrush
         {
             // Panel focus can hide the tool before SelectMode runs. Only carry finished
             // picks. UpdateElements checks their revisions and frames on return.
-            keepSelection = keepSelection && !InputBlocked() && m_Selection.Count > 0 &&
-                (ElementMode || m_Selection[0].Widget is not EditableModelWidget);
+            keepSelection = keepSelection && !InputBlocked() && m_Selection.Count > 0;
             EndSurfaceStroke();
             ClearPartPreview();
             ClearBooleanPreview();
@@ -717,16 +716,17 @@ namespace TiltBrush
 
         // Reject unrelated widgets before touching their renderers. Defer
         // procedural topology and transform work until a part passes the bounds check.
-        private static IEnumerable<TargetPart> TargetParts(bool sample = false, bool includeShapes = true)
+        private static IEnumerable<TargetPart> TargetParts(bool sample = false, bool snapReferences = false)
         {
             var manager = WidgetManager.m_Instance;
             var candidates = manager.ModelWidgets;
-            if (includeShapes) candidates = candidates.Concat(manager.EditableModelWidgets);
+            // Recipes are read-only snap references until the user converts them.
+            if (snapReferences) candidates = candidates.Concat(manager.EditableModelWidgets);
             foreach (var widget in candidates)
             {
                 if (!CanTarget(widget, App.Scene.ActiveCanvas, sample)) continue;
                 var document = widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-                if (document == null && widget is not EditableModelWidget) continue;
+                if (widget is EditableModelWidget ? !snapReferences : document == null) continue;
                 foreach (var filter in widget.GetMeshes())
                 {
                     if (filter == null || !filter.gameObject.activeInHierarchy ||
@@ -797,14 +797,14 @@ namespace TiltBrush
         }
 
         internal static bool FindTarget(Ray ray, bool desktop, bool reshape, out FaceHit hit,
-            float toolRadius = -1, bool sample = false, bool includeShapes = true,
+            float toolRadius = -1, bool sample = false,
             Dictionary<MMesh, BlocksSnapGeometry> index = null, bool reuseIndexOnly = false)
         {
             hit = default;
             float closest = float.PositiveInfinity;
             float reach = toolRadius >= 0 ? toolRadius : TipRadius + FaceDepth;
             if (reshape) reach = Mathf.Max(reach, PickRadius);
-            foreach (var part in TargetParts(sample, includeShapes))
+            foreach (var part in TargetParts(sample))
             {
                 if (desktop ? !part.Bounds.IntersectRay(ray) : part.Bounds.SqrDistance(ray.origin) > reach * reach)
                     continue;
