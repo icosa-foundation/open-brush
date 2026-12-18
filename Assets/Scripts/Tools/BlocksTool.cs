@@ -79,12 +79,16 @@ namespace TiltBrush
 
         private bool MeshMode => Mode == EditMode.Move || Mode == EditMode.Select;
 
+        private bool ElementMode => Mode == EditMode.Reshape || Mode == EditMode.Extrude;
+
         internal void SelectMode(EditMode mode, Texture2D icon = null)
         {
             m_ModeIcon = icon;
             if (Mode == mode) return;
             bool keepMeshes = MeshMode && (mode == EditMode.Move || mode == EditMode.Select);
-            SuspendGesture(keepMeshes);
+            bool keepFaces = ElementMode && (mode == EditMode.Reshape || mode == EditMode.Extrude);
+            SuspendGesture(keepMeshes || keepFaces);
+            if (keepFaces) m_Selection.RemoveAll(hit => hit.Kind != Element.Face);
             if (!keepMeshes) ReleaseGeometryCaches();
             Mode = mode;
             ModeChanged?.Invoke();
@@ -193,7 +197,7 @@ namespace TiltBrush
         public override void HideTool(bool hide)
         {
             base.HideTool(hide);
-            if (hide) SuspendGesture(keepMeshes: MeshMode);
+            if (hide) SuspendGesture(keepSelection: MeshMode || ElementMode);
         }
 
         protected override void OnDestroy()
@@ -253,22 +257,24 @@ namespace TiltBrush
         {
             // Undo may replace a widget's renderers or the entire layer document.
             // A held paint or erase trigger must not immediately redo the edit.
-            SuspendGesture(keepMeshes: MeshMode && AllCurrent(m_Selection));
+            SuspendGesture(keepSelection: MeshMode && AllCurrent(m_Selection));
             EatInput();
         }
 
-        private void SuspendGesture(bool keepMeshes = false)
+        private void SuspendGesture(bool keepSelection = false)
         {
             // EatInput covers the trigger. Require neutral on the stick as well
             // before accepting scale, mirror or group on a newly tracked part.
             m_StickLatched = true;
-            CancelGesture(keepMeshes);
+            CancelGesture(keepSelection);
         }
 
-        private void CancelGesture(bool keepMeshes = false)
+        private void CancelGesture(bool keepSelection = false)
         {
-            keepMeshes = keepMeshes && !InputBlocked() && m_Selection.Count > 0 &&
-                !(m_Selection[0].Widget is EditableModelWidget);
+            // Panel focus can hide the tool before SelectMode runs. Only carry finished
+            // picks. UpdateElements checks their revisions and frames on return.
+            keepSelection = keepSelection && !InputBlocked() && m_Selection.Count > 0 &&
+                (ElementMode || m_Selection[0].Widget is not EditableModelWidget);
             EndSurfaceStroke();
             ClearPartPreview();
             ClearBooleanPreview();
@@ -280,7 +286,7 @@ namespace TiltBrush
             m_HoverMeshCenter = false;
             m_HoverGroup.Clear();
             m_MovePivot = false;
-            if (!keepMeshes)
+            if (!keepSelection)
             {
                 m_MeshPivotLocal = null;
                 m_Selection.Clear();
@@ -306,11 +312,12 @@ namespace TiltBrush
         public override void UpdateTool()
         {
             base.UpdateTool();
-            if (!m_AllowDrawing || ToolHidden() || IsEatingInput || ExitRequested() ||
-                SketchControlsScript.m_Instance.IsViewOnly ||
-                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
+            bool panelInput = ToolHidden() || IsEatingInput;
+            bool inactive = ExitRequested() || SketchControlsScript.m_Instance.IsViewOnly ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM;
+            if (!m_AllowDrawing || panelInput || inactive)
             {
-                SuspendGesture(keepMeshes: MeshMode && (ToolHidden() || IsEatingInput) && !ExitRequested());
+                SuspendGesture(keepSelection: !inactive && (ElementMode || (MeshMode && panelInput)));
                 return;
             }
             bool desktop = App.Config.m_SdkMode == SdkMode.Monoscopic || !App.VrSdk.IsHmdInitialized();
