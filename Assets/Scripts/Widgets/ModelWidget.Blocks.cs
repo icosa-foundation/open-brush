@@ -134,6 +134,31 @@ namespace TiltBrush
             return append;
         }
 
+        // Run once per edit, before slot reuse and undo recording. Boolean Split
+        // can already have appended parts, so reserve IDs from the entire result.
+        private static void SeparateBlocksSolids(PeltzerFile source, PeltzerFile after, List<int> selectedSlots)
+        {
+            var meshes = after.meshes;
+            BlocksModelImporter.IdAllocator ids = null;
+            int NextId() => (ids ??= BlocksModelImporter.MeshIds(after)).Next();
+            int count = meshes.Count;
+            for (int i = 0; i < count; ++i)
+            {
+                var mesh = meshes[i];
+                if (mesh.faceCount == 0 || (i < source.meshes.Count &&
+                    (mesh == source.meshes[i] || mesh.SharesTopology(source.meshes[i])))) continue;
+                var parts = MeshMath.SplitDisconnectedSolids(mesh, NextId);
+                if (parts == null) continue;
+                meshes[i] = parts[0];
+                bool selected = selectedSlots?.Contains(i) == true;
+                for (int j = 1; j < parts.Count; ++j)
+                {
+                    if (selected) selectedSlots.Add(meshes.Count);
+                    meshes.Add(parts[j]);
+                }
+            }
+        }
+
         private static void PlaceAddedParts(PeltzerFile source, List<MMesh> meshes, List<int> selectedSlots)
         {
             int originalCount = source.meshes.Count;
@@ -340,7 +365,6 @@ namespace TiltBrush
                 BlocksSurfaceStroke.Record(new HideWidgetCommand(this), stroke);
                 return true;
             }
-            PlaceAddedParts(source, meshes, selectedSlots);
             // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
             var materials = source.materials;
             if (material != null && !materials.Exists(m => m.materialId == material.materialId))
@@ -350,6 +374,8 @@ namespace TiltBrush
                 PruneUnusedBlocksMaterials(materials, meshes);
             }
             var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
+            SeparateBlocksSolids(source, after, selectedSlots);
+            PlaceAddedParts(source, meshes, selectedSlots);
             string limitError = after.SerializationLimitError(source);
             if (limitError != null)
             {

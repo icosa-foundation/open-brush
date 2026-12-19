@@ -433,6 +433,76 @@ namespace com.google.apps.peltzer.client.model.core
             return shells;
         }
 
+        // Returns null for a single solid. A hollow solid has multiple shells, so
+        // connectivity alone would turn the walls of a cavity into a separate part.
+        public static List<MMesh> SplitDisconnectedSolids(MMesh mesh, System.Func<int> nextId)
+        {
+            if (!mesh.HasClosedTopology || mesh.ShellByVertex.Count == 0) return null;
+            var shells = mesh.SolidShells;
+            double largest = 0;
+            foreach (var shell in shells.Values)
+            {
+                if (shell.Volume == 0) return null;
+                if (System.Math.Abs(shell.Volume) > System.Math.Abs(largest)) largest = shell.Volume;
+            }
+
+            var bodies = new List<int>();
+            foreach (var pair in shells)
+                if ((pair.Value.Volume > 0) == (largest > 0)) bodies.Add(pair.Key);
+            if (bodies.Count < 2) return null;
+            // Keep the largest body in the original slot. Smaller nested bodies
+            // get first claim on their own cavities.
+            bodies.Sort((a, b) => System.Math.Abs(shells[b].Volume).CompareTo(System.Math.Abs(shells[a].Volume)));
+            var faces = new Dictionary<int, Dictionary<int, Face>>();
+            foreach (int seed in shells.Keys) faces.Add(seed, new Dictionary<int, Face>());
+            foreach (var face in mesh.GetFaces())
+                faces[mesh.ShellByVertex[face.vertexIds[0]]].Add(face.id, face);
+
+            var owners = new Dictionary<int, int>();
+            foreach (var pair in shells)
+            {
+                if ((pair.Value.Volume > 0) == (largest > 0)) continue;
+                int owner = bodies.FindLastIndex(seed =>
+                    ShellContains(mesh, faces[seed].Values, pair.Value.Origin));
+                if (owner < 0) return null;
+                owners.Add(pair.Key, bodies[owner]);
+            }
+            foreach (var pair in owners)
+                foreach (var face in faces[pair.Key].Values) faces[pair.Value].Add(face.id, face);
+
+            var parts = new List<MMesh>(bodies.Count);
+            foreach (int seed in bodies)
+            {
+                var vertices = new Dictionary<int, Vertex>();
+                foreach (var face in faces[seed].Values)
+                    foreach (int id in face.vertexIds) vertices.TryAdd(id, mesh.GetVertex(id));
+                parts.Add(new MMesh(parts.Count == 0 ? mesh.id : nextId(), mesh.offset, mesh.rotation,
+                    vertices, faces[seed], mesh.groupId,
+                    mesh.remixIds == null ? null : new HashSet<string>(mesh.remixIds)));
+            }
+            return parts;
+        }
+
+        // The winding of a closed shell is +/-4 pi inside and zero outside.
+        // Only needed when an edit leaves both multiple bodies and a cavity.
+        private static bool ShellContains(MMesh mesh, IEnumerable<Face> faces, Vector3 point)
+        {
+            double angle = 0;
+            foreach (var face in faces)
+            {
+                foreach (var triangle in face.GetTriangulation(mesh))
+                {
+                    var a = mesh.VertexPositionInMeshCoords(triangle.vertId0) - point;
+                    var b = mesh.VertexPositionInMeshCoords(triangle.vertId1) - point;
+                    var c = mesh.VertexPositionInMeshCoords(triangle.vertId2) - point;
+                    double x = a.magnitude, y = b.magnitude, z = c.magnitude;
+                    angle += 2 * System.Math.Atan2(SignedSixVolume(a, b, c),
+                        x * y * z + Vector3.Dot(a, b) * z + Vector3.Dot(b, c) * x + Vector3.Dot(c, a) * y);
+                }
+            }
+            return System.Math.Abs(angle) > 2 * System.Math.PI;
+        }
+
         internal static bool PreservesSolidShells(MMesh source, MMesh candidate,
             IReadOnlyCollection<int> affected, Dictionary<int, int> vertexSources = null)
         {
