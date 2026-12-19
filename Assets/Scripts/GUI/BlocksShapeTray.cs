@@ -15,11 +15,15 @@ namespace TiltBrush
             OnToolChanged();
         }
 
-        protected override void OnToolChanged()
+        protected override void OnToolChanged() => RefreshForTool();
+
+        internal void RefreshForTool()
         {
             if (m_Tool == null) return;
-            EnableTray(SketchSurfacePanel.m_Instance.ActiveTool == m_Tool &&
-                (m_Tool.Mode == BlocksTool.EditMode.PlaceShape || m_Tool.Mode == BlocksTool.EditMode.Boolean));
+            bool show = SketchSurfacePanel.m_Instance.ActiveTool == m_Tool &&
+                (m_Tool.Mode == BlocksTool.EditMode.PlaceShape || m_Tool.Mode == BlocksTool.EditMode.Boolean);
+            if (show) transform.parent.GetComponentInChildren<MaterialsTray>(true)?.EnableTray(false);
+            EnableTray(show);
         }
 
         protected override void OnDestroy()
