@@ -224,11 +224,10 @@ MonoBehaviour:
   m_OrderedPageButtons: []
   m_PrevButton: {fileID: 0}
   m_NextButton: {fileID: 0}
-  m_Title: {fileID: 102322619925701092}
-  m_Backplate: {fileID: 33538884896152308}
-  m_BorderMiddle: {fileID: 7025744392703063466}
   m_BorderTop: {fileID: 2920120155510350361}
+  m_BorderMiddle: {fileID: 7025744392703063466}
   m_BorderBottom: {fileID: 3879653873180499013}
+  m_Backplate: {fileID: 33538884896152308}
   m_ParameterSliders:
   - {fileID: 5782840814824879094}
   - {fileID: 640880045892787001}
@@ -241,6 +240,7 @@ MonoBehaviour:
   - {fileID: 1889117281287443403}
   - {fileID: 3333164819875942001}
   - {fileID: 7923270401651889959}
+  m_Title: {fileID: 102322619925701092}
 --- !u!114 &114726825945629814
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -564,7 +564,7 @@ Transform:
   m_GameObject: {fileID: 94367302968177169}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: 0.3, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: 0.3, z: -0.04}
   m_LocalScale: {x: 2.0400002, y: 2.0400002, z: 2.0400002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -965,7 +965,7 @@ Transform:
   m_GameObject: {fileID: 288284854687769225}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: 0.110000014, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: 0.110000014, z: -0.04}
   m_LocalScale: {x: 0.85, y: 0.85, z: 0.85}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1608,10 +1608,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 7945151134550016053}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.30991516, y: 0.0000021457672}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.7852941, y: 0}
+  m_SizeDelta: {x: 1.5854273, y: 0.6819042}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &4022505871237672989
 MeshRenderer:
@@ -1748,7 +1748,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.034762785, z: 0.6822844, w: 0.025039092}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -2233,10 +2233,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 3218598401989057935}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.13191812, y: 0.00000034769374}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.32720587, y: 0}
+  m_SizeDelta: {x: 1.585427, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &7684080011050527223
 MeshRenderer:
@@ -2373,7 +2373,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -2863,7 +2863,7 @@ Transform:
   m_GameObject: {fileID: 1595017141926635477}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: -0.45999998, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: -0.45999998, z: -0.04}
   m_LocalScale: {x: 2.0400002, y: 2.0400002, z: 2.0400002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -3070,7 +3070,7 @@ Transform:
   m_GameObject: {fileID: 1640516826969326030}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: -0.26999998, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: -0.26999998, z: -0.04}
   m_LocalScale: {x: 2.0400002, y: 2.0400002, z: 2.0400002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -3459,10 +3459,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 2044767938575339613}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.31660345, y: 0}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.7852941, y: 0}
+  m_SizeDelta: {x: 1.5854273, y: 0.6819042}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &6315062167980847494
 MeshRenderer:
@@ -3599,7 +3599,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.034762785, z: 0.6822844, w: 0.025039092}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -3633,7 +3633,7 @@ Transform:
   m_GameObject: {fileID: 1889117281287443403}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: -0.07999998, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: -0.07999998, z: -0.04}
   m_LocalScale: {x: 0.85, y: 0.85, z: 0.85}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -3850,10 +3850,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 7265466581373922949}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.02801643, y: -0.00000009313226}
-  m_SizeDelta: {x: 1.3041416, y: 0.52165663}
+  m_AnchoredPosition: {x: 0.26593137, y: 0}
+  m_SizeDelta: {x: 0.9376182, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &4868313246398853298
 MeshRenderer:
@@ -3990,7 +3990,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -5149,10 +5149,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 3218598401989057935}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.029164627, y: 0.00000034769374}
-  m_SizeDelta: {x: 1.3041416, y: 0.52165663}
+  m_AnchoredPosition: {x: 0.26593137, y: 0}
+  m_SizeDelta: {x: 0.9376182, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &5574540678925130812
 MeshRenderer:
@@ -5289,7 +5289,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -5330,10 +5330,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 4512967245107867417}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.31497917, y: 0.00000047683716}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.7852941, y: 0}
+  m_SizeDelta: {x: 1.5854273, y: 0.6819042}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &181669129247946882
 MeshRenderer:
@@ -5470,7 +5470,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.034762785, z: 0.6822844, w: 0.025039092}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -5681,7 +5681,7 @@ Transform:
   m_GameObject: {fileID: 3333164819875942001}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: -0.26999998, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: -0.26999998, z: -0.04}
   m_LocalScale: {x: 0.85, y: 0.85, z: 0.85}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -5951,10 +5951,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 5601464175937672993}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.13124132, y: 0.00000019868214}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.32720587, y: 0}
+  m_SizeDelta: {x: 1.585427, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &4758391887221447333
 MeshRenderer:
@@ -6091,7 +6091,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -6132,10 +6132,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 5601464175937672993}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.02826595, y: 0.00000019868214}
-  m_SizeDelta: {x: 1.3041416, y: 0.52165663}
+  m_AnchoredPosition: {x: 0.26593137, y: 0}
+  m_SizeDelta: {x: 0.9376182, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &3670908560404288361
 MeshRenderer:
@@ -6272,7 +6272,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -6471,10 +6471,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 6230863686603420636}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.12913132, y: 0.0000004796311}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.32720587, y: 0}
+  m_SizeDelta: {x: 1.585427, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &4621197250459814558
 MeshRenderer:
@@ -6611,7 +6611,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -6913,7 +6913,7 @@ Transform:
   m_GameObject: {fileID: 4732034936756749075}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: -0.07999998, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: -0.07999998, z: -0.04}
   m_LocalScale: {x: 2.0400002, y: 2.0400002, z: 2.0400002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -7823,10 +7823,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 6890184938250644042}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.31660345, y: -0.00000071525574}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.7852941, y: 0}
+  m_SizeDelta: {x: 1.5854273, y: 0.6819042}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &7541538868896303436
 MeshRenderer:
@@ -7963,7 +7963,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.034762785, z: 0.6822844, w: 0.025039092}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -8376,10 +8376,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 384946234003458257}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.13191812, y: 0.000000049670536}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.32720587, y: 0}
+  m_SizeDelta: {x: 1.585427, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &8275666348888732634
 MeshRenderer:
@@ -8516,7 +8516,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -9419,10 +9419,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 6230863686603420636}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.027567135, y: 0.0000004796311}
-  m_SizeDelta: {x: 1.3041416, y: 0.52165663}
+  m_AnchoredPosition: {x: 0.26593137, y: 0}
+  m_SizeDelta: {x: 0.9376182, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &1833752537624975729
 MeshRenderer:
@@ -9559,7 +9559,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -11041,7 +11041,7 @@ Transform:
   m_GameObject: {fileID: 7923270401651889959}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: -0.45999998, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: -0.45999998, z: -0.04}
   m_LocalScale: {x: 0.85, y: 0.85, z: 0.85}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -11349,10 +11349,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 384946234003458257}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.027966486, y: 0.000000049670536}
-  m_SizeDelta: {x: 1.3041416, y: 0.52165663}
+  m_AnchoredPosition: {x: 0.26593137, y: 0}
+  m_SizeDelta: {x: 0.9376182, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &4460089960911757747
 MeshRenderer:
@@ -11489,7 +11489,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -12103,10 +12103,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 7265466581373922949}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.13191812, y: -0.00000009313226}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.32720587, y: 0}
+  m_SizeDelta: {x: 1.585427, y: 0.68190414}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &9185859166771775352
 MeshRenderer:
@@ -12243,7 +12243,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.2, z: -1.796252, w: 0.2}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -12284,10 +12284,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 8054543709114171706}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.31660345, y: -0.00000047683716}
-  m_SizeDelta: {x: 2.6082833, y: 0.52165663}
+  m_AnchoredPosition: {x: -0.7852941, y: 0}
+  m_SizeDelta: {x: 1.5854273, y: 0.6819042}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &9123005241897778112
 MeshRenderer:
@@ -12424,7 +12424,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: -1.8919523, y: 0.034762785, z: 0.6822844, w: 0.025039092}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0
@@ -12459,7 +12459,7 @@ Transform:
   m_GameObject: {fileID: 8466055453905954651}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: 0.110000014, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: 0.110000014, z: -0.04}
   m_LocalScale: {x: 2.0400002, y: 2.0400002, z: 2.0400002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -13204,7 +13204,7 @@ Transform:
   m_GameObject: {fileID: 9032085237006088128}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.2125, y: 0.3, z: -0.04}
+  m_LocalPosition: {x: 0.11, y: 0.3, z: -0.04}
   m_LocalScale: {x: 0.85, y: 0.85, z: 0.85}
   m_ConstrainProportionsScale: 0
   m_Children:
