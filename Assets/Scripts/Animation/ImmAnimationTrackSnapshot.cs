@@ -406,6 +406,18 @@ namespace TiltBrush.FrameAnimation
             return frames;
         }
 
+        // The generated document is presented as a unit. Avoid switching any
+        // media transport or displaying an unprojected edit during a grip.
+        internal bool HasGripSource(long drawing, long revision) =>
+            m_Media == null && m_ById.TryGetValue(drawing, out var paint) && paint.Revision == revision;
+
+        internal bool TryGetGripOrdinals(StrokeChanges changes, out int[] indices)
+        {
+            indices = null;
+            return m_StrokeOrder.TryGetValue(changes.Drawing.Id.Value, out var order) &&
+                TryGetStrokeOrdinals(order, changes.Strokes, out indices);
+        }
+
         // Native ordinals belong to one projected drawing. Selection order and
         // the current canvas order can both change while the user is gripping.
         // Never return a partial selection: a preview mask would leave a duplicate

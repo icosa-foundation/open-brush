@@ -85,6 +85,8 @@ namespace TiltBrush.FrameAnimation
         bool m_ImmStructureDirty;
         int m_ImmPresentedFrame = -1;
         ImmLivePaintTrack.Layer[] m_PresentedImmLayers;
+        ImmLivePaintTrack.Layer m_ImmGripLayer;
+        long m_ImmGripRevision;
         internal bool ImmFramePresented => m_ImmPresentedFrame >= 0 &&
             m_PresentedImmLayers == m_ImmLayers && m_ImmPresentedFrame == FrameOn;
         Dictionary<int, ImmAnimationTrackSnapshot> m_ImmSnapshots = new();
@@ -3587,10 +3589,54 @@ namespace TiltBrush.FrameAnimation
             PresentImmFrame(nativePlayback: false);
         }
 
+        // The selection canvas owns the moving geometry. Use the previous
+        // projection only if transfers into this selection account for every
+        // change to its drawing, and all other exposed layers are current.
+        private bool TryPrepareImmGrip(int frame)
+        {
+            var changes = m_ImmStrokeChanges;
+            var selection = SelectionManager.m_Instance;
+            if (selection == null || selection.SelectedWidgets.Any() || changes == null ||
+                !changes.HasTransfers || changes.SelectionEdit || m_VerifyImmGeometry ||
+                changes.Drawing.ContentRevision != changes.After ||
+                changes.After - changes.Before != changes.Strokes.Count) return false;
+
+            ImmAnimationTrackSnapshot source = null;
+            foreach (var snapshot in m_ImmSnapshots.Values)
+            {
+                long id = snapshot.Frames[frame];
+                if (id == 0) continue;
+                if (!m_Drawings.TryGet(new AnimationDrawingId(id), out var drawing) ||
+                    drawing.Canvas == null) return false;
+                bool selected = drawing == changes.Drawing;
+                if (!snapshot.HasGripSource(id, selected ? changes.Before : drawing.ContentRevision))
+                    return false;
+                if (selected) source = snapshot;
+            }
+            if (source == null) return false;
+            if (m_ImmGripLayer == source.Layer && m_ImmGripRevision == changes.After &&
+                ImmFramePresented) return true;
+
+            // Only scan the selected strokes when installing a new mask.
+            if (!changes.Strokes.SetEquals(selection.SelectedStrokes) ||
+                !m_ImmPlayer.PrepareFrame(frame) ||
+                !source.TryGetGripOrdinals(changes, out var indices) ||
+                !m_ImmPlayer.TrySetGripMasks(frame, (source.Layer, indices))) return false;
+            m_ImmGripLayer = source.Layer;
+            m_ImmGripRevision = changes.After;
+            return true;
+        }
+
         private void PresentImmFrame(bool nativePlayback)
         {
             int frame = FrameOn;
-            if (GetChanging() && TryGetImmPreview(frame, nativePlayback, out var documentToWorld))
+            bool changing = GetChanging();
+            if (changing && m_ImmGripLayer != null) HideImmTrack();
+            bool gripping = !changing && m_ImmStrokeChanges?.HasTransfers == true &&
+                SketchControlsScript.m_Instance != null &&
+                SketchControlsScript.m_Instance.IsUserInteractingWithSelectionWidget();
+            if ((changing || gripping) && TryGetImmPreview(frame, nativePlayback, out var documentToWorld) &&
+                (!gripping || TryPrepareImmGrip(frame)))
             {
                 // Hide only canvases represented by this exact frame and presented revision.
                 // Native edits publish together. Open Brush still owns editing and Undo.
@@ -3712,6 +3758,7 @@ namespace TiltBrush.FrameAnimation
         private void RestoreImmCanvas()
         {
             m_ImmPresentedFrame = -1;
+            m_ImmGripLayer = null;
             m_PresentedImmLayers = null;
             m_ImmPreviewCanvases.Clear();
             if (m_ImmSuppressedCanvases.Count != 0) ApplyImmCanvasVisibility();
