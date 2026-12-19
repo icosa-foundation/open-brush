@@ -22,6 +22,9 @@ namespace TiltBrush.MeshEditing
         internal static bool NeedsBlending(EditableModelMaterialData settings) =>
             settings != null && settings.Transparent && settings.Opacity < 1f;
 
+        internal static bool NeedsShell(EditableModelMaterialData settings) =>
+            NeedsBlending(settings) && settings.TwoSided;
+
         private static Material Template(EditableModelMaterialData settings)
         {
             // Keep the opacity control enabled at 100%, but let the depth buffer resolve solid faces.

@@ -51,7 +51,7 @@ namespace TiltBrush
             }
             var paint = App.BrushColor;
             paint.SetBlocksPaint(BlocksMaterialChoice.Color, new PeltzerFinish(m_Settings.Unlit,
-                m_Settings.Transparent, m_Settings.Metallic, m_Settings.Smoothness, m_Settings.Opacity));
+                m_Settings.Transparent, m_Settings.Metallic, m_Settings.Smoothness, m_Settings.Opacity, m_Settings.TwoSided));
         }
 
         private void Refresh()
@@ -62,20 +62,22 @@ namespace TiltBrush
             float height = .34f + parameters.Count * pitch;
             FitWindow(height);
             m_Title.transform.localPosition = new Vector3(0, height * .5f - .14f, -.03f);
-            for (int i = 0; i < m_ParameterSliders.Length; ++i)
+            // Sliders and checkboxes come from separate pools in the prefab.
+            int sliders = 0, toggles = 0;
+            for (int i = 0; i < parameters.Count; ++i)
             {
-                bool show = i < parameters.Count;
-                var row = m_ParameterToggles[i];
-                row.SetActive(show && parameters[i].Boolean);
-                if (!show) { m_ParameterSliders[i].gameObject.SetActive(false); continue; }
                 var parameter = parameters[i];
-                var control = parameter.Boolean ? row.transform : m_ParameterSliders[i].transform;
-                var position = control.localPosition;
+                var slider = parameter.Boolean ? null : m_ParameterSliders[sliders++];
+                var row = parameter.Boolean ? m_ParameterToggles[toggles++] : slider.gameObject;
+                row.SetActive(true);
+                var position = row.transform.localPosition;
                 position.y = height * .5f - .38f - i * pitch;
-                control.localPosition = position;
-                parameter.Bind(m_ParameterSliders[i], row.GetComponentInChildren<ShapeParameterToggle>(true),
-                    m_Settings, value => Change(parameter, value), Refresh);
+                row.transform.localPosition = position;
+                var toggle = parameter.Boolean ? row.GetComponentInChildren<ShapeParameterToggle>(true) : null;
+                parameter.Bind(slider, toggle, m_Settings, value => Change(parameter, value), Refresh);
             }
+            for (; sliders < m_ParameterSliders.Length; ++sliders) m_ParameterSliders[sliders].gameObject.SetActive(false);
+            for (; toggles < m_ParameterToggles.Length; ++toggles) m_ParameterToggles[toggles].SetActive(false);
         }
     }
 }

@@ -21,6 +21,11 @@ All scalars are little-endian. I32 is a signed 32-bit integer. F32 is IEEE 754 b
 | 4 | Repeated per finish | I32 material ID, I32 flags, F32 metallic, F32 smoothness, F32 opacity |
 | 5 | Count | Mesh count, exactly the base count, maximum 100000 |
 | 6 | Repeated per mesh | Count of face assignments followed by that many pairs of I32 face ID and I32 material ID |
+| 7 | Optional Count, then one byte per finish | Two-sided settings in the same order as the finish records in step 4. Use 0 for off and 1 for on. |
+
+The optional tail preserves compatibility with revision 1 readers. After reading all face assignments, check the remaining bytes **within chunk 104**. If none remain, use the transparent flag as the two-sided setting for each finish. Otherwise read a Count equal to the finish count, then one PolySerializer boolean per finish. The order is independent of material IDs and face order. Older readers skip the tail when they finish the chunk. Leave the revision and flags unchanged.
+
+New finishes default to single-sided. Keep the setting when transparency is switched off. Write the entire tail if any finish has a two-sided setting different from its transparent flag. For example, two transparent finishes with only the second set to two-sided require Count(2) followed by bytes `00 01`. Include sidedness when comparing or deduplicating finishes. Generate any additional interior triangles only for display when two-sided transparency is active and opacity is below one. Never save those triangles as faces.
 
 Flags use bit 0 for unlit and bit 1 for transparent. All other bits must be zero. Each float must be finite and within [0,1]. Smoothness is 1 minus roughness. Preserve stored opacity when opaque and render opaque at alpha 1. Preserve metallic and smoothness in unlit mode. The base RGB lives exclusively in chunk 100. No texture data is included.
 

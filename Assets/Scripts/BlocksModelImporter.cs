@@ -32,7 +32,7 @@ namespace TiltBrush
         }
 
         internal static bool NeedsShell(PeltzerFinish? finish) =>
-            finish is { } value && value.Transparent && value.Opacity < 1f;
+            finish is { } value && value.Transparent && value.TwoSided && value.Opacity < 1f;
 
         private static bool NeedsShell(int slot, Dictionary<int, PeltzerMaterial> palette) =>
             slot >= 32 && palette.TryGetValue(slot, out var entry) && NeedsShell(entry.finish);
@@ -51,7 +51,7 @@ namespace TiltBrush
 
         internal static EditableModelMaterialData Settings(PeltzerFinish finish) => new()
         {
-            Unlit = finish.Unlit, Transparent = finish.Transparent, Opacity = finish.Opacity,
+            Unlit = finish.Unlit, Transparent = finish.Transparent, TwoSided = finish.TwoSided, Opacity = finish.Opacity,
             Metallic = finish.Metallic, Smoothness = finish.Smoothness
         };
 

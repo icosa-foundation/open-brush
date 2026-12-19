@@ -165,6 +165,12 @@ namespace com.google.apps.peltzer.client.model.export
                     writer.WriteInt(face.properties.materialId);
                 }
             }
+            // Older readers reject unknown flag bits but skip unread data at the end of chunk 104.
+            if (finishes.Any(m => m.finish.Value.TwoSided != m.finish.Value.Transparent))
+            {
+                writer.WriteCount(finishes.Count);
+                foreach (var material in finishes) writer.WriteBool(material.finish.Value.TwoSided);
+            }
             writer.FinishWritingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MATERIALS);
         }
 
@@ -266,14 +272,18 @@ namespace com.google.apps.peltzer.client.model.export
         {
             var table = materials.ToDictionary(m => m.materialId);
             int count = reader.ReadCount(0, materials.Count, "finishCount");
+            var finishes = new PeltzerMaterial[count];
             for (int i = 0; i < count; ++i)
             {
                 int id = reader.ReadInt();
                 int flags = reader.ReadInt();
                 if (id < 32 || !table.TryGetValue(id, out var material) || material.finish.HasValue || (flags & ~3) != 0)
                     throw new System.IO.InvalidDataException($"Invalid Blocks finish {id}.");
-                material.finish = new PeltzerFinish((flags & 1) != 0, (flags & 2) != 0,
-                    reader.ReadFloat(), reader.ReadFloat(), reader.ReadFloat());
+                // Before sidedness was optional, every transparent finish had an interior.
+                bool transparent = (flags & 2) != 0;
+                finishes[i] = material;
+                material.finish = new PeltzerFinish((flags & 1) != 0, transparent,
+                    reader.ReadFloat(), reader.ReadFloat(), reader.ReadFloat(), twoSided: transparent);
             }
             reader.ReadCount(meshes.Count, meshes.Count, "finishMeshCount");
             foreach (var mesh in meshes)
@@ -287,6 +297,16 @@ namespace com.google.apps.peltzer.client.model.export
                         !mesh.TryGetFace(faceId, out var face) || (uint)face.properties.materialId >= PeltzerMaterial.PaletteSize)
                         throw new System.IO.InvalidDataException($"Invalid Blocks finish reference {faceId} -> {id}.");
                     mesh.RestoreMaterial(faceId, id);
+                }
+            }
+            if (reader.HasMoreChunkData)
+            {
+                reader.ReadCount(count, count, "finishSidednessCount");
+                foreach (var material in finishes)
+                {
+                    var finish = material.finish.Value;
+                    material.finish = new PeltzerFinish(finish.Unlit, finish.Transparent, finish.Metallic,
+                        finish.Smoothness, finish.Opacity, reader.ReadBool());
                 }
             }
         }
@@ -309,15 +329,17 @@ namespace com.google.apps.peltzer.client.model.export
     // Optional surface properties on a document-local material.
     public readonly struct PeltzerFinish
     {
-        public readonly bool Unlit, Transparent;
+        public readonly bool Unlit, Transparent, TwoSided;
         public readonly float Metallic, Smoothness, Opacity;
 
-        public PeltzerFinish(bool unlit, bool transparent, float metallic, float smoothness, float opacity)
+        public PeltzerFinish(bool unlit, bool transparent, float metallic, float smoothness, float opacity,
+            bool twoSided = false)
         {
             if (!(metallic >= 0 && metallic <= 1 && smoothness >= 0 && smoothness <= 1 && opacity >= 0 && opacity <= 1))
                 throw new System.IO.InvalidDataException("Blocks finish values must be finite and in [0,1].");
             Unlit = unlit;
             Transparent = transparent;
+            TwoSided = twoSided;
             Metallic = metallic;
             Smoothness = smoothness;
             Opacity = opacity;

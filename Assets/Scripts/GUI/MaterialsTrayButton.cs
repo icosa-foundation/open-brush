@@ -61,7 +61,7 @@ namespace TiltBrush
                 return;
             }
             var settings = m_Tray.GetSettings();
-            TransparentShell.Set(m_Sample.GetComponent<MeshFilter>(), EditableModelMaterialRenderer.NeedsBlending(settings));
+            TransparentShell.Set(m_Sample.GetComponent<MeshFilter>(), EditableModelMaterialRenderer.NeedsShell(settings));
             if (m_SampleMaterial == null)
                 m_SampleMaterial = EditableModelMaterialRenderer.Create(settings, color);
             else EditableModelMaterialRenderer.Apply(m_SampleMaterial, settings, color);

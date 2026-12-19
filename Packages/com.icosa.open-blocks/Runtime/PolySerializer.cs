@@ -590,6 +590,8 @@ namespace com.google.apps.peltzer.client.serialization
             isChunkInProgress = false;
         }
 
+        internal bool HasMoreChunkData => isChunkInProgress && curOffset < chunkStartOffset + chunkSizeForReading;
+
         /// <summary>
         /// Reads an int from the current chunk.
         /// Can only be called in read mode, and when reading a chunk.

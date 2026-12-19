@@ -40,7 +40,7 @@ namespace TiltBrush
             var document = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
             var settings = MaterialSettings;
             PeltzerFinish? finish = settings == null ? null : new PeltzerFinish(settings.Unlit, settings.Transparent,
-                settings.Metallic, settings.Smoothness, settings.Opacity);
+                settings.Metallic, settings.Smoothness, settings.Opacity, settings.TwoSided);
             var material = BlocksModelImporter.PaintMaterial(document, color, finish: finish);
             m_BlocksSourceSettings = settings;
             document.materials.Add(material);
@@ -341,7 +341,7 @@ namespace TiltBrush
         private void UpdateTransparentShell()
         {
             TransparentShell.Set(GetModelGameObject().GetComponent<MeshFilter>(),
-                EditableModelMaterialRenderer.NeedsBlending(m_MaterialSettings));
+                EditableModelMaterialRenderer.NeedsShell(m_MaterialSettings));
         }
 
         internal void RefreshGeneratedGeometry(Mesh mesh)
