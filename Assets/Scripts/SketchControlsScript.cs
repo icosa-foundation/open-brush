@@ -5565,6 +5565,17 @@ namespace TiltBrush
         private Dictionary<CanvasScript, (bool visible, TrTransform pose)> m_EntryLayers;
         private readonly Dictionary<CanvasScript, Coroutine> m_LayerMoves = new();
         private readonly Dictionary<Stroke, Color> m_EntryColors = new();
+        private (Color ambient, Color main, Color secondary, CustomLights authored)? m_EntryLightColors;
+
+        internal void RememberLightColors()
+        {
+            if (m_EntryLayers == null || m_EntryLightColors.HasValue) { return; }
+            // The saved override can be null when the environment supplies the lights.
+            m_EntryLightColors = (RenderSettings.ambientLight,
+                App.Scene.GetLight((int)LightMode.Shadow).color,
+                App.Scene.GetLight((int)LightMode.NoShadow).color,
+                LightsControlScript.m_Instance.CustomLights);
+        }
 
         internal TrTransform EntryLayerPose(CanvasScript layer) =>
             m_EntryLayers != null && m_EntryLayers.TryGetValue(layer, out var entry) ? entry.pose : layer.LocalPose;
@@ -5626,6 +5637,7 @@ namespace TiltBrush
             LuaManager.CancelTriggerTimers();
             if (!m_ViewOnly) { return; }
             m_EntryPose = App.Scene.Pose;
+            m_EntryLightColors = null;
             StopLayerMoves();
             m_EntryColors.Clear();
             m_EntryLayers = App.Scene.LayerCanvases.ToDictionary(c => c, c => (c.gameObject.activeSelf, c.LocalPose));
@@ -5637,6 +5649,13 @@ namespace TiltBrush
             if (m_EntryLayers == null) { return; }
             StopLayerMoves();
             App.Scene.Pose = m_EntryPose;
+            if (m_EntryLightColors is { } lights)
+            {
+                RenderSettings.ambientLight = lights.ambient;
+                App.Scene.GetLight((int)LightMode.Shadow).color = lights.main;
+                App.Scene.GetLight((int)LightMode.NoShadow).color = lights.secondary;
+                m_EntryLightColors = null;
+            }
             foreach (var entry in m_EntryLayers)
             {
                 var layer = entry.Key;
@@ -5652,6 +5671,7 @@ namespace TiltBrush
         {
             if (m_EntryLayers == null) { return; }
             metadata.SceneTransformInRoomSpace = m_EntryPose;
+            if (m_EntryLightColors is { } lights) { metadata.Lights = lights.authored; }
             int i = 0;
             foreach (var layer in App.Scene.LayerCanvases)
             {

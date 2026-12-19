@@ -119,7 +119,11 @@ namespace TiltBrush
         {
             get => new(_CustomLights.Ambient);
             [LuaSafe]
-            set => _CustomLights.Ambient = value._Color;
+            set
+            {
+                SketchControlsScript.m_Instance.RememberLightColors();
+                UnityEngine.RenderSettings.ambientLight = value._Color;
+            }
         }
 
         [LuaDocsDescription(@"The main light's color")]
@@ -130,7 +134,7 @@ namespace TiltBrush
             [LuaSafe]
             set
             {
-                _CustomLights.Shadow.Color = value._Color;
+                SketchControlsScript.m_Instance.RememberLightColors();
                 App.Scene.GetLight((int)LightMode.Shadow).color = value._Color;
             }
         }
@@ -143,7 +147,7 @@ namespace TiltBrush
             [LuaSafe]
             set
             {
-                _CustomLights.NoShadow.Color = value._Color;
+                SketchControlsScript.m_Instance.RememberLightColors();
                 App.Scene.GetLight((int)LightMode.NoShadow).color = value._Color;
             }
         }
