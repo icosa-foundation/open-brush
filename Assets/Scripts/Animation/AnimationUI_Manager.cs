@@ -93,7 +93,9 @@ namespace TiltBrush.FrameAnimation
         ImmLivePaintTrack.Layer[] m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
         ImmAuthoringTransform[] m_ImmLayerPoses = Array.Empty<ImmAuthoringTransform>();
         ImmLivePaintTrack m_ImmPlayer;
-        readonly ImmLiveDrawingEdits.StrokeHit[] m_ImmPickHits = new ImmLiveDrawingEdits.StrokeHit[1];
+        ImmLiveDrawingEdits.StrokeHit[] m_ImmPickHits = new ImmLiveDrawingEdits.StrokeHit[1];
+        ImmLiveDrawingEdits.StrokeHit[] m_ImmSphereHits = new ImmLiveDrawingEdits.StrokeHit[16];
+        readonly List<Stroke> m_ImmNearest = new(1);
         ImmPlayerManager m_ImmManager;
         NativeImmRenderer m_ImmRenderer;
         HashSet<CanvasScript> m_ImmSuppressedCanvases = new();
@@ -3476,6 +3478,22 @@ namespace TiltBrush.FrameAnimation
         internal bool TryPickImmStroke(CanvasScript canvas, Vector3 center, float radius, out Stroke stroke)
         {
             stroke = null;
+            if (!TryQueryImmStrokes(canvas, center, radius, ImmLiveDrawingEdits.QueryShape.Nearest,
+                ref m_ImmPickHits, m_ImmNearest)) return false;
+            if (m_ImmNearest.Count == 0) return true;
+            stroke = m_ImmNearest[0];
+            m_ImmNearest.Clear();
+            return true;
+        }
+
+        internal bool TryGetImmStrokeIntersections(CanvasScript canvas, Vector3 center, float radius,
+            List<Stroke> matches) => TryQueryImmStrokes(canvas, center, radius,
+                ImmLiveDrawingEdits.QueryShape.Sphere, ref m_ImmSphereHits, matches);
+
+        private bool TryQueryImmStrokes(CanvasScript canvas, Vector3 center, float radius,
+            ImmLiveDrawingEdits.QueryShape shape, ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches)
+        {
+            matches.Clear();
             if (m_ImmPlayer == null || !ImmPlaybackEnabled || Timeline == null || GetChanging() ||
                 m_ImmGripLayer != null || m_ImmPresentedFrame >= 0 || m_ImmDrawingDirty ||
                 m_ImmStructureDirty || m_SparseTimelineDirty || m_VerifyImmGeometry ||
@@ -3491,11 +3509,22 @@ namespace TiltBrush.FrameAnimation
                 !m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) ||
                 !TryGetImmPose(drawing.Id, out _, out _)) return false;
 
+            // Editing tools also act on widgets. Keep their normal detection path
+            // whenever the canvas could contain a target outside the paint projection.
+            bool editing = shape == ImmLiveDrawingEdits.QueryShape.Sphere;
+            if (editing && (!m_ContentIndexInitialized ||
+                (m_CanvasWidgets.TryGetValue(canvas, out var widgets) && widgets.Count != 0))) return false;
+
             var pose = canvas.Pose;
-            if (!snapshot.TryPickStroke(m_ImmPlayer, frame, drawing, pose.inverse * center,
-                radius / pose.scale, m_ImmPickHits, out var hit)) return false;
-            if (hit != null && (hit.Canvas != canvas || !hit.IsGeometryEnabled)) return false;
-            stroke = hit;
+            if (!snapshot.TryQueryStrokes(m_ImmPlayer, frame, drawing, pose.inverse * center,
+                radius / pose.scale, shape, ref hits, matches)) return false;
+            foreach (var hit in matches)
+            {
+                if (hit.Canvas == canvas && hit.IsGeometryEnabled &&
+                    (!editing || hit.m_Type == Stroke.Type.BatchedBrushStroke)) continue;
+                matches.Clear();
+                return false;
+            }
             return true;
         }
 

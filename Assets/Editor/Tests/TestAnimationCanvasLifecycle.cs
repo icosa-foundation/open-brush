@@ -216,6 +216,12 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(manager.TryPickImmStroke(held, held.Pose * Vector3.back, radius, out picked));
                 Assert.IsNull(picked);
                 Assert.IsFalse(manager.TryPickImmStroke(fallback, tip, radius, out _));
+                var touches = new List<Stroke>();
+                Assert.IsTrue(manager.TryGetImmStrokeIntersections(held, tip, radius, touches));
+                CollectionAssert.AreEqual(new[] { heldStroke }, touches);
+                Assert.IsTrue(manager.TryGetImmStrokeIntersections(held, held.Pose * Vector3.back, radius, touches));
+                Assert.IsEmpty(touches);
+                Assert.IsFalse(manager.TryGetImmStrokeIntersections(fallback, tip, radius, touches));
                 Assert.AreEqual(beforeMask, Revision(), "Picking must not create a history edit.");
                 Assert.IsTrue(first.gameObject.activeSelf);
                 Assert.IsTrue(fallback.gameObject.activeSelf);

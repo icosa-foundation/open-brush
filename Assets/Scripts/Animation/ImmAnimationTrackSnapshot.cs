@@ -411,11 +411,12 @@ namespace TiltBrush.FrameAnimation
         internal bool HasGripSource(long drawing, long revision) =>
             m_Media == null && m_ById.TryGetValue(drawing, out var paint) && paint.Revision == revision;
 
-        // True with a null stroke is a clean miss. False leaves picking to the canvas.
-        internal bool TryPickStroke(ImmLivePaintTrack player, int frame, FrameDrawing drawing,
-            Vector3 centerCS, float radiusCS, ImmLiveDrawingEdits.StrokeHit[] hits, out Stroke stroke)
+        // Resolve the entire result before any tool command can change the drawing.
+        internal bool TryQueryStrokes(ImmLivePaintTrack player, int frame, FrameDrawing drawing,
+            Vector3 centerCS, float radiusCS, ImmLiveDrawingEdits.QueryShape shape,
+            ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches)
         {
-            stroke = null;
+            matches.Clear();
             long id = drawing.Id.Value;
             if ((uint)frame >= (uint)Frames.Length || Frames[frame] != id || m_Media != null ||
                 !m_ById.TryGetValue(id, out var paint) || paint.Revision != drawing.ContentRevision ||
@@ -426,18 +427,33 @@ namespace TiltBrush.FrameAnimation
             // exposure, so query the drawing directly without the preview's zero opacity.
             var query = new ImmLiveDrawingEdits.StrokeQuery
             {
-                Shape = ImmLiveDrawingEdits.QueryShape.Nearest,
+                Shape = shape,
                 From = ToImm(centerCS),
                 Radius = radiusCS
             };
             if (player.QueryStrokes(frame, Layer, query, hits, out var stats) != 0) return false;
-            if (stats.Count == 0) return true;
-            if (stats.Count != 1 || hits[0].Ordinal >= order.Length) return false;
+            if (stats.Count > order.Length ||
+                (shape == ImmLiveDrawingEdits.QueryShape.Nearest && stats.Count > 1)) return false;
+            if (stats.Count > hits.Length)
+            {
+                // Overflow reports the required count. Discard the partial buffer and
+                // retry on the same layer and revision before dispatching any edits.
+                uint required = stats.Count;
+                hits = new ImmLiveDrawingEdits.StrokeHit[Math.Max(hits.Length * 2, (int)required)];
+                if (player.QueryStrokes(frame, Layer, query, hits, out stats) != 0 ||
+                    stats.Count != required) return false;
+            }
 
-            // The native handle belongs to this binding. Only this snapshot's order
-            // maps its ordinals back to Open Brush strokes, including after undo.
-            stroke = order[hits[0].Ordinal];
-            return stroke != null;
+            // Only this snapshot maps native ordinals to Open Brush strokes. The native
+            // sphere result is unique and sorted. Reject an invalid batch as a unit.
+            for (int i = 0; i < stats.Count; ++i)
+            {
+                uint ordinal = hits[i].Ordinal;
+                if (ordinal >= order.Length || order[ordinal] == null ||
+                    (i > 0 && ordinal <= hits[i - 1].Ordinal)) return false;
+            }
+            for (int i = 0; i < stats.Count; ++i) matches.Add(order[hits[i].Ordinal]);
+            return true;
         }
 
         internal bool TryGetGripOrdinals(StrokeChanges changes, out int[] indices)
