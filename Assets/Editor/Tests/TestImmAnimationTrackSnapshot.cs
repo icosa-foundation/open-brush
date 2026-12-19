@@ -308,6 +308,28 @@ namespace TiltBrush.Tests
             Assert.IsFalse(ImmAnimationTrackSnapshot.TryProjectStroke(stroke, out _, out _));
         }
 
+        [Test]
+        public void StrokeOrdinalsUseTheProjectedDrawingAndRejectPartialSelections()
+        {
+            // Identical geometry and timestamps must not make strokes interchangeable.
+            var first = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+            var middle = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+            var last = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+            var order = new[] { first, middle, last };
+            Assert.IsTrue(ImmAnimationTrackSnapshot.TryGetStrokeOrdinals(
+                order, new[] { last, first }, out var indices));
+            CollectionAssert.AreEqual(new[] { 0, 2 }, indices);
+
+            var other = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+            Assert.IsFalse(ImmAnimationTrackSnapshot.TryGetStrokeOrdinals(
+                order, new[] { first, other }, out indices));
+            Assert.IsNull(indices);
+            Assert.IsFalse(ImmAnimationTrackSnapshot.TryGetStrokeOrdinals(
+                order, new[] { first, first }, out _));
+            Assert.IsFalse(ImmAnimationTrackSnapshot.TryGetStrokeOrdinals(
+                order, Array.Empty<Stroke>(), out _));
+        }
+
         private static Stroke MakeStroke(string guid)
         {
             var points = new PointerManager.ControlPoint[3];

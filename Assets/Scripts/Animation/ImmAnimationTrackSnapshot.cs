@@ -406,6 +406,33 @@ namespace TiltBrush.FrameAnimation
             return frames;
         }
 
+        // Native ordinals belong to one projected drawing. Selection order and
+        // the current canvas order can both change while the user is gripping.
+        // Never return a partial selection: a preview mask would leave a duplicate
+        // visible, and a partial recolor would diverge from the editable sketch.
+        internal static bool TryGetStrokeOrdinals(Stroke[] order, IReadOnlyCollection<Stroke> selected,
+            out int[] ordinals)
+        {
+            ordinals = null;
+            if (selected.Count == 0 || selected.Count > order.Length) return false;
+            var remaining = new HashSet<Stroke>(selected);
+            if (remaining.Count != selected.Count || remaining.Contains(null)) return false;
+
+            var indices = new int[remaining.Count];
+            int count = 0;
+            for (int i = 0; i < order.Length; ++i)
+            {
+                if (!remaining.Remove(order[i])) continue;
+                indices[count++] = i;
+                if (count == indices.Length)
+                {
+                    ordinals = indices;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // A color-only edit preserves the ordered stroke membership, widths and geometry limits.
         // Recreate the target from its effective per-point colors and share all other immutable arrays.
         private static bool TryRecolor(FrameDrawing drawing, IReadOnlyList<Stroke> strokes, Stroke[] order,
@@ -421,18 +448,14 @@ namespace TiltBrush.FrameAnimation
                 return true;
             }
 
-            // One pass gives selected strokes their original native ordinals, even for dense drawings.
-            var remaining = new HashSet<Stroke>(strokes);
-            var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(remaining.Count);
-            for (int index = 0; index < order.Length && remaining.Count > 0; ++index)
+            if (!TryGetStrokeOrdinals(order, strokes, out var indices)) return false;
+            var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(indices.Length);
+            foreach (int index in indices)
             {
-                var stroke = order[index];
-                if (!remaining.Remove(stroke)) continue;
-                if (!TryProjectRecoloredStroke(drawing, stroke, previous.Strokes[index], out var projected))
+                if (!TryProjectRecoloredStroke(drawing, order[index], previous.Strokes[index], out var projected))
                     return false;
                 replacements.Add(index, projected);
             }
-            if (remaining.Count != 0) return false;
 
             updated = ImmLivePaintTrack.Drawing.WithRecoloredStrokes(previous, drawing.ContentRevision, replacements);
             return true;
