@@ -384,10 +384,8 @@ namespace TiltBrush
             m_MaterialSettings = settings?.Clone();
             if (color.HasValue) m_Color = color.Value;
             if (settings != null) m_Color.a = settings.Opacity;
-            var instance = GetModelGameObject();
-            TransparentShapeOrder.Configure(instance, settings);
             var materials = new System.Collections.Generic.HashSet<Material>();
-            foreach (var root in new[] { instance, Model?.m_ModelParent?.gameObject })
+            foreach (var root in new[] { GetModelGameObject(), Model?.m_ModelParent?.gameObject })
             {
                 if (root == null) continue;
                 foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
