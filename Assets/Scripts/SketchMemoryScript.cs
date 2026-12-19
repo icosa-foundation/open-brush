@@ -252,7 +252,7 @@ namespace TiltBrush
         {
             var stroke = GetNodeAtIndex(index)?.Value;
             if (stroke == null) return null;
-            if (stroke.m_Type == Stroke.Type.NotCreated && stroke.Canvas == null)
+            if (stroke.m_Type == Stroke.Type.NotCreated && (stroke.Canvas == null || stroke.IsDeferredPaint))
                 App.Scene?.animationUI_manager?.PrepareDrawingsForEditing(new[] { stroke });
             return IsLiveStroke(stroke) ? stroke : null;
         }
@@ -403,6 +403,7 @@ namespace TiltBrush
                                 InitUndoObject(stroke.m_BatchSubset);
                                 break;
                             case Stroke.Type.NotCreated:
+                                if (!stroke.IsDeferredPaint)
                                 Debug.LogError("Unexpected: MemorizeDeleteSelection NotCreated stroke");
                                 break;
                         }

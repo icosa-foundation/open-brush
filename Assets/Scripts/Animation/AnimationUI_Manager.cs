@@ -565,6 +565,26 @@ namespace TiltBrush.FrameAnimation
                 MarkRecolored(sourceDrawing, stored.TargetStrokes, false);
                 return true;
             }
+            var edit = m_ImmPaintEdit;
+            if (edit != null && command != null)
+            {
+                bool DeferredDelete(BaseCommand item) => item is DeleteStrokeCommand { HasChildren: false } erased &&
+                    erased.m_TargetStroke.Canvas == edit.Drawing.Canvas &&
+                    erased.m_TargetStroke.m_Type == Stroke.Type.NotCreated;
+                if (DeferredDelete(leaf) || (group != null && group.All(DeferredDelete)))
+                {
+                    void SyncMask(DeleteStrokeCommand erase)
+                    {
+                        var target = erase.m_TargetStroke;
+                        edit.MaskDirty |= target.IsDeferredPaint
+                            ? edit.Masked.Remove(target) : edit.Masked.Add(target);
+                    }
+                    if (group == null) SyncMask((DeleteStrokeCommand)leaf);
+                    else foreach (var child in group) SyncMask((DeleteStrokeCommand)child);
+                    MarkDrawingContentChanged(edit.Drawing, masked: true);
+                    return true;
+                }
+            }
             // A crop may span multiple drawings, including ones other than the active frame.
             // Each application already notified its owners, even for a complete deletion.
             if (m_ImmTrackedIndex.HasValue && (leaf is CropStrokesCommand { HasChildren: false } ||
@@ -737,7 +757,8 @@ namespace TiltBrush.FrameAnimation
                 }
                 else if (transferred != null && m_ImmSourceDrawingIds.Contains(drawing.Id))
                 {
-                    var changes = MarkStrokeChange(drawing);
+                    var changes = MarkStrokeChange(drawing,
+                        m_ImmPaintEdit?.Masked.Contains(transferred) == true);
                     changes.Strokes.Add(transferred);
                     changes.HasTransfers = true;
                 }
@@ -800,10 +821,10 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing)
+        private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing, bool masked = false)
         {
             long before = drawing.ContentRevision;
-            MarkDrawingContentChanged(drawing);
+            MarkDrawingContentChanged(drawing, masked);
             if (m_ImmStrokeChanges?.Drawing != drawing || m_ImmStrokeChanges.After != before)
                 m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before);
             m_ImmStrokeChanges.After = drawing.ContentRevision;
@@ -818,8 +839,13 @@ namespace TiltBrush.FrameAnimation
                 m_ImmRecolor = m_ImmRecolor.Advance(targets, owner.Id, before, owner.ContentRevision, selected);
         }
 
-        private void MarkDrawingContentChanged(FrameDrawing drawing)
+        private void MarkDrawingContentChanged(FrameDrawing drawing) =>
+            MarkDrawingContentChanged(drawing, false);
+
+        private void MarkDrawingContentChanged(FrameDrawing drawing, bool masked)
         {
+            if (m_ImmPaintEdit != null && !masked && m_ImmSourceDrawingIds.Contains(drawing.Id))
+                m_ImmPaintEdit.Invalid = true;
             drawing.MarkContentChanged();
             m_ProxyCompatibility.Remove(drawing.Id);
             if (m_ImmSourceDrawingIds.Contains(drawing.Id)) m_ImmDrawingDirty = true;
@@ -1170,7 +1196,7 @@ namespace TiltBrush.FrameAnimation
             AnimationTimelineOperations.PadTracks(tracks, length, NewEmptyFrameValue);
         }
 
-        private void RebuildFrameCoordinateAdapter()
+        private void RebuildFrameCoordinateAdapter(bool bindingNativePaint = false)
         {
             TimelineRevision++;
             m_CachedTimelineLength = m_SparseTimeline.Length;
@@ -1247,7 +1273,9 @@ namespace TiltBrush.FrameAnimation
                 DestroyTimelineCanvas(unusedCanvas);
             }
             InvalidateTimelineProjection();
-            InvalidateImmStructure();
+            // Binding the active native drawing only adds a canvas and pose.
+            // Its exposure table and projected stroke identities are unchanged.
+            if (!bindingNativePaint) InvalidateImmStructure();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (m_ValidateSparseTimeline) ValidateSparseTimelineProjection();
 #endif
@@ -1782,6 +1810,8 @@ namespace TiltBrush.FrameAnimation
         // API edits should leave unrelated Quill holds without meshes.
         internal void PrepareDrawingsForEditing(IEnumerable<Stroke> requested = null)
         {
+            if (m_ImmPaintEdit != null && (requested == null || requested.Any(s => s.IsDeferredPaint)))
+                FinishImmPaintEdit();
             if (!HasStoredPaint) return;
             var missing = requested?.Where(s => s.m_Type == Stroke.Type.NotCreated && s.Canvas == null)
                 .ToHashSet();
@@ -1808,22 +1838,93 @@ namespace TiltBrush.FrameAnimation
             if (!GetChanging()) FocusFrame(FrameOn);
         }
 
-        private CanvasScript AttachStoredDrawing(FrameDrawing drawing, int trackId, bool visible)
+        // Keep one immutable native projection while the eraser or selection tool
+        // owns an open drawing. The canvas supplies pose and ownership. Only ink
+        // handed to the host is masked in the original native drawing.
+        private sealed class ImmPaintEdit
+        {
+            internal FrameDrawing Drawing;
+            internal ImmAnimationTrackSnapshot Snapshot;
+            internal Stroke[] Source;
+            internal int Frame;
+            internal long ProjectedRevision;
+            internal readonly HashSet<Stroke> Masked = new();
+            internal float Started;
+            internal bool Invalid;
+            internal bool MaskDirty;
+        }
+
+        private ImmPaintEdit m_ImmPaintEdit;
+        private static bool IsPaintEditTool =>
+            SketchSurfacePanel.m_Instance != null &&
+            SketchSurfacePanel.m_Instance.ActiveTool is EraserTool or SelectionTool;
+
+        private bool CanOpenImmPaint(FrameDrawing drawing, int trackId, int frame)
+        {
+            if (m_ImmPaintEdit != null || !IsPaintEditTool || !ImmPlaybackEnabled || GetChanging() ||
+                m_ImmPlayer == null || m_ImmPlayer.Error != null || m_ImmStructureDirty ||
+                m_ImmDrawingDirty || m_VerifyImmGeometry || m_ImmGripLayer != null ||
+                !m_ImmSnapshots.TryGetValue(trackId, out var source) ||
+                (uint)frame >= (uint)source.Frames.Length || source.Frames[frame] != drawing.Id.Value ||
+                !source.HasGripSource(drawing.Id.Value, drawing.ContentRevision) ||
+                !source.TryGetStrokeOrder(drawing, out var order) || order.Count == 0 ||
+                m_ImmSnapshots.Values.Any(snapshot => snapshot.HasMedia)) return false;
+
+            // Group expansion and linked copies can reach strokes outside the
+            // queried drawing. Their established canvas handlers need geometry.
+            foreach (var stroke in order)
+                if (stroke.Group != SketchGroupTag.None || stroke.SymmetryPeerGroup != null ||
+                    stroke.m_Type != Stroke.Type.NotCreated || stroke.Canvas != null) return false;
+            return true;
+        }
+
+        internal bool OwnsDeferredPaint(Stroke stroke) =>
+            m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == stroke.Canvas &&
+            m_ImmPaintEdit.Masked.Contains(stroke);
+
+        internal void FinishImmPaintEdit()
+        {
+            var edit = m_ImmPaintEdit;
+            if (edit == null) return;
+            m_ImmPaintEdit = null;
+            m_ImmPlayer?.Hide();
+            RestoreImmCanvas();
+            foreach (var stroke in edit.Source)
+                if (stroke.IsDeferredPaint && stroke.m_NodeByTime.List != null) stroke.MaterializePaint();
+            // Newly generated brushes can drop a short mark. Verify their real
+            // geometry before using the projection for the next preview.
+            MarkDrawingContentChanged(edit.Drawing);
+            m_DrawingOccupancy.Remove(edit.Drawing.Canvas);
+        }
+
+        private CanvasScript AttachStoredDrawing(FrameDrawing drawing, int trackId, bool visible,
+            int editFrame = -1)
         {
             var contentCanvas = App.Scene.AddCanvas();
             contentCanvas.gameObject.name = $"Animation Drawing Track {trackId}";
             contentCanvas.LocalPose = drawing.UnmaterializedPose.Value;
             contentCanvas.gameObject.SetActive(visible);
             var source = drawing.UnmaterializedStrokes;
+            bool defer = editFrame >= 0 && CanOpenImmPaint(drawing, trackId, editFrame);
+            long revision = drawing.ContentRevision;
             try
             {
                 foreach (var stroke in source)
-                    if (stroke.m_NodeByTime.List != null) stroke.Recreate(canvas: contentCanvas);
+                {
+                    if (stroke.m_NodeByTime.List == null) continue;
+                    if (defer)
+                    {
+                        stroke.IsDeferredPaint = true;
+                        stroke.SetParent(contentCanvas);
+                    }
+                    else stroke.Recreate(canvas: contentCanvas);
+                }
             }
             catch
             {
                 foreach (var stroke in source.Where(s => s.Canvas == contentCanvas))
                 {
+                    stroke.IsDeferredPaint = false;
                     stroke.Uncreate();
                     stroke.SetParent(null);
                 }
@@ -1832,6 +1933,14 @@ namespace TiltBrush.FrameAnimation
                 throw;
             }
             m_Drawings.AttachCanvas(drawing, contentCanvas);
+            if (defer)
+            {
+                m_ImmPaintEdit = new ImmPaintEdit
+                {
+                    Drawing = drawing, Snapshot = m_ImmSnapshots[trackId], Source = source,
+                    Frame = editFrame, ProjectedRevision = revision, Started = Time.realtimeSinceStartup
+                };
+            }
             foreach (var stroke in source)
                 if (stroke.IsGeometryEnabled) TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
             return contentCanvas;
@@ -1922,6 +2031,8 @@ namespace TiltBrush.FrameAnimation
 
         public void StartTimeline()
         {
+            // The old timeline is being discarded. Do not recreate it during teardown.
+            m_ImmPaintEdit = null;
             CommitAuthoringDrawing();
             DisposePlaybackProxies();
             m_ImmPlaybackOverride = null;
@@ -2064,7 +2175,7 @@ namespace TiltBrush.FrameAnimation
             EnsureDrawingContentIndex();
             bool hasActiveStrokes = m_CanvasStrokes.TryGetValue(
                 canvas, out HashSet<Stroke> strokes) && strokes.Any(stroke =>
-                stroke.IsGeometryEnabled &&
+                (stroke.IsDeferredPaint || stroke.IsGeometryEnabled) &&
                 (stroke.m_Type != Stroke.Type.BatchedBrushStroke ||
                     stroke.m_BatchSubset.m_VertLength > 0));
             bool hasActiveWidgets = m_CanvasWidgets.TryGetValue(
@@ -2602,7 +2713,8 @@ namespace TiltBrush.FrameAnimation
             {
                 var canvas = stroke.Canvas;
                 if (canvas == App.Scene.SelectionCanvas) canvas = stroke.m_PreviousCanvas;
-                if ((canvas != null && stroke.IsGeometryEnabled && canvases.TryGetValue(canvas, out var location)) ||
+                if ((canvas != null && (stroke.IsDeferredPaint || stroke.IsGeometryEnabled) &&
+                    canvases.TryGetValue(canvas, out var location)) ||
                     (canvas == null && stroke.m_Type == Stroke.Type.NotCreated && unmaterialized.TryGetValue(stroke, out location)))
                     yield return (stroke, location);
                 else
@@ -3059,8 +3171,21 @@ namespace TiltBrush.FrameAnimation
 
         // Newly read drawings may still have their strokes in memory without a Canvas.
         // Attach only when an edit needs the drawing. Scrubbing stays read-only.
-        private CanvasScript ResolveEditingCanvas(int track, int frame) =>
-            Timeline[track].Frames[frame].Canvas ?? GetOrCreateContentCanvas(track, frame);
+        private CanvasScript ResolveEditingCanvas(int track, int frame)
+        {
+            var target = Timeline[track].Frames[frame];
+            if (m_ImmPaintEdit != null && (m_ImmPaintEdit.Frame != frame ||
+                m_ImmPaintEdit.Drawing.Canvas != target.Canvas)) FinishImmPaintEdit();
+            if (target.Canvas != null) return target.Canvas;
+            if (Timeline[track].Visible && !target.Deleted && !Timeline[track].Deleted &&
+                m_Drawings.TryGet(target.DrawingId, out var drawing) && drawing.HasUnmaterializedContent)
+            {
+                var canvas = AttachStoredDrawing(drawing, Timeline[track].Id, true, frame);
+                RebuildFrameCoordinateAdapter(bindingNativePaint: m_ImmPaintEdit != null);
+                return canvas;
+            }
+            return GetOrCreateContentCanvas(track, frame);
+        }
 
         public void SelectTimelineFrame(int trackNum, int frameNum)
         {
@@ -3578,6 +3703,14 @@ namespace TiltBrush.FrameAnimation
         internal bool TryGetImmStrokeIntersections(CanvasScript canvas, Vector3 center, float radius,
             List<Stroke> matches, ImmStrokeSweep sweep = null)
         {
+            if (m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == canvas && sweep != null)
+            {
+                if (TryTouchStoredPaint(m_ImmPaintEdit, center, radius, matches, sweep)) return true;
+                matches.Clear();
+                FinishImmPaintEdit();
+                sweep.Reset();
+                return false;
+            }
             if (TryQueryImmStrokes(canvas, center, radius, ImmLiveDrawingEdits.QueryShape.Sphere,
                 ref m_ImmSphereHits, matches, sweep)) return true;
             sweep?.Reset();
@@ -3630,8 +3763,77 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
+        private bool CanContinueImmPaint(ImmPaintEdit edit)
+        {
+            return !edit.Invalid && IsPaintEditTool && !GetChanging() && ImmPlaybackEnabled &&
+                !m_ImmStructureDirty && !m_SparseTimelineDirty && !m_VerifyImmGeometry &&
+                m_ImmTrackedIndex == m_ImmPaintTrackIndex && m_ImmPlayer != null &&
+                m_ImmPlayer.Error == null && FrameOn == edit.Frame &&
+                edit.Drawing.Canvas != null && App.ActiveCanvas == edit.Drawing.Canvas;
+        }
+
+        private bool PresentImmPaintEdit(ImmPaintEdit edit)
+        {
+            if (!CanContinueImmPaint(edit) || !TryGetImmPreview(edit.Frame, false, out var placement))
+                return false;
+            if (!m_ImmPlayer.PrepareFrame(edit.Frame))
+                return !ImmFramePresented && m_ImmPlayer.Error == null &&
+                    Time.realtimeSinceStartup - edit.Started < 2f;
+            if (!ApplyEditMask(edit) || !m_ImmPlayer.TryPresent(edit.Frame, placement, m_ImmLayerPoses))
+                return false;
+            m_ImmPresentedFrame = edit.Frame;
+            m_PresentedImmLayers = m_ImmLayers;
+            // The edit canvas stays active for the tool and for strokes returned
+            // from the selection. Their originals remain masked in IMM.
+            m_ImmPreviewCanvases.Remove(edit.Drawing.Canvas);
+            ApplyImmCanvasVisibility();
+            return true;
+        }
+
+        private bool TryTouchStoredPaint(ImmPaintEdit edit, Vector3 center, float radius,
+            List<Stroke> matches, ImmStrokeSweep sweep)
+        {
+            matches.Clear();
+            if (!CanContinueImmPaint(edit)) return false;
+            if (!ImmFramePresented) return true; // Waiting for the first native seek.
+            if (!ApplyEditMask(edit)) return false;
+            var drawing = edit.Drawing;
+            var pose = drawing.Canvas.Pose;
+            var tip = pose.inverse * center;
+            float size = radius / pose.scale;
+            var start = sweep.Advance(drawing.Id, edit.ProjectedRevision, edit.Frame,
+                Time.frameCount, pose, tip, size);
+            if (!edit.Snapshot.TryQueryProjection(m_ImmPlayer, edit.Frame, drawing.Id, edit.ProjectedRevision,
+                tip, size, ImmLiveDrawingEdits.QueryShape.Sphere, ref m_ImmSphereHits, matches, start, out _))
+                return false;
+
+            // Never act on a hit twice. Queries without CurrentExposure can
+            // include masked originals, including deleted and selected strokes.
+            matches.RemoveAll(stroke => edit.Masked.Contains(stroke));
+            if (matches.Count == 0) return true;
+            foreach (var stroke in matches)
+            {
+                if (!stroke.IsDeferredPaint || stroke.Canvas != drawing.Canvas ||
+                    stroke.m_NodeByTime.List == null) return false;
+                edit.Masked.Add(stroke);
+            }
+            edit.MaskDirty = true;
+            return ApplyEditMask(edit);
+        }
+
+        private bool ApplyEditMask(ImmPaintEdit edit)
+        {
+            if (!edit.MaskDirty) return true;
+            bool applied = edit.Masked.Count == 0 ? m_ImmPlayer.ClearGripMasks() :
+                edit.Snapshot.TryGetMaskOrdinals(edit.Drawing.Id, edit.Masked, out var indices) &&
+                m_ImmPlayer.TrySetGripMasks(edit.Frame, (edit.Snapshot.Layer, indices));
+            if (applied) edit.MaskDirty = false;
+            return applied;
+        }
+
         private void PrepareImmFrame()
         {
+            if (m_ImmPaintEdit != null) return;
             FlushImmMediaChanges();
             bool preview = GetChanging();
             bool changed = m_ImmDrawingDirty;
@@ -3703,6 +3905,11 @@ namespace TiltBrush.FrameAnimation
 
         private void UpdateImmPlayback()
         {
+            if (m_ImmPaintEdit != null)
+            {
+                if (PresentImmPaintEdit(m_ImmPaintEdit)) return;
+                FinishImmPaintEdit();
+            }
             if (!ImmPlaybackEnabled || Timeline == null)
             {
                 if (m_ImmTrackedIndex.HasValue) DisposeImmTrack();
@@ -3929,6 +4136,11 @@ namespace TiltBrush.FrameAnimation
 
         private void HideImmTrack()
         {
+            if (m_ImmPaintEdit != null)
+            {
+                FinishImmPaintEdit();
+                return;
+            }
             m_ImmPlayer?.Hide();
             RestoreImmCanvas();
         }
@@ -5157,7 +5369,8 @@ namespace TiltBrush.FrameAnimation
                         frame < snapshot.Frames.Length && snapshot.Frames[frame] == target.DrawingId.Value) continue;
                     if (!m_Drawings.TryGet(target.DrawingId, out var drawing) || !drawing.HasUnmaterializedContent)
                         continue;
-                    AttachStoredDrawing(drawing, track.Id, visible: true);
+                    bool active = !GetChanging() && GetCanvasLocation(App.Scene.ActiveCanvas).Item1 == i;
+                    AttachStoredDrawing(drawing, track.Id, visible: true, editFrame: active ? frame : -1);
                     attached = true;
                 }
             }
@@ -5165,7 +5378,7 @@ namespace TiltBrush.FrameAnimation
             {
                 // Publish every successful attachment together, even if a later
                 // brush cannot recreate its geometry.
-                if (attached) RebuildFrameCoordinateAdapter();
+                if (attached) RebuildFrameCoordinateAdapter(bindingNativePaint: m_ImmPaintEdit != null);
             }
             if (attached && refreshFocus) FocusFrame(frame);
         }

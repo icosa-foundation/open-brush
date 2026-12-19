@@ -357,6 +357,99 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator ImmEraseAndSelectOpenOnlyTheSelectedStroke()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The live IMM paint track needs a graphics device.");
+
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1, 2 } }, new[] { true });
+            var first = manager.GetOrCreateContentCanvas(0, 0);
+            var original = AddPaintStroke(first, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var left = new Stroke(original);
+            var right = new Stroke(original);
+            left.SetParent(null);
+            right.SetParent(null);
+            right.m_ControlPoints = right.m_ControlPoints.ToArray();
+            for (int i = 0; i < right.m_ControlPoints.Length; ++i)
+                right.m_ControlPoints[i].m_Pos += Vector3.right;
+            manager.SetUnmaterializedDrawing(0, 1, new[] { left, right }, TrTransform.identity);
+            manager.SelectTimelineFrame(0, 0);
+            var panel = SketchSurfacePanel.m_Instance;
+            var oldTool = panel.ActiveToolType;
+            var camera = App.VrSdk.GetVrCamera();
+            var previous = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(256, 256, 24);
+            IEnumerator WaitForPresentation()
+            {
+                float deadline = Time.realtimeSinceStartup + 30f;
+                while (!manager.ImmFramePresented && Time.realtimeSinceStartup < deadline)
+                {
+                    camera.Render();
+                    yield return null;
+                }
+                Assert.IsTrue(manager.ImmFramePresented, manager.ImmPlaybackError);
+            }
+            try
+            {
+                camera.targetTexture = target;
+                manager.SetImmPlaybackOverride(true);
+                manager.TimelineSlideDown(true);
+                yield return WaitForPresentation();
+                manager.TimelineSlideDown(false);
+                panel.EnableSpecificTool(BaseTool.ToolType.EraserTool);
+                manager.SelectTimelineFrame(0, 1);
+                yield return WaitForPresentation();
+                var canvas = App.ActiveCanvas;
+                Assert.AreSame(canvas, left.Canvas);
+                Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                var touches = new List<Stroke>();
+                var sweep = new ImmStrokeSweep();
+                void Touch()
+                {
+                    Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas,
+                        canvas.Pose * (Vector3.forward * 0.25f), canvas.Pose.scale * 0.08f, touches, sweep));
+                }
+                Touch();
+                CollectionAssert.AreEqual(new[] { left }, touches);
+                var memory = SketchMemoryScript.m_Instance;
+                memory.MemorizeDeleteSelection(left);
+                yield return null;
+                Assert.IsFalse(left.IsDeferredPaint);
+                Assert.AreEqual(Stroke.Type.NotCreated, left.m_Type);
+                Touch();
+                Assert.IsEmpty(touches);
+                memory.StepBack();
+                Assert.IsTrue(left.IsDeferredPaint);
+                memory.StepForward();
+                Assert.IsFalse(left.IsDeferredPaint);
+                memory.StepBack();
+                panel.EnableSpecificTool(BaseTool.ToolType.SelectionTool);
+                Touch();
+                CollectionAssert.AreEqual(new[] { left }, touches);
+                var select = typeof(SelectionTool).GetMethod("HandleImmStrokeIntersections",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsTrue((bool)select.Invoke(panel.ActiveTool, new object[] { touches }));
+                Assert.AreSame(App.Scene.SelectionCanvas, left.Canvas);
+                Assert.IsTrue(left.IsGeometryEnabled);
+                Assert.IsTrue(right.IsDeferredPaint);
+                Assert.AreEqual(Stroke.Type.NotCreated, right.m_Type);
+                manager.SetImmPlaybackOverride(false);
+                Assert.IsTrue(right.IsGeometryEnabled);
+                Assert.AreSame(App.Scene.SelectionCanvas, left.Canvas);
+            }
+            finally
+            {
+                manager.SetImmPlaybackOverride(false);
+                panel.EnableSpecificTool(oldTool);
+                camera.targetTexture = previous;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ImmTrackVisibilityDeletionAndReorderingDuringPreview()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)

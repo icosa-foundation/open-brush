@@ -22,6 +22,7 @@ namespace TiltBrush
     {
         public Stroke m_TargetStroke;
         private bool m_SilenceFirstAudio;
+        private bool m_ErasedDeferredPaint;
 
         private Vector3 CommandAudioPosition
         {
@@ -51,7 +52,11 @@ namespace TiltBrush
                 AudioManager.m_Instance.PlayUndoSound(CommandAudioPosition);
             }
             m_SilenceFirstAudio = false;
-            m_TargetStroke.Hide(true);
+            // Keep the node, canvas and memory order for global Undo. No geometry
+            // or meter entry exists for a stroke drawn only by IMM.
+            m_ErasedDeferredPaint = m_TargetStroke.IsDeferredPaint;
+            if (m_ErasedDeferredPaint) m_TargetStroke.IsDeferredPaint = false;
+            else m_TargetStroke.Hide(true);
         }
 
         protected override void OnUndo()
@@ -61,7 +66,15 @@ namespace TiltBrush
                 AudioManager.m_Instance.PlayRedoSound(CommandAudioPosition);
             }
             m_SilenceFirstAudio = false;
-            m_TargetStroke.Hide(false);
+            if (m_ErasedDeferredPaint)
+            {
+                // Inside the native edit session Undo only changes its mask. If
+                // the canvas has since opened, restore just this stroke's mesh.
+                m_TargetStroke.IsDeferredPaint = true;
+                if (App.Scene?.animationUI_manager?.OwnsDeferredPaint(m_TargetStroke) != true)
+                    m_TargetStroke.MaterializePaint();
+            }
+            else m_TargetStroke.Hide(false);
         }
     }
 } // namespace TiltBrush

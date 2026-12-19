@@ -269,6 +269,8 @@ namespace TiltBrush
                 SymmetryMirrors.RecallFromStroke(strokes[i]);
                 break;
             }
+            // Only the touched strokes need Unity geometry for the selection canvas.
+            foreach (var stroke in strokes) stroke.MaterializePaint();
             ApplyStrokeSelection(strokes, false);
             return true;
         }

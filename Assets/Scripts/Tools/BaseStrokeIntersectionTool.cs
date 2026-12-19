@@ -529,6 +529,9 @@ namespace TiltBrush
                 return;
             }
             ResetImmSweep();
+            // Alt filtering and other fallback modes require real batch geometry.
+            if (m_CurrentCanvas == App.ActiveCanvas)
+                App.Scene.animationUI_manager?.FinishImmPaintEdit();
 
             int iSanityCheck = 10000;
             bool bNothingChecked = true;

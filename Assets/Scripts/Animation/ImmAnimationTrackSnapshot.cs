@@ -155,6 +155,7 @@ namespace TiltBrush.FrameAnimation
         private readonly List<ImmAnimationMedia> m_Media;
         private readonly Dictionary<long, ImmLivePaintTrack.Drawing> m_ById;
 
+        internal bool HasMedia => m_Media != null;
         public long[] Frames { get; }
         public ImmLivePaintTrack.Drawing[] Drawings { get; }
 
@@ -453,13 +454,22 @@ namespace TiltBrush.FrameAnimation
         internal bool TryQueryStrokes(ImmLivePaintTrack player, int frame, FrameDrawing drawing,
             Vector3 centerCS, float radiusCS, ImmLiveDrawingEdits.QueryShape shape,
             ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches, Vector3? sweepStartCS,
+            out bool pending) =>
+            TryQueryProjection(player, frame, drawing.Id, drawing.ContentRevision, centerCS, radiusCS,
+                shape, ref hits, matches, sweepStartCS, out pending);
+
+        // A masked edit session keeps the original projection alive. All ordinals
+        // still belong to its immutable order, never the changing canvas list.
+        internal bool TryQueryProjection(ImmLivePaintTrack player, int frame, AnimationDrawingId drawingId,
+            long revision, Vector3 centerCS, float radiusCS, ImmLiveDrawingEdits.QueryShape shape,
+            ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches, Vector3? sweepStartCS,
             out bool pending)
         {
             pending = false;
             matches.Clear();
-            long id = drawing.Id.Value;
+            long id = drawingId.Value;
             if ((uint)frame >= (uint)Frames.Length || Frames[frame] != id || m_Media != null ||
-                !m_ById.TryGetValue(id, out var paint) || paint.Revision != drawing.ContentRevision ||
+                !m_ById.TryGetValue(id, out var paint) || paint.Revision != revision ||
                 !m_StrokeOrder.TryGetValue(id, out var order) || order.Length != paint.Strokes.Length) return false;
             if (!player.PrepareFrame(frame))
             {
@@ -504,6 +514,13 @@ namespace TiltBrush.FrameAnimation
             }
             for (int i = 0; i < stats.Count; ++i) matches.Add(order[hits[i].Ordinal]);
             return true;
+        }
+
+        internal bool TryGetMaskOrdinals(AnimationDrawingId id, HashSet<Stroke> masked, out int[] indices)
+        {
+            indices = null;
+            return m_StrokeOrder.TryGetValue(id.Value, out var order) &&
+                TryGetStrokeOrdinals(order, masked, out indices);
         }
 
         internal bool TryGetGripOrdinals(StrokeChanges changes, out int[] indices)
@@ -910,6 +927,7 @@ namespace TiltBrush.FrameAnimation
         // Keep unsupported active strokes in the stream so they still trigger canvas fallback.
         internal static bool IncludeSourceStroke(Stroke stroke)
         {
+            if (stroke.IsDeferredPaint) return true;
             if (!stroke.IsGeometryEnabled) return false;
             if (!s_Sections.ContainsKey(stroke.m_BrushGuid)) return true;
             if (stroke.m_Type == Stroke.Type.BatchedBrushStroke)

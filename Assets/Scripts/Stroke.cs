@@ -38,6 +38,19 @@ namespace TiltBrush
 
         /// How the geometry is contained (if there is any)
         public Type m_Type = Type.NotCreated;
+
+        // A native edit canvas can own live paint without a Unity brush object.
+        // NotCreated alone also describes deleted strokes and playback placeholders.
+        [NonSerialized] internal bool IsDeferredPaint;
+
+        internal void MaterializePaint()
+        {
+            if (!IsDeferredPaint) return;
+            Recreate();
+            IsDeferredPaint = false;
+            if (IsGeometryEnabled) TiltMeterScript.m_Instance.AdjustMeter(this, up: true);
+        }
+
         /// Valid only when type == NotCreated. May be null.
         public CanvasScript m_IntendedCanvas;
         /// Selected strokes need to remember which canvas they came from
