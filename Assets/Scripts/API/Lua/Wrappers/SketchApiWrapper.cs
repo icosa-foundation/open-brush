@@ -37,6 +37,7 @@ namespace TiltBrush
         // public static void exportSelected() => ApiMethods.SaveModel();
 
         [LuaDocsDescription(@"Returns a list of active camera paths in the sketch")]
+        [LuaSafe]
         public static CameraPathListApiWrapper cameraPaths => new(
             WidgetManager.m_Instance.ActiveCameraPathWidgets.Select(w => w.WidgetScript).ToList()
         );
@@ -58,6 +59,7 @@ namespace TiltBrush
         public static LayerApiWrapper mainLayer => new(App.Scene.MainCanvas);
 
         [LuaDocsDescription("All the groups in this sketch")]
+        [LuaSafe]
         public static GroupListApiWrapper groups
         {
             get
@@ -75,26 +77,31 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"Returns a list of active image widgets in the sketch")]
+        [LuaSafe]
         public static ImageListApiWrapper images => new(
             WidgetManager.m_Instance.ActiveImageWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active video widgets in the sketch")]
+        [LuaSafe]
         public static VideoListApiWrapper videos => new(
             WidgetManager.m_Instance.ActiveVideoWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active model widgets in the sketch")]
+        [LuaSafe]
         public static ModelListApiWrapper models => new(
             WidgetManager.m_Instance.ActiveModelWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active stencil widgets in the sketch")]
+        [LuaSafe]
         public static GuideListApiWrapper guides => new(
             WidgetManager.m_Instance.ActiveStencilWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of all the available environments")]
+        [LuaSafe]
         public static EnvironmentListApiWrapper environments => new(
             EnvironmentCatalog.m_Instance.AllEnvironments.ToList()
         );

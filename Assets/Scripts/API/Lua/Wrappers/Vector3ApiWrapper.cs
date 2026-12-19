@@ -36,15 +36,18 @@ namespace TiltBrush
             return instance;
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Vector3({_Vector3.x}, {_Vector3.y}, {_Vector3.z})";
         }
 
         [LuaDocsDescription("The component at the specified index")]
+        [LuaSafe]
         public float this[int index]
         {
             get => Utils.WrappedIndexerGet(() => _Vector3[index]);
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() => _Vector3[index] = value);
         }
 
@@ -80,6 +83,7 @@ namespace TiltBrush
         public float magnitude
         {
             get => _Vector3.magnitude;
+            [LuaSafe]
             set => _Vector3 = _Vector3.normalized * value;
         }
 
@@ -88,6 +92,7 @@ namespace TiltBrush
         public float sqrMagnitude
         {
             get => _Vector3.sqrMagnitude;
+            [LuaSafe]
             set => _Vector3 = _Vector3.normalized * Mathf.Sqrt(value);
         }
 
@@ -236,6 +241,7 @@ namespace TiltBrush
         public static Vector3 left => Vector3.left;
 
         [LuaDocsDescription("A vector of -infinity in all axes")]
+        [LuaSafe]
         public static Vector3 negativeInfinity => Vector3.negativeInfinity;
 
         [LuaDocsDescription("A vector of 1 in all axes")]
@@ -243,6 +249,7 @@ namespace TiltBrush
         public static Vector3 one => Vector3.one;
 
         [LuaDocsDescription("A vector of infinity in all axes")]
+        [LuaSafe]
         public static Vector3 positiveInfinity => Vector3.positiveInfinity;
 
         [LuaDocsDescription("A vector of 1 in the x axis")]
@@ -271,6 +278,7 @@ namespace TiltBrush
         [LuaDocsDescription("Adds two vectors")]
         [LuaDocsExample("result = myVector:Add(secondVector)")]
         [LuaDocsParameter("other", "The other vector")]
+        [LuaSafe]
         public Vector3 Add(Vector3 other) => _Vector3 + other;
 
         [LuaDocsDescription("Adds x, y and z values to this vector")]
@@ -278,11 +286,13 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The x value")]
         [LuaDocsParameter("y", "The y value")]
         [LuaDocsParameter("z", "The z value")]
+        [LuaSafe]
         public Vector3 Add(float x, float y, float z) => _Vector3 + new Vector3(x, y, z);
 
         [LuaDocsDescription("Subtracts a Vector3 from this vector")]
         [LuaDocsExample("result = myVector:Subtract(otherVector)")]
         [LuaDocsParameter("other", "The vector to subtract")]
+        [LuaSafe]
         public Vector3 Subtract(Vector3 other) => _Vector3 - other;
 
         [LuaDocsDescription("Subtracts x, y and z values from this vector")]
@@ -290,11 +300,13 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The x value")]
         [LuaDocsParameter("y", "The y value")]
         [LuaDocsParameter("z", "The z value")]
+        [LuaSafe]
         public Vector3 Subtract(float x, float y, float z) => _Vector3 - new Vector3(x, y, z);
 
         [LuaDocsDescription("Multiplies this vector by a scalar value")]
         [LuaDocsExample("result = myVector:Multiply(2)")]
         [LuaDocsParameter("value", "The scalar value")]
+        [LuaSafe]
         public Vector3 Multiply(float value) => _Vector3 * value;
 
         [LuaDocsDescription("Multiplies this vector by x, y and z values component-wise")]
@@ -308,6 +320,7 @@ namespace TiltBrush
         [LuaDocsDescription("Divides this vector by a scalar value")]
         [LuaDocsExample("result = myVector:Divide(2)")]
         [LuaDocsParameter("value", "The scalar value")]
+        [LuaSafe]
         public Vector3 Divide(float value) => _Vector3 / value;
 
         [LuaDocsDescription("Is this vector equal to another?")]
@@ -332,6 +345,7 @@ namespace TiltBrush
         [LuaDocsDescription("Is this vector not equal to another?")]
         [LuaDocsExample(@"if myVector:NotEquals(Vector3.zero) then print(""Vector is not zero"") end")]
         [LuaDocsParameter("other", "The other vector")]
+        [LuaSafe]
         public bool NotEquals(Vector3ApiWrapper other) => _Vector3 != other._Vector3;
 
         [LuaDocsDescription("Is this vector not equal to these x, y and z values?")]
@@ -339,6 +353,7 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The x value")]
         [LuaDocsParameter("y", "The y value")]
         [LuaDocsParameter("z", "The z value")]
+        [LuaSafe]
         public bool NotEquals(float x, float y, float z) => _Vector3 != new Vector3(x, y, z);
     }
 }

@@ -6,6 +6,18 @@ namespace TiltBrush
     [MoonSharpUserData]
     public static class HeadsetApiWrapper
     {
+        [LuaDocsDescription("Current headset position in active layer coordinates")]
+        [LuaSafe]
+        public static Vector3 position => App.Scene.ActiveCanvas.Pose.inverse * ViewpointScript.Head.position;
+
+        [LuaDocsDescription("Current headset orientation in active layer coordinates")]
+        [LuaSafe]
+        public static Quaternion rotation => App.Scene.ActiveCanvas.Pose.inverse.rotation * ViewpointScript.Head.rotation;
+
+        [LuaDocsDescription("Headset facing direction in active layer coordinates")]
+        [LuaSafe]
+        public static Vector3 direction => rotation * Vector3.forward;
+
         [LuaDocsDescription("Clears the history and sets it's size")]
         [LuaDocsExample("Headset:ResizeHistory(4)")]
         [LuaDocsParameter("size", "How many frames of position/rotation to remember")]
@@ -19,11 +31,13 @@ namespace TiltBrush
         [LuaDocsDescription("Recalls previous positions of the Headset from the history buffer")]
         [LuaDocsExample("Headset:PastPosition(4)")]
         [LuaDocsParameter("back", "How many frames back in the history to look")]
+        [LuaSafe]
         public static Vector3 PastPosition(int back) => LuaManager.Instance.GetPastHeadPos(back);
 
         [LuaDocsDescription("Recalls previous orientations of the Headset from the history buffer")]
         [LuaDocsExample("Headset:PastRotation(4)")]
         [LuaDocsParameter("back", "How many frames back in the history to look")]
+        [LuaSafe]
         public static Quaternion PastRotation(int back) => LuaManager.Instance.GetPastHeadRot(back);
     }
 }

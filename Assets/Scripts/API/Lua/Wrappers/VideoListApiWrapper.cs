@@ -12,9 +12,11 @@ namespace TiltBrush
         public List<VideoWidget> _Videos;
 
         [LuaDocsDescription("Returns the last Video that was selected")]
+        [LuaSafe]
         public VideoApiWrapper lastSelected => new(SelectionManager.m_Instance.LastSelectedVideo);
 
         [LuaDocsDescription("Returns the last Video")]
+        [LuaSafe]
         public VideoApiWrapper last => (_Videos == null || _Videos.Count == 0) ? null : new VideoApiWrapper(_Videos[^1]);
 
         public VideoListApiWrapper()
@@ -28,9 +30,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the video at the specified index")]
+        [LuaSafe]
         public VideoApiWrapper this[int index] => new(Utils.WrappedIndexerGet(() => _Videos[index]));
 
         [LuaDocsDescription("The number of videos")]
+        [LuaSafe]
         public int count => _Videos?.Count ?? 0;
     }
 }

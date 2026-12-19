@@ -41,9 +41,11 @@ namespace TiltBrush
         public int count => _Layers?.Count ?? 0;
 
         [LuaDocsDescription("Returns the active layer")]
+        [LuaSafe]
         public LayerApiWrapper active
         {
             get => new(App.Scene.ActiveCanvas);
+            [LuaSafe]
             set => App.Scene.ActiveCanvas = value._CanvasScript;
         }
 

@@ -44,6 +44,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether Widgets are visible to the spectator camera")]
+        [LuaSafe]
         public static bool canSeeWidgets
         {
             get => ApiMethods._GetSpectatorLayerState("widgets");
@@ -51,6 +52,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether Strokes are visible to the spectator camera")]
+        [LuaSafe]
         public static bool canSeeStrokes
         {
             get => ApiMethods._GetSpectatorLayerState("strokes");
@@ -58,6 +60,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether Selection are visible to the spectator camera")]
+        [LuaSafe]
         public static bool canSeeSelection
         {
             get => ApiMethods._GetSpectatorLayerState("selection");
@@ -65,6 +68,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether Headset are visible to the spectator camera")]
+        [LuaSafe]
         public static bool canSeeHeadset
         {
             get => ApiMethods._GetSpectatorLayerState("headset");
@@ -72,6 +76,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether Panels are visible to the spectator camera")]
+        [LuaSafe]
         public static bool canSeePanels
         {
             get => ApiMethods._GetSpectatorLayerState("panels");
@@ -79,6 +84,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether Ui are visible to the spectator camera")]
+        [LuaSafe]
         public static bool canSeeUi
         {
             get => ApiMethods._GetSpectatorLayerState("ui");
@@ -86,6 +92,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether Usertools are visible to the spectator camera")]
+        [LuaSafe]
         public static bool canSeeUsertools
         {
             get => ApiMethods._GetSpectatorLayerState("usertools");
@@ -93,6 +100,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Is the spectator camera currently active?")]
+        [LuaSafe]
         public static bool active
         {
             get => SketchControlsScript.m_Instance.GetDropCampWidget().isVisible;
@@ -104,6 +112,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The 3D position of the Spectator Camera Widget")]
+        [LuaSafe]
         public static Vector3 position
         {
             get => SketchControlsScript.m_Instance.GetDropCampWidget().transform.position;
@@ -111,6 +120,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The 3D orientation of the Spectator Camera")]
+        [LuaSafe]
         public static Quaternion rotation
         {
             get => SketchControlsScript.m_Instance.GetDropCampWidget().transform.rotation;
@@ -118,6 +128,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether the spectator camera moves with the scene or with the user")]
+        [LuaSafe]
         public static bool lockedToScene
         {
             get

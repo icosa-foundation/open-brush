@@ -31,6 +31,7 @@ namespace TiltBrush
         [LuaDocsDescription("Creates a new 4x4 matrix")]
         [LuaDocsExample("newVector = Matrix:New(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ,0, 0, 0, 0, 1)")]
         [LuaDocsParameter("x", "The x coordinate")]
+        [LuaSafe]
         public static MatrixApiWrapper New(float m00, float m01, float m02, float m03,
                                            float m10, float m11, float m12, float m13,
                                            float m20, float m21, float m22, float m23,
@@ -44,6 +45,7 @@ namespace TiltBrush
             return instance;
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Matrix({_Matrix.m00}, {_Matrix.m01}, {_Matrix.m02}, {_Matrix.m03}, " +
@@ -53,38 +55,49 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The component at the specified index")]
+        [LuaSafe]
         public float this[int index]
         {
             get => Utils.WrappedIndexerGet(() => _Matrix[index]);
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() => _Matrix[index] = value);
         }
 
         [LuaDocsDescription("The component at the specified row and column")]
+        [LuaSafe]
         public float this[int row, int column]
         {
             get => _Matrix[row, column];
+            [LuaSafe]
             set => _Matrix[row, column] = value;
         }
 
         [LuaDocsDescription("Returns the identity matrix")]
+        [LuaSafe]
         public static MatrixApiWrapper identity => new(Matrix4x4.identity);
 
         [LuaDocsDescription("Returns a matrix with all elements set to zero")]
+        [LuaSafe]
         public static MatrixApiWrapper zero => new(Matrix4x4.zero);
 
         [LuaDocsDescription("The determinant of the matrix")]
+        [LuaSafe]
         public float determinant => _Matrix.determinant;
 
         [LuaDocsDescription("The inverse of this matrix")]
+        [LuaSafe]
         public MatrixApiWrapper inverse => new(_Matrix.inverse);
 
         [LuaDocsDescription("Checks whether this is an identity matrix")]
+        [LuaSafe]
         public bool isIdentity => _Matrix.isIdentity;
 
         [LuaDocsDescription("Attempts to get a scale value from the matrix")]
+        [LuaSafe]
         public Vector3ApiWrapper scale
         {
             get => new(_Matrix.lossyScale);
+            [LuaSafe]
             set => _Matrix.SetTRS(
                 _Matrix.GetPosition(),
                 _Matrix.rotation,
@@ -93,9 +106,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Attempts to get a rotation from this matrix")]
+        [LuaSafe]
         public RotationApiWrapper rotation
         {
             get => new(_Matrix.rotation);
+            [LuaSafe]
             set => _Matrix.SetTRS(
                 _Matrix.GetPosition(),
                 value._Quaternion,
@@ -104,12 +119,15 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the transpose of this matrix")]
+        [LuaSafe]
         public MatrixApiWrapper transpose => new(_Matrix.transpose);
 
         [LuaDocsDescription("The position vector of this matrix")]
+        [LuaSafe]
         public Vector3ApiWrapper position
         {
             get => new(_Matrix.GetPosition());
+            [LuaSafe]
             set => _Matrix.SetTRS(
                 value._Vector3,
                 _Matrix.rotation,
@@ -118,12 +136,14 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Checks if this matrix is a valid transform matrix")]
+        [LuaSafe]
         public bool isValidTRS => _Matrix.ValidTRS();
 
         [LuaDocsDescription("Transforms a position by this matrix")]
         [LuaDocsParameter("point", "The position to transform")]
         [LuaDocsExample("myVector = myMatrix:MultiplyPoint(myVector)")]
         [LuaDocsReturnValue("The transformed position")]
+        [LuaSafe]
         public Vector3ApiWrapper MultiplyPoint(Vector3ApiWrapper point)
         {
             return new Vector3ApiWrapper(_Matrix.MultiplyPoint(point._Vector3));
@@ -133,6 +153,7 @@ namespace TiltBrush
         [LuaDocsParameter("point", "The position to transform")]
         [LuaDocsExample("myVector = myMatrix:MultiplyPoint3x4(myVector)")]
         [LuaDocsReturnValue("The transformed position")]
+        [LuaSafe]
         public Vector3ApiWrapper MultiplyPoint3x4(Vector3ApiWrapper point)
         {
             return new Vector3ApiWrapper(_Matrix.MultiplyPoint3x4(point._Vector3));
@@ -142,6 +163,7 @@ namespace TiltBrush
         [LuaDocsParameter("vector", "The direction vector to transform")]
         [LuaDocsExample("myVector = myMatrix:MultiplyVector(myVector)")]
         [LuaDocsReturnValue("The transformed direction vector")]
+        [LuaSafe]
         public Vector3ApiWrapper MultiplyVector(Vector3ApiWrapper vector)
         {
             return new Vector3ApiWrapper(_Matrix.MultiplyVector(vector._Vector3));
@@ -150,6 +172,7 @@ namespace TiltBrush
         [LuaDocsDescription("Get a column from the matrix")]
         [LuaDocsParameter("index", "The index of the column to return (0 is the first column)")]
         [LuaDocsExample("myVector = myMatrix:GetColumn(0)")]
+        [LuaSafe]
         public Vector4ApiWrapper GetColumn(int index)
         {
             return new Vector4ApiWrapper(_Matrix.GetColumn(index));
@@ -159,6 +182,7 @@ namespace TiltBrush
         [LuaDocsParameter("index", "The index of the column to set (0 is the first column)")]
         [LuaDocsParameter("value", "The value to set")]
         [LuaDocsExample("myMatrix:SetColumn(0, myVector)")]
+        [LuaSafe]
         public void SetColumn(int index, Vector4ApiWrapper value)
         {
             _Matrix.SetColumn(index, value._Vector4);
@@ -167,6 +191,7 @@ namespace TiltBrush
         [LuaDocsDescription("Returns a row from the matrix")]
         [LuaDocsParameter("index", "The index of the row to return (0 is the first row)")]
         [LuaDocsExample("myVector = myMatrix:GetRow(0)")]
+        [LuaSafe]
         public Vector4ApiWrapper GetRow(int index)
         {
             return new Vector4ApiWrapper(_Matrix.GetRow(index));
@@ -176,6 +201,7 @@ namespace TiltBrush
         [LuaDocsParameter("index", "The index of the row to set (0 is the first row)")]
         [LuaDocsParameter("value", "The value to set")]
         [LuaDocsExample("myMatrix:SetRow(0, myVector)")]
+        [LuaSafe]
         public void SetRow(int index, Vector4ApiWrapper value)
         {
             _Matrix.SetRow(index, value._Vector4);
@@ -186,6 +212,7 @@ namespace TiltBrush
         [LuaDocsParameter("rot", "The rotation")]
         [LuaDocsParameter("scale", "The scale")]
         [LuaDocsExample("myMatrix:SetTRS(myPosition, myRotation, myScale)")]
+        [LuaSafe]
         public void SetTRS(Vector3ApiWrapper pos, RotationApiWrapper rot, Vector3ApiWrapper scale)
         {
             _Matrix.SetTRS(pos._Vector3, rot._Quaternion, scale._Vector3);
@@ -213,30 +240,35 @@ namespace TiltBrush
         // }
 
         [LuaDocsDescription("Creates a  \"Look At\" matrix")]
+        [LuaSafe]
         public MatrixApiWrapper LookAt(Vector3ApiWrapper from, Vector3ApiWrapper to, Vector3ApiWrapper up)
         {
             return new MatrixApiWrapper(Matrix4x4.LookAt(from._Vector3, to._Vector3, up._Vector3));
         }
 
         [LuaDocsDescription("Creates a rotation matrix")]
+        [LuaSafe]
         public static MatrixApiWrapper NewRotation(RotationApiWrapper rotation)
         {
             return new MatrixApiWrapper(Matrix4x4.Rotate(rotation._Quaternion));
         }
 
         [LuaDocsDescription("Creates a scaling matrix")]
+        [LuaSafe]
         public static MatrixApiWrapper NewScaling(Vector3ApiWrapper scale)
         {
             return new MatrixApiWrapper(Matrix4x4.Scale(scale._Vector3));
         }
 
         [LuaDocsDescription("Creates a translation matrix")]
+        [LuaSafe]
         public static MatrixApiWrapper NewTranslation(Vector3ApiWrapper translation)
         {
             return new MatrixApiWrapper(Matrix4x4.Translate(translation._Vector3));
         }
 
         [LuaDocsDescription("Creates a translation, rotation and scaling matrix")]
+        [LuaSafe]
         public static MatrixApiWrapper NewTRS(Vector3ApiWrapper translation, RotationApiWrapper rotation, Vector3ApiWrapper scale)
         {
             return new MatrixApiWrapper(Matrix4x4.TRS(translation._Vector3, rotation._Quaternion, scale._Vector3));
@@ -244,6 +276,7 @@ namespace TiltBrush
 
         // Operators
 
+        [LuaSafe]
         public static MatrixApiWrapper operator *(MatrixApiWrapper a, MatrixApiWrapper b) => new(a._Matrix * b._Matrix);
     }
 }

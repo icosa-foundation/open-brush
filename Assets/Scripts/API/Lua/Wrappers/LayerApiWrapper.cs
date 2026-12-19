@@ -37,6 +37,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the images on this layer")]
+        [LuaSafe]
         public ImageListApiWrapper images
         {
             get
@@ -47,13 +48,16 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets whether or not individual strokes on this layer can be animated via ")]
+        [LuaSafe]
         public bool allowStrokeAnimation
         {
             get => _CanvasScript.BatchManager.OneStrokePerBatch;
+            [LuaSafe]
             set => _CanvasScript.BatchManager.OneStrokePerBatch = value;
         }
 
         [LuaDocsDescription("All the videos on this layer")]
+        [LuaSafe]
         public VideoListApiWrapper videos
         {
             get
@@ -64,6 +68,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the models on this layer")]
+        [LuaSafe]
         public ModelListApiWrapper models
         {
             get
@@ -74,6 +79,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the guides on this layer")]
+        [LuaSafe]
         public GuideListApiWrapper guides
         {
             get
@@ -84,6 +90,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the camera paths on this layer")]
+        [LuaSafe]
         public CameraPathListApiWrapper cameraPaths
         {
             get
@@ -94,6 +101,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the groups on this layer")]
+        [LuaSafe]
         public GroupListApiWrapper groups
         {
             get
@@ -139,6 +147,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Returns a string that represents the current layer")]
         [LuaDocsReturnValue("A string that represents the current layer")]
+        [LuaSafe]
         public override string ToString()
         {
             return $"Layer({_CanvasScript.name})";
@@ -149,6 +158,7 @@ namespace TiltBrush
         public bool active
         {
             get => App.Scene.ActiveCanvas == _CanvasScript;
+            [LuaSafe]
             set
             {
                 if (value)
@@ -163,9 +173,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The transform of the layer")]
+        [LuaSafe]
         public TrTransform transform
         {
             get => _CanvasScript.LocalPose;
+            [LuaSafe]
             set => _CanvasScript.LocalPose = value;
         }
 
@@ -242,6 +254,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Selects all strokes and widgets on this layer")]
         [LuaDocsExample("myLayer:SelectAll()")]
+        [LuaSafe]
         public static void SelectAll() => SelectionManager.m_Instance.SelectAll(App.ActiveCanvas);
 
         [LuaDocsDescription("Move the pivot point of the layer to the average center of it's contents")]
@@ -251,10 +264,12 @@ namespace TiltBrush
 
         [LuaDocsDescription("Shows a visible widget indicating the pivot point of the layer")]
         [LuaDocsExample(@"myLayer:ShowPivot()")]
+        [LuaSafe]
         public void ShowPivot() => _CanvasScript.ShowGizmo();
 
         [LuaDocsDescription("Hides the visible widget indicating the pivot point of the layer")]
         [LuaDocsExample(@"myLayer:HidePivot()")]
+        [LuaSafe]
         public void HidePivot() => _CanvasScript.HideGizmo();
 
         [LuaDocsDescription("Deletes all content from the layer")]
@@ -278,6 +293,7 @@ namespace TiltBrush
         [LuaDocsDescription("Combines this layer and the one above it. If this layer is the first layer do nothing")]
         [LuaDocsReturnValue("The layer that contains the combined content")]
         [LuaDocsExample(@"combinedLayer = myLayer:Squash()")]
+        [LuaSafe]
         public LayerApiWrapper Squash()
         {
             int destinationIndex = index - 1;
@@ -291,6 +307,7 @@ namespace TiltBrush
         [LuaDocsDescription("Combines this layer with the specified layer")]
         [LuaDocsParameter("destinationLayer", "The destination layer")]
         [LuaDocsExample(@"myLayer:SquashTo(otherLayer)")]
+        [LuaSafe]
         public void SquashTo(LayerApiWrapper destinationLayer)
         {
             _SquashTo(destinationLayer);
@@ -337,6 +354,7 @@ namespace TiltBrush
         [LuaDocsParameter("clipStart", "The amount of the stroke to hide from the start (0-1)")]
         [LuaDocsParameter("clipEnd", "The amount of the stroke to hide from the end (0-1)")]
         [LuaDocsExample("myLayer:SetShaderClipping(0.1, 0.9)")]
+        [LuaSafe]
         public void SetShaderClipping(float clipStart, float clipEnd)
         {
             foreach (var batch in _CanvasScript.BatchManager.AllBatches())
@@ -354,6 +372,7 @@ namespace TiltBrush
         [LuaDocsParameter("clipStart", "The amount of the stroke to hide from the start (0-1)")]
         [LuaDocsParameter("clipEnd", "The amount of the stroke to hide from the end (0-1)")]
         [LuaDocsExample("myLayer:SetShaderClipping(\"Ink\", 0.1, 0.9)")]
+        [LuaSafe]
         public void SetShaderClipping(string brushType, float clipStart, float clipEnd)
         {
             var desc = _GetDesc(brushType);
@@ -374,6 +393,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("value", "The new value")]
         [LuaDocsExample("myLayer:SetShaderFloat(\"_EmissionGain\", 0.5)")]
+        [LuaSafe]
         public void SetShaderFloat(string parameter, float value)
         {
             foreach (var batch in _CanvasScript.BatchManager.AllBatches())
@@ -392,6 +412,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("value", "The new value")]
         [LuaDocsExample("myLayer:SetShaderFloat(\"Light\", \"_EmissionGain\", 0.5)")]
+        [LuaSafe]
         public void SetShaderFloat(string brushType, string parameter, float value)
         {
             var desc = _GetDesc(brushType);
@@ -410,6 +431,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("color", "The new color")]
         [LuaDocsExample("myLayer:SetShaderColor(\"_TintColor\", Color.red)")]
+        [LuaSafe]
         public void SetShaderColor(string parameter, ColorApiWrapper color)
         {
             foreach (var batch in _CanvasScript.BatchManager.AllBatches())
@@ -424,6 +446,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("color", "The new color")]
         [LuaDocsExample("myLayer:SetShaderColor(\"Embers\", \"_TintColor\", Color.red)")]
+        [LuaSafe]
         public void SetShaderColor(string brushType, string parameter, ColorApiWrapper color)
         {
             var desc = _GetDesc(brushType);
@@ -439,6 +462,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("image", "The new image to use as a texture")]
         [LuaDocsExample("myLayer:SetShaderTexture(\"_MainTex\", myImage)")]
+        [LuaSafe]
         public void SetShaderTexture(string parameter, ImageApiWrapper image)
         {
             foreach (var batch in _CanvasScript.BatchManager.AllBatches())
@@ -453,6 +477,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("image", "The new image to use as a texture")]
         [LuaDocsExample("myLayer:SetShaderTexture(\"Ink\", \"_MainTex\", myImage)")]
+        [LuaSafe]
         public void SetShaderTexture(string brushType, string parameter, ImageApiWrapper image)
         {
             var desc = _GetDesc(brushType);
@@ -470,6 +495,7 @@ namespace TiltBrush
         [LuaDocsParameter("z", "The new z value")]
         [LuaDocsParameter("w", "The new w value")]
         [LuaDocsExample("myLayer:SetShaderVector(\"_TimeOverrideValue\", 0.5, 0, 0, 0)")]
+        [LuaSafe]
         public void SetShaderVector(string parameter, float x, float y = 0, float z = 0, float w = 0)
         {
             foreach (var batch in _CanvasScript.BatchManager.AllBatches())
@@ -487,6 +513,7 @@ namespace TiltBrush
         [LuaDocsParameter("z", "The new z value")]
         [LuaDocsParameter("w", "The new w value")]
         [LuaDocsExample("myLayer:SetShaderVector(\"NeonPulse\", \"_TimeOverrideValue\", 0.5, 0, 0, 0)")]
+        [LuaSafe]
         public void SetShaderVector(string brushType, string parameter, float x, float y = 0, float z = 0, float w = 0)
         {
             var desc = _GetDesc(brushType);

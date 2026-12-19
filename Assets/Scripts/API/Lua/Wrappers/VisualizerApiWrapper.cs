@@ -7,23 +7,28 @@ namespace TiltBrush
     public static class VisualizerApiWrapper
     {
         [LuaDocsDescription("The current audio sample rate")]
+        [LuaSafe]
         public static float sampleRate => LuaManager.Instance.ScriptedWaveformSampleRate;
 
         [LuaDocsDescription("The current duration of the audio buffer")]
+        [LuaSafe]
         public static float duration => (1f / sampleRate) * VisualizerManager.m_Instance.FFTSize;
 
         [LuaDocsDescription("Enables scripted access to the audio visualization buffer")]
         [LuaDocsExample("Visualizer.EnableScripting()")]
+        [LuaSafe]
         public static void EnableScripting() => AudioCaptureManager.m_Instance.EnableScripting();
 
 
         [LuaDocsDescription("Disables scripted access to the audio visualization buffer")]
         [LuaDocsExample("Visualizer.DisableScripting()")]
+        [LuaSafe]
         public static void DisableScripting() => AudioCaptureManager.m_Instance.DisableScripting();
 
         [LuaDocsDescription("Passes the given waveform data to the audio visualizer")]
         [LuaDocsExample("Visualizer.SetWaveform(data)")]
         [LuaDocsParameter("data", "An array of numbers representing the waveform")]
+        [LuaSafe]
         public static void SetWaveform(float[] data) => VisualizerManager.m_Instance.ProcessAudio(data, LuaManager.Instance.ScriptedWaveformSampleRate);
 
         [LuaDocsDescription("Passes the given FFT data to the audio visualizer")]
@@ -32,6 +37,7 @@ namespace TiltBrush
         [LuaDocsParameter("data2", "An array of numbers representing second FFT band")]
         [LuaDocsParameter("data3", "An array of numbers representing third FFT band")]
         [LuaDocsParameter("data4", "An array of numbers representing fourth FFT band")]
+        [LuaSafe]
         public static void SetFft(float[] data1, float[] data2, float[] data3, float[] data4) => VisualizerManager.m_Instance.InjectScriptedFft(data1, data2, data3, data4);
 
         [LuaDocsDescription("Passes the given beat data to the audio visualizer")]
@@ -40,6 +46,7 @@ namespace TiltBrush
         [LuaDocsParameter("y", "The second beat value")]
         [LuaDocsParameter("z", "The third beat value")]
         [LuaDocsParameter("w", "The fourth beat value")]
+        [LuaSafe]
         public static void SetBeats(float x, float y, float z, float w) => VisualizerManager.m_Instance.InjectScriptedBeats(new Vector4(x, y, z, w));
 
         [LuaDocsDescription("Passes the given beat accumulator data to the audio visualizer")]
@@ -48,11 +55,13 @@ namespace TiltBrush
         [LuaDocsParameter("y", "The second beat accumulator value")]
         [LuaDocsParameter("z", "The third beat accumulator value")]
         [LuaDocsParameter("w", "The fourth beat accumulator value")]
+        [LuaSafe]
         public static void SetBeatAccumulators(float x, float y, float z, float w) => VisualizerManager.m_Instance.InjectScriptedBeatAccumulator(new Vector4(x, y, z, w));
 
         [LuaDocsDescription("Passes the given band peak data to the audio visualizer")]
         [LuaDocsExample("Visualizer.SetBandPeak(0.5)")]
         [LuaDocsParameter("peak", "The peak value")]
+        [LuaSafe]
         public static void SetBandPeak(float peak) => VisualizerManager.m_Instance.InjectBandPeaks(new Vector4(0, peak, 0, 0));
     }
 }

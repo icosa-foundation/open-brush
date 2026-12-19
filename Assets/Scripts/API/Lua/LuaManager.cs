@@ -382,6 +382,8 @@ namespace TiltBrush
             // Embedded playback does not initialize the local plugin catalog.
             if (!m_IsInitialized)
             {
+                if (m_TransformBuffers != null && SketchControlsScript.m_Instance.IsViewOnly)
+                    RecordTrackedPoses();
                 UpdateTimers(Time.time);
                 return;
             }
@@ -686,34 +688,57 @@ namespace TiltBrush
             return script;
         }
 
+        // Embedded triggers can read controller history without loading local plugins.
+        private TransformBuffers TrackedPoses
+        {
+            get
+            {
+                if (m_TransformBuffers == null)
+                {
+                    m_TransformBuffers = new TransformBuffers(128);
+                    RecordTrackedPoses();
+                }
+                return m_TransformBuffers;
+            }
+        }
+
+        private void RecordTrackedPoses()
+        {
+            var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
+            var wand = InputManager.m_Instance.GetWandControllerAttachPoint();
+            var head = ViewpointScript.Head;
+            RecordPointerPositions(brush.position, brush.rotation, wand.position, wand.rotation,
+                head.position, head.rotation);
+        }
+
         public Vector3 GetPastBrushPos(int back)
         {
-            return m_TransformBuffers.PastBrushTr(back).translation;
+            return TrackedPoses.PastBrushTr(back).translation;
         }
 
         public Quaternion GetPastBrushRot(int back)
         {
-            return m_TransformBuffers.PastBrushTr(back).rotation;
+            return TrackedPoses.PastBrushTr(back).rotation;
         }
 
         public Vector3 GetPastWandPos(int back)
         {
-            return m_TransformBuffers.PastWandTr(back).translation;
+            return TrackedPoses.PastWandTr(back).translation;
         }
 
         public Quaternion GetPastWandRot(int back)
         {
-            return m_TransformBuffers.PastWandTr(back).rotation;
+            return TrackedPoses.PastWandTr(back).rotation;
         }
 
         public Vector3 GetPastHeadPos(int back)
         {
-            return m_TransformBuffers.PastHeadTr(back).translation;
+            return TrackedPoses.PastHeadTr(back).translation;
         }
 
         public Quaternion GetPastHeadRot(int back)
         {
-            return m_TransformBuffers.PastHeadTr(back).rotation;
+            return TrackedPoses.PastHeadTr(back).rotation;
         }
 
         // Skips most error checking. Use for repeated redefinition.
@@ -1406,7 +1431,7 @@ namespace TiltBrush
             Vector3 wandPos_GS, Quaternion wandRot_GS,
             Vector3 headPos_GS, Quaternion headRot_GS)
         {
-            if (!IsInitialized) return;
+            if (m_TransformBuffers == null) return;
             m_TransformBuffers.AddBrushTr(App.Scene.ActiveCanvas.Pose.inverse * TrTransform.TR(brushPos_GS, brushRot_GS));
             m_TransformBuffers.AddWandTr(App.Scene.ActiveCanvas.Pose.inverse * TrTransform.TR(wandPos_GS, wandRot_GS));
             m_TransformBuffers.AddHeadTr(App.Scene.ActiveCanvas.Pose.inverse * TrTransform.TR(headPos_GS, headRot_GS));

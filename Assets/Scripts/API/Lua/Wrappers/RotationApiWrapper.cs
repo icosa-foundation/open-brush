@@ -31,15 +31,18 @@ namespace TiltBrush
             return instance;
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Rotation({_Quaternion.eulerAngles.x}, {_Quaternion.eulerAngles.y}, {_Quaternion.eulerAngles.z})";
         }
 
         [LuaDocsDescription(@"The amount of rotation in degrees around a single axis (0=x, 1=y, 2=z)")]
+        [LuaSafe]
         public float this[int index]
         {
             get => Utils.WrappedIndexerGet(() => _Quaternion.eulerAngles[index]);
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() =>
             {
                 var euler = _Quaternion.eulerAngles;
@@ -88,9 +91,11 @@ namespace TiltBrush
         public static Quaternion right => Quaternion.Euler(0, 90, 0);
 
         [LuaDocsDescription(@"A 90 degree clockwise rotation in the x axis (pitch)")]
+        [LuaSafe]
         public static Quaternion up => Quaternion.Euler(90, 0, 0);
 
         [LuaDocsDescription(@"A 90 degree anti-clockwise rotation in the x axis (pitch)")]
+        [LuaSafe]
         public static Quaternion down => Quaternion.Euler(-90, 0, 0);
 
         [LuaDocsDescription(@"Converts this rotation to one with the same orientation but with a magnitude of 1")]
@@ -116,6 +121,7 @@ namespace TiltBrush
                 var (angle, _) = _GetAngleAxis();
                 return angle;
             }
+            [LuaSafe]
             set
             {
                 var (_, axis) = _GetAngleAxis();
@@ -132,6 +138,7 @@ namespace TiltBrush
                 var (_, axis) = _GetAngleAxis();
                 return axis;
             }
+            [LuaSafe]
             set
             {
                 var (angle, _) = _GetAngleAxis();
@@ -144,6 +151,7 @@ namespace TiltBrush
         [LuaDocsParameter("fromDirection", "The starting direction")]
         [LuaDocsParameter("toDirection", "The target direction")]
         [LuaDocsReturnValue(@"A rotation that would change one direction to the other")]
+        [LuaSafe]
         public Quaternion SetFromToRotation(Vector3 fromDirection, Vector3 toDirection)
         {
             _Quaternion.SetFromToRotation(fromDirection, toDirection);
@@ -154,6 +162,7 @@ namespace TiltBrush
         [LuaDocsExample(@"result = myRotation:SetLookRotation(view)")]
         [LuaDocsParameter("view", "The direction to look in")]
         [LuaDocsReturnValue(@"The new Rotation")]
+        [LuaSafe]
         public Quaternion SetLookRotation(Vector3 view)
         {
             _Quaternion.SetLookRotation(view, Vector3.up);
@@ -165,6 +174,7 @@ namespace TiltBrush
         [LuaDocsParameter("view", "The direction to look in")]
         [LuaDocsParameter("up", "The vector that defines in which direction is up")]
         [LuaDocsReturnValue(@"The new Rotation")]
+        [LuaSafe]
         public Quaternion SetLookRotation(Vector3 view, Vector3 up)
         {
             _Quaternion.SetLookRotation(view, up);
@@ -240,6 +250,7 @@ namespace TiltBrush
         [LuaDocsExample(@"result = Rotation:Normalize(a)")]
         [LuaDocsParameter("a", "The input rotation")]
         [LuaDocsReturnValue(@"Normalized rotation")]
+        [LuaSafe]
         public static Quaternion Normalize(Quaternion a) => Quaternion.Normalize(a);
 
         [LuaDocsDescription(@"Rotates a rotation from towards to")]
@@ -298,6 +309,7 @@ namespace TiltBrush
         [LuaDocsExample("if myRotation:NotEquals(rot2) then print(\"rotations are different\") end")]
         [LuaDocsParameter("other", "The rotation to compare")]
         [LuaDocsReturnValue("true if this rotation is not equal to the specified rotation; otherwise, false")]
+        [LuaSafe]
         public bool NotEquals(RotationApiWrapper other) => !Equals(other);
 
         [LuaDocsDescription("Determines whether this rotation is equal to the specified xyz values")]

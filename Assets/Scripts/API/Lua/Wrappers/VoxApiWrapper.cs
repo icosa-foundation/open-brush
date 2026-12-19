@@ -24,18 +24,23 @@ namespace TiltBrush
     public class VoxMeshStatsApiWrapper
     {
         [LuaDocsDescription("Mesh generation mode used")]
+        [LuaSafe]
         public string mode { get; }
 
         [LuaDocsDescription("Number of mesh vertices")]
+        [LuaSafe]
         public int vertexCount { get; }
 
         [LuaDocsDescription("Number of triangle indices")]
+        [LuaSafe]
         public int triangleIndexCount { get; }
 
         [LuaDocsDescription("Mesh bounds center")]
+        [LuaSafe]
         public Vector3 boundsCenter { get; }
 
         [LuaDocsDescription("Mesh bounds size")]
+        [LuaSafe]
         public Vector3 boundsSize { get; }
 
         public VoxMeshStatsApiWrapper(string meshMode, Mesh mesh)
@@ -60,6 +65,7 @@ namespace TiltBrush
             ? m_Model : throw new InvalidOperationException("This VOX model is no longer in its document.");
 
         [LuaDocsDescription("False while this model is removed; undo can restore the same model")]
+        [LuaSafe]
         public bool isValid => m_Document.ContainsModel(m_Model) && m_DocumentWrapper.isValid;
 
         public VoxModelApiWrapper(
@@ -73,9 +79,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The model name")]
+        [LuaSafe]
         public string name => _Model.Name;
 
         [LuaDocsDescription("The zero-based model index within the containing document")]
+        [LuaSafe]
         public int index
         {
             get
@@ -93,28 +101,36 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Number of voxels in this model")]
+        [LuaSafe]
         public int voxelCount => _Model.Voxels.Count;
 
         [LuaDocsDescription("X size of the model in voxels")]
+        [LuaSafe]
         public int sizeX => _Model.Size.x;
 
         [LuaDocsDescription("Y size of the model in voxels")]
+        [LuaSafe]
         public int sizeY => _Model.Size.y;
 
         [LuaDocsDescription("Z size of the model in voxels")]
+        [LuaSafe]
         public int sizeZ => _Model.Size.z;
 
         [LuaDocsDescription("The document containing this model")]
+        [LuaSafe]
         public VoxDocumentApiWrapper document => m_DocumentWrapper;
 
         [LuaDocsDescription("The middle voxel coordinate, used as the anchor by PlaceAt")]
+        [LuaSafe]
         public Vector3 centerVoxel => new Vector3(_Model.Size.x / 2, _Model.Size.y / 2, _Model.Size.z / 2);
 
         [LuaDocsDescription("The size of one voxel in canvas units")]
+        [LuaSafe]
         public float voxelSize => Mathf.Abs(m_DocumentWrapper.GetSceneTransform().scale);
 
         [LuaDocsDescription("Places this model's middle voxel at a canvas position with the given voxel size")]
         [LuaDocsExample("model:PlaceAt(Brush.position, 0.1)")]
+        [LuaSafe]
         public void PlaceAt(Vector3 canvasPosition, float voxelSize = 1f)
         {
             TrTransform transform = m_DocumentWrapper.GetSceneTransform();
@@ -126,18 +142,22 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the nearest voxel coordinate for a canvas position; it can be outside the model bounds")]
+        [LuaSafe]
         public Vector3 CanvasToVoxel(Vector3 canvasPosition)
             => Vector3Int.RoundToInt(m_DocumentWrapper.GetModelTransform(_Model).inverse * canvasPosition);
 
         [LuaDocsDescription("Returns the canvas position of a voxel's center")]
+        [LuaSafe]
         public Vector3 VoxelToCanvas(Vector3 voxelPosition)
             => m_DocumentWrapper.GetModelTransform(_Model) * voxelPosition;
 
         [LuaDocsDescription("Returns true when a canvas position maps to a cell inside this model's editable volume")]
+        [LuaSafe]
         public bool ContainsAt(Vector3 canvasPosition)
             => _Model.IsInBounds(Vector3Int.RoundToInt(CanvasToVoxel(canvasPosition)));
 
         [LuaDocsDescription("Draws a model-aligned local voxel grid around a canvas position for this frame")]
+        [LuaSafe]
         public void PreviewAt(Vector3 canvasPosition, Color color)
             => VoxEditPreviewRenderer.Draw(
                 _Model,
@@ -161,6 +181,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Paints the voxel at a canvas position using an RGB color. Uses a matching diffuse palette entry or a compatible unused slot. Returns false outside the model, if unchanged, or if the palette is full.")]
         [LuaDocsExample("model:PaintAt(Brush.position, Brush.colorRgb)")]
+        [LuaSafe]
         public bool PaintAt(Vector3 canvasPosition, Color color)
         {
             return m_DocumentWrapper.Mutate(() =>
@@ -174,6 +195,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Changes the color of an existing voxel at a canvas position. Returns false if the cell is empty, unchanged, or the palette is full; never creates a voxel.")]
         [LuaDocsExample("model:RecolorAt(Brush.position, Brush.colorRgb)")]
+        [LuaSafe]
         public bool RecolorAt(Vector3 canvasPosition, Color color)
         {
             return m_DocumentWrapper.Mutate(() =>
@@ -186,6 +208,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Erases the voxel at a canvas position. Returns false if the cell is empty or outside the model.")]
+        [LuaSafe]
         public bool EraseAt(Vector3 canvasPosition)
         {
             return m_DocumentWrapper.Mutate(() =>
@@ -196,11 +219,13 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Erases an occupied voxel at a canvas position, or paints an empty one with the given RGB color")]
+        [LuaSafe]
         public bool ToggleAt(Vector3 canvasPosition, Color color)
             => EraseAt(canvasPosition) || PaintAt(canvasPosition, color);
 
         [LuaDocsDescription("Sets or adds one voxel")]
         [LuaDocsExample("model:SetVoxel(1,2,3,5)")]
+        [LuaSafe]
         public bool SetVoxel(int x, int y, int z, int paletteIndex)
         {
             return m_DocumentWrapper.Mutate(() =>
@@ -208,12 +233,14 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Removes one voxel")]
+        [LuaSafe]
         public bool RemoveVoxel(int x, int y, int z)
         {
             return m_DocumentWrapper.Mutate(() => _Model.RemoveVoxel(new Vector3Int(x, y, z)));
         }
 
         [LuaDocsDescription("Detaches this placed model from any shared voxel definition")]
+        [LuaSafe]
         public bool MakeUnique()
         {
             return m_DocumentWrapper.Mutate(() =>
@@ -224,6 +251,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Removes this placed model from the document; other instances are retained")]
+        [LuaSafe]
         public bool Remove()
         {
             return m_DocumentWrapper.Mutate(() =>
@@ -234,6 +262,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Moves one voxel")]
+        [LuaSafe]
         public bool MoveVoxel(int fromX, int fromY, int fromZ, int toX, int toY, int toZ, bool overwrite = true)
         {
             return m_DocumentWrapper.Mutate(() =>
@@ -244,19 +273,23 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Alias for SetVoxel, intended for quick interactive editing")]
+        [LuaSafe]
         public bool Set(int x, int y, int z, int paletteIndex)
             => SetVoxel(x, y, z, paletteIndex);
 
         [LuaDocsDescription("Alias for RemoveVoxel, intended for quick interactive editing")]
+        [LuaSafe]
         public bool Remove(int x, int y, int z)
             => RemoveVoxel(x, y, z);
 
         [LuaDocsDescription("Alias for MoveVoxel, intended for quick interactive editing")]
+        [LuaSafe]
         public bool Move(int fromX, int fromY, int fromZ, int toX, int toY, int toZ, bool overwrite = true)
             => MoveVoxel(fromX, fromY, fromZ, toX, toY, toZ, overwrite);
 
         [LuaDocsDescription("Builds a mesh and returns statistics for this model")]
         [LuaDocsExample("local stats = model:MeshStats(true)")]
+        [LuaSafe]
         public VoxMeshStatsApiWrapper MeshStats(bool optimized = true)
         {
             var builder = new VoxMeshBuilder();
@@ -291,16 +324,19 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the last model")]
+        [LuaSafe]
         public VoxModelApiWrapper last => (_Models == null || _Models.Count == 0)
             ? null
             : new VoxModelApiWrapper(m_DocumentWrapper._Document, _Models[^1], m_DocumentWrapper);
 
         [LuaDocsDescription("Returns the first model (model 0), for simple one-model-per-file use")]
+        [LuaSafe]
         public VoxModelApiWrapper first => (_Models == null || _Models.Count == 0)
             ? null
             : new VoxModelApiWrapper(m_DocumentWrapper._Document, _Models[0], m_DocumentWrapper);
 
         [LuaDocsDescription("Returns the model at the given index")]
+        [LuaSafe]
         public VoxModelApiWrapper this[int index]
             => new VoxModelApiWrapper(
                 m_DocumentWrapper._Document,
@@ -308,6 +344,7 @@ namespace TiltBrush
                 m_DocumentWrapper);
 
         [LuaDocsDescription("The number of models")]
+        [LuaSafe]
         public int count => _Models?.Count ?? 0;
     }
 
@@ -345,12 +382,15 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All models in this VOX document")]
+        [LuaSafe]
         public VoxModelListApiWrapper models => new VoxModelListApiWrapper(this);
 
         [LuaDocsDescription("Returns the number of models in this VOX document")]
+        [LuaSafe]
         public int modelCount => _Document.Models.Count;
 
         [LuaDocsDescription("Returns a model by index. Omitting the index selects model 0 for simple one-model-per-file use.")]
+        [LuaSafe]
         public VoxModelApiWrapper Model(int modelIndex = 0)
         {
             if (modelIndex < 0)
@@ -367,12 +407,15 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The default model (model 0), for simple one-model-per-file use")]
+        [LuaSafe]
         public VoxModelApiWrapper defaultModel => Model();
 
         [LuaDocsDescription("If true, model/palette edits automatically rebuild scene geometry")]
+        [LuaSafe]
         public bool autoVisuals => m_ViewState.AutoVisuals;
 
         [LuaDocsDescription("False after the widget is deleted or its document is replaced")]
+        [LuaSafe]
         public bool isValid => !m_ViewState.WidgetBacked ||
             !m_ViewState.WidgetWasCreated || (m_ViewState.Widget != null &&
                 (ReferenceEquals(m_ViewState.Widget.EditableVoxDocument, _Document) ||
@@ -384,6 +427,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Returns a model with the given name")]
         [LuaDocsExample("local m = doc:FindModel('model_0')")]
+        [LuaSafe]
         public VoxModelApiWrapper FindModel(string name)
         {
             RuntimeVoxDocument.RuntimeModel model = _Document.Models.FirstOrDefault(x => x.Name == name);
@@ -392,6 +436,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Adds a model to this document")]
         [LuaDocsExample("local m = doc:AddModel(16,16,16,'model_1')")]
+        [LuaSafe]
         public VoxModelApiWrapper AddModel(int sizeX, int sizeY, int sizeZ, string name = null)
         {
             RuntimeVoxDocument.RuntimeModel model = null;
@@ -406,6 +451,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Sets one palette entry")]
+        [LuaSafe]
         public bool SetPalette(int paletteIndex, int r, int g, int b, int a = 255)
         {
             var color = new Color32(
@@ -422,11 +468,13 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Exports this document as base64 VOX bytes")]
+        [LuaSafe]
         public string ExportBase64()
             => Convert.ToBase64String(_Document.ToVoxBytes());
 
         [LuaDocsDescription("Shows this document as an editable model widget, rebuilding its mesh if needed")]
         [LuaDocsExample("doc:Show(true)")]
+        [LuaSafe]
         public void Show(bool optimized = true)
         {
             RequireValidDocument();
@@ -471,6 +519,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Shows this document as an editable model widget at a canvas position")]
         [LuaDocsExample("doc:ShowAt(0, 0, 0, true)")]
+        [LuaSafe]
         public void ShowAt(float x, float y, float z, bool optimized = true)
         {
             if (VoxScriptEditGroup.IsPreview) return;
@@ -485,6 +534,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Sets this document widget's position, rotation and scale in canvas space")]
         [LuaDocsExample("doc:SetTransform(Transform:New(Vector3:New(0,1,0), 0.1))")]
+        [LuaSafe]
         public void SetTransform(TrTransform transform)
         {
             RequireValidDocument();
@@ -524,6 +574,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Configures automatic mesh updates. When disabled, call Refresh to show pending edits.")]
         [LuaDocsExample("doc:SetAutoVisuals(true, true)")]
+        [LuaSafe]
         public void SetAutoVisuals(bool enabled = true, bool optimized = true)
         {
             if (VoxScriptEditGroup.IsPreview) return;
@@ -537,6 +588,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Shows pending edits, or shows this document's widget if hidden. Does nothing if the visuals are already current.")]
+        [LuaSafe]
         public void Refresh()
         {
             if (!isValid) return;
@@ -548,6 +600,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Hides this document's model widget; hidden widgets are omitted from sketch saves")]
+        [LuaSafe]
         public void Hide()
         {
             RequireValidDocument();
@@ -687,6 +740,7 @@ namespace TiltBrush
     {
         [LuaDocsDescription("Finds an occupied voxel in a visible editable VOX widget. Returns nil if none is found.")]
         [LuaDocsExample("local model = Vox:FindModelAt(Brush.position)")]
+        [LuaSafe]
         public static VoxModelApiWrapper FindModelAt(Vector3 canvasPosition)
         {
             if (WidgetManager.m_Instance != null && WidgetManager.m_Instance.IsInitialized)
@@ -720,6 +774,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Creates an editable document that becomes a normal model widget after its first voxel is painted")]
         [LuaDocsExample("local doc = Vox:NewWidget(16,16,16)")]
+        [LuaSafe]
         public static VoxDocumentApiWrapper NewWidget(int sizeX, int sizeY, int sizeZ)
         {
             var document = new RuntimeVoxDocument();

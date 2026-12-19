@@ -128,6 +128,7 @@ namespace TiltBrush
         [LuaDocsExample("mySymSettings = Symmetry:NewPoint()")]
         [LuaDocsParameter("type", "The type of point symmetry")]
         [LuaDocsParameter("order", "The number of repeats around the axis")]
+        [LuaSafe]
         public static SymmetrySettingsApiWrapper NewPointSymmetry(SymmetryPointType type, int order)
         {
             var instance = new SymmetrySettingsApiWrapper(false)
@@ -143,6 +144,7 @@ namespace TiltBrush
         [LuaDocsExample("mySymSettings = Symmetry:NewPoint()")]
         [LuaDocsParameter("type", "The type of point symmetry")]
         [LuaDocsParameter("order", "The number of repeats around the axis")]
+        [LuaSafe]
         public static SymmetrySettingsApiWrapper NewWallpaperSymmetry(
             SymmetryWallpaperType type,
             int repeatX, int repeatY,
@@ -165,6 +167,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The list of transform matrices for this symmetry mode")]
+        [LuaSafe]
         public MatrixListApiWrapper matrices
         {
             get
@@ -228,6 +231,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Creates a copy of these symmetry settings")]
         [LuaDocsExample("newSettings = Symmetry.current:Duplicate()")]
+        [LuaSafe]
         public SymmetrySettingsApiWrapper Duplicate()
         {
             return new SymmetrySettingsApiWrapper(false)
@@ -267,9 +271,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The symmetry mode")]
+        [LuaSafe]
         public SymmetryMode mode
         {
             get => _Mode;
+            [LuaSafe]
             set
             {
                 _Mode = value;
@@ -323,9 +329,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The transform of the symmetry widget")]
+        [LuaSafe]
         public TransformApiWrapper transform
         {
             get => new(TrTransform.TR(_Position, _Rotation));
+            [LuaSafe]
             set
             {
                 _Position = value._TrTransform.translation;
@@ -335,9 +343,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The position of the symmetry widget")]
+        [LuaSafe]
         public Vector3ApiWrapper position
         {
             get => new(_Position);
+            [LuaSafe]
             set
             {
                 _Position = value._Vector3;
@@ -346,9 +356,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The rotation of the symmetry widget")]
+        [LuaSafe]
         public RotationApiWrapper rotation
         {
             get => new(_Rotation);
+            [LuaSafe]
             set
             {
                 _Rotation = value._Quaternion;
@@ -363,9 +375,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("How fast the symmetry widget is spinning in each axis")]
+        [LuaSafe]
         public Vector3ApiWrapper spin
         {
             get => new(_Spin);
+            [LuaSafe]
             set
             {
                 _Spin = value._Vector3;
@@ -374,9 +388,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The type of point symmetry")]
+        [LuaSafe]
         public SymmetryPointType pointType
         {
             get => _PointType;
+            [LuaSafe]
             set
             {
                 _PointType = value;
@@ -389,9 +405,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The order of point symmetry (how many times it repeats around it's axis)")]
+        [LuaSafe]
         public int pointOrder
         {
             get => _PointOrder;
+            [LuaSafe]
             set
             {
                 _PointOrder = value;
@@ -404,9 +422,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The type of wallpaper symmetry")]
+        [LuaSafe]
         public SymmetryWallpaperType wallpaperType
         {
             get => _WallpaperType;
+            [LuaSafe]
             set
             {
                 _WallpaperType = value;
@@ -419,9 +439,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("How many times the wallpaper symmetry repeats in the X axis")]
+        [LuaSafe]
         public int wallpaperRepeatX
         {
             get => _WallpaperRepeatX;
+            [LuaSafe]
             set
             {
                 _WallpaperRepeatX = value;
@@ -434,9 +456,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("How many times the wallpaper symmetry repeats in the Y axis")]
+        [LuaSafe]
         public int wallpaperRepeatY
         {
             get => _WallpaperRepeatY;
+            [LuaSafe]
             set
             {
                 _WallpaperRepeatY = value;
@@ -449,9 +473,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The overall scale of the wallpaper symmetry")]
+        [LuaSafe]
         public float wallpaperScale
         {
             get => _WallpaperScale;
+            [LuaSafe]
             set
             {
                 _WallpaperScale = value;
@@ -464,9 +490,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The scale of the wallpaper symmetry in the X axis")]
+        [LuaSafe]
         public float wallpaperScaleX
         {
             get => _WallpaperScaleX;
+            [LuaSafe]
             set
             {
                 _WallpaperScaleX = value;
@@ -479,9 +507,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The scale of the wallpaper symmetry in the Y axis")]
+        [LuaSafe]
         public float wallpaperScaleY
         {
             get => _WallpaperScaleY;
+            [LuaSafe]
             set
             {
                 _WallpaperScaleY = value;
@@ -494,9 +524,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The skew of the wallpaper symmetry in the X axis")]
+        [LuaSafe]
         public float wallpaperSkewX
         {
             get => _WallpaperSkewX;
+            [LuaSafe]
             set
             {
                 _WallpaperSkewX = value;
@@ -509,9 +541,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The skew of the wallpaper symmetry in the Y axis")]
+        [LuaSafe]
         public float wallpaperSkewY
         {
             get => _WallpaperSkewY;
+            [LuaSafe]
             set
             {
                 _WallpaperSkewY = value;
@@ -524,9 +558,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Penrose subdivision depth (1–7)")]
+        [LuaSafe]
         public int penroseSubdivisions
         {
             get => _PenroseSubdivisions;
+            [LuaSafe]
             set
             {
                 _PenroseSubdivisions = Mathf.Clamp(value, 1, 7);
@@ -539,9 +575,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Penrose seed radius in canvas units")]
+        [LuaSafe]
         public float penroseRadius
         {
             get => _PenroseRadius;
+            [LuaSafe]
             set
             {
                 _PenroseRadius = Mathf.Max(0.01f, value);
@@ -554,9 +592,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Penrose tile types receiving copies")]
+        [LuaSafe]
         public SymmetryPenroseTiles penroseTiles
         {
             get => _PenroseTiles;
+            [LuaSafe]
             set
             {
                 _PenroseTiles = (SymmetryPenroseTiles)Mathf.Clamp((int)value, 0, 2);
@@ -569,9 +609,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Line-group family (1–13)")]
+        [LuaSafe]
         public SymmetryLineFamily lineFamily
         {
             get => _LineFamily;
+            [LuaSafe]
             set
             {
                 _LineFamily = (SymmetryLineFamily)Mathf.Clamp((int)value, 1, 13);
@@ -584,9 +626,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Axial rotation order, including noncrystallographic orders")]
+        [LuaSafe]
         public int lineOrder
         {
             get => _LineOrder;
+            [LuaSafe]
             set
             {
                 _LineOrder = Mathf.Max(1, value);
@@ -599,9 +643,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Number of generalized steps along Z")]
+        [LuaSafe]
         public int lineRepeats
         {
             get => _LineRepeats;
+            [LuaSafe]
             set
             {
                 _LineRepeats = Mathf.Max(1, value);
@@ -614,9 +660,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Advance per generalized step in canvas units")]
+        [LuaSafe]
         public float lineAdvance
         {
             get => _LineAdvance;
+            [LuaSafe]
             set
             {
                 _LineAdvance = Mathf.Max(0f, value);
@@ -629,9 +677,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Twist per step in degrees for families 1 and 5")]
+        [LuaSafe]
         public float lineAngle
         {
             get => _LineAngle;
+            [LuaSafe]
             set
             {
                 _LineAngle = value;
@@ -644,9 +694,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Space group number (1–230)")]
+        [LuaSafe]
         public int spaceGroup
         {
             get => _SpaceGroupNumber;
+            [LuaSafe]
             set
             {
                 _SpaceGroupNumber = Mathf.Clamp(value, 1, 230);
@@ -659,9 +711,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Cell repeats along X")]
+        [LuaSafe]
         public int spaceRepeatX
         {
             get => _SpaceGroupRepeats.x;
+            [LuaSafe]
             set
             {
                 _SpaceGroupRepeats.x = Mathf.Max(1, value);
@@ -674,9 +728,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Cell repeats along Y")]
+        [LuaSafe]
         public int spaceRepeatY
         {
             get => _SpaceGroupRepeats.y;
+            [LuaSafe]
             set
             {
                 _SpaceGroupRepeats.y = Mathf.Max(1, value);
@@ -689,9 +745,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Cell repeats along Z")]
+        [LuaSafe]
         public int spaceRepeatZ
         {
             get => _SpaceGroupRepeats.z;
+            [LuaSafe]
             set
             {
                 _SpaceGroupRepeats.z = Mathf.Max(1, value);
@@ -704,9 +762,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Space group cell size in canvas units")]
+        [LuaSafe]
         public float spaceCellSize
         {
             get => _SpaceGroupCellSize;
+            [LuaSafe]
             set
             {
                 _SpaceGroupCellSize = Mathf.Max(0.01f, value);
@@ -719,9 +779,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Number of helical copies, including the original placement")]
+        [LuaSafe]
         public int helicalCopies
         {
             get => _HelicalCopies;
+            [LuaSafe]
             set
             {
                 _HelicalCopies = Mathf.Max(1, value);
@@ -734,9 +796,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Rotation per helical copy in degrees")]
+        [LuaSafe]
         public float helicalAngle
         {
             get => _HelicalAngle;
+            [LuaSafe]
             set
             {
                 _HelicalAngle = value;
@@ -749,9 +813,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Advance per helical copy along the mirror Y axis in canvas units")]
+        [LuaSafe]
         public float helicalAdvance
         {
             get => _HelicalAdvance;
+            [LuaSafe]
             set
             {
                 _HelicalAdvance = value;

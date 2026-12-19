@@ -14,6 +14,7 @@ namespace TiltBrush
         private PathApiWrapper m_Path;
 
         [LuaDocsDescription("The control points of this stroke from a Path")]
+        [LuaSafe]
         public PathApiWrapper path
         {
             get
@@ -33,6 +34,7 @@ namespace TiltBrush
                 }
                 return m_Path;
             }
+            [LuaSafe]
             set
             {
                 var startTime = _Stroke.m_ControlPoints[0].m_TimestampMs;
@@ -58,6 +60,7 @@ namespace TiltBrush
         public string brushType
         {
             get => _Stroke?.m_BatchSubset.m_ParentBatch.Brush.Description;
+            [LuaSafe]
             set
             {
                 _Stroke.m_BrushGuid = ApiMethods.LookupBrushDescriptor(value).m_Guid;
@@ -114,9 +117,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The group this stroke is part of")]
+        [LuaSafe]
         public GroupApiWrapper group
         {
             get => _Stroke != null ? new GroupApiWrapper(_Stroke.Group, layer._CanvasScript) : null;
+            [LuaSafe]
             set => _Stroke.Group = value._Group;
         }
 
@@ -125,6 +130,7 @@ namespace TiltBrush
             _Stroke = stroke;
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return _Stroke == null ? "Empty Stroke" : $"{brushType} stroke on {layer._CanvasScript.name})";
@@ -134,6 +140,7 @@ namespace TiltBrush
         [LuaDocsDescription("Assigns the material from another brush type to this stroke (Experimental. Results are unpredictable and are not saved with the scene)")]
         [LuaDocsExample(@"myStroke.ChangeMaterial(""Light"")")]
         [LuaDocsParameter("brushName", "The name (or guid) of the brush to get the material from")]
+        [LuaSafe]
         public void ChangeMaterial(string brushName)
         {
             var brush = ApiMethods.LookupBrushDescriptor(brushName);
@@ -141,9 +148,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Gets or sets a control point by index")]
+        [LuaSafe]
         public TrTransform this[int index]
         {
             get => Utils.WrappedIndexerGet(() => path._Path[index]);
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() =>
             {
                 var newPath = path._Path.ToList();
@@ -168,6 +177,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Adds this stroke to the current selection")]
         [LuaDocsExample("myStroke:Select()")]
+        [LuaSafe]
         public void Select()
         {
             SelectionManager.m_Instance.SelectStrokes(new List<Stroke> { _Stroke });
@@ -175,27 +185,32 @@ namespace TiltBrush
 
         [LuaDocsDescription("Removes this stroke from the current selection")]
         [LuaDocsExample("myStroke:Deselect()")]
+        [LuaSafe]
         public void Deselect() => SelectionManager.m_Instance.DeselectStrokes(new[] { _Stroke });
 
         [LuaDocsDescription("Adds multiple strokes to the current selection")]
         [LuaDocsExample("Stroke:SelectMultiple(0, 4) --Adds the first 5 strokes on the sketch")]
         [LuaDocsParameter("from", "Start stroke index (0 is the first stroke that was drawn")]
         [LuaDocsParameter("to", "End stroke index")]
+        [LuaSafe]
         public static void SelectRange(int from, int to) => ApiMethods.SelectStrokes(from, to);
 
         [LuaDocsDescription("Joins joins multiple strokes into one stroke")]
         [LuaDocsExample("newStroke = Stroke:Join(0, 10)")]
         [LuaDocsParameter("from", "Start stroke index (0 is the first stroke that was drawn")]
         [LuaDocsParameter("to", "End stroke index")]
+        [LuaSafe]
         public StrokeApiWrapper JoinRange(int from, int to) => new(ApiMethods.JoinStrokes(from, to));
 
         [LuaDocsDescription("Joins a stroke with the previous stroke")]
         [LuaDocsExample("newStroke = myStroke:JoinPrevious()")]
+        [LuaSafe]
         public StrokeApiWrapper JoinToPrevious() => new(ApiMethods.JoinStroke());
 
         [LuaDocsDescription("Joins a stroke with the previous stroke")]
         [LuaDocsExample("newStroke = myStroke:JoinPrevious()")]
         [LuaDocsParameter("stroke2", "The stroke to join to this one")]
+        [LuaSafe]
         public StrokeApiWrapper Join(StrokeApiWrapper stroke2) => new(ApiMethods.JoinStrokes(_Stroke, stroke2._Stroke));
 
         [LuaDocsDescription("Imports the file with the specified name from the user's Sketches folder and merges it's strokes into the current sketch")]
@@ -207,6 +222,7 @@ namespace TiltBrush
         [LuaDocsParameter("clipStart", "The amount of the stroke to hide from the start (0-1)")]
         [LuaDocsParameter("clipEnd", "The amount of the stroke to hide from the end (0-1)")]
         [LuaDocsExample("myStroke:SetShaderClipping(0.1, 0.9)")]
+        [LuaSafe]
         public void SetShaderClipping(float clipStart, float clipEnd)
         {
             _Stroke.SetShaderClipping(clipStart, clipEnd);
@@ -216,6 +232,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("value", "The new value")]
         [LuaDocsExample("myStroke:SetShaderFloat(\"_EmissionGain\", 0.5)")]
+        [LuaSafe]
         public void SetShaderFloat(string parameter, float value)
         {
             try
@@ -229,6 +246,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("color", "The new color")]
         [LuaDocsExample("myStroke:SetShaderColor(\"_TintColor\", Color.red)")]
+        [LuaSafe]
         public void SetShaderColor(string parameter, ColorApiWrapper color)
         {
             try
@@ -242,6 +260,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("image", "The new image to use as a texture")]
         [LuaDocsExample("myStroke:SetShaderTexture(\"_MainTex\", myImage)")]
+        [LuaSafe]
         public void SetShaderTexture(string parameter, ImageApiWrapper image)
         {
             var texture = image._ImageWidget.ReferenceImage.FullSize;
@@ -259,6 +278,7 @@ namespace TiltBrush
         [LuaDocsParameter("z", "The new z value")]
         [LuaDocsParameter("w", "The new w value")]
         [LuaDocsExample("myStroke:SetShaderVector(\"_TimeOverrideValue\", 0.5, 0, 0, 0)")]
+        [LuaSafe]
         public void SetShaderVector(string parameter, float x, float y = 0, float z = 0, float w = 0)
         {
             try

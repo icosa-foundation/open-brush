@@ -12,12 +12,15 @@ namespace TiltBrush
     public static class AppApiWrapper
     {
         [LuaDocsDescription("The time in seconds since Open Brush was launched")]
+        [LuaSafe]
         public static float time => UnityEngine.Time.realtimeSinceStartup;
 
         [LuaDocsDescription("The number of frames that have been rendered since Open Brush was launched")]
+        [LuaSafe]
         public static float frames => UnityEngine.Time.frameCount;
 
         [LuaDocsDescription("Whether physics simulation is active (defaults is off)")]
+        [LuaSafe]
         public static bool physics
         {
             get => UnityEngine.Physics.autoSimulation;
@@ -25,14 +28,17 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The current scale of the scene")]
+        [LuaSafe]
         public static float currentScale => App.Scene.Pose.scale;
 
         [LuaDocsDescription("Undo the last action")]
         [LuaDocsExample("App:Undo()")]
+        [LuaSafe]
         public static void Undo() => ApiMethods.Undo();
 
         [LuaDocsDescription("Redo the previously undone action")]
         [LuaDocsExample("App:Redo()")]
+        [LuaSafe]
         public static void Redo() => ApiMethods.Redo();
 
         [LuaDocsDescription("Adds a URL that receives data for each completed stroke. Stroke forwarding is independent of the Lua web-request configuration")]
@@ -83,6 +89,7 @@ namespace TiltBrush
         [LuaDocsDescription("Activate or deactivate disco mode")]
         [LuaDocsExample("App:Disco(true)")]
         [LuaDocsParameter("active", "True means activate, false means deactivate")]
+        [LuaSafe]
         public static void Disco(bool active) => LuaApiMethods.Disco(active);
 
         [LuaDocsDescription("Activate or deactivate profiling mode")]
@@ -97,21 +104,26 @@ namespace TiltBrush
 
         [LuaDocsDescription("Set the drafting mode to visible")]
         [LuaDocsExample("App:DraftingVisible()")]
+        [LuaSafe]
         public static void DraftingVisible() => ApiMethods.DraftingVisible();
 
         [LuaDocsDescription("Set the drafting mode to transparent")]
         [LuaDocsExample("App:DraftingTransparent()")]
+        [LuaSafe]
         public static void DraftingTransparent() => ApiMethods.DraftingTransparent();
 
         [LuaDocsDescription("Set the drafting mode to hidden")]
         [LuaDocsExample("App:DraftingHidden()")]
+        [LuaSafe]
         public static void DraftingHidden() => ApiMethods.DraftingHidden();
 
         [LuaDocsDescription("Get or set the current environment by name")]
         // [LuaDocsExample("App.environment = ""Space"")]
+        [LuaSafe]
         public static string environment
         {
             get => SceneSettings.m_Instance.CurrentEnvironment.Description;
+            [LuaSafe]
             set => ApiMethods.SetEnvironment(value);
         }
 
@@ -183,6 +195,7 @@ namespace TiltBrush
         [LuaDocsDescription("Displays an error message on the back of the user's brush controller")]
         [LuaDocsExample(@"App:Error(""This is an error message."")")]
         [LuaDocsParameter("message", "The error message to display")]
+        [LuaSafe]
         public static void Error(string message) => LuaManager.Instance.LogLuaErrorRaisedByScript(message);
 
         [LuaDocsDescription("Set the font used for drawing text")]

@@ -48,6 +48,7 @@ namespace TiltBrush
             throw e;
         }
 
+        [LuaSafe]
         public static T WrappedIndexerGet<T>(Func<T> accessor)
         {
             try
@@ -61,6 +62,7 @@ namespace TiltBrush
             }
         }
 
+        [LuaSafe]
         public static void WrappedIndexerSet(Action setter)
         {
             try

@@ -33,24 +33,28 @@ namespace TiltBrush
         [LuaDocsDescription(@"Creates a new pointer for drawing")]
         [LuaDocsExample(@"Pointer:New()")]
         [LuaDocsReturnValue(@"The new pointer")]
+        [LuaSafe]
         public static PointerApiWrapper New()
         {
             var pointer = PointerManager.m_Instance.CreateScriptedPointer();
             return new PointerApiWrapper(pointer);
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Pointer({_Pointer})";
         }
 
         [LuaDocsDescription(@"True if the pointer is currently drawing a stroke, otherwise false")]
+        [LuaSafe]
         public bool isDrawing
         {
             get
             {
                 return _IsDrawing;
             }
+            [LuaSafe]
             set
             {
                 _IsDrawing = value;
@@ -59,12 +63,14 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"Sets the layer that the pointer will draw on. Must be set before starting a new stroke")]
+        [LuaSafe]
         public LayerApiWrapper layer
         {
             get
             {
                 return new LayerApiWrapper(_Canvas);
             }
+            [LuaSafe]
             set
             {
                 var previousCanvas = _Canvas;
@@ -77,12 +83,14 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"Sets the color of the strokes created by this pointer. Must be set before starting a new stroke")]
+        [LuaSafe]
         public ColorApiWrapper color
         {
             get
             {
                 return new ColorApiWrapper(_Color);
             }
+            [LuaSafe]
             set
             {
                 var previousColor = _Color;
@@ -95,12 +103,14 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"Sets the brush type the pointer will draw. Must be set before starting a new stroke")]
+        [LuaSafe]
         public string brush
         {
             get
             {
                 return _Brush.Description;
             }
+            [LuaSafe]
             set
             {
                 var previousBrush = _Brush.Description;
@@ -113,12 +123,14 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"Sets the size of the brush strokes this pointer will draw. Must be set before starting a new stroke")]
+        [LuaSafe]
         public float size
         {
             get
             {
                 return _Size;
             }
+            [LuaSafe]
             set
             {
                 var previousSize = _Size;
@@ -131,9 +143,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"Sets the pressure of the stroke being drawn")]
+        [LuaSafe]
         public float pressure
         {
             get => _Pressure;
+            [LuaSafe]
             set
             {
                 _Pressure = value;
@@ -155,9 +169,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The position and orientation of the pointer")]
+        [LuaSafe]
         public TrTransform transform
         {
             get => App.Scene.MainCanvas.AsCanvas[_Pointer.transform];
+            [LuaSafe]
             set
             {
                 value = App.Scene.Pose * value;
@@ -166,16 +182,20 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The 3D position of this pointer")]
+        [LuaSafe]
         public Vector3 position
         {
             get => transform.translation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(value, transform.rotation, transform.scale);
         }
 
         [LuaDocsDescription("The 3D orientation of the Pointer")]
+        [LuaSafe]
         public Quaternion rotation
         {
             get => transform.rotation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(transform.translation, value, transform.scale);
         }
     }

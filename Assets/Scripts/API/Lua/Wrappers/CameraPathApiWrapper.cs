@@ -26,6 +26,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the index of this Camera Path in Sketch.cameraPaths")]
+        [LuaSafe]
         public int index
         {
             get
@@ -35,29 +36,36 @@ namespace TiltBrush
             }
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"CameraPath({_CameraPathWidget})";
         }
 
         [LuaDocsDescription("The layer the camera path is on")]
+        [LuaSafe]
         public LayerApiWrapper layer
         {
             get => _CameraPathWidget != null ? new LayerApiWrapper(_CameraPathWidget.Canvas) : null;
+            [LuaSafe]
             set => _CameraPathWidget.SetCanvas(value._CanvasScript);
         }
 
         [LuaDocsDescription("The group this camera path is part of")]
+        [LuaSafe]
         public GroupApiWrapper group
         {
             get => _CameraPathWidget != null ? new GroupApiWrapper(_CameraPathWidget.Group, layer._CanvasScript) : null;
+            [LuaSafe]
             set => _CameraPathWidget.Group = value._Group;
         }
 
         [LuaDocsDescription("Gets or sets whether this Camera Path is active")]
+        [LuaSafe]
         public bool active
         {
             get => WidgetManager.m_Instance.GetCurrentCameraPath().WidgetScript == _CameraPathWidget;
+            [LuaSafe]
             set
             {
                 if (value)
@@ -72,9 +80,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The transform of the camera path")]
+        [LuaSafe]
         public TrTransform transform
         {
             get => App.Scene.MainCanvas.AsCanvas[_CameraPathWidget.transform];
+            [LuaSafe]
             set
             {
                 value = _CameraPathWidget.Canvas.Pose * value;
@@ -90,42 +100,54 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The 3D position of the Camera Path (usually but not always its first position knot)")]
+        [LuaSafe]
         public Vector3 position
         {
             get => transform.translation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(value, transform.rotation, transform.scale);
         }
 
         [LuaDocsDescription("The 3D orientation of the Brush Camera Path")]
+        [LuaSafe]
         public Quaternion rotation
         {
             get => transform.rotation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(transform.translation, value, transform.scale);
         }
 
         [LuaDocsDescription("The scale of the camera path")]
+        [LuaSafe]
         public float scale
         {
             get => transform.scale;
+            [LuaSafe]
             set => transform = TrTransform.TRS(transform.translation, transform.rotation, value);
         }
 
         [LuaDocsDescription("All knots on this camera path")]
+        [LuaSafe]
         public CameraPathKnotListApiWrapper knots => new(_CameraPathWidget.Path.AllKnots, _CameraPathWidget);
 
         [LuaDocsDescription("The position knots on this camera path")]
+        [LuaSafe]
         public CameraPathKnotListApiWrapper positionKnots => new(_CameraPathWidget.Path.PositionKnots, _CameraPathWidget);
 
         [LuaDocsDescription("The rotation knots on this camera path")]
+        [LuaSafe]
         public CameraPathKnotListApiWrapper rotationKnots => new(_CameraPathWidget.Path.RotationKnots, _CameraPathWidget);
 
         [LuaDocsDescription("The speed knots on this camera path")]
+        [LuaSafe]
         public CameraPathKnotListApiWrapper speedKnots => new(_CameraPathWidget.Path.SpeedKnots, _CameraPathWidget);
 
         [LuaDocsDescription("The field-of-view knots on this camera path")]
+        [LuaSafe]
         public CameraPathKnotListApiWrapper fovKnots => new(_CameraPathWidget.Path.FovKnots, _CameraPathWidget);
 
         [LuaDocsDescription("The sampled axis-aligned bounds that contain this camera path")]
+        [LuaSafe]
         public BoundsApiWrapper bounds => GetBounds();
 
         [LuaDocsDescription("Renders the currently active path")]
@@ -134,19 +156,23 @@ namespace TiltBrush
 
         [LuaDocsDescription("Shows all camera paths")]
         [LuaDocsExample("CameraPath:ShowAll()")]
+        [LuaSafe]
         public static void ShowAll() => WidgetManager.m_Instance.CameraPathsVisible = true;
 
         [LuaDocsDescription("Hides all camera paths")]
         [LuaDocsExample("CameraPath:HideAll()")]
+        [LuaSafe]
         public static void HideAll() => WidgetManager.m_Instance.CameraPathsVisible = false;
 
         [LuaDocsDescription("Turns previews on or off for the active path")]
         [LuaDocsParameter("active", "On is true, off is false")]
         [LuaDocsExample("CameraPath:PreviewActivePath(true)")]
+        [LuaSafe]
         public static void PreviewActivePath(bool active) => WidgetManager.m_Instance.FollowingPath = active;
 
         [LuaDocsDescription("Deletes a camera path")]
         [LuaDocsExample("mycameraPath:Delete()")]
+        [LuaSafe]
         public void Delete()
         {
             WidgetManager.m_Instance.DeleteCameraPath(_CameraPathWidget);
@@ -155,6 +181,7 @@ namespace TiltBrush
         [LuaDocsDescription("Creates a new empty camera path")]
         [LuaDocsExample("CameraPath:New()")]
         [LuaDocsReturnValue("The new CameraPath")]
+        [LuaSafe]
         public static CameraPathApiWrapper New()
         {
             var wrapper = new CameraPathApiWrapper();
@@ -167,6 +194,7 @@ namespace TiltBrush
         [LuaDocsParameter("looped", "Whether the resulting CameraPath should loop")]
         [LuaDocsExample("myCameraPath = Camera:FromPath(myPath, false)")]
         [LuaDocsReturnValue("A new CameraPath")]
+        [LuaSafe]
         public static CameraPathApiWrapper FromPath(PathApiWrapper path, bool looped)
         {
             CameraPathMetadata metadata = new CameraPathMetadata();
@@ -191,6 +219,7 @@ namespace TiltBrush
         [LuaDocsParameter("looped", "Whether the resulting CameraPath should loop")]
         [LuaDocsExample("myCameraPath = CameraPath:FromPathWithRotations(myPath, false)")]
         [LuaDocsReturnValue("A new CameraPath")]
+        [LuaSafe]
         public static CameraPathApiWrapper FromPathWithRotations(PathApiWrapper path, bool looped)
         {
             var wrapper = FromPath(path, looped);
@@ -207,6 +236,7 @@ namespace TiltBrush
         [LuaDocsParameter("step", "The time step is use for each sample")]
         [LuaDocsExample("myPath = myCameraPath:AsPath(0.5)")]
         [LuaDocsReturnValue("The new Path")]
+        [LuaSafe]
         public PathApiWrapper AsPath(float step)
         {
             return new PathApiWrapper(
@@ -218,11 +248,13 @@ namespace TiltBrush
         [LuaDocsExample("bounds = myCameraPath:GetBounds(0.1)")]
         [LuaDocsParameter("step", "The time step to use for each sample")]
         [LuaDocsReturnValue("The calculated bounds")]
+        [LuaSafe]
         public BoundsApiWrapper GetBounds(float step = 0.1f) => AsPath(step).bounds;
 
         [LuaDocsDescription("Duplicates the camera path")]
         [LuaDocsExample("mynewPath = myOldPath:Duplicate()")]
         [LuaDocsReturnValue("The copy of the specied CameraPath")]
+        [LuaSafe]
         public CameraPathApiWrapper Duplicate()
         {
             CameraPathMetadata metadata = _CameraPathWidget.AsSerializable();
@@ -238,6 +270,7 @@ namespace TiltBrush
         [LuaDocsParameter("smoothing", "Controls the spline curvature for this knot")]
         [LuaDocsReturnValue("The index of the new knot, or -1 if the position is too far from the path")]
 
+        [LuaSafe]
         public int InsertPosition(Vector3 position, Quaternion rotation, float smoothing)
         {
             if (_CameraPathWidget.Path.ProjectPositionOnToPath(position, out PathT pathT, out Vector3 error))
@@ -253,6 +286,7 @@ namespace TiltBrush
         [LuaDocsParameter("rotation", "The rotation of the new knot")]
         [LuaDocsParameter("smoothing", "Controls the spline curvature for this knot")]
         [LuaDocsReturnValue("The index of the new knot")]
+        [LuaSafe]
         public int InsertPositionAtTime(float t, Quaternion rotation, float smoothing)
         {
             var pathWidget = WidgetManager.m_Instance.GetNthActiveCameraPath(index);
@@ -288,6 +322,7 @@ namespace TiltBrush
         [LuaDocsParameter("position", "The position of the new knot")]
         [LuaDocsParameter("rotation", "The rotation of the new knot")]
         [LuaDocsReturnValue("The index of the new knot, or -1 if the position is too far from the path")]
+        [LuaSafe]
         public int InsertRotation(Vector3 position, Quaternion rotation)
         {
             position = _CameraPathWidget.Canvas.Pose.MultiplyPoint(position);
@@ -303,6 +338,7 @@ namespace TiltBrush
         [LuaDocsParameter("rotation", "The rotation of the new knot")]
         [LuaDocsReturnValue("The index of the new knot")]
 
+        [LuaSafe]
         public int InsertRotationAtTime(float t, Quaternion rotation)
         {
             PathT pathT = new PathT(t);
@@ -316,6 +352,7 @@ namespace TiltBrush
         [LuaDocsParameter("fov", "The field of view of the new knot")]
         [LuaDocsExample("myCameraPath:InsertFov(pos, 45")]
         [LuaDocsReturnValue("The index of the new knot, or -1 if the position is too far from the path")]
+        [LuaSafe]
         public int InsertFov(Vector3 position, float fov)
         {
             position = _CameraPathWidget.Canvas.Pose.MultiplyPoint(position);
@@ -330,6 +367,7 @@ namespace TiltBrush
         [LuaDocsExample("myCameraPath:InsertFovAtTime(2.5, 45")]
         [LuaDocsReturnValue("The index of the new knot")]
 
+        [LuaSafe]
         public int InsertFovAtTime(float t, float fov)
         {
             PathT pathT = new PathT(t);
@@ -344,6 +382,7 @@ namespace TiltBrush
         [LuaDocsExample("myCameraPath:InsertSpeed(position, 1.5")]
         [LuaDocsReturnValue("The index of the new knot, or -1 if the position is too far from the path")]
 
+        [LuaSafe]
         public int InsertSpeed(Vector3 position, float speed)
         {
             position = _CameraPathWidget.Canvas.Pose.MultiplyPoint(position);
@@ -358,6 +397,7 @@ namespace TiltBrush
         [LuaDocsExample("myCameraPath:InsertSpeedAtTime(2.5, 2")]
         [LuaDocsReturnValue("The index of the new knot")]
 
+        [LuaSafe]
         public int InsertSpeedAtTime(float t, float speed)
         {
             PathT pathT = new PathT(t);
@@ -372,6 +412,7 @@ namespace TiltBrush
         [LuaDocsParameter("rotation", "The rotation of the camera path at the extended position")]
         [LuaDocsParameter("smoothing", "The smoothing factor applied to the new point")]
         [LuaDocsParameter("atStart", "Determines whether the extension is done at the start or end of the camera path. True=start, false=end")]
+        [LuaSafe]
         public void Extend(Vector3 position, Quaternion rotation, float smoothing, bool atStart = false)
         {
             var extendType = atStart ? CameraPathTool.ExtendPathType.ExtendAtHead : CameraPathTool.ExtendPathType.ExtendAtTail;
@@ -399,6 +440,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Loops the camera path")]
         [LuaDocsExample("myCameraPath:Loop")]
+        [LuaSafe]
         public void Loop()
         {
             _CameraPathWidget.ExtendPath(Vector3.zero, CameraPathTool.ExtendPathType.Loop); // position is ignored
@@ -422,6 +464,7 @@ namespace TiltBrush
         [LuaDocsParameter("loop", "Determines whether the camera path should loop")]
         [LuaDocsParameter("pingpong", "Determines whether the camera path should pingpong (reverse direction every loop)")]
         [LuaDocsReturnValue("The sampled transform of the camera at the specified time")]
+        [LuaSafe]
         public TrTransform Sample(float time, bool loop = true, bool pingpong = false)
         {
             return SampleFull(time, loop, pingpong).transform;
@@ -466,6 +509,7 @@ namespace TiltBrush
         [LuaDocsParameter("loop", "Determines whether the camera path should loop")]
         [LuaDocsParameter("pingpong", "Determines whether the camera path should pingpong (reverse direction every loop)")]
         [LuaDocsReturnValue("The sampled camera path data")]
+        [LuaSafe]
         public CameraPathSampleApiWrapper SampleFull(float time, bool loop = true, bool pingpong = false)
         {
             var cameraPath = _CameraPathWidget.Path;
@@ -489,6 +533,7 @@ namespace TiltBrush
         [LuaDocsExample("strokes = myCameraPath:Draw(0.1)")]
         [LuaDocsParameter("step", "The time step to use for each sample")]
         [LuaDocsReturnValue("The strokes that were created")]
+        [LuaSafe]
         public StrokeListApiWrapper Draw(float step)
         {
             return AsPath(step).Draw();
@@ -502,6 +547,7 @@ namespace TiltBrush
         [LuaDocsParameter("color", "The brush color to use")]
         [LuaDocsParameter("smoothing", "The amount of smoothing to apply")]
         [LuaDocsReturnValue("The strokes that were created")]
+        [LuaSafe]
         public StrokeListApiWrapper DrawWithBrush(
             float step, string brushType, float brushSize, ColorApiWrapper color, float smoothing = 0)
         {
@@ -513,6 +559,7 @@ namespace TiltBrush
         [LuaDocsParameter("tolerance", "The tolerance used for simplification")]
         [LuaDocsParameter("smoothing", "The smoothing factor used for simplification")]
         [LuaDocsReturnValue("A new simplified Camera Path")]
+        [LuaSafe]
         public CameraPathApiWrapper Simplify(float tolerance, float smoothing)
         {
             List<Vector3> inputPoints = _CameraPathWidget.Path.PositionKnots.Select(knot => knot.transform.position).ToList();

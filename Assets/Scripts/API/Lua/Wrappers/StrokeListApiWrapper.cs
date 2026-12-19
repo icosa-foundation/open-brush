@@ -12,6 +12,7 @@ namespace TiltBrush
         public List<Stroke> _Strokes;
 
         [LuaDocsDescription("Returns the last stroke that was selected")]
+        [LuaSafe]
         public StrokeApiWrapper lastSelected => new(SelectionManager.m_Instance.LastSelectedStroke);
 
         [LuaDocsDescription("Returns the last Stroke")]
@@ -38,6 +39,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Adds these strokes to the current selection")]
         [LuaDocsExample("myStrokes:Select()")]
+        [LuaSafe]
         public void Select()
         {
             SelectionManager.m_Instance.SelectStrokes(_Strokes);
@@ -45,6 +47,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Removes these strokes from the current selection")]
         [LuaDocsExample("myStrokes:Deselect()")]
+        [LuaSafe]
         public void Deselect()
         {
             SelectionManager.m_Instance.DeselectStrokes(_Strokes);
@@ -67,6 +70,7 @@ namespace TiltBrush
         [LuaDocsParameter("radius", "The radius of the sphere")]
         [LuaDocsExample("Sketch.strokes:CropSphere(Vector3:New(0, 10, 0), 7.5)")]
         [LuaDocsParameter("keepInside", "True keeps the inside; false keeps the outside (default true)")]
+        [LuaSafe]
         public void CropSphere(Vector3 center, float radius, bool keepInside = true)
         {
             var pose = App.Scene.Pose;
@@ -79,6 +83,7 @@ namespace TiltBrush
         [LuaDocsParameter("rotation", "Optional Euler rotation in degrees")]
         [LuaDocsExample("Sketch.strokes:CropBox(Vector3.zero, Vector3:New(10, 10, 10))")]
         [LuaDocsParameter("keepInside", "True keeps the inside; false keeps the outside (default true)")]
+        [LuaSafe]
         public void CropBox(Vector3 center, Vector3 size, Vector3 rotation = default, bool keepInside = true)
         {
             var pose = App.Scene.Pose;
@@ -93,6 +98,7 @@ namespace TiltBrush
         [LuaDocsParameter("rotation", "Optional Euler rotation in degrees")]
         [LuaDocsExample("Sketch.strokes:CropCapsule(Vector3.zero, 5, 10)")]
         [LuaDocsParameter("keepInside", "True keeps the inside; false keeps the outside (default true)")]
+        [LuaSafe]
         public void CropCapsule(Vector3 center, float radius, float height, Vector3 rotation = default, bool keepInside = true)
         {
             var pose = App.Scene.Pose;
@@ -106,6 +112,7 @@ namespace TiltBrush
         [LuaDocsParameter("rotation", "Optional Euler rotation in degrees")]
         [LuaDocsExample("Sketch.strokes:CropEllipsoid(Vector3.zero, Vector3:New(10, 20, 10))")]
         [LuaDocsParameter("keepInside", "True keeps the inside; false keeps the outside (default true)")]
+        [LuaSafe]
         public void CropEllipsoid(Vector3 center, Vector3 size, Vector3 rotation = default, bool keepInside = true)
         {
             var pose = App.Scene.Pose;
@@ -118,6 +125,7 @@ namespace TiltBrush
         [LuaDocsParameter("normal", "The direction of the side to keep; reverse it to keep the other side")]
         [LuaDocsExample("Sketch.strokes:CropPlane(Vector3:New(0, 10, 0), Vector3.up)")]
         [LuaDocsParameter("keepInside", "True keeps the inside; false keeps the outside (default true)")]
+        [LuaSafe]
         public void CropPlane(Vector3 point, Vector3 normal, bool keepInside = true)
         {
             var pose = App.Scene.Pose;
@@ -128,6 +136,7 @@ namespace TiltBrush
         [LuaDocsParameter("clipStart", "The amount of the stroke to hide from the start (0-1)")]
         [LuaDocsParameter("clipEnd", "The amount of the stroke to hide from the end (0-1)")]
         [LuaDocsExample("myStroke:SetShaderClipping(0.1, 0.9)")]
+        [LuaSafe]
         public void SetShaderClipping(float clipStart, float clipEnd)
         {
             foreach (var stroke in _Strokes)
@@ -140,6 +149,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("value", "The new value")]
         [LuaDocsExample("myStrokes:SetShaderFloat(\"_EmissionGain\", 0.5)")]
+        [LuaSafe]
         public void SetShaderFloat(string parameter, float value)
         {
             foreach (var stroke in _Strokes)
@@ -156,6 +166,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("color", "The new color")]
         [LuaDocsExample("myStrokes:SetShaderColor(\"_TintColor\", Color.red)")]
+        [LuaSafe]
         public void SetShaderColor(string parameter, ColorApiWrapper color)
         {
             foreach (var stroke in _Strokes)
@@ -172,6 +183,7 @@ namespace TiltBrush
         [LuaDocsParameter("parameter", "The shader parameter name")]
         [LuaDocsParameter("image", "The new image to use as a texture")]
         [LuaDocsExample("myStrokes:SetShaderTexture(\"_MainTex\", myImage)")]
+        [LuaSafe]
         public void SetShaderTexture(string parameter, ImageApiWrapper image)
         {
             var texture = image._ImageWidget.ReferenceImage.FullSize;
@@ -192,6 +204,7 @@ namespace TiltBrush
         [LuaDocsParameter("z", "The new z value")]
         [LuaDocsParameter("w", "The new w value")]
         [LuaDocsExample("myStrokes:SetShaderVector(\"_TimeOverrideValue\", 0.5, 0, 0, 0)")]
+        [LuaSafe]
         public void SetShaderVector(string parameter, float x, float y = 0, float z = 0, float w = 0)
         {
             foreach (var stroke in _Strokes)
