@@ -71,7 +71,7 @@ namespace TiltBrush
             m_TrailMesh.Clear();
             m_TrailMesh.SetVertices(m_TrailVertices);
             m_TrailMesh.SetTriangles(m_TrailIndices, 0);
-            var tint = m_RemovingMeshes ? new Color(1f, 0.4f, 0.1f, 0.75f) : new Color(0.1f, 0.9f, 1f, 0.75f);
+            var tint = new Color(0.1f, 0.9f, 1f, 0.75f);
             m_SurfaceTarget.DrawMesh(m_TrailMesh, Matrix4x4.identity, gameObject.layer, tint);
         }
 
@@ -79,7 +79,6 @@ namespace TiltBrush
         {
             m_SweepTrail.Clear();
             m_Sweeping = false;
-            m_RemovingMeshes = false;
             m_SweepSteps.Clear();
             m_SweptElements.Clear();
             m_SweepCursor = 0;
@@ -108,7 +107,7 @@ namespace TiltBrush
                 if (undo ? m_SweepCursor == 0 : m_SweepCursor == m_SweepSteps.Count) return true;
                 m_PreviewBatch?.ForgetSelection();
                 var step = m_SweepSteps[undo ? --m_SweepCursor : m_SweepCursor++];
-                if (undo == m_RemovingMeshes)
+                if (!undo)
                 {
                     if (!AllCurrent(step.picks)) { CancelGesture(); return true; }
                     m_Selection.InsertRange(step.index, step.picks);

@@ -14,7 +14,7 @@ namespace TiltBrush
 {
     public partial class BlocksTool : BaseTool
     {
-        public enum EditMode { PlaceShape, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper, Erase, Select }
+        public enum EditMode { PlaceShape, Extrude, Reshape, SubdivideFace, Move, Boolean, Paint, Eyedropper, Erase }
         internal enum Element { Face, Edge, Vertex }
         private enum CutMode { Face, Loop, Plane }
         private CutMode m_CutMode;
@@ -52,8 +52,7 @@ namespace TiltBrush
                 EditMode.Boolean => BooleanIcon,
                 EditMode.Erase => m_DeletePart ? ModeIcons + "DeletePart" : ModeIcons + "DeleteMesh",
                 EditMode.Paint => m_PaintWhole ? ModeIcons + "PaintMesh" : ModeIcons + "PaintFace",
-                EditMode.Move or EditMode.Select when m_MovePivot => ModeIcons + "Pivot",
-                EditMode.Select when m_HoverMeshCenter => "Icons/selection_basic",
+                EditMode.Move when m_MovePivot => ModeIcons + "Pivot",
                 EditMode.Move => m_Clone ? ModeIcons + "Clone" : ModeIcons + "Move",
                 EditMode.SubdivideFace => m_CutMode switch
                 {
@@ -75,18 +74,17 @@ namespace TiltBrush
             if (m_ModeIcon != null) geometry.ShowModeButton(m_ModeIcon);
         }
 
-        private bool MeshMode => Mode == EditMode.Move || Mode == EditMode.Select;
+        private bool MeshMode => Mode == EditMode.Move;
 
         private bool ElementMode => Mode == EditMode.Reshape || Mode == EditMode.Extrude;
 
         internal void SelectMode(EditMode mode)
         {
             if (Mode == mode) return;
-            bool keepMeshes = MeshMode && (mode == EditMode.Move || mode == EditMode.Select);
             bool keepFaces = ElementMode && (mode == EditMode.Reshape || mode == EditMode.Extrude);
-            SuspendGesture(keepMeshes || keepFaces);
+            SuspendGesture(keepFaces);
             if (keepFaces) m_Selection.RemoveAll(hit => hit.Kind != Element.Face);
-            if (!keepMeshes) ReleaseGeometryCaches();
+            ReleaseGeometryCaches();
             Mode = mode;
             ModeChanged?.Invoke();
         }
@@ -275,7 +273,6 @@ namespace TiltBrush
             ClearMovePreview();
             if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
-            m_HoverMeshCenter = false;
             m_HoverGroup.Clear();
             m_MovePivot = false;
             if (!keepSelection)
