@@ -57,10 +57,10 @@ namespace TiltBrush.FrameAnimation
 
         internal void AddUnmaterialized(FrameDrawing drawing) => m_ById.Add(drawing.Id, drawing);
 
-        internal void AttachCanvas(FrameDrawing drawing, CanvasScript canvas)
+        internal void AttachCanvas(FrameDrawing drawing, CanvasScript canvas, bool deferred = false)
         {
             m_ByCanvas.Add(canvas, drawing);
-            drawing.AttachCanvas(canvas);
+            drawing.AttachCanvas(canvas, deferred);
         }
 
         public bool TryGet(CanvasScript canvas, out FrameDrawing drawing)

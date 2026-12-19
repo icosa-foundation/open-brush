@@ -65,12 +65,12 @@ namespace TiltBrush.FrameAnimation
             AttachCanvas(canvas);
         }
 
-        internal void AttachCanvas(CanvasScript canvas)
+        internal void AttachCanvas(CanvasScript canvas, bool deferred = false)
         {
             Canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
             // The mesh may omit a short stroke that was present in the source.
             // Validate the first canvas projection against the actual geometry.
-            if (m_Source != null) MarkContentChanged();
+            if (m_Source != null && !deferred) MarkContentChanged();
             m_Source = null;
         }
 

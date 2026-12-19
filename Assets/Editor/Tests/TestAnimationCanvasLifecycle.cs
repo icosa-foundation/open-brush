@@ -405,6 +405,12 @@ namespace TiltBrush.Tests
                 var canvas = App.ActiveCanvas;
                 Assert.AreSame(canvas, left.Canvas);
                 Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                manager.SelectTimelineFrame(0, 0);
+                Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                manager.SelectTimelineFrame(0, 2); // Return through the held exposure.
+                yield return WaitForPresentation();
+                Assert.AreSame(canvas, App.ActiveCanvas);
+                Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
                 var touches = new List<Stroke>();
                 var sweep = new ImmStrokeSweep();
                 void Touch()
