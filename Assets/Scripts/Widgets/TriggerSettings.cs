@@ -7,12 +7,97 @@ namespace TiltBrush
     public enum TriggerAction { LoadSketch, ShowLayer, HideLayer, ToggleLayer }
     public enum TriggerAppearance { Thumbnail, Invisible, Visible }
 
+    public readonly struct TriggerLayerAction
+    {
+        public readonly TriggerAction Action;
+        public readonly CanvasScript Target;
+
+        public TriggerLayerAction(TriggerAction action, CanvasScript target)
+        {
+            Action = action;
+            Target = target;
+        }
+    }
+
     public struct TriggerSettings
     {
         public TriggerAction Action;
         public TriggerAppearance Appearance;
         public CanvasScript Target;
         public string Destination;
+
+        // The first action retains the original portal fields. Never mutate the tail
+        // in place because clones and undo commands share settings snapshots.
+        private TriggerLayerAction[] m_Additional;
+        public int Count => 1 + (m_Additional?.Length ?? 0);
+        public TriggerLayerAction this[int index] => index == 0
+            ? new TriggerLayerAction(Action, Target) : m_Additional[index - 1];
+
+        public bool ContainsTarget(CanvasScript layer, int except = -1)
+        {
+            for (int i = 0; i < Count; ++i)
+            {
+                if (i != except && this[i].Target == layer) { return true; }
+            }
+            return false;
+        }
+
+        public TriggerSettings WithLayerAction(int index, TriggerAction action, CanvasScript target)
+        {
+            if (index < 0 || index > Count || action == TriggerAction.LoadSketch ||
+                (index > 0 && Action == TriggerAction.LoadSketch) ||
+                (target != null && ContainsTarget(target, index)))
+            {
+                throw new System.ArgumentException("Invalid trigger layer action");
+            }
+            var result = this;
+            if (index == 0)
+            {
+                result.Action = action;
+                result.Target = target;
+                result.Destination = null;
+                if (Appearance == TriggerAppearance.Thumbnail)
+                {
+                    result.Appearance = TriggerAppearance.Invisible;
+                }
+            }
+            else
+            {
+                result.m_Additional = new TriggerLayerAction[System.Math.Max(index, Count - 1)];
+                m_Additional?.CopyTo(result.m_Additional, 0);
+                result.m_Additional[index - 1] = new TriggerLayerAction(action, target);
+            }
+            return result;
+        }
+
+        public TriggerSettings WithoutAction(int index)
+        {
+            if (Count == 1 || index < 0 || index >= Count) { return this; }
+            var result = this;
+            if (index == 0)
+            {
+                result.Action = this[1].Action;
+                result.Target = this[1].Target;
+            }
+            result.m_Additional = Count == 2 ? null : new TriggerLayerAction[Count - 2];
+            for (int i = 1; i < Count - 1; ++i)
+            {
+                result.m_Additional[i - 1] = this[i < index ? i : i + 1];
+            }
+            return result;
+        }
+
+        public TriggerSettings ClearTarget(CanvasScript layer)
+        {
+            for (int i = 0; i < Count; ++i)
+            {
+                if (layer != null && this[i].Target == layer)
+                {
+                    return WithLayerAction(i, this[i].Action, null);
+                }
+            }
+            return this;
+        }
 
         public static TriggerSettings ForSketch(string destination) =>
             new TriggerSettings { Destination = destination };
@@ -54,11 +139,9 @@ namespace TiltBrush
 
         public static void ClearIfTarget(GrabWidget widget, CanvasScript layer, BaseCommand parent)
         {
-            if (widget is TriggerWidgetBase trigger && layer != null && trigger.Settings.Target == layer)
+            if (widget is TriggerWidgetBase trigger && layer != null && trigger.Settings.ContainsTarget(layer))
             {
-                var settings = trigger.Settings;
-                settings.Target = null;
-                new EditTriggerCommand(trigger, settings, parent);
+                new EditTriggerCommand(trigger, trigger.Settings.ClearTarget(layer), parent);
             }
         }
     }

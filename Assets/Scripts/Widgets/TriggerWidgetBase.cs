@@ -89,15 +89,31 @@ namespace TiltBrush
                 widget.PinFromSave();
             }
             widget.Group = App.GroupManager.GetGroupFromId(tiltPortal.GroupId);
-            CanvasScript target = tiltPortal.TargetLayerId is int index && index >= 0
-                ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
-            widget.Configure(new TriggerSettings
+            CanvasScript Resolve(int? id)
+            {
+                var layer = id is int index && index >= 0
+                    ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
+                return layer == widget.Canvas ? null : layer;
+            }
+
+            var settings = new TriggerSettings
             {
                 Action = tiltPortal.Action,
                 Appearance = tiltPortal.Appearance,
                 Destination = tiltPortal.Destination,
-                Target = target == widget.Canvas ? null : target
-            });
+                Target = Resolve(tiltPortal.TargetLayerId)
+            };
+            if (settings.Action != TriggerAction.LoadSketch && tiltPortal.AdditionalActions != null)
+            {
+                foreach (var entry in tiltPortal.AdditionalActions)
+                {
+                    if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
+                    var layer = Resolve(entry.TargetLayerId);
+                    if (layer != null && settings.ContainsTarget(layer)) { continue; }
+                    settings = settings.WithLayerAction(settings.Count, entry.Action, layer);
+                }
+            }
+            widget.Configure(settings);
             tiltPortal.WidgetLink?.Attach(widget);
             widget.UpdateScale();
         }
@@ -723,26 +739,33 @@ namespace TiltBrush
             if (!isActiveAndEnabled || !SketchControlsScript.m_Instance.IsViewOnly ||
                 App.Instance.IsLoading() || !SaveLoadScript.m_Instance.IsSavingAllowed()) { return false; }
 
-            CanvasScript target = Settings.Target;
             if (Settings.Action == TriggerAction.LoadSketch)
             {
                 if (string.IsNullOrEmpty(Destination)) { return false; }
+                AudioManager.m_Instance?.PlayPopUpSound(transform.position);
+                if (!SketchMemoryScript.m_Instance.IsMemoryDirty()) { return TryLoadDestinationSketch(); }
+                var panel = PanelManager.m_Instance.GetActivePanelByType(
+                    BasePanel.PanelType.AdminPanelViewOnly) as AdminPanel;
+                return panel != null && panel.ConfirmTravel(this);
             }
-            else if (target == null || target == OwnerLayer) { return false; }
 
-            AudioManager.m_Instance?.PlayPopUpSound(transform.position);
-            switch (Settings.Action)
+            bool applied = false;
+            for (int i = 0; i < Settings.Count; ++i)
             {
-                case TriggerAction.ShowLayer: App.Scene.ShowLayer(target); break;
-                case TriggerAction.HideLayer: App.Scene.HideLayer(target); break;
-                case TriggerAction.ToggleLayer: App.Scene.ToggleLayerVisibility(target); break;
-                case TriggerAction.LoadSketch:
-                    if (!SketchMemoryScript.m_Instance.IsMemoryDirty()) { return TryLoadDestinationSketch(); }
-                    var panel = PanelManager.m_Instance.GetActivePanelByType(
-                        BasePanel.PanelType.AdminPanelViewOnly) as AdminPanel;
-                    return panel != null && panel.ConfirmTravel(this);
-                default: return false;
+                var entry = Settings[i];
+                var target = entry.Target;
+                if (target == null || target == OwnerLayer) { continue; }
+                switch (entry.Action)
+                {
+                    case TriggerAction.ShowLayer: App.Scene.ShowLayer(target); break;
+                    case TriggerAction.HideLayer: App.Scene.HideLayer(target); break;
+                    case TriggerAction.ToggleLayer: App.Scene.ToggleLayerVisibility(target); break;
+                    default: continue;
+                }
+                applied = true;
             }
+            if (!applied) { return false; }
+            AudioManager.m_Instance?.PlayPopUpSound(transform.position);
             return true;
         }
 
