@@ -50,9 +50,8 @@ namespace TiltBrush
                 if (widget == null || iCommandParam2 < 0 || iCommandParam2 >= widget.Settings.Count) { return; }
                 var revision = widget.SettingsRevision;
                 var entry = widget.Settings[iCommandParam2];
-                m_WidgetConfigs = lua.GetTriggerConfigs(entry.ScriptName);
+                m_WidgetConfigs = entry.Script?.Configs;
                 if (m_WidgetConfigs == null) { return; }
-                m_Script = lua.Scripts[category][entry.ScriptName];
                 m_Overrides = entry.ScriptParameters == null ? new() : new(entry.ScriptParameters);
                 m_LayerOverrides = entry.ScriptLayerParameters == null ? new() : new(entry.ScriptLayerParameters);
                 m_LayerChoices = App.Scene.LayerCanvases.ToList();
@@ -81,7 +80,7 @@ namespace TiltBrush
                 var config = m_WidgetConfigs[propertyName];
                 var val = m_Overrides == null
                     ? lua.GetOrSetWidgetCurrentValue(m_Script, propertyName, config)
-                    : LuaManager.TriggerParameterValue(m_Script, config, m_Overrides, m_LayerOverrides, propertyName);
+                    : LuaManager.TriggerParameterValue(config, m_Overrides, m_LayerOverrides, propertyName);
 
                 Transform instance = null;
                 switch (config.type.ToLower())

@@ -115,7 +115,7 @@ namespace TiltBrush
                 ScriptLayerParameters = tiltPortal.Action == TriggerAction.RunScript
                     ? ResolveParameters(tiltPortal.ScriptLayerParameters) : null,
                 ScriptParameters = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptParameters : null,
-                ScriptName = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptName : null,
+                Script = tiltPortal.Script,
                 Target = tiltPortal.Action == TriggerAction.RunScript ? null : ResolveLayer(tiltPortal.TargetLayerId)
             };
             if (settings.Action != TriggerAction.LoadSketch && tiltPortal.AdditionalActions != null)
@@ -125,7 +125,7 @@ namespace TiltBrush
                     if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
                     var layer = entry.Action == TriggerAction.RunScript ? null : ResolveLayer(entry.TargetLayerId);
                     if (layer != null && settings.ContainsTarget(layer)) { continue; }
-                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName,
+                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.Script,
                         entry.ScriptParameters, ResolveParameters(entry.ScriptLayerParameters));
                 }
             }
@@ -772,12 +772,7 @@ namespace TiltBrush
                 var entry = settings[i];
                 if (entry.Action == TriggerAction.RunScript)
                 {
-                    var lua = LuaManager.Instance;
-                    if (lua != null)
-                    {
-                        applied |= lua.RunTriggerScript(entry.ScriptName, entry.ScriptParameters,
-                            entry.ScriptLayerParameters);
-                    }
+                    if (entry.Script != null) { applied |= entry.Script.Run(entry); }
                     if (this == null || !SketchControlsScript.m_Instance.IsViewOnly || App.Instance.IsLoading())
                     {
                         return applied;

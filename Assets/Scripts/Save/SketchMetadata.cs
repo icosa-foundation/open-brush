@@ -793,6 +793,7 @@ namespace TiltBrush
     [Serializable]
     public class TiltTriggerActionEntry
     {
+        [JsonIgnore] internal TriggerScriptBinding Script;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Dictionary<string, int> ScriptLayerParameters { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -806,6 +807,7 @@ namespace TiltBrush
     [Serializable]
     public class TiltPortal
     {
+        [JsonIgnore] internal TriggerScriptBinding Script;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Dictionary<string, int> ScriptLayerParameters { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -975,6 +977,61 @@ namespace TiltBrush
 
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public TiltPortal[] Portals { get; set; }
+
+        // Present only on Icosa upload copies. Even an empty collection must not
+        // fall back to local plugins when a published reference is missing.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, string> TriggerScripts { get; set; }
+
+        internal void BindTriggerScripts()
+        {
+            var bindings = new Dictionary<string, TriggerScriptBinding>();
+            TriggerScriptBinding Resolve(TriggerAction action, string name)
+            {
+                if (action != TriggerAction.RunScript || string.IsNullOrEmpty(name)) { return null; }
+                if (bindings.TryGetValue(name, out var existing)) { return existing; }
+                if (TriggerScripts == null) { return TriggerScriptBinding.Local(name); }
+                TriggerScripts.TryGetValue(name, out var source);
+                return bindings[name] = TriggerScriptBinding.Embedded(name, source);
+            }
+
+            foreach (var portal in Portals ?? Array.Empty<TiltPortal>())
+            {
+                portal.Script = Resolve(portal.Action, portal.ScriptName);
+                foreach (var entry in portal.AdditionalActions ?? Array.Empty<TiltTriggerActionEntry>())
+                {
+                    if (entry != null) { entry.Script = Resolve(entry.Action, entry.ScriptName); }
+                }
+            }
+        }
+
+        internal SketchMetadata ForIcosaUpload()
+        {
+            var sources = new Dictionary<string, string>();
+            void Include(TriggerScriptBinding binding)
+            {
+                if (binding == null) { return; }
+                if (binding.IsLocal) { LuaManager.Instance.Init(immediate: true); }
+                var source = binding.Source;
+                if (string.IsNullOrEmpty(source))
+                    throw new InvalidOperationException($"Missing trigger script: {binding.Name}");
+                if (sources.TryGetValue(binding.Name, out var previous) && previous != source)
+                    throw new InvalidOperationException($"Different trigger scripts share the name {binding.Name}");
+                sources[binding.Name] = source;
+            }
+
+            foreach (var portal in Portals ?? Array.Empty<TiltPortal>())
+            {
+                Include(portal.Script);
+                foreach (var entry in portal.AdditionalActions ?? Array.Empty<TiltTriggerActionEntry>())
+                    Include(entry?.Script);
+            }
+            if (sources.Count == 0) { return null; }
+            var copy = (SketchMetadata)MemberwiseClone();
+            copy.TriggerScripts = sources;
+            return copy;
+        }
+
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public TiltGaussianCapture[] GaussianCaptures { get; set; }
     }

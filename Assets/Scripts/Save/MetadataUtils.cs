@@ -283,7 +283,8 @@ namespace TiltBrush
                     Transform = portal.GetSaveTransform(),
                     Destination = portal.Destination,
                     Action = portal.Settings.Action,
-                    ScriptName = portal.Settings.ScriptName,
+                    ScriptName = portal.Settings.Script?.Name,
+                    Script = portal.Settings.Script,
                     ScriptParameters = portal.Settings.ScriptParameters,
                     ScriptLayerParameters = SaveLayerParameters(portal.Settings.ScriptLayerParameters),
                     AdditionalActions = portal.Settings.Count == 1 ? null :
@@ -293,7 +294,8 @@ namespace TiltBrush
                             return new TiltTriggerActionEntry
                             {
                                 Action = entry.Action,
-                                ScriptName = entry.ScriptName,
+                                ScriptName = entry.Script?.Name,
+                                Script = entry.Script,
                                 ScriptParameters = entry.ScriptParameters,
                                 ScriptLayerParameters = SaveLayerParameters(entry.ScriptLayerParameters),
                                 TargetLayerId = entry.Target != null && layers.Contains(entry.Target)

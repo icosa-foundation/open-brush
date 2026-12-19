@@ -14,17 +14,17 @@ namespace TiltBrush
     {
         public readonly TriggerAction Action;
         public readonly CanvasScript Target;
-        public readonly string ScriptName;
+        public readonly TriggerScriptBinding Script;
         public readonly Dictionary<string, string> ScriptParameters;
         public readonly Dictionary<string, CanvasScript> ScriptLayerParameters;
 
-        public TriggerActionEntry(TriggerAction action, CanvasScript target, string scriptName,
+        public TriggerActionEntry(TriggerAction action, CanvasScript target, TriggerScriptBinding script,
             Dictionary<string, string> scriptParameters = null,
             Dictionary<string, CanvasScript> scriptLayerParameters = null)
         {
             Action = action;
             Target = target;
-            ScriptName = scriptName;
+            Script = script;
             ScriptParameters = scriptParameters;
             ScriptLayerParameters = scriptLayerParameters;
         }
@@ -36,7 +36,7 @@ namespace TiltBrush
         public TriggerAppearance Appearance;
         public CanvasScript Target;
         public string Destination;
-        public string ScriptName;
+        public TriggerScriptBinding Script;
         public Dictionary<string, string> ScriptParameters;
         public Dictionary<string, CanvasScript> ScriptLayerParameters;
 
@@ -45,7 +45,7 @@ namespace TiltBrush
         private TriggerActionEntry[] m_Additional;
         public int Count => 1 + (m_Additional?.Length ?? 0);
         public TriggerActionEntry this[int index] => index == 0
-            ? new TriggerActionEntry(Action, Target, ScriptName, ScriptParameters, ScriptLayerParameters) : m_Additional[index - 1];
+            ? new TriggerActionEntry(Action, Target, Script, ScriptParameters, ScriptLayerParameters) : m_Additional[index - 1];
 
         public bool ContainsTarget(CanvasScript layer, int except = -1)
         {
@@ -57,11 +57,11 @@ namespace TiltBrush
         }
 
         public TriggerSettings WithAction(int index, TriggerAction action, CanvasScript target = null,
-            string scriptName = null, Dictionary<string, string> scriptParameters = null,
+            TriggerScriptBinding script = null, Dictionary<string, string> scriptParameters = null,
             Dictionary<string, CanvasScript> scriptLayerParameters = null)
         {
             if (action == TriggerAction.RunScript) { target = null; }
-            else { scriptName = null; scriptParameters = null; scriptLayerParameters = null; }
+            else { script = null; scriptParameters = null; scriptLayerParameters = null; }
             if (index < 0 || index > Count || action == TriggerAction.LoadSketch ||
                 (index > 0 && Action == TriggerAction.LoadSketch) ||
                 (target != null && ContainsTarget(target, index)))
@@ -73,7 +73,7 @@ namespace TiltBrush
             {
                 result.Action = action;
                 result.Target = target;
-                result.ScriptName = scriptName;
+                result.Script = script;
                 result.ScriptParameters = scriptParameters;
                 result.ScriptLayerParameters = scriptLayerParameters;
                 result.Destination = null;
@@ -86,7 +86,7 @@ namespace TiltBrush
             {
                 result.m_Additional = new TriggerActionEntry[System.Math.Max(index, Count - 1)];
                 m_Additional?.CopyTo(result.m_Additional, 0);
-                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, scriptName, scriptParameters, scriptLayerParameters);
+                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, script, scriptParameters, scriptLayerParameters);
             }
             return result;
         }
@@ -99,7 +99,7 @@ namespace TiltBrush
             {
                 result.Action = this[1].Action;
                 result.Target = this[1].Target;
-                result.ScriptName = this[1].ScriptName;
+                result.Script = this[1].Script;
                 result.ScriptParameters = this[1].ScriptParameters;
                 result.ScriptLayerParameters = this[1].ScriptLayerParameters;
             }
@@ -140,7 +140,7 @@ namespace TiltBrush
                     // Keep the original dictionary intact for undo and duplicated widgets.
                     var remaining = entry.ScriptLayerParameters.Where(p => p.Value != layer)
                         .ToDictionary(p => p.Key, p => p.Value);
-                    result = result.WithAction(i, entry.Action, null, entry.ScriptName,
+                    result = result.WithAction(i, entry.Action, null, entry.Script,
                         entry.ScriptParameters, remaining.Count == 0 ? null : remaining);
                 }
             }

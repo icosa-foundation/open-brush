@@ -135,6 +135,10 @@ namespace TiltBrush
         private Dictionary<string, Script> m_ActiveBackgroundScripts;
         private Dictionary<string, Dictionary<string, ScriptWidgetConfig>> m_WidgetConfigs;
         // A trigger and a tool may have the same short name.
+        private readonly Dictionary<string, string> m_TriggerSources = new();
+        internal string LocalTriggerSource(string name) =>
+            name != null && m_TriggerSources.TryGetValue(name, out var source) ? source : null;
+
         private readonly Dictionary<string, Dictionary<string, ScriptWidgetConfig>> m_TriggerConfigs = new();
 
         private TransformBuffers m_TransformBuffers;
@@ -268,6 +272,7 @@ namespace TiltBrush
             m_ActiveBackgroundScripts = new Dictionary<string, Script>();
             m_Timers = new Dictionary<(Script OwnerScript, int ReferenceID), LuaTimer>();
             m_TriggerConfigs.Clear();
+            m_TriggerSources.Clear();
             m_WidgetConfigs = new Dictionary<string, Dictionary<string, ScriptWidgetConfig>>();
             LuaCustomConverters.RegisterAll();
             UserData.RegisterAssembly();
@@ -403,6 +408,7 @@ namespace TiltBrush
                     if (category == LuaApiCategory.TriggerScript)
                     {
                         m_TriggerConfigs.Remove(scriptName);
+                        m_TriggerSources.Remove(scriptName);
                         if (Scripts[category].Remove(scriptName)) { ++TriggerScriptsRevision; }
                         if (File.Exists(path)) { LoadScriptFromPath(path); }
                         continue;
@@ -611,6 +617,29 @@ namespace TiltBrush
 
         private string LoadScriptFromString(string scriptFilename, string contents, bool isExampleScript = false)
         {
+            var catMatch = TryGetCategoryFromScriptName(scriptFilename);
+            // Decide before running any Lua, including top-level parameter definitions.
+            if (catMatch == LuaApiCategory.TriggerScript)
+            {
+                string name = scriptFilename.Substring(nameof(LuaApiCategory.TriggerScript).Length + 1);
+                try
+                {
+                    var trigger = TriggerScriptBinding.Compile(contents, out var configs);
+                    trigger.Globals[LuaNames.ScriptNameString] = name;
+                    trigger.Globals[LuaNames.IsExampleScriptBool] = isExampleScript;
+                    m_TriggerConfigs[name] = configs;
+                    m_TriggerSources[name] = contents;
+                    Scripts[LuaApiCategory.TriggerScript][name] = trigger;
+                    ++TriggerScriptsRevision;
+                    return name;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[TriggerScript] Cannot load {name}: {e.Message}");
+                    return null;
+                }
+            }
+
             Script script = CreatePluginScript();
             InitScriptOnce(script); // Needs to be done early so Parameters can reference API classes
             string scriptName = null;
@@ -629,7 +658,6 @@ namespace TiltBrush
                 LogLuaInterpreterError(script, $"(Syntax Error loading: {scriptFilename})", e);
                 return null;
             }
-            var catMatch = TryGetCategoryFromScriptName(scriptFilename);
             if (catMatch.HasValue)
             {
                 var category = catMatch.Value;
@@ -638,20 +666,6 @@ namespace TiltBrush
                 script.Globals[LuaNames.ScriptNameString] = scriptName;
                 script.Globals[LuaNames.IsExampleScriptBool] = isExampleScript;
 
-                if (category == LuaApiCategory.TriggerScript)
-                {
-                    // Trigger scripts have no active tool or per-frame lifecycle.
-                    // Never replace an active background script with a matching short name.
-                    if (script.Globals.Get(LuaNames.OnTrigger).Type != DataType.Function)
-                    {
-                        Debug.LogWarning($"[TriggerScript] {scriptFilename} has no OnTrigger function");
-                        return null;
-                    }
-                    m_TriggerConfigs[scriptName] = ReadWidgetConfigs(script);
-                    Scripts[category][scriptName] = script;
-                    ++TriggerScriptsRevision;
-                    return scriptName;
-                }
                 Scripts[category][scriptName] = script;
                 if (m_ActiveBackgroundScripts.ContainsKey(scriptName))
                 {
@@ -796,14 +810,14 @@ namespace TiltBrush
             return value.String;
         }
 
-        internal static DynValue TriggerParameterValue(Script script, ScriptWidgetConfig config,
+        internal static DynValue TriggerParameterValue(ScriptWidgetConfig config,
             Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers, string key)
         {
             if (string.Equals(config.type, LuaNames.widgetTypeLayer, StringComparison.OrdinalIgnoreCase))
             {
                 // Never interpret an old untyped string as a live layer index.
                 return layers != null && layers.TryGetValue(key, out var layer) && layer != null
-                    ? UserData.Create(new LayerApiWrapper(layer)) : config.defaultVal;
+                    ? DistributedLuaApi.Wrap(new LayerApiWrapper(layer)) : config.defaultVal;
             }
             if (parameters == null || !parameters.TryGetValue(key, out var text) || text == null)
                 return config.defaultVal;
@@ -826,11 +840,7 @@ namespace TiltBrush
                     break;
                 case "color":
                     if (ColorUtility.TryParseHtmlString(text, out var color))
-                        return UserData.Create(new ColorApiWrapper(color));
-                    break;
-                case "enum":
-                    if (Enum.IsDefined(config.enumType, text))
-                        return DynValue.FromObject(script, Enum.Parse(config.enumType, text));
+                        return DistributedLuaApi.Wrap(new ColorApiWrapper(color));
                     break;
                 case "list":
                     if (config.items.Any(item => item.String == text)) return DynValue.NewString(text);
@@ -854,22 +864,7 @@ namespace TiltBrush
                     ControllerConsoleScript.m_Instance.AddNewLine($"{label.GetLocalizedString()} {name}");
                     return false;
                 }
-                // Each invocation gets its own values, even for two actions using the same script.
-                var configs = GetTriggerConfigs(name);
-                if (configs.Count == 0)
-                {
-                    script.Globals.Get(LuaNames.OnTrigger).Function.Call();
-                    return true;
-                }
-                var previous = script.Globals.Get(LuaNames.Parameters);
-                var values = new Table(script);
-                foreach (var pair in configs)
-                {
-                    values.Set(pair.Key, TriggerParameterValue(script, pair.Value, parameters, layers, pair.Key));
-                }
-                script.Globals.Set(LuaNames.Parameters, DynValue.NewTable(values));
-                try { script.Globals.Get(LuaNames.OnTrigger).Function.Call(); }
-                finally { script.Globals.Set(LuaNames.Parameters, previous); }
+                InvokeTrigger(script, GetTriggerConfigs(name), parameters, layers);
                 return true;
             }
             catch (Exception e)
@@ -877,6 +872,26 @@ namespace TiltBrush
                 LogLuaError($"[TriggerScript] {name}.OnTrigger: {e.Message}", e);
                 return false;
             }
+        }
+
+        internal static void InvokeTrigger(Script script, Dictionary<string, ScriptWidgetConfig> configs,
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers)
+        {
+            var callback = script.Globals.Get(LuaNames.OnTrigger).Function;
+            if (configs.Count == 0)
+            {
+                callback.Call();
+                return;
+            }
+            var previous = script.Globals.Get(LuaNames.Parameters);
+            var values = new Table(script);
+            foreach (var pair in configs)
+            {
+                values.Set(pair.Key, TriggerParameterValue(pair.Value, parameters, layers, pair.Key));
+            }
+            script.Globals.Set(LuaNames.Parameters, DynValue.NewTable(values));
+            try { callback.Call(); }
+            finally { script.Globals.Set(LuaNames.Parameters, previous); }
         }
 
         private DynValue _CallScript(Script script, string fnName)
@@ -1294,7 +1309,7 @@ namespace TiltBrush
             m_WidgetConfigs[scriptName] = ReadWidgetConfigs(script);
         }
 
-        private Dictionary<string, ScriptWidgetConfig> ReadWidgetConfigs(Script script)
+        internal static Dictionary<string, ScriptWidgetConfig> ReadWidgetConfigs(Script script, bool distributed = false)
         {
             var configs = new Dictionary<string, ScriptWidgetConfig>();
             var paramsDynVal = script.Globals.Get(LuaNames.Parameters);
@@ -1307,6 +1322,11 @@ namespace TiltBrush
                     config.min = pair.Value.Table.Get("min").Clone();
                     config.max = pair.Value.Table.Get("max").Clone();
                     var typeDynVal = pair.Value.Table.Get("type");
+                    if (distributed && typeDynVal.String is not ("int" or "float" or "toggle" or "text" or
+                        "list" or "layer" or "color"))
+                    {
+                        throw new ScriptRuntimeException("Unsupported distributed parameter type");
+                    }
                     if (typeDynVal.UserData != null)
                     {
                         // type can be an enum
@@ -1328,7 +1348,7 @@ namespace TiltBrush
             // Replace the config table with the default value
             foreach (var item in configs)
             {
-                SetScriptParam(script, item.Key, item.Value.defaultVal);
+                paramsDynVal.Table.Set(item.Key, item.Value.defaultVal);
             }
             return configs;
         }

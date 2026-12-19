@@ -871,7 +871,11 @@ namespace TiltBrush
                 if (data.TextWidgets != null) { widgets.SetTextDataFromTilt(data.TextWidgets); }
                 if (SoundClipCatalog.Instance != null && data.SoundClips != null) { widgets.SetSoundDataFromTilt(data.SoundClips); }
             }
-            if (data.Portals != null) { widgets.SetPortalDataFromTilt(data.Portals); }
+            if (data.Portals != null)
+            {
+                data.BindTriggerScripts();
+                widgets.SetPortalDataFromTilt(data.Portals);
+            }
             if (data.GaussianCaptures != null) { widgets.SetGaussianCaptureDataFromTilt(data.GaussianCaptures); }
             if (widgets.CreatingMediaWidgets)
             {

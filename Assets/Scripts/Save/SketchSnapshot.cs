@@ -324,7 +324,11 @@ namespace TiltBrush
 
         /// Returns null on successful completion. If IO or UnauthorizedAccess exceptions are thrown,
         /// returns their messages. Should not normally raise exceptions.
-        public string WriteSnapshotToFile(string path)
+        public string WriteSnapshotToFile(string path) => WriteSnapshotToFile(path, m_Metadata);
+
+        internal SketchMetadata GetIcosaUploadMetadata() => m_Metadata.ForIcosaUpload();
+
+        internal string WriteSnapshotToFile(string path, SketchMetadata metadata)
         {
             try
             {
@@ -352,7 +356,7 @@ namespace TiltBrush
                         SketchWriter.WriteMemory(stream, m_Strokes, m_GroupIdMapping, out brushGuids,
                             m_SymmetryState);
                     }
-                    m_Metadata.BrushIndex = brushGuids.Select(GetForcePrecededBy).ToArray();
+                    metadata.BrushIndex = brushGuids.Select(GetForcePrecededBy).ToArray();
 
                     if (m_EditableVoxPayloads != null)
                     {
@@ -368,7 +372,7 @@ namespace TiltBrush
                     using (var jsonWriter = new CustomJsonWriter(new StreamWriter(
                         tiltWriter.GetWriteStream(TiltFile.FN_METADATA))))
                     {
-                        m_JsonSerializer.Serialize(jsonWriter, m_Metadata);
+                        m_JsonSerializer.Serialize(jsonWriter, metadata);
                     }
 
                     tiltWriter.Commit();

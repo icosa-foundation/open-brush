@@ -21,6 +21,57 @@ namespace TiltBrush
     internal class TestLuaManager
     {
         [Test]
+        public void TriggerScriptsExposeOnlyApprovedMembersAndNoHostModules()
+        {
+            var script = TriggerScriptBinding.Compile(@"
+                assert(not io and not os and not debug and not package and not require)
+                assert(not load and not loadfile and not dofile and not loadstring)
+                assert(not App and not WebRequest and not Timer)
+                assert(not Sketch) -- no scene access during initialization
+                function OnTrigger()
+                    local v = Vector3:New(1, 2, 3)
+                    assert((v + v).x == 2)
+                    assert(not pcall(function() return Sketch.Save end))
+                    assert(not pcall(function() return Sketch.Open end))
+                    assert(not pcall(function() return v.GetType end))
+                    assert(not pcall(function() return v._Vector3 end))
+                    assert(not pcall(function() v.magnitude = 5 end))
+                    assert(not pcall(function() return Parameters.tint._Color end))
+                end
+                Parameters = { tint = { type = 'color', default = Color.red } }
+            ", out var configs);
+            LuaManager.InvokeTrigger(script, configs, new Dictionary<string, string> { ["tint"] = "#00FF00" }, null);
+        }
+
+        [Test]
+        public void PublishedActionsShareOneScriptAndNeverResolveMissingSourceLocally()
+        {
+            const string source = "function OnTrigger() end";
+            var second = new TiltTriggerActionEntry { Action = TriggerAction.RunScript, ScriptName = "A" };
+            var missing = new TiltTriggerActionEntry { Action = TriggerAction.RunScript, ScriptName = "Hello" };
+            var portal = new TiltPortal
+            {
+                Action = TriggerAction.RunScript, ScriptName = "A", AdditionalActions = new[] { second, missing }
+            };
+            var metadata = new SketchMetadata
+            {
+                Portals = new[] { portal },
+                TriggerScripts = new Dictionary<string, string> { ["A"] = source }
+            };
+            metadata.BindTriggerScripts();
+            Assert.AreSame(portal.Script, second.Script);
+            Assert.IsFalse(missing.Script.IsLocal);
+            Assert.IsNull(missing.Script.Source);
+            Assert.Throws<System.InvalidOperationException>(() => metadata.ForIcosaUpload());
+            portal.AdditionalActions = new[] { second };
+            metadata.TriggerScripts = null;
+            var upload = metadata.ForIcosaUpload();
+            Assert.IsNull(metadata.TriggerScripts);
+            Assert.AreEqual(1, upload.TriggerScripts.Count);
+            Assert.AreEqual(source, upload.TriggerScripts["A"]);
+        }
+
+        [Test]
         public void VoxelCrossStamp_PaintsSevenCellsOncePerTriggerAndSkipsPreview()
         {
             var script = new MoonSharp.Interpreter.Script();

@@ -199,19 +199,16 @@ namespace TiltBrush.Layers
                 bool script = entry.Action == TriggerAction.RunScript;
                 row.Target.gameObject.SetActive(!script);
                 row.Script.gameObject.SetActive(script);
+                if (script) { DisplayScript(row.Script, entry.Script); }
                 bool configurable = script && LuaManager.Instance != null &&
-                    LuaManager.Instance.GetTriggerConfigs(entry.ScriptName)?.Count > 0;
+                    entry.Script?.Configs?.Count > 0;
                 row.Parameters.gameObject.SetActive(configurable);
                 row.Parameters.SetCommandParameters((int)LuaApiCategory.TriggerScript, index);
                 var picker = row.Script.transform;
                 picker.localPosition = new Vector3(configurable ? 0.18f : 0.268f, 0, picker.localPosition.z);
                 picker.localScale = new Vector3(configurable ? 0.49f : 0.66f, picker.localScale.y, picker.localScale.z);
                 row.TargetName = entry.Target != null ? entry.Target.name : null;
-                if (script)
-                {
-                    DisplayScript(row.Script, entry.ScriptName);
-                    continue;
-                }
+                if (script) { continue; }
                 string target = sketch ? settings.Destination : row.TargetName;
                 bool picking = index == m_Picking;
                 row.Target.SetButtonSelected(picking);
@@ -224,13 +221,22 @@ namespace TiltBrush.Layers
             m_ScriptRevision = LuaManager.Instance != null ? LuaManager.Instance.TriggerScriptsRevision : 0;
         }
 
-        private static void DisplayScript(OpenListPickerPopupButton picker, string name)
+        private static void DisplayScript(OpenListPickerPopupButton picker, TriggerScriptBinding binding)
         {
+            string name = binding?.Name;
             var lua = LuaManager.Instance;
             if (lua != null) { lua.Init(immediate: true); }
             picker.m_Items.Clear();
             picker.m_Items.Add(Label("NO_SCRIPT"));
             if (lua != null) { picker.m_Items.AddRange(lua.GetScriptNames(LuaApiCategory.TriggerScript)); }
+            if (binding != null && !binding.IsLocal)
+            {
+                // Embedded scripts are not entries in the local picker.
+                picker.ItemIndex = -1;
+                picker.ButtonLabel = string.IsNullOrEmpty(binding.Source) ? $"{Label("SCRIPT_MISSING")} {name}" : name;
+                picker.SetDescriptionText(Label("CHOOSE_SCRIPT"), picker.ButtonLabel);
+                return;
+            }
             int index = picker.m_Items.IndexOf(name, 1);
             picker.ItemIndex = Mathf.Max(0, index);
             picker.ButtonLabel = string.IsNullOrEmpty(name) ? Label("CHOOSE_SCRIPT") :
@@ -246,9 +252,10 @@ namespace TiltBrush.Layers
             int index = First + row;
             if (row < 0 || index >= settings.Count || settings[index].Action != TriggerAction.RunScript) { return; }
             string name = picker.ItemIndex == 0 ? null : picker.m_Items[picker.ItemIndex];
-            if (name != settings[index].ScriptName)
+            var current = settings[index].Script;
+            if (name != current?.Name || current?.IsLocal == false)
             {
-                Apply(settings.WithAction(index, TriggerAction.RunScript, scriptName: name));
+                Apply(settings.WithAction(index, TriggerAction.RunScript, script: TriggerScriptBinding.Local(name)));
             }
             else { Display(); }
         }
@@ -351,7 +358,7 @@ namespace TiltBrush.Layers
             if (widget == null || widget.SettingsRevision != revision) { return; }
             var settings = widget.Settings;
             Edit(widget, settings.WithAction(index, TriggerAction.RunScript,
-                scriptName: settings[index].ScriptName, scriptParameters: parameters.Count == 0 ? null : parameters,
+                script: settings[index].Script, scriptParameters: parameters.Count == 0 ? null : parameters,
                 scriptLayerParameters: layers.Count == 0 ? null : layers));
         }
 
