@@ -14,6 +14,7 @@ namespace TiltBrush
         private EditableModelWidget m_DisplayedTarget;
         private EditableModelMaterialData m_DisplayedMaterial;
         private Color m_DisplayedColor;
+        private Color m_PanelColor = Color.white;
 
         protected override void Start()
         {
@@ -22,9 +23,20 @@ namespace TiltBrush
             UpdateVisuals();
         }
 
-        // Keep light and transparent samples visible against the blank swatch texture.
-        protected override void SetMaterialColor(Color color) =>
-            base.SetMaterialColor(color * new Color(.18f, .18f, .18f, 1f));
+        protected override void SetMaterialColor(Color color)
+        {
+            m_PanelColor = color;
+            base.SetMaterialColor(m_ButtonSelected ? color : color * new Color(.06f, .06f, .06f, 1f));
+        }
+
+        public override void SetButtonSelected(bool selected)
+        {
+            // PanelButton's activated shader draws a square and moves the backing into the sphere.
+            // Highlight the circular rim with the panel tint instead.
+            if (m_ButtonSelected == selected) return;
+            m_ButtonSelected = selected;
+            SetMaterialColor(m_PanelColor);
+        }
 
         protected override void OnButtonPressed() => m_Tray.Toggle();
 
