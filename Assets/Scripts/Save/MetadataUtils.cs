@@ -263,6 +263,17 @@ namespace TiltBrush
 
             // The saved layer list omits deleted layers, unlike the runtime canvas indices.
             var layers = App.Scene.LayerCanvases.ToList();
+            Dictionary<string, int> SaveLayerParameters(Dictionary<string, CanvasScript> parameters)
+            {
+                if (parameters == null) { return null; }
+                var ids = new Dictionary<string, int>();
+                foreach (var pair in parameters)
+                {
+                    int index = layers.IndexOf(pair.Value);
+                    if (index >= 0) { ids.Add(pair.Key, index); }
+                }
+                return ids.Count == 0 ? null : ids;
+            }
             return portals
                 .Where(portal => layers.Contains(portal.OwnerLayer))
                 .OrderBy(x => ByTranslation(x.GetSaveTransform()))
@@ -274,6 +285,7 @@ namespace TiltBrush
                     Action = portal.Settings.Action,
                     ScriptName = portal.Settings.ScriptName,
                     ScriptParameters = portal.Settings.ScriptParameters,
+                    ScriptLayerParameters = SaveLayerParameters(portal.Settings.ScriptLayerParameters),
                     AdditionalActions = portal.Settings.Count == 1 ? null :
                         Enumerable.Range(1, portal.Settings.Count - 1).Select(i =>
                         {
@@ -283,6 +295,7 @@ namespace TiltBrush
                                 Action = entry.Action,
                                 ScriptName = entry.ScriptName,
                                 ScriptParameters = entry.ScriptParameters,
+                                ScriptLayerParameters = SaveLayerParameters(entry.ScriptLayerParameters),
                                 TargetLayerId = entry.Target != null && layers.Contains(entry.Target)
                                     ? (int?)layers.IndexOf(entry.Target) : null
                             };

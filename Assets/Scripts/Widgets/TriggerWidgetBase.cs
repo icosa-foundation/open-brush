@@ -14,6 +14,7 @@
 
 using UnityEngine;
 using System.Linq;
+using System.Collections.Generic;
 using UnityEngine.Networking;
 
 namespace TiltBrush
@@ -98,11 +99,25 @@ namespace TiltBrush
                 return layer == widget.Canvas ? null : layer;
             }
 
+            Dictionary<string, CanvasScript> ResolveParameters(Dictionary<string, int> ids)
+            {
+                if (ids == null) { return null; }
+                var parameters = new Dictionary<string, CanvasScript>();
+                foreach (var pair in ids)
+                {
+                    var layer = Resolve(pair.Value);
+                    if (layer != null) { parameters.Add(pair.Key, layer); }
+                }
+                return parameters.Count == 0 ? null : parameters;
+            }
+
             var settings = new TriggerSettings
             {
                 Action = tiltPortal.Action,
                 Appearance = tiltPortal.Appearance,
                 Destination = tiltPortal.Destination,
+                ScriptLayerParameters = tiltPortal.Action == TriggerAction.RunScript
+                    ? ResolveParameters(tiltPortal.ScriptLayerParameters) : null,
                 ScriptParameters = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptParameters : null,
                 ScriptName = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptName : null,
                 Target = tiltPortal.Action == TriggerAction.RunScript ? null : Resolve(tiltPortal.TargetLayerId)
@@ -114,7 +129,8 @@ namespace TiltBrush
                     if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
                     var layer = entry.Action == TriggerAction.RunScript ? null : Resolve(entry.TargetLayerId);
                     if (layer != null && settings.ContainsTarget(layer)) { continue; }
-                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName, entry.ScriptParameters);
+                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName,
+                        entry.ScriptParameters, ResolveParameters(entry.ScriptLayerParameters));
                 }
             }
             widget.Configure(settings);
@@ -761,7 +777,11 @@ namespace TiltBrush
                 if (entry.Action == TriggerAction.RunScript)
                 {
                     var lua = LuaManager.Instance;
-                    if (lua != null) { applied |= lua.RunTriggerScript(entry.ScriptName, entry.ScriptParameters); }
+                    if (lua != null)
+                    {
+                        applied |= lua.RunTriggerScript(entry.ScriptName, entry.ScriptParameters,
+                            entry.ScriptLayerParameters);
+                    }
                     if (this == null || !SketchControlsScript.m_Instance.IsViewOnly || App.Instance.IsLoading())
                     {
                         return applied;

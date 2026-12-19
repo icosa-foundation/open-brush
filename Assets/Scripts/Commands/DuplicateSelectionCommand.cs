@@ -205,7 +205,7 @@ namespace TiltBrush
                     for (int i = 0; i < xfSymmetriesGS.Count; i++)
                     {
                         var duplicatedWidget = widget.Clone();
-                        if (duplicatedWidget is TriggerWidgetBase trigger && trigger.Settings.ContainsTarget(m_CurrentCanvas))
+                        if (duplicatedWidget is TriggerWidgetBase trigger && trigger.Settings.ReferencesLayer(m_CurrentCanvas))
                         {
                             trigger.Configure(trigger.Settings.ClearTarget(m_CurrentCanvas));
                         }

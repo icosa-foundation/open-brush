@@ -24,6 +24,8 @@ namespace TiltBrush
     {
         private Script m_Script;
         private Dictionary<string, string> m_Overrides;
+        private Dictionary<string, CanvasScript> m_LayerOverrides;
+        private List<CanvasScript> m_LayerChoices;
         private bool m_Initializing, m_Changed;
         private List<Transform> m_Widgets;
         public Transform m_SliderPrefab;
@@ -52,10 +54,15 @@ namespace TiltBrush
                 if (m_WidgetConfigs == null) { return; }
                 m_Script = lua.Scripts[category][entry.ScriptName];
                 m_Overrides = entry.ScriptParameters == null ? new() : new(entry.ScriptParameters);
+                m_LayerOverrides = entry.ScriptLayerParameters == null ? new() : new(entry.ScriptLayerParameters);
+                m_LayerChoices = App.Scene.LayerCanvases.Where(layer => layer != widget.OwnerLayer).ToList();
                 // One undo step per popup, even when dragging a slider through many values.
                 m_OnClose += () =>
                 {
-                    if (m_Changed) { controls.SetParameters(widget, revision, iCommandParam2, m_Overrides); }
+                    if (m_Changed)
+                    {
+                        controls.SetParameters(widget, revision, iCommandParam2, m_Overrides, m_LayerOverrides);
+                    }
                 };
             }
             else
@@ -74,7 +81,7 @@ namespace TiltBrush
                 var config = m_WidgetConfigs[propertyName];
                 var val = m_Overrides == null
                     ? lua.GetOrSetWidgetCurrentValue(m_Script, propertyName, config)
-                    : LuaManager.TriggerParameterValue(m_Script, config, m_Overrides, propertyName);
+                    : LuaManager.TriggerParameterValue(m_Script, config, m_Overrides, m_LayerOverrides, propertyName);
 
                 Transform instance = null;
                 switch (config.type.ToLower())
@@ -136,11 +143,18 @@ namespace TiltBrush
                         var layerPickerButton = instance.GetComponent<OpenListPickerPopupButton>();
                         layerPickerButton.SetDescriptionText(config.label);
                         layerPickerButton.m_PropertyName = propertyName;
-                        layerPickerButton.m_Items = App.Scene.LayerCanvases.Select(x => x.name).ToList();
-                        if (val.UserData?.Object is LayerApiWrapper layer && layer.index >= 0)
+                        var choices = m_LayerChoices ?? App.Scene.LayerCanvases.ToList();
+                        layerPickerButton.m_Items = choices.Select(x => x.name).ToList();
+                        layerPickerButton.SetButtonAvailable(choices.Count > 0);
+                        if (val.UserData?.Object is LayerApiWrapper layer && choices.Contains(layer._CanvasScript))
                         {
-                            layerPickerButton.ItemIndex = layer.index;
+                            layerPickerButton.ItemIndex = choices.IndexOf(layer._CanvasScript);
                             layerPickerButton.ButtonLabel = layer.name;
+                        }
+                        else if (m_LayerChoices != null)
+                        {
+                            layerPickerButton.ItemIndex = -1;
+                            layerPickerButton.ButtonLabel = config.label;
                         }
                         break;
                     case var value when value == LuaNames.widgetTypeBrush:
@@ -213,6 +227,7 @@ namespace TiltBrush
             if (m_Initializing) { return; }
             var encoded = LuaManager.EncodeTriggerParameter(value);
             if (m_Overrides.TryGetValue(key, out var previous) && previous == encoded) { return; }
+            m_LayerOverrides.Remove(key);
             m_Overrides[key] = encoded;
             m_Changed = true;
         }
@@ -244,7 +259,8 @@ namespace TiltBrush
         public void HandleStringPickerParameterChanged(OpenListPickerPopupButton btn)
         {
             // The layer and list controls share a prefab and therefore the same callback.
-            if (m_Overrides != null && m_WidgetConfigs[btn.m_PropertyName].type == LuaNames.widgetTypeLayer)
+            if (m_Overrides != null && string.Equals(m_WidgetConfigs[btn.m_PropertyName].type,
+                LuaNames.widgetTypeLayer, StringComparison.OrdinalIgnoreCase))
             {
                 HandleLayerParameterChanged(btn);
                 return;
@@ -270,6 +286,17 @@ namespace TiltBrush
 
         public void HandleLayerParameterChanged(OpenListPickerPopupButton btn)
         {
+            if (m_LayerChoices != null)
+            {
+                var selected = m_LayerChoices.ElementAtOrDefault(btn.ItemIndex);
+                if (selected == null || !App.Scene.LayerCanvases.Contains(selected)) { return; }
+                string key = btn.m_PropertyName;
+                if (m_LayerOverrides.TryGetValue(key, out var previous) && previous == selected) { return; }
+                m_Overrides.Remove(key);
+                m_LayerOverrides[key] = selected;
+                m_Changed = true;
+                return;
+            }
             var layer = App.Scene.LayerCanvases.ElementAt(btn.ItemIndex);
             var layerWrapper = new LayerApiWrapper(layer);
             SetValue(btn.m_PropertyName, UserData.Create(layerWrapper));

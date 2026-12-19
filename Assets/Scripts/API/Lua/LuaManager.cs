@@ -791,15 +791,20 @@ namespace TiltBrush
             {
                 var obj = value.UserData.Object;
                 if (obj is ColorApiWrapper color) return $"#{ColorUtility.ToHtmlStringRGBA(color._Color)}";
-                if (obj is LayerApiWrapper layer) return layer.index.ToString();
                 if (obj is Enum) return obj.ToString();
             }
             return value.String;
         }
 
         internal static DynValue TriggerParameterValue(Script script, ScriptWidgetConfig config,
-            Dictionary<string, string> parameters, string key)
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers, string key)
         {
+            if (string.Equals(config.type, LuaNames.widgetTypeLayer, StringComparison.OrdinalIgnoreCase))
+            {
+                // Never interpret an old untyped string as a live layer index.
+                return layers != null && layers.TryGetValue(key, out var layer) && layer != null
+                    ? UserData.Create(new LayerApiWrapper(layer)) : config.defaultVal;
+            }
             if (parameters == null || !parameters.TryGetValue(key, out var text) || text == null)
                 return config.defaultVal;
 
@@ -827,11 +832,6 @@ namespace TiltBrush
                     if (Enum.IsDefined(config.enumType, text))
                         return DynValue.FromObject(script, Enum.Parse(config.enumType, text));
                     break;
-                case "layer":
-                    if (int.TryParse(text, out var index) && index >= 0 &&
-                        App.Scene.LayerCanvases.ElementAtOrDefault(index) is CanvasScript canvas)
-                        return UserData.Create(new LayerApiWrapper(canvas));
-                    break;
                 case "list":
                     if (config.items.Any(item => item.String == text)) return DynValue.NewString(text);
                     break;
@@ -841,7 +841,8 @@ namespace TiltBrush
             return config.defaultVal;
         }
 
-        public bool RunTriggerScript(string name, Dictionary<string, string> parameters = null)
+        public bool RunTriggerScript(string name, Dictionary<string, string> parameters = null,
+            Dictionary<string, CanvasScript> layers = null)
         {
             if (string.IsNullOrEmpty(name)) { return false; }
             try
@@ -864,7 +865,7 @@ namespace TiltBrush
                 var values = new Table(script);
                 foreach (var pair in configs)
                 {
-                    values.Set(pair.Key, TriggerParameterValue(script, pair.Value, parameters, pair.Key));
+                    values.Set(pair.Key, TriggerParameterValue(script, pair.Value, parameters, layers, pair.Key));
                 }
                 script.Globals.Set(LuaNames.Parameters, DynValue.NewTable(values));
                 try { script.Globals.Get(LuaNames.OnTrigger).Function.Call(); }

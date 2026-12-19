@@ -1,6 +1,7 @@
 // Copyright 2026 The Open Brush Authors
 // Licensed under the Apache License, Version 2.0.
 
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Localization;
@@ -345,12 +346,13 @@ namespace TiltBrush.Layers
         internal TriggerWidgetBase CurrentWidget => IsCurrent ? m_Widget : null;
 
         internal void SetParameters(TriggerWidgetBase widget, int revision, int index,
-            System.Collections.Generic.Dictionary<string, string> parameters)
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers)
         {
             if (widget == null || widget.SettingsRevision != revision) { return; }
             var settings = widget.Settings;
             Edit(widget, settings.WithAction(index, TriggerAction.RunScript,
-                scriptName: settings[index].ScriptName, scriptParameters: parameters));
+                scriptName: settings[index].ScriptName, scriptParameters: parameters.Count == 0 ? null : parameters,
+                scriptLayerParameters: layers.Count == 0 ? null : layers));
         }
 
         private void Apply(TriggerSettings settings)

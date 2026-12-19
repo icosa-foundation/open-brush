@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace TiltBrush
 {
@@ -15,14 +16,17 @@ namespace TiltBrush
         public readonly CanvasScript Target;
         public readonly string ScriptName;
         public readonly Dictionary<string, string> ScriptParameters;
+        public readonly Dictionary<string, CanvasScript> ScriptLayerParameters;
 
         public TriggerActionEntry(TriggerAction action, CanvasScript target, string scriptName,
-            Dictionary<string, string> scriptParameters = null)
+            Dictionary<string, string> scriptParameters = null,
+            Dictionary<string, CanvasScript> scriptLayerParameters = null)
         {
             Action = action;
             Target = target;
             ScriptName = scriptName;
             ScriptParameters = scriptParameters;
+            ScriptLayerParameters = scriptLayerParameters;
         }
     }
 
@@ -34,13 +38,14 @@ namespace TiltBrush
         public string Destination;
         public string ScriptName;
         public Dictionary<string, string> ScriptParameters;
+        public Dictionary<string, CanvasScript> ScriptLayerParameters;
 
         // The first action retains the original portal fields. Never mutate the tail
         // in place because clones and undo commands share settings snapshots.
         private TriggerActionEntry[] m_Additional;
         public int Count => 1 + (m_Additional?.Length ?? 0);
         public TriggerActionEntry this[int index] => index == 0
-            ? new TriggerActionEntry(Action, Target, ScriptName, ScriptParameters) : m_Additional[index - 1];
+            ? new TriggerActionEntry(Action, Target, ScriptName, ScriptParameters, ScriptLayerParameters) : m_Additional[index - 1];
 
         public bool ContainsTarget(CanvasScript layer, int except = -1)
         {
@@ -52,10 +57,11 @@ namespace TiltBrush
         }
 
         public TriggerSettings WithAction(int index, TriggerAction action, CanvasScript target = null,
-            string scriptName = null, Dictionary<string, string> scriptParameters = null)
+            string scriptName = null, Dictionary<string, string> scriptParameters = null,
+            Dictionary<string, CanvasScript> scriptLayerParameters = null)
         {
             if (action == TriggerAction.RunScript) { target = null; }
-            else { scriptName = null; scriptParameters = null; }
+            else { scriptName = null; scriptParameters = null; scriptLayerParameters = null; }
             if (index < 0 || index > Count || action == TriggerAction.LoadSketch ||
                 (index > 0 && Action == TriggerAction.LoadSketch) ||
                 (target != null && ContainsTarget(target, index)))
@@ -69,6 +75,7 @@ namespace TiltBrush
                 result.Target = target;
                 result.ScriptName = scriptName;
                 result.ScriptParameters = scriptParameters;
+                result.ScriptLayerParameters = scriptLayerParameters;
                 result.Destination = null;
                 if (Appearance == TriggerAppearance.Thumbnail)
                 {
@@ -79,7 +86,7 @@ namespace TiltBrush
             {
                 result.m_Additional = new TriggerActionEntry[System.Math.Max(index, Count - 1)];
                 m_Additional?.CopyTo(result.m_Additional, 0);
-                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, scriptName, scriptParameters);
+                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, scriptName, scriptParameters, scriptLayerParameters);
             }
             return result;
         }
@@ -94,6 +101,7 @@ namespace TiltBrush
                 result.Target = this[1].Target;
                 result.ScriptName = this[1].ScriptName;
                 result.ScriptParameters = this[1].ScriptParameters;
+                result.ScriptLayerParameters = this[1].ScriptLayerParameters;
             }
             result.m_Additional = Count == 2 ? null : new TriggerActionEntry[Count - 2];
             for (int i = 1; i < Count - 1; ++i)
@@ -103,16 +111,40 @@ namespace TiltBrush
             return result;
         }
 
-        public TriggerSettings ClearTarget(CanvasScript layer)
+        // Script arguments may share a layer. Only native actions require distinct targets.
+        public bool ReferencesLayer(CanvasScript layer)
         {
+            if (layer == null) { return false; }
             for (int i = 0; i < Count; ++i)
             {
-                if (layer != null && this[i].Target == layer)
+                var entry = this[i];
+                if (entry.Target == layer || entry.ScriptLayerParameters?.ContainsValue(layer) == true)
+                    return true;
+            }
+            return false;
+        }
+
+        public TriggerSettings ClearTarget(CanvasScript layer)
+        {
+            var result = this;
+            if (layer == null) { return result; }
+            for (int i = 0; i < Count; ++i)
+            {
+                var entry = this[i];
+                if (entry.Target == layer)
                 {
-                    return WithAction(i, this[i].Action, null);
+                    result = result.WithAction(i, entry.Action);
+                }
+                else if (entry.ScriptLayerParameters?.ContainsValue(layer) == true)
+                {
+                    // Keep the original dictionary intact for undo and duplicated widgets.
+                    var remaining = entry.ScriptLayerParameters.Where(p => p.Value != layer)
+                        .ToDictionary(p => p.Key, p => p.Value);
+                    result = result.WithAction(i, entry.Action, null, entry.ScriptName,
+                        entry.ScriptParameters, remaining.Count == 0 ? null : remaining);
                 }
             }
-            return this;
+            return result;
         }
 
         public static TriggerSettings ForSketch(string destination) =>
@@ -155,7 +187,7 @@ namespace TiltBrush
 
         public static void ClearIfTarget(GrabWidget widget, CanvasScript layer, BaseCommand parent)
         {
-            if (widget is TriggerWidgetBase trigger && layer != null && trigger.Settings.ContainsTarget(layer))
+            if (widget is TriggerWidgetBase trigger && trigger.Settings.ReferencesLayer(layer))
             {
                 new EditTriggerCommand(trigger, trigger.Settings.ClearTarget(layer), parent);
             }
