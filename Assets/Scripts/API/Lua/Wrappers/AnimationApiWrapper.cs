@@ -116,6 +116,14 @@ namespace TiltBrush
         [LuaDocsDescription("True while moving the playhead with the timeline scrubber")]
         public static bool scrubbing => ApiMethods.CurrentAnimationTimeline?.IsScrubbing ?? false;
 
+        [LuaDocsDescription("Applies the brush color to one stroke without moving the playhead. Changes the whole hold. Returns true when an edit was recorded. Requires a visible track and an unselected, unlinked stroke.")]
+        [LuaDocsExample("Animation:RecolorStroke(3, 0, 1)")]
+        [LuaDocsParameter("frame", "Zero-based frame number")]
+        [LuaDocsParameter("stroke", "Zero-based stroke within the drawing, ordered by start time then sketch order")]
+        [LuaDocsParameter("track", "Optional zero-based track in Sketch.layers order. Defaults to the active track.")]
+        public static bool RecolorStroke(int frame, int stroke, int track = -1) =>
+            ApiMethods.RecolorAnimationStroke(frame, stroke, track);
+
         [LuaDocsDescription("Selects a frame for editing")]
         [LuaDocsExample("Animation:SelectFrame(3, 1)")]
         [LuaDocsParameter("frame", "Zero-based frame number")]

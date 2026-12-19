@@ -2399,6 +2399,45 @@ namespace TiltBrush.Tests
         }
 
         [UnityTest]
+        public IEnumerator RecolorStoredHoldWithoutOpeningItAndUndoAfterAttachment()
+        {
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 1, 2 } }, new[] { true });
+            var current = manager.GetOrCreateContentCanvas(0, 0);
+            var original = AddPaintStroke(current, new Guid(Quill.BRUSH_QUILL_CYLINDER));
+            var first = new Stroke(original);
+            var second = new Stroke(original);
+            first.SetParent(null);
+            second.SetParent(null);
+            manager.SetUnmaterializedDrawing(0, 1, new[] { first, second }, TrTransform.identity);
+            manager.SelectTimelineFrame(0, 0);
+            var memory = SketchMemoryScript.m_Instance;
+            Assert.IsFalse(manager.RecolorFrameStroke(0, 2, 2, Color.blue));
+            Assert.IsTrue(manager.RecolorFrameStroke(0, 2, 1, Color.blue));
+            Assert.IsFalse(manager.RecolorFrameStroke(0, 1, 1, Color.blue));
+            Assert.AreEqual(Color.red, first.m_Color);
+            Assert.AreEqual(Color.blue, second.m_Color);
+            Assert.AreEqual(0, manager.FrameOn);
+            Assert.AreSame(current, App.Scene.ActiveCanvas);
+            memory.StepBack();
+            Assert.AreEqual(Color.red, second.m_Color);
+            memory.StepForward();
+            Assert.AreEqual(Color.blue, second.m_Color);
+            Assert.IsNull(first.Canvas);
+            Assert.IsNull(second.Canvas);
+            Assert.AreEqual(Stroke.Type.NotCreated, second.m_Type);
+
+            manager.SelectTimelineFrame(0, 1);
+            Assert.IsNotNull(second.Canvas);
+            memory.StepBack();
+            Assert.AreEqual(Color.red, second.m_Color);
+            Assert.IsTrue(second.IsGeometryEnabled);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SplitInsideUnmaterializedHoldLeavesNextDrawingAlone()
         {
             var manager = App.Scene.animationUI_manager;

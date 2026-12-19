@@ -86,6 +86,9 @@ namespace TiltBrush.FrameAnimation
 
         // Quill imports have identical timestamps. Keep their stable order without
         // walking the entire sketch to resolve ties for each drawing.
+        internal IEnumerable<Stroke> StoredPaintInMemoryOrder() =>
+            InMemoryOrder(UnmaterializedStrokes.Where(stroke => stroke.m_NodeByTime.List != null));
+
         internal static IEnumerable<Stroke> InMemoryOrder(IEnumerable<Stroke> strokes) =>
             strokes.OrderBy(s => s.m_ControlPoints?.Length > 0 ? s.HeadTimestampMs : 0u)
                 .ThenBy(s => s.m_MemoryOrder);

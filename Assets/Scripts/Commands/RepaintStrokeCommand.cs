@@ -93,6 +93,16 @@ namespace TiltBrush
             if (recolor) RememberPointColors();
         }
 
+        // A deferred drawing has no canvas to identify its owner on Undo or Redo.
+        // Store the drawing ID, never a native ordinal or a frame that can be retimed.
+        internal FrameAnimation.AnimationDrawingId StoredDrawingId { get; }
+
+        internal RepaintStrokeCommand(Stroke stroke, Color color, FrameAnimation.AnimationDrawingId drawing)
+            : this(stroke, color, stroke.m_BrushGuid, stroke.m_BrushSize, recolor: true)
+        {
+            StoredDrawingId = drawing;
+        }
+
         internal IReadOnlyList<Stroke> TargetStrokes => m_TargetStrokes;
 
         internal bool ChangesBrushOrSize()

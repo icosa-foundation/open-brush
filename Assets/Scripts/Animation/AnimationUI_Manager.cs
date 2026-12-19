@@ -558,6 +558,13 @@ namespace TiltBrush.FrameAnimation
             var group = m_ImmTrackedIndex.HasValue && command?.GetType() == typeof(BaseCommand) && command.HasChildren
                 ? command.Children : null;
             var leaf = group?.Count == 1 ? group[0] : command;
+            if (leaf is RepaintStrokeCommand { HasChildren: false } stored &&
+                !stored.StoredDrawingId.IsEmpty && m_Drawings.TryGet(stored.StoredDrawingId, out var sourceDrawing) &&
+                sourceDrawing.Canvas == null)
+            {
+                MarkRecolored(sourceDrawing, stored.TargetStrokes, false);
+                return true;
+            }
             // A crop may span multiple drawings, including ones other than the active frame.
             // Each application already notified its owners, even for a complete deletion.
             if (m_ImmTrackedIndex.HasValue && (leaf is CropStrokesCommand { HasChildren: false } ||
@@ -638,10 +645,7 @@ namespace TiltBrush.FrameAnimation
                         MarkStrokeChange(owner).Strokes.UnionWith(targets);
                         return true;
                     }
-                    long before = owner.ContentRevision;
-                    MarkDrawingContentChanged(owner);
-                    if (m_ImmSourceDrawingIds.Contains(owner.Id))
-                        m_ImmRecolor = m_ImmRecolor.Advance(targets, owner.Id, before, owner.ContentRevision, selected);
+                    MarkRecolored(owner, targets, selected);
                     return true;
                 }
 
@@ -804,6 +808,14 @@ namespace TiltBrush.FrameAnimation
                 m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before);
             m_ImmStrokeChanges.After = drawing.ContentRevision;
             return m_ImmStrokeChanges;
+        }
+
+        private void MarkRecolored(FrameDrawing owner, IReadOnlyList<Stroke> targets, bool selected)
+        {
+            long before = owner.ContentRevision;
+            MarkDrawingContentChanged(owner);
+            if (m_ImmSourceDrawingIds.Contains(owner.Id))
+                m_ImmRecolor = m_ImmRecolor.Advance(targets, owner.Id, before, owner.ContentRevision, selected);
         }
 
         private void MarkDrawingContentChanged(FrameDrawing drawing)
@@ -3473,6 +3485,45 @@ namespace TiltBrush.FrameAnimation
             return selection != null && selection.SelectedStrokes.Any(stroke =>
                 stroke.m_PreviousCanvas != null && m_Drawings.TryGet(stroke.m_PreviousCanvas, out var drawing) &&
                 m_ImmSourceDrawingIds.Contains(drawing.Id));
+        }
+
+        // Edit a held drawing in place. Resolving its timeline canvas would build
+        // every brush mesh just to change one stroke's color.
+        internal bool RecolorFrameStroke(int trackIndex, int frame, int ordinal, Color color)
+        {
+            if (GetChanging() || ordinal < 0 || Timeline == null) return false;
+            EnsureSparseTimeline();
+            if (!m_SparseTimeline.TryResolve(trackIndex, frame, out var span) || span.Value.Deleted ||
+                !m_Drawings.TryGet(span.Value.DrawingId, out var drawing)) return false;
+            var track = m_SparseTimeline.Tracks[trackIndex];
+            if (track.Deleted || !track.Visible ||
+                (drawing.Canvas != null && SelectionReferencesCanvas(drawing.Canvas))) return false;
+
+            Stroke stroke;
+            if (!m_VerifyImmGeometry && !m_ImmStructureDirty && !m_ImmDrawingDirty &&
+                m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&
+                snapshot.TryGetStrokeOrder(drawing, out var order))
+            {
+                if (ordinal >= order.Count) return false;
+                stroke = order[ordinal];
+            }
+            else if (drawing.Canvas != null)
+                stroke = GetImmStrokes(drawing.Canvas).ElementAtOrDefault(ordinal);
+            else
+                stroke = drawing.UnmaterializedStrokes == null ? null :
+                    drawing.StoredPaintInMemoryOrder().ElementAtOrDefault(ordinal);
+
+            if (stroke == null || stroke.Canvas != drawing.Canvas || SymmetryPeerEditing.IsLinked(stroke) ||
+                BrushCatalog.m_Instance.GetBrush(stroke.m_BrushGuid) == null) return false;
+            if (drawing.Canvas == null
+                ? stroke.m_Type != Stroke.Type.NotCreated || stroke.m_NodeByTime.List == null
+                : !stroke.IsGeometryEnabled) return false;
+            if (!RepaintStrokeCommand.WouldRecolor(stroke, color)) return false;
+
+            var command = drawing.Canvas == null
+                ? new RepaintStrokeCommand(stroke, color, drawing.Id)
+                : new RepaintStrokeCommand(stroke, color, stroke.m_BrushGuid, stroke.m_BrushSize, recolor: true);
+            return SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
         }
 
         internal bool TryPickImmStroke(CanvasScript canvas, Vector3 center, float radius, out Stroke stroke)

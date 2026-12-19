@@ -110,6 +110,26 @@ namespace TiltBrush
         public static void ResetAnimationImmPlayback() =>
             GetAnimationTimeline()?.SetImmPlaybackOverride(null);
 
+        private static int AnimationTrackIndex(AnimationUI_Manager manager, int track)
+        {
+            // Deleted tracks are retained for Undo. Use panel and saved sketch order.
+            var tracks = manager.ActiveTrackIndexes();
+            if (track == -1) return manager.GetCanvasLocation(App.Scene.ActiveCanvas).Item1;
+            return track >= 0 && track < tracks.Count ? tracks[track] : -1;
+        }
+
+        [ApiEndpoint("animation.recolorstroke",
+            "Apply the current brush color to a stroke in a held drawing without selecting its frame. Use zero-based frame, stroke in drawing order and optional track.",
+            "3,0,1")]
+        public static bool RecolorAnimationStroke(int frame, int stroke, int track = -1)
+        {
+            var manager = GetAnimationTimeline();
+            if (manager == null) return false;
+            int index = AnimationTrackIndex(manager, track);
+            return index >= 0 && manager.RecolorFrameStroke(index, frame, stroke,
+                PointerManager.m_Instance.PointerColor);
+        }
+
         [ApiEndpoint("animation.frame",
             "Select a zero-based frame for editing. Optionally specify a zero-based track, counting the main layer as 0. Omit the track to stay on the active layer.",
             "3,1")]
@@ -118,12 +138,7 @@ namespace TiltBrush
             var manager = GetAnimationTimeline();
             if (manager == null) return;
 
-            // The timeline retains deleted tracks for Undo. Use the same ordering
-            // as the panel and the saved sketch when addressing tracks by number.
-            var tracks = manager.ActiveTrackIndexes();
-            int index = track == -1
-                ? manager.GetCanvasLocation(App.Scene.ActiveCanvas).Item1
-                : track >= 0 && track < tracks.Count ? tracks[track] : -1;
+            int index = AnimationTrackIndex(manager, track);
             if (index < 0 || manager.Timeline[index].Deleted ||
                 frame < 0 || frame >= manager.Timeline[index].Frames.Count)
             {

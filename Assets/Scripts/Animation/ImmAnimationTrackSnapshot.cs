@@ -335,8 +335,7 @@ namespace TiltBrush.FrameAnimation
                         // Only strokes explicitly owned by this exposure and still in
                         // sketch memory are live. Erased strokes can also lack geometry.
                         order = drawing.Canvas != null ? strokes(drawing.Canvas).ToArray()
-                            : FrameDrawing.InMemoryOrder(drawing.UnmaterializedStrokes.Where(
-                                stroke => stroke.m_NodeByTime.List != null)).ToArray();
+                            : drawing.StoredPaintInMemoryOrder().ToArray();
                         bool canReuseProjection = verifyCachedGeometry == null && paint != null &&
                             membership.DrawingId == drawing.Id && membership.Before == paint.Revision &&
                             membership.After == drawing.ContentRevision;
@@ -439,6 +438,16 @@ namespace TiltBrush.FrameAnimation
         // media transport or displaying an unprojected edit during a grip.
         internal bool HasGripSource(long drawing, long revision) =>
             m_Media == null && m_ById.TryGetValue(drawing, out var paint) && paint.Revision == revision;
+
+        internal bool TryGetStrokeOrder(FrameDrawing drawing, out IReadOnlyList<Stroke> order)
+        {
+            order = null;
+            if (!m_ById.TryGetValue(drawing.Id.Value, out var paint) ||
+                paint.Revision != drawing.ContentRevision ||
+                !m_StrokeOrder.TryGetValue(drawing.Id.Value, out var strokes)) return false;
+            order = strokes;
+            return true;
+        }
 
         // Resolve the entire result before any tool command can change the drawing.
         internal bool TryQueryStrokes(ImmLivePaintTrack player, int frame, FrameDrawing drawing,
@@ -560,7 +569,13 @@ namespace TiltBrush.FrameAnimation
             ImmLiveDrawingEdits.Stroke old, out ImmLiveDrawingEdits.Stroke projected)
         {
             projected = default;
-            if (stroke.Canvas != drawing.Canvas || !IncludeSourceStroke(stroke) ||
+            // Membership was checked against this same drawing's projected order.
+            // Unopened paint is live in memory even though it has no geometry.
+            bool live = drawing.Canvas == null
+                ? drawing.UnmaterializedStrokes != null && stroke.m_Type == Stroke.Type.NotCreated &&
+                  stroke.m_NodeByTime.List != null
+                : IncludeSourceStroke(stroke);
+            if (!live || stroke.Canvas != drawing.Canvas ||
                 !TryProjectStroke(stroke, out projected, out _)) return false;
             if (old.Brush != projected.Brush || old.Points.Length != projected.Points.Length) return false;
             for (int i = 0; i < old.Points.Length; i++)
