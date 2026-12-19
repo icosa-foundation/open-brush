@@ -11,6 +11,9 @@ namespace TiltBrush
         private Material m_SampleMaterial;
         private MaterialsTray m_Tray;
         private int m_Revision = -1;
+        private EditableModelWidget m_DisplayedTarget;
+        private EditableModelMaterialData m_DisplayedMaterial;
+        private Color m_DisplayedColor;
 
         protected override void Start()
         {
@@ -30,19 +33,24 @@ namespace TiltBrush
             base.UpdateVisuals();
             if (m_Tray == null) return;
             SetButtonSelected(m_Tray.IsOpen);
-            var paint = App.BrushColor;
-            if (m_Revision == paint.BlocksPaintRevision) return;
-            m_Revision = paint.BlocksPaintRevision;
-            if (paint.BlocksMaterial != BlocksMaterialChoice.Color)
+            var target = m_Tray.Target;
+            var color = m_Tray.CurrentColor;
+            var revision = target == null ? App.BrushColor.BlocksPaintRevision : -1;
+            if (ReferenceEquals(m_DisplayedTarget, target) && m_DisplayedMaterial == target?.MaterialSettings &&
+                m_DisplayedColor == color && m_Revision == revision) return;
+            m_DisplayedTarget = target;
+            m_DisplayedMaterial = target?.MaterialSettings;
+            m_DisplayedColor = color;
+            m_Revision = revision;
+            if (m_Tray.Choice != BlocksMaterialChoice.Color)
             {
-                m_Sample.sharedMaterial = BlocksModelImporter.SlotMaterial((int)paint.BlocksMaterial);
+                m_Sample.sharedMaterial = BlocksModelImporter.SlotMaterial((int)m_Tray.Choice);
                 return;
             }
-            var settings = paint.BlocksFinish is { } finish
-                ? BlocksModelImporter.Settings(finish) : new EditableModelMaterialData();
+            var settings = m_Tray.GetSettings();
             if (m_SampleMaterial == null)
-                m_SampleMaterial = EditableModelMaterialRenderer.Create(settings, paint.BlocksColor);
-            else EditableModelMaterialRenderer.Apply(m_SampleMaterial, settings, paint.BlocksColor);
+                m_SampleMaterial = EditableModelMaterialRenderer.Create(settings, color);
+            else EditableModelMaterialRenderer.Apply(m_SampleMaterial, settings, color);
             m_Sample.sharedMaterial = m_SampleMaterial;
         }
 

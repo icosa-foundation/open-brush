@@ -14,6 +14,6 @@ namespace TiltBrush
         }
 
         protected override void OnButtonPressed() =>
-            App.BrushColor.SetBlocksPaint(BlocksMaterialChoice.Color, color: Swatch(m_Index));
+            GetComponentInParent<MaterialsTray>().ChooseSwatch(Swatch(m_Index));
     }
 }

@@ -12,17 +12,43 @@ namespace TiltBrush
         [SerializeField] private GameObject[] m_ParameterToggles;
         [SerializeField] private TextMesh m_Title;
         private EditableModelMaterialData m_Settings;
+        private EditableModelWidget m_Target;
+        private EditableModelMaterialData m_AppliedMaterial;
+        private object m_Gesture;
 
-        internal void Configure()
+        internal void Configure(EditableModelWidget target, EditableModelMaterialData settings)
         {
-            m_Settings = App.BrushColor.BlocksFinish is { } finish
-                ? BlocksModelImporter.Settings(finish) : new EditableModelMaterialData();
+            m_Target = target;
+            m_AppliedMaterial = target?.MaterialSettings;
+            m_Settings = settings;
             Refresh();
+        }
+
+        protected override void UpdateVisuals()
+        {
+            base.UpdateVisuals();
+            // Undo, redo and edits to linked shapes replace the widget's material instance.
+            if (m_Target != null && m_Target.gameObject.activeInHierarchy &&
+                m_Target.MaterialSettings != m_AppliedMaterial)
+            {
+                Configure(m_Target, m_Target.GetMaterialSettings());
+            }
         }
 
         private void Change(PbrMaterialParameter parameter, float value)
         {
+            if (Mathf.Approximately(parameter.Read(m_Settings), value)) return;
             parameter.Write(m_Settings, value);
+            // A destroyed Unity object compares equal to null, but must never redirect edits to paint.
+            if (!ReferenceEquals(m_Target, null))
+            {
+                if (m_Target == null || !m_Target.gameObject.activeInHierarchy) return;
+                m_Gesture ??= new object();
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(
+                    new ModifyShapeMaterialCommand(m_Target, m_Settings, m_Gesture));
+                m_AppliedMaterial = m_Target.MaterialSettings;
+                return;
+            }
             var paint = App.BrushColor;
             paint.SetBlocksPaint(BlocksMaterialChoice.Color, new PeltzerFinish(m_Settings.Unlit,
                 m_Settings.Transparent, m_Settings.Metallic, m_Settings.Smoothness, m_Settings.Opacity));
@@ -30,6 +56,7 @@ namespace TiltBrush
 
         private void Refresh()
         {
+            m_Gesture = null;
             var parameters = PbrMaterialParameter.For(m_Settings);
             const float pitch = .22f;
             float height = .34f + parameters.Count * pitch;

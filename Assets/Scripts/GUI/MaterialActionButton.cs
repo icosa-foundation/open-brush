@@ -9,22 +9,31 @@ namespace TiltBrush
         internal enum Action { Glass, Gem, Color, Settings }
         [SerializeField] private Action m_Action;
 
+        private MaterialsTray m_Tray;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            m_Tray = GetComponentInParent<MaterialsTray>(true);
+        }
+
         protected override void OnButtonPressed()
         {
-            GetComponentInParent<MaterialsTray>().Choose(m_Action, transform);
+            m_Tray.Choose(m_Action, transform);
             ResetState();
         }
 
         public override void UpdateVisuals()
         {
             base.UpdateVisuals();
-            var choice = App.BrushColor.BlocksMaterial;
-            if (m_Action == Action.Settings)
+            var choice = m_Tray.Choice;
+            bool available = m_Action switch
             {
-                bool available = choice == BlocksMaterialChoice.Color;
-                if (available != IsAvailable()) SetButtonAvailable(available);
-                return;
-            }
+                Action.Glass or Action.Gem => m_Tray.Target == null,
+                Action.Settings => choice == BlocksMaterialChoice.Color,
+                _ => true
+            };
+            if (available != IsAvailable()) SetButtonAvailable(available);
             SetButtonSelected((m_Action == Action.Glass && choice == BlocksMaterialChoice.Glass) ||
                 (m_Action == Action.Gem && choice == BlocksMaterialChoice.Gem));
         }
