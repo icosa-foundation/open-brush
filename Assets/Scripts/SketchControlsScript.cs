@@ -1904,11 +1904,11 @@ namespace TiltBrush
 
         private void PreviewWidgetGrab(GrabWidget widget)
         {
-            // Move draws its own mesh-level hover. Keep the grip candidate and
-            // actual widget grab intact, even when both hands touch the model.
-            if (m_SketchSurfacePanel.ActiveTool is BlocksTool { Mode: BlocksTool.EditMode.Move } &&
+            // Blocks tools draw their own target previews. Keep the grip candidate
+            // and actual widget grab intact for both hands.
+            if (m_SketchSurfacePanel.ActiveTool is BlocksTool tool &&
                 widget is ModelWidget model && model is not EditableModelWidget &&
-                BlocksTool.CanTarget(model, App.Scene.ActiveCanvas) &&
+                BlocksTool.CanTarget(model, App.Scene.ActiveCanvas, sample: tool.Mode == BlocksTool.EditMode.Eyedropper) &&
                 (model.EditableBlocksDocument != null || model.Model?.BlocksSource != null))
             {
                 return;
