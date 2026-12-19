@@ -13,6 +13,23 @@ namespace TiltBrush
 
         private PathApiWrapper m_Path;
 
+        [LuaDocsDescription("Temporarily hide this stroke in View Only")]
+        [LuaSafe]
+        public void Hide() => SketchControlsScript.m_Instance.StrokePreview.Hide(_Stroke);
+
+        [LuaDocsDescription("Restore this stroke after Hide or PreviewPath")]
+        [LuaSafe]
+        public void Show() => SketchControlsScript.m_Instance.StrokePreview.Show(_Stroke);
+
+        [LuaDocsDescription("Preview replacement points in stroke order, keeping the original brush and pressure")]
+        [LuaSafe]
+        public void PreviewPath(PathApiWrapper points) =>
+            SketchControlsScript.m_Instance.StrokePreview.Replace(_Stroke, points._Path);
+
+        [LuaDocsDescription("Original drawing time of the first point in milliseconds")]
+        [LuaSafe]
+        public uint startTime => _Stroke.HeadTimestampMs;
+
         [LuaDocsDescription("The control points of this stroke from a Path")]
         [LuaSafe]
         public PathApiWrapper path

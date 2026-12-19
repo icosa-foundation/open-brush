@@ -32,7 +32,10 @@ namespace TiltBrush
                 var batches = _CanvasScript.BatchManager.AllBatches();
                 var subsets = batches.SelectMany(x => x.m_Groups);
                 // Only supports batched brush stroke - which is all we use now
-                return new StrokeListApiWrapper(subsets.Select(x => x.m_Stroke).Where(x => x.m_Type == Stroke.Type.BatchedBrushStroke).ToList());
+                var preview = SketchControlsScript.m_Instance.StrokePreview;
+                return new StrokeListApiWrapper(subsets.Select(x => x.m_Stroke).Where(x =>
+                    x?.m_Type == Stroke.Type.BatchedBrushStroke && !preview.IsGenerated(x) &&
+                    (x.IsGeometryEnabled || preview.IsHidden(x))).ToList());
             }
         }
 

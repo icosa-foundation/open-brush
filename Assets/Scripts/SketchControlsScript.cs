@@ -5565,6 +5565,7 @@ namespace TiltBrush
         private Dictionary<CanvasScript, (bool visible, TrTransform pose)> m_EntryLayers;
         private readonly Dictionary<CanvasScript, Coroutine> m_LayerMoves = new();
         private readonly Dictionary<Stroke, Color> m_EntryColors = new();
+        internal readonly TriggerStrokePreview StrokePreview = new();
         private (Color ambient, Color main, Color secondary, CustomLights authored)? m_EntryLightColors;
 
         internal void RememberLightColors()
@@ -5635,6 +5636,7 @@ namespace TiltBrush
         public void CaptureViewOnlyState()
         {
             LuaManager.CancelTriggerTimers();
+            StrokePreview.Clear();
             if (!m_ViewOnly) { return; }
             m_EntryPose = App.Scene.Pose;
             m_EntryLightColors = null;
@@ -5646,6 +5648,7 @@ namespace TiltBrush
         public void ResetViewOnly()
         {
             LuaManager.CancelTriggerTimers();
+            StrokePreview.Clear();
             if (m_EntryLayers == null) { return; }
             StopLayerMoves();
             App.Scene.Pose = m_EntryPose;
@@ -5857,6 +5860,7 @@ namespace TiltBrush
 
         public void NewSketch(bool fade)
         {
+            StrokePreview.Clear();
             bool keepSceneTransform = m_DisableWorldGrabbing;
             LightsControlScript.m_Instance.DiscoMode = false;
             m_WidgetManager.FollowingPath = false;

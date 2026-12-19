@@ -697,6 +697,10 @@ GroupList = {}
 ---@field rotation Rotation | number[] The 3D orientation of the Guide Widget
 ---@field scale number The scale of the Guide Widget
 Guide = {}
+
+---@param direction Vector3 Direction in guide space
+---@return Vector3 Active-layer point on the surface
+function Guide:SurfacePoint(direction) end
 ---@param transform Transform The transform of the Guide Widget
 ---@return Guide # A new cube guide
 function Guide:NewCube(transform) end
@@ -745,6 +749,9 @@ GuideList = {}
 
 
 ---@class Headset
+---@field position Vector3 Current headset position in active layer coordinates
+---@field rotation Rotation Current headset orientation in active layer coordinates
+---@field direction Vector3 Current facing direction in active layer coordinates
 Headset = {}
 ---@param size number How many frames of position/rotation to remember
 function Headset:ResizeHistory(size) end
@@ -1282,6 +1289,13 @@ function Path:GetTangent(index) end
 
 ---@return StrokeList # The strokes that were created
 function Path:Draw() end
+
+---Draw temporarily in View Only, without adding a stroke to sketch memory.
+---@param brush string
+---@param size number
+---@param color Color
+---@param layer? Layer Defaults to the active layer
+function Path:DrawPreview(brush, size, color, layer) end
 
 ---@param brushType string The brush name or guid to use
 ---@param brushSize number The brush size to use
@@ -1822,6 +1836,7 @@ function Spectator:Circular() end
 
 
 ---@class Stroke
+---@field startTime number First point timestamp in milliseconds
 ---@field path Path | Transform[] The control points of this stroke from a Path
 ---@field brushType string The stroke's brush type
 ---@field brushSize number The stroke's size
@@ -1830,6 +1845,15 @@ function Spectator:Circular() end
 ---@field group Group The group this stroke is part of
 ---@field count number The number of control points in this stroke
 Stroke = {}
+
+---Temporarily hide this stroke in View Only.
+function Stroke:Hide() end
+
+---Restore this stroke after Hide or PreviewPath.
+function Stroke:Show() end
+
+---@param points Path Temporary replacement points in stroke order
+function Stroke:PreviewPath(points) end
 ---@param brushName string The name (or guid) of the brush to get the material from
 function Stroke:ChangeMaterial(brushName) end
 

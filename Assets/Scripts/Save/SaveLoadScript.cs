@@ -731,6 +731,7 @@ namespace TiltBrush
                 {
                     // Playback can span many frames before the new view state is captured.
                     LuaManager.CancelTriggerTimers();
+                    SketchControlsScript.m_Instance.StrokePreview.Clear();
                     var environment = EnvironmentCatalog.m_Instance
                         .GetEnvironment(new Guid(jsonData.EnvironmentPreset));
                     if (environment != null)

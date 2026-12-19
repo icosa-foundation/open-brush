@@ -152,6 +152,12 @@ namespace TiltBrush
         [LuaSafe]
         public StrokeListApiWrapper Draw() => LuaApiMethods.DrawPath(this);
 
+        [LuaDocsDescription("Draw until Reset or exit without saving a stroke. Coordinates are local to the chosen layer.")]
+        [LuaSafe]
+        public void DrawPreview(string brush, float size, ColorApiWrapper color, LayerApiWrapper layer = null) =>
+            SketchControlsScript.m_Instance.StrokePreview.Draw(_Path, brush, size, color._Color,
+                layer?._CanvasScript ?? App.Scene.ActiveCanvas);
+
         [LuaDocsDescription("Draws this path as a brush stroke with explicit draw settings")]
         [LuaDocsExample(@"myStrokes = myPath:DrawWithBrush(""Ink"", 0.05, Color.red, 0.1)")]
         [LuaDocsParameter("brushType", "The brush name or guid to use")]

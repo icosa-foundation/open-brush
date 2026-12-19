@@ -188,6 +188,16 @@ namespace TiltBrush
             return new TransformApiWrapper(closestPoint, rotation);
         }
 
+        [LuaDocsDescription("Sample the guide surface from a direction in guide space. Returns an active-layer point.")]
+        [LuaSafe]
+        public Vector3 SurfacePoint(Vector3 direction)
+        {
+            var guide = _StencilWidget.transform;
+            var outside = guide.position + guide.rotation * direction.normalized * guide.lossyScale.magnitude;
+            _StencilWidget.FindClosestPointOnSurface(outside, out var point, out _);
+            return App.Scene.ActiveCanvas.Pose.inverse * point;
+        }
+
         private static GuideApiWrapper _Add(StencilType type, TrTransform tr)
         {
             var cmd = new CreateWidgetCommand(WidgetManager.m_Instance.GetStencilPrefab(type), tr, forceTransform: true);

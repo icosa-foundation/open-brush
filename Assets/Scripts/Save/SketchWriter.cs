@@ -450,7 +450,9 @@ namespace TiltBrush
                     }
                     yield return snapshot;
                 }
-                else if (stroke.IsGeometryEnabled && canvasToIndexMap.ContainsKey(stroke.Canvas))
+                else if ((stroke.IsGeometryEnabled ||
+                          SketchControlsScript.m_Instance?.StrokePreview.IsHidden(stroke) == true) &&
+                         canvasToIndexMap.ContainsKey(stroke.Canvas))
                 {
                     // Don't use the method in SceneScript as they count deleted layers
                     snapshot.layerIndex = canvasToIndexMap[stroke.Canvas];
