@@ -54,6 +54,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The stroke's brush type")]
+        [LuaSafe]
         public string brushType
         {
             get => _Stroke?.m_BatchSubset.m_ParentBatch.Brush.Description;
@@ -65,9 +66,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The stroke's size")]
+        [LuaSafe]
         public float brushSize
         {
             get => _Stroke.m_BrushSize;
+            [LuaSafe]
             set
             {
                 _Stroke.m_BrushSize = value;
@@ -76,9 +79,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The stroke's Color")]
+        [LuaSafe]
         public ColorApiWrapper brushColor
         {
             get => new(_Stroke.m_Color);
+            [LuaSafe]
             set
             {
                 _Stroke.m_Color = value._Color;
@@ -87,9 +92,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The layer the stroke is on")]
+        [LuaSafe]
         public LayerApiWrapper layer
         {
             get => _Stroke != null ? new LayerApiWrapper(_Stroke.Canvas) : null;
+            [LuaSafe]
             set => MoveToLayer(_Stroke, value._CanvasScript);
         }
 
@@ -146,10 +153,12 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The number of control points in this stroke")]
+        [LuaSafe]
         public int count => _Stroke?.m_ControlPoints.Length ?? 0;
 
         [LuaDocsDescription("Deletes the current stroke")]
         [LuaDocsExample("myStroke:Delete()")]
+        [LuaSafe]
         public void Delete()
         {
             SketchMemoryScript.m_Instance.RemoveMemoryObject(_Stroke);

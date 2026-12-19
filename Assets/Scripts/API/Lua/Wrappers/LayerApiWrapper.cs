@@ -24,6 +24,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the strokes on this layer")]
+        [LuaSafe]
         public StrokeListApiWrapper strokes
         {
             get
@@ -110,21 +111,26 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Gets the index of the layer in the layer canvases")]
+        [LuaSafe]
         public int index => App.Scene.LayerCanvases.ToList().IndexOf(_CanvasScript);
 
         [LuaDocsDescription("The name shown in the Layers panel")]
+        [LuaSafe]
         public string name => _CanvasScript.name;
 
         [LuaDocsDescription("Whether the layer is visible, independent of which layer is selected for editing")]
+        [LuaSafe]
         public bool visible => App.Scene.IsLayerVisible(_CanvasScript);
 
         [LuaDocsDescription("Whether the layer contains interaction triggers, including on hidden layers")]
+        [LuaSafe]
         public bool hasTriggers => _CanvasScript.GetComponentsInChildren<TriggerWidgetBase>(true)
             .Any(trigger => trigger.gameObject.activeSelf);
 
         [LuaDocsDescription("Creates a new layer")]
         [LuaDocsExample(@"myLayer = Layer:New()")]
         [LuaDocsReturnValue("The new layer")]
+        [LuaSafe]
         public static LayerApiWrapper New()
         {
             var instance = new LayerApiWrapper();
@@ -139,6 +145,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Is the layer the active layer. Making another layer inactive will make the main layer the active layer again.")]
+        [LuaSafe]
         public bool active
         {
             get => App.Scene.ActiveCanvas == _CanvasScript;
@@ -163,23 +170,29 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The 3D position of the Layer (specifically the position of it's anchor point")]
+        [LuaSafe]
         public Vector3 position
         {
             get => transform.translation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(value, transform.rotation, transform.scale);
         }
 
         [LuaDocsDescription("The rotation of the layer in 3D space")]
+        [LuaSafe]
         public Quaternion rotation
         {
             get => transform.rotation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(transform.translation, value, transform.scale);
         }
 
         [LuaDocsDescription("The scale of the layer")]
+        [LuaSafe]
         public float scale
         {
             get => transform.scale;
+            [LuaSafe]
             set => transform = TrTransform.TRS(transform.translation, transform.rotation, value);
         }
 
@@ -189,6 +202,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Move the pivot point of the layer to the average center of it's contents")]
         [LuaDocsExample(@"myLayer:CenterPivot()")]
+        [LuaSafe]
         public void CenterPivot() => _CanvasScript.CenterPivot();
 
         [LuaDocsDescription("Shows a visible widget indicating the pivot point of the layer")]
@@ -201,6 +215,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Deletes all content from the layer")]
         [LuaDocsExample(@"myLayer:Clear()")]
+        [LuaSafe]
         public void Clear()
         {
             ClearLayerCommand cmd = new ClearLayerCommand(_CanvasScript);
@@ -209,6 +224,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Deletes the layer and all it's content")]
         [LuaDocsExample(@"myLayer:Delete()")]
+        [LuaSafe]
         public void Delete()
         {
             DeleteLayerCommand cmd = new DeleteLayerCommand(_CanvasScript);
@@ -248,6 +264,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Shows the layer")]
         [LuaDocsExample(@"myLayer:Show()")]
+        [LuaSafe]
         public void Show()
         {
             App.Scene.ShowLayer(_CanvasScript);
@@ -255,6 +272,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Hides the layer")]
         [LuaDocsExample(@"myLayer:Hide()")]
+        [LuaSafe]
         public void Hide()
         {
             App.Scene.HideLayer(_CanvasScript);

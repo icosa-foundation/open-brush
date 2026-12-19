@@ -15,12 +15,15 @@ namespace TiltBrush
         public StrokeApiWrapper lastSelected => new(SelectionManager.m_Instance.LastSelectedStroke);
 
         [LuaDocsDescription("Returns the last Stroke")]
+        [LuaSafe]
         public StrokeApiWrapper last => _Strokes == null || _Strokes.Count == 0 ? null : new StrokeApiWrapper(_Strokes[^1]);
 
         [LuaDocsDescription("Returns the Stroke at the given index")]
+        [LuaSafe]
         public StrokeApiWrapper this[int index] => new(Utils.WrappedIndexerGet(() => _Strokes[index]));
 
         [LuaDocsDescription("The number of strokes")]
+        [LuaSafe]
         public int count => _Strokes?.Count ?? 0;
 
         public StrokeListApiWrapper()
@@ -49,6 +52,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Deletes all the strokes in the list")]
         [LuaDocsExample("myStrokes:Delete()")]
+        [LuaSafe]
         public void Delete()
         {
             foreach (var stroke in _Strokes)

@@ -42,16 +42,19 @@ namespace TiltBrush
         );
 
         [LuaDocsDescription(@"Returns a list of all active strokes in the sketch")]
+        [LuaSafe]
         public static StrokeListApiWrapper strokes => new(
             SketchMemoryScript.m_Instance.GetAllActiveStrokes()
         );
 
         [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
+        [LuaSafe]
         public static LayerListApiWrapper layers => new(
             App.Scene.LayerCanvases.ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
+        [LuaSafe]
         public static LayerApiWrapper mainLayer => new(App.Scene.MainCanvas);
 
         [LuaDocsDescription("All the groups in this sketch")]
@@ -111,16 +114,20 @@ namespace TiltBrush
         private static CustomLights _CustomLights => LightsControlScript.m_Instance.CustomLightsFromScene;
 
         [LuaDocsDescription(@"The ambient light color")]
+        [LuaSafe]
         public static ColorApiWrapper ambientLightColor
         {
             get => new(_CustomLights.Ambient);
+            [LuaSafe]
             set => _CustomLights.Ambient = value._Color;
         }
 
         [LuaDocsDescription(@"The main light's color")]
+        [LuaSafe]
         public static ColorApiWrapper mainLightColor
         {
             get => new(_CustomLights.Shadow.Color);
+            [LuaSafe]
             set
             {
                 _CustomLights.Shadow.Color = value._Color;
@@ -129,9 +136,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The secondary light's color")]
+        [LuaSafe]
         public static ColorApiWrapper secondaryLightColor
         {
             get => new(_CustomLights.NoShadow.Color);
+            [LuaSafe]
             set
             {
                 _CustomLights.NoShadow.Color = value._Color;
@@ -140,9 +149,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The main light's rotation")]
+        [LuaSafe]
         public static RotationApiWrapper mainLightRotation
         {
             get => new(_CustomLights.Shadow.Orientation);
+            [LuaSafe]
             set
             {
                 _CustomLights.Shadow.Orientation = value._Quaternion;
@@ -151,9 +162,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The secondary light's rotation")]
+        [LuaSafe]
         public static RotationApiWrapper secondaryLightRotation
         {
             get => new(_CustomLights.NoShadow.Orientation);
+            [LuaSafe]
             set
             {
                 _CustomLights.NoShadow.Orientation = value._Quaternion;
