@@ -328,7 +328,7 @@ namespace TiltBrush.Layers
         }
 
         internal bool CanAssign(CanvasScript layer) => IsCurrent && layer != null &&
-            layer != m_Widget.OwnerLayer && !m_Widget.Settings.ContainsTarget(layer, m_Picking);
+            !m_Widget.Settings.ContainsTarget(layer, m_Picking);
 
         internal void AssignLayer(CanvasScript layer)
         {

@@ -95,12 +95,6 @@ namespace TiltBrush
             CanvasScript ResolveLayer(int? id) => id is int index && index >= 0
                 ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
 
-            CanvasScript ResolveNativeTarget(int? id)
-            {
-                var layer = ResolveLayer(id);
-                return layer == widget.Canvas ? null : layer;
-            }
-
             Dictionary<string, CanvasScript> ResolveParameters(Dictionary<string, int> ids)
             {
                 if (ids == null) { return null; }
@@ -122,14 +116,14 @@ namespace TiltBrush
                     ? ResolveParameters(tiltPortal.ScriptLayerParameters) : null,
                 ScriptParameters = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptParameters : null,
                 ScriptName = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptName : null,
-                Target = tiltPortal.Action == TriggerAction.RunScript ? null : ResolveNativeTarget(tiltPortal.TargetLayerId)
+                Target = tiltPortal.Action == TriggerAction.RunScript ? null : ResolveLayer(tiltPortal.TargetLayerId)
             };
             if (settings.Action != TriggerAction.LoadSketch && tiltPortal.AdditionalActions != null)
             {
                 foreach (var entry in tiltPortal.AdditionalActions)
                 {
                     if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
-                    var layer = entry.Action == TriggerAction.RunScript ? null : ResolveNativeTarget(entry.TargetLayerId);
+                    var layer = entry.Action == TriggerAction.RunScript ? null : ResolveLayer(entry.TargetLayerId);
                     if (layer != null && settings.ContainsTarget(layer)) { continue; }
                     settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName,
                         entry.ScriptParameters, ResolveParameters(entry.ScriptLayerParameters));
@@ -791,7 +785,7 @@ namespace TiltBrush
                     continue;
                 }
                 var target = entry.Target;
-                if (target == null || target == OwnerLayer) { continue; }
+                if (target == null) { continue; }
                 switch (entry.Action)
                 {
                     case TriggerAction.ShowLayer: App.Scene.ShowLayer(target); break;

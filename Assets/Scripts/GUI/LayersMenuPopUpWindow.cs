@@ -26,7 +26,7 @@ namespace TiltBrush
 
         public void AddTrigger()
         {
-            if (m_Target == null || m_Target == App.ActiveCanvas) { return; }
+            if (m_Target == null) { return; }
             TriggerControls.CreateTrigger(m_Target);
             InteractionsPanel.OpenBeside(GetParentPanel());
             RequestClose(true);
@@ -36,12 +36,7 @@ namespace TiltBrush
         {
             var layers = GetParentPanel().GetComponent<LayerUI_Manager>();
             m_Target = layers?.LayerAt(iCommandParam);
-            m_AddTrigger.SetButtonAvailable(m_Target != null && m_Target != App.ActiveCanvas);
-            if (m_Target == App.ActiveCanvas)
-            {
-                m_AddTrigger.SetExtraDescriptionText(
-                    new UnityEngine.Localization.LocalizedString("Strings", "TRIGGER_OWN_LAYER").GetLocalizedString());
-            }
+            m_AddTrigger.SetButtonAvailable(m_Target != null);
             OptionButton[] optionButtons = GetComponentsInChildren<OptionButton>();
             foreach (OptionButton button in optionButtons)
             {

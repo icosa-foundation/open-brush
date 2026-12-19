@@ -124,25 +124,18 @@ namespace TiltBrush
             return false;
         }
 
-        // Moving onto a layer only invalidates native targets. Deletion also clears Lua arguments.
-        public TriggerSettings ClearNativeTarget(CanvasScript layer)
-        {
-            if (layer == null) { return this; }
-            for (int i = 0; i < Count; ++i)
-            {
-                if (this[i].Target == layer) { return WithAction(i, this[i].Action); }
-            }
-            return this;
-        }
-
         public TriggerSettings ClearLayerReferences(CanvasScript layer)
         {
-            var result = ClearNativeTarget(layer);
+            var result = this;
             if (layer == null) { return result; }
             for (int i = 0; i < Count; ++i)
             {
                 var entry = this[i];
-                if (entry.ScriptLayerParameters?.ContainsValue(layer) == true)
+                if (entry.Target == layer)
+                {
+                    result = result.WithAction(i, entry.Action);
+                }
+                else if (entry.ScriptLayerParameters?.ContainsValue(layer) == true)
                 {
                     // Keep the original dictionary intact for undo and duplicated widgets.
                     var remaining = entry.ScriptLayerParameters.Where(p => p.Value != layer)
@@ -193,14 +186,6 @@ namespace TiltBrush
                 {
                     new EditTriggerCommand(trigger, trigger.Settings.ClearLayerReferences(removed), parent);
                 }
-            }
-        }
-
-        public static void ClearIfTarget(GrabWidget widget, CanvasScript layer, BaseCommand parent)
-        {
-            if (widget is TriggerWidgetBase trigger && layer != null && trigger.Settings.ContainsTarget(layer))
-            {
-                new EditTriggerCommand(trigger, trigger.Settings.ClearNativeTarget(layer), parent);
             }
         }
     }

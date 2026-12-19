@@ -49,10 +49,6 @@ namespace TiltBrush
             m_ActiveWidgets = m_SquashedLayer.GetComponentsInChildren<GrabWidget>(true)
                 .Where(widget => widget.gameObject.activeSelf).ToArray();
             EditTriggerCommand.ClearReferences(m_SquashedLayer, this);
-            foreach (var widget in m_ActiveWidgets)
-            {
-                EditTriggerCommand.ClearIfTarget(widget, m_DestinationLayer, this);
-            }
 
             // Linked groups drawn in the squashed layer go with their strokes, under a new
             // mirror in the destination layer.
