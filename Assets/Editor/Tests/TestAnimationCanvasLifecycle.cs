@@ -209,6 +209,14 @@ namespace TiltBrush.Tests
                 manager.TimelineSlideDown(false);
                 Assert.AreEqual(beforeMask, Revision());
                 Assert.IsTrue(held.gameObject.activeSelf);
+                Vector3 tip = held.Pose * (Vector3.forward * 0.25f);
+                float radius = held.Pose.scale * 0.08f;
+                Assert.IsTrue(manager.TryPickImmStroke(held, tip, radius, out var picked));
+                Assert.AreSame(heldStroke, picked);
+                Assert.IsTrue(manager.TryPickImmStroke(held, held.Pose * Vector3.back, radius, out picked));
+                Assert.IsNull(picked);
+                Assert.IsFalse(manager.TryPickImmStroke(fallback, tip, radius, out _));
+                Assert.AreEqual(beforeMask, Revision(), "Picking must not create a history edit.");
                 Assert.IsTrue(first.gameObject.activeSelf);
                 Assert.IsTrue(fallback.gameObject.activeSelf);
 
@@ -237,6 +245,8 @@ namespace TiltBrush.Tests
                 new RepaintStrokeCommand(firstStroke, Color.green, brush, firstStroke.m_BrushSize, repaint);
                 ulong before = Revision();
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(repaint);
+                Assert.IsFalse(manager.TryPickImmStroke(held, tip, radius, out _),
+                    "Do not resolve ordinals from the previous revision.");
                 Assert.Greater(heldDrawing.ContentRevision, heldRevision);
                 Assert.Greater(firstDrawing.ContentRevision, firstRevision);
                 yield return WaitForCommit(before);

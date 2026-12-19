@@ -411,6 +411,35 @@ namespace TiltBrush.FrameAnimation
         internal bool HasGripSource(long drawing, long revision) =>
             m_Media == null && m_ById.TryGetValue(drawing, out var paint) && paint.Revision == revision;
 
+        // True with a null stroke is a clean miss. False leaves picking to the canvas.
+        internal bool TryPickStroke(ImmLivePaintTrack player, int frame, FrameDrawing drawing,
+            Vector3 centerCS, float radiusCS, ImmLiveDrawingEdits.StrokeHit[] hits, out Stroke stroke)
+        {
+            stroke = null;
+            long id = drawing.Id.Value;
+            if ((uint)frame >= (uint)Frames.Length || Frames[frame] != id || m_Media != null ||
+                !m_ById.TryGetValue(id, out var paint) || paint.Revision != drawing.ContentRevision ||
+                !m_StrokeOrder.TryGetValue(id, out var order) || order.Length != paint.Strokes.Length ||
+                !player.PrepareFrame(frame)) return false;
+
+            // Stopped playback hides the native document. The host checks visibility and
+            // exposure, so query the drawing directly without the preview's zero opacity.
+            var query = new ImmLiveDrawingEdits.StrokeQuery
+            {
+                Shape = ImmLiveDrawingEdits.QueryShape.Nearest,
+                From = ToImm(centerCS),
+                Radius = radiusCS
+            };
+            if (player.QueryStrokes(frame, Layer, query, hits, out var stats) != 0) return false;
+            if (stats.Count == 0) return true;
+            if (stats.Count != 1 || hits[0].Ordinal >= order.Length) return false;
+
+            // The native handle belongs to this binding. Only this snapshot's order
+            // maps its ordinals back to Open Brush strokes, including after undo.
+            stroke = order[hits[0].Ordinal];
+            return stroke != null;
+        }
+
         internal bool TryGetGripOrdinals(StrokeChanges changes, out int[] indices)
         {
             indices = null;

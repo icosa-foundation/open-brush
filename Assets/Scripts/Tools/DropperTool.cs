@@ -251,7 +251,19 @@ namespace TiltBrush
 
             if (App.Config.m_UseBatchedBrushes)
             {
-                UpdateBatchedBrushDetection(m_DropperTransform.position);
+                var manager = App.Scene.animationUI_manager;
+                var canvas = m_CurrentCanvas != null ? m_CurrentCanvas : App.ActiveCanvas;
+                if (manager != null && manager.TryPickImmStroke(canvas, m_DropperTransform.position,
+                    GetSize(), out var hit))
+                {
+                    // Discard pending canvas hits, even when the native query missed.
+                    ResetDetection();
+                    if (hit != null) HandleIntersection(hit);
+                }
+                else
+                {
+                    UpdateBatchedBrushDetection(m_DropperTransform.position);
+                }
             }
             else
             {

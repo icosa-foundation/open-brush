@@ -93,6 +93,7 @@ namespace TiltBrush.FrameAnimation
         ImmLivePaintTrack.Layer[] m_ImmLayers = Array.Empty<ImmLivePaintTrack.Layer>();
         ImmAuthoringTransform[] m_ImmLayerPoses = Array.Empty<ImmAuthoringTransform>();
         ImmLivePaintTrack m_ImmPlayer;
+        readonly ImmLiveDrawingEdits.StrokeHit[] m_ImmPickHits = new ImmLiveDrawingEdits.StrokeHit[1];
         ImmPlayerManager m_ImmManager;
         NativeImmRenderer m_ImmRenderer;
         HashSet<CanvasScript> m_ImmSuppressedCanvases = new();
@@ -3470,6 +3471,32 @@ namespace TiltBrush.FrameAnimation
             return selection != null && selection.SelectedStrokes.Any(stroke =>
                 stroke.m_PreviousCanvas != null && m_Drawings.TryGet(stroke.m_PreviousCanvas, out var drawing) &&
                 m_ImmSourceDrawingIds.Contains(drawing.Id));
+        }
+
+        internal bool TryPickImmStroke(CanvasScript canvas, Vector3 center, float radius, out Stroke stroke)
+        {
+            stroke = null;
+            if (m_ImmPlayer == null || !ImmPlaybackEnabled || Timeline == null || GetChanging() ||
+                m_ImmGripLayer != null || m_ImmPresentedFrame >= 0 || m_ImmDrawingDirty ||
+                m_ImmStructureDirty || m_SparseTimelineDirty || m_VerifyImmGeometry ||
+                m_ImmTrackedIndex != m_ImmPaintTrackIndex || canvas == null ||
+                !canvas.gameObject.activeInHierarchy || !m_Drawings.TryGet(canvas, out var drawing) ||
+                !m_SparseTimeline.TryGetDrawingLocation(drawing.Id, out var location) ||
+                SelectionReferencesCanvas(canvas)) return false;
+
+            int frame = FrameOn;
+            var track = m_SparseTimeline.Tracks[location.Item1];
+            if (track.Deleted || !track.Visible || !track.TryResolve(frame, out var span) ||
+                span.Value.Deleted || span.Value.DrawingId != drawing.Id ||
+                !m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) ||
+                !TryGetImmPose(drawing.Id, out _, out _)) return false;
+
+            var pose = canvas.Pose;
+            if (!snapshot.TryPickStroke(m_ImmPlayer, frame, drawing, pose.inverse * center,
+                radius / pose.scale, m_ImmPickHits, out var hit)) return false;
+            if (hit != null && (hit.Canvas != canvas || !hit.IsGeometryEnabled)) return false;
+            stroke = hit;
+            return true;
         }
 
         private void PrepareImmFrame()
