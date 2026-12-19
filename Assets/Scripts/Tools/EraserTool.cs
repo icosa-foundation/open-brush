@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using OpenBrush.Multiplayer;
 using UnityEngine;
 
 namespace TiltBrush
@@ -19,6 +20,21 @@ namespace TiltBrush
 
     public class EraserTool : StrokeModificationTool
     {
+        private bool m_DeletePart;
+
+        protected override void UpdateDetection()
+        {
+            if (!IsEatingInput && !ToolHidden() && !IsHot &&
+                InputManager.m_Instance.GetCommandDown(InputManager.SketchCommands.ToggleReshape))
+            {
+                m_DeletePart = !m_DeletePart;
+                OutputWindowScript.m_Instance?.CreateInfoCardAtController(
+                    InputManager.ControllerName.Brush, m_DeletePart ? "Delete Part" : "Erase Whole",
+                    alsoConsole: false);
+            }
+            base.UpdateDetection();
+        }
+
         public float m_MaxSpinSpeed;
         public float m_SpinSpeedAcceleration;
         public float m_SpinSpeedDecay;
@@ -123,6 +139,7 @@ namespace TiltBrush
             else
                 m_BatchFilter = null;
 
+            if (m_DeletePart) return EraseStrokeSpan(rGroup.m_Stroke);
             SketchMemoryScript.m_Instance.MemorizeDeleteSelection(rGroup.m_Stroke);
             PlayModifyStrokeSound();
             return true;
@@ -130,7 +147,19 @@ namespace TiltBrush
 
         override protected bool HandleIntersectionWithSolitaryObject(GameObject rGameObject)
         {
+            if (m_DeletePart) return EraseStrokeSpan(rGameObject.GetComponent<BaseBrushScript>()?.Stroke);
             SketchMemoryScript.m_Instance.MemorizeDeleteSelection(rGameObject);
+            PlayModifyStrokeSound();
+            return true;
+        }
+
+        private bool EraseStrokeSpan(Stroke stroke)
+        {
+            if (stroke == null || SelectionManager.m_Instance.HasSelection ||
+                MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
+            var pieces = StrokeCropping.CropStrokesToSphere(m_ToolTransform.position, GetSize(),
+                new[] { stroke }, keepInside: false);
+            if (pieces.Contains(stroke)) return false;
             PlayModifyStrokeSound();
             return true;
         }

@@ -156,6 +156,7 @@ namespace TiltBrush
         private bool m_AutosaveFailed;
         private string m_AutosaveTargetFilename;
         private IEnumerator<Timeslice> m_AutosaveCoroutine;
+        private bool m_AutosaveWriteInProgress;
 
         private RenderTexture m_SaveIconRenderTexture;
 
@@ -818,12 +819,21 @@ namespace TiltBrush
                 if (bAdditive)
                 {
                     RemapImportedWidgets(jsonData, targetLayer, oldGroupToNewGroup);
-                    LoadWidgetMetadata(jsonData, fileInfo);
                 }
+                else { ModelCatalog.m_Instance.ClearMissingModels(); }
+                if (jsonData.EditableModelDefinitions != null)
+                {
+                    foreach (var definition in jsonData.EditableModelDefinitions.Values)
+                    {
+                        definition.LoadGeometryFile(fileInfo.GetReadStream);
+                    }
+                }
+                MeshEditing.EditableModelManager.LoadFromTilt(jsonData.EditableModelDefinitions, jsonData.EditableModelIndex,
+                    additive: bAdditive);
+                if (bAdditive) { LoadWidgetMetadata(jsonData, fileInfo); }
 
                 if (!bAdditive)
                 {
-                    ModelCatalog.m_Instance.ClearMissingModels();
                     SketchMemoryScript.m_Instance.InitialSketchTransform = jsonData.SceneTransformInRoomSpace;
 
                     LoadWidgetMetadata(jsonData, fileInfo);
@@ -896,6 +906,11 @@ namespace TiltBrush
             {
                 int count = (model.RawTransforms ?? model.Transforms)?.Length ?? 0;
                 model.LayerIds = Enumerable.Repeat(targetLayer, count).ToArray();
+                model.GroupIds = model.GroupIds?.Select(Remap).ToArray();
+            }
+            foreach (var model in data.EditableModelIndex ?? Array.Empty<TiltEditableModels>())
+            {
+                model.LayerIds = Enumerable.Repeat(targetLayer, model.RawTransforms?.Length ?? 0).ToArray();
                 model.GroupIds = model.GroupIds?.Select(Remap).ToArray();
             }
             foreach (var image in data.ImageIndex ?? Array.Empty<TiltImages75>())
@@ -988,7 +1003,12 @@ namespace TiltBrush
             if (m_SecondsUntilNextAutosave >= 0f)
             {
                 m_SecondsUntilNextAutosave -= Time.unscaledDeltaTime;
-                if (m_SecondsUntilNextAutosave < 0f && m_AutosaveCoroutine == null)
+                if (m_SecondsUntilNextAutosave < 0f && m_AutosaveWriteInProgress)
+                {
+                    // An edit arrived during a slow write. Retry as soon as the file is free.
+                    m_SecondsUntilNextAutosave = 0f;
+                }
+                else if (m_SecondsUntilNextAutosave < 0f && m_AutosaveCoroutine == null)
                 {
                     m_AutosaveCoroutine = AutosaveCoroutine();
                     StartCoroutine(m_AutosaveCoroutine);
@@ -1027,12 +1047,21 @@ namespace TiltBrush
             {
                 snapshot.SourceId = TransferredSourceIdFrom(m_LastSceneFile);
             }
-            var writeFuture = new Future<string>(
-                () => snapshot.WriteSnapshotToFile(m_AutosaveFileInfo.FullPath),
-                null, true);
-            while (!writeFuture.TryGetResult(out error))
+            string autosavePath = m_AutosaveFileInfo.FullPath;
+            m_AutosaveWriteInProgress = true;
+            try
             {
-                yield return null;
+                var writeFuture = new Future<string>(
+                    () => snapshot.WriteSnapshotToFile(autosavePath),
+                    null, true);
+                while (!writeFuture.TryGetResult(out error))
+                {
+                    yield return null;
+                }
+            }
+            finally
+            {
+                m_AutosaveWriteInProgress = false;
             }
 
             if (error != null)
@@ -1042,9 +1071,11 @@ namespace TiltBrush
                 Debug.LogWarning(error);
                 ControllerConsoleScript.m_Instance.AddNewLine(error);
             }
-            MarkAsAutosaveDone();
-
-            App.Instance.AutosaveRestoreFileExists = true;
+            // The timer already expired before capture. A new countdown belongs to a later edit.
+            if (error == null && autosavePath == m_AutosaveFileInfo.FullPath)
+            {
+                App.Instance.AutosaveRestoreFileExists = true;
+            }
         }
 
         private void AbortAutosave()
@@ -1149,7 +1180,7 @@ namespace TiltBrush
         public IEnumerator GetLastAutosaveBytes(Action<byte[]> onComplete)
         {
 
-            while (m_AutosaveCoroutine != null) yield return null;
+            while (m_AutosaveCoroutine != null || m_AutosaveWriteInProgress) yield return null;
 
             // Retrieve the autosaved file
             string autosaveFile = MostRecentAutosaveFile();

@@ -34,7 +34,8 @@ namespace TiltBrush
         private TrTransform m_LastThumbnail_SS;
         private List<SketchWriter.AdjustedMemoryBrushStroke> m_Strokes;
         private SketchMetadata m_Metadata;
-        private MetadataUtils.EditableVoxSavePayload[] m_EditableVoxPayloads;
+        private MetadataUtils.EmbeddedModelPayload[] m_EmbeddedModelPayloads;
+        private readonly Dictionary<string, byte[]> m_EditableGeometry = new Dictionary<string, byte[]>();
 
         private JsonSerializer m_JsonSerializer;
         private SaveIconCaptureScript m_SaveIconCapture;
@@ -95,6 +96,7 @@ namespace TiltBrush
             m_GroupIdMapping = new GroupIdMapping();
             UnrecordedChangesRevision = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
             m_Metadata = GetSketchMetadata();
+            EditableModelDefinitionData.CollectGeometryFiles(m_Metadata.EditableModelDefinitions?.Values, m_EditableGeometry);
             m_LastThumbnail_SS = SaveLoadScript.m_Instance.ReasonableThumbnail_SS;
         }
 
@@ -124,6 +126,7 @@ namespace TiltBrush
                 m_SymmetryState = SketchWriter.SymmetrySaveState.Capture(includeUnreferenced: !m_SelectedOnly);
                 UnrecordedChangesRevision = SketchMemoryScript.m_Instance.UnrecordedChangesRevision;
                 m_Metadata = GetSketchMetadata();
+                EditableModelDefinitionData.CollectGeometryFiles(m_Metadata.EditableModelDefinitions?.Values, m_EditableGeometry);
                 foreach (var mirror in m_WidgetLinks.Mirrors)
                 {
                     m_SymmetryState.WidgetMirrors.Add(mirror);
@@ -182,7 +185,9 @@ namespace TiltBrush
             if (!m_SelectedOnly)
             {
                 m_WidgetLinks ??= new WidgetLinkSaveContext(SymmetryWidgetGroup.ActiveWidgets, false);
-                metadata.ModelIndex = MetadataUtils.GetTiltModels(m_GroupIdMapping, out m_EditableVoxPayloads, m_WidgetLinks);
+                metadata.ModelIndex = MetadataUtils.GetTiltModelsWithPayloads(m_GroupIdMapping, out m_EmbeddedModelPayloads, m_WidgetLinks);
+                metadata.EditableModelDefinitions = MetadataUtils.GetEditableModelDefinitions();
+                metadata.EditableModelIndex = MetadataUtils.GetTiltEditableModels(m_GroupIdMapping, m_WidgetLinks);
                 metadata.LightIndex = MetadataUtils.GetTiltLights(m_GroupIdMapping, m_WidgetLinks);
                 metadata.ImageIndex = MetadataUtils.GetTiltImages(m_GroupIdMapping, m_WidgetLinks);
                 metadata.Videos = MetadataUtils.GetTiltVideos(m_GroupIdMapping, m_WidgetLinks);
@@ -280,6 +285,13 @@ namespace TiltBrush
                     zip.CloseEntry();
 
                     // Prepare the necessary data for WriteMemory
+                    foreach (var geometry in m_EditableGeometry)
+                    {
+                        zip.PutNextEntry(new ZipEntry(geometry.Key));
+                        zip.Write(geometry.Value, 0, geometry.Value.Length);
+                        zip.CloseEntry();
+                    }
+
                     List<Stroke> strokes = new List<Stroke>(SketchMemoryScript.m_Instance.GetMemoryList);
                     IList<AdjustedMemoryBrushStroke> strokeCopies = EnumerateAdjustedSnapshots(strokes).ToList();
                     GroupIdMapping groupIdMapping = new GroupIdMapping();
@@ -298,12 +310,12 @@ namespace TiltBrush
                         zip.CloseEntry();
                     }
 
-                    if (m_EditableVoxPayloads != null)
+                    if (m_EmbeddedModelPayloads != null)
                     {
-                        foreach (MetadataUtils.EditableVoxSavePayload payload in m_EditableVoxPayloads)
+                        foreach (MetadataUtils.EmbeddedModelPayload payload in m_EmbeddedModelPayloads)
                         {
                             zip.PutNextEntry(new ZipEntry(payload.FilePath));
-                            zip.Write(payload.VoxBytes, 0, payload.VoxBytes.Length);
+                            zip.Write(payload.Bytes, 0, payload.Bytes.Length);
                             zip.CloseEntry();
                         }
                     }
@@ -352,13 +364,13 @@ namespace TiltBrush
                     }
                     m_Metadata.BrushIndex = brushGuids.Select(GetForcePrecededBy).ToArray();
 
-                    if (m_EditableVoxPayloads != null)
+                    if (m_EmbeddedModelPayloads != null)
                     {
-                        foreach (MetadataUtils.EditableVoxSavePayload payload in m_EditableVoxPayloads)
+                        foreach (MetadataUtils.EmbeddedModelPayload payload in m_EmbeddedModelPayloads)
                         {
                             using (var stream = tiltWriter.GetWriteStream(payload.FilePath))
                             {
-                                stream.Write(payload.VoxBytes, 0, payload.VoxBytes.Length);
+                                stream.Write(payload.Bytes, 0, payload.Bytes.Length);
                             }
                         }
                     }
@@ -369,6 +381,11 @@ namespace TiltBrush
                         m_JsonSerializer.Serialize(jsonWriter, m_Metadata);
                     }
 
+                    foreach (var geometry in m_EditableGeometry)
+                    {
+                        using var stream = tiltWriter.GetWriteStream(geometry.Key);
+                        stream.Write(geometry.Value, 0, geometry.Value.Length);
+                    }
                     tiltWriter.Commit();
                 }
             }

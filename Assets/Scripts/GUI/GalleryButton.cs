@@ -27,6 +27,7 @@ namespace TiltBrush
             Showcase,
             Local,
             Drive,
+            Maquette,
         }
 
         public Type m_ButtonType;

@@ -31,6 +31,7 @@ namespace TiltBrush
 
         private Dictionary<int, Batch> _meshesToBatches;
         private readonly Dictionary<Material, BrushDescriptor> m_MaterialBrushes = new();
+        private readonly HashSet<Transform> m_BlocksExportHelpers = new();
         private Dictionary<Mesh, TimestampSource> m_TimestampSources;
         private Dictionary<Batch, Mesh> m_OriginalBatchMeshes;
         private List<Mesh> m_TemporaryBatchMeshes;
@@ -97,6 +98,7 @@ namespace TiltBrush
         public override void BeforeSceneExport(GLTFSceneExporter exporter, GLTFRoot gltfRoot)
         {
             m_MaterialBrushes.Clear();
+            m_BlocksExportHelpers.Clear();
             _meshesToBatches = new Dictionary<int, Batch>();
             m_TimestampSources = new Dictionary<Mesh, TimestampSource>();
             m_OriginalBatchMeshes = new Dictionary<Batch, Mesh>();
@@ -299,6 +301,10 @@ namespace TiltBrush
 
         public override bool ShouldNodeExport(GLTFSceneExporter exporter, GLTFRoot gltfRoot, Transform transform)
         {
+            if (m_BlocksExportHelpers.Contains(transform)) return false;
+            if (transform.TryGetComponent<ModelWidget>(out var model))
+                model.CollectBlocksExportHelpers(m_BlocksExportHelpers);
+
             if (transform.GetComponent<Batch>() != null)
             {
                 var mf = transform.GetComponent<MeshFilter>();
@@ -318,6 +324,7 @@ namespace TiltBrush
 
             Type[] excludedTypes =
             {
+                typeof(CanvasTransformGizmo),
                 typeof(SnapGrid3D),
                 typeof(StencilWidget),
                 typeof(CameraPathWidget)
@@ -662,6 +669,18 @@ namespace TiltBrush
         {
             // Use the brush identity captured from the source batch or stroke.
             string shaderName = material.shader.name;
+
+            if (shaderName == "Custom/ReferenceImage")
+            {
+                materialNode.DoubleSided = material.GetInt("_CullMode") == (int)UnityEngine.Rendering.CullMode.Off;
+                if (material.HasProperty("_ImageBlendMode") && (int)material.GetFloat("_ImageBlendMode") == (int)ImageBlendMode.Additive)
+                {
+                    AddExtension(materialNode, EXT_blend_operations.Add);
+                    materialNode.AlphaMode = AlphaMode.BLEND;
+                    exporter.DeclareExtensionUsage(EXT_blend_operations.EXTENSION_NAME, false);
+                }
+            }
+
             BrushDescriptor manifest = null;
             if (IsIsolatedMeshFixtureExport)
             {
@@ -699,25 +718,16 @@ namespace TiltBrush
             }
             else if (shaderName.StartsWith("Blocks/"))
             {
-                float r = material.color.r;
-                float g = material.color.g;
-                float b = material.color.b;
-                float a = material.color.a;
+                var color = material.color;
+                bool transparent = ExportUtils.ApplyBlocksTransparency(shaderName, ref color, out bool doubleSided);
                 var pbr = new PbrMetallicRoughness
                 {
-                    BaseColorFactor = new GLTF.Math.Color(r, g, b, a),
+                    BaseColorFactor = new GLTF.Math.Color(color.r, color.g, color.b, color.a),
                     MetallicFactor = 0.0f,
                     RoughnessFactor = Mathf.Sqrt(2f / (material.GetFloat("_Shininess") + 2f))
                 };
-                if (shaderName == "Blocks/BlocksGlass")
-                {
-                    materialNode.AlphaMode = AlphaMode.BLEND;
-                    materialNode.DoubleSided = true;
-                }
-                else if (shaderName == "Blocks/BlocksGem")
-                {
-                    materialNode.AlphaMode = AlphaMode.BLEND;
-                }
+                if (transparent) materialNode.AlphaMode = AlphaMode.BLEND;
+                if (doubleSided) materialNode.DoubleSided = true;
                 materialNode.PbrMetallicRoughness = pbr;
             }
         }

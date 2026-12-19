@@ -28,7 +28,8 @@ namespace TiltBrush
             get { return m_ButtonLabel; }
             set
             {
-                GetComponentInChildren<TextMeshPro>().text = value;
+                // PagingPopUpWindow binds the row before reactivating it.
+                GetComponentInChildren<TextMeshPro>(true).text = value;
                 m_ButtonLabel = value;
             }
         }

@@ -379,7 +379,11 @@ URL=" + kExportDocumentationUrl;
             var context = new ExportContext(settings);
 
             // Beware the two meanings of "layer" in the following code - Unity layers and Open Brush layers
-            var layerCanvases = App.Scene.LayerCanvases.Select(x => x.transform).ToList();
+            // UnityGLTF always exports explicitly supplied roots, even when it
+            // excludes disabled children. Filter before counting or preparing widgets.
+            var layerCanvases = App.Scene.LayerCanvases
+                .Where(canvas => settings.ExportDisabledGameObjects || canvas.gameObject.activeInHierarchy)
+                .Select(canvas => canvas.transform).ToList();
             var layerMask = LayerMask.GetMask("MainCanvas");
             if (exportEnvironment)
             {
@@ -396,11 +400,9 @@ URL=" + kExportDocumentationUrl;
                     var geometry = widget.CreateVoxExportGeometry();
                     if (geometry != null) voxelGeometry.Add(geometry);
                 }
-                // Count the same finalized geometry that UnityGLTF will export.
-                int triangleCount = CountTrianglesInLayers(layerCanvases, layerMask);
                 var unityGltfexporter = new GLTFSceneExporter(layerCanvases.ToArray(), context);
                 unityGltfexporter.SaveGLB(destinationPath, $"{fileBaseName}.glb");
-                return triangleCount;
+                return CountExportedTriangles(unityGltfexporter.GetRoot());
             }
             finally
             {
@@ -408,39 +410,26 @@ URL=" + kExportDocumentationUrl;
             }
         }
 
-        private static int CountTrianglesInLayers(List<Transform> layerRoots, LayerMask layerMask)
+        // Count each mesh instance after UnityGLTF and the export plugins have
+        // filtered nodes. Reading Unity mesh.triangles also copies the entire index buffer.
+        private static int CountExportedTriangles(GLTF.Schema.GLTFRoot document)
         {
+            if (document.Nodes == null) return 0;
             int totalTriangles = 0;
-
-            foreach (var root in layerRoots)
+            foreach (var node in document.Nodes)
             {
-                // Count triangles from MeshFilter components
-                var meshFilters = root.GetComponentsInChildren<MeshFilter>(includeInactive: false);
-                foreach (var meshFilter in meshFilters)
+                if (node.Mesh == null) continue;
+                foreach (var primitive in node.Mesh.Value.Primitives)
                 {
-                    if (meshFilter.gameObject == null || meshFilter.sharedMesh == null) continue;
-
-                    // Check if this object is on one of the export layers
-                    if ((layerMask & (1 << meshFilter.gameObject.layer)) != 0)
+                    int count = (int)(primitive.Indices?.Value.Count ?? primitive.Attributes["POSITION"].Value.Count);
+                    totalTriangles += primitive.Mode switch
                     {
-                        totalTriangles += meshFilter.sharedMesh.triangles.Length / 3;
-                    }
-                }
-
-                // Count triangles from SkinnedMeshRenderer components (common on rigged/animated models)
-                var skinnedMeshRenderers = root.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: false);
-                foreach (var skinnedMeshRenderer in skinnedMeshRenderers)
-                {
-                    if (skinnedMeshRenderer.gameObject == null || skinnedMeshRenderer.sharedMesh == null) continue;
-
-                    // Check if this object is on one of the export layers
-                    if ((layerMask & (1 << skinnedMeshRenderer.gameObject.layer)) != 0)
-                    {
-                        totalTriangles += skinnedMeshRenderer.sharedMesh.triangles.Length / 3;
-                    }
+                        GLTF.Schema.DrawMode.Triangles => count / 3,
+                        GLTF.Schema.DrawMode.TriangleStrip or GLTF.Schema.DrawMode.TriangleFan => Math.Max(0, count - 2),
+                        _ => 0
+                    };
                 }
             }
-
             return totalTriangles;
         }
     }
