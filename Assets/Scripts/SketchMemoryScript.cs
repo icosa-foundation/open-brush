@@ -697,17 +697,10 @@ namespace TiltBrush
                 strokeObj.m_BatchSubset == null || strokeObj.m_BatchSubset.m_Active,
                 "Deleting deleted stroke");
 
-            if (!m_DeleteStrokes.Add(strokeObj))
-            {
-                // The API says this is ok; but it (currently) should never happen either.
-                Debug.LogWarningFormat(
-                    "Unexpected: enqueuing same stroke twice @ {0}",
-                    Time.frameCount);
-            }
+            // One eraser sphere can touch several copies of a linked stroke. The first
+            // hit already queued its visible peers for the same undo command.
+            if (!m_DeleteStrokes.Add(strokeObj)) return;
 
-            // When peer editing is on, the strokes the symmetry drew alongside this one go too.
-            // Unlike the stroke itself, a peer may legitimately already be queued or erased - the
-            // eraser often sweeps through several strokes of the same group.
             foreach (var peer in SymmetryPeerEditing.PeersOf(strokeObj))
             {
                 if (peer.IsGeometryEnabled)
