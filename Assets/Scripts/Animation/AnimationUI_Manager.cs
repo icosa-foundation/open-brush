@@ -3530,8 +3530,11 @@ namespace TiltBrush.FrameAnimation
                 radiusCS, shape, ref hits, matches, start)) return false;
             foreach (var hit in matches)
             {
-                if (hit.Canvas == canvas && hit.IsGeometryEnabled &&
-                    (!editing || hit.m_Type == Stroke.Type.BatchedBrushStroke)) continue;
+                // A detached subset has no canvas. Check it before reading Stroke.Canvas.
+                bool valid = hit.m_Type == Stroke.Type.BatchedBrushStroke
+                    ? hit.m_BatchSubset?.m_ParentBatch != null && ReferenceEquals(hit.m_BatchSubset.m_Stroke, hit)
+                    : !editing;
+                if (valid && hit.IsGeometryEnabled && hit.Canvas == canvas) continue;
                 matches.Clear();
                 return false;
             }

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using UnityEngine;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace TiltBrush
@@ -248,7 +249,29 @@ namespace TiltBrush
         }
 
         protected override bool UseImmStrokeIntersections =>
-            !SelectionManager.m_Instance.ShouldRemoveFromSelection();
+            !SelectionManager.m_Instance.ShouldRemoveFromSelection() &&
+            !SelectionManager.m_Instance.SelectionWasTransformed;
+
+        protected override bool HandleImmStrokeIntersections(List<Stroke> strokes)
+        {
+            // SelectCommand expands groups and keeps one copy per linked symmetry
+            // group. Resolve the active mirror once for the entire gesture sample.
+            var selection = SelectionManager.m_Instance;
+            if (selection.HasSelection)
+            {
+                strokes.RemoveAll(s => selection.IsStrokeSelected(s) ||
+                    selection.SelectedSymmetryCopyOf(s) != null);
+            }
+            if (strokes.Count == 0) return false;
+            for (int i = strokes.Count - 1; i >= 0; --i)
+            {
+                if (strokes[i].SymmetryPeerGroup?.Mirror == null) continue;
+                SymmetryMirrors.RecallFromStroke(strokes[i]);
+                break;
+            }
+            ApplyStrokeSelection(strokes, false);
+            return true;
+        }
 
         override protected bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)
         {
@@ -290,10 +313,16 @@ namespace TiltBrush
             {
                 SymmetryMirrors.RecallFromStroke(stroke);
             }
+            ApplyStrokeSelection(new[] { stroke }, removeFromSelection);
+            return true;
+        }
+
+        private void ApplyStrokeSelection(ICollection<Stroke> strokes, bool removeFromSelection)
+        {
             PlayModifyStrokeSound();
 
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(
-                new SelectCommand(new[] { stroke },
+                new SelectCommand(strokes,
                     null,
                     SelectionManager.m_Instance.SelectionTransform,
                     initial: !m_ActiveSelectionHasAtLeastOneObject,
@@ -308,8 +337,6 @@ namespace TiltBrush
             {
                 EndSelection();
             }
-
-            return true;
         }
 
         private void EndSelection()

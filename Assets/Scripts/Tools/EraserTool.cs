@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace TiltBrush
 {
@@ -100,6 +101,16 @@ namespace TiltBrush
         }
 
         protected override bool UseImmStrokeIntersections => true;
+
+        protected override bool HandleImmStrokeIntersections(List<Stroke> strokes)
+        {
+            // The ordinary erase queue groups these and their symmetry peers into
+            // one undo command at the end of the frame.
+            var memory = SketchMemoryScript.m_Instance;
+            foreach (var stroke in strokes) memory.MemorizeDeleteSelection(stroke);
+            PlayModifyStrokeSound();
+            return true;
+        }
 
         override protected bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)
         {

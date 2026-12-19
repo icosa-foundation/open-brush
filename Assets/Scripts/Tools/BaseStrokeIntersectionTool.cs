@@ -440,6 +440,8 @@ namespace TiltBrush
         // ResetDetection also runs after successful hits, even mid-gesture.
         protected void ResetImmSweep() => m_ImmSweep?.Reset();
 
+        protected virtual bool HandleImmStrokeIntersections(List<Stroke> strokes) => false;
+
         private bool TryUpdateImmStrokeIntersections(Vector3 center)
         {
             if (m_CurrentCanvas != App.ActiveCanvas || !UseImmStrokeIntersections) return false;
@@ -453,24 +455,15 @@ namespace TiltBrush
 
             // A native hit or miss supersedes any queued GPU result and partial CPU scan.
             ResetDetection();
-            bool handled = false;
+            if (m_ImmTouches.Count == 0) return true;
+
+            // The next sweep starts at this tip. A time-sliced prefix would lose
+            // everything left behind it, so submit the validated set together.
+            bool handled;
             try
             {
-                foreach (var stroke in m_ImmTouches)
-                {
-                    // A preceding command can move or hide a whole group, including
-                    // later hits. Always look up the current subset before dispatch.
-                    var subset = stroke.m_BatchSubset;
-                    if (subset?.m_ParentBatch != null && subset.m_Active &&
-                        subset.Canvas == m_CurrentCanvas && ReferenceEquals(subset.m_Stroke, stroke) &&
-                        HandleIntersectionWithBatchedStroke(subset))
-                    {
-                        handled = true;
-                    }
-
-                    // Match GPU time slicing, but never carry ordinals across edits.
-                    if (m_DetectionStopwatch.ElapsedTicks > m_TimeSliceInTicks) break;
-                }
+                m_BatchFilter = null;
+                handled = HandleImmStrokeIntersections(m_ImmTouches);
             }
             finally
             {
