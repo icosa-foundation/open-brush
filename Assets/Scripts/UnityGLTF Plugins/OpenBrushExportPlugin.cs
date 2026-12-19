@@ -31,6 +31,7 @@ namespace TiltBrush
 
         private Dictionary<int, Batch> _meshesToBatches;
         private readonly Dictionary<Material, BrushDescriptor> m_MaterialBrushes = new();
+        private readonly HashSet<Transform> m_BlocksExportHelpers = new();
         private Dictionary<Mesh, TimestampSource> m_TimestampSources;
         private Dictionary<Batch, Mesh> m_OriginalBatchMeshes;
         private List<Mesh> m_TemporaryBatchMeshes;
@@ -97,6 +98,7 @@ namespace TiltBrush
         public override void BeforeSceneExport(GLTFSceneExporter exporter, GLTFRoot gltfRoot)
         {
             m_MaterialBrushes.Clear();
+            m_BlocksExportHelpers.Clear();
             _meshesToBatches = new Dictionary<int, Batch>();
             m_TimestampSources = new Dictionary<Mesh, TimestampSource>();
             m_OriginalBatchMeshes = new Dictionary<Batch, Mesh>();
@@ -299,6 +301,10 @@ namespace TiltBrush
 
         public override bool ShouldNodeExport(GLTFSceneExporter exporter, GLTFRoot gltfRoot, Transform transform)
         {
+            if (m_BlocksExportHelpers.Contains(transform)) return false;
+            if (transform.TryGetComponent<ModelWidget>(out var model))
+                model.CollectBlocksExportHelpers(m_BlocksExportHelpers);
+
             if (transform.GetComponent<Batch>() != null)
             {
                 var mf = transform.GetComponent<MeshFilter>();
@@ -318,6 +324,7 @@ namespace TiltBrush
 
             Type[] excludedTypes =
             {
+                typeof(CanvasTransformGizmo),
                 typeof(SnapGrid3D),
                 typeof(StencilWidget),
                 typeof(CameraPathWidget)

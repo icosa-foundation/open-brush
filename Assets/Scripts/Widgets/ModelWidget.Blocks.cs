@@ -16,6 +16,16 @@ namespace TiltBrush
     public partial class ModelWidget
     {
         internal PeltzerFile EditableBlocksDocument { get; private set; }
+
+        // The widget also owns selection and missing-model indicators. Only the
+        // model instance is content, and its snap ghost duplicates every part.
+        internal void CollectBlocksExportHelpers(HashSet<Transform> helpers)
+        {
+            if (m_ModelInstance == null || (EditableBlocksDocument == null && Model?.BlocksSource == null)) return;
+            foreach (Transform child in transform)
+                if (child != m_ModelInstance) helpers.Add(child);
+            if (m_SnapGhost != null) helpers.Add(m_SnapGhost);
+        }
         // A duplicate needs its own embedded geometry even before its first edit.
         // Having a payload alone does not make it the layer's editing destination.
         internal bool BlocksSnapshotOnly { get; private set; }
