@@ -193,19 +193,20 @@ namespace TiltBrush
             return bounds;
         }
 
-        // Only a deliberate sweep exposes handles. Direct grabs retain Blocks placement snapping.
-        private Handle UpdateMeshHandleHover(Vector3 point, bool down)
+        private bool TranslationOnly => m_MovePivot || (Mode == EditMode.Reshape &&
+            m_Selection.Count == 1 && m_Selection[0].Kind == Element.Vertex);
+
+        private Handle UpdateHandleHover(Vector3 point, bool down, Vector3 pivot)
         {
-            var pivot = MeshPivot;
             m_MeshAxes = BlocksSnapPose.PartAxes(m_Selection[0].LocalToWorld);
             m_MeshRingNormal = TransformHandles.ViewNormal(pivot);
-            var hit = m_MovePivot ? TransformHandles.Pick(point, pivot, m_MeshAxes, 0, translationOnly: true)
+            var hit = TranslationOnly ? TransformHandles.Pick(point, pivot, m_MeshAxes, 0, translationOnly: true)
                 : TransformHandles.PickHandle(point, pivot, m_MeshAxes, MeshScaleAxes, m_MeshRingNormal);
             m_MeshHandleDisplay ??= new TransformHandleDisplay();
             if (!down || hit == Handle.None)
             {
                 if (!down) m_MeshHandleDisplay.Draw(pivot, m_MeshAxes, MeshScaleAxes, hit, Handle.None,
-                    m_MeshRingNormal, translationOnly: m_MovePivot);
+                    m_MeshRingNormal, translationOnly: TranslationOnly);
                 return hit;
             }
             m_MeshHandles.Begin(hit, point, pivot, m_MeshAxes);
@@ -213,7 +214,7 @@ namespace TiltBrush
             return hit;
         }
 
-        private Matrix4x4 MeshHandleMotion(Vector3 point, float pressure, bool releasing, out Quaternion turn)
+        private Matrix4x4 ConstrainedHandleMotion(Vector3 point, float pressure, bool releasing, out Quaternion turn)
         {
             var handle = m_MeshHandles.Active;
             var pivot = m_MeshHandles.Pivot;
@@ -226,11 +227,12 @@ namespace TiltBrush
                 if (proposed != motion)
                 {
                     if (m_MovePivot) ShowPoint(proposed.MultiplyPoint3x4(pivot));
+                    else if (Mode == EditMode.Reshape) DrawElementSnap(proposed);
                     else DrawSelectionSnap(m_Selection, proposed);
                 }
             }
             m_MeshHandleDisplay.Draw(motion.MultiplyPoint3x4(pivot), turn * m_MeshAxes, MeshScaleAxes,
-                handle, Handle.None, m_MeshRingNormal, translationOnly: m_MovePivot);
+                handle, Handle.None, m_MeshRingNormal, translationOnly: TranslationOnly);
             return motion;
         }
 
@@ -326,7 +328,7 @@ namespace TiltBrush
                 return;
             }
             var handle = idle && !desktop && !m_Sweeping && m_Selection.Count > 0
-                ? UpdateMeshHandleHover(ray.origin, down) : Handle.None;
+                ? UpdateHandleHover(ray.origin, down, MeshPivot) : Handle.None;
             bool handleHit = down && handle != Handle.None;
             if (handleHit) hover = m_Selection[0];
             else if (idle && down)
@@ -379,7 +381,7 @@ namespace TiltBrush
                 if (Dragging)
                 {
                     if (held || down)
-                        m_LastMeshMotion = MeshHandleMotion(ray.origin, snapPressure, !held, out _);
+                        m_LastMeshMotion = ConstrainedHandleMotion(ray.origin, snapPressure, !held, out _);
                     if (!held)
                     {
                         var pivot = m_LastMeshMotion.MultiplyPoint3x4(m_MeshHandles.Pivot);
@@ -463,7 +465,7 @@ namespace TiltBrush
                 }
             }
             if (constrained)
-                motion = MeshHandleMotion(ray.origin, snapPressure, !held, out worldTurn);
+                motion = ConstrainedHandleMotion(ray.origin, snapPressure, !held, out worldTurn);
             else if (Dragging && targets.Count == 1)
             {
                 var target = targets[0];

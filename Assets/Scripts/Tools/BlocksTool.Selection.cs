@@ -6,6 +6,7 @@ using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Handle = TiltBrush.TransformHandles.Handle;
 
 namespace TiltBrush
 {
@@ -105,7 +106,7 @@ namespace TiltBrush
                 // the held action from selection history to sketch history.
                 SketchControlsScript.m_Instance.ConsumeUndoRedoHold(undo, redo);
                 if (undo ? m_SweepCursor == 0 : m_SweepCursor == m_SweepSteps.Count) return true;
-                m_PreviewBatch?.ForgetSelection();
+                InvalidateElementSelection();
                 var step = m_SweepSteps[undo ? --m_SweepCursor : m_SweepCursor++];
                 if (!undo)
                 {
@@ -180,7 +181,7 @@ namespace TiltBrush
         {
             m_SelectCoplanar = !m_SelectCoplanar;
             if (!m_SelectCoplanar) return;
-            m_PreviewBatch?.ForgetSelection();
+            InvalidateElementSelection();
             foreach (var item in m_Selection)
                 if (item.Kind == Element.Face) m_SweptElements.Add(ElementKey(item));
             // Expand only the original seeds. Newly appended faces may have slightly different planes.
@@ -199,7 +200,7 @@ namespace TiltBrush
         private void AddElement(FaceHit hit)
         {
             if (!m_SweptElements.Add(ElementKey(hit))) return;
-            m_PreviewBatch?.ForgetSelection();
+            InvalidateElementSelection();
             m_Selection.Add(hit);
             if (m_SelectCoplanar && hit.Kind == Element.Face) ExpandConnected(hit);
             if (!m_Sweeping) m_SweptElements.Clear();
@@ -316,7 +317,7 @@ namespace TiltBrush
                 else if (kept != i) m_Selection[kept] = hit;
                 kept++;
             }
-            if (moved || kept != m_Selection.Count) m_PreviewBatch?.ForgetSelection();
+            if (moved || kept != m_Selection.Count) InvalidateElementSelection();
             if (kept == m_Selection.Count) return true;
             m_Selection.RemoveRange(kept, m_Selection.Count - kept);
             return false;
@@ -402,21 +403,34 @@ namespace TiltBrush
             return nearest;
         }
 
-        private bool SelectionContainsTip(Vector3 tip)
+        private Bounds? m_ElementBounds;
+        private PreviewBatch m_ElementSnapBatch;
+
+        private void InvalidateElementSelection()
         {
-            // Rebuild on demand so partial deselection and mesh edits can shrink the bounds.
+            m_ElementBounds = null;
+            m_PreviewBatch?.ForgetSelection();
+        }
+
+        // Cache in native model space so moving the canvas need not move every
+        // selected vertex just to draw the handles.
+        private Bounds ElementBounds()
+        {
+            if (m_ElementBounds.HasValue) return m_ElementBounds.Value;
             var first = m_Selection[0];
-            var frame = first.NativeModelToWorld;
             int seed = first.Face.vertexIds[first.Kind == Element.Face ? 0 : first.Index];
             var bounds = new Bounds(first.Mesh.VertexPositionInModelCoords(seed), Vector3.zero);
             foreach (var item in m_Selection)
-            {
                 foreach (int id in ElementIds(item))
-                {
                     bounds.Encapsulate(item.Mesh.VertexPositionInModelCoords(id));
-                }
-            }
+            m_ElementBounds = bounds;
+            return bounds;
+        }
 
+        private bool SelectionContainsTip(Vector3 tip)
+        {
+            var frame = m_Selection[0].NativeModelToWorld;
+            var bounds = ElementBounds();
             // Match Open Blocks' scale-dependent padding in model coordinates.
             float worldScale = frame.MultiplyVector(Vector3.right).magnitude / App.METERS_TO_UNITS;
             bounds.size *= 1f + 0.1f * worldScale;
@@ -446,10 +460,23 @@ namespace TiltBrush
                 CancelGesture();
                 return;
             }
+            // Handles only appear after a sweep. A new direct grab still uses the
+            // normal element picker, including its vertex weld and face snap rules.
+            var handle = Mode == EditMode.Reshape && !desktop && !m_Sweeping && m_Selection.Count > 0
+                ? UpdateHandleHover(ray.origin, down,
+                    m_Selection[0].NativeModelToWorld.MultiplyPoint3x4(ElementBounds().center))
+                : Handle.None;
+            if (handle != Handle.None)
+            {
+                if (down) BeginElementDrag(m_Selection[0], ray.origin, rotation);
+                if (m_Outline != null) m_Outline.enabled = false;
+                DrawSelected(false);
+                return;
+            }
             bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry);
             if (!down && !held && !m_Sweeping && RemovePickReleased(desktop, found ? hit : default))
             {
-                if (m_Selection.RemoveAll(item => SameElement(item, hit)) > 0) m_PreviewBatch?.ForgetSelection();
+                if (m_Selection.RemoveAll(item => SameElement(item, hit)) > 0) InvalidateElementSelection();
             }
             var grab = hit;
             bool startDrag = down && !m_Sweeping && PrepareElementGrab(ref grab, ray.origin, desktop);
@@ -464,13 +491,7 @@ namespace TiltBrush
                     if (!desktop) RecordSweepStep(first, m_Selection.Count - first);
                 }
             }
-            else if (startDrag)
-            {
-                m_Target = grab;
-                m_StartPosition = ray.origin;
-                m_StartRotation = rotation;
-                BeginSurfacePreview();
-            }
+            else if (startDrag) BeginElementDrag(grab, ray.origin, rotation);
 
             bool overlay = DrawNearbyTopology(ray, desktop, hit);
             if (found && overlay)
@@ -483,6 +504,29 @@ namespace TiltBrush
             else if (!desktop) ShowPoint(ray.origin);
             else if (m_Outline != null) m_Outline.enabled = false;
             DrawSelected(false);
+        }
+
+        private void BeginElementDrag(FaceHit grab, Vector3 position, Quaternion rotation)
+        {
+            m_Target = grab;
+            m_StartPosition = position;
+            m_StartRotation = rotation;
+            m_ProjectFaces = m_GridStep = false;
+            m_NormalPull = null;
+            BeginSurfacePreview();
+        }
+
+        private void DrawElementSnap(Matrix4x4 motion)
+        {
+            m_ElementSnapBatch ??= new PreviewBatch();
+            if (!m_ElementSnapBatch.Begin()) return;
+            foreach (var hit in m_Selection)
+            {
+                var proposed = hit;
+                proposed.LocalToWorld = motion * hit.LocalToWorld;
+                m_ElementSnapBatch.AddSelection(proposed);
+            }
+            m_ElementSnapBatch.Flush(gameObject.layer, false);
         }
 
         private static bool SnapHeld(bool desktop) => desktop
@@ -724,7 +768,18 @@ namespace TiltBrush
             var singleVertex = !desktop && held && Mode == EditMode.Reshape &&
                 m_Selection.Count == 1 && m_Target.Kind == Element.Vertex ? m_PreviewParts[0] : null;
             bool wasAutoWeld = wasValid && singleVertex != null && singleVertex.AutoWelded;
-            var motion = DragMotion(ray, rotation, desktop, delta, out _);
+            Matrix4x4 motion;
+            if (m_MeshHandles.Active > Handle.Center)
+            {
+                motion = ConstrainedHandleMotion(ray.origin, MoveSnapPressure(desktop), !held, out _);
+            }
+            else
+            {
+                motion = DragMotion(ray, rotation, desktop, delta, out var turn);
+                if (m_MeshHandles.Active == Handle.Center)
+                    m_MeshHandleDisplay.Draw(motion.MultiplyPoint3x4(m_MeshHandles.Pivot), turn * m_MeshAxes,
+                        MeshScaleAxes, Handle.Center, Handle.None, m_MeshRingNormal, translationOnly: TranslationOnly);
+            }
             int previousTaperSteps = m_TaperSteps;
             float taper = 1;
             if (Mode == EditMode.Extrude)
@@ -770,7 +825,7 @@ namespace TiltBrush
         {
             if (m_Selection.Count == 0)
             {
-                m_PreviewBatch?.ForgetSelection();
+                InvalidateElementSelection();
                 PreparePreviewLines(0, false);
                 return;
             }

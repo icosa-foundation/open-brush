@@ -373,9 +373,30 @@ namespace TiltBrush
         {
             var widget = m_Target.Widget;
             var edits = m_PreviewParts.Where(p => p.Accepted != null).Select(p => (p.Hit, p.Accepted)).ToArray();
+            // A handle edit may be one of several adjustments to the same selection.
+            // Direct grabs and extrusions retain their usual release behaviour.
+            bool keep = m_MeshHandles.Active != TransformHandles.Handle.None;
+            var picks = keep ? m_Selection.ToArray() : null;
+            List<int> slots = null;
+            Dictionary<int, int> partBySlot = null;
+            if (keep && edits.Length > 0)
+            {
+                slots = new List<int>(m_PreviewParts.Count);
+                partBySlot = new Dictionary<int, int>(m_PreviewParts.Count);
+                foreach (var part in m_PreviewParts)
+                {
+                    partBySlot.Add(part.Hit.DocumentIndex, slots.Count);
+                    slots.Add(part.Hit.DocumentIndex);
+                }
+            }
+            var canvas = widget.Canvas;
             CancelGesture();
-            if (edits.Length == 0) return;
-            widget.EditBlocksMeshes(doc =>
+            if (edits.Length == 0)
+            {
+                if (keep) m_Selection.AddRange(picks);
+                return;
+            }
+            bool applied = widget.EditBlocksMeshes(doc =>
             {
                 var result = new List<MMesh>(doc.meshes);
                 foreach (var (hit, revision) in edits)
@@ -384,7 +405,29 @@ namespace TiltBrush
                     result[hit.DocumentIndex] = revision;
                 }
                 return result;
-            });
+            }, selectedSlots: slots);
+            if (!keep) return;
+            if (!applied)
+            {
+                if (picks.All(Current)) m_Selection.AddRange(picks);
+                return;
+            }
+
+            // The edit can adopt the widget into the layer model. Resolve the
+            // remapped slots and retain only elements whose loops survived intact.
+            var parts = ResolveMeshSelection(canvas, slots);
+            if (parts == null) return;
+            foreach (var pick in picks)
+            {
+                var hit = parts[partBySlot[pick.DocumentIndex]];
+                if (!hit.Mesh.TryGetFace(pick.Face.id, out hit.Face) ||
+                    (!hit.Mesh.SharesTopology(pick.Mesh) &&
+                     !hit.Face.vertexIds.SequenceEqual(pick.Face.vertexIds))) continue;
+                hit.Kind = pick.Kind;
+                hit.Index = pick.Index;
+                hit.Point = hit.Vertex(hit.Face.vertexIds[hit.Kind == Element.Face ? 0 : hit.Index]);
+                m_Selection.Add(hit);
+            }
         }
 
         private bool EvaluateSurface(Matrix4x4 motion, float taper, bool preview)

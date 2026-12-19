@@ -214,6 +214,8 @@ namespace TiltBrush
             m_TopologyOverlay = null;
             m_PreviewBatch?.Dispose();
             m_PreviewBatch = null;
+            m_ElementSnapBatch?.Dispose();
+            m_ElementSnapBatch = null;
             m_RegionMesh = null;
             m_RegionSeed = null;
             m_RegionFaces.Clear();
@@ -269,7 +271,7 @@ namespace TiltBrush
             ClearPartPreview();
             ClearBooleanPreview();
             ClearSurfacePreview();
-            m_PreviewBatch?.ForgetSelection();
+            InvalidateElementSelection();
             ClearMovePreview();
             if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
