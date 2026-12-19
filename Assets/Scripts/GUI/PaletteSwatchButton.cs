@@ -11,6 +11,8 @@ namespace TiltBrush
         private Color m_SwatchColor = Color.white;
         private Color m_InteractionColor = Color.white;
         [SerializeField] private Texture2D m_SelectedTexture;
+        // Some palette textures place the checkmark in a corner of the transparent quad.
+        [SerializeField] private Vector2 m_SelectedOverlayOffset;
         private GameObject m_SelectedOverlay;
         private Material m_SelectedMaterial;
 
@@ -34,7 +36,8 @@ namespace TiltBrush
                 m_SelectedOverlay = new GameObject("Selected palette slot");
                 m_SelectedOverlay.layer = gameObject.layer;
                 m_SelectedOverlay.transform.SetParent(transform, false);
-                m_SelectedOverlay.transform.localPosition = new Vector3(0, 0, -.01f);
+                m_SelectedOverlay.transform.localPosition =
+                    new Vector3(m_SelectedOverlayOffset.x, m_SelectedOverlayOffset.y, -.01f);
                 m_SelectedOverlay.AddComponent<MeshFilter>().sharedMesh = GetComponent<MeshFilter>().sharedMesh;
                 // The button shader is opaque; its transparent pixels would cover
                 // the selected colour. Use the existing palette cutout shader.

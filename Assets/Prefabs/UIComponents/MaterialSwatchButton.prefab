@@ -124,6 +124,7 @@ MonoBehaviour:
   m_HoverScale: 1.1
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
+  m_SelectedOverlayOffset: {x: 0.30724, y: -0.31986}
   m_SelectedTexture: {fileID: 2800000, guid: ced4f608569811f49a9ad00156a7030f, type: 3}
   references:
     version: 2
