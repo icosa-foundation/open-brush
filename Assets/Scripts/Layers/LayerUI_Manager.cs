@@ -35,14 +35,11 @@ namespace TiltBrush.Layers
         private int m_StartingCanvasIndex;
         private bool m_RefreshNavButtons;
 
-        [SerializeField] private TriggerControls m_Triggers;
-
-        // Reserve the last row only while a trigger is being edited.
-        private int WidgetsPerPage => m_Widgets.Count - (m_Triggers?.HasWidget == true ? 1 : 0);
+        private int m_PickerRevision;
+        private int WidgetsPerPage => m_Widgets.Count;
         internal CanvasScript LayerAt(int index) =>
             index >= 0 && index < m_Canvases.Count ? m_Canvases[index] : null;
 
-        internal void RefreshTriggerRows() => GotoPage(CurrentPageIndex);
         private int LastPageIndex => (m_Canvases.Count + WidgetsPerPage - 1) / WidgetsPerPage - 1;
         private int CurrentPageIndex => m_StartingCanvasIndex / WidgetsPerPage;
 
@@ -64,7 +61,7 @@ namespace TiltBrush.Layers
             {
                 var widget = m_Widgets[i];
                 int canvasIndex = i + m_StartingCanvasIndex;
-                if (i >= WidgetsPerPage || canvasIndex >= m_Canvases.Count)
+                if (canvasIndex >= m_Canvases.Count)
                 {
                     widget.SetActive(false);
                     continue;
@@ -79,9 +76,9 @@ namespace TiltBrush.Layers
                 // Active button means hidden layer
                 widget.GetComponentInChildren<ToggleVisibilityLayerButton>().SetButtonActivation(!canvas.isActiveAndEnabled);
                 var focus = widget.GetComponentInChildren<FocusLayerButton>();
-                bool picking = m_Triggers?.PickingLayer == true;
-                focus.SetButtonAvailable(!picking || canvas != m_Triggers.Owner);
-                focus.SetButtonActivation(canvas == (picking ? m_Triggers.Target : App.ActiveCanvas));
+                var picker = TriggerControls.LayerPicker;
+                focus.SetButtonAvailable(picker == null || picker.CanAssign(canvas));
+                focus.SetButtonActivation(canvas == (picker != null ? picker.Target : App.ActiveCanvas));
 
                 widget.GetComponentInChildren<SquashLayerButton>(includeInactive: true).gameObject.SetActive(canvasIndex != 0);
                 widget.GetComponentInChildren<LayerPopupButton>(includeInactive: true).gameObject.SetActive(true);
@@ -95,7 +92,11 @@ namespace TiltBrush.Layers
 
         private void LateUpdate()
         {
-            m_Triggers?.Refresh();
+            if (m_PickerRevision != TriggerControls.PickerRevision)
+            {
+                m_PickerRevision = TriggerControls.PickerRevision;
+                ResetUI();
+            }
             if (m_RefreshNavButtons)
             {
                 // Can't do this in RefreshUI because the it doesn't take effect if the button is being interacted with
@@ -160,9 +161,9 @@ namespace TiltBrush.Layers
         public void SetActiveLayer(GameObject widget)
         {
             var newActiveCanvas = GetCanvasFromWidget(widget);
-            if (m_Triggers?.PickingLayer == true)
+            if (TriggerControls.LayerPicker != null)
             {
-                m_Triggers.AssignLayer(newActiveCanvas);
+                TriggerControls.LayerPicker.AssignLayer(newActiveCanvas);
                 return;
             }
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ActivateLayerCommand(newActiveCanvas));

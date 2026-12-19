@@ -43,6 +43,7 @@ namespace TiltBrush
         public abstract StencilType PortalShapeType { get; }
 
         public TriggerSettings Settings { get; private set; }
+        public int SettingsRevision { get; private set; }
         public string Destination
         {
             get => m_Destination;
@@ -54,6 +55,7 @@ namespace TiltBrush
         public void Configure(TriggerSettings settings)
         {
             Settings = settings;
+            ++SettingsRevision;
             UpdateAppearance();
             if (m_Destination != settings.Destination)
             {

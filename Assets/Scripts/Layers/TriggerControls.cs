@@ -8,167 +8,291 @@ using UnityEngine.Localization.Settings;
 
 namespace TiltBrush.Layers
 {
-    // The last touched trigger owns the controls until the artist touches another trigger.
+    // Edits the last touched trigger. Only the active target picker intercepts Layers clicks.
     public sealed class TriggerControls : MonoBehaviour
     {
-        [SerializeField] private LayerUI_Manager m_Layers;
+        [System.Serializable]
+        private class Row
+        {
+            public GameObject Root;
+            public OpenListPickerPopupButton Action;
+            public TextActionButton Target;
+            public ActionButton Remove;
+            [System.NonSerialized] public string TargetName;
+        }
+
         [SerializeField] private GameObject m_Controls;
-        [SerializeField] private ActionButton m_Show;
-        [SerializeField] private ActionButton m_Hide;
-        [SerializeField] private ActionButton m_Toggle;
-        [SerializeField] private ActionButton m_Load;
-        [SerializeField] private ActionButton m_Invisible;
-        [SerializeField] private ActionButton m_Visible;
-        [SerializeField] private ActionButton m_Thumbnail;
-        [SerializeField] private ActionButton m_Target;
-        [SerializeField] private TextMeshPro m_TargetLabel;
+        [SerializeField] private TextMeshPro m_Empty;
+        [SerializeField] private Row[] m_Rows;
+        [SerializeField] private ActionButton m_Add;
+        [SerializeField] private OpenListPickerPopupButton m_Appearance;
+        [SerializeField] private TextMeshPro m_CreateLabel, m_ViewLabel, m_AddLabel;
+        [SerializeField] private TextMeshPro m_AppearanceHeading, m_ActionsHeading;
+
+        private static readonly TriggerAction[] Actions =
+        {
+            TriggerAction.ShowLayer, TriggerAction.HideLayer, TriggerAction.ToggleLayer, TriggerAction.LoadSketch
+        };
+        private static readonly TriggerAppearance[] Appearances =
+        {
+            TriggerAppearance.Invisible, TriggerAppearance.Visible, TriggerAppearance.Thumbnail
+        };
+        [SerializeField] private NavButton m_Previous, m_Next;
+        [SerializeField] private TextMeshPro m_PageLabel;
 
         private TriggerWidgetBase m_Widget;
-        private TriggerSettings m_Displayed;
-        private string m_TargetName;
+        private int m_Revision;
+        private int m_Page;
+        private int m_Picking = -1;
         private static TriggerWidgetBase s_AssigningSketch;
+        internal static TriggerControls LayerPicker { get; private set; }
+        internal static int PickerRevision { get; private set; }
+        internal CanvasScript Target => IsCurrent && m_Picking >= 0 ? m_Widget.Settings[m_Picking].Target : null;
 
-        public bool HasWidget => m_Widget != null;
-        public bool PickingLayer { get; private set; }
-        public CanvasScript Target => HasWidget ? m_Widget.Settings.Target : null;
-        public CanvasScript Owner => HasWidget ? m_Widget.OwnerLayer : null;
+        private bool IsCurrent => m_Widget != null && m_Widget == TriggerWidgetBase.LastTouched &&
+            m_Widget.gameObject.activeInHierarchy && m_Widget.SettingsRevision == m_Revision;
+        private int First => m_Page * m_Rows.Length;
+        private int LastPage => (m_Widget.Settings.Count - 1) / m_Rows.Length;
 
         private void OnEnable()
         {
             LocalizationSettings.SelectedLocaleChanged += LocaleChanged;
-            if (HasWidget) { Display(); }
+            m_Widget = null;
+            m_Controls.SetActive(false);
+            m_Empty.gameObject.SetActive(true);
+            if (didStart) { Display(); }
         }
 
         private void OnDisable()
         {
             LocalizationSettings.SelectedLocaleChanged -= LocaleChanged;
+            CancelPicking();
         }
 
-        private void LocaleChanged(Locale locale)
-        {
-            if (HasWidget) { Display(); }
-        }
+        private void LocaleChanged(Locale locale) => Display();
 
         public void EnterViewOnly()
         {
-            PickingLayer = false;
-            m_Layers.RefreshTriggerRows();
+            CancelPicking();
             SketchControlsScript.m_Instance.ViewOnly(true);
             SketchControlsScript.m_Instance.EatGazeObjectInput();
         }
 
-        public void Refresh()
+        public void AddTrigger() => CreateTrigger(null);
+
+        internal static void CreateTrigger(CanvasScript target)
+        {
+            var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
+            var command = new CreateWidgetCommand(WidgetManager.m_Instance.PortalWidgetPrefab,
+                TrTransform.TR(brush.position, brush.rotation), forceTransform: true);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+            var trigger = (TriggerWidgetBase)command.Widget;
+            trigger.Configure(TriggerSettings.ForLayer(target));
+            trigger.SelectForEditing();
+            SketchControlsScript.m_Instance.EatGazeObjectInput();
+        }
+
+        private void Start() => Display();
+
+        private static void SetChoices(OpenListPickerPopupButton picker, int index, string[] labels)
+        {
+            picker.m_Items.Clear();
+            picker.m_Items.AddRange(labels);
+            picker.ItemIndex = Mathf.Clamp(index, 0, labels.Length - 1);
+            picker.ButtonLabel = labels[picker.ItemIndex];
+        }
+
+        private void LateUpdate()
         {
             var last = TriggerWidgetBase.LastTouched;
             if (last == null || !last.gameObject.activeInHierarchy) { last = null; }
             if (!ReferenceEquals(last, m_Widget))
             {
+                CancelPicking();
                 m_Widget = last;
-                PickingLayer = false;
-                m_Controls.SetActive(HasWidget);
-                m_Layers.RefreshTriggerRows();
-                if (HasWidget) { Display(); }
+                m_Page = 0;
+                Display();
                 return;
             }
-            if (!HasWidget) { return; }
-            var current = m_Widget.Settings;
-            if (current.Action != m_Displayed.Action || current.Appearance != m_Displayed.Appearance ||
-                current.Target != m_Displayed.Target || current.Destination != m_Displayed.Destination ||
-                m_TargetName != (current.Target != null ? current.Target.name : null))
+            if (m_Widget == null) { return; }
+            if (m_Widget.SettingsRevision != m_Revision ||
+                (m_Picking >= 0 && !PanelManager.m_Instance.IsPanelOpen(BasePanel.PanelType.LayersPanel)))
             {
-                PickingLayer = false;
+                CancelPicking();
                 Display();
-                m_Layers.RefreshTriggerRows();
+                return;
+            }
+            var settings = m_Widget.Settings;
+            for (int i = 0; i < m_Rows.Length && First + i < settings.Count; ++i)
+            {
+                var layer = settings[First + i].Target;
+                if (m_Rows[i].TargetName != (layer != null ? layer.name : null))
+                {
+                    Display();
+                    break;
+                }
             }
         }
 
+        public void GotoPage(int page)
+        {
+            if (!IsCurrent) { return; }
+            CancelPicking();
+            m_Page = Mathf.Clamp(page, 0, LastPage);
+            Display();
+        }
+
+        public void AdvancePage(int delta) => GotoPage(m_Page + delta);
+
         private void Display()
         {
-            m_Displayed = m_Widget.Settings;
-            m_TargetName = Target != null ? Target.name : null;
-            bool sketch = m_Displayed.Action == TriggerAction.LoadSketch;
-            m_Show.SetButtonSelected(m_Displayed.Action == TriggerAction.ShowLayer);
-            m_Hide.SetButtonSelected(m_Displayed.Action == TriggerAction.HideLayer);
-            m_Toggle.SetButtonSelected(m_Displayed.Action == TriggerAction.ToggleLayer);
-            m_Load.SetButtonSelected(sketch);
-            m_Invisible.SetButtonSelected(m_Displayed.Appearance == TriggerAppearance.Invisible);
-            m_Visible.SetButtonSelected(m_Displayed.Appearance == TriggerAppearance.Visible);
-            m_Thumbnail.SetButtonAvailable(sketch);
-            m_Thumbnail.SetButtonSelected(m_Displayed.Appearance == TriggerAppearance.Thumbnail);
+            m_CreateLabel.text = Label("ADD");
+            m_ViewLabel.text = Label("VIEW");
+            m_Controls.SetActive(m_Widget != null);
+            m_Empty.gameObject.SetActive(m_Widget == null);
+            if (m_Widget == null)
+            {
+                m_Empty.text = Label("EMPTY");
+                return;
+            }
+            m_Revision = m_Widget.SettingsRevision;
+            var settings = m_Widget.Settings;
+            m_Page = Mathf.Min(m_Page, LastPage);
+            bool sketch = settings.Action == TriggerAction.LoadSketch;
+            m_AppearanceHeading.text = Label("APPEARANCE");
+            m_ActionsHeading.text = Label("ACTIONS");
+            m_AddLabel.text = Label("ADD_SHORT");
+            var appearances = sketch
+                ? new[] { Label("HIDDEN"), Label("OUTLINE"), Label("IMAGE") }
+                : new[] { Label("HIDDEN"), Label("OUTLINE") };
+            int appearance = System.Array.IndexOf(Appearances, settings.Appearance);
+            SetChoices(m_Appearance, appearance, appearances);
 
-            string target = sketch ? m_Displayed.Destination : m_TargetName;
-            m_Target.SetButtonSelected(PickingLayer);
-            m_TargetLabel.text = PickingLayer ? Label("CANCEL_TARGET") :
-                string.IsNullOrEmpty(target) ? Label("NONE") : target;
-            m_Target.SetDescriptionText(Label(PickingLayer ? "CANCEL_TARGET" :
-                sketch ? "DESTINATION" : "TARGET"), target);
+            var actions = settings.Count == 1
+                ? new[] { Label("SHOW"), Label("HIDE"), Label("TOGGLE_SHORT"), Label("LOAD") }
+                : new[] { Label("SHOW"), Label("HIDE"), Label("TOGGLE_SHORT") };
+            m_Add.SetButtonAvailable(!sketch);
+            m_AddLabel.alpha = sketch ? .4f : 1f;
+            m_Previous.SetButtonAvailable(m_Page > 0);
+            m_Next.SetButtonAvailable(m_Page < LastPage);
+            m_PageLabel.text = $"{m_Page + 1} / {LastPage + 1}";
+            for (int i = 0; i < m_Rows.Length; ++i)
+            {
+                var row = m_Rows[i];
+                int index = First + i;
+                row.Root.SetActive(index < settings.Count);
+                if (index >= settings.Count) { continue; }
+
+                var entry = settings[index];
+                SetChoices(row.Action, System.Array.IndexOf(Actions, entry.Action), actions);
+                row.Remove.SetButtonAvailable(settings.Count > 1);
+                row.TargetName = entry.Target != null ? entry.Target.name : null;
+                string target = sketch ? settings.Destination : row.TargetName;
+                bool picking = index == m_Picking;
+                row.Target.SetButtonSelected(picking);
+                row.Target.m_ButtonLabel = picking ? Label("CANCEL") :
+                    string.IsNullOrEmpty(target) ? Label(sketch ? "CHOOSE_SKETCH" : "CHOOSE_LAYER") : target;
+                row.Target.GetComponentInChildren<TextMeshPro>().text = row.Target.m_ButtonLabel;
+                row.Target.SetDescriptionText(Label(picking ? "CANCEL_TARGET" :
+                    sketch ? "DESTINATION" : "TARGET"), target);
+            }
         }
 
         private static string Label(string key) =>
             new LocalizedString("Strings", $"TRIGGER_{key}").GetLocalizedString();
 
-        public void ShowLayer() => SetAction(TriggerAction.ShowLayer);
-        public void HideLayer() => SetAction(TriggerAction.HideLayer);
-        public void ToggleLayer() => SetAction(TriggerAction.ToggleLayer);
-        public void LoadSketch() => SetAction(TriggerAction.LoadSketch);
-
-        private void SetAction(TriggerAction action)
+        public void AddAction()
         {
-            if (!HasWidget) { return; }
+            if (!IsCurrent || m_Widget.Settings.Action == TriggerAction.LoadSketch) { return; }
             var settings = m_Widget.Settings;
-            if (settings.Action == action) { return; }
-            settings.Action = action;
-            if (settings.Action == TriggerAction.LoadSketch)
-            {
-                settings.Target = null;
-                settings.Appearance = TriggerAppearance.Thumbnail;
-            }
-            else if (settings.Appearance == TriggerAppearance.Thumbnail)
-            {
-                settings.Appearance = TriggerAppearance.Invisible;
-            }
-            if (settings.Action != TriggerAction.LoadSketch) { settings.Destination = null; }
-            Edit(m_Widget, settings);
+            m_Page = settings.Count / m_Rows.Length;
+            Apply(settings.WithLayerAction(settings.Count, TriggerAction.ToggleLayer, null));
         }
 
-        public void Invisible() => SetAppearance(TriggerAppearance.Invisible);
-        public void Visible() => SetAppearance(TriggerAppearance.Visible);
-        public void Thumbnail() => SetAppearance(TriggerAppearance.Thumbnail);
-
-        private void SetAppearance(TriggerAppearance appearance)
+        public void RemoveAction(int row)
         {
-            if (!HasWidget || m_Widget.Settings.Appearance == appearance) { return; }
+            if (!IsCurrent || m_Widget.Settings.Count <= 1) { return; }
+            Apply(m_Widget.Settings.WithoutAction(First + row));
+        }
+
+        public void ChooseAction(OpenListPickerPopupButton picker)
+        {
+            if (!IsCurrent) { return; }
+            int row = System.Array.FindIndex(m_Rows, r => r.Action == picker);
+            var settings = m_Widget.Settings;
+            int index = First + row;
+            if (row < 0 || index >= settings.Count) { return; }
+            var action = Actions[picker.ItemIndex];
+            if (settings[index].Action == action) { return; }
+            if (action == TriggerAction.LoadSketch)
+            {
+                if (settings.Count == 1) { Apply(TriggerSettings.ForSketch(null)); }
+                return;
+            }
+            Apply(settings.WithLayerAction(index, action, settings[index].Target));
+        }
+
+        public void ChooseAppearance(OpenListPickerPopupButton picker)
+        {
+            var appearance = Appearances[picker.ItemIndex];
+            if (!IsCurrent || m_Widget.Settings.Appearance == appearance) { return; }
             var settings = m_Widget.Settings;
             settings.Appearance = appearance;
-            Edit(m_Widget, settings);
+            Apply(settings);
         }
 
-        public void PickTarget()
+        private void CancelPicking()
         {
-            if (!HasWidget) { return; }
+            if (LayerPicker == this)
+            {
+                LayerPicker = null;
+                ++PickerRevision;
+            }
+            m_Picking = -1;
+        }
+
+        public void PickTarget(int row)
+        {
+            if (!IsCurrent) { return; }
             if (m_Widget.Settings.Action == TriggerAction.LoadSketch)
             {
                 s_AssigningSketch = m_Widget;
                 SketchControlsScript.m_Instance.IssueGlobalCommand(SketchControlsScript.GlobalCommands.Sketchbook);
                 return;
             }
-            PickingLayer = !PickingLayer;
-            Display();
-            m_Layers.RefreshTriggerRows();
-        }
-
-        public void AssignLayer(CanvasScript layer)
-        {
-            if (!HasWidget || layer == Owner) { return; }
-            var settings = m_Widget.Settings;
-            PickingLayer = false;
-            if (settings.Target != layer)
+            bool cancel = m_Picking == First + row;
+            CancelPicking();
+            if (!cancel)
             {
-                settings.Target = layer;
-                Edit(m_Widget, settings);
+                m_Picking = First + row;
+                LayerPicker = this;
+                ++PickerRevision;
+                InteractionsPanel.OpenBeside(GetComponent<InteractionsPanel>());
             }
             Display();
-            m_Layers.RefreshTriggerRows();
+        }
+
+        internal bool CanAssign(CanvasScript layer) => IsCurrent && layer != null &&
+            layer != m_Widget.OwnerLayer && !m_Widget.Settings.ContainsTarget(layer, m_Picking);
+
+        internal void AssignLayer(CanvasScript layer)
+        {
+            if (m_Picking < 0 || !CanAssign(layer)) { return; }
+            if (Target == layer)
+            {
+                CancelPicking();
+                Display();
+                return;
+            }
+            var settings = m_Widget.Settings;
+            Apply(settings.WithLayerAction(m_Picking, settings[m_Picking].Action, layer));
+        }
+
+        private void Apply(TriggerSettings settings)
+        {
+            CancelPicking();
+            Edit(m_Widget, settings);
+            Display();
         }
 
         public static void CancelSketchAssignment() => s_AssigningSketch = null;

@@ -27,14 +27,8 @@ namespace TiltBrush
         public void AddTrigger()
         {
             if (m_Target == null || m_Target == App.ActiveCanvas) { return; }
-            var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
-            var command = new CreateWidgetCommand(WidgetManager.m_Instance.PortalBoxWidgetPrefab,
-                TrTransform.TR(brush.position, brush.rotation), forceTransform: true);
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
-            var trigger = (TriggerWidgetBase)command.Widget;
-            trigger.Configure(TriggerSettings.ForLayer(m_Target));
-            trigger.SelectForEditing();
-            SketchControlsScript.m_Instance.EatGazeObjectInput();
+            TriggerControls.CreateTrigger(m_Target);
+            InteractionsPanel.OpenBeside(GetParentPanel());
             RequestClose(true);
         }
 
