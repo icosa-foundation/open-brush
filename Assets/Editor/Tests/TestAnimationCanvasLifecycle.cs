@@ -2618,6 +2618,9 @@ namespace TiltBrush.Tests
             last.SetParent(null);
             manager.SetUnmaterializedDrawing(1, 3, new[] { last }, TrTransform.identity);
             manager.SelectTimelineFrame(1, 0);
+            // Reproduce a visible IMM stroke without requiring a graphics device.
+            held.Uncreate();
+            held.IsDeferredPaint = true;
             AnimationUI_Manager.KeyFrameOperation squash;
             manager.ConfigurePlaybackDiagnosticsForTests(true, false);
             try
@@ -2636,7 +2639,7 @@ namespace TiltBrush.Tests
             {
                 var combined = manager.GetTimelineCanvas(0, frame);
                 return SketchMemoryScript.m_Instance.GetMemoryList
-                    .Where(s => s.Canvas == combined).Select(s => s.m_Color).ToArray();
+                    .Where(s => s.Canvas == combined && s.IsGeometryEnabled).Select(s => s.m_Color).ToArray();
             }
 
             Assert.AreEqual(6, manager.GetTimelineLength());
@@ -2646,6 +2649,9 @@ namespace TiltBrush.Tests
             CollectionAssert.AreEqual(new[] { Color.green }, Colors(2));
             CollectionAssert.AreEqual(new[] { Color.blue }, Colors(3));
 
+            Assert.IsTrue(held.IsDeferredPaint);
+            held.IsDeferredPaint = false;
+            held.Recreate(canvas: top);
             manager.RestoreKeyFrameOperation(squash, (1, 0));
             Assert.AreEqual(1, manager.Timeline[0].Frames.Count);
             Assert.AreSame(bottom, manager.GetTimelineCanvas(0, 0));

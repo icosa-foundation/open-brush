@@ -3231,6 +3231,14 @@ namespace TiltBrush.FrameAnimation
             }
         }
 
+        // Squash and duplicate read the source points directly. Iterating their
+        // inputs must not start an interactive edit on each background frame.
+        private CanvasScript ResolveCopySource(int track, int frame)
+        {
+            var canvas = Timeline[track].Frames[frame].Canvas;
+            return canvas != null ? canvas : GetOrCreateContentCanvas(track, frame);
+        }
+
         // Newly read drawings may still have their strokes in memory without a Canvas.
         // Attach only when an edit needs the drawing. Scrubbing stays read-only.
         private CanvasScript ResolveEditingCanvas(int track, int frame)
@@ -4118,7 +4126,7 @@ namespace TiltBrush.FrameAnimation
 
         internal IEnumerable<Stroke> GetDrawingMemoryStrokes(CanvasScript canvas)
         {
-            // Layer APIs and frame copying require editable brush geometry. Do not
+            // Layer APIs require editable brush geometry. Do not
             // let them interpret an unbuilt brush as a deleted Undo entry.
             if (m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == canvas)
                 FinishImmPaintEdit();
@@ -4750,7 +4758,7 @@ namespace TiltBrush.FrameAnimation
             {
                 var frames = Timeline[track].Frames;
                 if (frame >= frames.Count) return null;
-                var canvas = ResolveEditingCanvas(track, frame);
+                var canvas = ResolveCopySource(track, frame);
                 if (!strokes.ContainsKey(canvas)) strokes.Add(canvas, new List<Stroke>());
                 return canvas;
             }
@@ -4829,7 +4837,10 @@ namespace TiltBrush.FrameAnimation
                 var copy = SketchMemoryScript.m_Instance.DuplicateStroke(
                     stroke, newCanvas, batched ? null : change);
                 if (batched && change.HasValue) copy.TransformGeometryInPlace(change.Value);
-                if (stroke.m_Type == Stroke.Type.NotCreated || !stroke.IsGeometryEnabled)
+                // Deferred paint is visible in IMM. Only hide copies of strokes
+                // that were actually erased or hidden on the source canvas.
+                if (!stroke.IsDeferredPaint &&
+                    (stroke.m_Type == Stroke.Type.NotCreated || !stroke.IsGeometryEnabled))
                     copy.Uncreate();
                 newStrokes.Add(copy);
             }
@@ -5335,8 +5346,8 @@ namespace TiltBrush.FrameAnimation
 
             track = index.Track;
             int destination = splitFrame ?? span.EndFrameExclusive;
-            CanvasScript oldCanvas = ResolveEditingCanvas(track, index.Start);
-            var oldStrokes = GetDrawingMemoryStrokes(oldCanvas).ToList();
+            CanvasScript oldCanvas = ResolveCopySource(track, index.Start);
+            var oldStrokes = GetOrderedDrawingStrokes(oldCanvas, memoryOnly: true).ToList();
 
             AnimationTimelineModel.Snapshot previousTimeline = CreateTimelineSnapshot();
             var createdMirrors = new List<SymmetryMirror>();
