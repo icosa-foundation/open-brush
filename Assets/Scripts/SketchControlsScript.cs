@@ -5562,7 +5562,62 @@ namespace TiltBrush
                     break;
             }
         }
-        private Dictionary<CanvasScript, bool> m_EntryVisibility;
+        private Dictionary<CanvasScript, (bool visible, TrTransform pose)> m_EntryLayers;
+        private readonly Dictionary<CanvasScript, Coroutine> m_LayerMoves = new();
+        private readonly Dictionary<Stroke, Color> m_EntryColors = new();
+
+        internal TrTransform EntryLayerPose(CanvasScript layer) =>
+            m_EntryLayers != null && m_EntryLayers.TryGetValue(layer, out var entry) ? entry.pose : layer.LocalPose;
+
+        internal bool IsLayerMoving(CanvasScript layer) => m_LayerMoves.ContainsKey(layer);
+
+        // Interpolate the artwork centre, rather than swinging it around a distant layer origin.
+        internal void AnimateLayer(CanvasScript layer, Vector3 pivot, Vector3 center, Quaternion rotation, float seconds)
+        {
+            if (!m_ViewOnly || m_EntryLayers == null || !m_EntryLayers.ContainsKey(layer)) { return; }
+            if (m_LayerMoves.TryGetValue(layer, out var previous))
+            {
+                StopCoroutine(previous);
+                m_LayerMoves.Remove(layer);
+            }
+            var start = layer.LocalPose;
+            var from = start * pivot;
+            void Apply(float t)
+            {
+                var q = Quaternion.Slerp(start.rotation, rotation, t);
+                var position = Vector3.Lerp(from, center, t) - q * (pivot * start.scale);
+                layer.LocalPose = TrTransform.TRS(position, q, start.scale);
+            }
+            IEnumerator Move()
+            {
+                float elapsed = 0;
+                while (elapsed < seconds)
+                {
+                    yield return null;
+                    if (layer == null) { break; }
+                    elapsed += Time.deltaTime;
+                    Apply(Mathf.SmoothStep(0, 1, elapsed / seconds));
+                }
+                m_LayerMoves.Remove(layer);
+            }
+            if (seconds > 0) { m_LayerMoves[layer] = StartCoroutine(Move()); }
+            else { Apply(1); }
+        }
+
+        private void StopLayerMoves()
+        {
+            foreach (var move in m_LayerMoves.Values) { StopCoroutine(move); }
+            m_LayerMoves.Clear();
+        }
+
+        internal void RememberStrokeColor(Stroke stroke)
+        {
+            if (m_ViewOnly) { m_EntryColors.TryAdd(stroke, stroke.m_Color); }
+        }
+
+        internal Color AuthoredStrokeColor(Stroke stroke) =>
+            m_EntryColors.TryGetValue(stroke, out var color) ? color : stroke.m_Color;
+
         private TrTransform m_EntryPose;
 
         // Called once per sketch, including when travelling without leaving View Only.
@@ -5570,32 +5625,38 @@ namespace TiltBrush
         {
             if (!m_ViewOnly) { return; }
             m_EntryPose = App.Scene.Pose;
-            m_EntryVisibility = App.Scene.LayerCanvases.ToDictionary(c => c, c => c.gameObject.activeSelf);
+            StopLayerMoves();
+            m_EntryColors.Clear();
+            m_EntryLayers = App.Scene.LayerCanvases.ToDictionary(c => c, c => (c.gameObject.activeSelf, c.LocalPose));
         }
 
         public void ResetViewOnly()
         {
-            if (m_EntryVisibility == null) { return; }
+            if (m_EntryLayers == null) { return; }
+            StopLayerMoves();
             App.Scene.Pose = m_EntryPose;
-            foreach (var entry in m_EntryVisibility)
+            foreach (var entry in m_EntryLayers)
             {
-                if (entry.Key != null && entry.Key.gameObject.activeSelf != entry.Value)
-                {
-                    App.Scene.ToggleLayerVisibility(entry.Key);
-                }
+                var layer = entry.Key;
+                if (layer == null) { continue; }
+                if (layer.LocalPose != entry.Value.pose) { layer.LocalPose = entry.Value.pose; }
+                if (layer.gameObject.activeSelf != entry.Value.visible) { App.Scene.ToggleLayerVisibility(layer); }
             }
+            foreach (var entry in m_EntryColors) { entry.Key.SetScriptColor(entry.Value); }
+            m_EntryColors.Clear();
         }
 
         public void ApplyAuthoredViewState(SketchMetadata metadata)
         {
-            if (m_EntryVisibility == null) { return; }
+            if (m_EntryLayers == null) { return; }
             metadata.SceneTransformInRoomSpace = m_EntryPose;
             int i = 0;
             foreach (var layer in App.Scene.LayerCanvases)
             {
-                if (m_EntryVisibility.TryGetValue(layer, out bool visible))
+                if (m_EntryLayers.TryGetValue(layer, out var entry))
                 {
-                    metadata.Layers[i].Visible = visible;
+                    metadata.Layers[i].Visible = entry.visible;
+                    metadata.Layers[i].Transform = entry.pose;
                 }
                 ++i;
             }
@@ -5633,7 +5694,7 @@ namespace TiltBrush
             else if (!active && m_ViewOnly)
             {
                 ResetViewOnly();
-                m_EntryVisibility = null;
+                m_EntryLayers = null;
                 m_MouseTrigger = null;
                 m_ViewOnly = false;
             }

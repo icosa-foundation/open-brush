@@ -178,6 +178,50 @@ namespace TiltBrush
             set => transform = TrTransform.TRS(value, transform.rotation, transform.scale);
         }
 
+        // Stroke bounds are canvas-local. Use widget anchors in the same space,
+        // excluding the controls themselves and avoiding an implicit point at the origin.
+        private Vector3 ArtworkCenter()
+        {
+            var bounds = _CanvasScript.GetCanvasBoundingBox(onlyActive: true);
+            bool hasContent = bounds.size != Vector3.zero;
+            foreach (var widget in WidgetManager.m_Instance.GetAllUnselectedActiveWidgets(_CanvasScript))
+            {
+                if (widget is TriggerWidgetBase || widget.Canvas != _CanvasScript) { continue; }
+                var point = _CanvasScript.transform.InverseTransformPoint(widget.transform.position);
+                if (!hasContent) { bounds = new Bounds(point, Vector3.zero); }
+                else { bounds.Encapsulate(point); }
+                hasContent = true;
+            }
+            return bounds.center;
+        }
+
+        [LuaDocsDescription("Centre of the strokes and widget anchors in sketch space")]
+        [LuaSafe]
+        public Vector3 center => transform * ArtworkCenter();
+
+        [LuaDocsDescription("Centre of the artwork using the layer pose at the start of View Only")]
+        [LuaSafe]
+        public Vector3 startCenter => SketchControlsScript.m_Instance.EntryLayerPose(_CanvasScript) * ArtworkCenter();
+
+        [LuaDocsDescription("Whether the layer is moving in View Only")]
+        [LuaSafe]
+        public bool moving => SketchControlsScript.m_Instance.IsLayerMoving(_CanvasScript);
+
+        [LuaDocsDescription("Move the artwork centre and rotate around it in View Only. Duration is in seconds.")]
+        [LuaSafe]
+        public void AnimateTo(Vector3 center, Quaternion rotation, float seconds)
+        {
+            SketchControlsScript.m_Instance.AnimateLayer(_CanvasScript, ArtworkCenter(), center, rotation, seconds);
+        }
+
+        [LuaDocsDescription("Turn around a fixed point in sketch space in View Only. Duration is in seconds.")]
+        [LuaSafe]
+        public void RotateAround(Vector3 pivot, Quaternion turn, float seconds)
+        {
+            var localPivot = transform.inverse * pivot;
+            SketchControlsScript.m_Instance.AnimateLayer(_CanvasScript, localPivot, pivot, turn * rotation, seconds);
+        }
+
         [LuaDocsDescription("The rotation of the layer in 3D space")]
         [LuaSafe]
         public Quaternion rotation

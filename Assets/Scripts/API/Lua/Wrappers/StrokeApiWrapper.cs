@@ -86,8 +86,8 @@ namespace TiltBrush
             [LuaSafe]
             set
             {
-                _Stroke.m_Color = value._Color;
-                _Stroke.Recreate();
+                SketchControlsScript.m_Instance?.RememberStrokeColor(_Stroke);
+                _Stroke.SetScriptColor(value._Color);
             }
         }
 
