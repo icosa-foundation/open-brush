@@ -834,10 +834,16 @@ namespace TiltBrush
 
         private void ShowPlacement(Matrix4x4 frame, bool blocked)
         {
-            if (m_ShapePreviewMesh == null)
+            var choice = App.BrushColor.BlocksMaterial;
+            bool shell = !blocked && choice == BlocksMaterialChoice.Color &&
+                BlocksModelImporter.NeedsShell(App.BrushColor.BlocksFinish);
+            if (m_ShapePreviewMesh == null || m_ShapePreviewHasShell != shell)
             {
+                if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
+                m_ShapePreviewHasShell = shell;
                 m_ShapePreviewMesh = new Mesh { name = "Blocks placement preview" };
-                BlocksModelImporter.FillMesh(m_ShapePreviewMesh, ShapeMesh, new Dictionary<int, PeltzerMaterial>());
+                BlocksModelImporter.FillMesh(m_ShapePreviewMesh, ShapeMesh, new Dictionary<int, PeltzerMaterial>(),
+                    preview: true, translucentPlacement: shell);
             }
             if (m_Profile != null)
                 m_ProfileSurface.Update(m_ShapePreviewMesh, m_Profile, m_ProfileExpansion, App.METERS_TO_UNITS);
@@ -845,7 +851,6 @@ namespace TiltBrush
                 m_ShapePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
             m_Material.color = blocked ? Color.red : Color.cyan;
             var material = m_ShapePreviewMaterial;
-            var choice = App.BrushColor.BlocksMaterial;
             if (!blocked && choice != BlocksMaterialChoice.Color)
             {
                 material = BlocksModelImporter.SlotMaterial((int)choice);

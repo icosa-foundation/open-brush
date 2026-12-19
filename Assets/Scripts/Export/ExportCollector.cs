@@ -571,7 +571,7 @@ namespace TiltBrush
                 var materials = widget.GetEditableVoxExportMaterials(filter.GetComponent<MeshRenderer>());
                 foreach (var material in materials.Distinct())
                     if (collector.GetExportableMaterial(material) == null) collector.Add(material);
-                yield return GetPrefabGameObjMeshes(filter.sharedMesh, materials,
+                yield return GetPrefabGameObjMeshes(TransparentShell.Source(filter), materials,
                     payload, widget.Model, index, collector).ToArray();
             }
         }

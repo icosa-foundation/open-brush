@@ -506,6 +506,7 @@ namespace TiltBrush
             m_BoxCollider.size = m_Model.m_MeshBounds.size + m_ContainerBloat;
             m_BoxCollider.transform.localPosition = m_Model.m_MeshBounds.center;
 
+            if (m_Model.BlocksSource is { } blocks) InitBlocksShells(blocks);
             InitSnapGhost(m_Model.m_ModelParent, m_ModelInstance);
 
             // Remove previous model vertex recording.

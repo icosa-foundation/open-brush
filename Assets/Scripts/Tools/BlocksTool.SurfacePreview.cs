@@ -140,7 +140,8 @@ namespace TiltBrush
                     if (Stationary == null)
                     {
                         Stationary = new Mesh { name = "Blocks stationary preview" };
-                        BlocksModelImporter.FillMesh(Stationary, Hit.Mesh, colors, Slots, buffers, m_Patch, exclude: true);
+                        BlocksModelImporter.FillMesh(Stationary, Hit.Mesh, colors, Slots, buffers, m_Patch,
+                            exclude: true, preview: true);
                     }
                     m_Upload ??= new HashSet<int>();
                     m_Upload.Clear();
@@ -148,7 +149,7 @@ namespace TiltBrush
                     m_Upload.UnionWith(AffectedFaces);
                 }
                 BlocksModelImporter.FillMesh(Surface, Accepted, colors, Slots, buffers,
-                    DrawStationary ? m_Upload : null);
+                    DrawStationary ? m_Upload : null, preview: true);
             }
 
             public Material[] Materials;

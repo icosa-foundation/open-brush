@@ -56,10 +56,12 @@ namespace TiltBrush
             m_Revision = revision;
             if (m_Tray.Choice != BlocksMaterialChoice.Color)
             {
+                TransparentShell.Set(m_Sample.GetComponent<MeshFilter>(), false);
                 m_Sample.sharedMaterial = BlocksModelImporter.SlotMaterial((int)m_Tray.Choice);
                 return;
             }
             var settings = m_Tray.GetSettings();
+            TransparentShell.Set(m_Sample.GetComponent<MeshFilter>(), EditableModelMaterialRenderer.NeedsBlending(settings));
             if (m_SampleMaterial == null)
                 m_SampleMaterial = EditableModelMaterialRenderer.Create(settings, color);
             else EditableModelMaterialRenderer.Apply(m_SampleMaterial, settings, color);

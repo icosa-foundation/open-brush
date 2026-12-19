@@ -32,6 +32,14 @@ namespace TiltBrush
         private readonly Dictionary<int, Mesh> m_BlocksMeshes = new Dictionary<int, Mesh>();
         private readonly Dictionary<Material, Material> m_BlocksKeywordMaterials = new Dictionary<Material, Material>();
 
+        private void InitBlocksShells(PeltzerFile document)
+        {
+            if (!document.materials.Any(m => BlocksModelImporter.NeedsShell(m.finish))) return;
+            var palette = document.materials.ToDictionary(m => m.materialId);
+            foreach (var part in m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true))
+                BlocksModelImporter.UpdateShell(part, part.MaterialSlots, palette);
+        }
+
         private void AdoptBlocksDocument(PeltzerFile document)
         {
             // The loaded model already has display-space bounds. Initialize the instance
@@ -517,7 +525,9 @@ namespace TiltBrush
                 if (i >= next.meshes.Count)
                 {
                     part.gameObject.SetActive(false);
-                    part.GetComponent<MeshFilter>().sharedMesh = null;
+                    var hidden = part.GetComponent<MeshFilter>();
+                    hidden.sharedMesh = null;
+                    TransparentShell.Set(hidden, false);
                     continue;
                 }
                 var source = next.meshes[i];
@@ -530,8 +540,13 @@ namespace TiltBrush
                 part.transform.localPosition = (source.offset - origin) * App.METERS_TO_UNITS;
                 part.transform.localRotation = source.rotation;
                 var mesh = replacements.TryGetValue(i, out var replacement) ? replacement : part.OriginalMesh;
-                part.GetComponent<MeshFilter>().sharedMesh = visible ? mesh : null;
-                if (!visible || mesh == null) continue;
+                var filter = part.GetComponent<MeshFilter>();
+                filter.sharedMesh = visible ? mesh : null;
+                if (!visible || mesh == null)
+                {
+                    TransparentShell.Set(filter, false);
+                    continue;
+                }
                 // Preserve renderer materials and ghost overrides. New parts inherit the
                 // source material layout when cloning or splitting an existing mesh.
                 if (!slotMap.TryGetValue(i, out var slots))
@@ -543,6 +558,8 @@ namespace TiltBrush
                         .Append(0).Distinct().OrderBy(slot => slot).ToArray();
                     slotMap.Add(i, slots);
                 }
+                if (m_SnapGhost == null || !part.transform.IsChildOf(m_SnapGhost))
+                    BlocksModelImporter.UpdateShell(part, slots, colors);
                 // Selection caches only active renderers. A restored slot may
                 // have been hidden when the cache was built, just like a new part.
                 bool appeared = i >= previous.meshes.Count || previous.meshes[i].faceCount == 0;

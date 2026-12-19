@@ -19,10 +19,13 @@ namespace TiltBrush.MeshEditing
             Opacity = Mathf.Clamp01(color.a)
         };
 
+        internal static bool NeedsBlending(EditableModelMaterialData settings) =>
+            settings != null && settings.Transparent && settings.Opacity < 1f;
+
         private static Material Template(EditableModelMaterialData settings)
         {
             // Keep the opacity control enabled at 100%, but let the depth buffer resolve solid faces.
-            bool blend = settings.Transparent && settings.Opacity < 1f;
+            bool blend = NeedsBlending(settings);
             return Resources.Load<Material>($"ShapeMaterials/{(settings.Unlit ? "Unlit" : "Lit")}{(blend ? "Transparent" : "Opaque")}")
                 ?? throw new InvalidOperationException("Missing procedural material template");
         }

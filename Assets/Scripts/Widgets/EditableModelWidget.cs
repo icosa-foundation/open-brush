@@ -338,8 +338,15 @@ namespace TiltBrush
             else { command.Redo(); }
         }
 
+        private void UpdateTransparentShell()
+        {
+            TransparentShell.Set(GetModelGameObject().GetComponent<MeshFilter>(),
+                EditableModelMaterialRenderer.NeedsBlending(m_MaterialSettings));
+        }
+
         internal void RefreshGeneratedGeometry(Mesh mesh)
         {
+            UpdateTransparentShell();
             if (m_SnapGhost != null)
             {
                 foreach (var filter in m_SnapGhost.GetComponentsInChildren<MeshFilter>(true)) { filter.sharedMesh = mesh; }
@@ -382,6 +389,7 @@ namespace TiltBrush
         {
             settings?.Validate();
             m_MaterialSettings = settings?.Clone();
+            UpdateTransparentShell();
             if (color.HasValue) m_Color = color.Value;
             if (settings != null) m_Color.a = settings.Opacity;
             var materials = new System.Collections.Generic.HashSet<Material>();

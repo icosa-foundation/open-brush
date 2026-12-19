@@ -393,6 +393,7 @@ namespace TiltBrush
 
         private MMesh m_ShapeMesh;
         private Mesh m_ShapePreviewMesh;
+        private bool m_ShapePreviewHasShell;
         private Material m_ShapePreviewMaterial;
         private Material m_FinishPreview;
         private int m_FinishPreviewRevision = -1;

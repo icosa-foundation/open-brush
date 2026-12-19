@@ -31,6 +31,24 @@ namespace TiltBrush
             return id >= 32 && palette.TryGetValue(id, out var entry) && entry.finish.HasValue ? id : 0;
         }
 
+        internal static bool NeedsShell(PeltzerFinish? finish) =>
+            finish is { } value && value.Transparent && value.Opacity < 1f;
+
+        private static bool NeedsShell(int slot, Dictionary<int, PeltzerMaterial> palette) =>
+            slot >= 32 && palette.TryGetValue(slot, out var entry) && NeedsShell(entry.finish);
+
+        internal static void UpdateShell(BlocksMeshPart part, int[] slots, Dictionary<int, PeltzerMaterial> palette)
+        {
+            bool[] translucent = null;
+            for (int i = 0; i < slots.Length; ++i)
+            {
+                if (!NeedsShell(slots[i], palette)) continue;
+                translucent ??= new bool[slots.Length];
+                translucent[i] = true;
+            }
+            TransparentShell.Set(part.GetComponent<MeshFilter>(), translucent != null, translucent);
+        }
+
         internal static EditableModelMaterialData Settings(PeltzerFinish finish) => new()
         {
             Unlit = finish.Unlit, Transparent = finish.Transparent, Opacity = finish.Opacity,
@@ -261,10 +279,12 @@ namespace TiltBrush
             foreach (var face in after.GetFaces())
             {
                 int id = face.properties.materialId;
-                if (!oldFaces.MoveNext() || oldFaces.Current.vertexIds != face.vertexIds ||
+                // Changing colors in the source alone would leave the display copy stale.
+                int slot = MaterialSlot(id, palette);
+                if (NeedsShell(slot, palette) || !oldFaces.MoveNext() || oldFaces.Current.vertexIds != face.vertexIds ||
                     !oldFaces.Current.normal.Equals(face.normal) ||
-                    MaterialSlot(oldFaces.Current.properties.materialId, oldPalette) != MaterialSlot(id, palette)) return false;
-                var color = MaterialSlot(id, palette) >= 32 ? new Color32(255, 255, 255, 255)
+                    MaterialSlot(oldFaces.Current.properties.materialId, oldPalette) != slot) return false;
+                var color = slot >= 32 ? new Color32(255, 255, 255, 255)
                     : VertexColor(id, palette.GetValueOrDefault(id)?.color ?? 0xffffff);
                 for (int i = 0; i < face.vertexIds.Count; i++) colors.Add(color);
             }
@@ -275,7 +295,8 @@ namespace TiltBrush
 
         // Each polygon owns its render vertices so adjacent faces can have distinct colors and normals.
         internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, PeltzerMaterial> colors, int[] slots = null,
-            MeshBuffers buffers = null, HashSet<int> faceIds = null, bool exclude = false)
+            MeshBuffers buffers = null, HashSet<int> faceIds = null, bool exclude = false,
+            bool preview = false, bool translucentPlacement = false)
         {
             buffers ??= new MeshBuffers();
             var positions = buffers.Positions;
@@ -351,6 +372,16 @@ namespace TiltBrush
             if (!triangles.Values.Any(t => t.Count > 0)) throw new InvalidDataException($"Mesh {source.id} contains no triangles.");
             // Paint can turn a glass or gem face opaque. Keep the renderer's slot indices stable.
             slots ??= triangles.Keys.Where(i => i == 0 || triangles[i].Count > 0).OrderBy(i => i).ToArray();
+            // Tool previews are transient. Reuse their working buffers instead of copying a mesh per frame.
+            if (preview)
+            {
+                indices.Clear();
+                foreach (int slot in slots)
+                {
+                    if ((translucentPlacement || NeedsShell(slot, colors)) && triangles.TryGetValue(slot, out var faces))
+                        TransparentShell.AddInterior(faces, positions, normals, vertexColors, indices);
+                }
+            }
             mesh.indexFormat = positions.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(positions);
             mesh.SetNormals(normals);

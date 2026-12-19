@@ -393,8 +393,11 @@ URL=" + kExportDocumentationUrl;
             context.ExportLayers = layerMask;
 
             var voxelGeometry = new List<IDisposable>();
+            // UnityGLTF reads the live MeshFilters. Export each authored surface only once.
+            var shells = layerCanvases.SelectMany(root => root.GetComponentsInChildren<TransparentShell>(true)).ToArray();
             try
             {
+                foreach (var shell in shells) shell.SetExporting(true);
                 foreach (var widget in layerCanvases.SelectMany(root => root.GetComponentsInChildren<ModelWidget>()).ToArray())
                 {
                     var geometry = widget.CreateVoxExportGeometry();
@@ -406,6 +409,7 @@ URL=" + kExportDocumentationUrl;
             }
             finally
             {
+                foreach (var shell in shells) shell.SetExporting(false);
                 foreach (var geometry in voxelGeometry) geometry.Dispose();
             }
         }

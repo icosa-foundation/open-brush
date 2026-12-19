@@ -79,7 +79,7 @@ namespace TiltBrush
             try
             {
                 var slots = BlocksModelImporter.FillMesh(mesh, part, colors,
-                    buffers: m_Buffers ??= new BlocksModelImporter.MeshBuffers());
+                    buffers: m_Buffers ??= new BlocksModelImporter.MeshBuffers(), preview: true);
                 var pose = part.GetTransform() * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS);
                 m_Pieces.Add((mesh, pose, slots.Select(i => BlocksModelImporter.ResolveMaterial(i, colors, owner)).ToArray(),
                     split));
