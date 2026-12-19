@@ -193,7 +193,21 @@ namespace TiltBrush.Tests
                 Assert.AreEqual(Drawing(0, 0), Drawing(0, 2));
                 Assert.AreNotEqual(Drawing(1, 0), Drawing(1, 1));
                 Assert.AreNotEqual(Drawing(1, 1), Drawing(1, 2), "A shorter track must end in a blank.");
+
+                // A transient mask must never create a history revision. A failed
+                // second layer also has to leave the whole document usable.
+                var paintPlayer = (ImmPlayer.Authoring.ImmLivePaintTrack)player;
+                var layers = (ImmPlayer.Authoring.ImmLivePaintTrack.Layer[])typeof(AnimationUI_Manager)
+                    .GetField("m_ImmLayers", flags).GetValue(manager);
+                ulong beforeMask = Revision();
+                var ordinal = new[] { 0 };
+                Assert.IsTrue(paintPlayer.TrySetGripMasks(0, (layers[0], ordinal), (layers[1], ordinal)));
+                Assert.IsTrue(paintPlayer.ClearGripMasks());
+                Assert.IsFalse(paintPlayer.TrySetGripMasks(0, (layers[0], ordinal), (layers[1], new[] { -1 })));
+                Assert.IsTrue(paintPlayer.TrySetGripMasks(0, (layers[0], ordinal)));
+                Assert.AreEqual(beforeMask, Revision());
                 manager.TimelineSlideDown(false);
+                Assert.AreEqual(beforeMask, Revision());
                 Assert.IsTrue(held.gameObject.activeSelf);
                 Assert.IsTrue(first.gameObject.activeSelf);
                 Assert.IsTrue(fallback.gameObject.activeSelf);
