@@ -247,6 +247,9 @@ namespace TiltBrush
             return true;
         }
 
+        protected override bool UseImmStrokeIntersections =>
+            !SelectionManager.m_Instance.ShouldRemoveFromSelection();
+
         override protected bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)
         {
             if (altSelect)

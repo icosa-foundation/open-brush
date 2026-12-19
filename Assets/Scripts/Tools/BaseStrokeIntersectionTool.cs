@@ -431,6 +431,53 @@ namespace TiltBrush
             return parent.GetComponent<CanvasScript>() == m_CurrentCanvas;
         }
 
+        // Only tools whose normal batched handlers accept a sphere of paint hits opt in.
+        protected virtual bool UseImmStrokeIntersections => false;
+        private List<Stroke> m_ImmTouches;
+
+        private bool TryUpdateImmStrokeIntersections(Vector3 center)
+        {
+            if (m_CurrentCanvas != App.ActiveCanvas || !UseImmStrokeIntersections) return false;
+            var manager = App.Scene.animationUI_manager;
+            if (manager == null || !manager.ImmPlaybackEnabled || altSelect) return false;
+
+            m_ImmTouches ??= new List<Stroke>();
+            if (!manager.TryGetImmStrokeIntersections(m_CurrentCanvas, center, GetSize(), m_ImmTouches))
+                return false;
+
+            // A native hit or miss supersedes any queued GPU result and partial CPU scan.
+            ResetDetection();
+            bool handled = false;
+            try
+            {
+                foreach (var stroke in m_ImmTouches)
+                {
+                    // A preceding command can move or hide a whole group, including
+                    // later hits. Always look up the current subset before dispatch.
+                    var subset = stroke.m_BatchSubset;
+                    if (subset?.m_ParentBatch != null && subset.m_Active &&
+                        subset.Canvas == m_CurrentCanvas && ReferenceEquals(subset.m_Stroke, stroke) &&
+                        HandleIntersectionWithBatchedStroke(subset))
+                    {
+                        handled = true;
+                    }
+
+                    // Match GPU time slicing, but never carry ordinals across edits.
+                    if (m_DetectionStopwatch.ElapsedTicks > m_TimeSliceInTicks) break;
+                }
+            }
+            finally
+            {
+                m_ImmTouches.Clear();
+            }
+            if (handled)
+            {
+                IntersectionHappenedThisFrame();
+                DoIntersectionResets();
+            }
+            return true;
+        }
+
         /// Detection Center should be in Global Space.
         protected void UpdateBatchedBrushDetection(Vector3 vDetectionCenter_GS)
         {
@@ -475,6 +522,12 @@ namespace TiltBrush
             // Start the timer!
             m_DetectionStopwatch.Reset();
             m_DetectionStopwatch.Start();
+
+            if (TryUpdateImmStrokeIntersections(vDetectionCenter_GS))
+            {
+                m_DetectionStopwatch.Stop();
+                return;
+            }
 
             int iSanityCheck = 10000;
             bool bNothingChecked = true;

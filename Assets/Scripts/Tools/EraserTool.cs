@@ -99,6 +99,8 @@ namespace TiltBrush
             return false;
         }
 
+        protected override bool UseImmStrokeIntersections => true;
+
         override protected bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)
         {
             if (!rGroup.m_Active)
