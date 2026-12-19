@@ -168,11 +168,16 @@ namespace TiltBrush
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
 
-        private void PreviewMeshGroup(FaceHit hit)
+        // Move grabs the full selection when the hit is already selected.
+        // Select toggles just the hovered group, even inside a larger selection.
+        private List<FaceHit> PreviewMeshHover(FaceHit hit, bool selecting)
         {
-            var color = MeshSelected(hit) ? new Color(1f, 0.4f, 0.1f, 0.35f)
+            bool selected = MeshSelected(hit);
+            var parts = !selecting && selected ? m_Selection : HoverGroup(hit);
+            var color = selecting && selected ? new Color(1f, 0.4f, 0.1f, 0.35f)
                 : new Color(0.1f, 0.9f, 1f, 0.35f);
-            foreach (var part in HoverGroup(hit)) m_SurfaceTarget.Draw(part, true, color);
+            foreach (var part in parts) m_SurfaceTarget.Draw(part, true, color);
+            return parts;
         }
 
         private readonly TransformHandles m_MeshHandles = new();
@@ -356,9 +361,10 @@ namespace TiltBrush
             bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover,
                 index: m_SnapGeometry));
             bool overMesh = idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found;
+            List<FaceHit> hoverParts = null;
             if (RemovePickReleased(desktop, overMesh && m_Selection.Count > 0 ? hover : default))
                 RemoveMeshGroup(hover);
-            else if (overMesh && selecting) PreviewMeshGroup(hover);
+            else if (overMesh) hoverParts = PreviewMeshHover(hover, selecting);
 
             if (idle && down && !handleHit && (selecting || !found))
             {
@@ -388,7 +394,7 @@ namespace TiltBrush
                 m_MirrorSigns = Vector3.one;
             }
             var targets = m_StepTargets ?? (m_Selection.Count > 0 ? m_Selection :
-                found && !selecting ? HoverGroup(hover) : null);
+                found && !selecting ? hoverParts ?? HoverGroup(hover) : null);
             if (!desktop) ShowPoint(ray.origin);
             else if (found) ShowElement(hover, Matrix4x4.identity);
             else if (m_Outline != null) m_Outline.enabled = false;

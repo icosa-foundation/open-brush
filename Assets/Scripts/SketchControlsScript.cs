@@ -1902,6 +1902,20 @@ namespace TiltBrush
             UnityEngine.Profiling.Profiler.EndSample();
         }
 
+        private void PreviewWidgetGrab(GrabWidget widget)
+        {
+            // Move draws its own mesh-level hover. Keep the grip candidate and
+            // actual widget grab intact, even when both hands touch the model.
+            if (m_SketchSurfacePanel.ActiveTool is BlocksTool { Mode: BlocksTool.EditMode.Move } &&
+                widget is ModelWidget model && model is not EditableModelWidget &&
+                BlocksTool.CanTarget(model, App.Scene.ActiveCanvas) &&
+                (model.EditableBlocksDocument != null || model.Model?.BlocksSource != null))
+            {
+                return;
+            }
+            widget.Activate(true);
+        }
+
         void UpdateGrab_WasNone(GrabWidget rPrevPotentialBrush, GrabWidget rPrevPotentialWand)
         {
             // if a panel isn't in focus, allow for widget grab
@@ -2006,7 +2020,7 @@ namespace TiltBrush
                     // Allow widget grab if we're not painting.
                     if (!bActiveInput)
                     {
-                        m_PotentialGrabWidgetBrush.Activate(true);
+                        PreviewWidgetGrab(m_PotentialGrabWidgetBrush);
                         m_PotentialGrabWidgetBrushValid = true;
                         m_PotentialGrabWidgetBrush.VisualizePinState();
 
@@ -2065,7 +2079,7 @@ namespace TiltBrush
                     bool bGrabAllowed = (m_GrabWidgetState == GrabWidgetState.None) && !bActiveInput;
                     if (bGrabAllowed)
                     {
-                        m_PotentialGrabWidgetWand.Activate(true);
+                        PreviewWidgetGrab(m_PotentialGrabWidgetWand);
                         m_PotentialGrabWidgetWandValid = true;
                         m_PotentialGrabWidgetWand.VisualizePinState();
 
