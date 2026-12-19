@@ -568,8 +568,7 @@ namespace TiltBrush
             {
                 // Slot assignments and vertex colors belong to this revision. Resolve the
                 // display materials without selection clones or snap-ghost overrides.
-                var materials = filter.GetComponent<BlocksMeshPart>().MaterialSlots
-                    .Select(BlocksModelImporter.SlotMaterial).ToArray();
+                var materials = widget.GetEditableVoxExportMaterials(filter.GetComponent<MeshRenderer>());
                 foreach (var material in materials.Distinct())
                     if (collector.GetExportableMaterial(material) == null) collector.Add(material);
                 yield return GetPrefabGameObjMeshes(filter.sharedMesh, materials,

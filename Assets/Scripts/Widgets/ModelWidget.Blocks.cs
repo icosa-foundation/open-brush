@@ -412,7 +412,7 @@ namespace TiltBrush
                 after == Model.BlocksSource.meshes.ElementAtOrDefault(slot) ||
                 !before.offset.Equals(after.offset) || !before.rotation.Equals(after.rotation) ||
                 !before.SharesTopology(after) || !before.SharesVertexPositions(after)) return false;
-            return BlocksModelImporter.TryRepaint(mesh, before, after, next);
+            return BlocksModelImporter.TryRepaint(mesh, before, after, previous, next);
         }
 
         private bool OnlyGroupsChanged(PeltzerFile before, PeltzerFile after)
@@ -448,12 +448,12 @@ namespace TiltBrush
             var replacements = new Dictionary<int, Mesh>();
             var slotMap = new Dictionary<int, int[]>();
             var origin = template.GetModelOrigin();
+            Dictionary<int, PeltzerMaterial> colors = null;
             try
             {
                 // A grouped edit can rebuild many parts. Unity copies the buffers
                 // on upload, so keep a single scratch set for this revision.
                 BlocksModelImporter.MeshBuffers buffers = null;
-                Dictionary<int, int> colors = null;
                 for (int i = 0; i < next.meshes.Count; i++)
                 {
                     var source = next.meshes[i];
@@ -463,7 +463,7 @@ namespace TiltBrush
                     if (source.faceCount == 0) continue;
                     var mesh = new Mesh { name = $"Mesh {source.id}" };
                     replacements.Add(i, mesh);
-                    colors ??= next.materials.ToDictionary(material => material.materialId, material => material.color);
+                    colors ??= next.materials.ToDictionary(material => material.materialId);
                     slotMap[i] = BlocksModelImporter.FillMesh(mesh, source, colors,
                         buffers: buffers ??= new BlocksModelImporter.MeshBuffers());
                 }
@@ -527,7 +527,8 @@ namespace TiltBrush
                 {
                     // Undo can restore the imported mesh. Resolve its layout once
                     // for the displayed part and the matching snap ghost.
-                    slots = template.meshes[i].GetFaces().Select(f => BlocksModelImporter.MaterialSlot(f.properties.materialId))
+                    colors ??= next.materials.ToDictionary(m => m.materialId);
+                    slots = template.meshes[i].GetFaces().Select(f => BlocksModelImporter.MaterialSlot(f.properties.materialId, colors))
                         .Append(0).Distinct().OrderBy(slot => slot).ToArray();
                     slotMap.Add(i, slots);
                 }
@@ -535,7 +536,7 @@ namespace TiltBrush
                 // have been hidden when the cache was built, just like a new part.
                 bool appeared = i >= previous.meshes.Count || previous.meshes[i].faceCount == 0;
                 if (!part.MaterialSlots.SequenceEqual(slots) || (appeared && m_InitialMaterials != null))
-                    UpdateBlocksMaterialSlots(part, slots, ref expandedRenderers);
+                    UpdateBlocksMaterialSlots(part, slots, colors, ref expandedRenderers);
                 if (part.TryGetComponent(out BoxCollider collider))
                 {
                     collider.center = mesh.bounds.center;
@@ -664,7 +665,8 @@ namespace TiltBrush
             }
         }
 
-        private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots, ref List<Renderer> expandedRenderers)
+        private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots, Dictionary<int, PeltzerMaterial> colors,
+            ref List<Renderer> expandedRenderers)
         {
             var renderer = part.GetComponent<MeshRenderer>();
             Material[] previous = renderer.sharedMaterials;
@@ -696,7 +698,7 @@ namespace TiltBrush
                     continue;
                 }
 
-                var material = BlocksModelImporter.SlotMaterial(slots[i]);
+                var material = BlocksModelImporter.ResolveMaterial(slots[i], colors, Model);
                 materials[i] = material;
                 if (instances == null) continue;
                 if (!m_BlocksKeywordMaterials.TryGetValue(material, out var instance))

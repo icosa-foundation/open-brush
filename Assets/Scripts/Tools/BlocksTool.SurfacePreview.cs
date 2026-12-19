@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
 using UnityEngine;
 
 namespace TiltBrush
@@ -105,7 +106,7 @@ namespace TiltBrush
             private HashSet<int> m_Patch;
             private HashSet<int> m_Upload;
 
-            public void UploadSurface(Dictionary<int, int> colors, BlocksModelImporter.MeshBuffers buffers)
+            public void UploadSurface(Dictionary<int, PeltzerMaterial> colors, BlocksModelImporter.MeshBuffers buffers)
             {
                 if (Surface == null)
                 {
@@ -216,7 +217,7 @@ namespace TiltBrush
 
         private readonly List<PreviewPart> m_PreviewParts = new();
         private readonly BlocksTargetPreview m_RejectedPreview = new();
-        private Dictionary<int, int> m_PreviewColors;
+        private Dictionary<int, PeltzerMaterial> m_PreviewColors;
         private bool m_ProjectFaces;
         private bool m_GridStep;
         private bool m_PreviewGridStep;
@@ -235,7 +236,7 @@ namespace TiltBrush
         private void BeginSurfacePreview()
         {
             var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
-            m_PreviewColors = document.materials.ToDictionary(m => m.materialId, m => m.color);
+            m_PreviewColors = document.materials.ToDictionary(m => m.materialId);
             foreach (var group in m_Selection.GroupBy(h => h.Mesh))
             {
                 var hit = group.First();

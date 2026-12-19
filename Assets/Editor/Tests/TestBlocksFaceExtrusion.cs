@@ -330,7 +330,7 @@ namespace TiltBrush
             var mesh = new Mesh();
             try
             {
-                var slots = BlocksModelImporter.FillMesh(mesh, cube, new Dictionary<int, int>());
+                var slots = BlocksModelImporter.FillMesh(mesh, cube, new());
                 CollectionAssert.AreEqual(new[] { 0, 1 }, slots);
                 Assert.AreEqual(24, mesh.vertexCount);
                 Assert.AreEqual(30, mesh.GetIndexCount(0));

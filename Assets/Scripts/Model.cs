@@ -331,6 +331,7 @@ namespace TiltBrush
         }
 
         // Once published, this native document is immutable. Instances replace only the mesh they edit.
+        internal Dictionary<(int, com.google.apps.peltzer.client.model.export.PeltzerFinish), Material> BlocksFinishes;
         internal com.google.apps.peltzer.client.model.export.PeltzerFile BlocksSource { get; private set; }
 
         internal void LoadBlocks(byte[] bytes, List<string> warnings)
@@ -341,7 +342,7 @@ namespace TiltBrush
             // Embedded edits retain the original catalog path, so they use the same coordinates
             // even when reopened with neither of the original files available.
             bool matchObj = string.Equals(Path.GetFileName(RelativePath), "model.obj", StringComparison.OrdinalIgnoreCase);
-            var root = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(RelativePath), matchObj);
+            var root = BlocksModelImporter.Import(source, Path.GetFileNameWithoutExtension(RelativePath), this, matchObj);
             CalcBoundsNonGltf(root);
             m_ImportMaterialCollector = new ImportMaterialCollector(
                 Path.GetDirectoryName(RelativePath), RelativePath);
@@ -1518,6 +1519,7 @@ namespace TiltBrush
             m_OwnedGsplatAsset = null;
             foreach (var material in m_OwnedGeneratedMaterials) { UObject.Destroy(material); }
             m_OwnedGeneratedMaterials.Clear();
+            BlocksFinishes = null;
             SetEditableVoxSource(null);
             BlocksSource = null;
             m_AppliedMeshSplits?.Clear();

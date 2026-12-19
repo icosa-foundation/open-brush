@@ -22,6 +22,7 @@ namespace TiltBrush
         private PolyMesh m_BlocksSourcePoly;
         private Vector3 m_BlocksSourceDimensions;
         private Color32 m_BlocksSourceColor;
+        private EditableModelMaterialData m_BlocksSourceSettings;
         private PeltzerFile m_BlocksTopology;
 
         // A Blocks widget has uniform scale. Bake the recipe widget's independent
@@ -34,10 +35,14 @@ namespace TiltBrush
             if (m_PolyMesh == null) return null;
             Color32 color = m_Color;
             if (m_BlocksSourcePoly == m_PolyMesh && m_BlocksSourceDimensions.Equals(CustomDimension) &&
-                m_BlocksSourceColor.Equals(color)) return m_BlocksTopology;
+                m_BlocksSourceColor.Equals(color) && m_BlocksSourceSettings == MaterialSettings) return m_BlocksTopology;
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
-            var material = BlocksModelImporter.PaintMaterial(document, color);
+            var settings = MaterialSettings;
+            PeltzerFinish? finish = settings == null ? null : new PeltzerFinish(settings.Unlit, settings.Transparent,
+                settings.Metallic, settings.Smoothness, settings.Opacity);
+            var material = BlocksModelImporter.PaintMaterial(document, color, finish: finish);
+            m_BlocksSourceSettings = settings;
             document.materials.Add(material);
             document.meshes.Add(BuildBlocksMesh(m_PolyMesh, CustomDimension, material.materialId));
             m_BlocksSourcePoly = m_PolyMesh;

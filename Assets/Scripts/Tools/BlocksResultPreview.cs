@@ -34,15 +34,15 @@ namespace TiltBrush
             ResetPieces();
             ReplaceRenderer(hit.Part.GetComponent<Renderer>());
             if (result.faceCount > 0)
-                AddPiece(result, source.materials.ToDictionary(m => m.materialId, m => m.color), false);
+                AddPiece(result, hit.Widget.Model, source.materials.ToDictionary(m => m.materialId), false);
         }
 
         internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
             PeltzerMaterial paint = null, bool distinguishSplit = false)
         {
             ResetPieces();
-            var colors = source.materials.ToDictionary(m => m.materialId, m => m.color);
-            if (paint != null) colors[paint.materialId] = paint.color;
+            var colors = source.materials.ToDictionary(m => m.materialId);
+            if (paint != null) colors[paint.materialId] = paint;
             foreach (var filter in widget.GetMeshes())
             {
                 int index = 0;
@@ -58,11 +58,11 @@ namespace TiltBrush
             {
                 var part = result[i];
                 if (part.faceCount == 0 || (i < source.meshes.Count && part == source.meshes[i])) continue;
-                AddPiece(part, colors, distinguishSplit && i >= source.meshes.Count);
+                AddPiece(part, widget.Model, colors, distinguishSplit && i >= source.meshes.Count);
             }
         }
 
-        private void AddPiece(MMesh part, Dictionary<int, int> colors, bool split)
+        private void AddPiece(MMesh part, Model owner, Dictionary<int, PeltzerMaterial> colors, bool split)
         {
             // Refill a display mesh when the cutter moves. The previous
             // frame's immutable native revision is never modified.
@@ -79,7 +79,7 @@ namespace TiltBrush
                 var slots = BlocksModelImporter.FillMesh(mesh, part, colors,
                     buffers: m_Buffers ??= new BlocksModelImporter.MeshBuffers());
                 var pose = part.GetTransform() * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS);
-                m_Pieces.Add((mesh, pose, slots.Select(BlocksModelImporter.SlotMaterial).ToArray(),
+                m_Pieces.Add((mesh, pose, slots.Select(i => BlocksModelImporter.ResolveMaterial(i, colors, owner)).ToArray(),
                     split));
             }
             catch

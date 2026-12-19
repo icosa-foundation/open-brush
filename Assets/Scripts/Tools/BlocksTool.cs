@@ -836,7 +836,7 @@ namespace TiltBrush
             if (m_ShapePreviewMesh == null)
             {
                 m_ShapePreviewMesh = new Mesh { name = "Blocks placement preview" };
-                BlocksModelImporter.FillMesh(m_ShapePreviewMesh, ShapeMesh, new Dictionary<int, int>());
+                BlocksModelImporter.FillMesh(m_ShapePreviewMesh, ShapeMesh, new Dictionary<int, PeltzerMaterial>());
             }
             if (m_Profile != null)
                 m_ProfileSurface.Update(m_ShapePreviewMesh, m_Profile, m_ProfileExpansion, App.METERS_TO_UNITS);

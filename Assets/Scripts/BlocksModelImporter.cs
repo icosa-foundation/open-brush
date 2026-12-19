@@ -22,12 +22,39 @@ namespace TiltBrush
     {
         internal const string ObjCoordinateRoot = "Blocks OBJ coordinates";
         // Native material IDs and RGB values from Open Blocks MaterialRegistry.rawColors.
-        internal static int MaterialSlot(int id) => id == PeltzerMaterial.PaletteSize ? 1 : id == PeltzerMaterial.PaletteSize + 1 ? 2 : 0;
+        // Slots 0..2 are shared native shaders. Higher slots are document-local
+        // finish IDs. Plain RGB paints still batch together in slot zero.
+        internal static int MaterialSlot(int id, Dictionary<int, PeltzerMaterial> palette)
+        {
+            if (id == PeltzerMaterial.PaletteSize) return 1;
+            if (id == PeltzerMaterial.PaletteSize + 1) return 2;
+            return id >= 32 && palette.TryGetValue(id, out var entry) && entry.finish.HasValue ? id : 0;
+        }
+
+        internal static Material ResolveMaterial(int slot, Dictionary<int, PeltzerMaterial> palette, Model owner)
+        {
+            if (slot < 32) return SlotMaterial(slot);
+            var entry = palette[slot];
+            var finish = entry.finish.Value;
+            var key = (entry.color, finish);
+            var cache = owner.BlocksFinishes ??= new();
+            if (cache.TryGetValue(key, out var material)) return material;
+            var settings = new EditableModelMaterialData
+            {
+                Unlit = finish.Unlit, Transparent = finish.Transparent, Opacity = finish.Opacity,
+                Metallic = finish.Metallic, Smoothness = finish.Smoothness
+            };
+            material = MeshEditing.EditableModelMaterialRenderer.Create(settings, VertexColor(slot, entry.color));
+            material.name = $"Blocks finish {slot}";
+            owner.TakeGeneratedMaterialOwnership(material);
+            cache.Add(key, material);
+            return material;
+        }
 
         internal static bool IsNativeMaterial(int id) => (uint)id < PeltzerMaterial.PaletteSize + 2;
 
         private static int FaceRgb(int id, int customRgb) => (uint)id < PeltzerMaterial.PaletteSize ? PeltzerMaterial.PaletteRgb(id) :
-            MaterialSlot(id) == 0 ? customRgb : 0xffffff;
+            IsNativeMaterial(id) ? 0xffffff : customRgb;
 
         internal static Color32 FaceColor(PeltzerFile document, Face face)
         {
@@ -136,13 +163,12 @@ namespace TiltBrush
             return writer.ToByteArray();
         }
 
-        internal static GameObject Import(PeltzerFile document, string name, bool matchObjCoordinates = false)
+        internal static GameObject Import(PeltzerFile document, string name, Model owner, bool matchObjCoordinates = false)
         {
-            var colors = document.materials.ToDictionary(m => m.materialId, m => m.color);
+            var colors = document.materials.ToDictionary(m => m.materialId);
             if (document.meshes.Count == 0) throw new InvalidDataException("The Blocks model is empty.");
 
             var origin = document.GetModelOrigin();
-            var materials = new[] { SlotMaterial(0), SlotMaterial(1), SlotMaterial(2) };
             var root = new GameObject(name);
             try
             {
@@ -173,7 +199,7 @@ namespace TiltBrush
                     partInfo.OriginalMesh = mesh;
                     var slots = FillMesh(mesh, source, colors, buffers: buffers);
                     partInfo.MaterialSlots = slots;
-                    part.AddComponent<MeshRenderer>().sharedMaterials = slots.Select(i => materials[i]).ToArray();
+                    part.AddComponent<MeshRenderer>().sharedMaterials = slots.Select(i => ResolveMaterial(i, colors, owner)).ToArray();
                     var collider = part.AddComponent<BoxCollider>();
                     collider.center = mesh.bounds.center;
                     collider.size = mesh.bounds.size;
@@ -214,7 +240,8 @@ namespace TiltBrush
             internal readonly List<Vector3> Positions = new();
             internal readonly List<Vector3> Normals = new();
             internal readonly List<Color32> Colors = new();
-            internal readonly List<int>[] Triangles = { new(), new(), new() };
+            internal readonly List<int> Empty = new();
+            internal readonly Dictionary<int, List<int>> Triangles = new() { [0] = new() };
             internal readonly Dictionary<int, int> Indices = new();
             internal readonly List<Vertex> Border = new();
             internal readonly List<Triangle> FaceTriangles = new();
@@ -222,9 +249,11 @@ namespace TiltBrush
 
         // FillMesh emits one contiguous vertex range per face. Glass and gem
         // transitions need new submesh indices and go through the normal rebuild.
-        internal static bool TryRepaint(Mesh mesh, MMesh before, MMesh after, PeltzerFile document)
+        internal static bool TryRepaint(Mesh mesh, MMesh before, MMesh after, PeltzerFile previous, PeltzerFile document)
         {
-            var palette = document.materials.ToDictionary(m => m.materialId, m => m.color);
+            var palette = document.materials.ToDictionary(m => m.materialId);
+            var oldPalette = previous.materials == document.materials ? palette :
+                previous.materials.ToDictionary(m => m.materialId);
             using var pooled = UnityEngine.Pool.ListPool<Color32>.Get(out var colors);
             var oldFaces = before.GetFaces().GetEnumerator();
             foreach (var face in after.GetFaces())
@@ -232,8 +261,9 @@ namespace TiltBrush
                 int id = face.properties.materialId;
                 if (!oldFaces.MoveNext() || oldFaces.Current.vertexIds != face.vertexIds ||
                     !oldFaces.Current.normal.Equals(face.normal) ||
-                    MaterialSlot(oldFaces.Current.properties.materialId) != MaterialSlot(id)) return false;
-                var color = VertexColor(id, palette.GetValueOrDefault(id, 0xffffff));
+                    MaterialSlot(oldFaces.Current.properties.materialId, oldPalette) != MaterialSlot(id, palette)) return false;
+                var color = MaterialSlot(id, palette) >= 32 ? new Color32(255, 255, 255, 255)
+                    : VertexColor(id, palette.GetValueOrDefault(id)?.color ?? 0xffffff);
                 for (int i = 0; i < face.vertexIds.Count; i++) colors.Add(color);
             }
             if (colors.Count != mesh.vertexCount) return false;
@@ -242,7 +272,7 @@ namespace TiltBrush
         }
 
         // Each polygon owns its render vertices so adjacent faces can have distinct colors and normals.
-        internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, int> colors, int[] slots = null,
+        internal static int[] FillMesh(Mesh mesh, MMesh source, Dictionary<int, PeltzerMaterial> colors, int[] slots = null,
             MeshBuffers buffers = null, HashSet<int> faceIds = null, bool exclude = false)
         {
             buffers ??= new MeshBuffers();
@@ -256,7 +286,7 @@ namespace TiltBrush
             positions.Clear();
             normals.Clear();
             vertexColors.Clear();
-            foreach (var list in triangles) list.Clear();
+            foreach (var list in triangles.Values) list.Clear();
             // A local preview can upload just the changed IDs without walking
             // the full mesh. Deleted faces disappear from the patch on a weld.
             var all = source.GetFaces().GetEnumerator();
@@ -275,8 +305,10 @@ namespace TiltBrush
                     if (exclude && faceIds?.Contains(face.id) == true) continue;
                 }
                 int id = face.properties.materialId;
-                var output = triangles[MaterialSlot(id)];
-                var color = VertexColor(id, colors.GetValueOrDefault(id, 0xffffff));
+                int slot = MaterialSlot(id, colors);
+                if (!triangles.TryGetValue(slot, out var output)) triangles[slot] = output = new();
+                var color = slot >= 32 ? new Color32(255, 255, 255, 255)
+                    : VertexColor(id, colors.GetValueOrDefault(id)?.color ?? 0xffffff);
                 int start = positions.Count;
                 var loop = face.vertexIds;
                 indices.Clear();
@@ -314,15 +346,16 @@ namespace TiltBrush
                 mesh.Clear();
                 return slots;
             }
-            if (!triangles.Any(t => t.Count > 0)) throw new InvalidDataException($"Mesh {source.id} contains no triangles.");
+            if (!triangles.Values.Any(t => t.Count > 0)) throw new InvalidDataException($"Mesh {source.id} contains no triangles.");
             // Paint can turn a glass or gem face opaque. Keep the renderer's slot indices stable.
-            slots ??= Enumerable.Range(0, triangles.Length).Where(i => i == 0 || triangles[i].Count > 0).ToArray();
+            slots ??= triangles.Keys.Where(i => i == 0 || triangles[i].Count > 0).OrderBy(i => i).ToArray();
             mesh.indexFormat = positions.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(positions);
             mesh.SetNormals(normals);
             mesh.SetColors(vertexColors);
             mesh.subMeshCount = slots.Length;
-            for (int i = 0; i < slots.Length; ++i) mesh.SetTriangles(triangles[slots[i]], i, false);
+            for (int i = 0; i < slots.Length; ++i) mesh.SetTriangles(
+                triangles.TryGetValue(slots[i], out var indicesForSlot) ? indicesForSlot : buffers.Empty, i, false);
             mesh.RecalculateBounds();
             return slots;
         }

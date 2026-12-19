@@ -19,11 +19,22 @@ namespace TiltBrush.MeshEditing
             Opacity = Mathf.Clamp01(color.a)
         };
 
+        private static Material Template(EditableModelMaterialData settings) =>
+            Resources.Load<Material>($"ShapeMaterials/{(settings.Unlit ? "Unlit" : "Lit")}{(settings.Transparent ? "Transparent" : "Opaque")}")
+                ?? throw new InvalidOperationException("Missing procedural material template");
+
+        internal static Material Create(EditableModelMaterialData settings, Color color)
+        {
+            settings.Validate();
+            var material = new Material(Template(settings));
+            PbrMaterialProperties.Apply(material, settings, color);
+            return material;
+        }
+
         public static void Apply(Material material, EditableModelMaterialData settings, Color color, Material fallback = null)
         {
             settings?.Validate();
-            var template = settings == null ? fallback : Resources.Load<Material>(
-                $"ShapeMaterials/{(settings.Unlit ? "Unlit" : "Lit")}{(settings.Transparent ? "Transparent" : "Opaque")}");
+            var template = settings == null ? fallback : Template(settings);
             if (template == null) throw new InvalidOperationException("Missing procedural material template");
             string[] keywords = material.shaderKeywords;
             material.shader = template.shader;
