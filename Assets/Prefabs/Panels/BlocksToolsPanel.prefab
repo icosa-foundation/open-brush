@@ -2040,7 +2040,7 @@ MonoBehaviour:
     m_LocalVariables: []
   m_DescriptionActivateSpeed: 12
   m_DescriptionZScale: 1
-  m_ButtonTexture: {fileID: 2800000, guid: e5a95db3eceb2ac48bd574c538be1470, type: 3}
+  m_ButtonTexture: {fileID: 2800000, guid: e2b2b71bcc274748858bd61f5f029bf2, type: 3}
   m_AtlasTexture: 0
   m_ToggleButton: 1
   m_LongPressReleaseButton: 0
