@@ -92,10 +92,12 @@ namespace TiltBrush
                 widget.PinFromSave();
             }
             widget.Group = App.GroupManager.GetGroupFromId(tiltPortal.GroupId);
-            CanvasScript Resolve(int? id)
+            CanvasScript ResolveLayer(int? id) => id is int index && index >= 0
+                ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
+
+            CanvasScript ResolveNativeTarget(int? id)
             {
-                var layer = id is int index && index >= 0
-                    ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
+                var layer = ResolveLayer(id);
                 return layer == widget.Canvas ? null : layer;
             }
 
@@ -105,7 +107,7 @@ namespace TiltBrush
                 var parameters = new Dictionary<string, CanvasScript>();
                 foreach (var pair in ids)
                 {
-                    var layer = Resolve(pair.Value);
+                    var layer = ResolveLayer(pair.Value);
                     if (layer != null) { parameters.Add(pair.Key, layer); }
                 }
                 return parameters.Count == 0 ? null : parameters;
@@ -120,14 +122,14 @@ namespace TiltBrush
                     ? ResolveParameters(tiltPortal.ScriptLayerParameters) : null,
                 ScriptParameters = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptParameters : null,
                 ScriptName = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptName : null,
-                Target = tiltPortal.Action == TriggerAction.RunScript ? null : Resolve(tiltPortal.TargetLayerId)
+                Target = tiltPortal.Action == TriggerAction.RunScript ? null : ResolveNativeTarget(tiltPortal.TargetLayerId)
             };
             if (settings.Action != TriggerAction.LoadSketch && tiltPortal.AdditionalActions != null)
             {
                 foreach (var entry in tiltPortal.AdditionalActions)
                 {
                     if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
-                    var layer = entry.Action == TriggerAction.RunScript ? null : Resolve(entry.TargetLayerId);
+                    var layer = entry.Action == TriggerAction.RunScript ? null : ResolveNativeTarget(entry.TargetLayerId);
                     if (layer != null && settings.ContainsTarget(layer)) { continue; }
                     settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName,
                         entry.ScriptParameters, ResolveParameters(entry.ScriptLayerParameters));

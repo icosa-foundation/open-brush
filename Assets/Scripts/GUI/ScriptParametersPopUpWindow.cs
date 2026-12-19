@@ -55,7 +55,7 @@ namespace TiltBrush
                 m_Script = lua.Scripts[category][entry.ScriptName];
                 m_Overrides = entry.ScriptParameters == null ? new() : new(entry.ScriptParameters);
                 m_LayerOverrides = entry.ScriptLayerParameters == null ? new() : new(entry.ScriptLayerParameters);
-                m_LayerChoices = App.Scene.LayerCanvases.Where(layer => layer != widget.OwnerLayer).ToList();
+                m_LayerChoices = App.Scene.LayerCanvases.ToList();
                 // One undo step per popup, even when dragging a slider through many values.
                 m_OnClose += () =>
                 {
