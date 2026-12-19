@@ -75,7 +75,8 @@ namespace TiltBrush
         internal bool Run(TriggerActionEntry entry)
         {
             if (IsLocal)
-                return LuaManager.Instance.RunTriggerScript(Name, entry.ScriptParameters, entry.ScriptLayerParameters);
+                return LuaManager.Instance.RunTriggerScript(Name, entry.ScriptParameters,
+                    entry.ScriptLayerParameters, entry.ScriptLayerLists);
 
             InitializeEmbedded();
             if (m_Script == null)
@@ -87,7 +88,7 @@ namespace TiltBrush
             try
             {
                 LuaManager.InvokeTrigger(m_Script, m_Configs, entry.ScriptParameters,
-                    entry.ScriptLayerParameters);
+                    entry.ScriptLayerParameters, entry.ScriptLayerLists);
                 return true;
             }
             catch (Exception e)

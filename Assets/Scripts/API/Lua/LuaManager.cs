@@ -811,10 +811,18 @@ namespace TiltBrush
         }
 
         internal static DynValue TriggerParameterValue(ScriptWidgetConfig config,
-            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers, string key)
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers, string key,
+            Dictionary<string, CanvasScript[]> layerLists = null)
         {
             if (string.Equals(config.type, LuaNames.widgetTypeLayer, StringComparison.OrdinalIgnoreCase))
             {
+                if (config.allowMultiple)
+                {
+                    if (layerLists == null || !layerLists.TryGetValue(key, out var selected))
+                        return config.defaultVal;
+                    var ordered = App.Scene.LayerCanvases.Where(selected.Contains).ToList();
+                    return DistributedLuaApi.Wrap(new LayerListApiWrapper(ordered));
+                }
                 // Never interpret an old untyped string as a live layer index.
                 return layers != null && layers.TryGetValue(key, out var layer) && layer != null
                     ? DistributedLuaApi.Wrap(new LayerApiWrapper(layer)) : config.defaultVal;
@@ -852,7 +860,7 @@ namespace TiltBrush
         }
 
         public bool RunTriggerScript(string name, Dictionary<string, string> parameters = null,
-            Dictionary<string, CanvasScript> layers = null)
+            Dictionary<string, CanvasScript> layers = null, Dictionary<string, CanvasScript[]> layerLists = null)
         {
             if (string.IsNullOrEmpty(name)) { return false; }
             try
@@ -864,7 +872,7 @@ namespace TiltBrush
                     ControllerConsoleScript.m_Instance.AddNewLine($"{label.GetLocalizedString()} {name}");
                     return false;
                 }
-                InvokeTrigger(script, GetTriggerConfigs(name), parameters, layers);
+                InvokeTrigger(script, GetTriggerConfigs(name), parameters, layers, layerLists);
                 return true;
             }
             catch (Exception e)
@@ -875,7 +883,8 @@ namespace TiltBrush
         }
 
         internal static void InvokeTrigger(Script script, Dictionary<string, ScriptWidgetConfig> configs,
-            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers)
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers,
+            Dictionary<string, CanvasScript[]> layerLists = null)
         {
             var callback = script.Globals.Get(LuaNames.OnTrigger).Function;
             if (configs.Count == 0)
@@ -887,7 +896,7 @@ namespace TiltBrush
             var values = new Table(script);
             foreach (var pair in configs)
             {
-                values.Set(pair.Key, TriggerParameterValue(pair.Value, parameters, layers, pair.Key));
+                values.Set(pair.Key, TriggerParameterValue(pair.Value, parameters, layers, pair.Key, layerLists));
             }
             script.Globals.Set(LuaNames.Parameters, DynValue.NewTable(values));
             try { callback.Call(); }
@@ -1340,6 +1349,13 @@ namespace TiltBrush
                         config.type = typeDynVal.String;
                         config.items = pair.Value.Table.Get("items")?.Table?.Values?.ToList();
                         config.defaultVal = pair.Value.Table.Get("default").Clone();
+                        config.allowMultiple = config.type == LuaNames.widgetTypeLayer &&
+                            pair.Value.Table.Get("allowMultiple").Boolean;
+                        if (config.allowMultiple && !(config.defaultVal.UserData?.Object is LayerListApiWrapper))
+                        {
+                            var empty = new LayerListApiWrapper();
+                            config.defaultVal = distributed ? DistributedLuaApi.Wrap(empty) : UserData.Create(empty);
+                        }
                     }
                     configs[pair.Key.String] = config;
                 }

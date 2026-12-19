@@ -107,11 +107,17 @@ namespace TiltBrush
                 return parameters.Count == 0 ? null : parameters;
             }
 
+            Dictionary<string, CanvasScript[]> ResolveLists(Dictionary<string, int[]> lists) =>
+                lists?.ToDictionary(pair => pair.Key, pair => (pair.Value ?? System.Array.Empty<int>())
+                    .Select(index => ResolveLayer(index)).Where(layer => layer != null).Distinct().ToArray());
+
             var settings = new TriggerSettings
             {
                 Action = tiltPortal.Action,
                 Appearance = tiltPortal.Appearance,
                 Destination = tiltPortal.Destination,
+                ScriptLayerLists = tiltPortal.Action == TriggerAction.RunScript
+                    ? ResolveLists(tiltPortal.ScriptLayerLists) : null,
                 ScriptLayerParameters = tiltPortal.Action == TriggerAction.RunScript
                     ? ResolveParameters(tiltPortal.ScriptLayerParameters) : null,
                 ScriptParameters = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptParameters : null,
@@ -126,7 +132,8 @@ namespace TiltBrush
                     var layer = entry.Action == TriggerAction.RunScript ? null : ResolveLayer(entry.TargetLayerId);
                     if (layer != null && settings.ContainsTarget(layer)) { continue; }
                     settings = settings.WithAction(settings.Count, entry.Action, layer, entry.Script,
-                        entry.ScriptParameters, ResolveParameters(entry.ScriptLayerParameters));
+                        entry.ScriptParameters, ResolveParameters(entry.ScriptLayerParameters),
+                        ResolveLists(entry.ScriptLayerLists));
                 }
             }
             widget.Configure(settings);

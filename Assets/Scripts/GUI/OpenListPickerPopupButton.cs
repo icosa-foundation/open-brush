@@ -25,6 +25,22 @@ namespace TiltBrush
         public string m_PropertyName;
         public List<string> m_Items;
         public int ItemIndex { get; set; }
+        public HashSet<int> SelectedItems { get; private set; }
+        private string m_MultipleLabel;
+
+        public void SetMultipleSelection(string label, IEnumerable<int> indices)
+        {
+            m_MultipleLabel = label;
+            SelectedItems = new HashSet<int>(indices);
+            ButtonLabel = $"{label} ({SelectedItems.Count})";
+        }
+
+        public void OnItemsSelected(HashSet<int> indices)
+        {
+            if (SelectedItems.SetEquals(indices)) { return; }
+            SetMultipleSelection(m_MultipleLabel, indices);
+            m_AfterPopupAction?.Invoke(this);
+        }
         [SerializeField] private UnityEvent<OpenListPickerPopupButton> m_AfterPopupAction;
 
         private string m_ButtonLabel;
@@ -62,9 +78,7 @@ namespace TiltBrush
             var popup = panel.PanelPopUp as StringItemPickerPopup;
             if (popup != null)
             {
-                popup.ActiveItemIndex = ItemIndex;
-                popup.m_OpenerButton = this;
-                popup.RefreshPage();
+                popup.OpenFor(this);
             }
         }
 

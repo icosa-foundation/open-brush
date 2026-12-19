@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace TiltBrush
@@ -20,7 +21,33 @@ namespace TiltBrush
 
     public class StringItemPickerPopup : PagingPopUpWindow
     {
+        [SerializeField] private TextActionButton m_Done;
+        private HashSet<int> m_Pending;
         [NonSerialized] public int ActiveItemIndex;
+
+        public void OpenFor(OpenListPickerPopupButton opener)
+        {
+            m_OpenerButton = opener;
+            ActiveItemIndex = opener.ItemIndex;
+            if (opener.SelectedItems != null)
+            {
+                // Stage the changes here so dismissing the popup cancels them.
+                m_Pending = new HashSet<int>(opener.SelectedItems);
+                var label = new UnityEngine.Localization.LocalizedString("Strings", "BUTTON_OK").GetLocalizedString();
+                m_Done.m_ButtonLabel = label;
+                m_Done.gameObject.SetActive(true);
+                m_Done.SetDescriptionText(label);
+            }
+            RefreshPage();
+        }
+
+        public void ConfirmSelection()
+        {
+            if (m_Pending == null) { return; }
+            m_OpenerButton.OnItemsSelected(m_Pending);
+            RequestClose();
+        }
+
         [NonSerialized] public OpenListPickerPopupButton m_OpenerButton;
         protected override int m_DataCount => m_OpenerButton != null ? m_OpenerButton.m_Items.Count : 0;
 
@@ -34,36 +61,25 @@ namespace TiltBrush
             var itemButton = icon.m_IconScript as StringPickerItemButton;
             string text = m_OpenerButton?.m_Items[iconIndex];
             itemButton.SetPreset(null, text, iconIndex);
-            itemButton.SetButtonSelected(false);
+            itemButton.SetButtonSelected(m_Pending?.Contains(iconIndex) ?? (iconIndex == ActiveItemIndex));
             itemButton.m_OnItemSelected = OnItemSelected;
         }
 
         private void OnItemSelected(int itemIndex)
         {
-            int iconIndexInPage = itemIndex % m_IconCountNavPage;
+            var button = m_Icons[itemIndex - m_BaseIndex].m_IconScript;
+            if (m_Pending != null)
+            {
+                bool selected = m_Pending.Add(itemIndex);
+                if (!selected) { m_Pending.Remove(itemIndex); }
+                button.SetButtonSelected(selected);
+                return;
+            }
             ActiveItemIndex = itemIndex;
-            var iconButton = m_Icons[iconIndexInPage].m_IconScript;
-            iconButton.SetButtonSelected(true);
+            button.SetButtonSelected(true);
             m_OpenerButton.OnItemSelected(itemIndex);
             RequestClose();
         }
 
-        public override void Init(GameObject rParent, string sText)
-        {
-            // Set this early so that Init can access parent to get m_DataCount
-            m_ParentPanel = rParent.GetComponent<BasePanel>();
-
-            if (ActiveItemIndex >= 0)
-            {
-                m_RequestedPageIndex = ActiveItemIndex / m_IconCountNavPage;
-            }
-
-            base.Init(rParent, sText);
-
-            // Set active icon
-            int activeIconIndex = ActiveItemIndex % m_IconCountNavPage;
-            var iconButton = m_Icons[activeIconIndex].m_IconScript;
-            iconButton.SetButtonSelected(true);
-        }
     }
 } // namespace TiltBrush

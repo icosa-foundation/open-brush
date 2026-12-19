@@ -353,13 +353,15 @@ namespace TiltBrush.Layers
         internal TriggerWidgetBase CurrentWidget => IsCurrent ? m_Widget : null;
 
         internal void SetParameters(TriggerWidgetBase widget, int revision, int index,
-            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers)
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers,
+            Dictionary<string, CanvasScript[]> layerLists)
         {
             if (widget == null || widget.SettingsRevision != revision) { return; }
             var settings = widget.Settings;
             Edit(widget, settings.WithAction(index, TriggerAction.RunScript,
                 script: settings[index].Script, scriptParameters: parameters.Count == 0 ? null : parameters,
-                scriptLayerParameters: layers.Count == 0 ? null : layers));
+                scriptLayerParameters: layers.Count == 0 ? null : layers,
+                scriptLayerLists: layerLists.Count == 0 ? null : layerLists));
         }
 
         private void Apply(TriggerSettings settings)

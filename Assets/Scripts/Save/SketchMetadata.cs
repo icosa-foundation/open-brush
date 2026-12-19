@@ -797,6 +797,8 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Dictionary<string, int> ScriptLayerParameters { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, int[]> ScriptLayerLists { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Dictionary<string, string> ScriptParameters { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string ScriptName { get; set; }
@@ -810,6 +812,8 @@ namespace TiltBrush
         [JsonIgnore] internal TriggerScriptBinding Script;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Dictionary<string, int> ScriptLayerParameters { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, int[]> ScriptLayerLists { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Dictionary<string, string> ScriptParameters { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]

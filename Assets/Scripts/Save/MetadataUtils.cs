@@ -274,6 +274,11 @@ namespace TiltBrush
                 }
                 return ids.Count == 0 ? null : ids;
             }
+            Dictionary<string, int[]> SaveLayerLists(Dictionary<string, CanvasScript[]> lists) =>
+                lists?.ToDictionary(pair => pair.Key, pair => layers
+                    .Select((layer, index) => pair.Value.Contains(layer) ? index : -1)
+                    .Where(index => index >= 0).ToArray());
+
             return portals
                 .Where(portal => layers.Contains(portal.OwnerLayer))
                 .OrderBy(x => ByTranslation(x.GetSaveTransform()))
@@ -287,6 +292,7 @@ namespace TiltBrush
                     Script = portal.Settings.Script,
                     ScriptParameters = portal.Settings.ScriptParameters,
                     ScriptLayerParameters = SaveLayerParameters(portal.Settings.ScriptLayerParameters),
+                    ScriptLayerLists = SaveLayerLists(portal.Settings.ScriptLayerLists),
                     AdditionalActions = portal.Settings.Count == 1 ? null :
                         Enumerable.Range(1, portal.Settings.Count - 1).Select(i =>
                         {
@@ -298,6 +304,7 @@ namespace TiltBrush
                                 Script = entry.Script,
                                 ScriptParameters = entry.ScriptParameters,
                                 ScriptLayerParameters = SaveLayerParameters(entry.ScriptLayerParameters),
+                                ScriptLayerLists = SaveLayerLists(entry.ScriptLayerLists),
                                 TargetLayerId = entry.Target != null && layers.Contains(entry.Target)
                                     ? (int?)layers.IndexOf(entry.Target) : null
                             };

@@ -17,16 +17,19 @@ namespace TiltBrush
         public readonly TriggerScriptBinding Script;
         public readonly Dictionary<string, string> ScriptParameters;
         public readonly Dictionary<string, CanvasScript> ScriptLayerParameters;
+        public readonly Dictionary<string, CanvasScript[]> ScriptLayerLists;
 
         public TriggerActionEntry(TriggerAction action, CanvasScript target, TriggerScriptBinding script,
             Dictionary<string, string> scriptParameters = null,
-            Dictionary<string, CanvasScript> scriptLayerParameters = null)
+            Dictionary<string, CanvasScript> scriptLayerParameters = null,
+            Dictionary<string, CanvasScript[]> scriptLayerLists = null)
         {
             Action = action;
             Target = target;
             Script = script;
             ScriptParameters = scriptParameters;
             ScriptLayerParameters = scriptLayerParameters;
+            ScriptLayerLists = scriptLayerLists;
         }
     }
 
@@ -39,13 +42,15 @@ namespace TiltBrush
         public TriggerScriptBinding Script;
         public Dictionary<string, string> ScriptParameters;
         public Dictionary<string, CanvasScript> ScriptLayerParameters;
+        public Dictionary<string, CanvasScript[]> ScriptLayerLists;
 
         // The first action retains the original portal fields. Never mutate the tail
         // in place because clones and undo commands share settings snapshots.
         private TriggerActionEntry[] m_Additional;
         public int Count => 1 + (m_Additional?.Length ?? 0);
         public TriggerActionEntry this[int index] => index == 0
-            ? new TriggerActionEntry(Action, Target, Script, ScriptParameters, ScriptLayerParameters) : m_Additional[index - 1];
+            ? new TriggerActionEntry(Action, Target, Script, ScriptParameters, ScriptLayerParameters, ScriptLayerLists)
+            : m_Additional[index - 1];
 
         public bool ContainsTarget(CanvasScript layer, int except = -1)
         {
@@ -58,10 +63,11 @@ namespace TiltBrush
 
         public TriggerSettings WithAction(int index, TriggerAction action, CanvasScript target = null,
             TriggerScriptBinding script = null, Dictionary<string, string> scriptParameters = null,
-            Dictionary<string, CanvasScript> scriptLayerParameters = null)
+            Dictionary<string, CanvasScript> scriptLayerParameters = null,
+            Dictionary<string, CanvasScript[]> scriptLayerLists = null)
         {
             if (action == TriggerAction.RunScript) { target = null; }
-            else { script = null; scriptParameters = null; scriptLayerParameters = null; }
+            else { script = null; scriptParameters = null; scriptLayerParameters = null; scriptLayerLists = null; }
             if (index < 0 || index > Count || action == TriggerAction.LoadSketch ||
                 (index > 0 && Action == TriggerAction.LoadSketch) ||
                 (target != null && ContainsTarget(target, index)))
@@ -76,6 +82,7 @@ namespace TiltBrush
                 result.Script = script;
                 result.ScriptParameters = scriptParameters;
                 result.ScriptLayerParameters = scriptLayerParameters;
+                result.ScriptLayerLists = scriptLayerLists;
                 result.Destination = null;
                 if (Appearance == TriggerAppearance.Thumbnail)
                 {
@@ -86,7 +93,8 @@ namespace TiltBrush
             {
                 result.m_Additional = new TriggerActionEntry[System.Math.Max(index, Count - 1)];
                 m_Additional?.CopyTo(result.m_Additional, 0);
-                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, script, scriptParameters, scriptLayerParameters);
+                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, script,
+                    scriptParameters, scriptLayerParameters, scriptLayerLists);
             }
             return result;
         }
@@ -102,6 +110,7 @@ namespace TiltBrush
                 result.Script = this[1].Script;
                 result.ScriptParameters = this[1].ScriptParameters;
                 result.ScriptLayerParameters = this[1].ScriptLayerParameters;
+                result.ScriptLayerLists = this[1].ScriptLayerLists;
             }
             result.m_Additional = Count == 2 ? null : new TriggerActionEntry[Count - 2];
             for (int i = 1; i < Count - 1; ++i)
@@ -118,7 +127,8 @@ namespace TiltBrush
             for (int i = 0; i < Count; ++i)
             {
                 var entry = this[i];
-                if (entry.Target == layer || entry.ScriptLayerParameters?.ContainsValue(layer) == true)
+                if (entry.Target == layer || entry.ScriptLayerParameters?.ContainsValue(layer) == true ||
+                    entry.ScriptLayerLists?.Values.Any(list => list.Contains(layer)) == true)
                     return true;
             }
             return false;
@@ -135,13 +145,25 @@ namespace TiltBrush
                 {
                     result = result.WithAction(i, entry.Action);
                 }
-                else if (entry.ScriptLayerParameters?.ContainsValue(layer) == true)
+                else if (entry.Action == TriggerAction.RunScript)
                 {
-                    // Keep the original dictionary intact for undo and duplicated widgets.
-                    var remaining = entry.ScriptLayerParameters.Where(p => p.Value != layer)
-                        .ToDictionary(p => p.Key, p => p.Value);
-                    result = result.WithAction(i, entry.Action, null, entry.Script,
-                        entry.ScriptParameters, remaining.Count == 0 ? null : remaining);
+                    // Keep the original dictionaries intact for undo and duplicated widgets.
+                    var singles = entry.ScriptLayerParameters;
+                    var lists = entry.ScriptLayerLists;
+                    if (singles?.ContainsValue(layer) == true)
+                    {
+                        singles = singles.Where(p => p.Value != layer).ToDictionary(p => p.Key, p => p.Value);
+                        if (singles.Count == 0) { singles = null; }
+                    }
+                    if (lists?.Values.Any(list => list.Contains(layer)) == true)
+                    {
+                        lists = lists.ToDictionary(p => p.Key, p => p.Value.Where(l => l != layer).ToArray());
+                    }
+                    if (singles != entry.ScriptLayerParameters || lists != entry.ScriptLayerLists)
+                    {
+                        result = result.WithAction(i, entry.Action, null, entry.Script,
+                            entry.ScriptParameters, singles, lists);
+                    }
                 }
             }
             return result;
