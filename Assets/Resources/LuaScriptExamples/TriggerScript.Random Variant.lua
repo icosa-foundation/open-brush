@@ -1,19 +1,24 @@
 -- Show one randomly chosen layer, avoiding the previous choice.
--- Layers with triggers stay untouched so the controls remain available.
+-- Choose the variants in Parameters. With none selected, use all layers without triggers.
+Parameters = {
+    variants = { label = "Variants", type = "layer", allowMultiple = true }
+}
+
 function OnTrigger()
-    local layers = Sketch.layers
+    local automatic = Parameters.variants.count == 0
+    local layers = automatic and Sketch.layers or Parameters.variants
     local variants = {}
     local hidden = {}
     for i = 0, layers.count - 1 do
         local layer = layers[i]
-        if not layer.hasTriggers then
+        if not automatic or not layer.hasTriggers then
             table.insert(variants, layer)
             if not layer.visible then table.insert(hidden, layer) end
         end
     end
 
     if #variants < 2 then
-        print("Add at least two layers without triggers to switch variants.")
+        print("Choose at least two variants or leave the selection empty to use layers without triggers.")
         return
     end
     -- Pick a hidden alternative when possible so every click changes the result.
