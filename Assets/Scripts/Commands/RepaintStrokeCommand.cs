@@ -28,9 +28,43 @@ namespace TiltBrush
         private List<Color> m_EndColors;
         private List<Guid> m_EndGuids;
         private List<float> m_EndSizes;
+        private Dictionary<Stroke, List<Color32?>> m_OriginalPointColors;
+
+        // Quill brushes store the visible color and opacity at each control point.
+        // Ordinary Open Brush tints keep their existing relationship to the base color.
+        private static bool UsesQuillColors(Stroke stroke)
+        {
+            if (stroke.m_ColorOverrideMode != ColorOverrideMode.Replace ||
+                stroke.m_OverrideColors == null || stroke.m_OverrideColors.Count == 0) return false;
+            var prefab = BrushCatalog.m_Instance.GetBrush(stroke.m_BrushGuid)?.m_BrushPrefab;
+            return prefab != null && prefab.GetComponent<BaseBrushScript>() is QuillFlatBrush or QuillTubeBrush;
+        }
+
+        internal static bool WouldRecolor(Stroke stroke, Color desired)
+        {
+            if (stroke.m_Color != desired) return true;
+            if (!UsesQuillColors(stroke)) return false;
+            Color32 rgb = desired;
+            foreach (var sample in stroke.m_OverrideColors)
+            {
+                if (sample is Color32 c && (c.r != rgb.r || c.g != rgb.g || c.b != rgb.b)) return true;
+            }
+            return false;
+        }
+
+        private void RememberPointColors()
+        {
+            foreach (var stroke in m_TargetStrokes)
+            {
+                if (!UsesQuillColors(stroke)) continue;
+                m_OriginalPointColors ??= new Dictionary<Stroke, List<Color32?>>();
+                m_OriginalPointColors[stroke] = stroke.m_OverrideColors.ToList();
+            }
+        }
 
         public RepaintStrokeCommand(
-            Stroke stroke, Color newcolor, Guid newGuid, float newSize, BaseCommand parent = null) : base(parent)
+            Stroke stroke, Color newcolor, Guid newGuid, float newSize, BaseCommand parent = null,
+            bool recolor = false) : base(parent)
         {
             m_TargetStrokes = new List<Stroke> { stroke };
 
@@ -41,9 +75,11 @@ namespace TiltBrush
             m_EndColors = new List<Color> { newcolor };
             m_EndGuids = new List<Guid> { newGuid };
             m_EndSizes = new List<float> { newSize };
+            if (recolor) RememberPointColors();
         }
 
-        public RepaintStrokeCommand(List<Stroke> strokes, List<Color> newcolors, List<Guid> newGuids, List<float> newSizes, BaseCommand parent = null) : base(parent)
+        public RepaintStrokeCommand(List<Stroke> strokes, List<Color> newcolors, List<Guid> newGuids, List<float> newSizes,
+            BaseCommand parent = null, bool recolor = false) : base(parent)
         {
             m_TargetStrokes = strokes;
 
@@ -54,26 +90,51 @@ namespace TiltBrush
             m_EndColors = newcolors.ToList();
             m_EndGuids = newGuids.ToList();
             m_EndSizes = newSizes.ToList();
+            if (recolor) RememberPointColors();
+        }
+
+        internal IReadOnlyList<Stroke> TargetStrokes => m_TargetStrokes;
+
+        internal bool ChangesBrushOrSize()
+        {
+            for (int i = 0; i < m_TargetStrokes.Count; ++i)
+                if (m_StartGuids[i] != m_EndGuids[i] || m_StartSizes[i] != m_EndSizes[i]) return true;
+            return false;
         }
 
         public override bool NeedsSave { get { return true; } }
 
-        private void ApplyColorAndBrushToObject(Stroke stroke, Color color, Guid brushGuid, float brushSize)
+        private void ApplyColorAndBrushToObject(Stroke stroke, Color color, Guid brushGuid, float brushSize, bool undo)
         {
-            stroke.m_Color = ColorPickerUtils.ClampLuminance(
+            var clamped = ColorPickerUtils.ClampLuminance(
                 color, BrushCatalog.m_Instance.GetBrush(brushGuid).m_ColorLuminanceMin);
-            stroke.m_BrushGuid = brushGuid;
-            stroke.m_BrushSize = brushSize;
-            stroke.InvalidateCopy();
-            stroke.Uncreate();
-            stroke.Recreate();
+            stroke.RebuildPreservingVisibility(() =>
+            {
+                stroke.m_Color = clamped;
+                stroke.m_BrushGuid = brushGuid;
+                stroke.m_BrushSize = brushSize;
+                if (m_OriginalPointColors == null ||
+                    !m_OriginalPointColors.TryGetValue(stroke, out var original)) return;
+
+                var colors = original.ToList();
+                if (!undo)
+                {
+                    Color32 rgb = clamped;
+                    for (int i = 0; i < colors.Count; ++i)
+                    {
+                        if (colors[i] is Color32 sample)
+                            colors[i] = new Color32(rgb.r, rgb.g, rgb.b, sample.a);
+                    }
+                }
+                stroke.m_OverrideColors = colors;
+            });
         }
 
         protected override void OnRedo()
         {
             for (var i = 0; i < m_TargetStrokes.Count; i++)
             {
-                ApplyColorAndBrushToObject(m_TargetStrokes[i], m_EndColors[i], m_EndGuids[i], m_EndSizes[i]);
+                ApplyColorAndBrushToObject(m_TargetStrokes[i], m_EndColors[i], m_EndGuids[i], m_EndSizes[i], undo: false);
             }
         }
 
@@ -81,7 +142,7 @@ namespace TiltBrush
         {
             for (var i = 0; i < m_TargetStrokes.Count; i++)
             {
-                ApplyColorAndBrushToObject(m_TargetStrokes[i], m_StartColors[i], m_StartGuids[i], m_StartSizes[i]);
+                ApplyColorAndBrushToObject(m_TargetStrokes[i], m_StartColors[i], m_StartGuids[i], m_StartSizes[i], undo: true);
             }
         }
     }

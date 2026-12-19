@@ -371,6 +371,9 @@ namespace TiltBrush
             }
             set
             {
+                // Grabs, API moves and MoveWidgetCommand Undo/Redo all set this pose.
+                bool movedMedia = (this is ImageWidget || this is SoundClipWidget) &&
+                    (transform.localPosition != value.translation || transform.localRotation != value.rotation);
                 if (m_NonScaleChild != null)
                 {
                     m_NonScaleChild.PositionRotationInParentSpace = value;
@@ -384,6 +387,7 @@ namespace TiltBrush
                 {
                     SetSignedWidgetSize(value.scale);
                 }
+                if (movedMedia) ((Media2dWidget)this).NotifyImmMediaChanged(continuous: true);
             }
         }
 
@@ -598,6 +602,12 @@ namespace TiltBrush
             float originalScale = originalCanvas.Pose.scale;
             float newScale = newCanvas.Pose.scale;
             float originalWidgetSize = GetSignedWidgetSize();
+            // Moving directly onto a hidden drawing bypasses SceneScript.SetCanvasVisibility.
+            // Capture audio while the source is live. SoundClipWidget.OnEnable restores it.
+            if (this is SoundClipWidget sound && sound.isActiveAndEnabled && !newCanvas.gameObject.activeInHierarchy)
+            {
+                sound.SoundClipController?.SuspendForCanvas();
+            }
             transform.parent = newCanvas.transform;
             SetSignedWidgetSize(originalWidgetSize * originalScale / newScale);
 
@@ -606,6 +616,8 @@ namespace TiltBrush
             {
                 m_NonScaleChild.ParentCanvas = newCanvas;
             }
+            App.Scene?.animationUI_manager?.NotifyWidgetCanvasChanged(
+                this, originalCanvas, newCanvas);
 
             var addKeywords = newCanvas.BatchManager.MaterialKeywords.Except(
                 originalCanvas.BatchManager.MaterialKeywords);
@@ -767,6 +779,8 @@ namespace TiltBrush
                     }
                 }
             }
+
+
 
             RegisterWithWidgetManager();
         }

@@ -44,7 +44,7 @@ namespace TiltBrush
                 return null;
             }
 
-            CameraPathWidget widget = CameraPathFromFrames.CreateCameraPath(frames);
+            CameraPathWidget widget = CameraPathFromFrames.CreateCameraPath(frames, framePose: App.Scene.Pose);
             if (widget == null)
             {
                 return null;

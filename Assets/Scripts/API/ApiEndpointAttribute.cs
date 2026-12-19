@@ -29,6 +29,10 @@ namespace TiltBrush
         public object instance;
         public ParameterInfo[] parameterInfo;
 
+        // Opt in only for endpoints with positional options that callers need
+        // to skip. Existing commands discard empty tokens, including extra commas.
+        public bool UseDefaultsForEmptyArguments { get; set; }
+
         private string m_Endpoint;
         private string m_Description;
 
@@ -75,7 +79,8 @@ namespace TiltBrush
         {
             var parameters = parameterInfo.Select(parameter => parameter.IsOptional ? parameter.DefaultValue : null).ToArray();
 
-            string[] tokens = commandValue.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+            string[] tokens = commandValue.Split(',').Select(x => x.Trim())
+                .Where(x => UseDefaultsForEmptyArguments || x.Length > 0).ToArray();
 
             int tokenIndex = 0;
 
@@ -86,7 +91,12 @@ namespace TiltBrush
 
                 // Stop parsing if we run out of tokens and the current param is optional
                 // (All following params can be assumed to also be optional)
-                if (i >= tokens.Length && paramType.IsOptional) break;
+                if (tokenIndex >= tokens.Length && paramType.IsOptional) break;
+                if (UseDefaultsForEmptyArguments && paramType.IsOptional && tokens[tokenIndex].Length == 0)
+                {
+                    ++tokenIndex;
+                    continue;
+                }
 
                 if (paramType.ParameterType == typeof(string))
                 {

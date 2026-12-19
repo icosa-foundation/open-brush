@@ -30,6 +30,23 @@ namespace TiltBrush
         private Guid m_Guid;
         private BaseCommand m_Parent;
         protected List<BaseCommand> m_Children;
+        private List<FrameAnimation.AnimationUI_Manager.DrawingAttachment> m_DrawingAttachments;
+        private FrameAnimation.AnimationUI_Manager.EmptyExposure m_EmptyDestination;
+
+        protected void CaptureDrawingDestination(CanvasScript canvas)
+        {
+            m_EmptyDestination = App.Scene?.animationUI_manager?.CaptureEmptyExposure(canvas);
+        }
+
+        protected CanvasScript ResolveDrawingDestination(CanvasScript canvas) =>
+            m_EmptyDestination == null ? canvas : App.Scene.animationUI_manager.ResolveEditCanvas(m_EmptyDestination);
+
+        internal void AttachDrawingForEdit(CanvasScript canvas)
+        {
+            var attachment = App.Scene?.animationUI_manager?.AttachEmptyExposure(canvas, m_EmptyDestination);
+            m_EmptyDestination = null;
+            if (attachment != null) (m_DrawingAttachments ??= new()).Add(attachment);
+        }
         public bool HasChildren => m_Children.Count > 0;
         private int m_Timestamp;
         private int? m_NetworkTimestamp;
@@ -139,11 +156,32 @@ namespace TiltBrush
         /// Children are undone in reverse order.
         public void Undo()
         {
-            foreach (BaseCommand comm in m_Children.AsEnumerable().Reverse())
+            int remaining = m_Children.Count;
+            try
             {
-                comm.Undo();
+                while (remaining > 0)
+                {
+                    m_Children[remaining - 1].Undo();
+                    --remaining;
+                }
+                UndoSelf();
             }
+            catch (FrameAnimation.DrawingBindingException)
+            {
+                // The history cursor stays on this group. Restore any siblings already undone.
+                for (int i = remaining; i < m_Children.Count; ++i) m_Children[i].Redo();
+                throw;
+            }
+        }
+
+        private void UndoSelf()
+        {
+            if (m_DrawingAttachments != null)
+                foreach (var attachment in m_DrawingAttachments) attachment.ValidateChange(false);
             OnUndo();
+            if (m_DrawingAttachments != null)
+                for (int i = m_DrawingAttachments.Count - 1; i >= 0; --i)
+                    m_DrawingAttachments[i].SetAttached(false);
         }
 
         virtual protected void OnUndo() { }
@@ -153,10 +191,22 @@ namespace TiltBrush
         /// Children are redone in order.
         public void Redo()
         {
-            OnRedo();
-            foreach (BaseCommand comm in m_Children)
+            if (m_DrawingAttachments != null)
             {
-                comm.Redo();
+                foreach (var attachment in m_DrawingAttachments) attachment.ValidateChange(true);
+                foreach (var attachment in m_DrawingAttachments) attachment.SetAttached(true);
+            }
+            OnRedo();
+            int applied = 0;
+            try
+            {
+                for (; applied < m_Children.Count; ++applied) m_Children[applied].Redo();
+            }
+            catch (FrameAnimation.DrawingBindingException)
+            {
+                while (applied > 0) m_Children[--applied].Undo();
+                UndoSelf();
+                throw;
             }
         }
 
@@ -190,6 +240,20 @@ namespace TiltBrush
                 comm.Dispose();
             }
             OnDispose();
+            ReleaseDrawingAttachments();
+        }
+
+        internal void ForgetDrawingHistory()
+        {
+            foreach (var child in m_Children) child.ForgetDrawingHistory();
+            ReleaseDrawingAttachments();
+        }
+
+        private void ReleaseDrawingAttachments()
+        {
+            if (m_DrawingAttachments == null) return;
+            foreach (var attachment in m_DrawingAttachments) attachment.Dispose();
+            m_DrawingAttachments = null;
         }
 
         virtual protected void OnDispose() { }

@@ -20,16 +20,24 @@ namespace TiltBrush
     public class CreateCameraPathFromFramesCommand : BaseCommand
     {
         private List<FlyPathRecorder.RecordedFrame> m_Frames;
-        private CanvasScript m_Canvas;
+        private readonly CanvasScript m_Canvas;
+        private readonly TrTransform m_FramePose;
+        private readonly float m_FrameToCanvasScale;
         private CameraPathWidget m_Widget;
         private int m_TiltMeterCost;
 
         public CameraPathWidget Widget => m_Widget;
 
-        public CreateCameraPathFromFramesCommand(List<FlyPathRecorder.RecordedFrame> frames)
+        public CreateCameraPathFromFramesCommand(List<FlyPathRecorder.RecordedFrame> frames,
+            TrTransform? framePose = null)
         {
             m_Frames = new List<FlyPathRecorder.RecordedFrame>(frames);
             m_Canvas = App.ActiveCanvas;
+            // Flights are sampled in scene space. Hand-drawn paths use the active
+            // drawing, which may itself be translated, rotated or scaled by a hold.
+            var canvasPose = m_Canvas.Pose;
+            m_FramePose = framePose ?? canvasPose;
+            m_FrameToCanvasScale = Mathf.Abs(m_FramePose.scale / canvasPose.scale);
         }
 
         public override bool NeedsSave { get { return true; } }
@@ -92,27 +100,23 @@ namespace TiltBrush
 
         private void CreatePositionKnots()
         {
-            // Frames are recorded in canvas space; CreatePositionKnot places knots in
-            // world/room space, so convert through the canvas pose (as the Lua API does).
-            TrTransform canvasPose = m_Canvas.Pose;
             for (int i = 0; i < m_Frames.Count; i++)
             {
                 FlyPathRecorder.RecordedFrame frame = m_Frames[i];
                 CameraPathPositionKnot posKnot =
-                    m_Widget.Path.CreatePositionKnot(canvasPose.MultiplyPoint(frame.position));
+                    m_Widget.Path.CreatePositionKnot(m_FramePose.MultiplyPoint(frame.position));
                 posKnot.transform.rotation =
-                    Quaternion.LookRotation(canvasPose.rotation * GetDirectionToNext(i), Vector3.up);
+                    Quaternion.LookRotation(m_FramePose.rotation * GetDirectionToNext(i), Vector3.up);
 
                 if (i < m_Frames.Count - 1)
                 {
-                    // TangentMagnitude is stored in canvas-space units, so use the
-                    // untransformed frame positions here.
+                    // Handle lengths and path speeds are stored in canvas units.
                     float distance = Vector3.Distance(frame.position, m_Frames[i + 1].position);
-                    posKnot.TangentMagnitude = distance * 0.3f;
+                    posKnot.TangentMagnitude = distance * 0.3f * m_FrameToCanvasScale;
                 }
                 else
                 {
-                    posKnot.TangentMagnitude = 1.0f;
+                    posKnot.TangentMagnitude = m_FrameToCanvasScale;
                 }
 
                 m_Widget.Path.InsertPositionKnot(posKnot, m_Widget.Path.PositionKnots.Count);
@@ -122,14 +126,13 @@ namespace TiltBrush
         private void CreateRotationKnots()
         {
             int rotationKnotInterval = Mathf.Max(1, m_Frames.Count / 10);
-            Quaternion canvasRotation = m_Canvas.Pose.rotation;
 
             for (int i = 0; i < m_Frames.Count; i += rotationKnotInterval)
             {
                 FlyPathRecorder.RecordedFrame frame = m_Frames[i];
                 PathT pathT = new PathT(i);
                 CameraPathRotationKnot rotKnot =
-                    m_Widget.Path.CreateRotationKnot(pathT, canvasRotation * frame.rotation);
+                    m_Widget.Path.CreateRotationKnot(pathT, m_FramePose.rotation * frame.rotation);
                 m_Widget.Path.AddRotationKnot(rotKnot, pathT);
             }
         }
@@ -143,7 +146,7 @@ namespace TiltBrush
                 FlyPathRecorder.RecordedFrame frame = m_Frames[i];
                 PathT pathT = new PathT(i);
                 CameraPathSpeedKnot speedKnot = m_Widget.Path.CreateSpeedKnot(pathT);
-                speedKnot.SetCameraSpeed(frame.speed);
+                speedKnot.SetCameraSpeed(frame.speed * m_FrameToCanvasScale);
                 m_Widget.Path.AddSpeedKnot(speedKnot, pathT);
             }
         }

@@ -19,6 +19,7 @@ namespace TiltBrush
 {
     public class LoadQuillCommand : BaseCommand
     {
+        private readonly bool m_TimelineImport;
         private List<Stroke> m_Strokes;
         private List<CanvasScript> m_Layers;
         private List<GrabWidget> m_Widgets;
@@ -32,6 +33,7 @@ namespace TiltBrush
             m_Strokes = strokes;
             m_Layers = layers;
             m_Widgets = widgets;
+            m_TimelineImport = RegisterImportedDrawings();
             m_Active = true;
         }
 
@@ -60,7 +62,9 @@ namespace TiltBrush
             }
             foreach (var stroke in m_Strokes)
             {
+                if (stroke.m_Type == Stroke.Type.NotCreated) continue;
                 stroke.Hide(false);
+                TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
             }
             m_Active = true;
         }
@@ -74,6 +78,8 @@ namespace TiltBrush
 
             foreach (var stroke in m_Strokes)
             {
+                if (stroke.m_Type == Stroke.Type.NotCreated) continue;
+                TiltMeterScript.m_Instance.AdjustMeter(stroke, up: false);
                 stroke.Hide(true);
             }
             if (m_Widgets != null)
@@ -94,8 +100,28 @@ namespace TiltBrush
             m_Active = false;
         }
 
+        // Both ordinary imports and native current-frame conversion render
+        // directly into new layers, bypassing individual brush/widget commands.
+        // Register the result here, independently of the source widget's lifetime.
+        private bool RegisterImportedDrawings()
+        {
+            var manager = App.Scene.animationUI_manager;
+            if (manager == null || manager.GetTimelineLength() == 0 || m_Layers.Count == 0)
+                return false;
+
+            if (m_Widgets != null)
+            {
+                foreach (var widget in m_Widgets) manager.NotifyWidgetAdded(widget);
+            }
+            foreach (var layer in m_Layers) AttachDrawingForEdit(layer);
+            return true;
+        }
+
         protected override void OnDispose()
         {
+            // After Undo the timeline still owns the deleted track slots. The
+            // base command releases the detached canvases and their contents.
+            if (m_TimelineImport) return;
             if (m_Strokes != null)
             {
                 foreach (var stroke in m_Strokes)

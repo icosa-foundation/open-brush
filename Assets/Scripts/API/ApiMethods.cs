@@ -1184,8 +1184,6 @@ namespace TiltBrush
                 videoWidget.SetVideo(video);
                 videoWidget.Show(true);
                 cmd.SetWidgetCost(videoWidget.GetTiltMeterCost());
-                // videoWidget.VideoController.Playing = true;
-                UnityAsyncAwaitUtil.AsyncCoroutineRunner.Instance.StartCoroutine(video.PrepareVideoPlayer(() => { }));
             }
             return videoWidget;
         }
@@ -1249,11 +1247,19 @@ namespace TiltBrush
             return imageWidget;
         }
 
-        public static ImageWidget _ImportImage(string location, TrTransform xf)
+        public static ImageWidget _ImportImage(
+            string location, TrTransform xf, bool recordCommand = true)
         {
             ReferenceImage image = _LoadReferenceImage(location);
             var cmd = new CreateWidgetCommand(WidgetManager.m_Instance.ImageWidgetPrefab, xf, forceTransform: true);
-            SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
+            if (recordCommand)
+            {
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
+            }
+            else
+            {
+                cmd.Redo();
+            }
             var imageWidget = cmd.Widget as ImageWidget;
             if (imageWidget != null)
             {
@@ -1264,18 +1270,20 @@ namespace TiltBrush
             return imageWidget;
         }
 
-        public static ImageWidget _ImportImage(string location, TrTransform xf, CanvasScript targetCanvas)
+        public static ImageWidget _ImportImage(
+            string location, TrTransform xf, CanvasScript targetCanvas,
+            bool recordCommand = true)
         {
             if (targetCanvas == null)
             {
-                return _ImportImage(location, xf);
+                return _ImportImage(location, xf, recordCommand);
             }
 
             var previousCanvas = App.Scene.ActiveCanvas;
             try
             {
                 App.Scene.ActiveCanvas = targetCanvas;
-                return _ImportImage(location, xf);
+                return _ImportImage(location, xf, recordCommand);
             }
             finally
             {
@@ -1570,9 +1578,13 @@ namespace TiltBrush
 
         public static void DeleteWidget(GrabWidget widget)
         {
-            if (widget.SymmetryPeerGroup != null)
+            if (widget == null || !widget.gameObject.activeSelf) return;
+            // HideNow finishes the toss in Update. A hidden drawing won't tick until
+            // it is shown again, so record the deletion here while the script runs.
+            if (widget.SymmetryPeerGroup != null || !widget.gameObject.activeInHierarchy)
             {
-                SymmetryMirrors.EndSelectionOwnedBy(widget.SymmetryPeerGroup.Mirror);
+                if (widget.SymmetryPeerGroup != null)
+                    SymmetryMirrors.EndSelectionOwnedBy(widget.SymmetryPeerGroup.Mirror);
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new HideWidgetCommand(widget));
                 return;
             }

@@ -34,7 +34,7 @@ namespace TiltBrush
         public GroupApiWrapper group
         {
             get => _ModelWidget != null ? new GroupApiWrapper(_ModelWidget.Group, layer._CanvasScript) : null;
-            set => _ModelWidget.Group = value._Group;
+            set => ApiMethods.SetWidgetGroup(_ModelWidget, value._Group);
         }
 
         [LuaDocsDescription(@"The transformation of the Model Widget")]

@@ -19,7 +19,48 @@ namespace TiltBrush
 
         public override string ToString()
         {
-            return $"CameraPath({_VideoWidget})";
+            return $"Video({_VideoWidget})";
+        }
+
+        private VideoWidget PlaybackWidget => _VideoWidget != null && _VideoWidget.VideoController != null
+            ? _VideoWidget : throw new ScriptRuntimeException("This video is no longer available.");
+
+        [LuaDocsDescription("True once the video is prepared for playback")]
+        public bool ready => PlaybackWidget.VideoController.Initialized && !failed;
+
+        [LuaDocsDescription("True if the file is unavailable or playback failed")]
+        public bool failed => PlaybackWidget.VideoController.Error != null;
+
+        [LuaDocsDescription("Current playhead in seconds")]
+        public float time => PlaybackWidget.VideoController.Time;
+
+        [LuaDocsDescription("Video duration in seconds, or zero while loading")]
+        public float length => PlaybackWidget.VideoController.Length;
+
+        [LuaDocsDescription("Plays or pauses this video when its drawing is visible")]
+        public bool playing
+        {
+            get => PlaybackWidget.VideoController.Playing;
+            set => MediaPlaybackCommands.SetPlaying(PlaybackWidget, value);
+        }
+
+        [LuaDocsDescription("Playback volume from 0 to 1")]
+        public float volume
+        {
+            get => PlaybackWidget.VideoController.Volume;
+            set
+            {
+                if (float.IsNaN(value) || float.IsInfinity(value))
+                    throw new ScriptRuntimeException("Expected a finite video volume.");
+                MediaPlaybackCommands.SetVolume(PlaybackWidget, Mathf.Clamp01(value));
+            }
+        }
+
+        [LuaDocsDescription("Whether the video repeats")]
+        public bool loop
+        {
+            get => PlaybackWidget.VideoController.Loop;
+            set => MediaPlaybackCommands.SetLoop(PlaybackWidget, value);
         }
 
         [LuaDocsDescription("The layer the video is on")]
@@ -33,7 +74,7 @@ namespace TiltBrush
         public GroupApiWrapper group
         {
             get => _VideoWidget != null ? new GroupApiWrapper(_VideoWidget.Group, layer._CanvasScript) : null;
-            set => _VideoWidget.Group = value._Group;
+            set => ApiMethods.SetWidgetGroup(_VideoWidget, value._Group);
         }
 
         [LuaDocsDescription("The Transform (position, rotation, scale) of the Video Widget")]
