@@ -115,6 +115,11 @@ namespace TiltBrush.FrameAnimation
         // the player log and expose only the failing stage to scripts and HTTP.
         internal string ImmPlaybackError => !ImmPlaybackEnabled ? null :
             m_ImmInitializationError ?? (m_ImmPlayer?.Error != null ? "IMM playback failed." : null);
+        // Query on demand. The native counter walks sound layers under the
+        // player lock. Canvas audio and hardware mixer voices are separate.
+        internal int? ImmActiveSourceChannels =>
+            ImmPlaybackEnabled && m_ImmPlayer != null && m_ImmPlayer.TryGetActiveSourceChannels(out int channels)
+                ? channels : (int?)null;
         string m_ImmReportedError;
         readonly Dictionary<int, (int Index, int Frame, string Reason)> m_ImmFallbacks = new();
 

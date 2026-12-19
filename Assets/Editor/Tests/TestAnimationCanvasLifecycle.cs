@@ -560,6 +560,13 @@ namespace TiltBrush.Tests
                     // The picture and sound end at frame 8, then paint ends at 12.
                     if (held && frame >= 12 && !sound.IsVisible)
                     {
+                        if (!blank)
+                        {
+                            int? expected = document.TryGetActiveSourceChannels(out _) ? 0 : (int?)null;
+                            Assert.AreEqual(expected, AnimationApiWrapper.immActiveSourceChannels);
+                            var status = Newtonsoft.Json.Linq.JObject.FromObject(ApiMethods.CaptureAnimationStatus(manager));
+                            Assert.AreEqual(expected, (int?)status["immActiveSourceChannels"]);
+                        }
                         Assert.IsFalse(manager.IsPresentedByImm(paint));
                         Assert.IsFalse(manager.IsPresentedByImm(canvas));
                         blank = true;
@@ -1501,6 +1508,8 @@ namespace TiltBrush.Tests
             Assert.AreEqual(2, (int)status["tracks"][1]["duration"]);
             Assert.IsFalse((bool)status["immFramePresented"]);
             Assert.IsFalse((bool)status["tracks"][1]["immPresented"]);
+            Assert.IsNull(AnimationApiWrapper.immActiveSourceChannels);
+            Assert.IsNull((int?)status["immActiveSourceChannels"]);
             bool configured = manager.ImmPlaybackEnabled;
             AnimationApiWrapper.immEnabled = !configured;
             Assert.AreEqual(!configured, manager.ImmPlaybackEnabled);

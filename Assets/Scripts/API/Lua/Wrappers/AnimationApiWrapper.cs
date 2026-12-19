@@ -107,6 +107,9 @@ namespace TiltBrush
         [LuaDocsDescription("IMM player failure, or nil. Set Animation.immEnabled = true while stopped to retry.")]
         public static string immPlaybackError => ApiMethods.CurrentAnimationTimeline?.ImmPlaybackError;
 
+        [LuaDocsDescription("Active audio source channels in the IMM document, excluding canvas audio. Zero means no active channels. Returns nil when unavailable.")]
+        public static int? immActiveSourceChannels => ApiMethods.CurrentAnimationTimeline?.ImmActiveSourceChannels;
+
         [LuaDocsDescription("True while the timeline is playing")]
         public static bool playing => ApiMethods.CurrentAnimationTimeline?.IsPlaying ?? false;
 

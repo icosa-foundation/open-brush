@@ -54,6 +54,7 @@ namespace TiltBrush
                 immEnabled = manager.ImmPlaybackEnabled,
                 immFramePresented = manager.ImmFramePresented,
                 immPlaybackError = manager.ImmPlaybackError,
+                immActiveSourceChannels = manager.ImmActiveSourceChannels,
                 activeTrack = indexes.IndexOf(manager.GetActiveFrameLocation().Track),
                 tracks
             };
