@@ -35,24 +35,6 @@ namespace TiltBrush
             m_BorderMiddle.transform.localPosition = origin + Vector3.up * (lower - middle.min.y * stretch);
         }
 
-        private void FitBackplate(float width, float height)
-        {
-            // The standard popup backing lies in XZ. Its vertices form two rounded
-            // ends connected by straight edges. Translate each end without resizing it.
-            if (m_BackplateInstance == null) m_BackplateInstance = m_Backplate.mesh;
-            var bounds = m_BackplateInstance.bounds;
-            float scale = m_Backplate.transform.localScale.x;
-            float inset = width - bounds.size.x * scale;
-            float offset = ((height - inset) / scale - bounds.size.z) * .5f;
-            var vertices = m_BackplateInstance.vertices;
-            for (int i = 0; i < vertices.Length; ++i)
-            {
-                vertices[i].z += Mathf.Sign(vertices[i].z - bounds.center.z) * offset;
-            }
-            m_BackplateInstance.vertices = vertices;
-            m_BackplateInstance.RecalculateBounds();
-        }
-
         protected void OnDestroy()
         {
             if (m_BackplateInstance != null) Destroy(m_BackplateInstance);
@@ -61,7 +43,9 @@ namespace TiltBrush
         protected void FitWindow(float height)
         {
             FitBorder(height);
-            FitBackplate(m_WindowCollider.size.x, height);
+            if (m_BackplateInstance == null) m_BackplateInstance = m_Backplate.mesh;
+            RoundedBackplate.Fit(m_BackplateInstance, m_Backplate.transform.localScale.x,
+                m_WindowCollider.size.x, height);
             var size = m_WindowCollider.size;
             size.y = height;
             m_WindowCollider.size = size;

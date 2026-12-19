@@ -3,7 +3,7 @@
 
 namespace TiltBrush
 {
-    public sealed class BlocksShapeTray : BaseTray
+    public sealed class BlocksShapeTray : SlicedTray
     {
         private BlocksTool m_Tool;
 

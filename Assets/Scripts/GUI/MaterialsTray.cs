@@ -5,7 +5,7 @@ using Action = TiltBrush.MaterialActionButton.Action;
 
 namespace TiltBrush
 {
-    public sealed class MaterialsTray : BaseTray
+    public sealed class MaterialsTray : SlicedTray
     {
         [SerializeField] private MaterialSwatchButton[] m_Swatches;
         [SerializeField] private GameObject m_ColorPickerPrefab;
