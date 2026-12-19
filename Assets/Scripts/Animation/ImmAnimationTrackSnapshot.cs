@@ -452,14 +452,20 @@ namespace TiltBrush.FrameAnimation
         // Resolve the entire result before any tool command can change the drawing.
         internal bool TryQueryStrokes(ImmLivePaintTrack player, int frame, FrameDrawing drawing,
             Vector3 centerCS, float radiusCS, ImmLiveDrawingEdits.QueryShape shape,
-            ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches, Vector3? sweepStartCS)
+            ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches, Vector3? sweepStartCS,
+            out bool pending)
         {
+            pending = false;
             matches.Clear();
             long id = drawing.Id.Value;
             if ((uint)frame >= (uint)Frames.Length || Frames[frame] != id || m_Media != null ||
                 !m_ById.TryGetValue(id, out var paint) || paint.Revision != drawing.ContentRevision ||
-                !m_StrokeOrder.TryGetValue(id, out var order) || order.Length != paint.Strokes.Length ||
-                !player.PrepareFrame(frame)) return false;
+                !m_StrokeOrder.TryGetValue(id, out var order) || order.Length != paint.Strokes.Length) return false;
+            if (!player.PrepareFrame(frame))
+            {
+                pending = player.Error == null;
+                return false;
+            }
 
             // Stopped playback hides the native document. The host checks visibility and
             // exposure, so query the drawing directly without the preview's zero opacity.
@@ -470,7 +476,12 @@ namespace TiltBrush.FrameAnimation
                 To = ToImm(centerCS),
                 Radius = radiusCS
             };
-            if (player.QueryStrokes(frame, Layer, query, hits, out var stats) != 0) return false;
+            int status = player.QueryStrokes(frame, Layer, query, hits, out var stats);
+            if (status != 0)
+            {
+                pending = status == -4;
+                return false;
+            }
             if (stats.Count > order.Length ||
                 (shape == ImmLiveDrawingEdits.QueryShape.Nearest && stats.Count > 1)) return false;
             if (stats.Count > hits.Length)

@@ -116,6 +116,14 @@ namespace TiltBrush
         [LuaDocsDescription("True while moving the playhead with the timeline scrubber")]
         public static bool scrubbing => ApiMethods.CurrentAnimationTimeline?.IsScrubbing ?? false;
 
+        [LuaDocsDescription("Recolors the nearest stroke on a stopped IMM paint track with the current brush color. Returns changed, unchanged, miss, pending or unavailable. Retry pending on a later update. No edit is queued.")]
+        [LuaDocsParameter("frame", "Zero-based frame. Editing a hold affects the entire drawing.")]
+        [LuaDocsParameter("point", "Position in the drawing's local Open Brush coordinates")]
+        [LuaDocsParameter("radius", "Maximum distance from the stroke surface in the same units")]
+        [LuaDocsParameter("track", "Optional zero-based track in Sketch.layers order. Defaults to the active track.")]
+        public static string RecolorAt(int frame, UnityEngine.Vector3 point, float radius, int track = -1) =>
+            ApiMethods.RecolorAnimationAt(frame, point, radius, track);
+
         [LuaDocsDescription("Applies the brush color to one stroke without moving the playhead. Changes the whole hold. Returns true when an edit was recorded. Requires a visible track and an unselected, unlinked stroke.")]
         [LuaDocsExample("Animation:RecolorStroke(3, 0, 1)")]
         [LuaDocsParameter("frame", "Zero-based frame number")]

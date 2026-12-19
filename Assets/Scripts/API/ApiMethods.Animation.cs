@@ -118,6 +118,17 @@ namespace TiltBrush
             return track >= 0 && track < tracks.Count ? tracks[track] : -1;
         }
 
+        [ApiEndpoint("animation.recolorat",
+            "Recolor the nearest stroke using IMM. Supply frame, drawing-local position and radius, and optional track. Retry pending on a later update.")]
+        public static string RecolorAnimationAt(int frame, Vector3 point, float radius, int track = -1)
+        {
+            var manager = GetAnimationTimeline();
+            if (manager == null) return "unavailable";
+            int index = AnimationTrackIndex(manager, track);
+            return index < 0 ? "unavailable" : manager.RecolorFrameAt(index, frame, point, radius,
+                PointerManager.m_Instance.PointerColor);
+        }
+
         [ApiEndpoint("animation.recolorstroke",
             "Apply the current brush color to a stroke in a held drawing without selecting its frame. Use zero-based frame, stroke in drawing order and optional track.",
             "3,0,1")]

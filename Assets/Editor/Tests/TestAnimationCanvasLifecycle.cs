@@ -144,12 +144,13 @@ namespace TiltBrush.Tests
                 new List<bool> { true, true, true });
             var held = manager.GetOrCreateContentCanvas(0, 0);
             var first = manager.GetOrCreateContentCanvas(1, 0);
-            var second = manager.GetOrCreateContentCanvas(1, 1);
             var fallback = manager.GetOrCreateContentCanvas(2, 0);
             var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
             var heldStroke = AddPaintStroke(held, brush);
             var firstStroke = AddPaintStroke(first, brush);
-            AddPaintStroke(second, brush);
+            var unopened = new Stroke(firstStroke);
+            unopened.SetParent(null);
+            manager.SetUnmaterializedDrawing(1, 1, new[] { unopened }, TrTransform.identity);
             AddPaintStroke(fallback, BrushCatalog.m_Instance.DefaultBrush.m_Guid);
 
             var options = new SerializedObject(manager);
@@ -242,6 +243,29 @@ namespace TiltBrush.Tests
                     }
                     Assert.AreEqual(previousRevision + 1, Revision(), "Expected one native commit for both layers.");
                 }
+
+                Assert.AreEqual("miss", manager.RecolorFrameAt(0, 0, Vector3.back, 0.08f, Color.blue));
+                Assert.AreEqual("unavailable", manager.RecolorFrameAt(2, 0, Vector3.zero, 1, Color.blue));
+                Assert.AreEqual(beforeMask, Revision());
+                string result;
+                float timeout = Time.realtimeSinceStartup + 15f;
+                do
+                {
+                    result = manager.RecolorFrameAt(1, 1, Vector3.forward * 0.25f, 0.08f, Color.blue);
+                    if (result != "pending") break;
+                    camera.Render();
+                    yield return null;
+                } while (Time.realtimeSinceStartup < timeout);
+                Assert.AreEqual("changed", result);
+                Assert.AreEqual(Color.blue, unopened.m_Color);
+                yield return WaitForCommit(beforeMask);
+                Assert.AreEqual(0, manager.FrameOn);
+                Assert.IsNull(unopened.Canvas);
+                ulong afterPick = Revision();
+                SketchMemoryScript.m_Instance.StepBack();
+                yield return WaitForCommit(afterPick);
+                Assert.AreEqual(Color.red, unopened.m_Color);
+                Assert.IsNull(unopened.Canvas);
 
                 Assert.IsTrue(manager.TryGetFrameDrawingForTests(held, out var heldDrawing));
                 Assert.IsTrue(manager.TryGetFrameDrawingForTests(first, out var firstDrawing));

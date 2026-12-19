@@ -3487,21 +3487,52 @@ namespace TiltBrush.FrameAnimation
                 m_ImmSourceDrawingIds.Contains(drawing.Id));
         }
 
+        private bool TryGetPaintTarget(int trackIndex, int frame, out int trackId, out FrameDrawing drawing)
+        {
+            trackId = default;
+            drawing = null;
+            if (GetChanging() || Timeline == null) return false;
+            EnsureSparseTimeline();
+            if (!m_SparseTimeline.TryResolve(trackIndex, frame, out var span) || span.Value.Deleted ||
+                !m_Drawings.TryGet(span.Value.DrawingId, out drawing)) return false;
+            var track = m_SparseTimeline.Tracks[trackIndex];
+            trackId = track.Id;
+            return !track.Deleted && track.Visible &&
+                (drawing.Canvas == null || !SelectionReferencesCanvas(drawing.Canvas));
+        }
+
+        // Only the hidden IMM preview seeks. Never move the timeline, attach a
+        // canvas or queue an edit to run later against a different revision.
+        internal string RecolorFrameAt(int trackIndex, int frame, Vector3 point, float radius, Color color)
+        {
+            if (!ImmPlaybackEnabled || ImmPlaybackError != null || radius < 0 || !float.IsFinite(radius) ||
+                !float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z) ||
+                m_ImmGripLayer != null || m_ImmPresentedFrame >= 0 ||
+                !TryGetPaintTarget(trackIndex, frame, out int trackId, out var drawing))
+                return "unavailable";
+            if (m_VerifyImmGeometry || m_ImmStructureDirty || m_ImmDrawingDirty ||
+                m_ImmTrackedIndex != m_ImmPaintTrackIndex) return "pending";
+            if (m_ImmPlayer == null || !m_ImmSnapshots.TryGetValue(trackId, out var snapshot))
+                return "unavailable";
+
+            if (!snapshot.TryQueryStrokes(m_ImmPlayer, frame, drawing, point, radius,
+                ImmLiveDrawingEdits.QueryShape.Nearest, ref m_ImmPickHits, m_ImmNearest, null, out bool pending))
+                return pending ? "pending" : "unavailable";
+            if (m_ImmNearest.Count == 0) return "miss";
+            var stroke = m_ImmNearest[0];
+            m_ImmNearest.Clear();
+            return RecolorDrawingStroke(drawing, stroke, color);
+        }
+
         // Edit a held drawing in place. Resolving its timeline canvas would build
         // every brush mesh just to change one stroke's color.
         internal bool RecolorFrameStroke(int trackIndex, int frame, int ordinal, Color color)
         {
-            if (GetChanging() || ordinal < 0 || Timeline == null) return false;
-            EnsureSparseTimeline();
-            if (!m_SparseTimeline.TryResolve(trackIndex, frame, out var span) || span.Value.Deleted ||
-                !m_Drawings.TryGet(span.Value.DrawingId, out var drawing)) return false;
-            var track = m_SparseTimeline.Tracks[trackIndex];
-            if (track.Deleted || !track.Visible ||
-                (drawing.Canvas != null && SelectionReferencesCanvas(drawing.Canvas))) return false;
-
+            if (ordinal < 0 || !TryGetPaintTarget(trackIndex, frame, out int trackId, out var drawing))
+                return false;
             Stroke stroke;
             if (!m_VerifyImmGeometry && !m_ImmStructureDirty && !m_ImmDrawingDirty &&
-                m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&
+                m_ImmSnapshots.TryGetValue(trackId, out var snapshot) &&
                 snapshot.TryGetStrokeOrder(drawing, out var order))
             {
                 if (ordinal >= order.Count) return false;
@@ -3513,17 +3544,24 @@ namespace TiltBrush.FrameAnimation
                 stroke = drawing.UnmaterializedStrokes == null ? null :
                     drawing.StoredPaintInMemoryOrder().ElementAtOrDefault(ordinal);
 
-            if (stroke == null || stroke.Canvas != drawing.Canvas || SymmetryPeerEditing.IsLinked(stroke) ||
-                BrushCatalog.m_Instance.GetBrush(stroke.m_BrushGuid) == null) return false;
+            return RecolorDrawingStroke(drawing, stroke, color) == "changed";
+        }
+
+        private static string RecolorDrawingStroke(FrameDrawing drawing, Stroke stroke, Color color)
+        {
+            if (stroke == null || SymmetryPeerEditing.IsLinked(stroke) ||
+                (stroke.m_Type == Stroke.Type.BatchedBrushStroke && stroke.m_BatchSubset?.m_ParentBatch == null) ||
+                stroke.Canvas != drawing.Canvas || BrushCatalog.m_Instance.GetBrush(stroke.m_BrushGuid) == null)
+                return "unavailable";
             if (drawing.Canvas == null
                 ? stroke.m_Type != Stroke.Type.NotCreated || stroke.m_NodeByTime.List == null
-                : !stroke.IsGeometryEnabled) return false;
-            if (!RepaintStrokeCommand.WouldRecolor(stroke, color)) return false;
+                : !stroke.IsGeometryEnabled) return "unavailable";
+            if (!RepaintStrokeCommand.WouldRecolor(stroke, color)) return "unchanged";
 
             var command = drawing.Canvas == null
                 ? new RepaintStrokeCommand(stroke, color, drawing.Id)
                 : new RepaintStrokeCommand(stroke, color, stroke.m_BrushGuid, stroke.m_BrushSize, recolor: true);
-            return SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+            return SketchMemoryScript.m_Instance.PerformAndRecordCommand(command) ? "changed" : "unavailable";
         }
 
         internal bool TryPickImmStroke(CanvasScript canvas, Vector3 center, float radius, out Stroke stroke)
@@ -3578,7 +3616,7 @@ namespace TiltBrush.FrameAnimation
             var start = sweep?.Advance(drawing.Id, drawing.ContentRevision, frame, Time.frameCount,
                 pose, tip, radiusCS);
             if (!snapshot.TryQueryStrokes(m_ImmPlayer, frame, drawing, tip,
-                radiusCS, shape, ref hits, matches, start)) return false;
+                radiusCS, shape, ref hits, matches, start, out _)) return false;
             foreach (var hit in matches)
             {
                 // A detached subset has no canvas. Check it before reading Stroke.Canvas.
