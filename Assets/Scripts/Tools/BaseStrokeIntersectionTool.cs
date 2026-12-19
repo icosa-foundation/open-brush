@@ -442,8 +442,9 @@ namespace TiltBrush
 
         protected virtual bool HandleImmStrokeIntersections(List<Stroke> strokes) => false;
 
-        private bool TryUpdateImmStrokeIntersections(Vector3 center)
+        private bool TryUpdateImmStrokeIntersections(Vector3 center, out bool checkCanvas)
         {
+            checkCanvas = false;
             if (m_CurrentCanvas != App.ActiveCanvas || !UseImmStrokeIntersections) return false;
             var manager = App.Scene.animationUI_manager;
             if (manager == null || !manager.ImmPlaybackEnabled || altSelect) return false;
@@ -453,8 +454,10 @@ namespace TiltBrush
             if (!manager.TryGetImmStrokeIntersections(m_CurrentCanvas, center, GetSize(), m_ImmTouches, m_ImmSweep))
                 return false;
 
-            // A native hit or miss supersedes any queued GPU result and partial CPU scan.
-            ResetDetection();
+            // Strokes returned from selection can now be elsewhere. Their original
+            // native copies stay masked. Continue the ordinary scan of their meshes.
+            checkCanvas = manager.HasReturnedPaint(m_CurrentCanvas);
+            if (!checkCanvas) ResetDetection();
             if (m_ImmTouches.Count == 0) return true;
 
             // The next sweep starts at this tip. A time-sliced prefix would lose
@@ -523,15 +526,21 @@ namespace TiltBrush
             m_DetectionStopwatch.Reset();
             m_DetectionStopwatch.Start();
 
-            if (TryUpdateImmStrokeIntersections(vDetectionCenter_GS))
+            if (TryUpdateImmStrokeIntersections(vDetectionCenter_GS, out bool checkCanvas))
             {
-                m_DetectionStopwatch.Stop();
-                return;
+                if (!checkCanvas)
+                {
+                    m_DetectionStopwatch.Stop();
+                    return;
+                }
             }
-            ResetImmSweep();
-            // Alt filtering and other fallback modes require real batch geometry.
-            if (m_CurrentCanvas == App.ActiveCanvas)
-                App.Scene.animationUI_manager?.FinishImmPaintEdit();
+            else
+            {
+                ResetImmSweep();
+                // Alt filtering and other fallback modes require real batch geometry.
+                if (m_CurrentCanvas == App.ActiveCanvas)
+                    App.Scene.animationUI_manager?.FinishImmPaintEdit();
+            }
 
             int iSanityCheck = 10000;
             bool bNothingChecked = true;

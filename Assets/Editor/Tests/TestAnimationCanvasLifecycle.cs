@@ -436,6 +436,14 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(left.IsGeometryEnabled);
                 Assert.IsTrue(right.IsDeferredPaint);
                 Assert.AreEqual(Stroke.Type.NotCreated, right.m_Type);
+                memory.StepBack();
+                Assert.AreSame(canvas, left.Canvas);
+                Assert.IsTrue(manager.HasReturnedPaint(canvas));
+                Touch();
+                Assert.IsEmpty(touches, "Returned geometry must be picked only by the canvas.");
+                Assert.IsTrue(right.IsDeferredPaint);
+                memory.StepForward();
+                Assert.AreSame(App.Scene.SelectionCanvas, left.Canvas);
                 manager.SetImmPlaybackOverride(false);
                 Assert.IsTrue(right.IsGeometryEnabled);
                 Assert.AreSame(App.Scene.SelectionCanvas, left.Canvas);

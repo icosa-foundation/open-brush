@@ -900,6 +900,9 @@ namespace TiltBrush.FrameAnimation
             if (nextCanvas != null)
             {
                 AddIndexedContent(m_CanvasStrokes, nextCanvas, stroke);
+                if (m_ImmPaintEdit != null && nextCanvas == m_ImmPaintEdit.Drawing.Canvas &&
+                    m_ImmPaintEdit.Masked.Contains(stroke))
+                    m_ImmPaintEdit.HasReturnedPaint = true;
                 NotifyDrawingContentChanged(nextCanvas, null, stroke);
             }
         }
@@ -1852,6 +1855,7 @@ namespace TiltBrush.FrameAnimation
             internal float Started;
             internal bool Invalid;
             internal bool MaskDirty;
+            internal bool HasReturnedPaint;
         }
 
         private ImmPaintEdit m_ImmPaintEdit;
@@ -1877,6 +1881,9 @@ namespace TiltBrush.FrameAnimation
                     stroke.m_Type != Stroke.Type.NotCreated || stroke.Canvas != null) return false;
             return true;
         }
+
+        internal bool HasReturnedPaint(CanvasScript canvas) =>
+            m_ImmPaintEdit?.HasReturnedPaint == true && m_ImmPaintEdit.Drawing.Canvas == canvas;
 
         internal bool OwnsDeferredPaint(Stroke stroke) =>
             m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == stroke.Canvas &&
@@ -4050,8 +4057,14 @@ namespace TiltBrush.FrameAnimation
             m_ImmReportedError = error;
         }
 
-        internal IEnumerable<Stroke> GetDrawingMemoryStrokes(CanvasScript canvas) =>
-            GetOrderedDrawingStrokes(canvas, memoryOnly: true);
+        internal IEnumerable<Stroke> GetDrawingMemoryStrokes(CanvasScript canvas)
+        {
+            // Layer APIs and frame copying require editable brush geometry. Do not
+            // let them interpret an unbuilt brush as a deleted Undo entry.
+            if (m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == canvas)
+                FinishImmPaintEdit();
+            return GetOrderedDrawingStrokes(canvas, memoryOnly: true);
+        }
 
         private IEnumerable<Stroke> GetOrderedDrawingStrokes(CanvasScript canvas, bool memoryOnly)
         {
