@@ -103,6 +103,7 @@ namespace TiltBrush
                 Action = tiltPortal.Action,
                 Appearance = tiltPortal.Appearance,
                 Destination = tiltPortal.Destination,
+                ScriptParameters = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptParameters : null,
                 ScriptName = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptName : null,
                 Target = tiltPortal.Action == TriggerAction.RunScript ? null : Resolve(tiltPortal.TargetLayerId)
             };
@@ -113,7 +114,7 @@ namespace TiltBrush
                     if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
                     var layer = entry.Action == TriggerAction.RunScript ? null : Resolve(entry.TargetLayerId);
                     if (layer != null && settings.ContainsTarget(layer)) { continue; }
-                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName);
+                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName, entry.ScriptParameters);
                 }
             }
             widget.Configure(settings);
@@ -760,7 +761,7 @@ namespace TiltBrush
                 if (entry.Action == TriggerAction.RunScript)
                 {
                     var lua = LuaManager.Instance;
-                    if (lua != null) { applied |= lua.RunTriggerScript(entry.ScriptName); }
+                    if (lua != null) { applied |= lua.RunTriggerScript(entry.ScriptName, entry.ScriptParameters); }
                     if (this == null || !SketchControlsScript.m_Instance.IsViewOnly || App.Instance.IsLoading())
                     {
                         return applied;

@@ -273,6 +273,7 @@ namespace TiltBrush
                     Destination = portal.Destination,
                     Action = portal.Settings.Action,
                     ScriptName = portal.Settings.ScriptName,
+                    ScriptParameters = portal.Settings.ScriptParameters,
                     AdditionalActions = portal.Settings.Count == 1 ? null :
                         Enumerable.Range(1, portal.Settings.Count - 1).Select(i =>
                         {
@@ -281,6 +282,7 @@ namespace TiltBrush
                             {
                                 Action = entry.Action,
                                 ScriptName = entry.ScriptName,
+                                ScriptParameters = entry.ScriptParameters,
                                 TargetLayerId = entry.Target != null && layers.Contains(entry.Target)
                                     ? (int?)layers.IndexOf(entry.Target) : null
                             };

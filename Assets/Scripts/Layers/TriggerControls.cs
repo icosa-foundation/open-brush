@@ -18,6 +18,7 @@ namespace TiltBrush.Layers
             public OpenListPickerPopupButton Action, Script;
             public TextActionButton Target;
             public ActionButton Remove;
+            public OptionButton Parameters;
             [System.NonSerialized] public string TargetName;
         }
 
@@ -197,6 +198,13 @@ namespace TiltBrush.Layers
                 bool script = entry.Action == TriggerAction.RunScript;
                 row.Target.gameObject.SetActive(!script);
                 row.Script.gameObject.SetActive(script);
+                bool configurable = script && LuaManager.Instance != null &&
+                    LuaManager.Instance.GetTriggerConfigs(entry.ScriptName)?.Count > 0;
+                row.Parameters.gameObject.SetActive(configurable);
+                row.Parameters.SetCommandParameters((int)LuaApiCategory.TriggerScript, index);
+                var picker = row.Script.transform;
+                picker.localPosition = new Vector3(configurable ? 0.18f : 0.268f, 0, picker.localPosition.z);
+                picker.localScale = new Vector3(configurable ? 0.49f : 0.66f, picker.localScale.y, picker.localScale.z);
                 row.TargetName = entry.Target != null ? entry.Target.name : null;
                 if (script)
                 {
@@ -332,6 +340,17 @@ namespace TiltBrush.Layers
             }
             var settings = m_Widget.Settings;
             Apply(settings.WithAction(m_Picking, settings[m_Picking].Action, layer));
+        }
+
+        internal TriggerWidgetBase CurrentWidget => IsCurrent ? m_Widget : null;
+
+        internal void SetParameters(TriggerWidgetBase widget, int revision, int index,
+            System.Collections.Generic.Dictionary<string, string> parameters)
+        {
+            if (widget == null || widget.SettingsRevision != revision) { return; }
+            var settings = widget.Settings;
+            Edit(widget, settings.WithAction(index, TriggerAction.RunScript,
+                scriptName: settings[index].ScriptName, scriptParameters: parameters));
         }
 
         private void Apply(TriggerSettings settings)

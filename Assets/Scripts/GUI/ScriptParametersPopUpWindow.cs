@@ -22,7 +22,9 @@ namespace TiltBrush
 {
     public class ScriptParametersPopUpWindow : OptionsPopUpWindow
     {
-        private LuaApiCategory m_ApiCategory;
+        private Script m_Script;
+        private Dictionary<string, string> m_Overrides;
+        private bool m_Initializing, m_Changed;
         private List<Transform> m_Widgets;
         public Transform m_SliderPrefab;
         public Transform m_ColorPickerButtonPrefab;
@@ -36,9 +38,31 @@ namespace TiltBrush
 
         public override void SetPopupCommandParameters(int iCommandParam, int iCommandParam2)
         {
-            m_ApiCategory = (LuaApiCategory)iCommandParam;
-            var scriptName = LuaManager.Instance.GetActiveScriptName(m_ApiCategory);
-            m_WidgetConfigs = LuaManager.Instance.GetWidgetConfigs(scriptName);
+            var category = (LuaApiCategory)iCommandParam;
+            var lua = LuaManager.Instance;
+            m_Initializing = true;
+            if (category == LuaApiCategory.TriggerScript)
+            {
+                var controls = m_ParentPanel.GetComponent<Layers.TriggerControls>();
+                var widget = controls.CurrentWidget;
+                if (widget == null || iCommandParam2 < 0 || iCommandParam2 >= widget.Settings.Count) { return; }
+                var revision = widget.SettingsRevision;
+                var entry = widget.Settings[iCommandParam2];
+                m_WidgetConfigs = lua.GetTriggerConfigs(entry.ScriptName);
+                if (m_WidgetConfigs == null) { return; }
+                m_Script = lua.Scripts[category][entry.ScriptName];
+                m_Overrides = entry.ScriptParameters == null ? new() : new(entry.ScriptParameters);
+                // One undo step per popup, even when dragging a slider through many values.
+                m_OnClose += () =>
+                {
+                    if (m_Changed) { controls.SetParameters(widget, revision, iCommandParam2, m_Overrides); }
+                };
+            }
+            else
+            {
+                m_Script = lua.GetActiveScript(category);
+                m_WidgetConfigs = lua.GetWidgetConfigs(lua.GetActiveScriptName(category));
+            }
             if (m_Widgets != null)
             {
                 m_Widgets.ForEach(Destroy);
@@ -48,8 +72,9 @@ namespace TiltBrush
             {
                 var propertyName = m_WidgetConfigs.Keys.ElementAt(i);
                 var config = m_WidgetConfigs[propertyName];
-                var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
-                var val = LuaManager.Instance.GetOrSetWidgetCurrentValue(script, propertyName, config);
+                var val = m_Overrides == null
+                    ? lua.GetOrSetWidgetCurrentValue(m_Script, propertyName, config)
+                    : LuaManager.TriggerParameterValue(m_Script, config, m_Overrides, propertyName);
 
                 Transform instance = null;
                 switch (config.type.ToLower())
@@ -58,7 +83,7 @@ namespace TiltBrush
                         instance = Instantiate(m_SliderPrefab, transform);
                         var slider = instance.GetComponent<AdvancedSlider>();
                         slider.SliderType = value == LuaNames.widgetTypeInt ? SliderTypes.Int : SliderTypes.Float;
-                        slider.m_Param1 = i;
+                        slider.m_Param1 = m_Widgets.Count;
                         slider.SetMin((float)config.min.Number);
                         slider.SetMax((float)config.max.Number);
                         slider.SetDescriptionText(config.label);
@@ -104,7 +129,7 @@ namespace TiltBrush
                         enumPickerButton.m_Items = Enum.GetNames(config.enumType).ToList();
                         var enumVal = Enum.ToObject(config.enumType, val.UserData.Object);
                         enumPickerButton.ButtonLabel = Enum.GetName(config.enumType, enumVal);
-                        enumPickerButton.ItemIndex = enumPickerButton.m_Items.IndexOf(val.String);
+                        enumPickerButton.ItemIndex = enumPickerButton.m_Items.IndexOf(enumPickerButton.ButtonLabel);
                         break;
                     case var value when value == LuaNames.widgetTypeLayer:
                         instance = Instantiate(m_ListButtonPrefab, transform);
@@ -112,6 +137,11 @@ namespace TiltBrush
                         layerPickerButton.SetDescriptionText(config.label);
                         layerPickerButton.m_PropertyName = propertyName;
                         layerPickerButton.m_Items = App.Scene.LayerCanvases.Select(x => x.name).ToList();
+                        if (val.UserData?.Object is LayerApiWrapper layer && layer.index >= 0)
+                        {
+                            layerPickerButton.ItemIndex = layer.index;
+                            layerPickerButton.ButtonLabel = layer.name;
+                        }
                         break;
                     case var value when value == LuaNames.widgetTypeBrush:
                         instance = Instantiate(m_ListButtonPrefab, transform);
@@ -119,6 +149,11 @@ namespace TiltBrush
                         brushPickerButton.SetDescriptionText(config.label);
                         brushPickerButton.m_PropertyName = propertyName;
                         brushPickerButton.m_Items = BrushCatalog.m_Instance.AllBrushes.Select(x => x.name).ToList();
+                        if (val.String != null)
+                        {
+                            brushPickerButton.ButtonLabel = val.String;
+                            brushPickerButton.ItemIndex = brushPickerButton.m_Items.IndexOf(val.String);
+                        }
                         break;
                     case var value when value == LuaNames.widgetTypeImage:
                         instance = Instantiate(m_ImagePickerButtonPrefab, transform);
@@ -165,6 +200,21 @@ namespace TiltBrush
                     m_Widgets.Add(instance);
                 }
             }
+            m_Initializing = false;
+        }
+
+        private void SetValue(string key, DynValue value)
+        {
+            if (m_Overrides == null)
+            {
+                LuaManager.Instance.SetScriptParam(m_Script, key, value);
+                return;
+            }
+            if (m_Initializing) { return; }
+            var encoded = LuaManager.EncodeTriggerParameter(value);
+            if (m_Overrides.TryGetValue(key, out var previous) && previous == encoded) { return; }
+            m_Overrides[key] = encoded;
+            m_Changed = true;
         }
 
         public void OnSliderChanged(Vector3 sliderValue)
@@ -172,58 +222,57 @@ namespace TiltBrush
             int sliderIndex = Mathf.FloorToInt(sliderValue.x);
             var slider = m_Widgets[sliderIndex];
             var paramName = slider.name;
-            LuaManager.Instance.SetScriptFloatParamForActiveScript(m_ApiCategory, paramName, sliderValue.z);
+            SetValue(paramName, DynValue.NewNumber(sliderValue.z));
         }
 
         public void HandleColorParameterChanged((string propertyName, Color color) data)
         {
-            var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
             var colorWrapper = new ColorApiWrapper(data.color);
-            LuaManager.Instance.SetScriptParam(script, data.propertyName, UserData.Create(colorWrapper));
+            SetValue(data.propertyName, UserData.Create(colorWrapper));
         }
 
         public void HandleBoolParameterChanged(ScriptParametersToggleButton btn)
         {
-            var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
-            LuaManager.Instance.SetScriptParam(script, btn.m_PropertyName, DynValue.NewBoolean(btn.ToggleState));
+            SetValue(btn.m_PropertyName, DynValue.NewBoolean(btn.ToggleState));
         }
 
         public void HandleStringInputParameterChanged(OpenTextInputPopupButton btn)
         {
-            var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
-            LuaManager.Instance.SetScriptParam(script, btn.m_PropertyName, DynValue.NewString(KeyboardPopUpWindow.m_LastInput));
+            SetValue(btn.m_PropertyName, DynValue.NewString(KeyboardPopUpWindow.m_LastInput));
         }
 
         public void HandleStringPickerParameterChanged(OpenListPickerPopupButton btn)
         {
-            var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
+            // The layer and list controls share a prefab and therefore the same callback.
+            if (m_Overrides != null && m_WidgetConfigs[btn.m_PropertyName].type == LuaNames.widgetTypeLayer)
+            {
+                HandleLayerParameterChanged(btn);
+                return;
+            }
             string text = btn.m_Items[btn.ItemIndex];
-            LuaManager.Instance.SetScriptParam(script, btn.m_PropertyName, DynValue.NewString(text));
+            SetValue(btn.m_PropertyName, DynValue.NewString(text));
         }
 
         public void HandleEnumPickerParameterChanged(OpenListPickerPopupButton btn)
         {
-            var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
             string text = btn.m_Items[btn.ItemIndex];
             var config = m_WidgetConfigs[btn.m_PropertyName];
             var val = Enum.Parse(config.enumType, text);
             var enumVal = Enum.ToObject(config.enumType, val);
-            LuaManager.Instance.SetScriptParam(script, btn.m_PropertyName, DynValue.FromObject(script, enumVal));
+            SetValue(btn.m_PropertyName, DynValue.FromObject(m_Script, enumVal));
         }
 
         public void HandleImagePickerParameterChanged(OpenImagePickerPopupButton btn)
         {
-            var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
             string imageFileName = btn.GetImage(btn.ImageIndex).FileName;
-            LuaManager.Instance.SetScriptParam(script, btn.m_PropertyName, DynValue.NewString(imageFileName));
+            SetValue(btn.m_PropertyName, DynValue.NewString(imageFileName));
         }
 
         public void HandleLayerParameterChanged(OpenListPickerPopupButton btn)
         {
-            var script = LuaManager.Instance.GetActiveScript(m_ApiCategory);
             var layer = App.Scene.LayerCanvases.ElementAt(btn.ItemIndex);
             var layerWrapper = new LayerApiWrapper(layer);
-            LuaManager.Instance.SetScriptParam(script, btn.m_PropertyName, UserData.Create(layerWrapper));
+            SetValue(btn.m_PropertyName, UserData.Create(layerWrapper));
         }
     }
 } // namespace TiltBrush

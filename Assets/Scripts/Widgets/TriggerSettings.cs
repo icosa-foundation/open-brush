@@ -1,6 +1,8 @@
 // Copyright 2026 The Open Brush Authors
 // Licensed under the Apache License, Version 2.0.
 
+using System.Collections.Generic;
+
 namespace TiltBrush
 {
     // Zero values preserve the meaning of legacy portal records.
@@ -12,12 +14,15 @@ namespace TiltBrush
         public readonly TriggerAction Action;
         public readonly CanvasScript Target;
         public readonly string ScriptName;
+        public readonly Dictionary<string, string> ScriptParameters;
 
-        public TriggerActionEntry(TriggerAction action, CanvasScript target, string scriptName)
+        public TriggerActionEntry(TriggerAction action, CanvasScript target, string scriptName,
+            Dictionary<string, string> scriptParameters = null)
         {
             Action = action;
             Target = target;
             ScriptName = scriptName;
+            ScriptParameters = scriptParameters;
         }
     }
 
@@ -28,13 +33,14 @@ namespace TiltBrush
         public CanvasScript Target;
         public string Destination;
         public string ScriptName;
+        public Dictionary<string, string> ScriptParameters;
 
         // The first action retains the original portal fields. Never mutate the tail
         // in place because clones and undo commands share settings snapshots.
         private TriggerActionEntry[] m_Additional;
         public int Count => 1 + (m_Additional?.Length ?? 0);
         public TriggerActionEntry this[int index] => index == 0
-            ? new TriggerActionEntry(Action, Target, ScriptName) : m_Additional[index - 1];
+            ? new TriggerActionEntry(Action, Target, ScriptName, ScriptParameters) : m_Additional[index - 1];
 
         public bool ContainsTarget(CanvasScript layer, int except = -1)
         {
@@ -46,10 +52,10 @@ namespace TiltBrush
         }
 
         public TriggerSettings WithAction(int index, TriggerAction action, CanvasScript target = null,
-            string scriptName = null)
+            string scriptName = null, Dictionary<string, string> scriptParameters = null)
         {
             if (action == TriggerAction.RunScript) { target = null; }
-            else { scriptName = null; }
+            else { scriptName = null; scriptParameters = null; }
             if (index < 0 || index > Count || action == TriggerAction.LoadSketch ||
                 (index > 0 && Action == TriggerAction.LoadSketch) ||
                 (target != null && ContainsTarget(target, index)))
@@ -62,6 +68,7 @@ namespace TiltBrush
                 result.Action = action;
                 result.Target = target;
                 result.ScriptName = scriptName;
+                result.ScriptParameters = scriptParameters;
                 result.Destination = null;
                 if (Appearance == TriggerAppearance.Thumbnail)
                 {
@@ -72,7 +79,7 @@ namespace TiltBrush
             {
                 result.m_Additional = new TriggerActionEntry[System.Math.Max(index, Count - 1)];
                 m_Additional?.CopyTo(result.m_Additional, 0);
-                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, scriptName);
+                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, scriptName, scriptParameters);
             }
             return result;
         }
@@ -86,6 +93,7 @@ namespace TiltBrush
                 result.Action = this[1].Action;
                 result.Target = this[1].Target;
                 result.ScriptName = this[1].ScriptName;
+                result.ScriptParameters = this[1].ScriptParameters;
             }
             result.m_Additional = Count == 2 ? null : new TriggerActionEntry[Count - 2];
             for (int i = 1; i < Count - 1; ++i)

@@ -794,6 +794,8 @@ namespace TiltBrush
     public class TiltTriggerActionEntry
     {
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, string> ScriptParameters { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string ScriptName { get; set; }
         public TriggerAction Action { get; set; }
         public int? TargetLayerId { get; set; }
@@ -802,6 +804,8 @@ namespace TiltBrush
     [Serializable]
     public class TiltPortal
     {
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, string> ScriptParameters { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string ScriptName { get; set; }
         public TriggerAction Action { get; set; }
