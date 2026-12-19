@@ -2162,6 +2162,10 @@ Timer = {}
 ---@param repeats? number The number of times to call the function. A value of -1 means "run forever"
 function Timer:Set(fn, interval, delay, repeats) end
 
+---@param delay number Seconds to wait before calling the function
+---@param fn function The function to call
+function Timer:After(delay, fn) end
+
 ---@param fn function The function to remove
 function Timer:Unset(fn) end
 

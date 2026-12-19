@@ -143,7 +143,7 @@ namespace TiltBrush
 
         private TransformBuffers m_TransformBuffers;
         private bool m_TriggerWasPressed;
-        private static Dictionary<(Script OwnerScript, int ReferenceID), LuaTimer> m_Timers;
+        private static readonly List<LuaTimer> m_Timers = new();
 
         public static LuaManager Instance => m_Instance;
 
@@ -236,6 +236,7 @@ namespace TiltBrush
         {
             if (m_Instance == this)
             {
+                m_Timers.Clear();
                 m_Instance = null;
             }
         }
@@ -270,7 +271,6 @@ namespace TiltBrush
             m_TransformBuffers = new TransformBuffers(128);
             m_ScriptPathsToUpdate = new List<string>();
             m_ActiveBackgroundScripts = new Dictionary<string, Script>();
-            m_Timers = new Dictionary<(Script OwnerScript, int ReferenceID), LuaTimer>();
             m_TriggerConfigs.Clear();
             m_TriggerSources.Clear();
             m_WidgetConfigs = new Dictionary<string, Dictionary<string, ScriptWidgetConfig>>();
@@ -379,7 +379,12 @@ namespace TiltBrush
 
         private void Update()
         {
-            if (!m_IsInitialized) return;
+            // Embedded playback does not initialize the local plugin catalog.
+            if (!m_IsInitialized)
+            {
+                UpdateTimers(Time.time);
+                return;
+            }
 
             bool sceneIsReady = App.CurrentState == App.AppState.Standard;
             if (BackgroundScriptsToRun.Count > 0 && sceneIsReady)
@@ -407,6 +412,10 @@ namespace TiltBrush
                     var scriptName = scriptFilename.Substring(category.ToString().Length + 1);
                     if (category == LuaApiCategory.TriggerScript)
                     {
+                        if (Scripts[category].TryGetValue(scriptName, out var previous))
+                        {
+                            UnsetAllTimers(previous);
+                        }
                         m_TriggerConfigs.Remove(scriptName);
                         m_TriggerSources.Remove(scriptName);
                         if (Scripts[category].Remove(scriptName)) { ++TriggerScriptsRevision; }
@@ -433,26 +442,7 @@ namespace TiltBrush
                 }
             }
 
-            var toRemove = new List<(Script OwnerScript, int ReferenceID)>();
-            foreach (var kv in m_Timers)
-            {
-                var timer = kv.Value;
-                if ((Time.time - timer.m_TimeLastRun >= timer.m_Interval) &&
-                    (Time.time - timer.m_TimeAdded >= timer.m_Delay))
-                {
-                    timer.m_TimeLastRun = Time.time;
-                    timer.m_Fn.Call();
-                    timer.m_CallCount++;
-                    if (timer.m_Repeats != -1 && timer.m_CallCount >= timer.m_Repeats)
-                    {
-                        toRemove.Add(kv.Key);
-                    }
-                }
-            }
-            foreach (var item in toRemove)
-            {
-                m_Timers.Remove(item);
-            }
+            UpdateTimers(Time.time);
 
             // Consume the queue of WebRequests that are still active
             for (var node = m_WebRequests.First; node != null;)
@@ -892,13 +882,19 @@ namespace TiltBrush
                 callback.Call();
                 return;
             }
-            var previous = script.Globals.Get(LuaNames.Parameters);
             var values = new Table(script);
             foreach (var pair in configs)
             {
                 values.Set(pair.Key, TriggerParameterValue(pair.Value, parameters, layers, pair.Key, layerLists));
             }
-            script.Globals.Set(LuaNames.Parameters, DynValue.NewTable(values));
+            CallWithParameters(callback, DynValue.NewTable(values));
+        }
+
+        internal static void CallWithParameters(Closure callback, DynValue parameters)
+        {
+            var script = callback.OwnerScript;
+            var previous = script.Globals.Get(LuaNames.Parameters);
+            script.Globals.Set(LuaNames.Parameters, parameters);
             try { callback.Call(); }
             finally { script.Globals.Set(LuaNames.Parameters, previous); }
         }
@@ -1461,31 +1457,60 @@ namespace TiltBrush
             }
         }
 
+        // Callbacks can add, replace or cancel timers, including themselves. Only
+        // visit the original entries and compact afterwards, so nested calls wait a frame.
+        internal static void UpdateTimers(float now)
+        {
+            int count = m_Timers.Count;
+            if (count == 0) { return; }
+            for (int i = 0; i < count && i < m_Timers.Count; ++i)
+            {
+                var timer = m_Timers[i];
+                try { timer.Tick(now); }
+                catch (Exception e)
+                {
+                    timer.Cancelled = true;
+                    Debug.LogWarning($"[LuaTimer] Callback stopped: {e.Message}");
+                }
+            }
+            m_Timers.RemoveAll(timer => timer.Cancelled);
+        }
+
         public static void SetTimer(Closure fn, float interval, float delay, int repeats)
         {
-            var key = (fn.OwnerScript, fn.ReferenceID);
-            m_Timers[key] = new LuaTimer(fn, interval, delay, repeats);
+            // Set replaces a previous repeating schedule for this function. After
+            // calls are independent, even when several actions use the same function.
+            foreach (var timer in m_Timers)
+            {
+                if (!timer.OneShot && timer.Callback == fn) { timer.Cancelled = true; }
+            }
+            m_Timers.Add(new LuaTimer(fn, interval, delay, repeats, false));
         }
+
+        internal static void After(float delay, Closure fn) =>
+            m_Timers.Add(new LuaTimer(fn, 0, delay, 1, true));
 
         public static void UnsetTimer(Closure fn)
         {
-            var key = (fn.OwnerScript, fn.ReferenceID);
-            m_Timers.Remove(key);
+            foreach (var timer in m_Timers)
+            {
+                if (timer.Callback == fn) { timer.Cancelled = true; }
+            }
         }
 
         public static void UnsetAllTimers(Script script)
         {
-            var toRemove = new List<(Script OwnerScript, int ReferenceID)>();
-            foreach (var key in m_Timers.Keys)
+            foreach (var timer in m_Timers)
             {
-                if (key.OwnerScript == script)
-                {
-                    toRemove.Add(key);
-                }
+                if (timer.Callback.OwnerScript == script) { timer.Cancelled = true; }
             }
-            foreach (var item in toRemove)
+        }
+
+        internal static void CancelTriggerTimers()
+        {
+            foreach (var timer in m_Timers)
             {
-                m_Timers.Remove(item);
+                if (timer.IsTrigger) { timer.Cancelled = true; }
             }
         }
 
@@ -1792,6 +1817,7 @@ namespace TiltBrush
         // Stop scripts and clear data structures. Used when clearing the sketch
         public void DeInitialize()
         {
+            CancelTriggerTimers();
             if (!m_IsInitialized) return;
             m_WebRequests.Clear();
             m_TransformBuffers = null;

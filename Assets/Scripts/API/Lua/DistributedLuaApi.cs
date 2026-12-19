@@ -31,6 +31,7 @@ namespace TiltBrush
         static DistributedLuaApi()
         {
             // These roots supply Lua names. No member is exposed by registering its type.
+            Register("Timer", typeof(TimerApiWrapper));
             Register("Sketch", typeof(SketchApiWrapper));
             Register("Layer", typeof(LayerApiWrapper));
             Register("LayerList", typeof(LayerListApiWrapper));
@@ -82,6 +83,8 @@ namespace TiltBrush
 
         public static void EnableScene(Script script)
         {
+            // Registry entries are host-only and survive reassignment of Lua globals.
+            script.Registry.Set(LuaTimer.TriggerOwner, DynValue.True);
             script.Options.DebugPrint = LuaManager.LogLuaMessage;
             foreach (var descriptor in Types.Values)
                 script.Globals.Set(descriptor.Name, UserData.CreateStatic(descriptor));
@@ -144,7 +147,15 @@ namespace TiltBrush
                     {
                         var p = parameters[i];
                         if (i >= args.Count && p.IsOptional) values[i] = p.DefaultValue;
-                        else if (i >= args.Count || !ConvertArgument(args[i], p.ParameterType, out values[i])) break;
+                        else if (i >= args.Count) break;
+                        else if (p.ParameterType == typeof(Closure))
+                        {
+                            // Accept only Lua functions from this VM, never host callbacks.
+                            if (args[i].Type != DataType.Function || args[i].Function.OwnerScript != context.GetScript())
+                                break;
+                            values[i] = args[i].Function;
+                        }
+                        else if (!ConvertArgument(args[i], p.ParameterType, out values[i])) break;
                     }
                     if (i == parameters.Length) return Wrap(method.Invoke(target, values));
                 }

@@ -5623,6 +5623,7 @@ namespace TiltBrush
         // Called once per sketch, including when travelling without leaving View Only.
         public void CaptureViewOnlyState()
         {
+            LuaManager.CancelTriggerTimers();
             if (!m_ViewOnly) { return; }
             m_EntryPose = App.Scene.Pose;
             StopLayerMoves();
@@ -5632,6 +5633,7 @@ namespace TiltBrush
 
         public void ResetViewOnly()
         {
+            LuaManager.CancelTriggerTimers();
             if (m_EntryLayers == null) { return; }
             StopLayerMoves();
             App.Scene.Pose = m_EntryPose;

@@ -729,6 +729,8 @@ namespace TiltBrush
 
                 if (!bAdditive)
                 {
+                    // Playback can span many frames before the new view state is captured.
+                    LuaManager.CancelTriggerTimers();
                     var environment = EnvironmentCatalog.m_Instance
                         .GetEnvironment(new Guid(jsonData.EnvironmentPreset));
                     if (environment != null)

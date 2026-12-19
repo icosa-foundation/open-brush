@@ -17,23 +17,41 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    public class LuaTimer
+    internal sealed class LuaTimer
     {
-        public Closure m_Fn;
-        public float m_Interval;
-        public float m_Delay;
-        public int m_Repeats;
-        public float m_TimeLastRun;
-        public int m_CallCount;
-        public float m_TimeAdded;
+        internal const string TriggerOwner = "OpenBrush.TriggerTimerOwner";
+        internal readonly Closure Callback;
+        internal readonly bool OneShot;
+        internal bool Cancelled;
+        internal bool IsTrigger => m_Parameters != null;
 
-        public LuaTimer(Closure fn, float interval, float delay, int repeats)
+        private readonly DynValue m_Parameters;
+        private readonly float m_Interval;
+        private float m_NextCall;
+        private int m_Remaining;
+
+        internal LuaTimer(Closure callback, float interval, float delay, int repeats, bool oneShot)
         {
-            m_Fn = fn;
+            Callback = callback;
+            OneShot = oneShot;
             m_Interval = interval;
-            m_Delay = delay;
-            m_Repeats = repeats;
-            m_TimeAdded = Time.time;
+            m_NextCall = Time.time + delay;
+            m_Remaining = repeats;
+            var script = callback.OwnerScript;
+            if (script.Registry.Get(TriggerOwner).Boolean)
+            {
+                // Multiple actions can share this VM, but each gets its own Parameters table.
+                m_Parameters = script.Globals.Get(LuaNames.Parameters);
+            }
+        }
+
+        internal void Tick(float now)
+        {
+            if (Cancelled || now < m_NextCall) { return; }
+            m_NextCall = now + m_Interval;
+            if (m_Remaining != -1 && --m_Remaining <= 0) { Cancelled = true; }
+            if (IsTrigger) { LuaManager.CallWithParameters(Callback, m_Parameters); }
+            else { Callback.Call(); }
         }
     }
 }
