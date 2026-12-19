@@ -118,6 +118,10 @@ namespace TiltBrush
         [LuaDocsDescription("Whether the layer is visible, independent of which layer is selected for editing")]
         public bool visible => App.Scene.IsLayerVisible(_CanvasScript);
 
+        [LuaDocsDescription("Whether the layer contains interaction triggers, including on hidden layers")]
+        public bool hasTriggers => _CanvasScript.GetComponentsInChildren<TriggerWidgetBase>(true)
+            .Any(trigger => trigger.gameObject.activeSelf);
+
         [LuaDocsDescription("Creates a new layer")]
         [LuaDocsExample(@"myLayer = Layer:New()")]
         [LuaDocsReturnValue("The new layer")]

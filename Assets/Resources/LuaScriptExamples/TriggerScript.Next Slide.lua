@@ -1,5 +1,5 @@
--- Name layers "Slide 1", "Slide 2", etc. Keep the trigger and backdrop on Main.
--- Slides follow layer order. Show just one to choose the starting slide.
+-- Cycle through layers in sketch order. Show one layer to choose the starting slide.
+-- Layers with triggers stay untouched so the controls remain available.
 function OnTrigger()
     local layers = Sketch.layers
     local slides = {}
@@ -7,7 +7,7 @@ function OnTrigger()
     local shown = 0
     for i = 0, layers.count - 1 do
         local layer = layers[i]
-        if layer.name:match("^Slide ") then
+        if not layer.hasTriggers then
             table.insert(slides, layer)
             if layer.visible then
                 current = #slides
@@ -17,7 +17,7 @@ function OnTrigger()
     end
 
     if #slides == 0 then
-        print("Name your slide layers Slide 1, Slide 2, etc.")
+        print("Add a layer without a trigger to show slides.")
         return
     end
     local nextSlide = shown == 1 and current % #slides + 1 or 1

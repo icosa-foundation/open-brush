@@ -1,19 +1,19 @@
--- Put alternatives on layers such as "Variant Hat" and "Variant Crown".
--- Keep the trigger and shared artwork on Main.
+-- Show one randomly chosen layer, avoiding the previous choice.
+-- Layers with triggers stay untouched so the controls remain available.
 function OnTrigger()
     local layers = Sketch.layers
     local variants = {}
     local hidden = {}
     for i = 0, layers.count - 1 do
         local layer = layers[i]
-        if layer.name:match("^Variant ") then
+        if not layer.hasTriggers then
             table.insert(variants, layer)
             if not layer.visible then table.insert(hidden, layer) end
         end
     end
 
     if #variants < 2 then
-        print("Name at least two layers Variant A, Variant B, etc.")
+        print("Add at least two layers without triggers to switch variants.")
         return
     end
     -- Pick a hidden alternative when possible so every click changes the result.
