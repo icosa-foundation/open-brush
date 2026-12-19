@@ -18,16 +18,32 @@ namespace TiltBrush
             public bool[] dynamics;
             public float[] angles, wind;
             public bool simulate, collide;
+            public float[] local;
+            // Undo must also restore the source and time shown by the library.
+            [JsonIgnore] internal MotionData source;
+            [JsonIgnore] internal string sourceId;
+            [JsonIgnore] internal float time;
+            [JsonIgnore] internal bool flipped, aligned, frozen, hasTimeline;
+            [JsonIgnore] internal int selection;
             public Pose()
             {
             }
             public Pose(RigModel model)
             {
+                hasTimeline=true;
+                source=model.libraryMotion;
+                sourceId=model.motionId;
+                time=model.cursor;
+                flipped=model.mirror;
+                aligned=model.ground;
+                selection=model.part;
+                frozen=model.framePinned;
                 var a = model.joints;
                 bones = a.Select(j => j.bone.name).ToArray();
                 dynamics = new bool[a.Count];
                 angles = new float[3 * a.Count];
                 wind = new float[5];
+                local = new float[a.Count*3];
                 UpdateSettings(model);
             }
             public void UpdateSettings(RigModel model)
@@ -37,7 +53,10 @@ namespace TiltBrush
                     var j = model.joints[i];
                     dynamics[i] = j.dynamic;
                     for (int k = 0; k < 3; k++)
+                    {
                         angles[3 * i + k] = j.offset[k];
+                        local[3*i+k]=(j.mount?j.mountPosition:j.bone.localPosition)[k];
+                    }
                 }
                 wind[0] = model.Direction.x;
                 wind[1] = model.Direction.y;
@@ -55,6 +74,8 @@ namespace TiltBrush
                 for (int i = 0; i < dynamics.Length; i++)
                 {
                     var j = r.joints[i];
+                    var p=j.mount?j.mountPosition:j.bone.localPosition;
+                    if(local!=null && (p.x!=local[3*i]||p.y!=local[3*i+1]||p.z!=local[3*i+2]))return false;
                     if (j.dynamic != dynamics[i] || j.offset.x != angles[i * 3] ||
                        j.offset.y != angles[i * 3 + 1] || j.offset.z != angles[i * 3 + 2])
                         return false;
@@ -65,19 +86,29 @@ namespace TiltBrush
             {
                 if (bones == null || angles == null || dynamics == null || wind == null ||
                    !bones.SequenceEqual(r.joints.Select(j => j.bone.name)) || angles.Length != bones.Length * 3 ||
-                   dynamics.Length != bones.Length || wind.Length != 5 ||
+                   dynamics.Length != bones.Length || wind.Length != 5 || (local!=null&&(local.Length!=bones.Length*3||local.Any(x=>float.IsNaN(x)||Math.Abs(x)>100000))) ||
                    angles.Concat(wind).Any(v => float.IsNaN(v) || float.IsInfinity(v) || Mathf.Abs(v) > 360))
                     throw new InvalidDataException(RigText.Pick("Pose does not match this skeleton", "骨架或姿态数据不匹配"));
             }
             public void Apply(RigModel r)
             {
                 Validate(r);
-                if (r.Playing)
+                if (r.Running)
                     r.Pause();
                 for (int i = 0; i < bones.Length; i++)
                 {
+                    if(local!=null){var p=new Vector3(local[i*3],local[i*3+1],local[i*3+2]);if(r.joints[i].mount)r.joints[i].mountPosition=p;else r.joints[i].bone.localPosition=p;}
                     r.joints[i].dynamic = dynamics[i];
                     r.joints[i].offset = new Vector3(angles[i * 3], angles[i * 3 + 1], angles[i * 3 + 2]);
+                }
+                r.libraryMotion=source;
+                r.motionId=sourceId;
+                r.cursor=time;
+                r.framePinned=frozen;
+                if(hasTimeline){
+                    r.mirror=flipped;
+                    r.ground=aligned;
+                    r.part=selection;
                 }
                 r.WindOn = simulate;
                 r.Collision = collide;
@@ -90,7 +121,7 @@ namespace TiltBrush
         readonly List<Pose> undo = new List<Pose>(), redo = new List<Pose>();
         void Remember()
         {
-            if (rig.Playing)
+            if (rig.Running)
                 rig.Pause();
             undo.Add(new Pose(rig));
             if (undo.Count > 64)
@@ -102,7 +133,9 @@ namespace TiltBrush
             var stack = forward ? redo : undo;
             if (stack.Count == 0)
                 return;
+            if(rig.Running)rig.Pause();
             (forward ? undo : redo).Add(new Pose(rig));
+            revision++;
             stack[stack.Count - 1].Apply(rig);
             stack.RemoveAt(stack.Count - 1);
             RefreshList();
@@ -111,14 +144,14 @@ namespace TiltBrush
         {
             try
             {
-                var dir = Path.Combine(App.UserPath(), "Rig Poses");
+                var dir = BookDir;
                 Directory.CreateDirectory(dir);
                 var name = Path.GetFileNameWithoutExtension(rig.file);
                 string path = Path.Combine(dir, name + ".pose.json");
                 if (save)
                 {
                     File.WriteAllText(path, JsonConvert.SerializeObject(new Pose(rig), Formatting.Indented));
-                    Notice(RigText.Pick("Saved to Rig Poses / ", "已保存到  Rig Poses / ") + Path.GetFileName(path));
+                    Notice(RigText.Pick("Saved to Media Library / Rig Poses / ", "已保存到 Media Library / Rig Poses / ") + Path.GetFileName(path));
                 }
                 else
                 {

@@ -2,6 +2,7 @@
 #if UNITY_STANDALONE_WIN && RIGLAB_CHECKS
 using System.Collections;
 using System.Linq;
+using System.IO;
 using UnityEngine;
 namespace TiltBrush
 {
@@ -232,6 +233,32 @@ namespace TiltBrush
                 pm.HidePanel(WindPanel);
                 yield return new WaitForSecondsRealtime(.8f);
                 Check(!Posing, "panel close returns input");
+                pm.OpenPanel(WindPanel,pose,true);
+                yield return new WaitForSecondsRealtime(.8f);
+                var book=vrPanel.GetComponentInChildren<RigOpenBook>();
+                book.ButtonPressed(default);book.ButtonReleased();
+                yield return new WaitForSecondsRealtime(1);
+                Check(libraryPanel&&libraryPanel.CanBeDetached&&libraryPanel.WidgetSibling.Showing,"library grab");
+                pm.HidePanel(WindPanel);
+                libraryPanel.transform.SetPositionAndRotation(pose.translation,pose.rotation);
+                yield return Capture("book-vr");
+                var cards=libraryPanel.GetComponentsInChildren<RigCardButton>();
+                Check(cards.Length==28&&cards.All(c=>c.GetCollider()),"native library controls "+cards.Length);
+                Check(libraryPanel.GetComponentInChildren<RigTimeline>()?.GetCollider()!=null,"seek collider");
+                var photos=cards.Single(c=>c.slot==28);
+                photos.ButtonPressed(default);photos.ButtonReleased();
+                yield return new WaitForSecondsRealtime(1.2f);
+                Check(category==Photos&&Card(0).path==null,"native photo gallery");
+                if(File.Exists(Path.Combine(ImageFolder,"人物.jpg"))){
+                    Check(entries.Count>=4&&entries.Skip(1).Any(e=>e.thumb),"local photo previews");
+                    yield return Capture("vr-photos");
+                    SelectRig(rigs.First(r=>r.human?.Valid==true));
+                    int slot=entries.FindIndex(e=>e.zh=="人物");
+                    var card=cards.Single(c=>c.slot==slot);
+                    card.ButtonPressed(default);card.ButtonReleased();
+                    while(recognizing)yield return null;
+                    Check(rig.libraryMotion!=null&&rig.libraryMotion.mapped[17],"photo from VR button");
+                }
             }
             Debug.Log("[RigLab] Native VR checks complete");
             Application.Quit();

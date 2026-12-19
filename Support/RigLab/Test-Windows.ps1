@@ -11,6 +11,8 @@ $cases = @(
     @('vr', '--rig-vr-test', '--rig-en', 'Native VR checks complete'),
     @('desktop', '--rig-test', '--rig-en', 'test complete'),
     @('chinese', '--rig-test', '--rig-zh', 'test complete'),
+    @('book', '--rig-book-test', '--rig-zh', 'pose library complete'),
+    @('reload', '--rig-reload-test', '--rig-en', 'frame reload complete'),
     @('save', '--rig-save-test', '--rig-zh', '--rig-save-test complete'),
     @('read', '--rig-read-test', '--rig-en', '--rig-read-test complete'),
     @('repeat', '--rig-repeat-test', '--rig-zh', '--rig-repeat-test complete'),

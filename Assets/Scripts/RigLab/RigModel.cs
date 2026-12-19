@@ -149,11 +149,16 @@ namespace TiltBrush
                 AddBodyProxies();
             foreach (var j in joints)
                 j.dynamic = j.auto;
+            basePositions = joints.Select(j=>j.mount?j.mountPosition:j.bone.localPosition).ToArray();
+            baseScales = joints.Select(j=>j.bone.localScale).ToArray();
+            try { human = new HumanRig(this); } catch(Exception e) { Debug.LogWarning("[RigLab] Mapping "+e.Message); }
             Selected = Mathf.Max(0, joints.FindIndex(j => j.auto && (j.label.ToLowerInvariant().Contains("hair") || j.label.ToLowerInvariant().Contains("tail"))));
             Debug.Log("[RigLab] " + Path.GetFileName(file) + " skins=" + skins.Length + " joints=" + joints.Count + " dynamic=" + joints.Count(j => j.dynamic) + " metadata=" + HasMetadata + " proxies=" + body.Count + " extent=" + extent);
         }
         public void Pause()
         {
+            rolling=false;
+            if(Playing) FreezeNative();
             foreach (var a in clips)
                 if (a)
                 {
@@ -185,6 +190,8 @@ namespace TiltBrush
                 if (a)
                     a.enabled = true;
             Playing = true;
+            framePinned=true;
+            SampleEmbedded();
         }
         public void ResetMotion()
         {
@@ -230,6 +237,7 @@ namespace TiltBrush
                     return;
                 doc = JObject.Parse(System.Text.Encoding.UTF8.GetString(reader.ReadBytes(n)));
             }
+            ReadHumanNames(doc);
             var legacy = doc["extensions"]?["VRM"]?["secondaryAnimation"];
             var modern = doc["extensions"]?["VRMC_springBone"];
             if (legacy == null && modern == null)

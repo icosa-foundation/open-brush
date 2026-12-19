@@ -67,6 +67,7 @@ namespace TiltBrush
         }
         void OnRigChanged()
         {
+            revision++;
             EndDrag();
             undo.Clear();
             redo.Clear();
@@ -191,7 +192,7 @@ namespace TiltBrush
                     GUI.color = Color.white;
                     return;
                 }
-                if (rig != null)
+                if (rig != null && !bookOpen)
                     DrawBones();
                 var window = Window;
                 Rect R(float x, float y, float w, float h) => new Rect(window.x + x, window.y + y, w, h);
@@ -200,7 +201,7 @@ namespace TiltBrush
                 Box(R(17, 16, 34, 34), Deep, 9);
                 GUI.DrawTexture(R(20, 19, 28, 28), MakeIcon());
                 Label(R(61, 11, 155, 42), RigText.Pick("Rig Lab", "骨骼工作室"), 20, Light, true);
-                Label(R(183, 15, 128, 36), "LABS   /   RIG", 12, Light, true);
+                if(Button(R(188,16,127,32),RigText.Pick("Pose library","姿势库"),bookOpen)) { bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
                 if (Button(R(325, 16, 53, 32), "F8  ×"))
                 {
                     Toggle();
@@ -232,6 +233,15 @@ namespace TiltBrush
                     if (rig == null)
                         return;
                     Label(R(55, 110, 284, 32), Path.GetFileNameWithoutExtension(rig.file), 16, Light, true, TextAnchor.MiddleCenter);
+                    if(bookOpen) {
+                        DrawBook(window);
+                        if(busy||Time.unscaledTime<noticeUntil){
+                            var toastBook=new Rect(18,18,Mathf.Min(480,window.x-36),40);
+                            Box(toastBook,Dark,9);
+                            Label(new Rect(toastBook.x+14,toastBook.y,toastBook.width-28,40),status,14,Light);
+                        }
+                        return;
+                    }
                     Box(R(18, 152, 360, 1), Raised);
                     Label(R(19, 160, 132, 30), RigText.Pick("Bones  /  ", "骨架  /  ") + rig.joints.Count, 15, Light, true);
                     if (Button(R(151, 160, 116, 29), onlyDynamic ? RigText.Pick("All bones", "全部骨骼") : RigText.Pick("Dynamic  ", "动态骨  ") + dynCount, onlyDynamic))
@@ -299,9 +309,7 @@ namespace TiltBrush
                     if (Button(R(279, 469, 99, 31), RigText.Pick("Reset all", "复位全身")))
                     {
                         Remember();
-                        foreach (var j in rig.joints)
-                            j.offset = Vector3.zero;
-                        rig.ResetMotion();
+                        rig.ResetAll();
                     }
                     Box(R(18, 514, 360, 1), Raised);
                     Label(R(18, 523, 102, 34), RigText.Pick("Dynamics", "动态骨骼"), 16, Light, true);
@@ -345,14 +353,11 @@ namespace TiltBrush
                         Preset(true);
                     if (Button(R(202, 742, 84, 32), RigText.Pick("Load pose", "读姿态")))
                         Preset(false);
-                    if (Button(R(294, 742, 84, 32), rig.Playing ? RigText.Pick("Pause", "暂停") : rig.HasAnimation ? RigText.Pick("Play", "播动画") : RigText.Pick("No clip", "无动画"), rig.Playing))
+                    if (Button(R(294, 742, 84, 32), rig.Running ? RigText.Pick("Pause", "暂停") : rig.Duration>0 ? RigText.Pick("Play", "播动画") : RigText.Pick("No clip", "无动画"), rig.Running))
                     {
-                        if (rig.Playing)
-                            rig.Pause();
-                        else if (rig.HasAnimation)
-                            rig.Play();
+                        rig.TogglePlayback();
                     }
-                    Label(R(18, 778, 362, 28), (rig.Playing ? RigText.Pick("Pause the animation to edit", "动画播放中 · 暂停后编辑") : (rig.HasMetadata ? RigText.Pick("VRM springs", "VRM 弹簧骨") : RigText.Pick("Auto-detected", "骨名与层级识别")) + RigText.Pick("   /   Colliders ", "   /   碰撞体 ") + rig.ColliderCount + "   /   " + (Eye.transform.InverseTransformDirection(rig.Direction).z > 0 ? RigText.Pick("Wind in", "风向屏内") : RigText.Pick("Wind out", "风向屏外"))), 12, Muted, false, TextAnchor.MiddleCenter);
+                    Label(R(18, 778, 362, 28), (rig.Running ? RigText.Pick("Pause the animation to edit", "动画播放中 · 暂停后编辑") : (rig.HasMetadata ? RigText.Pick("VRM springs", "VRM 弹簧骨") : RigText.Pick("Auto-detected", "骨名与层级识别")) + RigText.Pick("   /   Colliders ", "   /   碰撞体 ") + rig.ColliderCount + "   /   " + (Eye.transform.InverseTransformDirection(rig.Direction).z > 0 ? RigText.Pick("Wind in", "风向屏内") : RigText.Pick("Wind out", "风向屏外"))), 12, Muted, false, TextAnchor.MiddleCenter);
                     var help = new Rect((window.x - 482) / 2, Screen.height / Scale - 57, 482, 37);
                     if (help.x > 0)
                     {

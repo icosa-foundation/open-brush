@@ -46,6 +46,7 @@ namespace TiltBrush
         {
             var manager = PanelManager.m_Instance;
             advanced = manager.AdvancedModeActive();
+            libraryPanel=manager.GetAllPanels().FirstOrDefault(p=>p.m_Panel.Type==LibraryPanel&&p.AvailableInCurrentMode)?.m_Panel;
             vrPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == WindPanel &&
                 p.AvailableInCurrentMode)?.m_Panel;
         }
@@ -108,7 +109,7 @@ namespace TiltBrush
                         TrTransform.TRS(head.position + head.forward * 3.7f - head.right * 1.8f, head.rotation, 1));
                 }
             }
-            if (!vrPanel.gameObject.activeInHierarchy || !vrPanel.WidgetSibling.Showing)
+            if ((!vrPanel.gameObject.activeInHierarchy || !vrPanel.WidgetSibling.Showing) && !(libraryPanel&&libraryPanel.gameObject.activeInHierarchy&&libraryPanel.WidgetSibling.Showing))
             {
                 EndPose();
                 return;
@@ -123,6 +124,7 @@ namespace TiltBrush
                 EndPose();
                 return;
             }
+            if (!vrPanel.gameObject.activeInHierarchy||!vrPanel.WidgetSibling.Showing)EndPose();
             if (!Posing || PreviewVR)
                 return;
             UpdateSweep();

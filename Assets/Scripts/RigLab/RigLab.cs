@@ -37,7 +37,7 @@ namespace TiltBrush
         const bool ChecksEnabled = false;
 #endif
         static readonly string SketchTest = System.Environment.GetCommandLineArgs().FirstOrDefault(a =>
-            a == "--rig-save-test" || a == "--rig-read-test" || a == "--rig-repeat-test" || a == "--rig-legacy-test");
+            a == "--rig-book-test" || a == "--rig-reload-test" || a == "--rig-save-test" || a == "--rig-read-test" || a == "--rig-repeat-test" || a == "--rig-legacy-test");
         static bool TestMode => ChecksEnabled && (SketchTest != null || System.Environment.GetCommandLineArgs().Contains("--rig-test"));
         bool open;
         int blockThrough;
@@ -82,11 +82,34 @@ namespace TiltBrush
                 if (panel && panel.gameObject.scene.IsValid() && panel.Type == BasePanel.PanelType.Labs)
                     InstallButton(panel);
             Debug.Log("[RigLab] Ready " + App.VrSdk.GetVrCamera() + " mode=" + App.Config.m_SdkMode);
+            try {
+                System.IO.Directory.CreateDirectory(BookDir);
+                Debug.Log("[RigLab] Pose folder " + BookDir);
+            }
+            catch (Exception ex) { Debug.LogWarning("[RigLab] Pose folder unavailable " + ex.Message); }
             if (NativePanels)
                 InitVr();
+            else if(!TestMode && System.Environment.GetCommandLineArgs().Contains("--rig-demo-library"))
+            {
+                if(!open)Toggle();
+                if(!UnityEngine.Object.FindObjectsByType<ModelWidget>().Any())
+                    yield return LoadRig(Demo(true));
+                bookOpen=true;
+                OpenBook();
+                if(rig!=null && rig.IsDemo && rig.human?.Valid==true){
+                    ListGroup(6);
+                    BookAction(0);
+                    Seek(.37f);
+                    rig.WindOn=false;
+                    rig.ResetMotion();
+                    Notice(RigText.Pick("Pose library ready","姿势库已打开，点播放或拖动时间轴"));
+                }
+            }
 #if RIGLAB_CHECKS
             if (PreviewVR)
                 yield return VerifyVr();
+            else if (SketchTest == "--rig-book-test" || SketchTest == "--rig-reload-test")
+                yield return VerifyBook();
             else if (SketchTest != null)
                 yield return VerifySketch();
             else if (TestMode)

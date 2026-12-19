@@ -46,6 +46,14 @@ namespace TiltBrush
                     continue;
                 Object.DestroyImmediate(t.gameObject);
             }
+            var book=Instantiate(obj,staging.transform,false);
+            book.name="RigLibrary";
+            var bp=book.GetComponent<BasePanel>();
+            Field<BasePanel>("m_PanelType").SetValue(bp,LibraryPanel);
+            Field<BasePanel>("m_PanelDescription").SetValue(bp,"姿势库 / Pose Library");
+            var bookMesh=bp.m_Mesh.transform;
+            Object.DestroyImmediate(bookMesh.Find("Slider_CameraMode").gameObject);
+            MakeLibraryPanel(bookMesh);
             // Retain the stock knob, rails, end caps, hit box, PanelWidget and border.
             var slider = mesh.Find("Slider_CameraMode");
             var previous = slider.GetComponent<BaseSlider>();
@@ -69,13 +77,14 @@ namespace TiltBrush
             }
             for (int k = 0; k < 3; k++)
             {
-                var button = Element(mesh, "Rig toggle " + k, new Vector3((k - 1) * .412f, .585f, .043f));
-                button.transform.localScale = Vector3.one * .34f;
+                var button = Element(mesh, "Rig toggle " + k, new Vector3((k - 1.5f) * .333f, .585f, .043f));
+                button.transform.localScale = Vector3.one * .297f;
                 button.AddComponent<MeshFilter>().sharedMesh = IconQuad();
                 button.AddComponent<MeshRenderer>().sharedMaterial = Flat(Color.white);
                 button.AddComponent<BoxCollider>().size = new Vector3(1, 1, .07f);
                 button.AddComponent<RigSwitch>().kind = k;
             }
+            BookQuad(mesh,"Pose library",.5f,.585f,.297f,.297f).AddComponent<RigOpenBook>();
             var globe = Element(mesh, "Wind direction", new Vector3(0, -.012f, .04f));
             globe.AddComponent<BoxCollider>().size = new Vector3(.83f, .785f, .055f);
             globe.AddComponent<RigBall>();
@@ -86,6 +95,9 @@ namespace TiltBrush
             key.m_ModeMono = true;
             Array.Resize(ref keys, keys.Length + 1);
             keys[keys.Length - 1] = key;
+            var bookKey=keys.First(k=>k.m_PanelPrefab&&k.m_PanelPrefab.GetComponent<BasePanel>()?.Type==BasePanel.PanelType.Labs);
+            bookKey.m_PanelPrefab=book;bookKey.m_Basic=bookKey.m_Advanced=bookKey.m_ModeVr=bookKey.m_ModeMono=true;
+            Array.Resize(ref keys,keys.Length+1);keys[keys.Length-1]=bookKey;
             mapField.SetValue(manager, keys);
             Debug.Log("[RigLab] Native wind panel template registered");
         }

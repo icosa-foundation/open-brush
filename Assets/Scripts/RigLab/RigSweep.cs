@@ -114,7 +114,7 @@ namespace TiltBrush
                 !(controls.GetPotentialGrabWidget(InputManager.ControllerName.Wand) is PanelWidget));
         }
         public static bool BlockPanel(BasePanel panel) => Posing &&
-            (panel.Type != WindPanel || Instance.sweeping || Instance.heldBone);
+            (panel.Type != WindPanel && panel.Type != LibraryPanel || Instance.sweeping || Instance.heldBone);
         public static GrabWidgetData FilterCandidate(GrabWidgetData candidate) =>
             Posing && !(candidate?.m_WidgetScript is PanelWidget) ? null : candidate;
 
@@ -301,7 +301,7 @@ namespace TiltBrush
                     sweepSeed = seed;
                     if (target != rig)
                         SelectRig(target);
-                    if (target.Playing)
+                    if (target.Running)
                         target.Pause();
                     SelectJoint(seed);
                 }
@@ -414,7 +414,7 @@ namespace TiltBrush
             bool trigger = brush.GetCommand(InputManager.SketchCommands.Activate);
             bool grip = brush.GetVrInput(VrInput.Grip);
             var gaze = SketchControlsScript.m_Instance.GazeObjectTransform();
-            bool pointingAtPanel = gaze != null && gaze == vrPanel.transform;
+            bool pointingAtPanel = gaze != null && (gaze == vrPanel.transform || (libraryPanel && gaze == libraryPanel.transform));
             if (!heldBone && !sweeping && pointingAtPanel)
             {
                 StopGesture(false);

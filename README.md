@@ -3,9 +3,9 @@
 
 # Rig Lab
 
-**Pose a character with your wrist, direct the wind and save the result in your sketch.**
+**Start with a pose, an animation frame or a photo. Adjust the character with your wrist and save the result in your sketch.**
 
-[Windows alpha](https://github.com/kudoalbus/open-brush-space-pro/releases/tag/riglab-v0.1.0-alpha) · [简体中文](README.zh-CN.md) · [Controls](Support/RigLab/START-HERE.md) · [Build and test](Support/RigLab/BUILD.md) · [Changes](RIGLAB-CHANGES.md)
+[Windows alpha](https://github.com/kudoalbus/open-brush-space-pro/releases/tag/riglab-v0.2.0-alpha) · [简体中文](README.zh-CN.md) · [Controls](Support/RigLab/START-HERE.md) · [Asset credits](RIGLAB-ASSETS.md) · [Build and test](Support/RigLab/BUILD.md) · [Changes](RIGLAB-CHANGES.md)
 
 Rig Lab is an independent experimental branch of [Open Brush](https://github.com/icosa-foundation/open-brush). It targets Windows x64, OpenXR and desktop input. This repository also hosts a separate PICO project on its default branch. **Use the `riglab` branch and releases prefixed with `riglab-` for this project.**
 
@@ -15,7 +15,7 @@ Rig Lab is an independent experimental branch of [Open Brush](https://github.com
 
 ## Try it in VR
 
-1. Download the [Rig Lab pre-release](https://github.com/kudoalbus/open-brush-space-pro/releases/tag/riglab-v0.1.0-alpha). Extract the ZIP into its own folder. Start SteamVR or your OpenXR runtime, then run **RigLab.exe**.
+1. Download the [Rig Lab pre-release](https://github.com/kudoalbus/open-brush-space-pro/releases/tag/riglab-v0.2.0-alpha). Extract the ZIP into its own folder. Start SteamVR or your OpenXR runtime, then run **RigLab.exe**.
 2. In Advanced Mode, open **Labs** and select the joint icon. Grab and position the panel. In the model library, open **RigLab** and add **HairSample** or **Fox**.
 3. Enable posing. Tap the trigger over a segment or sweep across several bones while holding it. Squeeze the grip and turn your wrist. Turn the controller tip up to raise an arm or finger. Twist it to roll the selected chain. A selected parent moves its descendants once.
 4. Drag the wind globe to aim and use the slider to change strength. Toggle body collision to compare the motion. Disable wind to hold a fixed pose.
@@ -31,18 +31,30 @@ Rig Lab is an independent experimental branch of [Open Brush](https://github.com
 
 </details>
 
+## Pose library and photo posing
+
+Try **PoseDemo.cmd** for a quick desktop preview. In VR, tap the figure at the top right of the wind panel to open a second panel you can grab. Choose a humanoid, select a body region and pick a thumbnail.
+
+- Browse 100 static poses from MakeHuman Community and 35 motions from Quaternius and KinemIQ. Scrub to pause, step a frame at a time or mirror a pose. **Save frame** adds a reusable pose to **Mine**.
+- Put BVH, VRMA, VPD and animated GLB files directly in **Documents → OB Rig Lab → Media Library → Rig Poses** and refresh. If you tried an earlier local build, copy your files and favorites from the old folder first.
+- **Photo** estimates a person's pose and visible fingers locally. Put JPG or PNG files in **Media Library → Images** or **Rig Poses** for the VR picker. A clear, single-person image works best. Correct hidden joints and hand details manually. The photo reader uses bundled CPU models and does not upload photos.
+
+See the [file-by-file asset register](RIGLAB-ASSETS.md) for the two sample characters, individual pose authors, motion archives, model weights and source hashes.
+
 ## Save and reopen
 
 Use the standard sketch save command. Each model instance keeps its own pose, dynamic chain flags, wind and collision settings. Keep the original media files in **Documents → OB Rig Lab → Media Library → Models**. You can continue editing after reopening the sketch without loading a separate pose preset.
 
-**Back up sketches before saving them in other editions.** The optional `RigLabPoses` data can be lost on resave. Legacy sketches have no stored Rig Lab pose. An active simulation keeps moving after load.
+Saving during playback captures the current frame. Reopening freezes that sample, including simulated joints, for further editing. Keep the source clip to resume playback. Other sketches with active wind resume simulation as before.
+
+**Back up sketches before saving them in other editions.** The optional `RigLabPoses` data can be lost on resave. Legacy sketches have no stored Rig Lab pose.
 
 ## What to expect from this alpha
 
-- Forward kinematics with skinned meshes. Models need an existing rig. Custom constraints, inverse kinematics, full VRM material support and automatic rig creation are outside this alpha.
+- Models need an existing rig. Photo posing uses a two-link limb solver. Manual posing uses forward kinematics. Unusual skeletons, custom constraints and some VRM materials may require adjustments.
 - VRM spring metadata and name-based detection for features such as hair and tails. Collision uses approximate body shapes. Mesh clipping remains possible.
 - Calibration uses the direction of each bone at grip time. Near-vertical bones retain direct rotation. Missing endpoints, unusual scales, custom skins and nonstandard garment weights can affect results.
-- The first release is self-signed for testing. You may see an unknown publisher warning. Check the attached SHA-256 file before use. No certificate installation is required.
+- The Windows release is self-signed for testing. You may see an unknown publisher warning. Check the attached SHA-256 file before use. No certificate installation is required. The public ZIP excludes the optional FFmpeg executable.
 
 ## Development and feedback
 

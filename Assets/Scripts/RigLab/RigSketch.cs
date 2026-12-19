@@ -17,6 +17,12 @@ namespace TiltBrush
         sealed class SketchPose : Pose
         {
             public int version;
+            public bool pinned;
+            public string clipId;
+            public float seconds;
+            public int region;
+            public bool mirrored, freeHeight, once;
+            public float[] scales;
             public int[] parents;
             public float[] positions, bind, rotations, motion;
             public SketchPose()
@@ -40,6 +46,15 @@ namespace TiltBrush
             public SketchPose(RigModel r) : base(r)
             {
                 version = 1;
+                local = null;
+                pinned = r.Running || r.framePinned;
+                clipId=r.motionId;
+                seconds=r.cursor;
+                region=r.part;
+                mirrored=r.mirror;
+                freeHeight=!r.ground;
+                once=!r.loop;
+                scales = new float[3*r.joints.Count];
                 int n = r.joints.Count;
                 parents = new int[n];
                 positions = new float[3 * n];
@@ -59,7 +74,8 @@ namespace TiltBrush
                     Write(positions, 3 * i, p);
                     Write(bind, 4 * i, j.rest);
                     Write(rotations, 4 * i, q);
-                    if (r.Playing)
+                    Write(scales,3*i,j.bone.localScale);
+                    if (pinned)
                     {
                         // Pin the current animation sample as an editable pose on reopen.
                         var e = (Quaternion.Inverse(j.rest) * q).eulerAngles;
@@ -86,6 +102,7 @@ namespace TiltBrush
                 CheckArray(positions, 3 * n);
                 CheckArray(bind, 4 * n);
                 CheckArray(rotations, 4 * n);
+                if(scales!=null)CheckArray(scales,3*n);
                 if (motion != null)
                     CheckArray(motion, 7 * n);
                 if (version != 1 || parents == null || !parents.SequenceEqual(r.joints.Select(j => j.parent)))
@@ -100,9 +117,19 @@ namespace TiltBrush
                 // Apply only after validating the entire record. Keep the FK rotation
                 // separate from the simulated sample, so the wind is never baked twice.
                 Apply(r);
+                r.framePinned=pinned;
+                r.cursor=seconds>=0&&seconds<100000?seconds:0;
+                r.motionId=clipId;
+                r.libraryMotion=null;
+                r.part=Mathf.Clamp(region,0,3);
+                r.mirror=mirrored;
+                r.ground=!freeHeight;
+                r.loop=!once;
+                if(pinned)r.WindOn=false;
                 for (int i = 0; i < n; i++)
                 {
                     var j = r.joints[i];
+                    if(scales!=null)j.bone.localScale=Vec(scales,3*i);
                     j.rest = Rot(bind, 4 * i).normalized;
                     var p = Vec(positions, 3 * i);
                     var q = Rot(rotations, 4 * i).normalized;
@@ -145,6 +172,9 @@ namespace TiltBrush
                     if (r == null || r.joints.Any(j => !j.bone))
                         continue;
                     token = JObject.FromObject(new SketchPose(r));
+#if RIGLAB_CHECKS
+                    if(SketchTest=="--rig-book-test")RecordFrame(r);
+#endif
                 }
                 if (poses == null)
                     poses = new JToken[ordered.Length];
@@ -214,15 +244,15 @@ namespace TiltBrush
         void TrackPose()
         {
             tracked = rig != null && rig.Live ? new Pose(rig) : null;
-            trackedPlaying = rig != null && rig.Playing;
+            trackedPlaying = rig != null && rig.Running;
         }
         void CheckPoseEdits()
         {
             if (tracked == null || rig == null || !rig.Live ||
-               (trackedPlaying == rig.Playing && tracked.SameSettings(rig)))
+               (trackedPlaying == rig.Running && (rig.Running||tracked.SameSettings(rig))))
                 return;
             tracked.UpdateSettings(rig);
-            trackedPlaying = rig.Playing;
+            trackedPlaying = rig.Running;
             SketchMemoryScript.m_Instance.MarkUnrecordedChange();
             SaveLoadScript.m_Instance.SketchChanged();
         }

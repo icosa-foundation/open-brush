@@ -41,8 +41,10 @@ namespace TiltBrush
                     rigs.RemoveAt(i);
                     continue;
                 }
-                if (r.Live)
+                if (r.Live) {
+                    r.Advance(Time.unscaledDeltaTime);
                     r.Step(Time.unscaledDeltaTime, Time.unscaledTime);
+                }
             }
             if (rig != null && !rig.Live)
                 SelectRig(null);
@@ -50,6 +52,7 @@ namespace TiltBrush
         void SelectRig(RigModel r)
         {
             CheckPoseEdits();
+            if(rig!=r)photoRequest++;
             rig = r;
             OnRigChanged();
             TrackPose();
@@ -241,7 +244,7 @@ namespace TiltBrush
         static extern bool GetOpenFileNameW(ref FileDialog request);
         [DllImport("comdlg32.dll")] static extern uint CommDlgExtendedError();
         [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
-        void PickFile()
+        void PickFile(bool motion=false,bool photo=false)
         {
             if (busy)
                 return;
@@ -255,15 +258,18 @@ namespace TiltBrush
             {
                 dlg.file = Marshal.AllocHGlobal(dlg.fileMax * 2);
                 Marshal.WriteInt16(dlg.file, 0);
-                dlg.filter = Marshal.StringToHGlobalUni("Rigged models (*.glb;*.vrm)\0*.glb;*.vrm\0\0");
-                dlg.initialDir = Marshal.StringToHGlobalUni(App.ModelLibraryPath());
-                dlg.title = Marshal.StringToHGlobalUni(RigText.Pick("Rig Lab · Open a skinned GLB / VRM", "Rig Lab · 选择带蒙皮的 GLB / VRM"));
+                dlg.filter = Marshal.StringToHGlobalUni(photo?"Photo (*.jpg;*.jpeg;*.png)\0*.jpg;*.jpeg;*.png\0\0":motion?"Motion (*.bvh;*.vrma;*.vpd;*.glb;*.json)\0*.bvh;*.vrma;*.vpd;*.glb;*.json\0\0":"Rigged models (*.glb;*.vrm)\0*.glb;*.vrm\0\0");
+                dlg.initialDir = Marshal.StringToHGlobalUni(photo?ImageFolder:motion?BookDir:App.ModelLibraryPath());
+                dlg.title = Marshal.StringToHGlobalUni(photo?RigText.Pick("Photo pose · Local processing","照片识别 · 本机处理"):motion?RigText.Pick("Import motion","导入动作"):RigText.Pick("Rig Lab · Open a skinned GLB / VRM", "Rig Lab · 选择带蒙皮的 GLB / VRM"));
                 if (GetOpenFileNameW(ref dlg))
-                    StartLoad(Marshal.PtrToStringUni(dlg.file));
+                {
+                    var file=Marshal.PtrToStringUni(dlg.file);
+                    if(photo)BeginPhoto(file);else if(motion)ImportMotion(file);else StartLoad(file);
+                }
                 else if (CommDlgExtendedError() != 0)
                     Notice(RigText.Pick("File dialog unavailable. Use the library.", "文件窗口无法打开，请使用素材库"));
             }
-            catch (Exception ex) { Notice(ex.Message); }
+            catch (Exception ex) { if(motion||photo)BookNotice(ex.Message);else Notice(ex.Message); }
             finally
             {
                 Marshal.FreeHGlobal(dlg.file);

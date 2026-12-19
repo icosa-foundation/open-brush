@@ -1,5 +1,7 @@
 # Acknowledgements and asset licenses
 
+The [Rig Lab asset register](RIGLAB-ASSETS.md) lists the sample models, all 100 pose authors and file IDs, all 35 clip filenames, model sources and checksums. Each pose is attributed to its own contributor.
+
 Rig Lab is an independent Windows modification of [Open Brush](https://github.com/icosa-foundation/open-brush/tree/5f91eda037266301ab6211b5e9f5fecaf8c93f01), a project led by the Icosa Foundation and its community. Open Brush grew out of [Tilt Brush](https://github.com/googlevr/tilt-brush), originally developed by Skillman & Hackett and released as open source by Google. Thank you to everyone who built and maintains those projects.
 
 ## Code and runtime
@@ -31,3 +33,17 @@ The GLB is distributed unchanged. Screenshots and example poses show the rig rep
 SHA-256 of the distributed GLB
 
 `d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7`
+
+## Rig Lab pose library
+
+The built-in library contains 100 single-frame BVH poses and thumbnails from MakeHuman Community. We used only the CC0 editions of [seated](https://files.makehumancommunity.org/asset_packs/poses01/poses01_cc0.zip), [sports](https://files.makehumancommunity.org/asset_packs/poses02/poses02_cc0.zip), [standing](https://files.makehumancommunity.org/asset_packs/poses03/poses03_cc0.zip), [dramatic](https://files.makehumancommunity.org/asset_packs/poses04/poses04_cc0.zip) and [combat](https://files.makehumancommunity.org/asset_packs/poses05/poses05_cc0.zip) packs. Repeated samples were reduced to a single frame. The catalog preserves the original asset IDs and authors and adds Chinese labels.
+
+Thanks to Anrico, blindsaypatten, callharvey3d, culturalibre, DredNicolson, Elvaerwyn, gpedroso, gschabau, Henny, jjones, joachip, milkman, Mindfront, punkduck, sohh, spreadcore, sweetan008, wolgade and xhado84.
+
+The 35 GLB motion clips come from the [KinemIQ Free Animation Pack](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0), based on the Universal Animation Library by [Quaternius](https://quaternius.com/). KinemIQ retargeted, cleaned and exported the animations. Rig Lab generates preview silhouettes at runtime.
+
+These collections are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Models and files added by users retain their own terms.
+
+## Local photo pose reader
+
+RigPhotoReader uses the Windows x64 C API from [MediaPipe 0.10.30](https://pypi.org/project/mediapipe/0.10.30/), © The MediaPipe Authors. The package's Apache License 2.0 is included in Support/RigPhoto/MediaPipe-LICENSE.txt. The reader uses Google's [Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) and [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker). Model bundles are unmodified [Pose Full float16 v1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task) and [Hand float16 v1](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). See the providers' model cards and terms. Source versions and SHA-256 checksums are pinned in Support/RigLab/Photo/Build-Photo.ps1.

@@ -80,7 +80,7 @@
 /Requests
 
 # TextMesh Pro from Unity
-# Modified for Rig Lab by kudoalbus. Only version the two credited sample models.
+# Rig Lab demo models and pose library.
 /Assets/StreamingAssets/*
 !/Assets/StreamingAssets/RigLab.meta
 !/Assets/StreamingAssets/RigLab/
@@ -89,6 +89,10 @@
 !/Assets/StreamingAssets/RigLab/Fox.glb.meta
 !/Assets/StreamingAssets/RigLab/HairSample.glb
 !/Assets/StreamingAssets/RigLab/HairSample.glb.meta
+!/Assets/StreamingAssets/RigLab/Library.bytes
+!/Assets/StreamingAssets/RigLab/Library.bytes.meta
+!/Assets/StreamingAssets/RigLab/BookLabels.bytes
+!/Assets/StreamingAssets/RigLab/BookLabels.bytes.meta
 
 # Photon Integration
 /Assets/Photon/**

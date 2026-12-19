@@ -1,6 +1,6 @@
 # Rig Lab · 骨骼工作室
 
-[Windows 测试版](https://github.com/kudoalbus/open-brush-space-pro/releases/tag/riglab-v0.1.0-alpha) · [English](README.md) · [操作指南](Support/RigLab/START-HERE.md) · [源码构建与检查](Support/RigLab/BUILD.md)
+[Windows 测试版](https://github.com/kudoalbus/open-brush-space-pro/releases/tag/riglab-v0.2.0-alpha) · [English](README.md) · [操作指南](Support/RigLab/START-HERE.md) · [素材来源清单](RIGLAB-ASSETS.md) · [源码构建与检查](Support/RigLab/BUILD.md)
 
 Rig Lab 是基于 [Open Brush](https://github.com/icosa-foundation/open-brush) 的独立实验分支。当前支持 Windows x64、OpenXR 和桌面键鼠。同一仓库的默认分支维护另一个 PICO 项目。请从 **riglab 分支**查看本项目，下载时选择名称带 `riglab-` 的预发布版本。
 
@@ -24,9 +24,19 @@ Rig Lab 是基于 [Open Brush](https://github.com/icosa-foundation/open-brush) �
 
 </details>
 
+## 姿势库和本地照片识别
+
+桌面运行 **PoseDemo.cmd** 可以直接试用。VR 中点击风力面板右上角的人形图标，打开可单独拿取的姿势库。选择人形模型后，可以指定全身、上身、下身或手势。
+
+- 内置 MakeHuman Community 的 100 个姿势，以及 Quaternius 和 KinemIQ 的 35 段动作。可镜像、拖动时间轴、逐帧查看，点「存帧」可将姿势保存在「我的」里。
+- 将 BVH、VRMA、VPD 或含动画的 GLB 直接放进 **文档 → OB Rig Lab → Media Library → Rig Poses**，再点刷新。试用过旧本地版的用户可把原目录中的文件和收藏复制过来。
+- 在「照片识别」里选择清晰的单人 JPG 或 PNG。VR 选图器可读取 **Media Library → Images** 和 **Rig Poses** 两个目录。识别程序在本机估算身体和手指姿势，不上传照片。遮挡、手部细节和衣物穿插可能需要手动调整。
+
+[素材来源清单](RIGLAB-ASSETS.md) 逐项列出示例角色、姿势作者、动作文件、照片识别模型和原始下载地址。
+
 ## 作品存档与限制
 
-用原有的保存作品功能即可。每个模型实例独立保存骨骼姿态、动态链、风向、风力和碰撞设置。重开作品时自动恢复，风力开启时会继续模拟。请保留“文档 → OB Rig Lab → Media Library → Models”里的原始模型。**用原版或旧版另存前请备份作品**，其他版本可能舍弃扩展数据，旧作品中从未保存过的姿态也无法恢复。
+用原有的保存作品功能即可。每个模型实例独立保存姿态和风场。播放或暂停动画时保存，重开作品会定格在保存的那一帧，头发和衣摆也会保持当时的姿态。继续播放需保留原动作文件。普通摆姿作品仍可恢复风力模拟。请保留“文档 → OB Rig Lab → Media Library → Models”里的原始模型。**用原版或旧版另存前请备份作品**，其他版本可能舍弃扩展数据。
 
 本版使用正向运动学，依赖模型已有的蒙皮和骨架。近乎竖直的骨段保留空间旋转方式。自定义约束、缺失末端、异常缩放及特殊裙装权重会影响效果。动态链使用 VRM 弹簧骨和名称推断，身体碰撞为近似计算，仍可能穿模。
 

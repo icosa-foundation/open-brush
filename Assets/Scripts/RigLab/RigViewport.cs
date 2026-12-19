@@ -95,7 +95,7 @@ namespace TiltBrush
                     BeginDrag(Drag.Orbit, default);
                 else if (mouse.middleButton.wasPressedThisFrame)
                     BeginDrag(Drag.Pan, default);
-                else if (mouse.leftButton.wasPressedThisFrame && showBones)
+                else if (mouse.leftButton.wasPressedThisFrame && showBones && !bookOpen)
                     PickBone(p);
             }
             if (drag == Drag.None)
