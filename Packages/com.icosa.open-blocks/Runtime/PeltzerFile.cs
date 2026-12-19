@@ -114,10 +114,14 @@ namespace com.google.apps.peltzer.client.model.export
             serializer.WriteCount(meshes.Count);
             serializer.FinishWritingChunk(SerializationConsts.CHUNK_PELTZER);
 
+            var finishes = materials.Where(m => m.finish.HasValue).ToList();
+            var fallbacks = finishes.Count == 0 ? null :
+                finishes.ToDictionary(m => m.materialId, m => m.NearestPaletteId());
+
             // Write the meshes. Each mesh is written as a separate chunk.
             for (int i = 0; i < meshes.Count; i++)
             {
-                meshes[i].Serialize(serializer);
+                meshes[i].Serialize(serializer, fallbacks);
             }
 
             // Write the angle of rotation of the model that orients it towards the user, for a more intelligent
@@ -129,6 +133,39 @@ namespace com.google.apps.peltzer.client.model.export
                 serializer.WriteFloat(metadata.recommendedRotation);
                 serializer.FinishWritingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MODEL_ROTATION);
             }
+            if (fallbacks != null) WriteFinishes(serializer, finishes, fallbacks);
+        }
+
+        // See MATERIALS.md. Base faces remain usable in readers with a fixed palette.
+        private void WriteFinishes(PolySerializer writer, List<PeltzerMaterial> finishes, Dictionary<int, int> fallbacks)
+        {
+            writer.StartWritingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MATERIALS);
+            writer.WriteInt(1);
+            writer.WriteCount(finishes.Count);
+            foreach (var material in finishes)
+            {
+                var finish = material.finish.Value;
+                writer.WriteInt(material.materialId);
+                writer.WriteInt((finish.Unlit ? 1 : 0) | (finish.Transparent ? 2 : 0));
+                writer.WriteFloat(finish.Metallic);
+                writer.WriteFloat(finish.Smoothness);
+                writer.WriteFloat(finish.Opacity);
+            }
+            writer.WriteCount(meshes.Count);
+            var overrides = new List<Face>();
+            foreach (var mesh in meshes)
+            {
+                overrides.Clear();
+                foreach (var face in mesh.GetFaces())
+                    if (fallbacks.ContainsKey(face.properties.materialId)) overrides.Add(face);
+                writer.WriteCount(overrides.Count);
+                foreach (var face in overrides)
+                {
+                    writer.WriteInt(face.id);
+                    writer.WriteInt(face.properties.materialId);
+                }
+            }
+            writer.FinishWritingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MATERIALS);
         }
 
         /// <summary>
@@ -145,6 +182,9 @@ namespace com.google.apps.peltzer.client.model.export
               32768 +
               // Materials are 2 ints each:
               materials.Count() * 8;
+
+            if (materials.Any(m => m.finish.HasValue))
+                estimate += 64 + materials.Count * 20 + meshes.Sum(mesh => 8 + 8 * mesh.faceCount);
 
             // Calculate estimate for meshes:
             for (int i = 0; i < meshes.Count; i++)
@@ -214,6 +254,41 @@ namespace com.google.apps.peltzer.client.model.export
                 metadata.recommendedRotation = serializer.ReadFloat();
                 serializer.FinishReadingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MODEL_ROTATION);
             }
+            if (serializer.GetNextChunkLabel() == SerializationConsts.CHUNK_PELTZER_EXT_MATERIALS)
+            {
+                serializer.StartReadingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MATERIALS);
+                if (serializer.ReadInt() == 1) ReadFinishes(serializer);
+                serializer.FinishReadingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MATERIALS);
+            }
+        }
+
+        private void ReadFinishes(PolySerializer reader)
+        {
+            var table = materials.ToDictionary(m => m.materialId);
+            int count = reader.ReadCount(0, materials.Count, "finishCount");
+            for (int i = 0; i < count; ++i)
+            {
+                int id = reader.ReadInt();
+                int flags = reader.ReadInt();
+                if (id < 32 || !table.TryGetValue(id, out var material) || material.finish.HasValue || (flags & ~3) != 0)
+                    throw new System.IO.InvalidDataException($"Invalid Blocks finish {id}.");
+                material.finish = new PeltzerFinish((flags & 1) != 0, (flags & 2) != 0,
+                    reader.ReadFloat(), reader.ReadFloat(), reader.ReadFloat());
+            }
+            reader.ReadCount(meshes.Count, meshes.Count, "finishMeshCount");
+            foreach (var mesh in meshes)
+            {
+                int faces = reader.ReadCount(0, mesh.faceCount, "finishFaceCount");
+                for (int i = 0; i < faces; ++i)
+                {
+                    int faceId = reader.ReadInt();
+                    int id = reader.ReadInt();
+                    if (!table.TryGetValue(id, out var material) || !material.finish.HasValue ||
+                        !mesh.TryGetFace(faceId, out var face) || (uint)face.properties.materialId >= PeltzerMaterial.PaletteSize)
+                        throw new System.IO.InvalidDataException($"Invalid Blocks finish reference {faceId} -> {id}.");
+                    mesh.RestoreMaterial(faceId, id);
+                }
+            }
         }
     }
 
@@ -231,14 +306,64 @@ namespace com.google.apps.peltzer.client.model.export
         }
     }
 
-    // A material used in a Peltzer file.
+    // Optional surface properties on a document-local material.
+    public readonly struct PeltzerFinish
+    {
+        public readonly bool Unlit, Transparent;
+        public readonly float Metallic, Smoothness, Opacity;
+
+        public PeltzerFinish(bool unlit, bool transparent, float metallic, float smoothness, float opacity)
+        {
+            if (!(metallic >= 0 && metallic <= 1 && smoothness >= 0 && smoothness <= 1 && opacity >= 0 && opacity <= 1))
+                throw new System.IO.InvalidDataException("Blocks finish values must be finite and in [0,1].");
+            Unlit = unlit;
+            Transparent = transparent;
+            Metallic = metallic;
+            Smoothness = smoothness;
+            Opacity = opacity;
+        }
+    }
+
     public class PeltzerMaterial
     {
-        // oneof materialId/color
+        private static readonly int[] Palette = {
+            0xba68c8, 0x9c27b0, 0x673ab7, 0x80deea, 0x00bcd4, 0x039be5,
+            0xf8bbd0, 0xf06292, 0xf44336, 0x8bc34a, 0x4caf50, 0x009688,
+            0xffeb3b, 0xff9800, 0xff5722, 0xcfd8dc, 0x78909c, 0x455a64,
+            0xffcc88, 0xdd9944, 0x795548, 0xffffff, 0x9e9e9e, 0x1a1a1a
+        };
+
+        public static int PaletteSize => Palette.Length;
+        public static int PaletteRgb(int id) => Palette[id];
+        public static int PaletteId(int rgb) => System.Array.IndexOf(Palette, rgb);
+
+        internal int NearestPaletteId()
+        {
+            int closest = 0, best = int.MaxValue;
+            for (int i = 0; i < Palette.Length; ++i)
+            {
+                int distance = 0;
+                for (int shift = 0; shift <= 16; shift += 8)
+                {
+                    int diff = ((color >> shift) & 255) - ((Palette[i] >> shift) & 255);
+                    distance += diff * diff;
+                }
+                if (distance < best) { closest = i; best = distance; }
+            }
+            return closest;
+        }
+
+        public PeltzerFinish? finish;
         public int materialId;
         public int color; // e.g. 0xF06292
         public PeltzerMaterial(int materialId) { this.materialId = materialId; }
         public PeltzerMaterial(int color, bool ignored) { this.color = color; }
-        public PeltzerMaterial(int materialId, int color) { this.materialId = materialId; this.color = color; }
+        public PeltzerMaterial(int materialId, int color, PeltzerFinish? finish = null)
+        {
+            if (finish.HasValue && materialId < 32) throw new System.ArgumentOutOfRangeException(nameof(materialId));
+            this.materialId = materialId;
+            this.color = color;
+            this.finish = finish;
+        }
     }
 }

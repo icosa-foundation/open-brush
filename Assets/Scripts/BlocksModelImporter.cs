@@ -22,18 +22,11 @@ namespace TiltBrush
     {
         internal const string ObjCoordinateRoot = "Blocks OBJ coordinates";
         // Native material IDs and RGB values from Open Blocks MaterialRegistry.rawColors.
-        private static readonly int[] Palette = {
-            0xba68c8, 0x9c27b0, 0x673ab7, 0x80deea, 0x00bcd4, 0x039be5,
-            0xf8bbd0, 0xf06292, 0xf44336, 0x8bc34a, 0x4caf50, 0x009688,
-            0xffeb3b, 0xff9800, 0xff5722, 0xcfd8dc, 0x78909c, 0x455a64,
-            0xffcc88, 0xdd9944, 0x795548, 0xffffff, 0x9e9e9e, 0x1a1a1a
-        };
+        internal static int MaterialSlot(int id) => id == PeltzerMaterial.PaletteSize ? 1 : id == PeltzerMaterial.PaletteSize + 1 ? 2 : 0;
 
-        internal static int MaterialSlot(int id) => id == Palette.Length ? 1 : id == Palette.Length + 1 ? 2 : 0;
+        internal static bool IsNativeMaterial(int id) => (uint)id < PeltzerMaterial.PaletteSize + 2;
 
-        internal static bool IsNativeMaterial(int id) => (uint)id < Palette.Length + 2;
-
-        private static int FaceRgb(int id, int customRgb) => (uint)id < Palette.Length ? Palette[id] :
+        private static int FaceRgb(int id, int customRgb) => (uint)id < PeltzerMaterial.PaletteSize ? PeltzerMaterial.PaletteRgb(id) :
             MaterialSlot(id) == 0 ? customRgb : 0xffffff;
 
         internal static Color32 FaceColor(PeltzerFile document, Face face)
@@ -68,7 +61,8 @@ namespace TiltBrush
                 if (mapped.TryGetValue(old, out int id)) return id;
                 var material = IsNativeMaterial(old)
                     ? source.materials.Find(m => m.materialId == old) ?? new PeltzerMaterial(old, FaceRgb(old, 0xffffff))
-                    : PaintMaterial(destination, FaceColor(source, face), reserved);
+                    : PaintMaterial(destination, FaceColor(source, face), reserved,
+                        finish: source.materials.Find(m => m.materialId == old)?.finish);
                 id = material.materialId;
                 if (!destination.materials.Exists(m => m.materialId == id)) destination.materials.Add(material);
                 reserved.Add(id);
@@ -78,24 +72,24 @@ namespace TiltBrush
         }
 
         internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color, HashSet<int> reserved = null,
-            BlocksMaterialChoice choice = BlocksMaterialChoice.Color)
+            BlocksMaterialChoice choice = BlocksMaterialChoice.Color, PeltzerFinish? finish = null)
         {
             if (choice != BlocksMaterialChoice.Color)
             {
-                int nativeId = Palette.Length + (int)choice - 1;
+                int nativeId = PeltzerMaterial.PaletteSize + (int)choice - 1;
                 return document.materials.Find(m => m.materialId == nativeId) ?? new PeltzerMaterial(nativeId, 0xffffff);
             }
             int rgb = (color.r << 16) | (color.g << 8) | color.b;
-            int id = Array.IndexOf(Palette, rgb);
+            int id = finish.HasValue ? -1 : PeltzerMaterial.PaletteId(rgb);
             if (id >= 0) return document.materials.Find(m => m.materialId == id) ?? new PeltzerMaterial(id, rgb);
             // Reserve the native palette and special materials. Store arbitrary Open Brush RGB
             // colors in the native file's material table, which travels with the sketch.
-            var existing = document.materials.Find(m => m.materialId >= 32 && m.color == rgb);
+            var existing = document.materials.Find(m => m.materialId >= 32 && m.color == rgb && m.finish.Equals(finish));
             if (existing != null) return existing;
             reserved ??= ReservedMaterialIds(document);
             id = 32;
             while (reserved.Contains(id)) ++id;
-            return new PeltzerMaterial(id, rgb);
+            return new PeltzerMaterial(id, rgb, finish);
         }
 
         // Allocate from a snapshot of the destination, including erased slots.

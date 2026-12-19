@@ -858,10 +858,19 @@ namespace com.google.apps.peltzer.client.model.core
             return Matrix4x4.TRS(_offset, _rotation, Vector3.one);
         }
 
+        // Only called while loading, before this revision can be shared.
+        internal void RestoreMaterial(int faceId, int materialId)
+        {
+            var face = facesById[faceId];
+            facesById[faceId] = new Face(face.id, face.vertexIds, face.normal, new FaceProperties(materialId));
+        }
+
         /// <summary>
         /// Writes to PolySerializer.
         /// </summary>
-        public void Serialize(PolySerializer serializer)
+        public void Serialize(PolySerializer serializer) => Serialize(serializer, null);
+
+        internal void Serialize(PolySerializer serializer, Dictionary<int, int> fallbacks)
         {
             serializer.StartWritingChunk(SerializationConsts.CHUNK_MMESH);
             serializer.WriteInt(_id);
@@ -882,7 +891,9 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (Face face in facesById.Values)
             {
                 serializer.WriteInt(face.id);
-                serializer.WriteInt(face.properties.materialId);
+                int material = face.properties.materialId;
+                serializer.WriteInt(fallbacks != null && fallbacks.TryGetValue(material, out int fallback)
+                    ? fallback : material);
                 PolySerializationUtils.WriteIntList(serializer, face.vertexIds);
                 // Repeat the face normal for backwards compatability. Written inline (same format as
                 // WriteVector3List) to avoid allocating a temporary list per face.
