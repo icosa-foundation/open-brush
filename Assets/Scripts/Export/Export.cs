@@ -379,7 +379,11 @@ URL=" + kExportDocumentationUrl;
             var context = new ExportContext(settings);
 
             // Beware the two meanings of "layer" in the following code - Unity layers and Open Brush layers
-            var layerCanvases = App.Scene.LayerCanvases.Select(x => x.transform).ToList();
+            // UnityGLTF always exports explicitly supplied roots, even when it
+            // excludes disabled children. Filter before counting or preparing widgets.
+            var layerCanvases = App.Scene.LayerCanvases
+                .Where(canvas => settings.ExportDisabledGameObjects || canvas.gameObject.activeInHierarchy)
+                .Select(canvas => canvas.transform).ToList();
             var layerMask = LayerMask.GetMask("MainCanvas");
             if (exportEnvironment)
             {
