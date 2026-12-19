@@ -112,6 +112,12 @@ namespace TiltBrush
         [LuaDocsDescription("Gets the index of the layer in the layer canvases")]
         public int index => App.Scene.LayerCanvases.ToList().IndexOf(_CanvasScript);
 
+        [LuaDocsDescription("The name shown in the Layers panel")]
+        public string name => _CanvasScript.name;
+
+        [LuaDocsDescription("Whether the layer is visible, independent of which layer is selected for editing")]
+        public bool visible => App.Scene.IsLayerVisible(_CanvasScript);
+
         [LuaDocsDescription("Creates a new layer")]
         [LuaDocsExample(@"myLayer = Layer:New()")]
         [LuaDocsReturnValue("The new layer")]
