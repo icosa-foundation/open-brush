@@ -119,6 +119,7 @@ namespace TiltBrush
             AdminPanelViewOnly = 20302,
             Shapes = 20303,
             BlocksTools = 20304,
+            Materials = 20305,
         }
 
         private enum FixedTransitionState

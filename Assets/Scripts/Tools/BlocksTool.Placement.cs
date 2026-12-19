@@ -394,6 +394,8 @@ namespace TiltBrush
         private MMesh m_ShapeMesh;
         private Mesh m_ShapePreviewMesh;
         private Material m_ShapePreviewMaterial;
+        private Material m_FinishPreview;
+        private int m_FinishPreviewRevision = -1;
 
         // Cone uses the cylinder generator with a zero top radius. Keep Panel's Lab preset ID free.
         private const int FramePreset = 2;

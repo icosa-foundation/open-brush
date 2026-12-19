@@ -34,7 +34,7 @@ namespace TiltBrush
         private float m_NextOverlapCheck;
         private Operation m_CheckedOperation;
         private Color32 m_CheckedColor;
-        private BlocksMaterialChoice m_CheckedMaterial;
+        private int m_CheckedPaintRevision;
         private PeltzerMaterial m_CutterMaterial;
         private PeltzerFile m_CutterMaterialSource;
         private List<MMesh> m_BooleanResult;
@@ -92,11 +92,11 @@ namespace TiltBrush
                 m_BooleanCandidates.Sort((a, b) => a.Distance == b.Distance
                     ? a.Order.CompareTo(b.Order) : a.Distance.CompareTo(b.Distance));
                 var operation = BooleanModes[m_BooleanMode];
-                Color32 color = App.BrushColor.CurrentColor;
+                Color32 color = App.BrushColor.BlocksColor;
                 // A discrete size or lock change should update the cut at the
                 // same time as the wireframe, even inside the motion throttle.
                 var choice = App.BrushColor.BlocksMaterial;
-                bool materialChanged = choice != m_CheckedMaterial || !color.Equals(m_CheckedColor);
+                bool materialChanged = App.BrushColor.BlocksPaintRevision != m_CheckedPaintRevision || !color.Equals(m_CheckedColor);
                 if (materialChanged || NeedsBooleanCheck(operation, immediate))
                 {
                     ResetBooleanCheck();
@@ -104,7 +104,7 @@ namespace TiltBrush
                     m_CheckedOperation = operation;
                     m_CheckedProfileExpansion = m_ProfileExpansion;
                     m_CheckedColor = color;
-                    m_CheckedMaterial = choice;
+                    m_CheckedPaintRevision = App.BrushColor.BlocksPaintRevision;
                     m_NextOverlapCheck = Time.unscaledTime + 0.1f;
                     PeltzerFile cutterDocument = null;
                     Matrix4x4 cutterFrame = default;
@@ -121,7 +121,8 @@ namespace TiltBrush
                             // cutter alone changes neither color nor document revision.
                             if (m_CutterMaterialSource != cutterDocument)
                             {
-                                m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color, choice: choice);
+                                m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color, choice: choice,
+                                    finish: App.BrushColor.BlocksFinish);
                                 m_CutterMaterialSource = cutterDocument;
                             }
                             cutter = PlacementGeometry().CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,

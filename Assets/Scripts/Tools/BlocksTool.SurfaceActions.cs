@@ -13,10 +13,10 @@ namespace TiltBrush
         private BlocksSurfaceStroke m_SurfaceStroke;
         private bool m_PaintWhole;
         private float m_NextPaintFeedback;
-        private (ModelWidget widget, MMesh mesh, int? face, Color32 color, BlocksMaterialChoice material) m_LastPaint;
+        private (ModelWidget widget, MMesh mesh, int? face, Color32 color, int revision) m_LastPaint;
         private bool m_DeletePart;
         private readonly BlocksResultPreview m_PartPreview = new();
-        private (Transform part, MMesh mesh, int? face, BlocksMaterialChoice material) m_PaintHover;
+        private (Transform part, MMesh mesh, int? face, int revision) m_PaintHover;
         private FaceHit m_DissolveHover;
         private MMesh m_DissolveResult;
         private IReadOnlyCollection<int> m_DissolveChanged;
@@ -156,10 +156,10 @@ namespace TiltBrush
                 return;
             }
 
-            Color32 paint = App.BrushColor.CurrentColor;
+            Color32 paint = App.BrushColor.BlocksColor;
             var material = App.BrushColor.BlocksMaterial;
             m_Material.color = Color.cyan;
-            if (!held && !down && material != BlocksMaterialChoice.Color)
+            if (!held && !down && (material != BlocksMaterialChoice.Color || App.BrushColor.BlocksFinish.HasValue))
             {
                 PreviewMaterial(hit, paint, material);
                 return;
@@ -176,15 +176,15 @@ namespace TiltBrush
             // A tint over the opaque original cannot show transmission. Replace
             // the renderer just for this hover, using the committed material slots.
             int? face = m_PaintWhole ? null : hit.Face.id;
-            var key = (hit.Part, hit.Mesh, face, material);
+            var key = (hit.Part, hit.Mesh, face, App.BrushColor.BlocksPaintRevision);
             if (m_PaintHover != key)
             {
                 ClearPartPreview();
                 var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
                 if (!hit.Matches(doc)) return;
-                var selected = BlocksModelImporter.PaintMaterial(doc, paint, choice: material);
+                var selected = BlocksModelImporter.PaintMaterial(doc, paint, choice: material, finish: App.BrushColor.BlocksFinish);
                 var result = hit.Mesh.Paint(selected.materialId, face);
-                if (result != null) m_PartPreview.BuildPart(hit, doc, result);
+                if (result != null) m_PartPreview.BuildPart(hit, doc, result, selected);
                 m_PaintHover = key;
             }
             if (m_PartPreview.HasPreview) m_PartPreview.Draw(hit.NativeModelToWorld);
@@ -202,15 +202,15 @@ namespace TiltBrush
             // An edit replaces the native mesh, so revisiting a changed part still works.
             int? face = m_PaintWhole ? null : hit.Face.id;
             if (m_LastPaint.widget == hit.Widget && m_LastPaint.mesh == hit.Mesh &&
-                m_LastPaint.face == face && m_LastPaint.material == material && m_LastPaint.color.Equals(paint))
+                m_LastPaint.face == face && m_LastPaint.revision == App.BrushColor.BlocksPaintRevision && m_LastPaint.color.Equals(paint))
                 return;
 
             bool changed = hit.Widget.PaintBlocksFace(hit, paint, m_PaintWhole,
-                m_SurfaceStroke ??= new BlocksSurfaceStroke(), material);
+                m_SurfaceStroke ??= new BlocksSurfaceStroke(), material, App.BrushColor.BlocksFinish);
             var current = hit.Widget.EditableBlocksDocument;
             var painted = changed && current != null && (uint)hit.DocumentIndex < current.meshes.Count
                 ? current.meshes[hit.DocumentIndex] : hit.Mesh;
-            m_LastPaint = (hit.Widget, painted, face, paint, material);
+            m_LastPaint = (hit.Widget, painted, face, paint, App.BrushColor.BlocksPaintRevision);
             if (!changed) return;
             if (painted != hit.Mesh) BlocksSnapGeometry.AfterPaint(m_SnapGeometry, hit.Mesh, painted);
             else m_SnapGeometry.Remove(hit.Mesh);

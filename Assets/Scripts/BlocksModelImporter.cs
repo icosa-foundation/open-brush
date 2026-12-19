@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 
 namespace TiltBrush
 {
-    // Values match the panel command parameters and mesh renderer slots.
+    // Values match the three built-in mesh renderer slots.
     internal enum BlocksMaterialChoice { Color = 0, Glass = 1, Gem = 2 }
 
     internal static class BlocksModelImporter
@@ -31,6 +31,12 @@ namespace TiltBrush
             return id >= 32 && palette.TryGetValue(id, out var entry) && entry.finish.HasValue ? id : 0;
         }
 
+        internal static EditableModelMaterialData Settings(PeltzerFinish finish) => new()
+        {
+            Unlit = finish.Unlit, Transparent = finish.Transparent, Opacity = finish.Opacity,
+            Metallic = finish.Metallic, Smoothness = finish.Smoothness
+        };
+
         internal static Material ResolveMaterial(int slot, Dictionary<int, PeltzerMaterial> palette, Model owner)
         {
             if (slot < 32) return SlotMaterial(slot);
@@ -39,11 +45,7 @@ namespace TiltBrush
             var key = (entry.color, finish);
             var cache = owner.BlocksFinishes ??= new();
             if (cache.TryGetValue(key, out var material)) return material;
-            var settings = new EditableModelMaterialData
-            {
-                Unlit = finish.Unlit, Transparent = finish.Transparent, Opacity = finish.Opacity,
-                Metallic = finish.Metallic, Smoothness = finish.Smoothness
-            };
+            var settings = Settings(finish);
             material = MeshEditing.EditableModelMaterialRenderer.Create(settings, VertexColor(slot, entry.color));
             material.name = $"Blocks finish {slot}";
             owner.TakeGeneratedMaterialOwnership(material);

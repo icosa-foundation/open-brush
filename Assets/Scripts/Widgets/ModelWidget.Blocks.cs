@@ -104,8 +104,8 @@ namespace TiltBrush
 
             var document = new PeltzerFile(new Metadata("", "", ""), 1,
                 new List<PeltzerMaterial>(), new List<MMesh>());
-            var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.CurrentColor,
-                choice: App.BrushColor.BlocksMaterial);
+            var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.BlocksColor,
+                choice: App.BrushColor.BlocksMaterial, finish: App.BrushColor.BlocksFinish);
             document.materials.Add(material);
             // The widget carries uniform scale. Bake Fill's unequal dimensions into
             // the first mesh, just as AppendBlocksShape does for an existing layer.
@@ -192,8 +192,8 @@ namespace TiltBrush
             var source = EditableBlocksDocument ?? Model.BlocksSource;
             var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
             var frame = worldToNative * shapeToWorld;
-            var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.CurrentColor,
-                choice: App.BrushColor.BlocksMaterial);
+            var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.BlocksColor,
+                choice: App.BrushColor.BlocksMaterial, finish: App.BrushColor.BlocksFinish);
             return EditBlocksMeshes(doc =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
@@ -255,10 +255,11 @@ namespace TiltBrush
             });
 
         internal bool PaintBlocksFace(BlocksTool.FaceHit hit, Color32 color, bool wholeMesh = false,
-            BlocksSurfaceStroke stroke = null, BlocksMaterialChoice choice = BlocksMaterialChoice.Color)
+            BlocksSurfaceStroke stroke = null, BlocksMaterialChoice choice = BlocksMaterialChoice.Color,
+            PeltzerFinish? finish = null)
         {
             var source = EditableBlocksDocument ?? Model.BlocksSource;
-            var material = BlocksModelImporter.PaintMaterial(source, color, choice: choice);
+            var material = BlocksModelImporter.PaintMaterial(source, color, choice: choice, finish: finish);
             return EditPickedMesh(hit, mesh => mesh.Paint(material.materialId, wholeMesh ? null : hit.Face.id),
                 material, stroke);
         }

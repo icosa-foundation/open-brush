@@ -202,6 +202,7 @@ namespace TiltBrush
             if (m_BooleanTargetMaterial != null) Destroy(m_BooleanTargetMaterial);
             if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
             if (m_ShapePreviewMaterial != null) Destroy(m_ShapePreviewMaterial);
+            if (m_FinishPreview != null) Destroy(m_FinishPreview);
             if (m_Material != null) Destroy(m_Material);
             base.OnDestroy();
         }
@@ -849,9 +850,22 @@ namespace TiltBrush
             {
                 material = BlocksModelImporter.SlotMaterial((int)choice);
             }
+            else if (!blocked && App.BrushColor.BlocksFinish is { } finish)
+            {
+                if (m_FinishPreview == null || m_FinishPreviewRevision != App.BrushColor.BlocksPaintRevision)
+                {
+                    var settings = BlocksModelImporter.Settings(finish);
+                    var color = App.BrushColor.BlocksColor;
+                    if (m_FinishPreview == null)
+                        m_FinishPreview = MeshEditing.EditableModelMaterialRenderer.Create(settings, color);
+                    else MeshEditing.EditableModelMaterialRenderer.Apply(m_FinishPreview, settings, color);
+                    m_FinishPreviewRevision = App.BrushColor.BlocksPaintRevision;
+                }
+                material = m_FinishPreview;
+            }
             else
             {
-                Color tint = blocked ? Color.red : App.BrushColor.CurrentColor;
+                Color tint = blocked ? Color.red : App.BrushColor.BlocksColor;
                 tint.a = 0.6f;
                 material.SetColor("_Tint", tint);
             }
