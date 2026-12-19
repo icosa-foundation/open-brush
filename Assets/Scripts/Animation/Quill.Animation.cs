@@ -88,6 +88,13 @@ namespace TiltBrush
                     canRetry = false;
                     break;
                 }
+                // Report loss of directed shots separately. Other hierarchy issues
+                // can still explain why the import falls back to flattened paint.
+                if (issue.Code == IssueCode.CameraTrackNotPreserved)
+                {
+                    Debug.LogWarning($"[OB_QUILL_ANIMATION] {issue.Message}");
+                    continue;
+                }
                 if (issue.Code == IssueCode.RootMetadataNotPreserved ||
                     issue.Code == IssueCode.StrokeMetadataNotPreserved ||
                     issue.Code == IssueCode.ViewpointMetadataNotPreserved ||
