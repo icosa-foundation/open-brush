@@ -375,6 +375,8 @@ namespace TiltBrush.Tests
             right.m_ControlPoints = right.m_ControlPoints.ToArray();
             for (int i = 0; i < right.m_ControlPoints.Length; ++i)
                 right.m_ControlPoints[i].m_Pos += Vector3.right;
+            right.m_ColorOverrideMode = ColorOverrideMode.Replace;
+            right.m_OverrideColors = new List<Color32?> { null, null, Color.blue, Color.blue };
             manager.SetUnmaterializedDrawing(0, 1, new[] { left, right }, TrTransform.identity);
             manager.SelectTimelineFrame(0, 0);
             var panel = SketchSurfacePanel.m_Instance;
@@ -411,6 +413,16 @@ namespace TiltBrush.Tests
                 yield return WaitForPresentation();
                 Assert.AreSame(canvas, App.ActiveCanvas);
                 Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                panel.EnableSpecificTool(BaseTool.ToolType.DropperTool);
+                Assert.IsTrue(manager.TryPickImmStroke(canvas,
+                    canvas.Pose * (Vector3.right + Vector3.forward * 0.25f), canvas.Pose.scale * 0.08f,
+                    out var sampled, out var color));
+                Assert.AreSame(right, sampled);
+                Assert.That(color.b, Is.GreaterThan(0.99f));
+                Assert.That(color.r, Is.LessThan(0.01f));
+                Assert.That(sampled.SizeInRoomSpace, Is.GreaterThan(0));
+                Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                panel.EnableSpecificTool(BaseTool.ToolType.EraserTool);
                 var touches = new List<Stroke>();
                 var sweep = new ImmStrokeSweep();
                 void Touch()

@@ -516,6 +516,22 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
+        internal bool TrySampleColor(AnimationDrawingId drawing, ImmLiveDrawingEdits.StrokeHit hit,
+            out Color color)
+        {
+            color = default;
+            if (!m_ById.TryGetValue(drawing.Value, out var paint) || hit.Ordinal >= paint.Strokes.Length)
+                return false;
+            // Native segments index the projected points, which omit dropped control points.
+            var points = paint.Strokes[hit.Ordinal].Points;
+            if (hit.Segment >= points.Length - 1 || !(hit.Fraction >= 0 && hit.Fraction <= 1)) return false;
+            var from = points[hit.Segment];
+            var to = points[hit.Segment + 1];
+            color = Color.Lerp(from.Color, to.Color, hit.Fraction).gamma;
+            color.a = Mathf.Lerp(from.Alpha, to.Alpha, hit.Fraction);
+            return true;
+        }
+
         internal bool TryGetMaskOrdinals(AnimationDrawingId id, HashSet<Stroke> masked, out int[] indices)
         {
             indices = null;

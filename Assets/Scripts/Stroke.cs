@@ -215,7 +215,8 @@ namespace TiltBrush
         {
             get
             {
-                var localToRoom = Coords.AsRoom[this.StrokeTransform];
+                // Deferred paint has a canvas pose but no Unity batch or brush object.
+                var localToRoom = Coords.AsRoom[IsDeferredPaint ? Canvas.transform : StrokeTransform];
                 return localToRoom.scale * SizeInLocalSpace;
             }
         }

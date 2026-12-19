@@ -1877,7 +1877,7 @@ namespace TiltBrush.FrameAnimation
         private readonly Dictionary<CanvasScript, Stroke[]> m_DeferredCanvases = new();
         private static bool IsPaintEditTool =>
             SketchSurfacePanel.m_Instance != null &&
-            SketchSurfacePanel.m_Instance.ActiveTool is EraserTool or SelectionTool;
+            SketchSurfacePanel.m_Instance.ActiveTool is EraserTool or SelectionTool or DropperTool;
 
         private bool CanOpenImmPaint(FrameDrawing drawing, int trackId, int frame)
         {
@@ -3763,14 +3763,61 @@ namespace TiltBrush.FrameAnimation
             return SketchMemoryScript.m_Instance.PerformAndRecordCommand(command) ? "changed" : "unavailable";
         }
 
-        internal bool TryPickImmStroke(CanvasScript canvas, Vector3 center, float radius, out Stroke stroke)
+        internal bool TryPickImmStroke(CanvasScript canvas, Vector3 center, float radius, out Stroke stroke) =>
+            TryPickImmStroke(canvas, center, radius, out stroke, out _);
+
+        internal bool TryPickImmStroke(CanvasScript canvas, Vector3 center, float radius, out Stroke stroke,
+            out Color color)
         {
             stroke = null;
+            color = default;
+            if (m_ImmPaintEdit is { } edit && edit.Drawing.Canvas == canvas)
+            {
+                if (!edit.HasReturnedPaint && CanContinueImmPaint(edit))
+                {
+                    if (!ImmFramePresented) return true;
+                    if (TrySampleStoredPaint(edit, center, radius, out stroke, out color)) return true;
+                }
+                // Compare returned meshes and the rest of the paint in one picking pass.
+                FinishImmPaintEdit();
+                return false;
+            }
             if (!TryQueryImmStrokes(canvas, center, radius, ImmLiveDrawingEdits.QueryShape.Nearest,
-                ref m_ImmPickHits, m_ImmNearest, null)) return false;
+                ref m_ImmPickHits, m_ImmNearest, null, out color)) return false;
             if (m_ImmNearest.Count == 0) return true;
             stroke = m_ImmNearest[0];
             m_ImmNearest.Clear();
+            return true;
+        }
+
+        private bool TrySampleStoredPaint(ImmPaintEdit edit, Vector3 center, float radius,
+            out Stroke stroke, out Color color)
+        {
+            stroke = null;
+            color = default;
+            var drawing = edit.Drawing;
+            var pose = drawing.Canvas.Pose;
+            // Direct drawing queries can include masked originals. A hidden nearest
+            // stroke must not occlude visible paint underneath the eyedropper.
+            var shape = edit.Masked.Count == 0 ? ImmLiveDrawingEdits.QueryShape.Nearest :
+                ImmLiveDrawingEdits.QueryShape.Sphere;
+            if (!edit.Snapshot.TryQueryProjection(m_ImmPlayer, edit.Frame, drawing.Id, edit.ProjectedRevision,
+                pose.inverse * center, radius / pose.scale, shape, ref m_ImmPickHits, m_ImmNearest,
+                null, out bool pending)) return pending;
+            int best = -1;
+            for (int i = 0; i < m_ImmNearest.Count; ++i)
+            {
+                if (edit.Masked.Contains(m_ImmNearest[i])) continue;
+                if (best < 0 || m_ImmPickHits[i].DistanceSquared < m_ImmPickHits[best].DistanceSquared)
+                    best = i;
+            }
+            var candidate = best >= 0 ? m_ImmNearest[best] : null;
+            m_ImmNearest.Clear();
+            if (candidate == null) return true;
+            if (!candidate.IsDeferredPaint || candidate.Canvas != drawing.Canvas ||
+                candidate.m_NodeByTime.List == null ||
+                !edit.Snapshot.TrySampleColor(drawing.Id, m_ImmPickHits[best], out color)) return false;
+            stroke = candidate;
             return true;
         }
 
@@ -3786,15 +3833,16 @@ namespace TiltBrush.FrameAnimation
                 return false;
             }
             if (TryQueryImmStrokes(canvas, center, radius, ImmLiveDrawingEdits.QueryShape.Sphere,
-                ref m_ImmSphereHits, matches, sweep)) return true;
+                ref m_ImmSphereHits, matches, sweep, out _)) return true;
             sweep?.Reset();
             return false;
         }
 
         private bool TryQueryImmStrokes(CanvasScript canvas, Vector3 center, float radius,
             ImmLiveDrawingEdits.QueryShape shape, ref ImmLiveDrawingEdits.StrokeHit[] hits,
-            List<Stroke> matches, ImmStrokeSweep sweep)
+            List<Stroke> matches, ImmStrokeSweep sweep, out Color color)
         {
+            color = default;
             matches.Clear();
             if (m_ImmPlayer == null || !ImmPlaybackEnabled || Timeline == null || GetChanging() ||
                 m_ImmGripLayer != null || m_ImmPresentedFrame >= 0 || m_ImmDrawingDirty ||
@@ -3834,7 +3882,7 @@ namespace TiltBrush.FrameAnimation
                 matches.Clear();
                 return false;
             }
-            return true;
+            return editing || matches.Count == 0 || snapshot.TrySampleColor(drawing.Id, hits[0], out color);
         }
 
         private bool CanContinueImmPaint(ImmPaintEdit edit)
