@@ -1489,7 +1489,8 @@ namespace TiltBrush
             var button = Style is ControllerStyle.Vive or ControllerStyle.Wmr or ControllerStyle.LogitechPen
                 ? PadMesh : PrimaryAffordanceMesh;
             if (button != null)
-                Materials.AssignModeIcon(button, alternate ? Materials.ToggleSelectionOn : Materials.ToggleSelectionOff, icon);
+                Materials.AssignModeIcon(button, alternate ? Materials.ToggleSelectionOn : Materials.ToggleSelectionOff,
+                    icon, padded: true);
         }
 
         public void ShowPinToggle(bool isPinning)
