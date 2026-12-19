@@ -4828,6 +4828,62 @@ MonoBehaviour:
     m_Localized: Quitter Open Brush
     m_Metadata:
       m_Items: []
+  - m_Id: 577603086086397952
+    m_Localized: Interactions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Localized: "Ajoutez un d\xE9clencheur ou touchez-en un pour le modifier"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Localized: Ajouter une action de calque
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Localized: "Supprimer l\u2019action"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Localized: Apparence
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Localized: Actions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Localized: Ajouter une action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Localized: Invisible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Localized: Contour visible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Localized: Miniature
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Localized: Basculer le calque
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Localized: Choisir un calque
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Localized: Choisir un croquis
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Localized: Action
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

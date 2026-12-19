@@ -4299,6 +4299,62 @@ MonoBehaviour:
     m_Key: VIEW_ONLY_QUIT
     m_Metadata:
       m_Items: []
+  - m_Id: 577603086086397952
+    m_Key: TRIGGER_PANEL
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Key: TRIGGER_EMPTY
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Key: TRIGGER_ADD_ACTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Key: TRIGGER_REMOVE_ACTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Key: TRIGGER_APPEARANCE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Key: TRIGGER_ACTIONS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Key: TRIGGER_ADD_SHORT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Key: TRIGGER_HIDDEN
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Key: TRIGGER_OUTLINE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Key: TRIGGER_IMAGE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Key: TRIGGER_TOGGLE_SHORT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Key: TRIGGER_CHOOSE_LAYER
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Key: TRIGGER_CHOOSE_SKETCH
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Key: TRIGGER_ACTION
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

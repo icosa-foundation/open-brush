@@ -4481,6 +4481,62 @@ MonoBehaviour:
     m_Localized: Quit Open Brush
     m_Metadata:
       m_Items: []
+  - m_Id: 577603086086397952
+    m_Localized: Interactions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Localized: Add a trigger or touch one to edit it
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Localized: Add layer action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Localized: Remove action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Localized: Appearance
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Localized: Actions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Localized: Add action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Localized: Invisible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Localized: Visible outline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Localized: Thumbnail
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Localized: Toggle layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Localized: Choose layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Localized: Choose sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Localized: Action
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

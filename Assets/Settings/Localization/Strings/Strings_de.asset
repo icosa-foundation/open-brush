@@ -4884,6 +4884,62 @@ MonoBehaviour:
     m_Localized: Open Brush beenden
     m_Metadata:
       m_Items: []
+  - m_Id: 577603086086397952
+    m_Localized: Interaktionen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Localized: "Ausl\xF6ser hinzuf\xFCgen oder zum Bearbeiten ber\xFChren"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Localized: "Ebenenaktion hinzuf\xFCgen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Localized: Aktion entfernen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Localized: Aussehen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Localized: Aktionen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Localized: "Aktion hinzuf\xFCgen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Localized: Unsichtbar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Localized: Sichtbare Kontur
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Localized: Vorschaubild
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Localized: Ebene umschalten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Localized: "Ebene w\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Localized: "Skizze w\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Localized: Aktion
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

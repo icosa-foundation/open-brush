@@ -4798,6 +4798,62 @@ MonoBehaviour:
     m_Localized: "Open Brush \uC885\uB8CC"
     m_Metadata:
       m_Items: []
+  - m_Id: 577603086086397952
+    m_Localized: "\uC0C1\uD638\uC791\uC6A9"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Localized: "\uD2B8\uB9AC\uAC70\uB97C \uCD94\uAC00\uD558\uAC70\uB098 \uD130\uCE58\uD558\uC5EC \uD3B8\uC9D1\uD558\uC138\uC694"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Localized: "\uB808\uC774\uC5B4 \uB3D9\uC791 \uCD94\uAC00"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Localized: "\uB3D9\uC791 \uC0AD\uC81C"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Localized: "\uBAA8\uC591"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Localized: "\uB3D9\uC791"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Localized: "\uB3D9\uC791 \uCD94\uAC00"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Localized: "\uC228\uAE40"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Localized: "\uC724\uACFD\uC120 \uD45C\uC2DC"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Localized: "\uBBF8\uB9AC\uBCF4\uAE30"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Localized: "\uB808\uC774\uC5B4 \uC804\uD658"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Localized: "\uB808\uC774\uC5B4 \uC120\uD0DD"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Localized: "\uC2A4\uCF00\uCE58 \uC120\uD0DD"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Localized: "\uB3D9\uC791"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
