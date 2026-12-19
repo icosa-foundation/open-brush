@@ -309,6 +309,28 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void SweepOnlyConnectsConsecutiveSamplesOnTheSameExposure()
+        {
+            var sweep = new ImmStrokeSweep();
+            var pose = TrTransform.identity;
+            Vector3? Sample(int tick, int drawing = 1, long revision = 1, int frame = 0, float radius = 1) =>
+                sweep.Advance(new AnimationDrawingId(drawing), revision, frame, tick, pose,
+                    new Vector3(0, 0, tick), radius);
+
+            Assert.IsNull(Sample(1));
+            Assert.AreEqual(Vector3.forward, Sample(2));
+            Assert.IsNull(Sample(4), "Skipped input update");
+            Assert.IsNull(Sample(5, frame: 1), "Different frame of the same hold");
+            Assert.IsNull(Sample(6, frame: 1, revision: 2), "Drawing edited");
+            Assert.IsNull(Sample(7, drawing: 2, frame: 1, revision: 2), "Different drawing");
+            Assert.IsNull(Sample(8, drawing: 2, frame: 1, revision: 2, radius: 2));
+            pose.scale = 2;
+            Assert.IsNull(Sample(9, drawing: 2, frame: 1, revision: 2, radius: 2));
+            sweep.Reset();
+            Assert.IsNull(Sample(10, drawing: 2, frame: 1, revision: 2, radius: 2), "New gesture");
+        }
+
+        [Test]
         public void StrokeOrdinalsUseTheProjectedDrawingAndRejectPartialSelections()
         {
             // Identical geometry and timestamps must not make strokes interchangeable.

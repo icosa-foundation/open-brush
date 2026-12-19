@@ -22,6 +22,35 @@ using UnityEngine;
 
 namespace TiltBrush.FrameAnimation
 {
+    // Belongs to a single tool gesture. Never carry native hits or ordinals between samples.
+    internal sealed class ImmStrokeSweep
+    {
+        private AnimationDrawingId m_Drawing;
+        private long m_Revision;
+        private int m_Frame, m_Tick;
+        private TrTransform m_Pose;
+        private Vector3 m_Tip;
+        private float m_Radius;
+
+        internal void Reset() => m_Drawing = default;
+
+        internal Vector3? Advance(AnimationDrawingId drawing, long revision, int frame, int tick,
+            TrTransform pose, Vector3 tip, float radius)
+        {
+            bool continuous = !m_Drawing.IsEmpty && drawing == m_Drawing && revision == m_Revision &&
+                frame == m_Frame && tick == m_Tick + 1 && pose == m_Pose && radius == m_Radius;
+            Vector3? start = continuous && !tip.Equals(m_Tip) ? m_Tip : (Vector3?)null;
+            m_Drawing = drawing;
+            m_Revision = revision;
+            m_Frame = frame;
+            m_Tick = tick;
+            m_Pose = pose;
+            m_Tip = tip;
+            m_Radius = radius;
+            return start;
+        }
+    }
+
     /// <summary>Canvas-local Quill paint and exposure handles for one Open Brush track.</summary>
     internal sealed class ImmAnimationTrackSnapshot
     {
@@ -414,7 +443,7 @@ namespace TiltBrush.FrameAnimation
         // Resolve the entire result before any tool command can change the drawing.
         internal bool TryQueryStrokes(ImmLivePaintTrack player, int frame, FrameDrawing drawing,
             Vector3 centerCS, float radiusCS, ImmLiveDrawingEdits.QueryShape shape,
-            ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches)
+            ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches, Vector3? sweepStartCS)
         {
             matches.Clear();
             long id = drawing.Id.Value;
@@ -427,8 +456,9 @@ namespace TiltBrush.FrameAnimation
             // exposure, so query the drawing directly without the preview's zero opacity.
             var query = new ImmLiveDrawingEdits.StrokeQuery
             {
-                Shape = shape,
-                From = ToImm(centerCS),
+                Shape = sweepStartCS.HasValue ? ImmLiveDrawingEdits.QueryShape.SweptSphere : shape,
+                From = ToImm(sweepStartCS ?? centerCS),
+                To = ToImm(centerCS),
                 Radius = radiusCS
             };
             if (player.QueryStrokes(frame, Layer, query, hits, out var stats) != 0) return false;

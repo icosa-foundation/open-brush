@@ -89,6 +89,7 @@ namespace TiltBrush
             {
                 m_CurrentCanvas = current;
                 m_PreviousCanvas = current;
+                ResetImmSweep();
                 ResetDetection();
             }
         }
@@ -434,6 +435,10 @@ namespace TiltBrush
         // Only tools whose normal batched handlers accept a sphere of paint hits opt in.
         protected virtual bool UseImmStrokeIntersections => false;
         private List<Stroke> m_ImmTouches;
+        private FrameAnimation.ImmStrokeSweep m_ImmSweep;
+
+        // ResetDetection also runs after successful hits, even mid-gesture.
+        protected void ResetImmSweep() => m_ImmSweep?.Reset();
 
         private bool TryUpdateImmStrokeIntersections(Vector3 center)
         {
@@ -442,7 +447,8 @@ namespace TiltBrush
             if (manager == null || !manager.ImmPlaybackEnabled || altSelect) return false;
 
             m_ImmTouches ??= new List<Stroke>();
-            if (!manager.TryGetImmStrokeIntersections(m_CurrentCanvas, center, GetSize(), m_ImmTouches))
+            m_ImmSweep ??= new FrameAnimation.ImmStrokeSweep();
+            if (!manager.TryGetImmStrokeIntersections(m_CurrentCanvas, center, GetSize(), m_ImmTouches, m_ImmSweep))
                 return false;
 
             // A native hit or miss supersedes any queued GPU result and partial CPU scan.
@@ -496,6 +502,7 @@ namespace TiltBrush
             // intersections in the previous canvas.
             if (m_CurrentCanvas != m_PreviousCanvas)
             {
+                ResetImmSweep();
                 ResetDetection();
                 m_PreviousCanvas = m_CurrentCanvas;
             }
@@ -528,6 +535,7 @@ namespace TiltBrush
                 m_DetectionStopwatch.Stop();
                 return;
             }
+            ResetImmSweep();
 
             int iSanityCheck = 10000;
             bool bNothingChecked = true;

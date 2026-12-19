@@ -3479,7 +3479,7 @@ namespace TiltBrush.FrameAnimation
         {
             stroke = null;
             if (!TryQueryImmStrokes(canvas, center, radius, ImmLiveDrawingEdits.QueryShape.Nearest,
-                ref m_ImmPickHits, m_ImmNearest)) return false;
+                ref m_ImmPickHits, m_ImmNearest, null)) return false;
             if (m_ImmNearest.Count == 0) return true;
             stroke = m_ImmNearest[0];
             m_ImmNearest.Clear();
@@ -3487,11 +3487,17 @@ namespace TiltBrush.FrameAnimation
         }
 
         internal bool TryGetImmStrokeIntersections(CanvasScript canvas, Vector3 center, float radius,
-            List<Stroke> matches) => TryQueryImmStrokes(canvas, center, radius,
-                ImmLiveDrawingEdits.QueryShape.Sphere, ref m_ImmSphereHits, matches);
+            List<Stroke> matches, ImmStrokeSweep sweep = null)
+        {
+            if (TryQueryImmStrokes(canvas, center, radius, ImmLiveDrawingEdits.QueryShape.Sphere,
+                ref m_ImmSphereHits, matches, sweep)) return true;
+            sweep?.Reset();
+            return false;
+        }
 
         private bool TryQueryImmStrokes(CanvasScript canvas, Vector3 center, float radius,
-            ImmLiveDrawingEdits.QueryShape shape, ref ImmLiveDrawingEdits.StrokeHit[] hits, List<Stroke> matches)
+            ImmLiveDrawingEdits.QueryShape shape, ref ImmLiveDrawingEdits.StrokeHit[] hits,
+            List<Stroke> matches, ImmStrokeSweep sweep)
         {
             matches.Clear();
             if (m_ImmPlayer == null || !ImmPlaybackEnabled || Timeline == null || GetChanging() ||
@@ -3516,8 +3522,12 @@ namespace TiltBrush.FrameAnimation
                 (m_CanvasWidgets.TryGetValue(canvas, out var widgets) && widgets.Count != 0))) return false;
 
             var pose = canvas.Pose;
-            if (!snapshot.TryQueryStrokes(m_ImmPlayer, frame, drawing, pose.inverse * center,
-                radius / pose.scale, shape, ref hits, matches)) return false;
+            var tip = pose.inverse * center;
+            float radiusCS = radius / pose.scale;
+            var start = sweep?.Advance(drawing.Id, drawing.ContentRevision, frame, Time.frameCount,
+                pose, tip, radiusCS);
+            if (!snapshot.TryQueryStrokes(m_ImmPlayer, frame, drawing, tip,
+                radiusCS, shape, ref hits, matches, start)) return false;
             foreach (var hit in matches)
             {
                 if (hit.Canvas == canvas && hit.IsGeometryEnabled &&
