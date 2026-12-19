@@ -45,6 +45,7 @@ namespace TiltBrush
         ToolScript = 1,       // A scriptable tool that can create strokes based on click/drag/release
         SymmetryScript = 2,   // Generates copies of each new stroke with different transforms
         BackgroundScript = 3, // A general script that is called every frame
+        TriggerScript = 4,    // Called by an explicitly assigned interaction in View Only
         // Scripts that modify brush settings for each new stroke (JitterScript?) Maybe combine with Pointerscript
         // Scripts that modify existing strokes (RepaintScript?)
         // Scriptable Brush mesh generation (BrushScript?)
@@ -80,6 +81,7 @@ namespace TiltBrush
         // Special Methods
 
         public static string Main => "Main";
+        public static string OnTrigger => "OnTrigger";
         public static string Start => "Start";
         public static string End => "End";
         public static string ScriptNameString => "_ScriptName";
@@ -142,6 +144,7 @@ namespace TiltBrush
         private LinkedList<LuaWebRequest> m_WebRequests;
         private bool m_IsInitialized;
         public bool IsInitialized => m_IsInitialized;
+        public int TriggerScriptsRevision { get; private set; }
 
         private readonly List<PointerManager.ControlPoint> m_LatestToolScriptControlPoints = new();
         public ScriptCoordSpace LatestToolScriptControlPointSpace { get; private set; } = ScriptCoordSpace.Default;
@@ -294,10 +297,16 @@ namespace TiltBrush
             if (Directory.Exists(UserPluginsPath()))
             {
                 m_FileWatcher = new FileWatcher(UserPluginsPath(), "*.lua");
-                m_FileWatcher.NotifyFilter = NotifyFilters.LastWrite;
+                m_FileWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
                 m_FileWatcher.FileChanged += OnScriptsDirectoryChanged;
                 m_FileWatcher.FileCreated += OnScriptsDirectoryChanged;
-                // m_FileWatcher.FileDeleted += OnScriptsDirectoryChanged; TODO
+                m_FileWatcher.FileDeleted += (sender, args) =>
+                {
+                    if (Path.GetFileName(args.FullPath).StartsWith("TriggerScript.", StringComparison.Ordinal))
+                    {
+                        OnScriptsDirectoryChanged(sender, args);
+                    }
+                };
                 m_FileWatcher.EnableRaisingEvents = true;
             }
 
@@ -388,6 +397,12 @@ namespace TiltBrush
                 {
                     var category = catMatch.Value;
                     var scriptName = scriptFilename.Substring(category.ToString().Length + 1);
+                    if (category == LuaApiCategory.TriggerScript)
+                    {
+                        if (Scripts[category].Remove(scriptName)) { ++TriggerScriptsRevision; }
+                        if (File.Exists(path)) { LoadScriptFromPath(path); }
+                        continue;
+                    }
                     LoadScriptFromPath(path);
                     if (catMatch == LuaApiCategory.BackgroundScript)
                     {
@@ -507,6 +522,12 @@ namespace TiltBrush
             foreach (LuaApiCategory category in ApiCategories)
             {
                 var categoryName = category.ToString();
+                if (category == LuaApiCategory.TriggerScript)
+                {
+                    if (scriptFilename.StartsWith($"{categoryName}.", StringComparison.Ordinal) &&
+                        scriptFilename.Length > categoryName.Length + 1) { return category; }
+                    continue;
+                }
                 if (scriptFilename.StartsWith(categoryName)) return category;
             }
             return null;
@@ -613,6 +634,19 @@ namespace TiltBrush
                 script.Globals[LuaNames.ScriptNameString] = scriptName;
                 script.Globals[LuaNames.IsExampleScriptBool] = isExampleScript;
 
+                if (category == LuaApiCategory.TriggerScript)
+                {
+                    // Trigger scripts have no active tool, parameters or per-frame lifecycle.
+                    // Never replace an active background script with a matching short name.
+                    if (script.Globals.Get(LuaNames.OnTrigger).Type != DataType.Function)
+                    {
+                        Debug.LogWarning($"[TriggerScript] {scriptFilename} has no OnTrigger function");
+                        return null;
+                    }
+                    Scripts[category][scriptName] = script;
+                    ++TriggerScriptsRevision;
+                    return scriptName;
+                }
                 Scripts[category][scriptName] = script;
                 if (m_ActiveBackgroundScripts.ContainsKey(scriptName))
                 {
@@ -735,6 +769,30 @@ namespace TiltBrush
         public Script GetActiveScript(LuaApiCategory category)
         {
             return Scripts[category][GetActiveScriptName(category)];
+        }
+
+        // Sketch metadata can only select a registered trigger by name. It never supplies
+        // source, a filename to open or the name of a function to invoke.
+        public bool RunTriggerScript(string name)
+        {
+            if (string.IsNullOrEmpty(name)) { return false; }
+            try
+            {
+                Init(immediate: true);
+                if (!Scripts[LuaApiCategory.TriggerScript].TryGetValue(name, out var script))
+                {
+                    var label = new UnityEngine.Localization.LocalizedString("Strings", "TRIGGER_SCRIPT_MISSING");
+                    ControllerConsoleScript.m_Instance.AddNewLine($"{label.GetLocalizedString()} {name}");
+                    return false;
+                }
+                script.Globals.Get(LuaNames.OnTrigger).Function.Call();
+                return true;
+            }
+            catch (Exception e)
+            {
+                LogLuaError($"[TriggerScript] {name}.OnTrigger: {e.Message}", e);
+                return false;
+            }
         }
 
         private DynValue _CallScript(Script script, string fnName)
@@ -984,7 +1042,7 @@ namespace TiltBrush
             var scriptName = script.Globals.Get(LuaNames.ScriptNameString).String;
             var panel = (ScriptsPanel)PanelManager.m_Instance.GetPanelByType(BasePanel.PanelType.Scripts);
             string description = script.Globals.Get(LuaNames.Settings)?.Table?.Get("description")?.String;
-            panel.ConfigureScriptButton(category, scriptName, description);
+            panel?.ConfigureScriptButton(category, scriptName, description);
         }
 
         public void InitScriptOnce(Script script)
