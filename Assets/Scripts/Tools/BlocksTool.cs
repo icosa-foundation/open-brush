@@ -20,6 +20,8 @@ namespace TiltBrush
         private CutMode m_CutMode;
         public EditMode Mode { get; private set; } = EditMode.PlaceShape;
         internal event Action ModeChanged;
+        private const string ModeIcons = "Icons/BlocksModes/";
+        private string m_ModeIconPath;
         private Texture2D m_ModeIcon;
 
         private bool CanStamp => MeshMode && m_MeshHandles.Active != TransformHandles.Handle.None && !m_MovePivot;
@@ -43,47 +45,42 @@ namespace TiltBrush
                 geometry.ShowDuplicateOption();
                 return;
             }
-            if (m_ModeIcon == null || InputBlocked()) return;
-            bool? alternate = Mode switch
+            // The icon represents the active state. Resolve assets only on a change,
+            // including when pivot editing ends without another button press.
+            string path = Mode switch
             {
-                EditMode.Erase => m_DeletePart,
-                EditMode.Paint => m_PaintWhole,
-                // At the center the button edits the pivot, even in Clone mode.
-                EditMode.Move or EditMode.Select when m_MovePivot || m_HoverMeshCenter => m_MovePivot,
-                EditMode.Move => m_Clone,
-                EditMode.Boolean => m_BooleanMode != 0,
-                EditMode.SubdivideFace => m_CutMode != CutMode.Face,
-                EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar,
+                EditMode.Boolean => BooleanIcon,
+                EditMode.Erase => m_DeletePart ? ModeIcons + "DeletePart" : ModeIcons + "DeleteMesh",
+                EditMode.Paint => m_PaintWhole ? ModeIcons + "PaintMesh" : ModeIcons + "PaintFace",
+                EditMode.Move or EditMode.Select when m_MovePivot => ModeIcons + "Pivot",
+                EditMode.Select when m_HoverMeshCenter => "Icons/selection_basic",
+                EditMode.Move => m_Clone ? ModeIcons + "Clone" : ModeIcons + "Move",
+                EditMode.SubdivideFace => m_CutMode switch
+                {
+                    CutMode.Face => "Icons/BlocksSubdivide",
+                    CutMode.Loop => ModeIcons + "CutLoop",
+                    CutMode.Plane => ModeIcons + "CutPlane",
+                    _ => null
+                },
+                EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar
+                    ? ModeIcons + "Connected" : ModeIcons + "Single",
                 _ => null
             };
-            if (alternate.HasValue) geometry.ShowModeButton(alternate.Value, m_ModeIcon);
-        }
-
-        internal void ShowCurrentMode()
-        {
-            string label = Mode switch
+            if (path == null) return;
+            if (path != m_ModeIconPath)
             {
-                EditMode.Boolean => BooleanNames[m_BooleanMode],
-                EditMode.Erase => m_DeletePart ? "Delete part" : "Erase mesh or group",
-                EditMode.Paint => m_PaintWhole ? "Paint mesh" : "Paint face",
-                EditMode.Eyedropper => "Pick face color",
-                EditMode.Select => m_MovePivot ? "Move pivot" : "Select meshes",
-                EditMode.Move => m_MovePivot ? "Move pivot" : m_Clone ? "Clone" : "Move",
-                EditMode.SubdivideFace => $"{m_CutMode} Cut",
-                EditMode.Extrude or EditMode.Reshape => m_SelectCoplanar ? "Connected faces" : "Individual elements",
-                _ => null
-            };
-            if (label != null) OutputWindowScript.m_Instance?.CreateInfoCardAtController(
-                InputManager.ControllerName.Brush, label, alsoConsole: false);
+                m_ModeIcon = Resources.Load<Texture2D>(path);
+                m_ModeIconPath = path;
+            }
+            if (m_ModeIcon != null) geometry.ShowModeButton(m_ModeIcon);
         }
 
         private bool MeshMode => Mode == EditMode.Move || Mode == EditMode.Select;
 
         private bool ElementMode => Mode == EditMode.Reshape || Mode == EditMode.Extrude;
 
-        internal void SelectMode(EditMode mode, Texture2D icon = null)
+        internal void SelectMode(EditMode mode)
         {
-            m_ModeIcon = icon;
             if (Mode == mode) return;
             bool keepMeshes = MeshMode && (mode == EditMode.Move || mode == EditMode.Select);
             bool keepFaces = ElementMode && (mode == EditMode.Reshape || mode == EditMode.Extrude);
@@ -362,7 +359,6 @@ namespace TiltBrush
                 }
                 else if (Mode == EditMode.SubdivideFace) m_CutMode = (CutMode)(((int)m_CutMode + 1) % 3);
                 else if (Mode == EditMode.Extrude || Mode == EditMode.Reshape) ToggleCoplanarSelection();
-                ShowCurrentMode();
             }
             UpdateGesture(ray, rotation, down, held, desktop, desktop ? Mouse.current.delta.ReadValue() : Vector2.zero);
             if (m_Sweeping && !desktop) DrawSweepTrail(ray.origin);

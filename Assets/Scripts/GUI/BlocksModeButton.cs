@@ -14,7 +14,6 @@ namespace TiltBrush
         {
             base.Start();
             m_BlocksTool = (BlocksTool)SketchSurfacePanel.m_Instance.GetToolOfType(BaseTool.ToolType.BlocksTool);
-            if (m_Mode == BlocksTool.EditMode.Select) m_BlocksTool.SelectionIcon = m_ButtonTexture;
             m_BlocksTool.ModeChanged += UpdateVisuals;
             UpdateVisuals();
         }
@@ -29,8 +28,7 @@ namespace TiltBrush
         {
             // ToolButton handles activation and pressing the current tool again to leave it.
             if (!m_ToggleActive || m_BlocksTool.Mode == m_Mode) base.OnButtonPressed();
-            m_BlocksTool.SelectMode(m_Mode, m_ButtonTexture);
-            if (SketchSurfacePanel.m_Instance.ActiveTool == m_BlocksTool) m_BlocksTool.ShowCurrentMode();
+            m_BlocksTool.SelectMode(m_Mode);
         }
 
         public override void UpdateVisuals()

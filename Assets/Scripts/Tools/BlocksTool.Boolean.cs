@@ -45,7 +45,15 @@ namespace TiltBrush
         private Vector3 m_CheckedProfileExpansion;
         private readonly List<MMesh> m_SubtractedParts = new();
 
-        private static readonly string[] BooleanNames = { "Subtract", "Intersect", "Union", "Split", "Paint overlap" };
+        private string BooleanIcon => BooleanModes[m_BooleanMode] switch
+        {
+            Operation.SUBTRACT => ModeIcons + "Subtract",
+            Operation.INTERSECT => ModeIcons + "Intersect",
+            Operation.UNION => ModeIcons + "Union",
+            Operation.SPLIT => ModeIcons + "Split",
+            Operation.PAINT_INTERSECT => ModeIcons + "PaintOverlap",
+            _ => null
+        };
 
         private static void ShowCutterHint()
         {

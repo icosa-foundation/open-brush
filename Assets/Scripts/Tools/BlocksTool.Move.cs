@@ -408,7 +408,6 @@ namespace TiltBrush
                         m_Target = default;
                         m_MovePivot = false;
                         ClearMoveSnap();
-                        ShowCurrentMode();
                     }
                 }
                 foreach (var h in targets)
@@ -741,7 +740,6 @@ namespace TiltBrush
         }
 
         internal bool HasMeshSelection => MeshMode && m_Selection.Count > 0;
-        internal Texture2D SelectionIcon { get; set; }
 
         internal static void SelectConvertedMeshes(CanvasScript canvas, List<int> slots)
         {
@@ -750,7 +748,7 @@ namespace TiltBrush
             panel.EnableSpecificTool(ToolType.BlocksTool);
             var tool = (BlocksTool)panel.GetToolOfType(ToolType.BlocksTool);
             tool.CancelGesture();
-            tool.SelectMode(EditMode.Select, tool.SelectionIcon);
+            tool.SelectMode(EditMode.Select);
             var picks = tool.ResolveMeshSelection(canvas, slots);
             if (picks == null) return;
             // Removal and sweep history operate on contiguous groups.
