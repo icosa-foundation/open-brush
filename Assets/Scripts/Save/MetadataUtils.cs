@@ -272,13 +272,15 @@ namespace TiltBrush
                     Transform = portal.GetSaveTransform(),
                     Destination = portal.Destination,
                     Action = portal.Settings.Action,
+                    ScriptName = portal.Settings.ScriptName,
                     AdditionalActions = portal.Settings.Count == 1 ? null :
                         Enumerable.Range(1, portal.Settings.Count - 1).Select(i =>
                         {
                             var entry = portal.Settings[i];
-                            return new TiltTriggerLayerAction
+                            return new TiltTriggerActionEntry
                             {
                                 Action = entry.Action,
+                                ScriptName = entry.ScriptName,
                                 TargetLayerId = entry.Target != null && layers.Contains(entry.Target)
                                     ? (int?)layers.IndexOf(entry.Target) : null
                             };

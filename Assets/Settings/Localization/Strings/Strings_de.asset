@@ -4940,6 +4940,22 @@ MonoBehaviour:
     m_Localized: Aktion
     m_Metadata:
       m_Items: []
+  - m_Id: 577624059581915136
+    m_Localized: "Skript ausf\xFChren"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Localized: "Skript w\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Localized: Fehlendes Skript
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Localized: Kein Skript
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

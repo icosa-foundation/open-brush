@@ -4537,6 +4537,22 @@ MonoBehaviour:
     m_Localized: Action
     m_Metadata:
       m_Items: []
+  - m_Id: 577624059581915136
+    m_Localized: Run script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Localized: Choose script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Localized: Missing script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Localized: No script
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

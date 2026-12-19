@@ -103,16 +103,17 @@ namespace TiltBrush
                 Action = tiltPortal.Action,
                 Appearance = tiltPortal.Appearance,
                 Destination = tiltPortal.Destination,
-                Target = Resolve(tiltPortal.TargetLayerId)
+                ScriptName = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptName : null,
+                Target = tiltPortal.Action == TriggerAction.RunScript ? null : Resolve(tiltPortal.TargetLayerId)
             };
             if (settings.Action != TriggerAction.LoadSketch && tiltPortal.AdditionalActions != null)
             {
                 foreach (var entry in tiltPortal.AdditionalActions)
                 {
                     if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
-                    var layer = Resolve(entry.TargetLayerId);
+                    var layer = entry.Action == TriggerAction.RunScript ? null : Resolve(entry.TargetLayerId);
                     if (layer != null && settings.ContainsTarget(layer)) { continue; }
-                    settings = settings.WithLayerAction(settings.Count, entry.Action, layer);
+                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.ScriptName);
                 }
             }
             widget.Configure(settings);
@@ -752,9 +753,20 @@ namespace TiltBrush
             }
 
             bool applied = false;
-            for (int i = 0; i < Settings.Count; ++i)
+            var settings = Settings;
+            for (int i = 0; i < settings.Count; ++i)
             {
-                var entry = Settings[i];
+                var entry = settings[i];
+                if (entry.Action == TriggerAction.RunScript)
+                {
+                    var lua = LuaManager.Instance;
+                    if (lua != null) { applied |= lua.RunTriggerScript(entry.ScriptName); }
+                    if (this == null || !SketchControlsScript.m_Instance.IsViewOnly || App.Instance.IsLoading())
+                    {
+                        return applied;
+                    }
+                    continue;
+                }
                 var target = entry.Target;
                 if (target == null || target == OwnerLayer) { continue; }
                 switch (entry.Action)

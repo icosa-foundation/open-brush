@@ -4,18 +4,20 @@
 namespace TiltBrush
 {
     // Zero values preserve the meaning of legacy portal records.
-    public enum TriggerAction { LoadSketch, ShowLayer, HideLayer, ToggleLayer }
+    public enum TriggerAction { LoadSketch, ShowLayer, HideLayer, ToggleLayer, RunScript }
     public enum TriggerAppearance { Thumbnail, Invisible, Visible }
 
-    public readonly struct TriggerLayerAction
+    public readonly struct TriggerActionEntry
     {
         public readonly TriggerAction Action;
         public readonly CanvasScript Target;
+        public readonly string ScriptName;
 
-        public TriggerLayerAction(TriggerAction action, CanvasScript target)
+        public TriggerActionEntry(TriggerAction action, CanvasScript target, string scriptName)
         {
             Action = action;
             Target = target;
+            ScriptName = scriptName;
         }
     }
 
@@ -25,13 +27,14 @@ namespace TiltBrush
         public TriggerAppearance Appearance;
         public CanvasScript Target;
         public string Destination;
+        public string ScriptName;
 
         // The first action retains the original portal fields. Never mutate the tail
         // in place because clones and undo commands share settings snapshots.
-        private TriggerLayerAction[] m_Additional;
+        private TriggerActionEntry[] m_Additional;
         public int Count => 1 + (m_Additional?.Length ?? 0);
-        public TriggerLayerAction this[int index] => index == 0
-            ? new TriggerLayerAction(Action, Target) : m_Additional[index - 1];
+        public TriggerActionEntry this[int index] => index == 0
+            ? new TriggerActionEntry(Action, Target, ScriptName) : m_Additional[index - 1];
 
         public bool ContainsTarget(CanvasScript layer, int except = -1)
         {
@@ -42,19 +45,23 @@ namespace TiltBrush
             return false;
         }
 
-        public TriggerSettings WithLayerAction(int index, TriggerAction action, CanvasScript target)
+        public TriggerSettings WithAction(int index, TriggerAction action, CanvasScript target = null,
+            string scriptName = null)
         {
+            if (action == TriggerAction.RunScript) { target = null; }
+            else { scriptName = null; }
             if (index < 0 || index > Count || action == TriggerAction.LoadSketch ||
                 (index > 0 && Action == TriggerAction.LoadSketch) ||
                 (target != null && ContainsTarget(target, index)))
             {
-                throw new System.ArgumentException("Invalid trigger layer action");
+                throw new System.ArgumentException("Invalid trigger action");
             }
             var result = this;
             if (index == 0)
             {
                 result.Action = action;
                 result.Target = target;
+                result.ScriptName = scriptName;
                 result.Destination = null;
                 if (Appearance == TriggerAppearance.Thumbnail)
                 {
@@ -63,9 +70,9 @@ namespace TiltBrush
             }
             else
             {
-                result.m_Additional = new TriggerLayerAction[System.Math.Max(index, Count - 1)];
+                result.m_Additional = new TriggerActionEntry[System.Math.Max(index, Count - 1)];
                 m_Additional?.CopyTo(result.m_Additional, 0);
-                result.m_Additional[index - 1] = new TriggerLayerAction(action, target);
+                result.m_Additional[index - 1] = new TriggerActionEntry(action, target, scriptName);
             }
             return result;
         }
@@ -78,8 +85,9 @@ namespace TiltBrush
             {
                 result.Action = this[1].Action;
                 result.Target = this[1].Target;
+                result.ScriptName = this[1].ScriptName;
             }
-            result.m_Additional = Count == 2 ? null : new TriggerLayerAction[Count - 2];
+            result.m_Additional = Count == 2 ? null : new TriggerActionEntry[Count - 2];
             for (int i = 1; i < Count - 1; ++i)
             {
                 result.m_Additional[i - 1] = this[i < index ? i : i + 1];
@@ -93,7 +101,7 @@ namespace TiltBrush
             {
                 if (layer != null && this[i].Target == layer)
                 {
-                    return WithLayerAction(i, this[i].Action, null);
+                    return WithAction(i, this[i].Action, null);
                 }
             }
             return this;

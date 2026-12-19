@@ -15,7 +15,7 @@ namespace TiltBrush.Layers
         private class Row
         {
             public GameObject Root;
-            public OpenListPickerPopupButton Action;
+            public OpenListPickerPopupButton Action, Script;
             public TextActionButton Target;
             public ActionButton Remove;
             [System.NonSerialized] public string TargetName;
@@ -31,7 +31,8 @@ namespace TiltBrush.Layers
 
         private static readonly TriggerAction[] Actions =
         {
-            TriggerAction.ShowLayer, TriggerAction.HideLayer, TriggerAction.ToggleLayer, TriggerAction.LoadSketch
+            TriggerAction.ShowLayer, TriggerAction.HideLayer, TriggerAction.ToggleLayer,
+            TriggerAction.RunScript, TriggerAction.LoadSketch
         };
         private static readonly TriggerAppearance[] Appearances =
         {
@@ -42,6 +43,7 @@ namespace TiltBrush.Layers
 
         private TriggerWidgetBase m_Widget;
         private int m_Revision;
+        private int m_ScriptRevision;
         private int m_Page;
         private int m_Picking = -1;
         private static TriggerWidgetBase s_AssigningSketch;
@@ -122,6 +124,12 @@ namespace TiltBrush.Layers
                 Display();
                 return;
             }
+            if (LuaManager.Instance != null && m_ScriptRevision != LuaManager.Instance.TriggerScriptsRevision &&
+                GetComponent<InteractionsPanel>().PanelPopUp == null)
+            {
+                Display();
+                return;
+            }
             var settings = m_Widget.Settings;
             for (int i = 0; i < m_Rows.Length && First + i < settings.Count; ++i)
             {
@@ -169,8 +177,8 @@ namespace TiltBrush.Layers
             SetChoices(m_Appearance, appearance, appearances);
 
             var actions = settings.Count == 1
-                ? new[] { Label("SHOW"), Label("HIDE"), Label("TOGGLE_SHORT"), Label("LOAD") }
-                : new[] { Label("SHOW"), Label("HIDE"), Label("TOGGLE_SHORT") };
+                ? new[] { Label("SHOW"), Label("HIDE"), Label("TOGGLE_SHORT"), Label("RUN_SCRIPT"), Label("LOAD") }
+                : new[] { Label("SHOW"), Label("HIDE"), Label("TOGGLE_SHORT"), Label("RUN_SCRIPT") };
             m_Add.SetButtonAvailable(!sketch);
             m_AddLabel.alpha = sketch ? .4f : 1f;
             m_Previous.SetButtonAvailable(m_Page > 0);
@@ -186,7 +194,15 @@ namespace TiltBrush.Layers
                 var entry = settings[index];
                 SetChoices(row.Action, System.Array.IndexOf(Actions, entry.Action), actions);
                 row.Remove.SetButtonAvailable(settings.Count > 1);
+                bool script = entry.Action == TriggerAction.RunScript;
+                row.Target.gameObject.SetActive(!script);
+                row.Script.gameObject.SetActive(script);
                 row.TargetName = entry.Target != null ? entry.Target.name : null;
+                if (script)
+                {
+                    DisplayScript(row.Script, entry.ScriptName);
+                    continue;
+                }
                 string target = sketch ? settings.Destination : row.TargetName;
                 bool picking = index == m_Picking;
                 row.Target.SetButtonSelected(picking);
@@ -196,6 +212,36 @@ namespace TiltBrush.Layers
                 row.Target.SetDescriptionText(Label(picking ? "CANCEL_TARGET" :
                     sketch ? "DESTINATION" : "TARGET"), target);
             }
+            m_ScriptRevision = LuaManager.Instance != null ? LuaManager.Instance.TriggerScriptsRevision : 0;
+        }
+
+        private static void DisplayScript(OpenListPickerPopupButton picker, string name)
+        {
+            var lua = LuaManager.Instance;
+            if (lua != null) { lua.Init(immediate: true); }
+            picker.m_Items.Clear();
+            picker.m_Items.Add(Label("NO_SCRIPT"));
+            if (lua != null) { picker.m_Items.AddRange(lua.GetScriptNames(LuaApiCategory.TriggerScript)); }
+            int index = picker.m_Items.IndexOf(name, 1);
+            picker.ItemIndex = Mathf.Max(0, index);
+            picker.ButtonLabel = string.IsNullOrEmpty(name) ? Label("CHOOSE_SCRIPT") :
+                index < 0 ? $"{Label("SCRIPT_MISSING")} {name}" : name;
+            picker.SetDescriptionText(Label("CHOOSE_SCRIPT"), picker.ButtonLabel);
+        }
+
+        public void ChooseScript(OpenListPickerPopupButton picker)
+        {
+            if (!IsCurrent) { return; }
+            int row = System.Array.FindIndex(m_Rows, r => r.Script == picker);
+            var settings = m_Widget.Settings;
+            int index = First + row;
+            if (row < 0 || index >= settings.Count || settings[index].Action != TriggerAction.RunScript) { return; }
+            string name = picker.ItemIndex == 0 ? null : picker.m_Items[picker.ItemIndex];
+            if (name != settings[index].ScriptName)
+            {
+                Apply(settings.WithAction(index, TriggerAction.RunScript, scriptName: name));
+            }
+            else { Display(); }
         }
 
         private static string Label(string key) =>
@@ -206,7 +252,7 @@ namespace TiltBrush.Layers
             if (!IsCurrent || m_Widget.Settings.Action == TriggerAction.LoadSketch) { return; }
             var settings = m_Widget.Settings;
             m_Page = settings.Count / m_Rows.Length;
-            Apply(settings.WithLayerAction(settings.Count, TriggerAction.ToggleLayer, null));
+            Apply(settings.WithAction(settings.Count, TriggerAction.ToggleLayer));
         }
 
         public void RemoveAction(int row)
@@ -229,7 +275,7 @@ namespace TiltBrush.Layers
                 if (settings.Count == 1) { Apply(TriggerSettings.ForSketch(null)); }
                 return;
             }
-            Apply(settings.WithLayerAction(index, action, settings[index].Target));
+            Apply(settings.WithAction(index, action, settings[index].Target));
         }
 
         public void ChooseAppearance(OpenListPickerPopupButton picker)
@@ -285,7 +331,7 @@ namespace TiltBrush.Layers
                 return;
             }
             var settings = m_Widget.Settings;
-            Apply(settings.WithLayerAction(m_Picking, settings[m_Picking].Action, layer));
+            Apply(settings.WithAction(m_Picking, settings[m_Picking].Action, layer));
         }
 
         private void Apply(TriggerSettings settings)

@@ -924,7 +924,7 @@ namespace TiltBrush
                 // Additive import collapses the sketch onto one layer, so no distinct target survives.
                 widget.LayerId = targetLayer;
                 widget.TargetLayerId = null;
-                foreach (var action in widget.AdditionalActions ?? Array.Empty<TiltTriggerLayerAction>())
+                foreach (var action in widget.AdditionalActions ?? Array.Empty<TiltTriggerActionEntry>())
                 {
                     if (action != null) { action.TargetLayerId = null; }
                 }

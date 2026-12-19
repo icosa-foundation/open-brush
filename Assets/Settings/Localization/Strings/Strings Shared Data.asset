@@ -4355,6 +4355,22 @@ MonoBehaviour:
     m_Key: TRIGGER_ACTION
     m_Metadata:
       m_Items: []
+  - m_Id: 577624059581915136
+    m_Key: TRIGGER_RUN_SCRIPT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Key: TRIGGER_CHOOSE_SCRIPT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Key: TRIGGER_SCRIPT_MISSING
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Key: TRIGGER_NO_SCRIPT
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

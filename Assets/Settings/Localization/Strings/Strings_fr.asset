@@ -4884,6 +4884,22 @@ MonoBehaviour:
     m_Localized: Action
     m_Metadata:
       m_Items: []
+  - m_Id: 577624059581915136
+    m_Localized: "Ex\xE9cuter le script"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Localized: Choisir un script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Localized: Script manquant
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Localized: Aucun script
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
