@@ -72,7 +72,7 @@ public class ApiMainThreadObserver : MonoBehaviour
     // serialize only when requested. An idle playhead creates no new snapshots.
     internal static volatile object AnimationStatus;
     private float m_NextAnimationUpdate;
-    private (TiltBrush.FrameAnimation.AnimationUI_Manager, int, int, CanvasScript, bool, bool, object) m_LastAnimation;
+    private (TiltBrush.FrameAnimation.AnimationUI_Manager, int, int, CanvasScript, bool, bool, object, object) m_LastAnimation;
 
     private void UpdateAnimationStatus()
     {
@@ -87,7 +87,7 @@ public class ApiMainThreadObserver : MonoBehaviour
             return;
         }
         var state = (manager, manager.TimelineRevision, manager.FrameOn, App.Scene.ActiveCanvas,
-            manager.IsPlaying, manager.IsScrubbing, manager.CameraPreview?.Status);
+            manager.IsPlaying, manager.IsScrubbing, manager.CameraPreview?.Status, manager.CameraPreview?.CaptureStatus);
         if (AnimationStatus != null && state == m_LastAnimation) return;
         AnimationStatus = ApiMethods.CaptureAnimationStatus(manager);
         m_LastAnimation = state;

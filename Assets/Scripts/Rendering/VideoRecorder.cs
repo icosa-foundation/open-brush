@@ -46,8 +46,6 @@ namespace TiltBrush
         internal bool ManualFrameFailed { get; private set; }
         internal bool CanSubmitFrame => m_isCapturing && m_ManualFrames && !ManualFrameFailed &&
             m_pendingReadbacks.Count == 0 && m_bufferedVideoFrames.Count == 0;
-        internal int CaptureWidth => m_width;
-        internal int CaptureHeight => m_height;
 
         // Keep one explicit frame in flight. Its render target can be reused
         // once Update has handed the readback to the encoder.
@@ -448,7 +446,7 @@ namespace TiltBrush
         // Launch the encoder targeting the given file path.
         // Return true on success, false if capture could not start.
         public bool StartCapture(string filePath, int audioSampleRate, bool captureAudio, bool blocking,
-                                 float fps, bool manualFrames = false)
+                                 float fps, Vector2Int? manualSize = null)
         {
             if (m_isCapturing)
             {
@@ -460,7 +458,7 @@ namespace TiltBrush
                 m_ffmpegVideoReader.Stop();
             }
 
-            m_ManualFrames = manualFrames;
+            m_ManualFrames = manualSize.HasValue;
             ManualFrameFailed = false;
             m_FPS = (decimal)fps;
 
@@ -480,10 +478,10 @@ namespace TiltBrush
             m_videoFrameCount = 0;
             m_bufferedVideoFrames.Clear();
 
-            int width = cam.pixelWidth;
-            int height = cam.pixelHeight;
+            int width = manualSize?.x ?? cam.pixelWidth;
+            int height = manualSize?.y ?? cam.pixelHeight;
 
-            if (cam.pixelHeight == 0)
+            if (height == 0)
             {
                 width = Screen.width;
                 height = Screen.height;
@@ -531,8 +529,8 @@ namespace TiltBrush
             m_frameTimer = new Stopwatch();
             m_frameTimer.Start();
 
-            GetComponent<ScreenshotManager>()?.SetRecordingTarget(true);
-            if (UrpPostProcessingController.Instance != null)
+            if (!m_ManualFrames) GetComponent<ScreenshotManager>()?.SetRecordingTarget(true);
+            if (!m_ManualFrames && UrpPostProcessingController.Instance != null)
             {
                 m_capturePostProcessingState =
                     UrpPostProcessingController.Instance.BeginCapturePostProcessing(
@@ -665,7 +663,7 @@ namespace TiltBrush
 
             m_isCapturing = false;
             m_isCapturingAudio = false;
-            GetComponent<ScreenshotManager>()?.SetRecordingTarget(false);
+            if (!m_ManualFrames) GetComponent<ScreenshotManager>()?.SetRecordingTarget(false);
         }
 
         private void DrainStop(string filePath,

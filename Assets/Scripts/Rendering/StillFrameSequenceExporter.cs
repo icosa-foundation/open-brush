@@ -58,7 +58,8 @@ namespace TiltBrush
 
         // captureEveryFrame: capture on every call rather than pacing by time, for offline renders
         // where each update already advances time by exactly one frame.
-        public bool StartCapture(string filePath, float fps, bool captureEveryFrame = false)
+        public bool StartCapture(string filePath, float fps, bool captureEveryFrame = false,
+            Vector2Int? manualSize = null)
         {
             if (m_IsCapturing)
             {
@@ -76,8 +77,8 @@ namespace TiltBrush
             m_CaptureEveryFrame = captureEveryFrame;
             // The capture camera's configured resolution (Video.Resolution, or Video.OfflineResolution
             // for offline renders).
-            m_Width = m_ScreenshotManager.m_DisplayWidth;
-            m_Height = m_ScreenshotManager.m_DisplayHeight;
+            m_Width = manualSize?.x ?? m_ScreenshotManager.m_DisplayWidth;
+            m_Height = manualSize?.y ?? m_ScreenshotManager.m_DisplayHeight;
 
             // Ensure directory exists
             if (!FileUtils.InitializeDirectoryWithUserError(

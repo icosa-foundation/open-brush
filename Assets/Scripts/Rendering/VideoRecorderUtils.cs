@@ -173,7 +173,7 @@ namespace TiltBrush
         }
 
         static public bool StartVideoCapture(string filePath, VideoRecorder recorder,
-                                             UsdPathSerializer usdPathSerializer, bool offlineRender = false, bool manualFrames = false)
+                                             UsdPathSerializer usdPathSerializer, bool offlineRender = false, Vector2Int? manualSize = null)
         {
             // Only one video at a time.
             if (m_ActiveVideoRecording != null || m_ActiveStillFrameExporter != null)
@@ -198,7 +198,7 @@ namespace TiltBrush
 
             if (stillFrameCapture)
             {
-                return StartStillFrameSequenceCapture(filePath, recorder, usdPathSerializer, offlineRender, manualFrames);
+                return StartStillFrameSequenceCapture(filePath, recorder, usdPathSerializer, offlineRender, manualSize);
             }
 
 #if UNITY_EDITOR_LINUX || (!UNITY_EDITOR && UNITY_STANDALONE_LINUX)
@@ -221,14 +221,14 @@ namespace TiltBrush
             int sampleRate = 0;
             // Explicitly submitted frames can wait on a native seek. The live
             // microphone clock would drift from this output timeline.
-            if (!manualFrames && AudioCaptureManager.m_Instance.IsCapturingAudio)
+            if (!manualSize.HasValue && AudioCaptureManager.m_Instance.IsCapturingAudio)
             {
                 sampleRate = AudioCaptureManager.m_Instance.SampleRate;
             }
 
             if (!recorder.StartCapture(filePath, sampleRate,
-                !manualFrames && AudioCaptureManager.m_Instance.IsCapturingAudio, offlineRender,
-                offlineRender ? App.UserConfig.Video.OfflineFPS : App.UserConfig.Video.FPS, manualFrames))
+                !manualSize.HasValue && AudioCaptureManager.m_Instance.IsCapturingAudio, offlineRender,
+                offlineRender ? App.UserConfig.Video.OfflineFPS : App.UserConfig.Video.FPS, manualSize))
             {
                 OutputWindowScript.ReportFileSaved("Failed to start capture!", null,
                     OutputWindowScript.InfoCardSpawnPos.Brush);
@@ -252,7 +252,7 @@ namespace TiltBrush
             m_PreCaptureSuperSampling = wrapper.SuperSampling;
             wrapper.SuperSampling = m_SuperSampling;
 
-            if (manualFrames) return true;
+            if (manualSize.HasValue) return true;
 
             // Read from the Usd serializer if we're recording offline.  Write to it otherwise.
             m_UsdPathSerializer = usdPathSerializer;
@@ -288,7 +288,7 @@ namespace TiltBrush
 
         static private bool StartStillFrameSequenceCapture(string filePath, VideoRecorder recorder,
                                                           UsdPathSerializer usdPathSerializer,
-                                                          bool offlineRender, bool manualFrames)
+                                                          bool offlineRender, Vector2Int? manualSize)
         {
             // Get or create the still frame exporter component
             StillFrameSequenceExporter exporter = recorder.gameObject.GetComponent<StillFrameSequenceExporter>();
@@ -300,7 +300,7 @@ namespace TiltBrush
             float fps = offlineRender ? App.UserConfig.Video.OfflineFPS : App.UserConfig.Video.FPS;
 
             // Offline renders step time by exactly one frame per update, so every update is a frame.
-            if (!exporter.StartCapture(filePath, fps, captureEveryFrame: offlineRender))
+            if (!exporter.StartCapture(filePath, fps, captureEveryFrame: offlineRender, manualSize: manualSize))
             {
                 OutputWindowScript.ReportFileSaved("Failed to start still frame sequence capture!", null,
                     OutputWindowScript.InfoCardSpawnPos.Brush);
@@ -325,7 +325,7 @@ namespace TiltBrush
                 wrapper.SuperSampling = m_SuperSampling;
             }
 
-            if (manualFrames) return true;
+            if (manualSize.HasValue) return true;
 
             // Handle USD path serialization: play back the path for offline renders, record it otherwise.
             m_UsdPathSerializer = usdPathSerializer;

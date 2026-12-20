@@ -4146,6 +4146,7 @@ namespace TiltBrush.FrameAnimation
         // and observes the playhead after Update has advanced it.
         private void LateUpdate()
         {
+            CameraPreview?.PrepareCapture();
             // Track switches outside the timeline and playback can also change the active hold.
             if (m_VisibleMotionPath != null || WidgetManager.m_Instance?.CameraPathsVisible == true)
                 RefreshMotionPathControls();
@@ -4154,9 +4155,9 @@ namespace TiltBrush.FrameAnimation
             if (!m_Playing && m_EditedPaths.Count != 0)
                 EvaluateLayerTransforms(editedOnly: true);
             UpdateImmPlayback();
+            if (GetChanging()) RestoreVisibleDrawingCanvases();
             if (CameraPreview != null && CameraPreview.Status != null && GetTimelineLength() > 0)
                 CameraPreview.Update(FrameOn, m_Fps);
-            if (GetChanging()) RestoreVisibleDrawingCanvases();
         }
 
         private void UpdateImmPlayback()
@@ -5581,6 +5582,20 @@ namespace TiltBrush.FrameAnimation
                 RestoreVisibleDrawingCanvases();
                 GetComponent<TiltBrush.Layers.AnimationLayerUI_Manager>().ResetUI();
             }
+        }
+
+        internal float CapturePlayhead => m_FrameOn;
+
+        internal void SetCameraCaptureFrame(float frame)
+        {
+            int length = GetTimelineLength();
+            if (length == 0) return;
+            if (frame >= length) frame = length - 1;
+            if (m_FrameOn == frame && m_PreviousShowingFrame == (int)frame) return;
+            // Holds share one drawing, but motion paths can change between frames.
+            m_FrameOn = frame;
+            if (m_PreviousShowingFrame != FrameOn) FocusFrame(FrameOn, timelineInput: true);
+            UpdateLayerTransforms();
         }
 
         public void TimelineSlide(float Value)

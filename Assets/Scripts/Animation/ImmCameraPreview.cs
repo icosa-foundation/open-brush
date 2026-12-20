@@ -42,6 +42,44 @@ namespace TiltBrush.FrameAnimation
         private float m_Started;
 
         internal object Status { get; private set; }
+        private ImmCameraCapture m_Capture;
+        internal object CaptureStatus { get; private set; }
+
+        internal void StartCapture(AnimationUI_Manager timeline, bool offline)
+        {
+            if (m_Capture != null || m_Document == null || (offline && m_Owner == null))
+            {
+                Debug.LogWarning("[OB_IMM_CAMERA] Start one file preview for export, or a live preview for recording.");
+                return;
+            }
+            try
+            {
+                m_Capture = new ImmCameraCapture(timeline, offline);
+                m_Capture.Start();
+                CaptureStatus = m_Capture.Status;
+            }
+            catch (Exception error) { StopCapture(error.Message); }
+        }
+
+        internal void PrepareCapture()
+        {
+            if (m_Capture == null) return;
+            try { m_Capture.Prepare(); }
+            catch (Exception error) { StopCapture(error.Message); }
+        }
+
+        internal void StopCapture(string error = null)
+        {
+            var capture = m_Capture;
+            m_Capture = null;
+            if (capture != null)
+            {
+                try { capture.Finish(error ?? "stopped"); }
+                catch (Exception failure) { error = failure.Message; }
+                CaptureStatus = capture.Status;
+            }
+            if (error != null) Debug.LogWarning($"[OB_IMM_CAPTURE] {error}");
+        }
 
         internal void FollowModel(int index, int group)
         {
@@ -125,6 +163,16 @@ namespace TiltBrush.FrameAnimation
                 m_Camera.rect = viewport;
                 m_Camera.aspect = lens.Aspect;
                 m_Camera.fieldOfView = lens.VerticalFovDegrees;
+                if (m_Capture != null && (m_Capture.TargetTicks == null || m_Seek == 0))
+                {
+                    try
+                    {
+                        m_Capture.Submit(world, lens);
+                        CaptureStatus = m_Capture.Status;
+                        if (m_Capture.Finished) m_Capture = null;
+                    }
+                    catch (Exception error) { StopCapture(error.Message); }
+                }
                 if (m_Current == lens.Layer) return;
                 m_Current = lens.Layer;
                 Status = new
@@ -215,7 +263,8 @@ namespace TiltBrush.FrameAnimation
                 }
                 m_Seek = 0;
             }
-            long ticks = (long)frame * ImmPlayer.Exporter.ExportLayerTiming.TicksPerSecond / fps;
+            long ticks = m_Capture?.TargetTicks ??
+                (long)frame * ImmPlayer.Exporter.ExportLayerTiming.TicksPerSecond / fps;
             if (m_TargetTicks == ticks) return true;
             m_Seek = m_Document.RequestSetTime(ticks, 0);
             if (m_Seek == 0) { Stop("seek unavailable"); return false; }
@@ -259,6 +308,7 @@ namespace TiltBrush.FrameAnimation
 
         internal void Stop(string error = null)
         {
+            if (m_Capture != null) StopCapture(error);
             if (m_Renderer != null) m_Renderer.Release();
             if (m_Camera != null)
             {

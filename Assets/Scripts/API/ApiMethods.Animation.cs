@@ -53,6 +53,7 @@ namespace TiltBrush
                 scrubbing = manager.IsScrubbing,
                 immEnabled = manager.ImmPlaybackEnabled,
                 immCamera = manager.CameraPreview?.Status,
+                immCapture = manager.CameraPreview?.CaptureStatus,
                 immFramePresented = manager.ImmFramePresented,
                 immPlaybackError = manager.ImmPlaybackError,
                 immActiveSourceChannels = manager.ImmActiveSourceChannels,
@@ -128,6 +129,29 @@ namespace TiltBrush
             }
             manager.GetCameraPreview().OpenFile(path, group);
         }
+
+        [ApiEndpoint("animation.imm.camera.record",
+            "Record the live directed preview without audio until animation.imm.camera.finish. Uses the configured video or frame sequence output.")]
+        public static void RecordImmCamera() => StartImmCameraCapture(false);
+
+        [ApiEndpoint("animation.imm.camera.export",
+            "Export one silent pass of the stopped timeline using the current IMM file preview and offline FPS.")]
+        public static void ExportImmCamera() => StartImmCameraCapture(true);
+
+        private static void StartImmCameraCapture(bool offline)
+        {
+            var manager = GetAnimationTimeline(editing: offline);
+            if (manager == null) return;
+            if (manager.CameraPreview == null)
+            {
+                Debug.LogWarning("[OB_IMM_CAPTURE] Start a directed camera preview first.");
+                return;
+            }
+            manager.CameraPreview.StartCapture(manager, offline);
+        }
+
+        [ApiEndpoint("animation.imm.camera.finish", "Save the directed frames recorded so far and keep previewing.")]
+        public static void FinishImmCameraCapture() => App.Scene?.animationUI_manager?.CameraPreview?.StopCapture();
 
         [ApiEndpoint("animation.imm.camera.stop", "Stop camera preview and restore the spectator camera.")]
         public static void StopImmCameraPreview() => App.Scene?.animationUI_manager?.CameraPreview?.Stop();

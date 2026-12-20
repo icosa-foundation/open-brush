@@ -24,6 +24,20 @@ namespace TiltBrush.Tests
     internal class TestImmAnimationTrackSnapshot
     {
         [Test]
+        public void DirectedExportSamplesCutsWithinHeldDrawings()
+        {
+            // Two 8 fps frames span 7.5 output frames at 30 fps. Both sides
+            // of a cut at tick 350 lie within the first animation frame.
+            Assert.AreEqual(8, ImmCameraCapture.FrameCount(2, 8, 30));
+            Assert.AreEqual(0, ImmCameraCapture.Sample(0, 30, 12600));
+            Assert.AreEqual(420, ImmCameraCapture.Sample(1, 30, 12600));
+            Assert.AreEqual(0, ImmCameraCapture.Sample(1, 30, 8));
+            Assert.AreEqual(1, ImmCameraCapture.Sample(7, 30, 8));
+            Assert.AreEqual(300, ImmCameraCapture.FrameCount(80, 8, 29.97f));
+            Assert.AreEqual(12600000, ImmCameraCapture.Sample(29970, 29.97f, 12600));
+        }
+
+        [Test]
         public void CameraLensFitsTheSpectatorViewport()
         {
             var area = new Rect(.25f, 0, .5f, 1);
