@@ -23,6 +23,7 @@ public class ScriptUiNav : MonoBehaviour
 
     [SerializeField] private TextMeshPro m_TextMesh;
     [SerializeField] private LuaApiCategory m_ApiCategory;
+    internal LuaApiCategory Category => m_ApiCategory;
     [SerializeField] private ActionButton m_CopyToUserScriptsFolder;
 
     public void Init()
