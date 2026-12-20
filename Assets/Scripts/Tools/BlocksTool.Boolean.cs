@@ -82,7 +82,7 @@ namespace TiltBrush
                     // source IDs while the controller moves over the same model.
                     m_Reserved ??= m_SourceIds;
                     m_Material = BlocksModelImporter.PaintMaterial(Result, candidate.Color, ref m_Reserved,
-                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish, BlocksPalette.Active.Selected);
+                        BlocksPalette.Active.Selected);
                     m_SourceIds ??= m_Reserved;
                     m_Cutter = shape.CloneTransformed(candidate.CutterInModel, 0, MMesh.GROUP_NONE,
                         Vector3.zero, Quaternion.identity, _ => m_Material.materialId);
@@ -397,7 +397,7 @@ namespace TiltBrush
             m_CheckedCandidates.AddRange(m_BooleanCandidates);
             m_CheckedOperation = operation;
             m_CheckedProfileExpansion = m_ProfileExpansion;
-            m_CheckedPaintRevision = App.BrushColor.BlocksPaintRevision;
+            m_CheckedPaintRevision = BlocksPalette.Active.Revision;
             m_NextOverlapCheck = Time.unscaledTime + 0.1f;
             var shape = PlacementGeometry();
             if (operation == Operation.UNION) CollectUnion(shape);
@@ -552,7 +552,7 @@ namespace TiltBrush
         {
             // Check every pointer's pose on apply, even inside the motion throttle.
             bool checkPose = immediate || Time.unscaledTime >= m_NextOverlapCheck;
-            if (operation != m_CheckedOperation || m_CheckedPaintRevision != App.BrushColor.BlocksPaintRevision ||
+            if (operation != m_CheckedOperation || m_CheckedPaintRevision != BlocksPalette.Active.Revision ||
                 m_CheckedCandidates.Count != m_BooleanCandidates.Count ||
                 (checkPose && m_CheckedProfileExpansion != m_ProfileExpansion)) return true;
             for (int i = 0; i < m_CheckedCandidates.Count; ++i)

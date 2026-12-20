@@ -13,7 +13,6 @@
 // limitations under the License.
 
 using UnityEngine;
-using com.google.apps.peltzer.client.model.export;
 
 namespace TiltBrush
 {
@@ -23,43 +22,11 @@ namespace TiltBrush
         private float m_BrushLuminanceMin;
         private float m_BrushSaturationMax;
 
-        private int m_BlocksPaintRevision;
-        private BlocksPalette m_LastPalette;
-        private int m_LastPaletteRevision;
-        private static BlocksPalette Palette => App.Instance != null && App.Scene != null
-            ? App.Scene.ActiveCanvas?.PaletteState : null;
-        internal Color BlocksColor => Palette?.Selected is { } entry ? BlocksPalette.ColorOf(entry) : CurrentColor;
-        internal BlocksMaterialChoice BlocksMaterial => Palette?.Choice ?? BlocksMaterialChoice.Color;
-        internal PeltzerFinish? BlocksFinish => Palette?.Selected?.finish;
-
-        internal int BlocksPaintRevision
-        {
-            get
-            {
-                var palette = Palette;
-                int revision = palette?.Revision ?? 0;
-                if (palette != m_LastPalette || revision != m_LastPaletteRevision)
-                {
-                    m_LastPalette = palette;
-                    m_LastPaletteRevision = revision;
-                    ++m_BlocksPaintRevision;
-                }
-                return m_BlocksPaintRevision;
-            }
-        }
-
-        private void ResetBlocksPaint()
-        {
-            Palette?.ClearSelection();
-            ++m_BlocksPaintRevision;
-        }
-
         override public Color CurrentColor
         {
             get { return m_CurrentColor; }
             set
             {
-                ResetBlocksPaint();
                 m_CurrentColor = ColorPickerUtils.ClampLuminance(value, m_BrushLuminanceMin);
                 PointerManager.m_Instance.PointerColor = CurrentColor;
                 var mode = CustomColorPaletteStorage.m_Instance.Mode;
@@ -73,7 +40,6 @@ namespace TiltBrush
 
         override public void SetCurrentColorSilently(Color color)
         {
-            ResetBlocksPaint();
             base.SetCurrentColorSilently(color);
             PointerManager.m_Instance.PointerColor = CurrentColor;
         }

@@ -904,9 +904,9 @@ namespace TiltBrush
 
         private void DrawPlacementSurface(Matrix4x4 frame, Color paint, bool blocked)
         {
-            var choice = App.BrushColor.BlocksMaterial;
+            var choice = BlocksPalette.Active.Choice;
             bool shell = !blocked && choice == BlocksMaterialChoice.Color &&
-                BlocksModelImporter.NeedsShell(App.BrushColor.BlocksFinish);
+                BlocksModelImporter.NeedsShell(BlocksPalette.Active.Selected.finish);
             if (m_ShapePreviewMesh == null || m_ShapePreviewHasShell != shell)
             {
                 if (m_ShapePreviewMesh != null) Destroy(m_ShapePreviewMesh);
@@ -929,16 +929,16 @@ namespace TiltBrush
             {
                 material = BlocksModelImporter.SlotMaterial((int)choice);
             }
-            else if (!blocked && App.BrushColor.BlocksFinish is { } finish)
+            else if (!blocked && BlocksPalette.Active.Selected.finish is { } finish)
             {
-                if (m_FinishPreview == null || m_FinishPreviewRevision != App.BrushColor.BlocksPaintRevision)
+                if (m_FinishPreview == null || m_FinishPreviewRevision != BlocksPalette.Active.Revision)
                 {
                     var settings = BlocksModelImporter.Settings(finish);
-                    var color = App.BrushColor.BlocksColor;
+                    var color = BlocksPalette.Active.CurrentColor;
                     if (m_FinishPreview == null)
                         m_FinishPreview = MeshEditing.EditableModelMaterialRenderer.Create(settings, color);
                     else MeshEditing.EditableModelMaterialRenderer.Apply(m_FinishPreview, settings, color);
-                    m_FinishPreviewRevision = App.BrushColor.BlocksPaintRevision;
+                    m_FinishPreviewRevision = BlocksPalette.Active.Revision;
                 }
                 material = m_FinishPreview;
                 paint.a = finish.Transparent ? finish.Opacity : 1;

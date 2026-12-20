@@ -47,7 +47,7 @@ namespace TiltBrush
             SetButtonSelected(m_Tray.IsOpen);
             var target = m_Tray.Target;
             var color = m_Tray.CurrentColor;
-            var revision = target == null ? App.BrushColor.BlocksPaintRevision : -1;
+            var revision = target == null ? BlocksPalette.Active.Revision : -1;
             if (ReferenceEquals(m_DisplayedTarget, target) && m_DisplayedMaterial == target?.MaterialSettings &&
                 m_DisplayedColor == color && m_Revision == revision) return;
             m_DisplayedTarget = target;

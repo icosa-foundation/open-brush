@@ -50,14 +50,14 @@ namespace TiltBrush
 
         // Resolve ownership at edit time so undo, layer changes and loading a sketch
         // need no separate focus state. A catalog BlocksSource alone is just an import.
+        internal bool OwnsBlocksPalette(CanvasScript canvas) =>
+            Showing && !BlocksSnapshotOnly && EditableBlocksDocument != null &&
+            (Canvas == App.Scene.SelectionCanvas ? m_PreviousCanvas : Canvas) == canvas;
+
         internal static ModelWidget LayerBlocksModel(CanvasScript canvas)
         {
             foreach (var widget in WidgetManager.m_Instance.ModelWidgets)
-            {
-                if (!widget.Showing || widget.BlocksSnapshotOnly || widget.EditableBlocksDocument == null) continue;
-                var owner = widget.Canvas == App.Scene.SelectionCanvas ? widget.m_PreviousCanvas : widget.Canvas;
-                if (owner == canvas) return widget;
-            }
+                if (widget.OwnsBlocksPalette(canvas)) return widget;
             return null;
         }
 
@@ -111,8 +111,7 @@ namespace TiltBrush
         {
             var canvas = App.Scene.ActiveCanvas;
             var layerModel = LayerBlocksModel(canvas);
-            var material = App.BrushColor.BlocksMaterial;
-            var finish = App.BrushColor.BlocksFinish;
+            var material = canvas.BlocksPalette.Selected;
             if (layerModel != null)
             {
                 var issue = layerModel.ShapePlacementIssue(canvas, placements.Count);
@@ -123,11 +122,11 @@ namespace TiltBrush
                 }
                 var toNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * layerModel.BlocksDisplayFrame().inverse;
                 return layerModel.EditBlocksDocument(source =>
-                    AddPlacedShapes(source, shape, toNative, placements, material, finish)) ? layerModel : null;
+                    AddPlacedShapes(source, shape, toNative, placements, material)) ? layerModel : null;
             }
 
             var modelFrame = NewBlocksFrame(frame);
-            var document = AddPlacedShapes(null, shape, modelFrame.inverse, placements, material, finish);
+            var document = AddPlacedShapes(null, shape, modelFrame.inverse, placements, material);
             return PlaceNewBlocksModel(document, modelFrame);
         }
 
@@ -161,7 +160,7 @@ namespace TiltBrush
 
         private static PeltzerFile AddPlacedShapes(PeltzerFile source, MMesh shape, Matrix4x4 worldToNative,
             IReadOnlyList<(Matrix4x4 Frame, Color Color)> placements,
-            BlocksMaterialChoice material, PeltzerFinish? finish)
+            PeltzerMaterial material)
         {
             var result = source == null
                 ? BlocksPalette.Empty(App.Scene.ActiveCanvas.PaletteState?.Draft)
@@ -172,8 +171,7 @@ namespace TiltBrush
             var reserved = BlocksModelImporter.ReservedMaterialIds(result);
             foreach (var placement in placements)
             {
-                var paint = BlocksModelImporter.PaintMaterial(result, placement.Color, reserved, material, finish,
-                    BlocksPalette.Active.Selected);
+                var paint = BlocksModelImporter.PaintMaterial(result, placement.Color, ref reserved, material);
                 if (reserved.Add(paint.materialId)) result.materials.Add(paint);
                 result.meshes.Add(CopyBlocksPart(shape, ids.Next(), MMesh.GROUP_NONE,
                     worldToNative * placement.Frame, _ => paint.materialId, origin));
@@ -299,11 +297,10 @@ namespace TiltBrush
             });
 
         internal bool PaintBlocksFace(BlocksTool.FaceHit hit, Color32 color, bool wholeMesh = false,
-            BlocksSurfaceStroke stroke = null, BlocksMaterialChoice choice = BlocksMaterialChoice.Color,
-            PeltzerFinish? finish = null)
+            BlocksSurfaceStroke stroke = null)
         {
             if (hit.Widget != this) return false;
-            return EditBlocksDocument(doc => PaintBlocksFaces(doc, new[] { (hit, color) }, wholeMesh, choice, finish),
+            return EditBlocksDocument(doc => PaintBlocksFaces(doc, new[] { (hit, color) }, wholeMesh, null),
                 stroke: stroke);
         }
 
@@ -311,7 +308,7 @@ namespace TiltBrush
         // colours before creating any replacement meshes or updating the widget.
         internal static PeltzerFile PaintBlocksFaces(PeltzerFile source,
             IReadOnlyList<(BlocksTool.FaceHit Hit, Color32 Color)> hits, bool wholeMesh,
-            BlocksMaterialChoice choice, PeltzerFinish? finish, PeltzerMaterial selected = null)
+            PeltzerMaterial selected)
         {
             var result = new PeltzerFile(source.metadata, source.zoomFactor, source.materials,
                 new List<MMesh>(source.meshes));
@@ -322,7 +319,7 @@ namespace TiltBrush
             {
                 if (!hit.Matches(source)) return null;
                 int slot = hit.DocumentIndex;
-                var material = BlocksModelImporter.PaintMaterial(result, color, ref reserved, choice, finish, selected);
+                var material = BlocksModelImporter.PaintMaterial(result, color, ref reserved, selected);
                 int id = material.materialId;
                 if (!result.materials.Exists(m => m.materialId == id))
                 {

@@ -22,8 +22,8 @@ namespace TiltBrush
         internal bool HasNext => m_Palette != null && (m_Page + 1) * m_Swatches.Length < m_Palette.Swatches.Count;
 
         internal EditableModelWidget Target => m_ShapesPanel != null ? m_ShapesPanel.MaterialTarget : null;
-        internal BlocksMaterialChoice Choice => Target != null ? BlocksMaterialChoice.Color : App.BrushColor.BlocksMaterial;
-        internal Color CurrentColor => Target != null ? Target.m_Color : App.BrushColor.BlocksColor;
+        internal BlocksMaterialChoice Choice => Target != null ? BlocksMaterialChoice.Color : BlocksPalette.Active.Choice;
+        internal Color CurrentColor => Target != null ? Target.m_Color : BlocksPalette.Active.CurrentColor;
 
         internal bool IsOpen => m_AnimateIn;
 
@@ -53,7 +53,7 @@ namespace TiltBrush
         {
             var target = Target;
             if (target != null) return target.GetMaterialSettings();
-            return App.BrushColor.BlocksFinish is { } finish
+            return BlocksPalette.Active.Selected.finish is { } finish
                 ? BlocksModelImporter.Settings(finish) : new EditableModelMaterialData();
         }
 
@@ -78,7 +78,6 @@ namespace TiltBrush
         {
             // Bind the entire gesture to the original target, even if it disappears.
             var target = Target;
-            var paint = App.BrushColor;
             var palette = BlocksPalette.Active;
             if (action == Action.Previous || action == Action.Next)
             {
@@ -89,7 +88,7 @@ namespace TiltBrush
             if (action == Action.Duplicate)
             {
                 if (target == null && palette.Choice == BlocksMaterialChoice.Color)
-                    palette.Edit(paint.BlocksColor, paint.BlocksFinish, null, duplicate: true);
+                    palette.Edit(palette.CurrentColor, palette.Selected.finish, null, duplicate: true);
                 return;
             }
             if (action == Action.Glass || action == Action.Gem)
@@ -113,8 +112,8 @@ namespace TiltBrush
             object gesture = null;
             if (target == null)
             {
-                picker.BindColor(() => palette == BlocksPalette.Active ? paint.BlocksColor : (Color?)null,
-                    value => palette.Edit(value, paint.BlocksFinish, gesture ??= new object()),
+                picker.BindColor(() => palette == BlocksPalette.Active ? palette.CurrentColor : (Color?)null,
+                    value => palette.Edit(value, palette.Selected.finish, gesture ??= new object()),
                     applyImmediately: true, colorFinalized: () => gesture = null);
                 return;
             }

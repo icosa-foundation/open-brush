@@ -39,7 +39,7 @@ namespace TiltBrush
 
         private Color PointerPaint(int pointer)
         {
-            var paint = App.BrushColor.BlocksColor;
+            var paint = BlocksPalette.Active.CurrentColor;
             int count = m_SymmetryMatrices.Count;
             var manager = PointerManager.m_Instance;
             return count > 1 && manager.CurrentSymmetryMode == PointerManager.SymmetryMode.MultiMirror

@@ -148,30 +148,35 @@ namespace TiltBrush
             };
         }
 
-        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color, HashSet<int> reserved = null,
-            BlocksMaterialChoice choice = BlocksMaterialChoice.Color, PeltzerFinish? finish = null,
-            PeltzerMaterial selected = null) => PaintMaterial(document, color, ref reserved, choice, finish, selected);
-
-        // Build the set only if the sample needs a new custom colour. Multiple
-        // pointer colours can then share one scan of the document.
+        // Imported colours have no layer identity. Only imports and colour-shifted
+        // copies resolve materials by value instead of painting the selected ID.
         internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color,
-            ref HashSet<int> reserved, BlocksMaterialChoice choice, PeltzerFinish? finish, PeltzerMaterial selected = null)
+            HashSet<int> reserved = null, PeltzerFinish? finish = null) =>
+            ResolveColor(document, color, ref reserved, finish);
+
+        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color,
+            ref HashSet<int> reserved, PeltzerMaterial selected)
         {
-            if (choice != BlocksMaterialChoice.Color)
-            {
-                int nativeId = PeltzerMaterial.PaletteSize + (int)choice - 1;
-                return document.materials.Find(m => m.materialId == nativeId) ?? new PeltzerMaterial(nativeId, 0xffffff);
-            }
+            if (selected == null) return ResolveColor(document, color, ref reserved, null);
+            int id = selected.materialId;
+            if (id == PeltzerMaterial.PaletteSize || id == PeltzerMaterial.PaletteSize + 1)
+                return selected;
+            // Opacity belongs to the finish. The pointer tint's alpha is irrelevant.
+            if (selected.color != ((color.r << 16) | (color.g << 8) | color.b) ||
+                (id < 32 && document.materials.Exists(m => m.replacesSwatch == id)))
+                return ResolveColor(document, color, ref reserved, selected.finish);
+
+            if (id < 32 || document.materials.Contains(selected)) return selected;
+            var local = document.materials.Find(m => m is ImportedPaint p && p.LayerEntry == selected);
+            if (local != null) return local;
+            reserved ??= ReservedMaterialIds(document);
+            return new ImportedPaint(NextMaterialId(reserved), selected);
+        }
+
+        private static PeltzerMaterial ResolveColor(PeltzerFile document, Color32 color,
+            ref HashSet<int> reserved, PeltzerFinish? finish)
+        {
             int rgb = (color.r << 16) | (color.g << 8) | color.b;
-            // Shifted symmetry copies still resolve from their own RGB values.
-            if (selected != null && selected.materialId >= 32 && selected.color == rgb && selected.finish.Equals(finish))
-            {
-                if (document.materials.Contains(selected)) return selected;
-                var local = document.materials.Find(m => m is ImportedPaint p && p.LayerEntry == selected);
-                if (local != null) return local;
-                reserved ??= ReservedMaterialIds(document);
-                return new ImportedPaint(NextMaterialId(reserved), selected);
-            }
             int id = finish.HasValue ? -1 : PeltzerMaterial.PaletteId(rgb);
             if (id >= 0 && !document.materials.Exists(m => m.replacesSwatch == id)) return document.materials.Find(m => m.materialId == id) ?? new PeltzerMaterial(id, rgb);
             // Reserve the native palette and special materials. Store arbitrary Open Brush RGB

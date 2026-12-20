@@ -21,11 +21,23 @@ namespace TiltBrush
         private int m_Frame = -1;
         private List<PeltzerMaterial> m_Table;
         private readonly List<PeltzerMaterial> m_Swatches = new();
-        private int? m_Key;
+        // Open Blocks starts on white. Keep this slot selected even if the user
+        // has since customised its colour or finish.
+        private static readonly int s_DefaultKey = PeltzerMaterial.PaletteId(0xffffff);
+        private static readonly PeltzerMaterial s_Glass = new(PeltzerMaterial.PaletteSize, 0xffffff);
+        private static readonly PeltzerMaterial s_Gem = new(PeltzerMaterial.PaletteSize + 1, 0xffffff);
+        private int m_Key = s_DefaultKey;
         private PeltzerMaterial m_Selected;
         internal PeltzerFile Draft { get; set; }
         internal BlocksMaterialChoice Choice { get; private set; }
-        internal int Revision { get; private set; }
+        // Previews cache a single revision across layer switches.
+        private static int s_NextRevision;
+        private int m_Revision;
+        internal int Revision
+        {
+            get { Refresh(); return m_Revision; }
+        }
+        internal Color CurrentColor => ColorOf(Selected);
 
         internal BlocksPalette(CanvasScript canvas) => m_Canvas = canvas;
         internal static BlocksPalette Active => App.Scene.ActiveCanvas.BlocksPalette;
@@ -35,7 +47,8 @@ namespace TiltBrush
             if (m_Frame != Time.frameCount)
             {
                 m_Frame = Time.frameCount;
-                m_Owner = ModelWidget.LayerBlocksModel(m_Canvas);
+                if (WidgetManager.m_Instance != null && (m_Owner == null || !m_Owner.OwnsBlocksPalette(m_Canvas)))
+                    m_Owner = ModelWidget.LayerBlocksModel(m_Canvas);
             }
             var table = (m_Owner != null ? m_Owner.EditableBlocksDocument : Draft)?.materials;
             if (m_Table == table && m_Swatches.Count != 0) return;
@@ -65,29 +78,27 @@ namespace TiltBrush
         {
             get
             {
-                if (!m_Key.HasValue || Choice != BlocksMaterialChoice.Color) return null;
+                if (Choice == BlocksMaterialChoice.Glass) return s_Glass;
+                if (Choice == BlocksMaterialChoice.Gem) return s_Gem;
                 Refresh();
                 return m_Selected;
             }
         }
 
-        private void SetKey(int? key)
+        private void SetKey(int key)
         {
-            m_Selected = key.HasValue ? m_Swatches.Find(m => (m.replacesSwatch ?? m.materialId) == key) : null;
-            m_Key = m_Selected == null ? null : key;
-            ++Revision;
-        }
-
-        internal void ClearSelection()
-        {
-            Choice = BlocksMaterialChoice.Color;
-            SetKey(null);
+            // An undo can remove the selected duplicate. Fall back to the layer's
+            // white slot instead of creating a material from the ordinary brush.
+            m_Selected = m_Swatches.Find(m => (m.replacesSwatch ?? m.materialId) == key)
+                ?? m_Swatches[s_DefaultKey];
+            m_Key = m_Selected.replacesSwatch ?? m_Selected.materialId;
+            m_Revision = ++s_NextRevision;
         }
 
         internal void Toggle(BlocksMaterialChoice choice)
         {
             Choice = Choice == choice ? BlocksMaterialChoice.Color : choice;
-            ++Revision;
+            m_Revision = ++s_NextRevision;
         }
 
         internal void Sample(PeltzerFile document, Face face)
@@ -96,7 +107,7 @@ namespace TiltBrush
             if (id == PeltzerMaterial.PaletteSize || id == PeltzerMaterial.PaletteSize + 1)
             {
                 Choice = id == PeltzerMaterial.PaletteSize ? BlocksMaterialChoice.Glass : BlocksMaterialChoice.Gem;
-                ++Revision;
+                m_Revision = ++s_NextRevision;
                 return;
             }
             Refresh();
@@ -114,8 +125,6 @@ namespace TiltBrush
 
         internal void Select(PeltzerMaterial entry)
         {
-            // Changing the regular brush colour clears a previous Blocks selection.
-            App.BrushColor.CurrentColor = ColorOf(entry);
             Choice = BlocksMaterialChoice.Color;
             SetKey(entry.replacesSwatch ?? entry.materialId);
         }
@@ -171,7 +180,8 @@ namespace TiltBrush
 
         internal void Edit(Color32 color, PeltzerFinish? finish, object gesture, bool duplicate = false)
         {
-            if (m_Canvas == null || App.Scene.ActiveCanvas != m_Canvas) return;
+            if (m_Canvas == null || App.Scene.ActiveCanvas != m_Canvas ||
+                (!duplicate && Choice != BlocksMaterialChoice.Color)) return;
             m_Frame = -1;
             Refresh();
             if (MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM ||
@@ -233,13 +243,13 @@ namespace TiltBrush
             private readonly BlocksPalette m_Palette;
             private readonly ModelWidget m_Widget;
             private readonly PeltzerFile m_Before;
-            private readonly int? m_OldKey;
+            private readonly int m_OldKey;
             private readonly int m_NewKey;
             private readonly object m_Gesture;
             private PeltzerFile m_After;
 
             internal EditPaletteCommand(BlocksPalette palette, ModelWidget widget, PeltzerFile before,
-                PeltzerFile after, int? oldKey, int newKey, object gesture)
+                PeltzerFile after, int oldKey, int newKey, object gesture)
             {
                 m_Palette = palette;
                 m_Widget = widget;
@@ -266,7 +276,7 @@ namespace TiltBrush
             protected override void OnRedo() => Apply(m_After, m_NewKey);
             protected override void OnUndo() => Apply(m_Before, m_OldKey);
 
-            private void Apply(PeltzerFile document, int? key)
+            private void Apply(PeltzerFile document, int key)
             {
                 if (m_Widget != null) m_Widget.SetBlocksDocument(document);
                 else m_Palette.Draft = document;

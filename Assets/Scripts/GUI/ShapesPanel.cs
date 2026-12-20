@@ -84,8 +84,8 @@ namespace TiltBrush
                     EditableModelManager.Evaluate(recipe), recipe, spawn, Quaternion.identity,
                     forceTransform: false, snapGrid: SelectionManager.m_Instance.SnappingGridSize,
                     snapAngle: SelectionManager.m_Instance.SnappingAngle,
-                    color: App.BrushColor.BlocksColor);
-                if (App.BrushColor.BlocksFinish is { } finish)
+                    color: BlocksPalette.Active.CurrentColor);
+                if (BlocksPalette.Active.Selected.finish is { } finish)
                     widget.SetMaterialSettings(BlocksModelImporter.Settings(finish));
                 widget.Activate(true);
                 m_Target = widget;

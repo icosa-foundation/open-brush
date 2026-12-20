@@ -61,7 +61,7 @@ namespace TiltBrush
                 return;
             }
             if (m_Palette != BlocksPalette.Active) return;
-            m_Palette.Edit(App.BrushColor.BlocksColor, new PeltzerFinish(m_Settings.Unlit,
+            m_Palette.Edit(m_Palette.CurrentColor, new PeltzerFinish(m_Settings.Unlit,
                 m_Settings.Transparent, m_Settings.Metallic, m_Settings.Smoothness, m_Settings.Opacity, m_Settings.TwoSided),
                 m_Gesture ??= new object());
             m_AppliedEntry = m_Palette.Selected;

@@ -43,7 +43,6 @@ namespace TiltBrush
             m_Material.color = color;
             m_SurfaceTarget.Draw(hit, false, new Color(1, 1, 1, 0.28f));
             if (!down) return;
-            PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(color);
             BlocksPalette.Active.Sample(document, hit.Face);
             AudioManager.m_Instance.PlayDropperPickSound(hit.Point);
             m_RequestExit = true;
@@ -244,7 +243,7 @@ namespace TiltBrush
 
             private bool SamePaint(PeltzerFile source, bool whole, bool preview)
             {
-                if (source != m_PaintSource || m_PaintRevision != App.BrushColor.BlocksPaintRevision ||
+                if (source != m_PaintSource || m_PaintRevision != BlocksPalette.Active.Revision ||
                     whole != m_PaintWhole || preview != m_Previewing || m_PaintKeys.Count != Targets.Count)
                     return false;
                 for (int i = 0; i < Targets.Count; ++i)
@@ -267,8 +266,7 @@ namespace TiltBrush
                 if (!SamePaint(source, whole, preview))
                 {
                     Preview.ResetPieces();
-                    var result = ModelWidget.PaintBlocksFaces(source, Targets, whole,
-                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish, BlocksPalette.Active.Selected);
+                    var result = ModelWidget.PaintBlocksFaces(source, Targets, whole, BlocksPalette.Active.Selected);
                     if (preview && result != null)
                         Preview.Build(Widget, source, result.meshes, palette: result.materials);
                     else if (!preview && Widget.ApplyBlocksRevision(source, result, stroke))
@@ -292,7 +290,7 @@ namespace TiltBrush
                     m_PaintSource = applied ? Source : source;
                     m_PaintWhole = whole;
                     m_Previewing = preview;
-                    m_PaintRevision = App.BrushColor.BlocksPaintRevision;
+                    m_PaintRevision = BlocksPalette.Active.Revision;
                 }
                 if (preview && Preview.HasPreview) Preview.Draw(Targets[0].Hit.NativeModelToWorld);
                 return applied;
@@ -344,8 +342,8 @@ namespace TiltBrush
             if (!CollectSurfaceTargets(ray, desktop, applying)) return;
             ShowElement(m_SpatialHits[0], Matrix4x4.identity);
             m_Material.color = Color.cyan;
-            bool tint = !applying && App.BrushColor.BlocksMaterial == BlocksMaterialChoice.Color &&
-                !App.BrushColor.BlocksFinish.HasValue;
+            bool tint = !applying && BlocksPalette.Active.Choice == BlocksMaterialChoice.Color &&
+                !BlocksPalette.Active.Selected.finish.HasValue;
             if (applying) m_SurfaceStroke ??= new BlocksSurfaceStroke();
             bool changed = false;
             int slot = 0;
