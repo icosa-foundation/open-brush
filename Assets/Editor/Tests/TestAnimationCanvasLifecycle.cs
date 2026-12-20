@@ -564,6 +564,38 @@ namespace TiltBrush.Tests
                     {
                         brushPointer.BrushSizeAbsolute = previousSize;
                     }
+
+                    var source = pointer.GetPointer(InputManager.ControllerName.Brush);
+                    var previousBrush = source.CurrentBrush;
+                    float sourceSize = source.BrushSizeAbsolute;
+                    try
+                    {
+                        pointer.RebrushOn = true;
+                        source.SetBrush(BrushCatalog.m_Instance.DefaultBrush);
+                        Assert.IsFalse(RepaintTool.CanRepaintImmPaint, "Combined edit needs canvas fallback");
+                        pointer.ResizeOn = false;
+                        var cube = new Guid(Quill.BRUSH_QUILL_CUBE);
+                        source.SetBrush(BrushCatalog.m_Instance.GetBrush(cube));
+                        Assert.IsTrue(RepaintTool.CanRepaintImmPaint);
+                        Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas, tip, radius, hits, new ImmStrokeSweep()));
+                        CollectionAssert.AreEqual(new[] { right }, hits);
+                        Assert.IsTrue((bool)repaint.Invoke(panel.ActiveTool, new object[] { hits }));
+                        yield return CheckSample(true);
+                        Assert.AreEqual(cube, right.m_BrushGuid);
+                        Assert.AreEqual(original.m_BrushGuid, left.m_BrushGuid);
+                        memory.StepBack();
+                        yield return CheckSample(true);
+                        Assert.AreEqual(original.m_BrushGuid, right.m_BrushGuid);
+                        memory.StepForward();
+                        yield return CheckSample(true);
+                        Assert.AreEqual(cube, right.m_BrushGuid);
+                    }
+                    finally
+                    {
+                        pointer.RebrushOn = false;
+                        source.SetBrush(previousBrush);
+                        source.BrushSizeAbsolute = sourceSize;
+                    }
                 }
                 finally
                 {

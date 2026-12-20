@@ -70,6 +70,8 @@ namespace TiltBrush.FrameAnimation
                 { new Guid(Quill.BRUSH_QUILL_RIBBON), BrushSectionType.Segment }
             };
 
+        internal static bool SupportsBrush(Guid brush) => s_Sections.ContainsKey(brush);
+
         internal readonly struct Recolor
         {
             public readonly IReadOnlyList<Stroke> Strokes;
@@ -354,7 +356,7 @@ namespace TiltBrush.FrameAnimation
                         {
                             if (cached) verifyCachedGeometry(drawing);
                             if (rejected == null) return Fallback(span.StartFrame, "Drawing exceeds IMM stroke or point limits.");
-                            if (s_Sections.ContainsKey(rejected.m_BrushGuid))
+                            if (SupportsBrush(rejected.m_BrushGuid))
                                 return Fallback(span.StartFrame, "Unsupported stroke geometry.");
                             var brush = BrushCatalog.m_Instance?.GetBrush(rejected.m_BrushGuid);
                             return Fallback(span.StartFrame, $"Unsupported brush {brush?.DurableName ?? rejected.m_BrushGuid.ToString()}.");
@@ -945,7 +947,7 @@ namespace TiltBrush.FrameAnimation
         {
             if (stroke.IsDeferredPaint) return true;
             if (!stroke.IsGeometryEnabled) return false;
-            if (!s_Sections.ContainsKey(stroke.m_BrushGuid)) return true;
+            if (!SupportsBrush(stroke.m_BrushGuid)) return true;
             if (stroke.m_Type == Stroke.Type.BatchedBrushStroke)
             {
                 var subset = stroke.m_BatchSubset;

@@ -161,9 +161,21 @@ namespace TiltBrush
             }
         }
 
-        // Position jitter can modify control points independently of the jitter toggle.
-        internal static bool CanRepaintImmPaint => PointerManager.m_Instance is
-            { RebrushOn: false, JitterOn: false, positionJitter: 0 } pm && (pm.RecolorOn || pm.ResizeOn);
+        internal static bool CanRepaintImmPaint
+        {
+            get
+            {
+                // Position jitter can modify control points independently of the jitter toggle.
+                var pm = PointerManager.m_Instance;
+                if (pm == null || pm.JitterOn || pm.positionJitter != 0) return false;
+                if (!pm.RebrushOn) return pm.RecolorOn || pm.ResizeOn;
+
+                // Check the same destination brush as MemorizeStrokeRepaint before picking.
+                // An unsupported destination needs the canvas for the entire combined edit.
+                var brush = pm.GetPointer(InputManager.ControllerName.Brush)?.CurrentBrush;
+                return brush != null && FrameAnimation.ImmAnimationTrackSnapshot.SupportsBrush(brush.m_Guid);
+            }
+        }
 
         protected override bool UseImmStrokeIntersections => CanRepaintImmPaint;
 
@@ -173,7 +185,7 @@ namespace TiltBrush
             bool changed = false;
             foreach (var stroke in strokes)
                 changed |= SketchMemoryScript.m_Instance.MemorizeStrokeRepaint(
-                    stroke, pm.RecolorOn, rebrush: false, resize: pm.ResizeOn);
+                    stroke, pm.RecolorOn, pm.RebrushOn, pm.ResizeOn);
             if (changed) PlayModifyStrokeSound();
             return changed;
         }
