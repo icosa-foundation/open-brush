@@ -216,38 +216,56 @@ namespace com.google.apps.peltzer.client.model.core
         private static bool Split(MMesh source, IReadOnlyList<Cut> cuts, MMesh.GeometryOperation op,
             Dictionary<int, int> vertexSources = null, bool allowNoncoplanarFaces = false, PreviewBuffers preview = null)
         {
-            int faceCount = source.faceCount + cuts.Count;
-            if (faceCount > SerializationConsts.MAX_FACES_PER_MESH) return false;
+            int faceCount = source.faceCount;
+            int vertexCount = source.vertexCount;
             int previewId = int.MaxValue;
             var affected = preview?.Affected ?? new HashSet<int>();
             var vertices = preview?.EdgeVertices ?? new Dictionary<(int, int), int>();
             var previewVertices = preview?.Vertices;
             var pieces = preview?.Pieces;
             var chords = preview?.Chords ?? new Dictionary<int, List<(int, int)>>();
+            // Keep the common single-point edge path allocation-free. Only
+            // mirrored cuts hitting the same edge need an ordered list.
+            Dictionary<(int, int), List<int>> extra = null;
+            int AddVertex(Vector3 position, int original)
+            {
+                ++vertexCount;
+                if (op != null)
+                {
+                    int id = op.AddVertexMeshSpace(position).id;
+                    vertexSources?.Add(id, original);
+                    return id;
+                }
+                while (source.HasVertex(previewId)) --previewId;
+                previewVertices.Add(previewId, new Vertex(previewId, position));
+                return previewId--;
+            }
+
             int Resolve(Endpoint p)
             {
                 if (p.Start == p.End) return p.Start;
-                var key = Key(p.Start,p.End);
-                if (!vertices.TryGetValue(key, out int id))
+                var key = Key(p.Start, p.End);
+                if (vertices.TryGetValue(key, out int id))
                 {
-                    if (op == null)
-                    {
-                        while (source.HasVertex(previewId)) --previewId;
-                        id = previewId--;
-                        previewVertices.Add(id, new Vertex(id, p.Position));
-                    }
-                    else
-                    {
-                        id = op.AddVertexMeshSpace(p.Position).id;
-                        vertexSources?.Add(id, p.Start);
-                    }
-                    vertices.Add(key, id);
-                    // Insert the new vertex into every face sharing the edge, including
-                    // neighbors outside the cut, so no T-junction is left behind.
-                    var (candidates, other) = source.EdgeFaceCandidates(p.Start, p.End);
-                    foreach (int neighbor in candidates)
-                        if (other.Contains(neighbor)) affected.Add(neighbor);
+                    if (Position(id) == p.Position) return id;
+                    extra ??= new Dictionary<(int, int), List<int>>();
+                    if (!extra.TryGetValue(key, out var points)) extra[key] = points = new List<int> { id };
+                    foreach (int point in points)
+                        if (Position(point) == p.Position) return point;
+                    int next = AddVertex(p.Position, p.Start);
+                    var start = Position(key.Item1);
+                    float distance = (p.Position - start).sqrMagnitude;
+                    int index = 0;
+                    while (index < points.Count && (Position(points[index]) - start).sqrMagnitude < distance) ++index;
+                    points.Insert(index, next);
+                    return next;
                 }
+                id = AddVertex(p.Position, p.Start);
+                vertices.Add(key, id);
+                // Insert into every face sharing this edge, including uncut neighbours.
+                var (candidates, other) = source.EdgeFaceCandidates(p.Start, p.End);
+                foreach (int neighbor in candidates)
+                    if (other.Contains(neighbor)) affected.Add(neighbor);
                 return id;
             }
 
@@ -300,9 +318,12 @@ namespace com.google.apps.peltzer.client.model.core
             {
                 affected.Add(cut.FaceId);
                 if (!chords.TryGetValue(cut.FaceId, out var list)) chords[cut.FaceId] = list = new List<(int,int)>();
-                list.Add((Resolve(cut.A), Resolve(cut.B)));
+                int a = Resolve(cut.A), b = Resolve(cut.B);
+                if (a == b) return false;
+                // A reflected chord may have the same endpoints in reverse order.
+                if (!list.Contains((a, b)) && !list.Contains((b, a))) list.Add((a, b));
             }
-            if (source.vertexCount + vertices.Count > SerializationConsts.MAX_VERTICES_PER_MESH) return false;
+            if (vertexCount > SerializationConsts.MAX_VERTICES_PER_MESH) return false;
             foreach (int faceId in affected)
             {
                 var face = source.GetFace(faceId);
@@ -311,7 +332,13 @@ namespace com.google.apps.peltzer.client.model.core
                 for (int i = 0; i < ids.Count; i++)
                 {
                     loop.Add(ids[i]);
-                    if (vertices.TryGetValue(Key(ids[i],ids[(i+1)%ids.Count]), out var added)) loop.Add(added);
+                    var edge = Key(ids[i], ids[(i + 1) % ids.Count]);
+                    if (extra != null && extra.TryGetValue(edge, out var points))
+                    {
+                        if (ids[i] == edge.Item1) loop.AddRange(points);
+                        else for (int j = points.Count - 1; j >= 0; --j) loop.Add(points[j]);
+                    }
+                    else if (vertices.TryGetValue(edge, out var added)) loop.Add(added);
                 }
                 if (!chords.TryGetValue(face.id, out var splits))
                 {
@@ -321,8 +348,74 @@ namespace com.google.apps.peltzer.client.model.core
                     continue;
                 }
                 var polygons = new List<List<int>> { loop };
-                foreach (var (a,b) in splits)
+                // Every chord is expressed on the original face. Compute crossings
+                // before changing its boundary so preview and commit share the same
+                // junctions even when three or more pointers meet at one point.
+                List<int>[] crossings = null;
+                for (int i = 0; i < splits.Count; ++i)
+                for (int j = i + 1; j < splits.Count; ++j)
                 {
+                    var (a,b) = splits[i];
+                    var (c,d) = splits[j];
+                    if (a == c || a == d || b == c || b == d) continue;
+                    var p = Position(a);
+                    var q = Position(c);
+                    var u = Position(b) - p;
+                    var v = Position(d) - q;
+                    var cross = Vector3.Cross(u, v);
+                    float denominator = cross.sqrMagnitude;
+                    if (denominator <= 1e-12f * u.sqrMagnitude * v.sqrMagnitude) continue;
+                    float t = Vector3.Dot(Vector3.Cross(q - p, v), cross) / denominator;
+                    float r = Vector3.Dot(Vector3.Cross(q - p, u), cross) / denominator;
+                    if (t <= 0 || t >= 1 || r <= 0 || r >= 1) continue;
+                    var point = p + t * u;
+                    // Skew chords on a warped face cannot share a vertex.
+                    if (point != q + r * v) continue;
+                    crossings ??= new List<int>[splits.Count];
+                    var first = crossings[i] ??= new List<int>();
+                    var second = crossings[j] ??= new List<int>();
+                    int? existing = null;
+                    foreach (int id in first)
+                        if (Position(id) == point) { existing = id; break; }
+                    int vertex = existing ?? AddVertex(point, ids[0]);
+                    if (vertexCount > SerializationConsts.MAX_VERTICES_PER_MESH) return false;
+                    if (!existing.HasValue) first.Add(vertex);
+                    if (!second.Contains(vertex)) second.Add(vertex);
+                }
+
+                var inserted = crossings == null ? null : new HashSet<int>();
+                for (int k = 0; k < splits.Count; ++k)
+                {
+                    var (a, b) = splits[k];
+                    var path = crossings?[k];
+                    if (path != null)
+                    {
+                        var start = Position(a);
+                        path.Sort((x, y) => (Position(x) - start).sqrMagnitude.CompareTo((Position(y) - start).sqrMagnitude));
+                    }
+                    // Already inserted junctions divide the cut into chords of
+                    // separate polygons. New junctions belong to both new loops.
+                    List<int> interior = null;
+                    if (path != null)
+                    {
+                        foreach (int id in path)
+                        {
+                            if (inserted.Add(id))
+                            {
+                                (interior ??= new List<int>()).Add(id);
+                                continue;
+                            }
+                            if (!Bisect(a, id, interior)) return false;
+                            a = id;
+                            interior = null;
+                        }
+                    }
+                    if (!Bisect(a, b, interior)) return false;
+                }
+
+                bool Bisect(int a, int b, List<int> interior)
+                {
+                    if (++faceCount > SerializationConsts.MAX_FACES_PER_MESH) return false;
                     List<int> part = null;
                     int i = -1, j = -1;
                     foreach (var polygon in polygons)
@@ -335,10 +428,21 @@ namespace com.google.apps.peltzer.client.model.core
                         break;
                     }
                     if (part == null) return false;
-                    if (i > j) (i,j) = (j,i);
+                    if (i > j)
+                    {
+                        (i,j) = (j,i);
+                        interior?.Reverse();
+                    }
                     if (j-i < 2 || part.Count-(j-i) < 2) return false;
-                    polygons.Add(part.GetRange(i,j-i+1));
-                    part.RemoveRange(i+1,j-i-1);
+                    var piece = part.GetRange(i, j-i+1);
+                    polygons.Add(piece);
+                    part.RemoveRange(i+1, j-i-1);
+                    if (interior != null)
+                    {
+                        part.InsertRange(i + 1, interior);
+                        for (int n = interior.Count - 1; n >= 0; --n) piece.Add(interior[n]);
+                    }
+                    return true;
                 }
                 foreach (var polygon in polygons)
                     if (!ValidLoop(face, polygon)) return false;
