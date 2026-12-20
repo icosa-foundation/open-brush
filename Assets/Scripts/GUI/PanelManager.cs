@@ -239,6 +239,10 @@ namespace TiltBrush
             public bool m_RestoreFlag;
             public RevealParticle m_RevealParticles;
 
+            // A panel type can have separate Beginner and Advanced instances.
+            internal bool Matches(BasePanel.PanelType type, bool forced = false) =>
+                m_Panel.Type == type && (forced || AvailableInCurrentMode);
+
             public bool AvailableInCurrentMode
             {
                 get
@@ -2584,7 +2588,7 @@ namespace TiltBrush
                 xfTarget.scale = 1.0f;
                 for (int i = 0; i < m_AllPanels.Count; ++i)
                 {
-                    if (m_AllPanels[i].m_Panel.Type == type && (m_AllPanels[i].AvailableInCurrentMode || forced))
+                    if (m_AllPanels[i].Matches(type, forced))
                     {
                         if (m_AllPanels[i].m_Widget)
                         {
@@ -2628,7 +2632,7 @@ namespace TiltBrush
         {
             for (int i = 0; i < m_AllPanels.Count; ++i)
             {
-                if (m_AllPanels[i].m_Panel.Type == type && m_AllPanels[i].AvailableInCurrentMode)
+                if (m_AllPanels[i].Matches(type))
                 {
                     return m_AllPanels[i].m_Panel.gameObject.activeSelf &&
                         (m_AllPanels[i].m_Widget == null || m_AllPanels[i].m_Widget.Showing);
@@ -2642,7 +2646,7 @@ namespace TiltBrush
             Debug.AssertFormat(!IsPanelCore(type), "DismissNonCorePanel called on Core Panel.");
             for (int i = 0; i < m_AllPanels.Count; ++i)
             {
-                if (m_AllPanels[i].m_Panel.Type == type)
+                if (m_AllPanels[i].Matches(type))
                 {
                     m_AllPanels[i].m_Panel.m_Fixed = false;
                     _DismissPanelInternal(i);
