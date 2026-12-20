@@ -682,7 +682,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Use Open Brush Select to choose models or shapes.
+  m_DescriptionTextExtra: Select objects first
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -873,7 +873,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Stick left/right changes shape, up/down resizes. Click to place or hold and drag to fill. Squeeze the wand to keep proportions during fill.
+  m_DescriptionTextExtra: Click to place, drag to size
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1038,7 +1038,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Erase a mesh or its entire group. Switch mode to dissolve a face, edge or vertex.
+  m_DescriptionTextExtra: Switch mode to dissolve
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1203,7 +1203,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Switch between face, loop and plane cuts
+  m_DescriptionTextExtra: Face, loop or plane cut
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1368,7 +1368,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Drag a vertex, edge or face. Start in empty space to sweep. Switch mode for connected faces.
+  m_DescriptionTextExtra: Drag a vertex, edge or face
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1533,7 +1533,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Pick the color of a Blocks face.
+  m_DescriptionTextExtra: Pick a face material
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1698,7 +1698,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Stick left/right changes shape, up/down resizes. Click to apply or hold and drag to fill. Squeeze the wand to keep proportions during fill.
+  m_DescriptionTextExtra: Click to apply, drag to size
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -1863,7 +1863,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Switch mode to clone. Half-squeeze the wand trigger to preview a snap, fully to lock. Stick up/down scales, right flips, left groups.
+  m_DescriptionTextExtra: Switch mode to clone
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -2028,7 +2028,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Sweep from empty space to select faces. Pull and turn to extrude. Move the stick up or down to taper.
+  m_DescriptionTextExtra: Stick up or down to taper
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -2193,7 +2193,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
-  m_DescriptionTextExtra: Paint a face. Switch mode to paint a whole mesh.
+  m_DescriptionTextExtra: Paint a face or mesh
   m_LocalizedDescriptionExtra:
     m_TableReference:
       m_TableCollectionName:
@@ -2271,7 +2271,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_DescriptionText
-      value: Allow non-planar faces when editing
+      value: Allow non-planar faces
       objectReference: {fileID: 0}
     - target: {fileID: 4506741420675531107, guid: 9eaa1a5598b1c00479f068d4b66a422d, type: 3}
       propertyPath: m_text

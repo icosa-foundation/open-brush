@@ -18,7 +18,8 @@ namespace TiltBrush
         {
             internal int Models, Shapes, Native, Voxels, Svgs, Hulls, Surfaces;
             internal int Editable, Images, Videos, Strokes, Other;
-            internal bool Blocked;
+            internal string BlockedReason;
+            internal bool Blocked => BlockedReason != null;
             internal int Count => Models + Shapes + Native + Voxels + Svgs + Hulls + Surfaces;
             internal int Total => Count + Editable + Images + Videos + Strokes + Other;
             internal bool Available => !Blocked && Count > 0;
@@ -111,8 +112,12 @@ namespace TiltBrush
             if (summary.Count > 0)
             {
                 var owner = LayerBlocksModel(App.Scene.ActiveCanvas);
-                summary.Blocked = MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM ||
-                    (owner != null && (owner.Pinned || owner.SymmetryPeerGroup != null));
+                if (MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM)
+                    summary.BlockedReason = "Leave multiplayer first";
+                else if (owner != null && owner.Pinned)
+                    summary.BlockedReason = "Unpin the Blocks model";
+                else if (owner != null && owner.SymmetryPeerGroup != null)
+                    summary.BlockedReason = "Unlink symmetry first";
             }
             return summary;
         }

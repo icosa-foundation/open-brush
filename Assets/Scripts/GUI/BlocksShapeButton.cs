@@ -35,7 +35,7 @@ namespace TiltBrush
             SetButtonSelected(m_Tool.ShapePreset == m_Preset);
             if (m_Preset == ProceduralShapes.PlatonicPreset)
             {
-                SetExtraDescriptionText($"{ProceduralShapes.SolidNames[(int)m_Options[0]]} (hold to change)");
+                SetDescriptionText(ProceduralShapes.SolidNames[(int)m_Options[0]], "Hold to change");
             }
         }
 

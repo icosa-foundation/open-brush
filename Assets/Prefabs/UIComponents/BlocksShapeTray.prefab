@@ -1482,7 +1482,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   m_DescriptionType: 0
   m_DescriptionYOffset: 0
-  m_DescriptionText: Platonic solid
+  m_DescriptionText: Polyhedra
   m_LocalizedDescription:
     m_TableReference:
       m_TableCollectionName:
