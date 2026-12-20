@@ -77,8 +77,7 @@ namespace com.google.apps.peltzer.client.model.core
                         var stationary = mesh.VertexPositionInMeshCoords(other);
                         float distance = (position - stationary).sqrMagnitude;
                         float before = (original - stationary).sqrMagnitude;
-                        if (distance >= MergeDistance * MergeDistance ||
-                            distance >= before || (before < MergeDistance * MergeDistance && distance >= before * 0.25f)) continue;
+                        if (!CanJoin(distance, before)) continue;
                         replacements ??= new Dictionary<int, int>();
                         if (replacements.TryGetValue(other, out int previous) &&
                             (op.GetCurrentVertexPositionMeshSpace(previous) - stationary).sqrMagnitude <= distance) continue;
@@ -86,6 +85,9 @@ namespace com.google.apps.peltzer.client.model.core
                     }
                 }
             }
+
+            if (motion.Targets != null && !motion.AlignOnly && !weldTo.HasValue && op.modifiedVertices.Count > 1)
+                JoinConvergingVertices(source, motion.Targets, op, ref replacements);
 
             HashSet<int> weldVertices = null;
             if (replacements != null)
@@ -123,6 +125,66 @@ namespace com.google.apps.peltzer.client.model.core
             foreach (int id in op.modifiedVertices.Keys) affected.UnionWith(source.reverseTable[id]);
             op.Commit(affected);
             return affected;
+        }
+
+        private static bool CanJoin(float distanceSquared, float beforeSquared)
+        {
+            const float limit = MergeDistance * MergeDistance;
+            return distanceSquared < limit && distanceSquared < beforeSquared &&
+                (beforeSquared >= limit || distanceSquared < beforeSquared * 0.25f);
+        }
+
+        // Ordinary multi-vertex grabs must never collapse their own edges. Only
+        // compare different pointers in this mesh, using their final positions.
+        // Two sides of an open seam need not share a face yet.
+        private static void JoinConvergingVertices(MMesh source,
+            IReadOnlyDictionary<int, (Vector3 Position, int Pointer)> targets,
+            MMesh.GeometryOperation op, ref Dictionary<int, int> replacements)
+        {
+            var buckets = new Dictionary<Vector3Int, List<int>>();
+            var joined = new Dictionary<int, int>();
+            foreach (int id in op.modifiedVertices.Keys)
+            {
+                var (position, pointer) = targets[id];
+                var cell = Vector3Int.FloorToInt(position / MergeDistance);
+                int? closest = null;
+                float best = float.PositiveInfinity;
+                for (int x = -1; x <= 1; ++x)
+                for (int y = -1; y <= 1; ++y)
+                for (int z = -1; z <= 1; ++z)
+                {
+                    if (!buckets.TryGetValue(cell + new Vector3Int(x, y, z), out var nearby)) continue;
+                    foreach (int other in nearby)
+                    {
+                        var candidate = targets[other];
+                        if (candidate.Pointer == pointer) continue;
+                        float distance = (candidate.Position - position).sqrMagnitude;
+                        if (distance >= best || !CanJoin(distance, (source.VertexPositionInMeshCoords(id) -
+                            source.VertexPositionInMeshCoords(other)).sqrMagnitude)) continue;
+                        best = distance;
+                        closest = other;
+                    }
+                }
+                if (closest.HasValue) joined.Add(id, closest.Value);
+                else
+                {
+                    if (!buckets.TryGetValue(cell, out var list)) buckets.Add(cell, list = new List<int>());
+                    list.Add(id);
+                }
+            }
+            if (joined.Count == 0) return;
+            // A stationary corner may have welded to a mover which now also
+            // joins its counterpart. Redirect it before repairing the loops.
+            if (replacements != null)
+                foreach (int id in new List<int>(replacements.Keys))
+                    if (joined.TryGetValue(replacements[id], out int survivor)) replacements[id] = survivor;
+            replacements ??= new Dictionary<int, int>();
+            foreach (var pair in joined)
+            {
+                replacements.Add(pair.Key, pair.Value);
+                // A reflected pair closes exactly on its plane.
+                op.ModifyVertexMeshSpace(pair.Value, (targets[pair.Key].Position + targets[pair.Value].Position) * 0.5f);
+            }
         }
 
         // Collapsing one shell onto itself can leave two coincident polygons

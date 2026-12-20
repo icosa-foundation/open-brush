@@ -29,6 +29,9 @@ namespace com.google.apps.peltzer.client.model.core
         {
             public readonly Matrix4x4 Transform;
             internal readonly bool AlignOnly;
+            // A spatial edit can move different parts of one mesh in opposite
+            // directions. Keep the driver for each vertex until topology repair.
+            internal readonly IReadOnlyDictionary<int, (Vector3 Position, int Pointer)> Targets;
             private readonly IReadOnlyDictionary<int, Vector3> m_Normals;
 
             private readonly IReadOnlyDictionary<Vector3, Vector3> m_Offsets;
@@ -38,12 +41,20 @@ namespace com.google.apps.peltzer.client.model.core
             {
                 Transform = transform;
                 AlignOnly = alignOnly;
+                Targets = null;
                 m_Normals = normals;
                 m_Offsets = offsets;
             }
 
+            public Motion(IReadOnlyDictionary<int, (Vector3 Position, int Pointer)> targets,
+                bool alignOnly = false) : this(Matrix4x4.identity, alignOnly: alignOnly)
+            {
+                Targets = targets;
+            }
+
             public Vector3 Apply(int id, Vector3 position)
             {
+                if (Targets != null) return Targets[id].Position;
                 if (m_Normals != null && m_Normals.TryGetValue(id, out var normal))
                     return position + (m_Offsets == null ? Vector3.Project(Transform.GetColumn(3), normal)
                         : m_Offsets[normal]);
