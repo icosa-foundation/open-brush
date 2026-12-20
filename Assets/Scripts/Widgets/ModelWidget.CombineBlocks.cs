@@ -16,9 +16,9 @@ namespace TiltBrush
     {
         internal struct ConversionSummary
         {
-            internal int Models, Shapes, Native, Voxels, Editable, Images, Videos, Strokes, Other;
+            internal int Models, Shapes, Native, Voxels, Svgs, Editable, Images, Videos, Strokes, Other;
             internal bool Blocked;
-            internal int Count => Models + Shapes + Native + Voxels;
+            internal int Count => Models + Shapes + Native + Voxels + Svgs;
             internal int Total => Count + Editable + Images + Videos + Strokes + Other;
             internal bool Available => !Blocked && Count > 0;
         }
@@ -30,14 +30,22 @@ namespace TiltBrush
             var summary = new ConversionSummary { Strokes = selection.SelectedStrokeCount };
             foreach (var item in selection.SelectedWidgets)
             {
-                if (item is ImageWidget) { ++summary.Images; continue; }
+                bool svg = BlocksSvgImport.IsSvg(item);
+                if (item is ImageWidget && !svg) { ++summary.Images; continue; }
                 if (item is VideoWidget) { ++summary.Videos; continue; }
-                if (item is not ModelWidget widget || widget.Pinned || !widget.gameObject.activeInHierarchy ||
-                    !string.IsNullOrEmpty(widget.Subtree) || widget.SymmetryPeerGroup != null)
+                if (item.Pinned || !item.gameObject.activeInHierarchy || item.SymmetryPeerGroup != null ||
+                    (item is ModelWidget model && !string.IsNullOrEmpty(model.Subtree)))
                 {
                     ++summary.Other;
                     continue;
                 }
+                if (svg)
+                {
+                    ++summary.Svgs;
+                    sources?.Add(item);
+                    continue;
+                }
+                if (item is not ModelWidget widget) { ++summary.Other; continue; }
                 if (widget.EditableBlocksDocument != null && !widget.BlocksSnapshotOnly)
                 {
                     ++summary.Editable;
@@ -169,16 +177,36 @@ namespace TiltBrush
             var reserved = BlocksModelImporter.ReservedMaterialIds(result);
             var widgetGroups = new Dictionary<SketchGroupTag, int>();
             int nextGroup = 1;
-            foreach (ModelWidget widget in selected)
+            foreach (var item in selected)
             {
                 int firstMesh = result.meshes.Count;
                 int outerGroup = MMesh.GROUP_NONE;
-                if (widget.Group != SketchGroupTag.None && !widgetGroups.TryGetValue(widget.Group, out outerGroup))
+                if (item.Group != SketchGroupTag.None && !widgetGroups.TryGetValue(item.Group, out outerGroup))
                 {
                     outerGroup = nextGroup++;
-                    widgetGroups.Add(widget.Group, outerGroup);
+                    widgetGroups.Add(item.Group, outerGroup);
                 }
 
+                void AddCenteredPart(MMesh mesh, Matrix4x4 part)
+                {
+                    // Each piece rotates around its own centre. The part offset supplies
+                    // that translation, so keep only the relative coordinates in the mesh.
+                    var pivot = part.MultiplyPoint3x4(mesh.bounds.center);
+                    result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, outerGroup,
+                        Matrix4x4.Translate(-pivot) * part, face => face.properties.materialId, pivot));
+                }
+
+                if (BlocksSvgImport.IsSvg(item))
+                {
+                    var root = item is ImageWidget image ? image.m_ImageQuad.transform :
+                        ((ModelWidget)item).GetMeshes().First().transform;
+                    var frame = worldToModel * root.localToWorldMatrix;
+                    foreach (var mesh in BlocksSvgImport.Convert(item, result, reserved)) AddCenteredPart(mesh, frame);
+                    if (result.meshes.Count == firstMesh) throw new InvalidOperationException("Empty SVG drawing.");
+                    continue;
+                }
+
+                var widget = (ModelWidget)item;
                 var shape = widget as EditableModelWidget;
                 var source = shape != null ? shape.GetBlocksTopology() :
                     widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
@@ -188,14 +216,7 @@ namespace TiltBrush
                         ?? throw new InvalidOperationException("The voxel source is unavailable.");
                     var frame = worldToModel * widget.m_ModelInstance.localToWorldMatrix;
                     foreach (var (mesh, pose) in BlocksVoxImport.Convert(vox, result, reserved))
-                    {
-                        var part = frame * pose;
-                        // Each island rotates around its own centre. The part offset supplies
-                        // that translation, so keep only the relative coordinates in the mesh.
-                        var pivot = part.MultiplyPoint3x4(mesh.bounds.center);
-                        result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, outerGroup,
-                            Matrix4x4.Translate(-pivot) * part, face => face.properties.materialId, pivot));
-                    }
+                        AddCenteredPart(mesh, frame * pose);
                 }
                 else if (source == null)
                 {

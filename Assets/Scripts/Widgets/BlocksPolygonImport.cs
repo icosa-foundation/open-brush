@@ -17,14 +17,13 @@ namespace TiltBrush
         internal static MMesh Convert(Mesh mesh, Material[] materials, PeltzerFile document,
             HashSet<int> reserved)
         {
-            var points = mesh.vertices;
-            var welded = new Dictionary<Vector3, int>();
-            for (int i = 0; i < points.Length; ++i) welded.TryAdd(points[i], i);
+            return Convert(mesh.vertices, Submeshes(mesh, materials, document, reserved))
+                ?? throw new InvalidOperationException("The mesh has no usable triangles.");
+        }
 
-            var vertices = new List<Vector3>();
-            var indices = new Dictionary<int, int>();
-            var faces = new List<List<int>>();
-            var properties = new List<FaceProperties>();
+        private static IEnumerable<(int[], int)> Submeshes(Mesh mesh, Material[] materials,
+            PeltzerFile document, HashSet<int> reserved)
+        {
             for (int slot = 0; slot < mesh.subMeshCount; ++slot)
             {
                 if (mesh.GetIndexCount(slot) == 0) continue;
@@ -38,7 +37,22 @@ namespace TiltBrush
                 }
                 var paint = BlocksModelImporter.PaintMaterial(document, color, reserved);
                 if (reserved.Add(paint.materialId)) document.materials.Add(paint);
-                var triangles = mesh.GetTriangles(slot);
+                yield return (mesh.GetTriangles(slot), paint.materialId);
+            }
+        }
+
+        // Each input provides its own indices, which are remapped in place during welding.
+        internal static MMesh Convert(Vector3[] points, IEnumerable<(int[] Triangles, int Material)> parts)
+        {
+            var welded = new Dictionary<Vector3, int>();
+            for (int i = 0; i < points.Length; ++i) welded.TryAdd(points[i], i);
+
+            var vertices = new List<Vector3>();
+            var indices = new Dictionary<int, int>();
+            var faces = new List<List<int>>();
+            var properties = new List<FaceProperties>();
+            foreach (var (triangles, material) in parts)
+            {
                 for (int i = 0; i < triangles.Length; ++i) triangles[i] = welded[points[triangles[i]]];
                 foreach (var loop in Polygons(points, triangles))
                 {
@@ -55,10 +69,10 @@ namespace TiltBrush
                         loop[i] = index;
                     }
                     faces.Add(loop);
-                    properties.Add(new FaceProperties(paint.materialId));
+                    properties.Add(new FaceProperties(material));
                 }
             }
-            if (faces.Count == 0) throw new InvalidOperationException("The mesh has no usable triangles.");
+            if (faces.Count == 0) return null;
             return new MMesh(0, Vector3.zero, Quaternion.identity, vertices, faces, properties);
         }
 
