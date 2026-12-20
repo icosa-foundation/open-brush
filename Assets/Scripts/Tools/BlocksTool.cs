@@ -291,7 +291,6 @@ namespace TiltBrush
                 m_Selection.Clear();
             }
             ClearMoveSnap();
-            m_PendingRemoval = default;
             m_Target = default;
             m_InsertionCanvas = null;
             m_CutMouseDrag = Vector2.zero;
@@ -388,7 +387,7 @@ namespace TiltBrush
                 if (stick.sqrMagnitude < 0.36f || Mathf.Abs(stick.x) > Mathf.Abs(stick.y) ||
                     stick.y * m_ScaleRepeat <= 0) m_ScaleRepeat = 0;
             }
-            if (down || held) m_PendingRemoval = default;
+            if (down || held) m_RemovalHits.Clear();
             m_HoverGroup.Clear();
             TrimWireMeshes();
             if (Mode == EditMode.Paint || Mode == EditMode.Eyedropper || Mode == EditMode.Erase)

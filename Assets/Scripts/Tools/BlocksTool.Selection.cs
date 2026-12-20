@@ -338,35 +338,65 @@ namespace TiltBrush
             return false;
         }
 
-        private FaceHit m_PendingRemoval;
+        private readonly List<FaceHit> m_RemovalHits = new();
 
-        private bool RemovePickReleased(bool desktop, FaceHit hover)
+        private bool SameRemovalTarget(FaceHit a, FaceHit b) =>
+            MeshMode ? SameMeshGroup(a, b) : SameElement(a, b);
+
+        private bool RemoveReleasedPicks(bool desktop, FaceHit hover)
         {
-            if (desktop) return hover.Face != null && Keyboard.current?.semicolonKey.wasPressedThisFrame == true;
-
-            // The wand trigger also requests snap. A press that becomes a drag
-            // must not first remove the hovered element from a multi-selection.
-            var wand = InputManager.Wand;
-            if (hover.Face == null || !wand.IsTrackedObjectValid)
+            if (desktop)
             {
-                m_PendingRemoval = default;
-                return false;
+                if (hover.Face == null || Keyboard.current?.semicolonKey.wasPressedThisFrame != true) return false;
+                m_RemovalHits.Clear();
+                m_RemovalHits.Add(hover);
             }
-            const InputManager.SketchCommands command = InputManager.SketchCommands.AltActivate;
-            if (wand.GetCommandDown(command))
+            else
             {
-                m_PendingRemoval = hover;
-                if (MeshMode)
+                // The wand trigger also requests snap. Keep only contacts held by
+                // the same pointer throughout the press. Starting a drag clears them.
+                var wand = InputManager.Wand;
+                const InputManager.SketchCommands command = InputManager.SketchCommands.AltActivate;
+                if (hover.Face == null || !wand.IsTrackedObjectValid || m_Selection.Count == 0)
+                {
+                    m_RemovalHits.Clear();
+                    return false;
+                }
+                if (wand.GetCommandDown(command))
                 {
                     m_RemovalHits.Clear();
                     m_RemovalHits.AddRange(m_SpatialHits);
                 }
+                if (m_RemovalHits.Count == 0) return false;
+                for (int i = m_RemovalHits.Count - 1; i >= 0; --i)
+                {
+                    var contact = m_RemovalHits[i];
+                    bool held = false;
+                    foreach (var hit in m_SpatialHits)
+                        if (hit.Pointer == contact.Pointer && SameRemovalTarget(contact, hit)) { held = true; break; }
+                    if (!held) m_RemovalHits.RemoveAt(i);
+                }
+                if (!wand.GetCommandUp(command))
+                {
+                    if (!wand.GetCommand(command)) m_RemovalHits.Clear();
+                    return false;
+                }
             }
-            if (m_PendingRemoval.Face == null) return false;
-            bool same = MeshMode ? SameMeshGroup(hover, m_PendingRemoval) : SameElement(hover, m_PendingRemoval);
-            bool released = wand.GetCommandUp(command);
-            if (!same || released || !wand.GetCommand(command)) m_PendingRemoval = default;
-            return same && released;
+            bool changed = m_Selection.RemoveAll(SelectedForRemoval) > 0;
+            m_RemovalHits.Clear();
+            if (changed)
+            {
+                if (MeshMode) m_MeshPivotLocal = null;
+                else InvalidateElementSelection();
+            }
+            return changed;
+
+            bool SelectedForRemoval(FaceHit item)
+            {
+                foreach (var contact in m_RemovalHits)
+                    if (SameRemovalTarget(item, contact)) return true;
+                return false;
+            }
         }
 
         private bool PrepareElementGrab(ref FaceHit hit, Vector3 tip, bool desktop)
@@ -499,10 +529,7 @@ namespace TiltBrush
                 return;
             }
             bool found = FindElementTargets(ray, desktop, out var hit);
-            if (!down && !held && !m_Sweeping && RemovePickReleased(desktop, found ? hit : default))
-            {
-                if (m_Selection.RemoveAll(item => SameElement(item, hit)) > 0) InvalidateElementSelection();
-            }
+            if (!down && !held && !m_Sweeping) RemoveReleasedPicks(desktop, found ? hit : default);
             var grab = hit;
             bool direct = m_Selection.Count == 0;
             bool startDrag = down && !m_Sweeping && PrepareElementGrab(ref grab, ray.origin, desktop);

@@ -232,7 +232,6 @@ namespace TiltBrush
         }
 
         private readonly List<FaceHit> m_SuppressedMeshHits = new();
-        private readonly List<FaceHit> m_RemovalHits = new();
 
         private static bool ContainsGroup(List<FaceHit> hits, FaceHit group)
         {
@@ -373,11 +372,6 @@ namespace TiltBrush
             a.Widget == b.Widget && (a.Mesh == b.Mesh ||
                 (a.Mesh.groupId != MMesh.GROUP_NONE && a.Mesh.groupId == b.Mesh.groupId));
 
-        private void RemoveMeshGroup(FaceHit hit)
-        {
-            if (m_Selection.RemoveAll(item => SameMeshGroup(item, hit)) > 0) m_MeshPivotLocal = null;
-        }
-
         // Open Blocks Mover.CalculateGridFriendlyScaleFactor and Scaler.TryScalingMeshes.
         // Use native model coordinates so changing world zoom cannot change a step.
         private static float StepMeshScale(List<FaceHit> targets, float current, int steps)
@@ -440,13 +434,8 @@ namespace TiltBrush
             bool found = handleHit || (idle && FindMeshTargets(ray, desktop, out hover));
             bool overMesh = idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found;
             List<FaceHit> hoverParts = null;
-            if (RemovePickReleased(desktop, overMesh && m_Selection.Count > 0 ? hover : default))
-            {
-                if (desktop) RemoveMeshGroup(hover);
-                else foreach (var hit in m_RemovalHits)
-                    if (ContainsGroup(m_SpatialHits, hit)) RemoveMeshGroup(hit);
+            if (RemoveReleasedPicks(desktop, overMesh && m_Selection.Count > 0 ? hover : default))
                 found = false;
-            }
             else if (overMesh) hoverParts = PreviewMeshHover(hover);
 
             if (idle && down && !found)
