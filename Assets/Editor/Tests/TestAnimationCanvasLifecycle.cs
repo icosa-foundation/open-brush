@@ -504,9 +504,58 @@ namespace TiltBrush.Tests
                     pointer.RecolorOn = true;
                     pointer.RebrushOn = pointer.ResizeOn = pointer.JitterOn = false;
                     pointer.positionJitter = 0;
+                    panel.EnableSpecificTool(BaseTool.ToolType.TintColorTool);
+                    var tint = (TintColorTool)panel.ActiveTool;
+                    var hits = new List<Stroke>();
+                    var point = right.m_ControlPoints[2].m_Pos;
+                    var untouched = right.GetColor(3);
+                    Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas, canvas.Pose * point,
+                        canvas.Pose.scale * 0.04f, hits, new ImmStrokeSweep()));
+                    CollectionAssert.AreEqual(new[] { right }, hits);
+                    pointer.PointerColor = Color.red;
+                    var originalPoint = right.GetColor(2);
+                    ApiManager.Instance.StartUndo();
+                    try
+                    {
+                        Assert.IsTrue(tint.TintDeferredPaint(hits, point, 0.04f, 1f, true));
+                        var firstTint = right.GetColor(2);
+                        Assert.IsTrue(tint.TintDeferredPaint(hits, point, 0.04f, 1f, true));
+                        Assert.AreNotEqual(firstTint, right.GetColor(2));
+                        Assert.AreEqual(untouched, right.GetColor(3));
+
+                        // The preview must reach IMM while the drag is still open.
+                        yield return null;
+                        yield return null;
+                        yield return WaitForPresentation();
+                        Assert.IsTrue(manager.TryPickImmStroke(canvas, canvas.Pose * point,
+                            canvas.Pose.scale * 0.04f, out var hit, out var preview));
+                        Assert.AreSame(right, hit);
+                        Assert.That(preview.r, Is.GreaterThan(0.5f));
+                        Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                    }
+                    finally
+                    {
+                        ApiManager.Instance.EndUndo();
+                    }
+                    var tinted = right.GetColor(2);
+                    memory.StepBack();
+                    Assert.AreEqual(originalPoint, right.GetColor(2));
+                    memory.StepForward();
+                    Assert.AreEqual(tinted, right.GetColor(2));
+                    Assert.IsTrue(tint.TintDeferredPaint(hits, point, 0.04f, 1f, false));
+                    Assert.IsFalse(right.m_OverrideColors[2].HasValue);
+                    Assert.AreEqual(untouched, right.GetColor(3));
+                    memory.StepBack();
+                    Assert.AreEqual(tinted, right.GetColor(2));
+                    memory.StepBack();
+                    yield return null;
+                    yield return null;
+                    yield return WaitForPresentation();
+                    Assert.AreEqual(originalPoint, right.GetColor(2));
+                    Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+
                     pointer.PointerColor = Color.green;
                     panel.EnableSpecificTool(BaseTool.ToolType.RepaintTool);
-                    var hits = new List<Stroke>();
                     var tip = canvas.Pose * (Vector3.right + Vector3.forward * 0.25f);
                     var radius = canvas.Pose.scale * 0.08f;
                     Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas, tip, radius, hits, new ImmStrokeSweep()));

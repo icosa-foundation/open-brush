@@ -96,9 +96,53 @@ namespace TiltBrush
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, m_HapticsToggleOn);
         }
 
+        // Keep the existing batch detector for ordinary canvases, including linked strokes.
+        protected override bool UseImmStrokeIntersections =>
+            App.Scene.animationUI_manager?.IsEditingDeferredPaint(m_CurrentCanvas) == true;
+
+        protected override bool HandleImmStrokeIntersections(List<Stroke> strokes)
+        {
+            var pose = m_CurrentCanvas.Pose;
+            bool changed = TintDeferredPaint(strokes, pose.inverse * m_ToolTransform.position,
+                GetSize() / pose.scale, InputManager.Brush.GetTriggerRatio(), !m_ClearMode);
+            if (changed) PlayTintFeedback();
+            return changed;
+        }
+
+        internal bool TintDeferredPaint(List<Stroke> strokes, Vector3 toolPos, float radius,
+            float pressure, bool applyingTint)
+        {
+            bool grouped = ApiManager.Instance.ActiveUndo != null;
+            List<Stroke> changed = null;
+            foreach (var stroke in strokes)
+            {
+                if (!TintStroke(stroke, toolPos, radius, pressure, applyingTint)) continue;
+                // The intersection buffer is reused immediately. The projection needs its
+                // own stable list until the next native update.
+                (changed ??= new List<Stroke>()).Add(stroke);
+            }
+            if (changed == null) return false;
+            if (grouped) App.Scene.animationUI_manager.PreviewDeferredTint(changed);
+            return true;
+        }
+
         protected override bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)
         {
-            var stroke = rGroup.m_Stroke;
+            var pose = m_CurrentCanvas.Pose;
+            bool changed = TintStroke(rGroup.m_Stroke, pose.inverse * m_ToolTransform.position,
+                GetSize() / pose.scale, InputManager.Brush.GetTriggerRatio(), !m_ClearMode);
+            if (changed) PlayTintFeedback();
+            return changed;
+        }
+
+        private void PlayTintFeedback()
+        {
+            PlayModifyStrokeSound();
+            InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, m_HapticsToggleOn);
+        }
+
+        private bool TintStroke(Stroke stroke, Vector3 toolPos, float maxDistance, float pressure, bool applyingTint)
+        {
             int controlPointCount = stroke.m_ControlPoints.Length;
             if (controlPointCount == 0)
             {
@@ -109,14 +153,10 @@ namespace TiltBrush
                                                stroke.m_OverrideColors.Count == controlPointCount
                 ? stroke.m_OverrideColors.ToList()
                 : new List<Color32?>(new Color32?[controlPointCount]);
-            bool applyingTint = !m_ClearMode;
             bool strokeIsModified = false;
             Color tintColor = PointerManager.m_Instance.PointerColor;
             Color baseColor = stroke.m_Color;
-            float pressure = InputManager.Brush.GetTriggerRatio();
             float amount = pressure * EffectAmount * 0.5f;
-            float maxDistance = GetSize() / m_CurrentCanvas.Pose.scale;
-            Vector3 toolPos = m_CurrentCanvas.Pose.inverse * m_ToolTransform.position;
             ColorOverrideMode targetMode = stroke.m_ColorOverrideMode;
 
             for (int i = 0; i < controlPointCount; i++)
@@ -188,8 +228,6 @@ namespace TiltBrush
                     return false;
                 }
 
-                PlayModifyStrokeSound();
-
                 ModifyStrokePointColorsCommand cmd;
                 if (undoParent == null)
                 {
@@ -219,7 +257,6 @@ namespace TiltBrush
                     cmd.Redo();
                     if (group != null) { m_ActiveDerives[group].Refresh(); }
                 }
-                InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, m_HapticsToggleOn);
             }
 
             return strokeIsModified;

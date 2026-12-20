@@ -841,6 +841,19 @@ namespace TiltBrush.FrameAnimation
             return m_ImmStrokeChanges;
         }
 
+        internal bool IsEditingDeferredPaint(CanvasScript canvas) =>
+            m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == canvas;
+
+        internal void PreviewDeferredTint(IReadOnlyList<Stroke> changed)
+        {
+            // Tint applies samples immediately but records one undo group on release.
+            // Publish each changed sample so the artist can see the colour build up.
+            var edit = m_ImmPaintEdit;
+            if (edit == null || edit.Invalid || changed.Count == 0 ||
+                !changed.All(s => s.Canvas == edit.Drawing.Canvas && s.IsDeferredPaint)) return;
+            MarkRepainted(edit.Drawing, changed, selected: false, changesGeometry: false);
+        }
+
         private void MarkRepainted(FrameDrawing owner, IReadOnlyList<Stroke> targets, bool selected,
             bool changesGeometry)
         {
@@ -1933,7 +1946,7 @@ namespace TiltBrush.FrameAnimation
         // Solitary brush detection only visits GameObjects, so it needs real geometry.
         private static bool IsPaintEditTool =>
             App.Config.m_UseBatchedBrushes && SketchSurfacePanel.m_Instance != null &&
-            (SketchSurfacePanel.m_Instance.ActiveTool is FreePaintTool or EraserTool or SelectionTool or DropperTool ||
+            (SketchSurfacePanel.m_Instance.ActiveTool is FreePaintTool or EraserTool or SelectionTool or DropperTool or TintColorTool ||
              (SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool && RepaintTool.CanRepaintImmPaint));
 
         private bool CanOpenImmPaint(FrameDrawing drawing, int trackId, int frame, Stroke first = null)
@@ -4031,10 +4044,12 @@ namespace TiltBrush.FrameAnimation
             var pose = drawing.Canvas.Pose;
             var tip = pose.inverse * center;
             float size = radius / pose.scale;
-            bool repaint = SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool;
-            if (repaint && (edit.HasReturnedPaint || SelectionReferencesCanvas(drawing.Canvas))) return false;
-            // Repaint preserves stroke order, so the next sweep can start at the previous tip.
-            var start = sweep.Advance(drawing.Id, edit.SweepRevision, edit.Frame,
+            var tool = SketchSurfacePanel.m_Instance.ActiveTool;
+            bool changesPaint = tool is RepaintTool or TintColorTool;
+            if (changesPaint && (edit.HasReturnedPaint || SelectionReferencesCanvas(drawing.Canvas))) return false;
+            // Tint samples pressure at the current tip. A sweep would also return strokes
+            // outside the sphere used by the per-point colour calculation.
+            var start = tool is TintColorTool ? null : sweep.Advance(drawing.Id, edit.SweepRevision, edit.Frame,
                 Time.frameCount, pose, tip, size);
             if (!edit.Snapshot.TryQueryProjection(m_ImmPlayer, edit.Frame, drawing.Id, edit.ProjectedRevision,
                 tip, size, ImmLiveDrawingEdits.QueryShape.Sphere, ref m_ImmSphereHits, matches, start,
@@ -4049,9 +4064,8 @@ namespace TiltBrush.FrameAnimation
                 if (!stroke.IsDeferredPaint || stroke.Canvas != drawing.Canvas ||
                     stroke.m_NodeByTime.List == null) return false;
             }
-            // Repaint replaces the projection after the command batch. Only erase and
-            // selection take these strokes out of the visible native drawing.
-            if (repaint) return true;
+            // Only erase and selection take hits out of the visible native drawing.
+            if (changesPaint) return true;
             edit.Masked.UnionWith(matches);
             edit.MaskDirty = true;
             return ApplyEditMask(edit);
