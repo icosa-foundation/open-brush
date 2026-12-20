@@ -132,6 +132,15 @@ namespace TiltBrush
         private sealed class BooleanPreviewBudget
         {
             private const double Milliseconds = 5;
+            // Preview heuristics only. Count input geometry for each potential
+            // Boolean and use face pairs to catch two moderately detailed inputs.
+            private const int MaxFaces = 256;
+            private const int MaxVertices = 512;
+            private const int MaxTotalFacesAndVertices = 1024;
+            private const int MaxFacePairs = 8192;
+            private const int MaxActiveCutters = 32;
+            private readonly Dictionary<int, Bounds> m_ActiveCutters = new();
+            private int m_TotalGeometry, m_FacePairs;
             private readonly HashSet<(ModelWidget, int)> m_Overlaps = new();
             private readonly HashSet<(ModelWidget, int)> m_SlowParts = new();
             private MMesh m_Shape;
@@ -154,9 +163,44 @@ namespace TiltBrush
                 m_Operation = operation;
                 m_Pointers = pointers;
                 m_Overlaps.Clear();
+                m_ActiveCutters.Clear();
+                m_TotalGeometry = m_FacePairs = 0;
             }
 
-            public void Include(FaceHit hit) => m_Overlaps.Add((hit.Widget, hit.Mesh.id));
+            public static bool FitsMesh(MMesh mesh) =>
+                mesh.faceCount <= MaxFaces && mesh.vertexCount <= MaxVertices;
+
+            private bool CountPair(MMesh other)
+            {
+                m_TotalGeometry += other.faceCount + other.vertexCount + m_Shape.faceCount + m_Shape.vertexCount;
+                m_FacePairs += other.faceCount * m_Shape.faceCount;
+                return m_TotalGeometry <= MaxTotalFacesAndVertices && m_FacePairs <= MaxFacePairs;
+            }
+
+            // Union places even the cutters in empty space. For the other modes
+            // only consider pointers whose bounds meet an editable part.
+            public bool TryIncludeCutter(int pointer, Bounds bounds)
+            {
+                if (m_ActiveCutters.ContainsKey(pointer)) return true;
+                if (m_ActiveCutters.Count >= MaxActiveCutters) return false;
+                if (m_Operation == Operation.UNION)
+                {
+                    m_TotalGeometry += m_Shape.faceCount + m_Shape.vertexCount;
+                    if (m_TotalGeometry > MaxTotalFacesAndVertices) return false;
+                }
+                // Bound the pair scan even for very large custom mirror sets.
+                foreach (var previous in m_ActiveCutters.Values)
+                    if (bounds.Intersects(previous) && !CountPair(m_Shape)) return false;
+                m_ActiveCutters.Add(pointer, bounds);
+                return true;
+            }
+
+            public bool TryIncludeTarget(FaceHit hit, int pointer, Bounds cutter)
+            {
+                if (!FitsMesh(hit.Mesh) || !CountPair(hit.Mesh)) return false;
+                m_Overlaps.Add((hit.Widget, hit.Mesh.id));
+                return m_Operation == Operation.UNION || m_Pointers == 1 || TryIncludeCutter(pointer, cutter);
+            }
 
             // A new target or fewer overlapping parts can be cheaper. Reordering
             // pointers or touching an extra part cannot force a retry on its own.
@@ -211,40 +255,19 @@ namespace TiltBrush
                 m_Cutters.Add((pose, BlocksSnapGeometry.TransformBounds(localBounds, pose), PointerPaint(i)));
             }
             m_BooleanCandidates.Clear();
-            foreach (var part in TargetParts())
-            {
-                FaceHit hit = default;
-                PeltzerFile document = null;
-                for (int i = 0; i < m_Cutters.Count; ++i)
-                {
-                    var cutter = m_Cutters[i];
-                    if (!part.Bounds.Intersects(cutter.bounds)) continue;
-                    if (document == null)
-                    {
-                        if (!part.Resolve(out hit, out document)) break;
-                        m_BooleanBudget.Include(hit);
-                    }
-                    // Union evaluates the entire layer document once, including
-                    // cutters outside its bounds. Only imports need picking.
-                    if (union && hit.Widget == owner) break;
-                    var modelFrame = hit.NativeModelToWorld;
-                    m_BooleanCandidates.Add(new BooleanCandidate
-                    {
-                        Widget = hit.Widget, Part = hit.Mesh, Document = document,
-                        PartFrame = hit.NativeMeshToWorld, ModelFrame = modelFrame,
-                        Pointer = i, Color = cutter.color, CutterInModel = modelFrame.inverse * cutter.frame,
-                        Distance = part.Bounds.SqrDistance(cutter.bounds.center), Order = m_BooleanCandidates.Count
-                    });
-                }
-            }
-            if (!union && m_BooleanCandidates.Count == 0)
-            {
-                ClearBooleanPreview(keepBuffers: true);
-                if (commit) ShowCutterHint();
-                return;
-            }
             try
             {
+                if (!CollectBooleanCandidates(owner, union, commit))
+                {
+                    ShowBooleanCutters();
+                    return;
+                }
+                if (!union && m_BooleanCandidates.Count == 0)
+                {
+                    ClearBooleanPreview(keepBuffers: true);
+                    if (commit) ShowCutterHint();
+                    return;
+                }
                 if (!commit && m_BooleanBudget.CuttersOnly)
                 {
                     ShowBooleanCutters();
@@ -323,6 +346,47 @@ namespace TiltBrush
             {
                 m_BooleanCandidates.Clear();
             }
+        }
+
+        private bool CollectBooleanCandidates(ModelWidget owner, bool union, bool commit)
+        {
+            // A predicted overrun applies to this pose only. The timed fallback
+            // remembers actual slow calculations separately.
+            if (!commit)
+            {
+                if (!BooleanPreviewBudget.FitsMesh(ShapeMesh)) return false;
+                if (union)
+                    for (int i = 0; i < m_Cutters.Count; ++i)
+                        if (!m_BooleanBudget.TryIncludeCutter(i, m_Cutters[i].bounds)) return false;
+            }
+            foreach (var part in TargetParts())
+            {
+                FaceHit hit = default;
+                PeltzerFile document = null;
+                for (int i = 0; i < m_Cutters.Count; ++i)
+                {
+                    var cutter = m_Cutters[i];
+                    if (!part.Bounds.Intersects(cutter.bounds)) continue;
+                    if (document == null && !part.Resolve(out hit, out document)) break;
+                    if (!commit && !m_BooleanBudget.TryIncludeTarget(hit, i, cutter.bounds)) return false;
+                    // Union evaluates the entire layer document once, including
+                    // cutters outside its bounds. Only imports need picking.
+                    if (union && hit.Widget == owner)
+                    {
+                        if (commit) break;
+                        continue;
+                    }
+                    var modelFrame = hit.NativeModelToWorld;
+                    m_BooleanCandidates.Add(new BooleanCandidate
+                    {
+                        Widget = hit.Widget, Part = hit.Mesh, Document = document,
+                        PartFrame = hit.NativeMeshToWorld, ModelFrame = modelFrame,
+                        Pointer = i, Color = cutter.color, CutterInModel = modelFrame.inverse * cutter.frame,
+                        Distance = part.Bounds.SqrDistance(cutter.bounds.center), Order = m_BooleanCandidates.Count
+                    });
+                }
+            }
+            return true;
         }
 
         private void ShowBooleanCutters()
