@@ -7,6 +7,7 @@ using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.csg;
 using com.google.apps.peltzer.client.model.export;
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using Operation = com.google.apps.peltzer.client.model.csg.CsgOperations.CsgOperation;
 
 namespace TiltBrush
@@ -125,6 +126,60 @@ namespace TiltBrush
         private Material m_BooleanTargetMaterial;
         private Vector3 m_CheckedProfileExpansion;
 
+        // Throttling limits how often we rebuild, not the stall from a single
+        // synchronous rebuild. Remember a slow set of overlapping parts for
+        // this tool session, even across a brief miss or a trigger press.
+        private sealed class BooleanPreviewBudget
+        {
+            private const double Milliseconds = 5;
+            private readonly HashSet<(ModelWidget, int)> m_Overlaps = new();
+            private readonly HashSet<(ModelWidget, int)> m_SlowParts = new();
+            private MMesh m_Shape;
+            private Operation m_Operation;
+            private int m_Pointers;
+            private bool m_SlowEmpty;
+
+            public void Clear()
+            {
+                m_Shape = null;
+                m_Overlaps.Clear();
+                m_SlowParts.Clear();
+                m_SlowEmpty = false;
+            }
+
+            public void Begin(MMesh shape, Operation operation, int pointers)
+            {
+                if (shape != m_Shape || operation != m_Operation || pointers < m_Pointers) Clear();
+                m_Shape = shape;
+                m_Operation = operation;
+                m_Pointers = pointers;
+                m_Overlaps.Clear();
+            }
+
+            public void Include(FaceHit hit) => m_Overlaps.Add((hit.Widget, hit.Mesh.id));
+
+            // A new target or fewer overlapping parts can be cheaper. Reordering
+            // pointers or touching an extra part cannot force a retry on its own.
+            public bool CuttersOnly => m_Overlaps.Count == 0 ? m_SlowEmpty :
+                m_SlowParts.Count > 0 && m_SlowParts.IsSubsetOf(m_Overlaps);
+
+            public static bool Expired(long start) =>
+                (Stopwatch.GetTimestamp() - start) * 1000.0 > Milliseconds * Stopwatch.Frequency;
+
+            public void RememberSlowPreview()
+            {
+                // Union can also be expensive in empty space if cutters overlap.
+                if (m_Overlaps.Count == 0) m_SlowEmpty = true;
+                else
+                {
+                    m_SlowParts.Clear();
+                    m_SlowParts.UnionWith(m_Overlaps);
+                }
+            }
+        }
+
+        private readonly BooleanPreviewBudget m_BooleanBudget = new();
+
         private string BooleanIcon => BooleanModes[m_BooleanMode] switch
         {
             Operation.SUBTRACT => ModeIcons + "Subtract",
@@ -147,6 +202,7 @@ namespace TiltBrush
             bool union = operation == Operation.UNION;
             var owner = union ? ModelWidget.LayerBlocksModel(App.Scene.ActiveCanvas) : null;
             var localBounds = PlacementBounds;
+            m_BooleanBudget.Begin(ShapeMesh, operation, m_SymmetryMatrices.Count);
             m_Cutters.Clear();
             for (int i = 0; i < m_SymmetryMatrices.Count; ++i)
             {
@@ -163,7 +219,11 @@ namespace TiltBrush
                 {
                     var cutter = m_Cutters[i];
                     if (!part.Bounds.Intersects(cutter.bounds)) continue;
-                    if (document == null && !part.Resolve(out hit, out document)) break;
+                    if (document == null)
+                    {
+                        if (!part.Resolve(out hit, out document)) break;
+                        m_BooleanBudget.Include(hit);
+                    }
                     // Union evaluates the entire layer document once, including
                     // cutters outside its bounds. Only imports need picking.
                     if (union && hit.Widget == owner) break;
@@ -185,6 +245,11 @@ namespace TiltBrush
             }
             try
             {
+                if (!commit && m_BooleanBudget.CuttersOnly)
+                {
+                    ShowBooleanCutters();
+                    return;
+                }
                 m_BooleanCandidates.Sort((a, b) =>
                 {
                     if (a.Pointer != b.Pointer) return a.Pointer.CompareTo(b.Pointer);
@@ -202,11 +267,18 @@ namespace TiltBrush
                 }
                 if (NeedsBooleanCheck(operation, immediate))
                 {
-                    try { CheckBoolean(operation, commit); }
+                    long start = Stopwatch.GetTimestamp();
+                    try { CheckBoolean(operation, commit, start); }
                     catch (InvalidOperationException ex)
                     {
                         // Never silently fall through an ambiguous cut to a model behind it.
                         m_BooleanFailure = ex.Message;
+                    }
+                    if (!commit && BooleanPreviewBudget.Expired(start))
+                    {
+                        m_BooleanBudget.RememberSlowPreview();
+                        ShowBooleanCutters();
+                        return;
                     }
                 }
                 var selected = m_BooleanCandidates[Math.Max(0, m_BooleanTargetIndex)];
@@ -253,7 +325,15 @@ namespace TiltBrush
             }
         }
 
-        private void CheckBoolean(Operation operation, bool commit)
+        private void ShowBooleanCutters()
+        {
+            // Reset restores hidden renderers and invalidates the cached result.
+            // The wireframes already follow the live pointer poses above.
+            if (m_CheckedCandidates.Count > 0) ClearBooleanPreview(keepBuffers: true);
+            foreach (var cutter in m_Cutters) DrawPlacementSurface(cutter.frame, cutter.color, false);
+        }
+
+        private void CheckBoolean(Operation operation, bool commit, long start)
         {
             ResetBooleanCheck();
             m_CheckedCandidates.AddRange(m_BooleanCandidates);
@@ -264,6 +344,9 @@ namespace TiltBrush
             var shape = PlacementGeometry();
             if (operation == Operation.UNION) CollectUnion(shape);
             else CollectBooleanHits(shape, operation);
+            // Stop between stages if picking already consumed the preview budget.
+            // The caller discards partial results. Commits always run to completion.
+            if (!commit && BooleanPreviewBudget.Expired(start)) return;
 
             m_PaintUnchanged = operation == Operation.PAINT_INTERSECT;
             for (int i = 0; i < m_BooleanBatchCount; ++i)
@@ -279,6 +362,7 @@ namespace TiltBrush
                 if (result.materials != source.materials)
                     ModelWidget.PruneUnusedBlocksMaterials(result.materials, result.meshes);
                 if (commit) continue;
+                if (BooleanPreviewBudget.Expired(start)) return;
                 if (batch.Widget == null) batch.Preview.BuildPlacement(result, gameObject.layer);
                 else batch.Preview.Build(batch.Widget, source, result.meshes,
                     distinguishSplit: operation == Operation.SPLIT, palette: result.materials);

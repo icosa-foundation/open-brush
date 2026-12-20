@@ -228,6 +228,7 @@ namespace TiltBrush
             foreach (var batch in m_SurfaceBatches) batch.Preview.Dispose();
             m_SurfaceBatches.Clear();
             m_SurfaceBatchCount = 0;
+            m_BooleanBudget.Clear();
             ClearWireMeshes();
         }
 
@@ -897,6 +898,12 @@ namespace TiltBrush
 
         private void ShowPlacement(Matrix4x4 frame, Color paint, bool blocked)
         {
+            DrawPlacementSurface(frame, paint, blocked);
+            DrawWire(ShapeMesh, frame);
+        }
+
+        private void DrawPlacementSurface(Matrix4x4 frame, Color paint, bool blocked)
+        {
             var choice = App.BrushColor.BlocksMaterial;
             bool shell = !blocked && choice == BlocksMaterialChoice.Color &&
                 BlocksModelImporter.NeedsShell(App.BrushColor.BlocksFinish);
@@ -948,7 +955,6 @@ namespace TiltBrush
             // FillMesh emits Open Brush units. The topology wire uses native metres.
             Graphics.DrawMesh(m_ShapePreviewMesh, frame * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS),
                 material, gameObject.layer, null, 0, m_PlacementTint, UnityEngine.Rendering.ShadowCastingMode.Off, false);
-            DrawWire(ShapeMesh, frame);
         }
     }
 }
