@@ -58,7 +58,8 @@ namespace TiltBrush
                 if (part.Bounds.SqrDistance(box.center) > reach * reach &&
                     part.Bounds.SqrDistance(box.ClosestPoint(part.Bounds.center)) > margin * margin) continue;
                 if (!part.Resolve(out var hit, out _)) continue;
-                if (!Cloning && hit.Widget == sourceWidget && hit.Mesh == source) continue;
+                if (!Cloning && ((hit.Widget == sourceWidget && hit.Mesh == source) ||
+                    (MeshMode && MeshSelected(hit)))) continue;
                 var match = BlocksSnapGeometry.Get(m_SnapGeometry, hit.Mesh).Detect(
                     BlocksSnapGeometry.Get(m_SnapGeometry, source), from, hit.NativeMeshToWorld);
                 if (!match.PreferredOver(best.Match)) continue;
@@ -120,7 +121,7 @@ namespace TiltBrush
 
         // Return false when a locked reference disappears so a stale preview can't commit a free move.
         private bool UpdatePlacementSnap(MMesh source, ModelWidget sourceWidget, Matrix4x4 from, float pressure,
-            bool releasing, bool desktop, out Matrix4x4 correction)
+            bool releasing, bool desktop, out Matrix4x4 correction, Matrix4x4 meshMotion = default)
         {
             correction = Matrix4x4.identity;
             var phase = BlocksSnapPose.GetPhase(pressure, m_SnapLocked, releasing);
@@ -149,7 +150,10 @@ namespace TiltBrush
             m_SnapTarget.FaceAxis = snap.FaceAxis;
             DrawMoveSnapGuides(snap, to, origin, axes, source, from);
             if (!engage)
-                DrawSnapWire(source, snap.Correction * from);
+            {
+                if (MeshMode && m_Selection.Count > 1) DrawSelectionSnap(m_Selection, snap.Correction * meshMotion);
+                else DrawSnapWire(source, snap.Correction * from);
+            }
             if (engage) correction = snap.Correction;
             SetSnapLock(engage, desktop);
             return true;

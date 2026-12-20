@@ -37,14 +37,15 @@ namespace TiltBrush
                     m_MoveSurfaces.Add((filter, renderer, renderer.sharedMaterials, renderer.forceRenderingOff));
                 }
             }
-            foreach (var part in m_MoveSurfaces)
+            for (int i = 0; i < m_MoveSurfaces.Count; ++i)
             {
+                var part = m_MoveSurfaces[i];
                 if (part.wasHidden || part.filter == null || part.renderer == null) continue;
                 part.renderer.forceRenderingOff = !clone;
                 var mesh = part.filter.sharedMesh;
-                for (int i = 0; i < mesh.subMeshCount && i < part.materials.Length; ++i)
-                    Graphics.DrawMesh(mesh, motion * part.filter.transform.localToWorldMatrix,
-                        part.materials[i], part.renderer.gameObject.layer, null, i);
+                var pose = MeshMotion(targets[i], motion) * part.filter.transform.localToWorldMatrix;
+                for (int slot = 0; slot < mesh.subMeshCount && slot < part.materials.Length; ++slot)
+                    Graphics.DrawMesh(mesh, pose, part.materials[slot], part.renderer.gameObject.layer, null, slot);
             }
         }
 
@@ -110,6 +111,66 @@ namespace TiltBrush
 
         private readonly List<FaceHit> m_HoverGroup = new();
 
+        // Hold the pointer frames for the gesture. The first hit supplies the
+        // snap reference and pivot, including when the primary pointer misses.
+        private readonly List<FaceHit> m_DriverParts = new();
+        private readonly List<Matrix4x4> m_MeshFrames = new();
+        private Matrix4x4 m_MeshInputFrame = Matrix4x4.identity;
+
+        private int MeshPointer(FaceHit hit) =>
+            hit.Pointer < m_SymmetryMatrices.Count ? hit.Pointer : 0;
+
+        private List<FaceHit> DriverParts(List<FaceHit> targets)
+        {
+            if (m_SymmetryMatrices.Count <= 1 || targets.Count <= 1) return targets;
+            int pointer = MeshPointer(targets[0]);
+            m_DriverParts.Clear();
+            foreach (var hit in targets)
+                if (MeshPointer(hit) == pointer) m_DriverParts.Add(hit);
+            return m_DriverParts;
+        }
+
+        private void BeginMeshFrames(List<FaceHit> targets, bool onHandle)
+        {
+            m_MeshFrames.Clear();
+            m_MeshInputFrame = Matrix4x4.identity;
+            if (m_SymmetryMatrices.Count <= 1) return;
+            int driver = MeshPointer(targets[0]);
+            var basis = m_SymmetryMatrices[driver];
+            if (!onHandle) m_MeshInputFrame = basis;
+            var inverse = basis.inverse;
+            for (int i = 0; i < m_SymmetryMatrices.Count; ++i)
+                m_MeshFrames.Add(i == driver ? Matrix4x4.identity : m_SymmetryMatrices[i] * inverse);
+        }
+
+        // Conjugating the whole motion mirrors the pivot and the handedness of
+        // a turn. Transform pure deltas directly to avoid distant-pivot jitter.
+        private static Matrix4x4 InMeshFrame(Matrix4x4 frame, Matrix4x4 motion)
+        {
+            if (frame.isIdentity || motion.isIdentity) return motion;
+            Vector3 delta = motion.GetColumn(3);
+            return motion.Equals(Matrix4x4.Translate(delta))
+                ? Matrix4x4.Translate(frame.MultiplyVector(delta)) : frame * motion * frame.inverse;
+        }
+
+        private Matrix4x4 MeshMotion(FaceHit hit, Matrix4x4 motion) =>
+            hit.Pointer < m_MeshFrames.Count ? InMeshFrame(m_MeshFrames[hit.Pointer], motion) : motion;
+
+        private bool FindMeshTargets(Ray ray, bool desktop, out FaceHit hover)
+        {
+            GatherHits(ray, desktop, reshape: false);
+            m_HoverGroup.Clear();
+            foreach (var hit in m_SpatialHits)
+            {
+                bool taken = false;
+                foreach (var part in m_HoverGroup)
+                    if (SameMeshGroup(hit, part)) { taken = true; break; }
+                if (!taken) AppendMeshGroup(hit, m_HoverGroup);
+            }
+            hover = m_HoverGroup.Count > 0 ? m_HoverGroup[0] : default;
+            return m_HoverGroup.Count > 0;
+        }
+
         // Frame-local scratch only. Drags and stick steps own separate target lists.
         private List<FaceHit> HoverGroup(FaceHit hit)
         {
@@ -133,7 +194,7 @@ namespace TiltBrush
                 if (!faces.MoveNext()) continue;
                 parts.Add(new FaceHit
                 {
-                    DocumentIndex = part.DocumentIndex,
+                    DocumentIndex = part.DocumentIndex, Pointer = hit.Pointer,
                     Mesh = mesh, Face = faces.Current, Widget = hit.Widget,
                     Part = filter.transform, LocalToWorld = filter.transform.localToWorldMatrix
                 });
@@ -162,7 +223,7 @@ namespace TiltBrush
         // Select toggles just the hovered group, even inside a larger selection.
         private List<FaceHit> PreviewMeshHover(FaceHit hit)
         {
-            var parts = MeshSelected(hit) ? m_Selection : HoverGroup(hit);
+            var parts = MeshSelected(hit) ? m_Selection : m_HoverGroup;
             var color = new Color(0.1f, 0.9f, 1f, 0.35f);
             foreach (var part in parts) m_SurfaceTarget.Draw(part, true, color);
             return parts;
@@ -178,7 +239,7 @@ namespace TiltBrush
 
         private Vector3 MeshPivot => m_MeshPivotLocal.HasValue
             ? m_Selection[0].Part.TransformPoint(m_MeshPivotLocal.Value)
-            : MoveBounds(m_Selection, Matrix4x4.identity).center;
+            : MoveBounds(DriverParts(m_Selection), Matrix4x4.identity).center;
 
         private bool CanEditMeshPivot(Vector3 point) =>
             !Dragging && !m_Sweeping && m_StepTargets == null && m_Selection.Count > 0 &&
@@ -238,7 +299,7 @@ namespace TiltBrush
 
         private void DrawSelectionSnap(List<FaceHit> targets, Matrix4x4 motion)
         {
-            foreach (var h in targets) DrawSnapWire(h.Mesh, motion * h.NativeMeshToWorld);
+            foreach (var h in targets) DrawSnapWire(h.Mesh, MeshMotion(h, motion) * h.NativeMeshToWorld);
         }
 
         private Matrix4x4 HandleTransform(Vector3 point, bool snap, bool preview, out Quaternion turn)
@@ -327,6 +388,7 @@ namespace TiltBrush
                 CancelGesture();
                 return;
             }
+            if (idle) CollectSymmetry(desktop);
             var handle = idle && !desktop && !m_Sweeping && m_Selection.Count > 0
                 ? UpdateHandleHover(ray.origin, down, MeshPivot) : Handle.None;
             bool handleHit = down && handle != Handle.None;
@@ -336,8 +398,7 @@ namespace TiltBrush
                 m_MovePivot = false;
                 m_MeshPivotLocal = null;
             }
-            bool found = handleHit || (idle && FindTarget(ray, desktop, false, out hover,
-                index: m_SnapGeometry));
+            bool found = handleHit || (idle && FindMeshTargets(ray, desktop, out hover));
             bool overMesh = idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found;
             List<FaceHit> hoverParts = null;
             if (RemovePickReleased(desktop, overMesh && m_Selection.Count > 0 ? hover : default))
@@ -361,8 +422,9 @@ namespace TiltBrush
                 if (!MeshSelected(hover))
                 {
                     m_Selection.Clear();
-                    AppendMeshGroup(hover, m_Selection);
+                    m_Selection.AddRange(m_HoverGroup);
                 }
+                BeginMeshFrames(m_Selection, handleHit);
                 m_Target = hover;
                 m_StartPosition = ray.origin;
                 m_StartRotation = rotation;
@@ -370,7 +432,7 @@ namespace TiltBrush
                 m_MirrorSigns = Vector3.one;
             }
             var targets = m_StepTargets ?? (m_Selection.Count > 0 ? m_Selection :
-                found ? hoverParts ?? HoverGroup(hover) : null);
+                found ? hoverParts ?? m_HoverGroup : null);
             if (!desktop) ShowPoint(ray.origin);
             else if (found) ShowElement(hover, Matrix4x4.identity);
             else if (m_Outline != null) m_Outline.enabled = false;
@@ -404,12 +466,17 @@ namespace TiltBrush
                 else CancelMeshMotion();
                 return;
             }
+            var driver = DriverParts(targets);
             bool constrained = m_MeshHandles.Active != Handle.None && m_MeshHandles.Active != Handle.Center;
             if (constrained || m_Sweeping ||
                 (m_StepTargets != null && ((step.x < 0) != m_GroupStep))) step = Vector2.zero;
             if (!Dragging && !m_Sweeping && (step.x > 0 || step.y != 0 || (step.x < 0 && targets.Count > 1)))
             {
-                m_StepTargets ??= new List<FaceHit>(targets);
+                if (m_StepTargets == null)
+                {
+                    m_StepTargets = new List<FaceHit>(targets);
+                    BeginMeshFrames(targets, onHandle: false);
+                }
                 m_GroupStep = step.x < 0;
                 // Scroll has no release event. Keep successive wheel steps in the same preview.
                 m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);
@@ -420,7 +487,7 @@ namespace TiltBrush
             {
                 float nextScale = desktop
                     ? Mathf.Clamp(m_MeshScale * Mathf.Pow(1.2f, step.y), 0.05f, 20)
-                    : StepMeshScale(targets, m_MeshScale, (int)step.y);
+                    : StepMeshScale(driver, m_MeshScale, (int)step.y);
                 if (!desktop && nextScale != m_MeshScale)
                     InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
                 m_MeshScale = nextScale;
@@ -435,7 +502,7 @@ namespace TiltBrush
                     m_MirrorFrame.SetColumn(3, new Vector4(0, 0, 0, 1));
                 }
                 var inverse = m_MirrorFrame.inverse;
-                var direction = inverse.MultiplyVector(ray.direction);
+                var direction = inverse.MultiplyVector(m_MeshInputFrame.MultiplyVector(ray.direction));
                 float x = Mathf.Abs(direction.x), y = Mathf.Abs(direction.y), z = Mathf.Abs(direction.z);
                 var sign = z >= x && z >= y ? new Vector3(-1, 1, 1) :
                     x >= y ? new Vector3(1, 1, -1) : new Vector3(1, -1, 1);
@@ -448,12 +515,21 @@ namespace TiltBrush
             var stepPivot = Vector3.zero;
             if (m_StepTargets != null || m_MeshScale != 1f || m_MirrorSigns != Vector3.one)
                 stepPivot = m_MeshPivotLocal.HasValue && m_Selection.Count > 0
-                    ? MeshPivot : MoveBounds(targets, Matrix4x4.identity).center;
+                    ? MeshPivot : MoveBounds(driver, Matrix4x4.identity).center;
             var worldTurn = Quaternion.identity;
             var motion = Matrix4x4.identity;
             if (!constrained)
             {
-                if (Dragging) motion = DragMotion(ray, rotation, desktop, delta, out worldTurn);
+                if (Dragging)
+                {
+                    motion = DragMotion(ray, rotation, desktop, delta, out worldTurn);
+                    if (!m_MeshInputFrame.isIdentity)
+                    {
+                        motion = InMeshFrame(m_MeshInputFrame, motion);
+                        if (!worldTurn.Equals(Quaternion.identity))
+                            worldTurn = InMeshFrame(m_MeshInputFrame, Matrix4x4.Rotate(worldTurn)).rotation;
+                    }
+                }
                 if (m_MeshScale != 1f || m_MirrorSigns != Vector3.one)
                 {
                     if (m_MirrorSigns == Vector3.one) motion *= ScaleAroundPivot(stepPivot, m_MeshScale);
@@ -466,11 +542,11 @@ namespace TiltBrush
             }
             if (constrained)
                 motion = ConstrainedHandleMotion(ray.origin, snapPressure, !held, out worldTurn);
-            else if (Dragging && targets.Count == 1)
+            else if (Dragging && driver.Count == 1)
             {
                 var target = targets[0];
                 var from = motion * target.NativeMeshToWorld;
-                if (!UpdatePlacementSnap(target.Mesh, target.Widget, from, snapPressure, !held, desktop, out var correction))
+                if (!UpdatePlacementSnap(target.Mesh, target.Widget, from, snapPressure, !held, desktop, out var correction, motion))
                 {
                     CancelMeshMotion();
                     return;
@@ -488,14 +564,14 @@ namespace TiltBrush
                     var localTurn = Quaternion.Inverse(canvas.rotation) * worldTurn * canvas.rotation;
                     m_GroupSnapTurn = BlocksSnapPose.StickyTurn(localTurn, m_GroupSnapTurn);
                     var turn = canvas.rotation * m_GroupSnapTurn * Quaternion.Inverse(canvas.rotation);
-                    var pivot = desktop ? m_Target.Point : ray.origin;
+                    var pivot = desktop ? m_Target.Point : m_MeshInputFrame.MultiplyPoint3x4(ray.origin);
                     var snappedMotion = Matrix4x4.TRS(pivot, turn * Quaternion.Inverse(worldTurn), Vector3.one) *
                         Matrix4x4.Translate(-pivot) * motion;
 
                     // Form the bounds in canvas space after rotation, so rotated
                     // canvases and groups with different part sizes snap as a unit.
                     var frame = canvas.worldToLocalMatrix * snappedMotion;
-                    var bounds = MoveBounds(targets, frame);
+                    var bounds = MoveBounds(driver, frame);
                     var offset = BlocksSnapPose.GridOffset(bounds, SelectionManager.m_Instance.ConfiguredSnappingGridSize);
                     snappedMotion = Matrix4x4.Translate(canvas.TransformVector(offset)) * snappedMotion;
                     if (m_SnapLocked)
@@ -514,7 +590,7 @@ namespace TiltBrush
             // document. Keep deliberate clones, handle edits and snap steps exact.
             if (!desktop && Dragging && !Cloning && !m_SnapLocked && m_MeshHandles.Active == Handle.None &&
                 m_MeshScale == 1f && m_MirrorSigns == Vector3.one &&
-                WithinHandJitter(MoveBounds(targets, Matrix4x4.identity), motion))
+                WithinHandJitter(MoveBounds(driver, Matrix4x4.identity), motion))
             {
                 motion = Matrix4x4.identity;
                 worldTurn = Quaternion.identity;
@@ -563,7 +639,7 @@ namespace TiltBrush
             }
             else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && Cloning);
             foreach (var h in targets)
-                DrawWire(h.Mesh, motion * h.NativeMeshToWorld);
+                DrawWire(h.Mesh, MeshMotion(h, motion) * h.NativeMeshToWorld);
         }
 
         private static bool WithinHandJitter(Bounds bounds, Matrix4x4 motion)
@@ -679,16 +755,17 @@ namespace TiltBrush
                 var meshIds = clone ? BlocksModelImporter.MeshIds(doc) : null;
                 var groupIds = clone ? BlocksModelImporter.GroupIds(doc) : null;
                 var groups = clone ? new Dictionary<int, int>() : null;
-                Vector3 translation = motion.GetColumn(3);
-                bool translateOnly = motion.Equals(Matrix4x4.Translate(translation));
+                var turn = Matrix4x4.Rotate(worldTurn);
                 bool rotate = !worldTurn.Equals(Quaternion.identity);
                 foreach (var h in targets)
                 {
                     if (!h.Matches(doc)) return null;
                     var frame = h.NativeMeshToWorld;
                     var inverse = frame.inverse;
-                    var local = translateOnly ? Matrix4x4.Translate(inverse.MultiplyVector(translation))
-                        : inverse * motion * frame;
+                    var partMotion = MeshMotion(h, motion);
+                    Vector3 translation = partMotion.GetColumn(3);
+                    var local = partMotion.Equals(Matrix4x4.Translate(translation))
+                        ? Matrix4x4.Translate(inverse.MultiplyVector(translation)) : inverse * partMotion * frame;
                     var mesh = h.Mesh;
                     var offset = clone ? origin : mesh.offset;
                     int group = mesh.groupId;
@@ -705,7 +782,7 @@ namespace TiltBrush
                     var rotation = mesh.rotation;
                     if (rotate)
                     {
-                        var localTurn = (inverse * Matrix4x4.Rotate(worldTurn) * frame).rotation;
+                        var localTurn = (inverse * MeshMotion(h, turn) * frame).rotation;
                         local = Matrix4x4.Rotate(Quaternion.Inverse(localTurn)) * local;
                         rotation *= localTurn;
                     }
@@ -718,7 +795,7 @@ namespace TiltBrush
                 return meshes;
             }, selectedSlots: indices);
             if (!changed || !keepSelection) return null;
-            return ResolveMeshSelection(canvas, indices, stamp ? targets[0].Mesh : null);
+            return ResolveMeshSelection(canvas, indices, stamp ? targets[0].Mesh : null, targets);
         }
 
         internal bool HasMeshSelection => MeshMode && m_Selection.Count > 0;
@@ -739,7 +816,8 @@ namespace TiltBrush
             tool.EatInput();
         }
 
-        private List<FaceHit> ResolveMeshSelection(CanvasScript canvas, List<int> indices, MMesh stampSource = null)
+        private List<FaceHit> ResolveMeshSelection(CanvasScript canvas, List<int> indices, MMesh stampSource = null,
+            List<FaceHit> previous = null)
         {
             // The edit can replace the owning widget, the part transforms and the meshes.
             var owner = ModelWidget.LayerBlocksModel(canvas);
@@ -754,6 +832,7 @@ namespace TiltBrush
                 var mesh = owner.EditableBlocksDocument.meshes[index];
                 selection.Add(new FaceHit
                 {
+                    Pointer = previous == null ? 0 : previous[selection.Count].Pointer,
                     DocumentIndex = index, Widget = owner, Mesh = mesh, Face = mesh.GetFaces().First(),
                     Part = partTransform, LocalToWorld = partTransform.localToWorldMatrix
                 });

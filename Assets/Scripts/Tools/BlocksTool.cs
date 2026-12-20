@@ -281,6 +281,8 @@ namespace TiltBrush
             if (m_Material != null) m_Material.color = Color.cyan;
             m_MeshHandles.End();
             m_HoverGroup.Clear();
+            m_DriverParts.Clear();
+            m_MeshFrames.Clear();
             m_MovePivot = false;
             if (!keepSelection)
             {
