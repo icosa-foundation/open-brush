@@ -229,7 +229,7 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => new[] { original, retained },
                     _ => false, out var previous));
                 var edits = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, drawing.ContentRevision)
-                    { SelectionEdit = true };
+                    { MayChangeMembership = true };
                 edits.Strokes.UnionWith(new[] { original, copy });
                 drawing.MarkContentChanged();
                 edits.After = drawing.ContentRevision;
@@ -248,6 +248,50 @@ namespace TiltBrush.Tests
                 Assert.AreNotEqual(previous.Drawings[0].Strokes[0].Points[0].Position, expected.Points[0].Position);
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void DeferredEraseAndUndoReuseUntouchedPaintOnAHold()
+        {
+            var memory = new LinkedList<Stroke>();
+            var marks = new[] { MakeStroke(Quill.BRUSH_QUILL_CYLINDER), MakeStroke(Quill.BRUSH_QUILL_CUBE),
+                MakeStroke(Quill.BRUSH_QUILL_ELLIPSE), MakeStroke(Quill.BRUSH_QUILL_RIBBON) };
+            for (int i = 0; i < marks.Length; ++i)
+            {
+                marks[i].m_MemoryOrder = i;
+                memory.AddLast(marks[i].m_NodeByTime);
+            }
+            var id = new AnimationDrawingId(1);
+            var drawing = new FrameDrawing(id, marks, TrTransform.identity);
+            var track = new AnimationTimelineModel.Track(1, true, false, 3,
+                new List<AnimationTimelineModel.Span>
+                {
+                    new AnimationTimelineModel.Span(0, 3, new AnimationTimelineModel.FrameValue(id))
+                });
+            Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing,
+                _ => throw new InvalidOperationException(), _ => false, out var original));
+            var previous = original;
+            foreach (bool undo in new[] { false, true, false })
+            {
+                var edits = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, drawing.ContentRevision)
+                    { MayChangeMembership = true };
+                foreach (int i in new[] { 0, 2 })
+                {
+                    edits.Strokes.Add(marks[i]);
+                    if (undo) memory.AddLast(marks[i].m_NodeByTime);
+                    else memory.Remove(marks[i].m_NodeByTime);
+                }
+                drawing.MarkContentChanged();
+                edits.After = drawing.ContentRevision;
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing,
+                    _ => throw new InvalidOperationException(), _ => false, out var current, previous, changes: edits));
+                Assert.IsTrue(current.TryGetStrokeOrder(drawing, out var order));
+                CollectionAssert.AreEqual(undo ? marks : new[] { marks[1], marks[3] }, order);
+                Assert.AreSame(original.Drawings[0].Strokes[1].Points, current.Drawings[0].Strokes[undo ? 1 : 0].Points);
+                Assert.AreSame(original.Drawings[0].Strokes[3].Points, current.Drawings[0].Strokes[undo ? 3 : 1].Points);
+                CollectionAssert.AreEqual(original.Frames, current.Frames);
+                previous = current;
+            }
         }
 
         [Test]

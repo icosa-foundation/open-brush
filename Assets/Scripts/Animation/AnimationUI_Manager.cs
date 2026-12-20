@@ -556,8 +556,8 @@ namespace TiltBrush.FrameAnimation
             {
                 if (m_ImmPaintEdit?.Drawing == strokeOwner && brush.m_Stroke.m_Type == Stroke.Type.NotCreated)
                 {
-                    SyncDeferredVisibility(m_ImmPaintEdit, brush.m_Stroke);
-                    MarkDrawingContentChanged(strokeOwner, preserveEdit: true);
+                    var changes = MarkStrokeChange(strokeOwner, preserveEdit: true);
+                    SyncDeferredVisibility(m_ImmPaintEdit, brush.m_Stroke, changes);
                     return true;
                 }
                 MarkStrokeMembershipChanged(strokeOwner, brush.m_Stroke);
@@ -583,10 +583,10 @@ namespace TiltBrush.FrameAnimation
                     erased.m_TargetStroke.m_Type == Stroke.Type.NotCreated;
                 if (DeferredDelete(leaf) || (group != null && group.All(DeferredDelete)))
                 {
-                    if (group == null) SyncDeferredVisibility(edit, ((DeleteStrokeCommand)leaf).m_TargetStroke);
+                    var changes = MarkStrokeChange(edit.Drawing, preserveEdit: true);
+                    if (group == null) SyncDeferredVisibility(edit, ((DeleteStrokeCommand)leaf).m_TargetStroke, changes);
                     else foreach (var child in group)
-                        SyncDeferredVisibility(edit, ((DeleteStrokeCommand)child).m_TargetStroke);
-                    MarkDrawingContentChanged(edit.Drawing, preserveEdit: true);
+                        SyncDeferredVisibility(edit, ((DeleteStrokeCommand)child).m_TargetStroke, changes);
                     return true;
                 }
             }
@@ -619,7 +619,7 @@ namespace TiltBrush.FrameAnimation
                 {
                     var changes = MarkStrokeChange(ownerDrawing);
                     changes.Strokes.UnionWith(selectionTargets);
-                    changes.SelectionEdit = true;
+                    changes.MayChangeMembership = true;
                     return true;
                 }
             }
@@ -821,10 +821,10 @@ namespace TiltBrush.FrameAnimation
         }
 
         private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing,
-            bool maskedTransfer = false, bool deferredRepaint = false)
+            bool preserveEdit = false, bool deferredRepaint = false)
         {
             long before = drawing.ContentRevision;
-            MarkDrawingContentChanged(drawing, preserveEdit: maskedTransfer || deferredRepaint);
+            MarkDrawingContentChanged(drawing, preserveEdit || deferredRepaint);
             if (m_ImmStrokeChanges?.Drawing != drawing || m_ImmStrokeChanges.After != before)
             {
                 m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before)
@@ -1900,8 +1900,13 @@ namespace TiltBrush.FrameAnimation
         private ImmPaintEdit m_ImmPaintEdit;
         private Stroke m_FirstImmStroke;
 
-        private static void SyncDeferredVisibility(ImmPaintEdit edit, Stroke stroke)
+        private static void SyncDeferredVisibility(ImmPaintEdit edit, Stroke stroke,
+            ImmAnimationTrackSnapshot.StrokeChanges changes)
         {
+            // The mask gives immediate feedback. Keep the affected strokes until publication
+            // so leaving the frame or undoing a published erase can send one batch to IMM.
+            changes.MayChangeMembership = true;
+            changes.Strokes.Add(stroke);
             if (!stroke.IsDeferredPaint) edit.MaskDirty |= edit.Masked.Add(stroke);
             else if (edit.Masked.Remove(stroke)) edit.MaskDirty = true;
             // A newer projection may have already dropped the hidden stroke.
@@ -4245,7 +4250,7 @@ namespace TiltBrush.FrameAnimation
             var changes = m_ImmStrokeChanges;
             var selection = SelectionManager.m_Instance;
             if (selection == null || selection.SelectedWidgets.Any() || changes == null ||
-                !changes.HasTransfers || changes.SelectionEdit || m_VerifyImmGeometry ||
+                !changes.HasTransfers || changes.MayChangeMembership || m_VerifyImmGeometry ||
                 changes.Drawing.ContentRevision != changes.After ||
                 changes.After - changes.Before != changes.Strokes.Count) return false;
 

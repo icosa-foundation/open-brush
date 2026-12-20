@@ -110,7 +110,7 @@ namespace TiltBrush.FrameAnimation
             internal readonly FrameDrawing Drawing;
             internal readonly long Before;
             internal long After;
-            internal bool SelectionEdit;
+            internal bool MayChangeMembership;
             internal bool HasTransfers;
             internal bool OnlyDeferredRepaints;
             internal readonly HashSet<Stroke> Strokes = new(new ReferenceComparer<Stroke>());
@@ -681,9 +681,9 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        // A selection command can pass through the selection canvas several times before the
-        // next preview. Only a pure ordered insertion or removal can reuse the packed drawing.
-        private static bool TryProjectSelectionEdit(StrokeChanges edits, Stroke[] before, Stroke[] after,
+        // Masked erases and selection commands can be undone before the next preview.
+        // Compare the final orders and only publish a pure ordered insertion or removal.
+        private static bool TryProjectMembershipBatch(StrokeChanges edits, Stroke[] before, Stroke[] after,
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;
@@ -742,8 +742,8 @@ namespace TiltBrush.FrameAnimation
             ImmLivePaintTrack.Drawing previous, out ImmLivePaintTrack.Drawing result)
         {
             result = null;
-            if (edits.SelectionEdit && before.Length != after.Length)
-                return TryProjectSelectionEdit(edits, before, after, previous, out result);
+            if (edits.MayChangeMembership && before.Length != after.Length)
+                return TryProjectMembershipBatch(edits, before, after, previous, out result);
             if (before != after && !before.SequenceEqual(after)) return false;
             using var projection = TransformProjectionMarker.Auto();
             var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(edits.Strokes.Count);
