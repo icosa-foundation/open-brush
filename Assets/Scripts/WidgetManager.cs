@@ -1670,10 +1670,13 @@ namespace TiltBrush
 
         private Vector3? m_PreviousBrush, m_PreviousWand;
         private int m_LastGestureFrame = -1;
+        private const double kLookAtIntervalSeconds = 0.5;
+        private double m_NextLookAtCheck;
 
         internal void ResetTriggerContacts()
         {
             m_PreviousBrush = m_PreviousWand = null;
+            m_NextLookAtCheck = 0;
             foreach (var item in m_PortalWidgets)
                 if (item.WidgetScript != null) item.WidgetScript.ResetContact();
         }
@@ -1691,17 +1694,23 @@ namespace TiltBrush
             m_PreviousWand = wand;
             m_LastGestureFrame = Time.frameCount;
 
+            double now = Time.unscaledTimeAsDouble;
+            bool checkLookAt = now >= m_NextLookAtCheck;
             TriggerWidgetBase lookedAt = null;
-            float nearest = float.MaxValue;
-            foreach (var item in m_PortalWidgets)
+            if (checkLookAt)
             {
-                var trigger = item.WidgetScript;
-                if (trigger == null || !trigger.isActiveAndEnabled || trigger.Settings.Gesture != TriggerGesture.LookAt)
-                    continue;
-                if (trigger.LookHit(head, out var hit) && hit.distance < nearest)
+                m_NextLookAtCheck = now + kLookAtIntervalSeconds;
+                float nearest = float.MaxValue;
+                foreach (var item in m_PortalWidgets)
                 {
-                    nearest = hit.distance;
-                    lookedAt = trigger;
+                    var trigger = item.WidgetScript;
+                    if (trigger == null || !trigger.isActiveAndEnabled || trigger.Settings.Gesture != TriggerGesture.LookAt)
+                        continue;
+                    if (trigger.LookHit(head, out var hit) && hit.distance < nearest)
+                    {
+                        nearest = hit.distance;
+                        lookedAt = trigger;
+                    }
                 }
             }
 
@@ -1716,6 +1725,8 @@ namespace TiltBrush
                     trigger.ResetContact();
                     continue;
                 }
+                // Preserve focus between samples so a sustained look only fires once.
+                if (trigger.Settings.Gesture == TriggerGesture.LookAt && !checkLookAt) continue;
                 bool focused = trigger.Settings.Gesture == TriggerGesture.LookAt ? trigger == lookedAt : trigger == pointed;
                 if (!trigger.UpdateGesture(brushHand, wandHand, head.origin, focused)) continue;
                 (matches ??= new List<TriggerWidgetBase>()).Add(trigger);
