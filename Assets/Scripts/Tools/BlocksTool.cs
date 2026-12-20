@@ -832,7 +832,7 @@ namespace TiltBrush
         private static Vector3 BoxCorner(Vector3 min, Vector3 max, int i) =>
             new Vector3((i & 1) == 0 ? min.x : max.x, (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
 
-        private void ShowPlacement(Matrix4x4 frame, bool blocked)
+        private void ShowPlacement(Matrix4x4 frame, Color paint, bool blocked)
         {
             var choice = App.BrushColor.BlocksMaterial;
             bool shell = !blocked && choice == BlocksMaterialChoice.Color &&
@@ -851,6 +851,10 @@ namespace TiltBrush
                 m_ShapePreviewMaterial = new Material(Resources.Load<Shader>("Shaders/BlocksTargetTint"));
             m_Material.color = blocked ? Color.red : Color.cyan;
             var material = m_ShapePreviewMaterial;
+            // DrawMesh queues all copies with the same material. Capture each
+            // pointer's colour at submission time, including custom finishes.
+            m_PlacementTint ??= new MaterialPropertyBlock();
+            m_PlacementTint.Clear();
             if (!blocked && choice != BlocksMaterialChoice.Color)
             {
                 material = BlocksModelImporter.SlotMaterial((int)choice);
@@ -867,16 +871,20 @@ namespace TiltBrush
                     m_FinishPreviewRevision = App.BrushColor.BlocksPaintRevision;
                 }
                 material = m_FinishPreview;
+                paint.a = finish.Transparent ? finish.Opacity : 1;
+                m_PlacementTint.SetColor("_Color", paint);
+                m_PlacementTint.SetColor("_BaseColor", paint);
+                m_PlacementTint.SetColor("_BaseColorFactor", paint);
             }
             else
             {
-                Color tint = blocked ? Color.red : App.BrushColor.BlocksColor;
+                Color tint = blocked ? Color.red : paint;
                 tint.a = 0.6f;
-                material.SetColor("_Tint", tint);
+                m_PlacementTint.SetColor("_Tint", tint);
             }
             // FillMesh emits Open Brush units. The topology wire uses native metres.
             Graphics.DrawMesh(m_ShapePreviewMesh, frame * Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS),
-                material, gameObject.layer, null, 0, null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+                material, gameObject.layer, null, 0, m_PlacementTint, UnityEngine.Rendering.ShadowCastingMode.Off, false);
             DrawWire(ShapeMesh, frame);
         }
     }

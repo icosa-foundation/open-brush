@@ -96,44 +96,72 @@ namespace TiltBrush
             return false;
         }
 
-        internal string ShapePlacementIssue(CanvasScript canvas)
+        internal string ShapePlacementIssue(CanvasScript canvas, int count)
         {
             var issue = LayerEditIssue(canvas);
             if (issue != null) return issue;
             var meshes = EditableBlocksDocument.meshes;
-            return meshes.Count >= SerializationConsts.MAX_MESHES_PER_FILE && meshes.All(mesh => mesh.faceCount != 0)
+            int limit = SerializationConsts.MAX_MESHES_PER_FILE;
+            return meshes.Count + count > limit && meshes.Count(mesh => mesh.faceCount != 0) + count > limit
                 ? "This Blocks model has reached its mesh limit." : null;
         }
 
-        internal static ModelWidget PlaceBlocksShape(MMesh shape, Matrix4x4 frame)
+        internal static ModelWidget PlaceBlocksShapes(MMesh shape, Matrix4x4 frame,
+            IReadOnlyList<(Matrix4x4 Frame, Color Color)> placements)
         {
             var canvas = App.Scene.ActiveCanvas;
             var layerModel = LayerBlocksModel(canvas);
             if (layerModel != null)
             {
-                var issue = layerModel.ShapePlacementIssue(canvas);
+                var issue = layerModel.ShapePlacementIssue(canvas, placements.Count);
                 if (issue != null)
                 {
                     OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush, issue);
                     return null;
                 }
-                return layerModel.AppendBlocksShape(shape, frame) ? layerModel : null;
+                var toNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * layerModel.BlocksDisplayFrame().inverse;
+                return layerModel.EditBlocksDocument(source => AddPlacedShapes(source, shape, toNative, placements))
+                    ? layerModel : null;
             }
 
-            var document = new PeltzerFile(new Metadata("", "", ""), 1,
-                new List<PeltzerMaterial>(), new List<MMesh>());
-            var material = BlocksModelImporter.PaintMaterial(document, App.BrushColor.BlocksColor,
-                choice: App.BrushColor.BlocksMaterial, finish: App.BrushColor.BlocksFinish);
-            document.materials.Add(material);
-            // The widget carries uniform scale. Bake Fill's unequal dimensions into
-            // the first mesh, just as AppendBlocksShape does for an existing layer.
+            // Only the unsymmetrised frame defines the widget. Bake each pointer's
+            // reflection and unequal Fill dimensions into its own mesh.
             var size = frame.lossyScale;
             float uniform = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
-            document.meshes.Add(shape.CloneTransformed(Matrix4x4.Scale(size / uniform), 0, MMesh.GROUP_NONE,
-                Vector3.zero, Quaternion.identity, _ => material.materialId));
-            return PlaceBlocksDocument(document, "Blocks Model", canvas,
-                TrTransform.TRS(frame.MultiplyPoint3x4(Vector3.zero), frame.rotation, 1),
+            var pose = TrTransform.TRS(frame.MultiplyPoint3x4(Vector3.zero), frame.rotation, 1);
+            var worldToNative = Matrix4x4.TRS(pose.translation, pose.rotation, uniform * Vector3.one).inverse;
+            var document = AddPlacedShapes(null, shape, worldToNative, placements);
+            var error = document.SerializationLimitError();
+            if (error != null)
+            {
+                OutputWindowScript.Error(error);
+                return null;
+            }
+            return PlaceBlocksDocument(document, "Blocks Model", canvas, pose,
                 uniform / (canvas.Pose.scale * App.METERS_TO_UNITS));
+        }
+
+        private static PeltzerFile AddPlacedShapes(PeltzerFile source, MMesh shape, Matrix4x4 worldToNative,
+            IReadOnlyList<(Matrix4x4 Frame, Color Color)> placements)
+        {
+            var result = source == null
+                ? new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>())
+                : new PeltzerFile(source.metadata, source.zoomFactor,
+                    new List<PeltzerMaterial>(source.materials), new List<MMesh>(source.meshes));
+            var ids = BlocksModelImporter.MeshIds(result);
+            var origin = result.GetModelOrigin();
+            var reserved = BlocksModelImporter.ReservedMaterialIds(result);
+            foreach (var placement in placements)
+            {
+                var paint = BlocksModelImporter.PaintMaterial(result, placement.Color, reserved,
+                    App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish);
+                if (reserved.Add(paint.materialId)) result.materials.Add(paint);
+                result.meshes.Add(CopyBlocksPart(shape, ids.Next(), MMesh.GROUP_NONE,
+                    worldToNative * placement.Frame, _ => paint.materialId, origin));
+            }
+            if (source != null && result.materials.Count > source.materials.Count)
+                PruneUnusedBlocksMaterials(result.materials, result.meshes);
+            return result;
         }
 
         // Includes the X reflection on paired OBJ imports. Individual part
@@ -203,24 +231,6 @@ namespace TiltBrush
             if (remap == null) return;
             for (int i = 0; i < selectedSlots.Count; ++i)
                 if (selectedSlots[i] >= originalCount) selectedSlots[i] = remap[selectedSlots[i] - originalCount];
-        }
-
-        private bool AppendBlocksShape(MMesh shape, Matrix4x4 shapeToWorld)
-        {
-            var source = EditableBlocksDocument ?? Model.BlocksSource;
-            var worldToNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * BlocksDisplayFrame().inverse;
-            var frame = worldToNative * shapeToWorld;
-            var material = BlocksModelImporter.PaintMaterial(source, App.BrushColor.BlocksColor,
-                choice: App.BrushColor.BlocksMaterial, finish: App.BrushColor.BlocksFinish);
-            return EditBlocksMeshes(doc =>
-            {
-                var meshes = new List<MMesh>(doc.meshes);
-                int id = BlocksModelImporter.MeshIds(doc).Next();
-                // Preserve the import origin on save/reopen, just as Move/Clone does.
-                var origin = doc.GetModelOrigin();
-                meshes.Add(CopyBlocksPart(shape, id, MMesh.GROUP_NONE, frame, _ => material.materialId, origin));
-                return meshes;
-            }, material);
         }
 
         private static ModelWidget PlaceBlocksDocument(PeltzerFile document, string name, CanvasScript canvas,
@@ -371,27 +381,36 @@ namespace TiltBrush
         internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null,
             List<int> selectedSlots = null, BlocksSurfaceStroke stroke = null)
         {
+            return EditBlocksDocument(source =>
+            {
+                var meshes = edit(source);
+                if (meshes == null) return null;
+                var materials = source.materials;
+                if (material != null && !materials.Exists(m => m.materialId == material.materialId))
+                {
+                    materials = new List<PeltzerMaterial>(materials) { material };
+                    PruneUnusedBlocksMaterials(materials, meshes);
+                }
+                return new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
+            }, selectedSlots, stroke);
+        }
+
+        private bool EditBlocksDocument(Func<PeltzerFile, PeltzerFile> edit,
+            List<int> selectedSlots = null, BlocksSurfaceStroke stroke = null)
+        {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
             if (this is EditableModelWidget) return false;
             var source = EditableBlocksDocument ?? Model?.BlocksSource;
             if (source == null) return false;
-            var meshes = edit(source);
-            if (meshes == null) return false;
+            var after = edit(source);
+            if (after == null) return false;
+            var meshes = after.meshes;
             if (meshes.All(mesh => mesh.faceCount == 0))
             {
                 BlocksSurfaceStroke.Record(new HideWidgetCommand(this), stroke);
                 return true;
             }
-            // Share immutable, unaffected meshes between revisions, duplicates and the catalog.
-            var materials = source.materials;
-            if (material != null && !materials.Exists(m => m.materialId == material.materialId))
-            {
-                materials = new List<PeltzerMaterial>(materials);
-                materials.Add(material);
-                PruneUnusedBlocksMaterials(materials, meshes);
-            }
-            var after = new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
             SeparateBlocksSolids(source, after, selectedSlots);
             PlaceAddedParts(source, meshes, selectedSlots);
             string limitError = after.SerializationLimitError(source);

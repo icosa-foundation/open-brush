@@ -13,6 +13,22 @@ namespace TiltBrush
     public partial class BlocksTool
     {
         private const float FillDelay = 0.3f;
+        private readonly List<Matrix4x4> m_SymmetryMatrices = new();
+        private readonly List<(Matrix4x4 Frame, Color Color)> m_Placements = new();
+        private MaterialPropertyBlock m_PlacementTint;
+
+        private void CollectSymmetry(bool desktop)
+        {
+            var pointers = PointerManager.m_Instance;
+            if (!desktop && pointers != null)
+            {
+                pointers.GetGeometrySymmetryMatrices(m_SymmetryMatrices);
+                return;
+            }
+            m_SymmetryMatrices.Clear();
+            m_SymmetryMatrices.Add(Matrix4x4.identity);
+        }
+
         private CanvasScript m_InsertionCanvas;
         private Matrix4x4 m_InsertStart, m_InsertPreview;
         private Vector3 m_InsertTip, m_FillScale, m_FillDirection;
@@ -24,7 +40,9 @@ namespace TiltBrush
         {
             var canvas = App.Scene.ActiveCanvas;
             bool boolean = Mode == EditMode.Boolean;
-            bool blocked = !desktop && !boolean && ModelWidget.LayerBlocksModel(canvas)?.ShapePlacementIssue(canvas) != null;
+            if (!boolean) CollectSymmetry(desktop);
+            int count = m_SymmetryMatrices.Count;
+            bool blocked = !desktop && !boolean && ModelWidget.LayerBlocksModel(canvas)?.ShapePlacementIssue(canvas, count) != null;
             int previousScale = desktop ? m_DesktopCutterSteps : m_ShapeSizeCm;
             bool wasLocked = m_SnapLocked;
             bool commit = down;
@@ -79,9 +97,20 @@ namespace TiltBrush
                 UpdateBoolean(frame, commit, commit || down || resized || wasLocked != m_SnapLocked);
                 return;
             }
-            ShowPlacement(frame, blocked);
+            var paint = App.BrushColor.BlocksColor;
+            m_Placements.Clear();
+            for (int i = 0; i < count; ++i)
+            {
+                // Mirror the finished frame, including Fill and snapping. A coincident
+                // copy still belongs to its own pointer and remains independent.
+                var pose = m_SymmetryMatrices[i] * frame;
+                var color = count > 1 && PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.MultiMirror
+                    ? PointerManager.m_Instance.CalcColorShift(paint, (float)i / count) : paint;
+                m_Placements.Add((pose, color));
+                ShowPlacement(pose, color, blocked);
+            }
             if (!commit) return;
-            var placed = ModelWidget.PlaceBlocksShape(PlacementGeometry(), frame);
+            var placed = ModelWidget.PlaceBlocksShapes(PlacementGeometry(), frame, m_Placements);
             if (placed == null) return;
             if (m_HasSnapPreview && !RefreshSnapReference()) ClearMoveSnap();
             if (!desktop) InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
