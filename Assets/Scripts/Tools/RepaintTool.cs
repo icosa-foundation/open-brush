@@ -86,6 +86,12 @@ namespace TiltBrush
             // Rebrush, resize and jitter have no voxel equivalent.
             if (!PointerManager.m_Instance.RecolorOn || widget is not ModelWidget modelWidget ||
                 modelWidget.Pinned || m_RecoloredVoxWidgets.Contains(modelWidget)) return false;
+            if (modelWidget is EditableModelWidget shape)
+            {
+                bool repainted = SketchMemoryScript.m_Instance.MemorizeShapeRepaint(shape, PointerManager.m_Instance.PointerColor);
+                if (repainted) { PlayModifyStrokeSound(); }
+                return repainted;
+            }
             var document = m_VoxTarget.GetDocument(modelWidget);
             if (document == null) return false;
             Color32 color = App.BrushColor.CurrentColor;

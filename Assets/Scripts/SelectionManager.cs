@@ -33,6 +33,9 @@ namespace TiltBrush
         private SnapGrid3D m_SnapGridVisualization;
 
         [SerializeField] private SelectionWidget m_SelectionWidget;
+        internal SelectionWidget TransformWidget => HasSelection ? m_SelectionWidget : null;
+        internal GrabWidget SoleSelectedWidget => m_SelectedStrokes.Count == 0 && m_SelectedWidgets.Count == 1
+            ? m_SelectedWidgets.First() : null;
 
         // These are up-to-date mappings from groups to strokes and widgets in the scene. Ie., strokes
         // and widgets that have been disabled will still be in these mappings. These mappings do not
@@ -1480,6 +1483,16 @@ namespace TiltBrush
             return App.ActiveCanvas.transform.localToWorldMatrix.MultiplyPoint3x4(roundedCanvasPos);
         }
 
+        internal bool RotationSnapEnabled(int axis) => axis switch
+        {
+            0 => m_EnableSnapRotationX,
+            1 => m_EnableSnapRotationY,
+            2 => m_EnableSnapRotationZ,
+            _ => false
+        };
+
+        internal static float QuantizeDegrees(float angle, float step) => Mathf.Round(angle / step) * step;
+
         public Quaternion QuantizeAngle(Quaternion rotation)
         {
             return QuantizeAngle(rotation, SnappingAngle, useEnabledAxes: true);
@@ -1489,13 +1502,12 @@ namespace TiltBrush
             Quaternion rotation, float snapAngle, bool useEnabledAxes)
         {
             if (snapAngle == 0) return rotation;
-            float round(float val) { return Mathf.Round(val / snapAngle) * snapAngle; }
 
             Vector3 euler = rotation.eulerAngles;
             euler = new Vector3(
-                !useEnabledAxes || m_EnableSnapRotationX ? round(euler.x) : euler.x,
-                !useEnabledAxes || m_EnableSnapRotationY ? round(euler.y) : euler.y,
-                !useEnabledAxes || m_EnableSnapRotationZ ? round(euler.z) : euler.z
+                !useEnabledAxes || RotationSnapEnabled(0) ? QuantizeDegrees(euler.x, snapAngle) : euler.x,
+                !useEnabledAxes || RotationSnapEnabled(1) ? QuantizeDegrees(euler.y, snapAngle) : euler.y,
+                !useEnabledAxes || RotationSnapEnabled(2) ? QuantizeDegrees(euler.z, snapAngle) : euler.z
             );
             return Quaternion.Euler(euler);
         }

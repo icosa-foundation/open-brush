@@ -401,6 +401,10 @@ namespace TiltBrush
             set { }
         }
 
+        // Axis-resize limits are world-space extents. Media widgets can store uniform size as
+        // a scale factor instead, so their axis limits need not equal GetWidgetSizeRange().
+        public virtual Vector2 GetAxisSizeRange() => GetWidgetSizeRange();
+
         /// Returns Axis.Invalid unless the widget is currently being manipulated
         /// along a specific axis.
         ///
@@ -520,6 +524,7 @@ namespace TiltBrush
         {
             if (value != m_UserTwoHandGrabbing)
             {
+                m_UserTwoHandGrabbing = value;
                 if (value)
                 {
                     Vector3 vPrimary = InputManager.Controllers[(int)primary].Transform.position;
@@ -1192,13 +1197,56 @@ namespace TiltBrush
             }
         }
 
+        internal Vector3 HandleCenter => m_BoxCollider != null
+            ? m_BoxCollider.transform.TransformPoint(m_BoxCollider.center) : GrabTransform_GS.position;
+
+        // Opt in only for dimensions with an actual non-uniform resize command.
+        internal virtual Axis HandleScaleAxis(int index, out float extent)
+        {
+            extent = 0;
+            return Axis.Invalid;
+        }
+
+        // Both handles and two-hand grabs resize the actual shape in global units.
+        // For coupled axes the hands define the direction within the resize plane.
+        protected Axis DimensionScaleAxis(Axis axis, Vector3 dimensions, Vector3 handDelta,
+            out Vector3 direction, out float extent)
+        {
+            if (axis == Axis.Invalid)
+            {
+                direction = Vector3.zero;
+                extent = 0;
+                return axis;
+            }
+            float scale = Mathf.Abs(TrTransform.FromTransform(transform.parent).scale);
+            if (axis <= Axis.Z)
+            {
+                var unit = Vector3.zero;
+                unit[(int)axis] = 1;
+                direction = transform.TransformDirection(unit);
+                extent = scale * dimensions[(int)axis];
+            }
+            else
+            {
+                // YZ, XZ and XY omit X, Y and Z respectively.
+                int normal = (int)axis - (int)Axis.YZ;
+                var unit = Vector3.zero;
+                unit[normal] = 1;
+                direction = Vector3.ProjectOnPlane(handDelta, transform.TransformDirection(unit)).normalized;
+                extent = scale * Mathf.Max(dimensions[(normal + 1) % 3], dimensions[(normal + 2) % 3]);
+            }
+            return axis;
+        }
+
+        internal bool ConstrainedHandleActive { get; set; }
+
         /// Pass a global-space transform.
         /// scale is currently ignored. Use RecordAndSetSize() instead.
         /// If you call multiple RecordAndSet* methods, this must be the final one you call.
         virtual public void RecordAndSetPosRot(TrTransform inputXf)
         {
             // Refresh snap input and enter/exit snapping state.
-            if (m_AllowSnapping)
+            if (m_AllowSnapping && !ConstrainedHandleActive)
             {
                 bool snapPanelSettingsActive = IsSnapPanelSettingsActive();
                 bool quickSnapPressed = IsQuickSnapPressed();
@@ -1219,9 +1267,10 @@ namespace TiltBrush
                 }
             }
 
+            // A second grid/guide snap could move the pivot off the chosen axis.
             var xf_GS = GetDesiredTransform(inputXf);
 
-            if (WidgetManager.m_Instance.m_EnableSnapToGuides)
+            if (!ConstrainedHandleActive && WidgetManager.m_Instance.m_EnableSnapToGuides)
             {
                 MagnetizeToStencils(ref xf_GS);
             }
@@ -1336,12 +1385,25 @@ namespace TiltBrush
 
         protected virtual bool SnapButtonConflictsWithDuplicate => false;
 
+        // The gripping hand keeps Pin and Duplicate. The opposite trigger is free
+        // only during a one-handed selection-tool grab, never while scaling two-handed.
+        private bool SelectionQuickSnapPressed()
+        {
+            if (!m_UserInteracting || this is PanelWidget ||
+                SketchSurfacePanel.m_Instance.GetCurrentToolType() != BaseTool.ToolType.SelectionTool ||
+                SketchControlsScript.m_Instance.IsUserTwoHandGrabbingWidget())
+            {
+                return false;
+            }
+            var other = m_InteractingController == InputManager.ControllerName.Brush
+                ? InputManager.Wand : InputManager.Brush;
+            return other.IsTrackedObjectValid && !other.GetControllerGrip() && other.IsTrigger();
+        }
+
         private bool IsQuickSnapPressed()
         {
-            return !SnapButtonConflictsWithDuplicate &&
-                InputManager.Controllers[(int)m_InteractingController].GetCommand(
-                    InputManager.SketchCommands.MenuContextClick) &&
-                SketchControlsScript.m_Instance.ShouldRespondToPadInput(m_InteractingController);
+            return SelectionQuickSnapPressed() || (!SnapButtonConflictsWithDuplicate &&
+                SelectionManager.m_Instance.IsQuickSnapPressed(m_InteractingController));
         }
 
         private bool IsSnapPanelSettingsActive()
@@ -1393,7 +1455,7 @@ namespace TiltBrush
 
             if (SelectionManager.m_Instance.CurrentSnapAngleIndex != 0)
             {
-                Quaternion snappedRotation_GS = GetConfiguredSnapRotation_GS(xf_GS.rotation);
+                Quaternion snappedRotation_GS = GetSnapRotation_GS(xf_GS.rotation);
                 if (snappedRotation_GS != xf_GS.rotation)
                 {
                     outXf_GS.rotation = snappedRotation_GS;
@@ -1444,12 +1506,21 @@ namespace TiltBrush
             return outXf_GS;
         }
 
+        // Axes to align, expressed relative to the grabbed widget.
+        protected virtual Quaternion SnapFrame => Quaternion.identity;
+        internal Quaternion HandleOrientation_GS => GrabTransform_GS.rotation * SnapFrame;
+
         private Quaternion GetSnapRotation_GS(Quaternion rotation_GS)
         {
-            return SelectionManager.m_Instance.CurrentSnapAngleIndex != 0
-                ? GetConfiguredSnapRotation_GS(rotation_GS)
-                : GetLegacySnapRotation_GS(rotation_GS);
+            Quaternion frame = SnapFrame;
+            Quaternion target = rotation_GS * frame;
+            Quaternion snapped = SelectionManager.m_Instance.CurrentSnapAngleIndex != 0
+                ? GetConfiguredSnapRotation_GS(target)
+                : GetLegacySnapRotation_GS(target);
+            return snapped * Quaternion.Inverse(frame);
         }
+
+        internal float SnapReleaseAngle(float step) => step * (m_ValidSnapRotationStickyAngle / 90f);
 
         private Quaternion GetConfiguredSnapRotation_GS(Quaternion rotation_GS)
         {
@@ -1457,8 +1528,7 @@ namespace TiltBrush
             Quaternion nearestSnapRotation_CS = SelectionManager.m_Instance.QuantizeAngle(rot_CS);
 
             float snapAngle = SelectionManager.m_Instance.SnappingAngle;
-            float stickiness = m_ValidSnapRotationStickyAngle / 90f;
-            float stickyAngle = snapAngle * stickiness;
+            float stickyAngle = SnapReleaseAngle(snapAngle);
             if (nearestSnapRotation_CS != m_PrevSnapRotation)
             {
                 float a = Quaternion.Angle(rotation_GS, App.Scene.Pose.rotation * m_PrevSnapRotation);
@@ -1580,7 +1650,7 @@ namespace TiltBrush
         {
             TrTransform outXf_GS = xf_GS;
 
-            if (AllowSnapping())
+            if (!ConstrainedHandleActive && AllowSnapping())
             {
                 outXf_GS = GetSnappedTransform(xf_GS);
 

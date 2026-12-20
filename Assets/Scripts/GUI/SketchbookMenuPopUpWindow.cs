@@ -36,7 +36,8 @@ namespace TiltBrush
             foreach (OptionButton button in optionButtons)
             {
                 // The context menu button should only be enabled for valid sketches
-                if (iCommandParam == -1)
+                if (iCommandParam == -1 || (m_SketchSetType == SketchSetType.Maquette &&
+                    button.m_Command == SketchControlsScript.GlobalCommands.DeleteSketch))
                 {
                     button.SetButtonAvailable(false);
                 }

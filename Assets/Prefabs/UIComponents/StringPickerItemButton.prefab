@@ -116,7 +116,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 2.96, y: 0.58, z: 0.01}
+  m_Size: {x: 3.32, y: 0.58, z: 0.01}
   m_Center: {x: 0, y: 0, z: -0.01}
 --- !u!114 &114956902985176716
 MonoBehaviour:
@@ -160,8 +160,8 @@ MonoBehaviour:
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
-  m_ZAdjustClick: 0.05
-  m_HoverScale: 1.1
+  m_ZAdjustClick: 0.01
+  m_HoverScale: 1.06
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   references:
@@ -194,7 +194,7 @@ Transform:
   m_GameObject: {fileID: 4664756430529040285}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0.7071068, w: 0.7071068}
-  m_LocalPosition: {x: 1.107, y: 0, z: 0.035742}
+  m_LocalPosition: {x: 1.29, y: 0, z: -0.009}
   m_LocalScale: {x: 0.31057, y: 0.31057, z: 0.31057}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -285,7 +285,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0.5, y: -0.5, z: 0.5, w: 0.5}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 55, y: 120, z: 120}
+  m_LocalScale: {x: 53, y: 120, z: 132}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4265620586975412}
@@ -323,7 +323,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: aab58b0bafd699f4588e141da5ebb7a3, type: 2}
+  - {fileID: 2100000, guid: afe00f37672555c47adebdcd2f8c571d, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -374,7 +374,7 @@ Transform:
   m_GameObject: {fileID: 5809624836083207878}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0.7071068, w: 0.7071068}
-  m_LocalPosition: {x: -1.117, y: 0, z: 0.035742}
+  m_LocalPosition: {x: -1.297, y: 0, z: -0.009}
   m_LocalScale: {x: 0.31057, y: 0.31057, z: 0.31057}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -464,8 +464,8 @@ Transform:
   m_GameObject: {fileID: 8325058672664819305}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0.7071068, w: 0.7071068}
-  m_LocalPosition: {x: -0.0035352, y: 0.00027793, z: 0.035742}
-  m_LocalScale: {x: 0.31057, y: 1.5916712, z: 0.31057}
+  m_LocalPosition: {x: -0.0035352, y: 0.00027793, z: -0.009}
+  m_LocalScale: {x: 0.31057, y: 1.793, z: 0.31057}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4265620586975412}
@@ -563,7 +563,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 24.36, y: 1.66}
+  m_SizeDelta: {x: 9.5, y: 1.66}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!23 &7056056596954131955
 MeshRenderer:
@@ -708,7 +708,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: 8.564125, y: 0, z: 8.569394, w: 0}
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   _SortingLayer: 0

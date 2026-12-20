@@ -132,7 +132,8 @@ namespace TiltBrush
         {
             GalleryButton galleryButton = button as GalleryButton;
             return galleryButton &&
-                ((galleryButton.m_ButtonType == GalleryButton.Type.Liked && m_CurrentSketchSet == SketchSetType.Liked) ||
+                ((galleryButton.m_ButtonType == GalleryButton.Type.Maquette && m_CurrentSketchSet == SketchSetType.Maquette) ||
+                (galleryButton.m_ButtonType == GalleryButton.Type.Liked && m_CurrentSketchSet == SketchSetType.Liked) ||
                 (galleryButton.m_ButtonType == GalleryButton.Type.Local && m_CurrentSketchSet == SketchSetType.User) ||
                 (galleryButton.m_ButtonType == GalleryButton.Type.Showcase && m_CurrentSketchSet == SketchSetType.Curated) ||
                 (galleryButton.m_ButtonType == GalleryButton.Type.Drive && m_CurrentSketchSet == SketchSetType.Drive));
@@ -250,6 +251,9 @@ namespace TiltBrush
 
                 switch (m_CurrentSketchSet)
                 {
+                    case SketchSetType.Maquette:
+                        m_PanelTextPro.text = "Maquette";
+                        break;
                     case SketchSetType.User:
                         m_PanelTextPro.text = PanelTextStandard;
                         break;
@@ -336,7 +340,9 @@ namespace TiltBrush
 
             // Show no sketches if we don't have sketches.
             m_NoSketchesMessage.SetActive(
-                (m_CurrentSketchSet == SketchSetType.User) && (m_SketchSet.NumSketches <= 0));
+                (m_CurrentSketchSet == SketchSetType.User ||
+                 (m_CurrentSketchSet == SketchSetType.Maquette && !m_SketchSet.IsActivelyRefreshingSketches)) &&
+                m_SketchSet.NumSketches == 0);
             m_NoDriveSketchesMessage.SetActive(
                 (m_CurrentSketchSet == SketchSetType.Drive) && (m_SketchSet.NumSketches <= 0));
 
@@ -355,7 +361,7 @@ namespace TiltBrush
                 App.IcosaIsLoggedIn);
 
             m_IcosaSearchFilterUi.SetActive(
-                !(m_CurrentSketchSet == SketchSetType.Drive || m_CurrentSketchSet == SketchSetType.User)
+                m_CurrentSketchSet == SketchSetType.Curated || m_CurrentSketchSet == SketchSetType.Liked
             );
 
             // Show Contacting Server if we're talking to Drive or Icosa
@@ -460,14 +466,8 @@ namespace TiltBrush
 
             switch (m_CurrentSketchSet)
             {
+                case SketchSetType.Maquette:
                 case SketchSetType.Curated:
-                    m_LoadingGallery.SetActive(m_SketchSet.IsActivelyRefreshingSketches);
-                    m_DriveSyncProgress.SetActive(false);
-                    m_SyncingDriveIcon.SetActive(false);
-                    m_DriveEnabledIcon.SetActive(false);
-                    m_DriveDisabledIcon.SetActive(false);
-                    m_DriveFullIcon.SetActive(false);
-                    break;
                 case SketchSetType.Liked:
                     m_LoadingGallery.SetActive(m_SketchSet.IsActivelyRefreshingSketches);
                     m_DriveSyncProgress.SetActive(false);
@@ -744,7 +744,8 @@ namespace TiltBrush
         public void ButtonPressed(GalleryButton.Type rType, BaseButton button = null)
         {
             if (rType == GalleryButton.Type.Showcase || rType == GalleryButton.Type.Local ||
-                rType == GalleryButton.Type.Liked || rType == GalleryButton.Type.Drive)
+                rType == GalleryButton.Type.Liked || rType == GalleryButton.Type.Drive ||
+                rType == GalleryButton.Type.Maquette)
             {
                 m_InitialSketchSetSelectionPending = false;
             }
@@ -757,6 +758,9 @@ namespace TiltBrush
                     break;
                 case GalleryButton.Type.Showcase:
                     SetVisibleSketchSet(SketchSetType.Curated);
+                    break;
+                case GalleryButton.Type.Maquette:
+                    SetVisibleSketchSet(SketchSetType.Maquette);
                     break;
                 case GalleryButton.Type.Local:
                     SetVisibleSketchSet(SketchSetType.User);

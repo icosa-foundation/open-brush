@@ -63,6 +63,18 @@ namespace TiltBrush
         // public bool IsComposite => _SvgSceneInfo.Scene.Root.getsh
         public SVGParser.SceneInfo SvgSceneInfo => _SvgSceneInfo;
 
+        internal SVGParser.SceneInfo GetOrLoadSvgScene()
+        {
+            // A cached texture can bypass SVG parsing. Match the viewport used by
+            // RuntimeSVGImporter.ImportAsTexture, including percentage dimensions.
+            if (_SvgSceneInfo.Scene?.Root == null)
+            {
+                using var stream = new StreamReader(FilePath);
+                _SvgSceneInfo = SVGParser.ImportSVG(stream, ViewportOptions.DontPreserve, 0, 1, 100, 100);
+            }
+            return _SvgSceneInfo;
+        }
+
         public string FileName { get { return Path.GetFileName(m_Path); } }
         public string FileFullPath { get { return m_Path; } }
 
@@ -163,7 +175,7 @@ namespace TiltBrush
                 {
                     // TODO Move into the async code path?
                     var importer = new RuntimeSVGImporter();
-                    _SvgSceneInfo = importer.ParseToSceneInfo(File.ReadAllText(FilePath));
+                    GetOrLoadSvgScene();
                     m_FullSize = importer.ImportAsTexture(FilePath);
                     ImageCache.SaveImageCache(m_FullSize, FilePath);
                 }

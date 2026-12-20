@@ -296,7 +296,8 @@ namespace TiltBrush
                 ActiveTool.m_Type != BaseTool.ToolType.RecolorTool &&
                 ActiveTool.m_Type != BaseTool.ToolType.TintColorTool &&
                 ActiveTool.m_Type != BaseTool.ToolType.ScriptedTool &&
-                ActiveTool.m_Type != BaseTool.ToolType.VoxelTool)
+                ActiveTool.m_Type != BaseTool.ToolType.VoxelTool &&
+                ActiveTool.m_Type != BaseTool.ToolType.BlocksTool)
             {
                 EnableDefaultTool();
             }
@@ -316,6 +317,7 @@ namespace TiltBrush
                 activeToolType == BaseTool.ToolType.RebrushTool ||
                 activeToolType == BaseTool.ToolType.PinTool ||
                 activeToolType == BaseTool.ToolType.VoxelTool ||
+                activeToolType == BaseTool.ToolType.BlocksTool ||
                 activeToolType == BaseTool.ToolType.SelectionTool)
             {
                 EnableDefaultTool();

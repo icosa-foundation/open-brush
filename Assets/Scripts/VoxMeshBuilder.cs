@@ -375,7 +375,21 @@ namespace TiltBrush
             }
         }
 
-        private void GreedyMeshAxis(RuntimeVoxelGrid grid, MeshData meshData, int axis)
+        internal delegate void SurfaceQuad(Vector3Int origin, int axis, int width, int height,
+            bool positive, int material);
+
+        // Let topology consumers use the same merged rectangles without allocating a Unity
+        // mesh or discarding the palette boundaries in a triangle round trip.
+        internal void VisitSurface(IReadOnlyDictionary<Vector3Int, byte> cells, Vector3Int min, Vector3Int max,
+            Color32[] palette, IReadOnlyList<int> materialIds, SurfaceQuad visit)
+        {
+            // All occupied cells occlude each other. Internal transparency boundaries
+            // would leave non-manifold faces inside an editable solid.
+            var grid = new RuntimeVoxelGrid(cells, min, max, palette, materialIds, null);
+            for (int axis = 0; axis < 3; ++axis) GreedyMeshAxis(grid, null, axis, visit);
+        }
+
+        private void GreedyMeshAxis(RuntimeVoxelGrid grid, MeshData meshData, int axis, SurfaceQuad visit = null)
         {
             int u = (axis + 1) % 3;
             int v = (axis + 2) % 3;
@@ -476,9 +490,11 @@ namespace TiltBrush
 
                         pos[u] = iu;
                         pos[v] = iv;
-                        AddQuad(meshData, (Vector3)(pos + grid.Offset) - Vector3.one * 0.5f,
-                            axis, width, height, currentColor,
-                            faceTowardsPositive[iu, iv], currentSubmesh);
+                        var origin = pos + grid.Offset;
+                        bool positive = faceTowardsPositive[iu, iv];
+                        if (visit != null) visit(origin, axis, width, height, positive, currentSubmesh);
+                        else AddQuad(meshData, (Vector3)origin - Vector3.one * 0.5f,
+                            axis, width, height, currentColor, positive, currentSubmesh);
 
                         for (int ku = 0; ku < width; ku++)
                         {

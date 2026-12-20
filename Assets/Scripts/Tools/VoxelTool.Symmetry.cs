@@ -24,7 +24,7 @@ namespace TiltBrush
         private void BuildSymmetryCopies(TrTransform gridToCanvas, Vector3 canvasPosition)
         {
             var pointers = PointerManager.m_Instance;
-            pointers.GetVoxelSymmetryMatrices(TrTransform.FromTransform(InputManager.Brush.Geometry.ToolAttachPoint), m_VoxelMirrors);
+            pointers.GetGeometrySymmetryMatrices(m_VoxelMirrors);
             if (m_VoxelSymmetryMode != pointers.CurrentSymmetryMode || m_VoxelCopies.Count != m_VoxelMirrors.Count)
                 ResetSymmetryPaths();
             m_VoxelSymmetryMode = pointers.CurrentSymmetryMode;
