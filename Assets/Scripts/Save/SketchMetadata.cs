@@ -820,6 +820,8 @@ namespace TiltBrush
         public string ScriptName { get; set; }
         public TriggerAction Action { get; set; }
         public TriggerAppearance Appearance { get; set; }
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public TriggerGesture Gesture { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public TiltTriggerActionEntry[] AdditionalActions { get; set; }
         public int? TargetLayerId { get; set; }

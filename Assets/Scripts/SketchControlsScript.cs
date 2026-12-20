@@ -1163,6 +1163,19 @@ namespace TiltBrush
                 // update tools.
                 if (bWidgetGrabOK && !m_GrabBrush.grabbingWorld)
                 {
+                    if (m_ViewOnly && m_ControlsType == ControlsType.SixDofControllers &&
+                        !IsUserGrabbingWorld() && !m_WorldBeingGrabbed && !App.Instance.IsLoading())
+                    {
+                        var input = InputManager.m_Instance;
+                        bool canPress = !m_EatInputGazeObject && !m_SketchSurfacePanel.ActiveTool.InputBlocked();
+                        if (m_WidgetManager.UpdateTriggerContacts(
+                            InputManager.Brush.IsTrackedObjectValid ? input.GetBrushControllerAttachPoint().position : (Vector3?)null,
+                            InputManager.Wand.IsTrackedObjectValid ? input.GetWandControllerAttachPoint().position : (Vector3?)null,
+                            canPress && InputManager.Brush.IsTriggerDown(), canPress && InputManager.Wand.IsTriggerDown()))
+                        {
+                            m_ContactPressFrame = Time.frameCount;
+                        }
+                    }
                     if ((m_CurrentGazeObject != -1 || m_CurrentPointableWidget != null) && !m_WorldBeingGrabbed)
                     {
                         if (m_CurrentPointableWidget != null)
@@ -3681,12 +3694,14 @@ namespace TiltBrush
             }
         }
 
+        private int m_ContactPressFrame = -1;
+
         void UpdateActivePointableWidget()
         {
             PointerManager.m_Instance.RequestPointerRendering(false);
             SetUIReticleTransform(m_CurrentPointableHitPoint, m_CurrentPointableReticleForward);
             m_UIReticle.SetActive(true);
-            if (m_ViewOnly && !IsUserGrabbingWorld() && !m_EatInputGazeObject &&
+            if (m_ViewOnly && m_ContactPressFrame != Time.frameCount && !IsUserGrabbingWorld() && !m_EatInputGazeObject &&
                 !m_SketchSurfacePanel.ActiveTool.InputBlocked() &&
                 InputManager.Brush.GetCommandDown(InputManager.SketchCommands.Activate) &&
                 m_CurrentPointableWidget is TriggerWidgetBase trigger)
@@ -5639,6 +5654,7 @@ namespace TiltBrush
             StrokePreview.Clear();
             if (!m_ViewOnly) { return; }
             m_EntryPose = App.Scene.Pose;
+            m_WidgetManager.ResetTriggerContacts();
             m_EntryLightColors = null;
             StopLayerMoves();
             m_EntryColors.Clear();
@@ -5651,6 +5667,7 @@ namespace TiltBrush
             StrokePreview.Clear();
             if (m_EntryLayers == null) { return; }
             StopLayerMoves();
+            m_WidgetManager.ResetTriggerContacts();
             App.Scene.Pose = m_EntryPose;
             if (m_EntryLightColors is { } lights)
             {

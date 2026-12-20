@@ -9,6 +9,8 @@ namespace TiltBrush
     // Zero values preserve the meaning of legacy portal records.
     public enum TriggerAction { LoadSketch, ShowLayer, HideLayer, ToggleLayer, RunScript }
     public enum TriggerAppearance { Thumbnail, Invisible, Visible }
+    // Serialized in .tilt files. Legacy triggers default to pointing.
+    public enum TriggerGesture { PointAndClick = 0, Touch = 1, Grab = 2 }
 
     public readonly struct TriggerActionEntry
     {
@@ -37,6 +39,7 @@ namespace TiltBrush
     {
         public TriggerAction Action;
         public TriggerAppearance Appearance;
+        public TriggerGesture Gesture;
         public CanvasScript Target;
         public string Destination;
         public TriggerScriptBinding Script;

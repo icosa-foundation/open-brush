@@ -310,6 +310,7 @@ namespace TiltBrush
                             };
                         }).ToArray(),
                     Appearance = portal.Settings.Appearance,
+                    Gesture = portal.Settings.Gesture,
                     TargetLayerId = portal.Settings.Target != null && layers.Contains(portal.Settings.Target)
                         ? (int?)layers.IndexOf(portal.Settings.Target) : null,
                     Pinned = portal.Pinned,

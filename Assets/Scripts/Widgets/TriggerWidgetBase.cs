@@ -55,6 +55,7 @@ namespace TiltBrush
 
         public void Configure(TriggerSettings settings)
         {
+            ResetContact();
             Settings = settings;
             ++SettingsRevision;
             UpdateAppearance();
@@ -115,6 +116,7 @@ namespace TiltBrush
             {
                 Action = tiltPortal.Action,
                 Appearance = tiltPortal.Appearance,
+                Gesture = tiltPortal.Gesture,
                 Destination = tiltPortal.Destination,
                 ScriptLayerLists = tiltPortal.Action == TriggerAction.RunScript
                     ? ResolveLists(tiltPortal.ScriptLayerLists) : null,
@@ -757,7 +759,34 @@ namespace TiltBrush
             TryLoadDestinationSketch();
         }
 
-        public bool ActivateFromPointing()
+        private bool m_BrushInside, m_WandInside;
+        internal bool BrushInside => m_BrushInside;
+
+        internal void ResetContact() => m_BrushInside = m_WandInside = false;
+
+        private bool ContainsController(Vector3? position) =>
+            position.HasValue && m_Collider != null && m_Collider.enabled &&
+            m_Collider.ClosestPoint(position.Value) == position.Value;
+
+        internal bool UpdateContact(Vector3? brush, Vector3? wand, bool brushDown, bool wandDown)
+        {
+            bool brushInside = ContainsController(brush);
+            bool wandInside = ContainsController(wand);
+            bool entered = (brushInside && !m_BrushInside) || (wandInside && !m_WandInside);
+            m_BrushInside = brushInside;
+            m_WandInside = wandInside;
+            return Settings.Gesture switch
+            {
+                TriggerGesture.Touch => entered,
+                TriggerGesture.Grab => (brushInside && brushDown) || (wandInside && wandDown),
+                _ => false
+            };
+        }
+
+        public bool ActivateFromPointing() =>
+            Settings.Gesture == TriggerGesture.PointAndClick && FireTrigger();
+
+        internal bool FireTrigger()
         {
             if (!isActiveAndEnabled || !SketchControlsScript.m_Instance.IsViewOnly ||
                 App.Instance.IsLoading() || !SaveLoadScript.m_Instance.IsSavingAllowed()) { return false; }
@@ -805,7 +834,8 @@ namespace TiltBrush
         public override bool DistanceToCollider(Ray ray, out float fDistance)
         {
             fDistance = 0.0f;
-            if (m_Collider == null || !m_Collider.Raycast(ray, out RaycastHit hitInfo, 100.0f))
+            if (Settings.Gesture != TriggerGesture.PointAndClick || m_Collider == null ||
+                !m_Collider.Raycast(ray, out RaycastHit hitInfo, 100.0f))
             {
                 return false;
             }

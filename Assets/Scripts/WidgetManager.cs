@@ -1668,6 +1668,38 @@ namespace TiltBrush
             return fNearestWidget;
         }
 
+        internal void ResetTriggerContacts()
+        {
+            foreach (var item in m_PortalWidgets)
+                if (item.WidgetScript != null) item.WidgetScript.ResetContact();
+        }
+
+        // Collect matches first. An action can hide a layer, delete a widget or start loading a sketch.
+        internal bool UpdateTriggerContacts(Vector3? brush, Vector3? wand, bool brushDown, bool wandDown)
+        {
+            List<TriggerWidgetBase> matches = null;
+            bool usedBrush = false;
+            foreach (var item in m_PortalWidgets)
+            {
+                var trigger = item.WidgetScript;
+                if (trigger == null || trigger.Settings.Gesture == TriggerGesture.PointAndClick) continue;
+                if (!trigger.isActiveAndEnabled)
+                {
+                    trigger.ResetContact();
+                    continue;
+                }
+                if (!trigger.UpdateContact(brush, wand, brushDown, wandDown)) continue;
+                (matches ??= new List<TriggerWidgetBase>()).Add(trigger);
+                usedBrush |= brushDown && trigger.BrushInside;
+            }
+            if (matches != null)
+            {
+                foreach (var trigger in matches)
+                    if (trigger != null) trigger.FireTrigger();
+            }
+            return usedBrush;
+        }
+
         public bool TryGetNearestPointableWidget(Ray ray, out GrabWidget widget, out RaycastHit hitInfo)
         {
             widget = null;
