@@ -21,6 +21,8 @@ namespace TiltBrush
         private readonly List<(MeshFilter filter, Renderer renderer, Material[] materials, bool wasHidden)> m_MoveSurfaces = new();
         private List<FaceHit> m_StepTargets;
         private bool m_GroupStep;
+        private readonly Dictionary<int, bool> m_UngroupByPointer = new();
+        private readonly List<Bounds> m_GroupBounds = new();
         private float m_StepReleaseTime;
         private Matrix4x4 m_LastMeshMotion;
         private Quaternion m_LastMeshTurn;
@@ -130,14 +132,30 @@ namespace TiltBrush
             return m_DriverParts;
         }
 
-        private void BeginMeshFrames(List<FaceHit> targets, bool onHandle)
+        private void BeginMeshFrames(List<FaceHit> targets, bool onHandle, FaceHit grab = default)
         {
             m_MeshFrames.Clear();
             m_MeshInputFrame = Matrix4x4.identity;
             if (m_SymmetryMatrices.Count <= 1) return;
             int driver = MeshPointer(targets[0]);
             var basis = m_SymmetryMatrices[driver];
-            if (!onHandle) m_MeshInputFrame = basis;
+            if (!onHandle)
+            {
+                m_MeshInputFrame = basis;
+                // The user can reach across and grab the opposite half of a
+                // swept selection. Keep that half under the grabbing hand.
+                if (grab.Mesh != null)
+                {
+                    foreach (var target in targets)
+                    {
+                        if (target.Mesh != grab.Mesh || target.Widget != grab.Widget) continue;
+                        int selected = MeshPointer(target), actual = MeshPointer(grab);
+                        if (selected != actual)
+                            m_MeshInputFrame = basis * m_SymmetryMatrices[selected].inverse * m_SymmetryMatrices[actual];
+                        break;
+                    }
+                }
+            }
             var inverse = basis.inverse;
             for (int i = 0; i < m_SymmetryMatrices.Count; ++i)
                 m_MeshFrames.Add(i == driver ? Matrix4x4.identity : m_SymmetryMatrices[i] * inverse);
@@ -154,18 +172,21 @@ namespace TiltBrush
         }
 
         private Matrix4x4 MeshMotion(FaceHit hit, Matrix4x4 motion) =>
-            hit.Pointer < m_MeshFrames.Count ? InMeshFrame(m_MeshFrames[hit.Pointer], motion) : motion;
+            m_MeshFrames.Count == 0 ? motion : InMeshFrame(m_MeshFrames[MeshPointer(hit)], motion);
 
         private bool FindMeshTargets(Ray ray, bool desktop, out FaceHit hover)
         {
             GatherHits(ray, desktop, reshape: false);
             m_HoverGroup.Clear();
+            if (m_Sweeping)
+            {
+                hover = m_SpatialHits.Count > 0 ? m_SpatialHits[0] : default;
+                return m_SpatialHits.Count > 0;
+            }
             foreach (var hit in m_SpatialHits)
             {
-                bool taken = false;
-                foreach (var part in m_HoverGroup)
-                    if (SameMeshGroup(hit, part)) { taken = true; break; }
-                if (!taken) AppendMeshGroup(hit, m_HoverGroup);
+                if (!desktop && m_Selection.Count > 0 && !MeshSelected(hit)) continue;
+                if (!ContainsGroup(m_HoverGroup, hit)) AppendMeshGroup(hit, m_HoverGroup);
             }
             hover = m_HoverGroup.Count > 0 ? m_HoverGroup[0] : default;
             return m_HoverGroup.Count > 0;
@@ -209,12 +230,29 @@ namespace TiltBrush
             return false;
         }
 
-        private void SweepMeshGroup(FaceHit hit, bool record)
+        private readonly List<FaceHit> m_SuppressedMeshHits = new();
+        private readonly List<FaceHit> m_RemovalHits = new();
+
+        private static bool ContainsGroup(List<FaceHit> hits, FaceHit group)
         {
-            if (m_Selection.Count != 0 && m_Selection[0].Widget != hit.Widget) return;
-            if (MeshSelected(hit)) return;
+            foreach (var hit in hits)
+                if (SameMeshGroup(hit, group)) return true;
+            return false;
+        }
+
+        private void SweepMeshGroups(bool record)
+        {
+            // A stationary mirror must not immediately reselect the group
+            // just undone, or block a different pointer entering a new group.
+            for (int i = m_SuppressedMeshHits.Count - 1; i >= 0; --i)
+                if (!ContainsGroup(m_SpatialHits, m_SuppressedMeshHits[i])) m_SuppressedMeshHits.RemoveAt(i);
             int first = m_Selection.Count;
-            AppendMeshGroup(hit, m_Selection);
+            foreach (var hit in m_SpatialHits)
+            {
+                if (MeshSelected(hit) || ContainsGroup(m_SuppressedMeshHits, hit)) continue;
+                AppendMeshGroup(hit, m_Selection);
+            }
+            if (m_Selection.Count == first) return;
             if (record) RecordSweepStep(first, m_Selection.Count - first);
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
@@ -402,19 +440,27 @@ namespace TiltBrush
             bool overMesh = idle && !held && !down && !m_Sweeping && !m_MovePivot && handle == Handle.None && found;
             List<FaceHit> hoverParts = null;
             if (RemovePickReleased(desktop, overMesh && m_Selection.Count > 0 ? hover : default))
-                RemoveMeshGroup(hover);
+            {
+                if (desktop) RemoveMeshGroup(hover);
+                else foreach (var hit in m_RemovalHits)
+                    if (ContainsGroup(m_SpatialHits, hit)) RemoveMeshGroup(hit);
+                found = false;
+            }
             else if (overMesh) hoverParts = PreviewMeshHover(hover);
 
             if (idle && down && !found)
             {
                 m_Selection.Clear();
                 m_MeshPivotLocal = null;
+                // As in Reshape, a press on an unrelated mesh dismisses the
+                // selection without picking up or moving that mesh.
+                if (m_SpatialHits.Count > 0) return;
                 m_Sweeping = true;
             }
             if (m_Sweeping)
             {
-                if ((down || held) && (desktop || !HandleSweepHistory(hover)) && found)
-                    SweepMeshGroup(hover, record: !desktop);
+                if ((down || held) && (desktop || !HandleSweepHistory(hover)))
+                    SweepMeshGroups(record: !desktop);
                 if (!held) EndSweep();
             }
             else if (!Dragging && down && found)
@@ -424,7 +470,7 @@ namespace TiltBrush
                     m_Selection.Clear();
                     m_Selection.AddRange(m_HoverGroup);
                 }
-                BeginMeshFrames(m_Selection, handleHit);
+                BeginMeshFrames(m_Selection, handleHit, hover);
                 m_Target = hover;
                 m_StartPosition = ray.origin;
                 m_StartRotation = rotation;
@@ -475,9 +521,10 @@ namespace TiltBrush
                 if (m_StepTargets == null)
                 {
                     m_StepTargets = new List<FaceHit>(targets);
-                    BeginMeshFrames(targets, onHandle: false);
+                    BeginMeshFrames(targets, onHandle: false, grab: hover);
+                    m_GroupStep = step.x < 0;
+                    if (m_GroupStep) PrepareMeshGroups(targets);
                 }
-                m_GroupStep = step.x < 0;
                 // Scroll has no release event. Keep successive wheel steps in the same preview.
                 m_StepReleaseTime = Time.unscaledTime + (desktop && step.y != 0 ? 0.18f : 0);
             }
@@ -628,14 +675,8 @@ namespace TiltBrush
             }
             if (m_GroupStep)
             {
-                bool ungroup = WillUngroup(targets);
-                if (ungroup)
-                    for (int i = 0; i < targets.Count; i++)
-                    {
-                        var h = targets[i];
-                        DrawGroupBounds(BlocksSnapGeometry.TransformBounds(h.Mesh.localBounds, h.NativeMeshToWorld), i, targets.Count);
-                    }
-                else DrawGroupBounds(MoveBounds(targets, Matrix4x4.identity), 0, 1);
+                for (int i = 0; i < m_GroupBounds.Count; ++i)
+                    DrawGroupBounds(m_GroupBounds[i], i, m_GroupBounds.Count);
             }
             else if (Dragging || m_StepTargets != null) DrawMoveSurfaces(targets, motion, Dragging && Cloning);
             foreach (var h in targets)
@@ -715,28 +756,48 @@ namespace TiltBrush
                 line.SetPosition(i, BoxCorner(min, max, CubeOutline[i]));
         }
 
-        private static bool WillUngroup(List<FaceHit> targets) => targets[0].Mesh.groupId != MMesh.GROUP_NONE &&
-            targets.All(h => h.Mesh.groupId == targets[0].Mesh.groupId);
+        private void PrepareMeshGroups(List<FaceHit> targets)
+        {
+            // A mirrored group operation must not bind the opposite sides
+            // together. With symmetry off, all selected parts share pointer 0.
+            m_UngroupByPointer.Clear();
+            m_GroupBounds.Clear();
+            foreach (var picks in targets.GroupBy(MeshPointer))
+            {
+                var parts = picks.ToList();
+                if (parts.Count < 2) continue;
+                bool ungroup = parts[0].Mesh.groupId != MMesh.GROUP_NONE &&
+                    parts.All(hit => SameMeshGroup(hit, parts[0]));
+                m_UngroupByPointer.Add(picks.Key, ungroup);
+                if (ungroup)
+                    foreach (var h in parts)
+                        m_GroupBounds.Add(BlocksSnapGeometry.TransformBounds(h.Mesh.localBounds, h.NativeMeshToWorld));
+                else m_GroupBounds.Add(MoveBounds(parts, Matrix4x4.identity));
+            }
+        }
 
         private List<FaceHit> SetMeshGroup(List<FaceHit> targets, bool keepSelection)
         {
+            if (m_UngroupByPointer.Count == 0) return keepSelection ? new List<FaceHit>(targets) : null;
             var canvas = targets[0].Widget.Canvas;
             var indices = keepSelection ? new List<int>(targets.Count) : null;
             bool changed = targets[0].Widget.EditBlocksMeshes(doc =>
             {
-                bool ungroup = WillUngroup(targets);
-                int id = ungroup ? MMesh.GROUP_NONE : BlocksModelImporter.GroupIds(doc).Next();
+                var ids = BlocksModelImporter.GroupIds(doc);
+                var groups = new Dictionary<int, int>();
+                foreach (var pair in m_UngroupByPointer)
+                    groups.Add(pair.Key, pair.Value ? MMesh.GROUP_NONE : ids.Next());
                 var result = new List<MMesh>(doc.meshes);
                 foreach (var h in targets)
                 {
                     if (!h.Matches(doc)) return null;
                     int index = h.DocumentIndex;
-                    result[index] = h.Mesh.WithGroup(id);
+                    if (groups.TryGetValue(MeshPointer(h), out int id)) result[index] = h.Mesh.WithGroup(id);
                     indices?.Add(index);
                 }
                 return result;
             }, selectedSlots: indices);
-            return changed && keepSelection ? ResolveMeshSelection(canvas, indices) : null;
+            return changed && keepSelection ? ResolveMeshSelection(canvas, indices, previous: targets) : null;
         }
 
         // Bake motion into native vertices. Keeping the mean mesh offset fixed preserves

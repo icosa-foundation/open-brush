@@ -282,6 +282,7 @@ namespace TiltBrush
             m_MeshHandles.End();
             m_HoverGroup.Clear();
             m_DriverParts.Clear();
+            m_RemovalHits.Clear();
             m_MeshFrames.Clear();
             m_MovePivot = false;
             if (!keepSelection)

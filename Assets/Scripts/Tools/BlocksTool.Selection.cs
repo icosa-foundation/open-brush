@@ -81,6 +81,7 @@ namespace TiltBrush
             m_SweepTrail.Clear();
             m_Sweeping = false;
             m_SweepSteps.Clear();
+            m_SuppressedMeshHits.Clear();
             m_SweptElements.Clear();
             m_SweepCursor = 0;
             m_SuppressedPick = default;
@@ -122,7 +123,14 @@ namespace TiltBrush
                         foreach (var pick in step.picks) m_SweptElements.Remove(ElementKey(pick));
                 }
                 // Do not immediately reapply a pick still beneath the brush.
-                m_SuppressedPick = hover;
+                if (MeshMode)
+                {
+                    if (undo)
+                        foreach (var hit in m_SpatialHits)
+                            if (ContainsGroup(step.picks, hit) && !ContainsGroup(m_SuppressedMeshHits, hit))
+                                m_SuppressedMeshHits.Add(hit);
+                }
+                else m_SuppressedPick = hover;
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Wand, 0.05f);
                 return true;
             }
@@ -345,7 +353,15 @@ namespace TiltBrush
                 return false;
             }
             const InputManager.SketchCommands command = InputManager.SketchCommands.AltActivate;
-            if (wand.GetCommandDown(command)) m_PendingRemoval = hover;
+            if (wand.GetCommandDown(command))
+            {
+                m_PendingRemoval = hover;
+                if (MeshMode)
+                {
+                    m_RemovalHits.Clear();
+                    m_RemovalHits.AddRange(m_SpatialHits);
+                }
+            }
             if (m_PendingRemoval.Face == null) return false;
             bool same = MeshMode ? SameMeshGroup(hover, m_PendingRemoval) : SameElement(hover, m_PendingRemoval);
             bool released = wand.GetCommandUp(command);
