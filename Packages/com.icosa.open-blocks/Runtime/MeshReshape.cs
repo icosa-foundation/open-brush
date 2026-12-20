@@ -32,6 +32,9 @@ namespace com.google.apps.peltzer.client.model.core
             // A spatial edit can move different parts of one mesh in opposite
             // directions. Keep the driver for each vertex until topology repair.
             internal readonly IReadOnlyDictionary<int, (Vector3 Position, int Pointer)> Targets;
+            // A null value is alignment to a surface or another mesh. Only a
+            // contact on this mesh supplies a vertex to weld to.
+            internal readonly IReadOnlyDictionary<int, int?> Contacts;
             private readonly IReadOnlyDictionary<int, Vector3> m_Normals;
 
             private readonly IReadOnlyDictionary<Vector3, Vector3> m_Offsets;
@@ -42,14 +45,16 @@ namespace com.google.apps.peltzer.client.model.core
                 Transform = transform;
                 AlignOnly = alignOnly;
                 Targets = null;
+                Contacts = null;
                 m_Normals = normals;
                 m_Offsets = offsets;
             }
 
             public Motion(IReadOnlyDictionary<int, (Vector3 Position, int Pointer)> targets,
-                bool alignOnly = false) : this(Matrix4x4.identity, alignOnly: alignOnly)
+                IReadOnlyDictionary<int, int?> contacts = null) : this(Matrix4x4.identity)
             {
                 Targets = targets;
+                Contacts = contacts;
             }
 
             public Vector3 Apply(int id, Vector3 position)

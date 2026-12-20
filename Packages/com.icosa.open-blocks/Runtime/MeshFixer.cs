@@ -35,9 +35,13 @@ namespace com.google.apps.peltzer.client.model.core
             Dictionary<int, List<int>> stationaryCorners = null;
             foreach (int id in moved)
             {
-                if (weldTo.HasValue)
+                int? target = null;
+                bool snapped = motion.Contacts != null && motion.Contacts.TryGetValue(id, out target);
+                if (weldTo.HasValue || target.HasValue)
                 {
-                    (replacements ??= new Dictionary<int, int>()).Add(id, weldTo.Value);
+                    int destination = weldTo ?? target.Value;
+                    if (moved.Contains(destination) || !mesh.HasVertex(destination)) return null;
+                    (replacements ??= new Dictionary<int, int>()).Add(id, destination);
                     continue;
                 }
                 var original = mesh.VertexPositionInMeshCoords(id);
@@ -48,7 +52,7 @@ namespace com.google.apps.peltzer.client.model.core
                 op.ModifyVertexMeshSpace(id, position);
                 // Alignment to a reference feature must not consume a different
                 // local corner just because the model is displayed at large scale.
-                if (motion.AlignOnly) continue;
+                if (motion.AlignOnly || snapped) continue;
 
                 // As in JoinDuplicateVertices, keep the moved vertex. Do not weld
                 // unrelated surfaces or collapse existing fine detail on a tiny drag.
@@ -86,8 +90,8 @@ namespace com.google.apps.peltzer.client.model.core
                 }
             }
 
-            if (motion.Targets != null && !motion.AlignOnly && !weldTo.HasValue && op.modifiedVertices.Count > 1)
-                JoinConvergingVertices(source, motion.Targets, op, ref replacements);
+            if (motion.Targets != null && op.modifiedVertices.Count > 1)
+                JoinConvergingVertices(source, motion, op, ref replacements);
 
             HashSet<int> weldVertices = null;
             if (replacements != null)
@@ -123,6 +127,10 @@ namespace com.google.apps.peltzer.client.model.core
             if (!weldTo.HasValue && moved.Count != op.modifiedVertices.Count)
                 moved.IntersectWith(op.modifiedVertices.Keys);
             foreach (int id in op.modifiedVertices.Keys) affected.UnionWith(source.reverseTable[id]);
+            if (motion.Contacts != null)
+                foreach (var destination in motion.Contacts.Values)
+                    if (destination.HasValue && !op.deletedVertices.Contains(destination.Value))
+                        moved.Add(destination.Value);
             op.Commit(affected);
             return affected;
         }
@@ -137,14 +145,23 @@ namespace com.google.apps.peltzer.client.model.core
         // Ordinary multi-vertex grabs must never collapse their own edges. Only
         // compare different pointers in this mesh, using their final positions.
         // Two sides of an open seam need not share a face yet.
-        private static void JoinConvergingVertices(MMesh source,
-            IReadOnlyDictionary<int, (Vector3 Position, int Pointer)> targets,
+        private static void JoinConvergingVertices(MMesh source, MeshReshape.Motion motion,
             MMesh.GeometryOperation op, ref Dictionary<int, int> replacements)
         {
+            var targets = motion.Targets;
+            int? first = null;
+            bool multiple = false;
+            foreach (int id in op.modifiedVertices.Keys)
+            {
+                first ??= targets[id].Pointer;
+                if (targets[id].Pointer != first) { multiple = true; break; }
+            }
+            if (!multiple) return;
             var buckets = new Dictionary<Vector3Int, List<int>>();
             var joined = new Dictionary<int, int>();
             foreach (int id in op.modifiedVertices.Keys)
             {
+                if (motion.Contacts?.ContainsKey(id) == true) continue;
                 var (position, pointer) = targets[id];
                 var cell = Vector3Int.FloorToInt(position / MergeDistance);
                 int? closest = null;
