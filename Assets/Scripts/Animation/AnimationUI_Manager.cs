@@ -1830,7 +1830,7 @@ namespace TiltBrush.FrameAnimation
             {
                 if (requested == null)
                 {
-                    foreach (var canvas in m_DeferredCanvases.Keys.ToArray()) RestoreDeferredCanvas(canvas);
+                    foreach (var canvas in m_DeferredCanvases.ToArray()) RestoreDeferredCanvas(canvas);
                 }
                 else
                 {
@@ -1871,7 +1871,6 @@ namespace TiltBrush.FrameAnimation
         {
             internal FrameDrawing Drawing;
             internal ImmAnimationTrackSnapshot Snapshot;
-            internal Stroke[] Source;
             internal int Frame, TrackId;
             internal long ProjectedRevision, SweepRevision;
             internal bool Reproject;
@@ -1883,9 +1882,9 @@ namespace TiltBrush.FrameAnimation
         }
 
         private ImmPaintEdit m_ImmPaintEdit;
-        // Retain only the source references offscreen. Masks and native ordinals
-        // are always discarded when leaving the exposure.
-        private readonly Dictionary<CanvasScript, Stroke[]> m_DeferredCanvases = new();
+        // The canvas index also includes strokes drawn after the original import.
+        // Discard native ordinals and masks when leaving the exposure.
+        private readonly HashSet<CanvasScript> m_DeferredCanvases = new();
         // Solitary brush detection only visits GameObjects, so it needs real geometry.
         private static bool IsPaintEditTool =>
             App.Config.m_UseBatchedBrushes && SketchSurfacePanel.m_Instance != null &&
@@ -1917,7 +1916,7 @@ namespace TiltBrush.FrameAnimation
 
         internal bool OwnsDeferredPaint(Stroke stroke) =>
             (m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == stroke.Canvas) ||
-            (stroke.Canvas != null && m_DeferredCanvases.ContainsKey(stroke.Canvas));
+            (stroke.Canvas != null && m_DeferredCanvases.Contains(stroke.Canvas));
 
         private void LeaveImmPaintFrame()
         {
@@ -1932,7 +1931,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmPaintEdit = null;
             m_ImmPlayer?.Hide();
             RestoreImmCanvas();
-            m_DeferredCanvases.Add(edit.Drawing.Canvas, edit.Source);
+            m_DeferredCanvases.Add(edit.Drawing.Canvas);
             // Publish masked deletes before preparing another drawing in the shared document.
             if (m_ImmPlayer != null && m_ImmDrawingDirty && !m_SparseTimelineDirty && !m_ImmStructureDirty)
                 RefreshImmSnapshots();
@@ -1940,20 +1939,20 @@ namespace TiltBrush.FrameAnimation
 
         private void RestoreDeferredCanvas(CanvasScript canvas, int trackId = -1, int frame = -1)
         {
-            if (canvas == null || !m_DeferredCanvases.TryGetValue(canvas, out var source) ||
+            if (canvas == null || !m_DeferredCanvases.Contains(canvas) ||
                 !m_Drawings.TryGet(canvas, out var drawing)) return;
             if (frame >= 0 && CanOpenImmPaint(drawing, trackId, frame))
-                StartImmPaintEdit(drawing, source, trackId, frame);
+                StartImmPaintEdit(drawing, trackId, frame);
             else
-                MaterializeCanvasPaint(drawing, source);
+                MaterializeCanvasPaint(drawing);
             m_DeferredCanvases.Remove(canvas);
         }
 
-        private void StartImmPaintEdit(FrameDrawing drawing, Stroke[] source, int trackId, int frame)
+        private void StartImmPaintEdit(FrameDrawing drawing, int trackId, int frame)
         {
             m_ImmPaintEdit = new ImmPaintEdit
             {
-                Drawing = drawing, Snapshot = m_ImmSnapshots[trackId], Source = source,
+                Drawing = drawing, Snapshot = m_ImmSnapshots[trackId],
                 Frame = frame, TrackId = trackId, ProjectedRevision = drawing.ContentRevision,
                 SweepRevision = drawing.ContentRevision, Started = Time.realtimeSinceStartup
             };
@@ -1966,13 +1965,16 @@ namespace TiltBrush.FrameAnimation
             m_ImmPaintEdit = null;
             m_ImmPlayer?.Hide();
             RestoreImmCanvas();
-            MaterializeCanvasPaint(edit.Drawing, edit.Source);
+            MaterializeCanvasPaint(edit.Drawing);
         }
 
-        private void MaterializeCanvasPaint(FrameDrawing drawing, Stroke[] source)
+        private void MaterializeCanvasPaint(FrameDrawing drawing)
         {
-            foreach (var stroke in source)
-                if (stroke.IsDeferredPaint && stroke.m_NodeByTime.List != null) stroke.MaterializePaint();
+            // Recreating brushes can touch the canvas index. Freeze membership
+            // in sketch order first, excluding hidden Undo entries.
+            var paint = GetOrderedDrawingStrokes(drawing.Canvas, memoryOnly: true)
+                .Where(stroke => stroke.IsDeferredPaint).ToArray();
+            foreach (var stroke in paint) stroke.MaterializePaint();
             // Newly generated brushes can drop a short mark. Verify their real
             // geometry before using the projection for the next preview.
             MarkDrawingContentChanged(drawing);
@@ -2014,7 +2016,7 @@ namespace TiltBrush.FrameAnimation
                 throw;
             }
             m_Drawings.AttachCanvas(drawing, contentCanvas, deferred: defer);
-            if (defer) StartImmPaintEdit(drawing, source, trackId, editFrame);
+            if (defer) StartImmPaintEdit(drawing, trackId, editFrame);
             foreach (var stroke in source)
                 if (stroke.IsGeometryEnabled) TiltMeterScript.m_Instance.AdjustMeter(stroke, up: true);
             return contentCanvas;
@@ -5552,7 +5554,7 @@ namespace TiltBrush.FrameAnimation
                     if (!track.Visible || track.Deleted || frame >= track.Frames.Count) continue;
                     var target = track.Frames[frame];
                     if (target.Deleted || target.DrawingId.IsEmpty ||
-                        (target.Canvas != null && !m_DeferredCanvases.ContainsKey(target.Canvas))) continue;
+                        (target.Canvas != null && !m_DeferredCanvases.Contains(target.Canvas))) continue;
                     // While the native clock advances, avoid opening a canvas
                     // between the timeline update and the next presentation.
                     if (m_ImmPresentedFrame >= 0 && m_ImmSnapshots.TryGetValue(track.Id, out var snapshot) &&

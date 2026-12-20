@@ -21,6 +21,7 @@ namespace TiltBrush
     {
         public Stroke m_Stroke;
         private StencilWidget m_Widget;
+        private bool m_UndidDeferredPaint;
         private float m_LineLength_CS; // Only valid if m_Widget != null
 
         private Vector3 CommandAudioPosition
@@ -87,8 +88,18 @@ namespace TiltBrush
                         break;
                     }
                 case Stroke.Type.NotCreated:
-                    Debug.LogError("Unexpected: redo NotCreated stroke");
-                    m_Stroke.Recreate();
+                    // A frame can switch back to canvas rendering while this
+                    // command is on the redo stack. Restore only this stroke then.
+                    if (m_UndidDeferredPaint &&
+                        App.Scene?.animationUI_manager?.OwnsDeferredPaint(m_Stroke) == true)
+                    {
+                        m_Stroke.IsDeferredPaint = true;
+                    }
+                    else
+                    {
+                        if (!m_UndidDeferredPaint) Debug.LogError("Unexpected: redo NotCreated stroke");
+                        m_Stroke.Recreate();
+                    }
                     break;
             }
 
@@ -98,12 +109,13 @@ namespace TiltBrush
             }
 
             AttachDrawingForEdit(m_Stroke.Canvas);
-            TiltMeterScript.m_Instance.AdjustMeter(m_Stroke, up: true);
+            if (!m_Stroke.IsDeferredPaint) TiltMeterScript.m_Instance.AdjustMeter(m_Stroke, up: true);
         }
 
         protected override void OnUndo()
         {
             AudioManager.m_Instance.PlayUndoSound(CommandAudioPosition);
+            m_UndidDeferredPaint = m_Stroke.IsDeferredPaint;
             switch (m_Stroke.m_Type)
             {
                 case Stroke.Type.BrushStroke:
@@ -126,7 +138,8 @@ namespace TiltBrush
                         break;
                     }
                 case Stroke.Type.NotCreated:
-                    Debug.LogError("Unexpected: undo NotCreated stroke");
+                    if (m_UndidDeferredPaint) m_Stroke.IsDeferredPaint = false;
+                    else Debug.LogError("Unexpected: undo NotCreated stroke");
                     break;
             }
 
@@ -135,7 +148,7 @@ namespace TiltBrush
                 m_Widget.AdjustLift(-m_LineLength_CS);
             }
 
-            TiltMeterScript.m_Instance.AdjustMeter(m_Stroke, up: false);
+            if (!m_UndidDeferredPaint) TiltMeterScript.m_Instance.AdjustMeter(m_Stroke, up: false);
         }
 
         public override bool Merge(BaseCommand other)
