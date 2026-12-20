@@ -436,7 +436,7 @@ namespace TiltBrush
 
         // Work on the new revision's table only. A palette filled by earlier
         // paint or delete operations need not prevent adding a visible color.
-        private static void PruneUnusedBlocksMaterials(List<PeltzerMaterial> materials, List<MMesh> meshes)
+        internal static void PruneUnusedBlocksMaterials(List<PeltzerMaterial> materials, List<MMesh> meshes)
         {
             if (materials.Count <= SerializationConsts.MAX_MATERIALS_PER_FILE) return;
             var used = new HashSet<int>();

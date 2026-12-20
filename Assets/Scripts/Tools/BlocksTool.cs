@@ -195,7 +195,7 @@ namespace TiltBrush
         protected override void OnDestroy()
         {
             RestoreMoveSurfaces();
-            m_BooleanPreview.Dispose();
+            foreach (var batch in m_BooleanBatches) batch.Preview.Dispose();
             if (m_TrailMesh != null) Destroy(m_TrailMesh);
             m_MeshHandleDisplay?.Dispose();
             ClearSurfacePreview();
@@ -659,6 +659,21 @@ namespace TiltBrush
         }
 
         private bool IsCurrentTarget() => Current(m_Target);
+
+        // Editing a native import can append its parts to the layer model.
+        // Commit that model's own hits first while its captured revision is
+        // still current. Pointer priority within each model stays unchanged.
+        private static void PrioritizeLayerModel<T>(List<T> batches, int count, Func<T, ModelWidget> widget)
+        {
+            if (count < 2) return;
+            var owner = ModelWidget.LayerBlocksModel(App.Scene.ActiveCanvas);
+            for (int i = 1; i < count; ++i)
+            {
+                if (widget(batches[i]) != owner) continue;
+                (batches[0], batches[i]) = (batches[i], batches[0]);
+                break;
+            }
+        }
 
         // Reject unrelated widgets before touching their renderers. Defer
         // procedural topology and transform work until a part passes the bounds check.

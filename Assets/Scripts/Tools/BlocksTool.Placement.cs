@@ -27,7 +27,7 @@ namespace TiltBrush
         {
             var canvas = App.Scene.ActiveCanvas;
             bool boolean = Mode == EditMode.Boolean;
-            if (!boolean) CollectSymmetry(desktop);
+            CollectSymmetry(desktop);
             int count = m_SymmetryMatrices.Count;
             bool blocked = !desktop && !boolean && ModelWidget.LayerBlocksModel(canvas)?.ShapePlacementIssue(canvas, count) != null;
             int previousScale = desktop ? m_DesktopCutterSteps : m_ShapeSizeCm;

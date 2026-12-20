@@ -3,11 +3,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using com.google.apps.peltzer.client.model.core;
 using com.google.apps.peltzer.client.model.csg;
 using com.google.apps.peltzer.client.model.export;
-using com.google.apps.peltzer.client.serialization;
 using UnityEngine;
 using Operation = com.google.apps.peltzer.client.model.csg.CsgOperations.CsgOperation;
 
@@ -25,25 +23,99 @@ namespace TiltBrush
             public PeltzerFile Document;
             public Matrix4x4 PartFrame, ModelFrame, CutterInModel;
             public float Distance;
-            public int Order;
+            public int Pointer, Order;
+            public Color32 Color;
         }
 
+        // A layer can also contain untouched native imports. Each pointer picks
+        // its first actual volume hit, then all cutters for that widget share a
+        // single document revision, palette and replacement preview.
+        private sealed class BooleanBatch
+        {
+            public readonly BlocksResultPreview Preview = new();
+            public readonly List<BooleanCut> Cuts = new();
+            public int Candidate;
+            public ModelWidget Widget;
+            public PeltzerFile Source;
+            public PeltzerFile Result;
+            public readonly List<MMesh> Consumed = new();
+
+            private int m_Pointer;
+            private MMesh m_Cutter;
+            private PeltzerMaterial m_Material;
+            private HashSet<int> m_SourceIds, m_Reserved;
+
+            public void Begin(int index, BooleanCandidate candidate)
+            {
+                Widget = candidate.Widget;
+                var source = candidate.Document;
+                if (Source != source) m_SourceIds = null;
+                Source = source;
+                Candidate = index;
+                Result = new PeltzerFile(source.metadata, source.zoomFactor, source.materials, source.meshes);
+            }
+
+            public void Reset()
+            {
+                Preview.ResetPieces();
+                Consumed.Clear();
+                Cuts.Clear();
+                Widget = null;
+                Result = null;
+                m_Pointer = -1;
+                m_Cutter = null;
+                m_Material = null;
+                m_Reserved = null;
+            }
+
+            public bool TryHit(BooleanCandidate candidate, MMesh shape, Operation operation)
+            {
+                if (m_Pointer != candidate.Pointer || m_Cutter == null)
+                {
+                    m_Pointer = candidate.Pointer;
+                    // Reserving a custom colour can visit every face. Reuse the
+                    // source IDs while the controller moves over the same model.
+                    m_Reserved ??= m_SourceIds;
+                    m_Material = BlocksModelImporter.PaintMaterial(Result, candidate.Color, ref m_Reserved,
+                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish);
+                    m_SourceIds ??= m_Reserved;
+                    m_Cutter = shape.CloneTransformed(candidate.CutterInModel, 0, MMesh.GROUP_NONE,
+                        Vector3.zero, Quaternion.identity, _ => m_Material.materialId);
+                    foreach (var cut in Cuts)
+                        if (SameCutter(cut.Cutter, m_Cutter)) return true;
+                }
+                var pieces = CsgOperations.ApplyIfOverlapping(candidate.Part, m_Cutter, operation);
+                if (pieces == null) return false;
+                Cuts.Add(new BooleanCut(m_Cutter, candidate.Part, pieces));
+                int id = m_Material.materialId;
+                if (!Result.materials.Exists(m => m.materialId == id))
+                {
+                    if (Result.materials == Source.materials)
+                        Result.materials = new List<PeltzerMaterial>(Source.materials);
+                    Result.materials.Add(m_Material);
+                    if (m_Reserved != null)
+                    {
+                        if (m_Reserved == m_SourceIds) m_Reserved = new HashSet<int>(m_SourceIds);
+                        m_Reserved.Add(id);
+                    }
+                }
+                return true;
+            }
+        }
+
+        private readonly List<BooleanBatch> m_BooleanBatches = new();
+        private readonly List<(Matrix4x4 frame, Bounds bounds, Color32 color)> m_Cutters = new();
         private readonly List<BooleanCandidate> m_BooleanCandidates = new();
         private readonly List<BooleanCandidate> m_CheckedCandidates = new();
+        private int m_BooleanBatchCount;
         private int m_BooleanTargetIndex = -1;
         private float m_NextOverlapCheck;
         private Operation m_CheckedOperation;
-        private Color32 m_CheckedColor;
         private int m_CheckedPaintRevision;
-        private PeltzerMaterial m_CutterMaterial;
-        private PeltzerFile m_CutterMaterialSource;
-        private List<MMesh> m_BooleanResult;
         private bool m_PaintUnchanged;
         private string m_BooleanFailure;
-        private readonly BlocksResultPreview m_BooleanPreview = new();
         private Material m_BooleanTargetMaterial;
         private Vector3 m_CheckedProfileExpansion;
-        private readonly List<MMesh> m_SubtractedParts = new();
 
         private string BooleanIcon => BooleanModes[m_BooleanMode] switch
         {
@@ -64,20 +136,32 @@ namespace TiltBrush
         private void UpdateBoolean(Matrix4x4 frame, bool commit, bool immediate)
         {
             var localBounds = PlacementBounds;
-            var center = frame.MultiplyPoint3x4(localBounds.center);
-            DrawWire(ShapeMesh, frame);
-            var bounds = BlocksSnapGeometry.TransformBounds(localBounds, frame);
+            m_Cutters.Clear();
+            for (int i = 0; i < m_SymmetryMatrices.Count; ++i)
+            {
+                var pose = m_SymmetryMatrices[i] * frame;
+                DrawWire(ShapeMesh, pose);
+                m_Cutters.Add((pose, BlocksSnapGeometry.TransformBounds(localBounds, pose), PointerPaint(i)));
+            }
             m_BooleanCandidates.Clear();
             foreach (var part in TargetParts())
             {
-                if (!part.Bounds.Intersects(bounds) || !part.Resolve(out var hit, out var document)) continue;
-                var modelFrame = hit.NativeModelToWorld;
-                m_BooleanCandidates.Add(new BooleanCandidate
+                FaceHit hit = default;
+                PeltzerFile document = null;
+                for (int i = 0; i < m_Cutters.Count; ++i)
                 {
-                    Widget = hit.Widget, Part = hit.Mesh, Document = document,
-                    PartFrame = hit.NativeMeshToWorld, ModelFrame = modelFrame, CutterInModel = modelFrame.inverse * frame,
-                    Distance = part.Bounds.SqrDistance(center), Order = m_BooleanCandidates.Count
-                });
+                    var cutter = m_Cutters[i];
+                    if (!part.Bounds.Intersects(cutter.bounds)) continue;
+                    if (document == null && !part.Resolve(out hit, out document)) break;
+                    var modelFrame = hit.NativeModelToWorld;
+                    m_BooleanCandidates.Add(new BooleanCandidate
+                    {
+                        Widget = hit.Widget, Part = hit.Mesh, Document = document,
+                        PartFrame = hit.NativeMeshToWorld, ModelFrame = modelFrame,
+                        Pointer = i, Color = cutter.color, CutterInModel = modelFrame.inverse * cutter.frame,
+                        Distance = part.Bounds.SqrDistance(cutter.bounds.center), Order = m_BooleanCandidates.Count
+                    });
+                }
             }
             if (m_BooleanCandidates.Count == 0)
             {
@@ -87,118 +171,51 @@ namespace TiltBrush
             }
             try
             {
-                // Bounds only establish search order. A nearer bounding box may
-                // surround empty space, especially in a multi-part Blocks layer.
-                m_BooleanCandidates.Sort((a, b) => a.Distance == b.Distance
-                    ? a.Order.CompareTo(b.Order) : a.Distance.CompareTo(b.Distance));
-                var operation = BooleanModes[m_BooleanMode];
-                Color32 color = App.BrushColor.BlocksColor;
-                // A discrete size or lock change should update the cut at the
-                // same time as the wireframe, even inside the motion throttle.
-                var choice = App.BrushColor.BlocksMaterial;
-                bool materialChanged = App.BrushColor.BlocksPaintRevision != m_CheckedPaintRevision || !color.Equals(m_CheckedColor);
-                if (materialChanged || NeedsBooleanCheck(operation, immediate))
+                m_BooleanCandidates.Sort((a, b) =>
                 {
-                    ResetBooleanCheck();
-                    if (materialChanged) m_CutterMaterialSource = null;
-                    m_CheckedOperation = operation;
-                    m_CheckedProfileExpansion = m_ProfileExpansion;
-                    m_CheckedColor = color;
-                    m_CheckedPaintRevision = App.BrushColor.BlocksPaintRevision;
-                    m_NextOverlapCheck = Time.unscaledTime + 0.1f;
-                    PeltzerFile cutterDocument = null;
-                    Matrix4x4 cutterFrame = default;
-                    MMesh cutter = null;
-                    for (int i = 0; i < m_BooleanCandidates.Count; i++)
+                    if (a.Pointer != b.Pointer) return a.Pointer.CompareTo(b.Pointer);
+                    return a.Distance == b.Distance ? a.Order.CompareTo(b.Order) : a.Distance.CompareTo(b.Distance);
+                });
+                var operation = BooleanModes[m_BooleanMode];
+                if (NeedsBooleanCheck(operation, immediate))
+                {
+                    try { CheckBoolean(operation, commit); }
+                    catch (InvalidOperationException ex)
                     {
-                        var candidate = m_BooleanCandidates[i];
-                        m_CheckedCandidates.Add(candidate);
-                        if (candidate.Document != cutterDocument || !candidate.CutterInModel.Equals(cutterFrame))
-                        {
-                            cutterDocument = candidate.Document;
-                            cutterFrame = candidate.CutterInModel;
-                            // Resolving a new paint ID can visit every face. Moving the
-                            // cutter alone changes neither color nor document revision.
-                            if (m_CutterMaterialSource != cutterDocument)
-                            {
-                                m_CutterMaterial = BlocksModelImporter.PaintMaterial(cutterDocument, color, choice: choice,
-                                    finish: App.BrushColor.BlocksFinish);
-                                m_CutterMaterialSource = cutterDocument;
-                            }
-                            cutter = PlacementGeometry().CloneTransformed(cutterFrame, 0, MMesh.GROUP_NONE,
-                                Vector3.zero, Quaternion.identity, _ => m_CutterMaterial.materialId);
-                        }
-                        try
-                        {
-                            var pieces = CsgOperations.ApplyIfOverlapping(candidate.Part, cutter, operation);
-                            if (pieces == null) continue;
-                            m_BooleanResult = EvaluateBoolean(candidate.Document, candidate.Part, cutter, operation, pieces,
-                                out m_PaintUnchanged);
-                        }
-                        catch (InvalidOperationException ex)
-                        {
-                            // Cache a rejected pose just like a valid one. Never fall
-                            // through to a different mesh behind an ambiguous cut.
-                            m_BooleanFailure = ex.Message;
-                        }
-                        m_BooleanTargetIndex = i;
-                        if (!commit && m_BooleanResult != null)
-                        {
-                            m_BooleanPreview.Build(candidate.Widget, candidate.Document, m_BooleanResult, m_CutterMaterial,
-                                operation == Operation.SPLIT);
-                            // A fully consumed part has no replacement surface to preview.
-                            if (operation == Operation.SUBTRACT)
-                            {
-                                var parts = candidate.Document.meshes;
-                                for (int j = 0; j < parts.Count; j++)
-                                    if (parts[j].faceCount > 0 && m_BooleanResult[j].faceCount == 0)
-                                        m_SubtractedParts.Add(parts[j]);
-                            }
-                        }
-                        break;
+                        // Never silently fall through an ambiguous cut to a model behind it.
+                        m_BooleanFailure = ex.Message;
                     }
-                    if (m_BooleanResult == null) m_BooleanPreview.ResetPieces();
                 }
                 var selected = m_BooleanCandidates[Math.Max(0, m_BooleanTargetIndex)];
                 if (commit)
                 {
-                    bool hasTarget = m_BooleanTargetIndex >= 0;
-                    var result = m_BooleanResult;
-                    var material = m_CutterMaterial;
-                    bool unchanged = m_PaintUnchanged;
-                    if (m_BooleanFailure != null) Debug.LogWarning($"[BlocksBoolean] Rejected operation: {m_BooleanFailure}");
-                    ClearBooleanPreview();
-                    if (!hasTarget) ShowCutterHint();
-                    else if (unchanged)
-                        OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                            "Move the cutter across a surface with a different material.");
-                    else if (result == null)
+                    if (m_BooleanFailure != null)
                     {
+                        Debug.LogWarning($"[BlocksBoolean] Rejected operation: {m_BooleanFailure}");
                         SignalRejectedEdit();
                         OutputWindowScript.Error("No valid Boolean result at this cutter position.");
                     }
-                    else if (selected.Widget.EditBlocksMeshes(
-                        source => source == selected.Document ? result : null, material))
+                    else if (m_BooleanTargetIndex < 0) ShowCutterHint();
+                    else if (m_PaintUnchanged)
+                        OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                            "Move the cutter across a surface with a different material.");
+                    else CommitBoolean();
+                    ClearBooleanPreview();
+                }
+                else if (m_BooleanFailure != null || m_BooleanTargetIndex < 0 || m_PaintUnchanged)
+                    DrawBooleanTarget(selected.Part, selected.PartFrame, m_BooleanFailure != null);
+                else
+                {
+                    for (int i = 0; i < m_BooleanBatchCount; ++i)
                     {
-                        // The cutter remains active between presses. Drop replaced
-                        // geometry now so the next sample can acquire a fresh lock.
-                        if (m_HasSnapPreview && !RefreshSnapReference()) ClearMoveSnap();
-                        else
-                        {
-                            var original = selected.Document.meshes;
-                            for (int i = 0; i < original.Count; i++)
-                                if (original[i] != result[i]) m_SnapGeometry.Remove(original[i]);
-                        }
-                        InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+                        var batch = m_BooleanBatches[i];
+                        if (batch.Result == null) continue;
+                        var modelFrame = m_BooleanCandidates[batch.Candidate].ModelFrame;
+                        batch.Preview.Draw(modelFrame);
+                        foreach (var part in batch.Consumed)
+                            DrawBooleanTarget(part, modelFrame * part.GetTransform(), true);
                     }
                 }
-                else if (m_BooleanResult != null)
-                {
-                    m_BooleanPreview.Draw(selected.ModelFrame);
-                    foreach (var part in m_SubtractedParts)
-                        DrawBooleanTarget(part, selected.ModelFrame * part.GetTransform(), true);
-                }
-                else DrawBooleanTarget(selected.Part, selected.PartFrame, m_BooleanTargetIndex >= 0 && !m_PaintUnchanged);
             }
             catch (Exception ex)
             {
@@ -212,6 +229,79 @@ namespace TiltBrush
             }
         }
 
+        private void CheckBoolean(Operation operation, bool commit)
+        {
+            ResetBooleanCheck();
+            m_CheckedCandidates.AddRange(m_BooleanCandidates);
+            m_CheckedOperation = operation;
+            m_CheckedProfileExpansion = m_ProfileExpansion;
+            m_CheckedPaintRevision = App.BrushColor.BlocksPaintRevision;
+            m_NextOverlapCheck = Time.unscaledTime + 0.1f;
+            var shape = PlacementGeometry();
+            int hitPointer = -1;
+            for (int i = 0; i < m_BooleanCandidates.Count; ++i)
+            {
+                var candidate = m_BooleanCandidates[i];
+                if (candidate.Pointer == hitPointer) continue;
+                int slot = 0;
+                while (slot < m_BooleanBatchCount &&
+                       m_BooleanBatches[slot].Widget != candidate.Widget) ++slot;
+                if (slot == m_BooleanBatches.Count) m_BooleanBatches.Add(new BooleanBatch());
+                var batch = m_BooleanBatches[slot];
+                if (slot == m_BooleanBatchCount)
+                {
+                    ++m_BooleanBatchCount;
+                    batch.Begin(i, candidate);
+                }
+                if (!batch.TryHit(candidate, shape, operation)) continue;
+                if (m_BooleanTargetIndex < 0) m_BooleanTargetIndex = i;
+                hitPointer = candidate.Pointer;
+            }
+
+            m_PaintUnchanged = operation == Operation.PAINT_INTERSECT;
+            for (int i = 0; i < m_BooleanBatchCount; ++i)
+            {
+                var batch = m_BooleanBatches[i];
+                if (batch.Cuts.Count == 0) { batch.Result = null; continue; }
+                var source = batch.Source;
+                var result = batch.Result;
+                result.meshes = EvaluateBoolean(source, batch.Cuts, operation, out bool unchanged);
+                if (unchanged) { batch.Result = null; continue; }
+                if (result.meshes == null) throw new InvalidOperationException("Invalid Boolean geometry or size limit.");
+                m_PaintUnchanged = false;
+                if (result.materials != source.materials)
+                    ModelWidget.PruneUnusedBlocksMaterials(result.materials, result.meshes);
+                if (commit) continue;
+                batch.Preview.Build(batch.Widget, source, result.meshes,
+                    distinguishSplit: operation == Operation.SPLIT, palette: result.materials);
+                if (operation == Operation.SUBTRACT)
+                    for (int j = 0; j < source.meshes.Count; ++j)
+                        if (source.meshes[j].faceCount > 0 && result.meshes[j].faceCount == 0)
+                            batch.Consumed.Add(source.meshes[j]);
+            }
+        }
+
+        private void CommitBoolean()
+        {
+            // Restore renderer state before replacing meshes.
+            for (int i = 0; i < m_BooleanBatchCount; ++i) m_BooleanBatches[i].Preview.ResetPieces();
+            PrioritizeLayerModel(m_BooleanBatches, m_BooleanBatchCount, batch => batch.Widget);
+            var stroke = m_BooleanBatchCount > 1 ? new BlocksSurfaceStroke() : null;
+            bool changed = false;
+            for (int i = 0; i < m_BooleanBatchCount; ++i)
+            {
+                var batch = m_BooleanBatches[i];
+                if (batch.Result == null || !batch.Widget.ApplyBlocksSurface(batch.Source, batch.Result, stroke)) continue;
+                changed = true;
+                var original = batch.Source.meshes;
+                for (int j = 0; j < original.Count; ++j)
+                    if (original[j] != batch.Result.meshes[j]) m_SnapGeometry.Remove(original[j]);
+            }
+            if (!changed) return;
+            if (m_HasSnapPreview && !RefreshSnapReference()) ClearMoveSnap();
+            InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+        }
+
         private void DrawBooleanTarget(MMesh part, Matrix4x4 frame, bool warning)
         {
             if (m_BooleanTargetMaterial == null) m_BooleanTargetMaterial = new Material(m_Material);
@@ -221,108 +311,41 @@ namespace TiltBrush
 
         private bool NeedsBooleanCheck(Operation operation, bool immediate)
         {
-            // Only candidates up to the first real hit can influence the result.
-            // Throttle moving previews, but always check the exact pose on apply.
-            if ((immediate || Time.unscaledTime >= m_NextOverlapCheck) &&
-                m_CheckedProfileExpansion != m_ProfileExpansion) return true;
-            if (operation != m_CheckedOperation ||
-                m_CheckedCandidates.Count == 0 || m_CheckedCandidates.Count > m_BooleanCandidates.Count ||
-                (m_BooleanTargetIndex < 0 && m_CheckedCandidates.Count != m_BooleanCandidates.Count)) return true;
-            for (int i = 0; i < m_CheckedCandidates.Count; i++)
+            // Check every pointer's pose on apply, even inside the motion throttle.
+            bool checkPose = immediate || Time.unscaledTime >= m_NextOverlapCheck;
+            if (operation != m_CheckedOperation || m_CheckedPaintRevision != App.BrushColor.BlocksPaintRevision ||
+                m_CheckedCandidates.Count != m_BooleanCandidates.Count ||
+                (checkPose && m_CheckedProfileExpansion != m_ProfileExpansion)) return true;
+            for (int i = 0; i < m_CheckedCandidates.Count; ++i)
             {
                 var previous = m_CheckedCandidates[i];
                 var current = m_BooleanCandidates[i];
                 if (previous.Widget != current.Widget || previous.Part != current.Part ||
-                    previous.Document != current.Document) return true;
-                if ((immediate || Time.unscaledTime >= m_NextOverlapCheck) &&
-                    !previous.CutterInModel.Equals(current.CutterInModel)) return true;
+                    previous.Document != current.Document || previous.Pointer != current.Pointer ||
+                    !previous.Color.Equals(current.Color)) return true;
+                if (checkPose && !previous.CutterInModel.Equals(current.CutterInModel)) return true;
             }
             return false;
         }
 
         private void ClearBooleanPreview(bool keepBuffers = false)
         {
-            if (keepBuffers) m_BooleanPreview.ResetPieces();
-            else m_BooleanPreview.Clear();
-            m_CutterMaterialSource = null;
-            m_CutterMaterial = null;
             ResetBooleanCheck();
+            foreach (var batch in m_BooleanBatches)
+            {
+                batch.Source = null;
+                if (!keepBuffers) batch.Preview.Clear();
+            }
         }
 
         private void ResetBooleanCheck()
         {
-            m_BooleanResult = null;
+            for (int i = 0; i < m_BooleanBatchCount; ++i) m_BooleanBatches[i].Reset();
+            m_BooleanBatchCount = 0;
             m_PaintUnchanged = false;
             m_BooleanFailure = null;
             m_CheckedCandidates.Clear();
-            m_SubtractedParts.Clear();
             m_BooleanTargetIndex = -1;
-        }
-
-        private static List<MMesh> EvaluateBoolean(PeltzerFile source, MMesh confirmedPart, MMesh cutter,
-            Operation operation, List<MMesh> confirmedPieces, out bool paintUnchanged)
-        {
-            paintUnchanged = false;
-            bool painted = false;
-            var meshes = new List<MMesh>(source.meshes);
-            var origin = Vector3.zero;
-            BlocksModelImporter.IdAllocator meshIds = null;
-            var targets = new List<(int index, List<MMesh> pieces)>();
-            for (int i = 0; i < meshes.Count; i++)
-            {
-                var part = meshes[i];
-                if (part.faceCount == 0) continue;
-                // Reuse the first union in document order. Later parts must overlap the
-                // original cutter, even though we merge them into the growing union.
-                bool accumulate = operation == Operation.UNION && targets.Count > 0;
-                var pieces = part == confirmedPart ? confirmedPieces :
-                    CsgOperations.ApplyIfOverlapping(part, cutter, accumulate ? Operation.INTERSECT : operation);
-                if (pieces != null) targets.Add((i, accumulate ? null : pieces));
-            }
-            if (targets.Count == 0) return null;
-            var union = cutter;
-            foreach (var (index, prepared) in targets)
-            {
-                var target = meshes[index];
-                var pieces = prepared ?? CsgOperations.DoCsgOperation(target, union, Operation.UNION);
-                if (operation == Operation.PAINT_INTERSECT)
-                {
-                    if (pieces.Count != 1 || pieces[0].faceCount == 0) return null;
-                    if (pieces[0] == target) continue;
-                    painted = true;
-                }
-                if (operation == Operation.UNION)
-                {
-                    if (pieces.Count != 1) return null;
-                    union = pieces[0];
-                    if (index != targets[targets.Count - 1].index) pieces.Clear();
-                }
-                if (pieces.Count == 0)
-                    meshes[index] = target.EmptyCopy();
-                if (pieces.Count > 1)
-                {
-                    // Only additional pieces need fresh IDs and origin compensation.
-                    // Reject an oversized split before showing an uncommittable cut.
-                    if (meshes.Count + pieces.Count - 1 > SerializationConsts.MAX_MESHES_PER_FILE) return null;
-                    if (meshIds == null)
-                    {
-                        origin = source.GetModelOrigin();
-                        meshIds = BlocksModelImporter.MeshIds(source);
-                    }
-                }
-                for (int i = 0; i < pieces.Count; i++)
-                {
-                    var piece = pieces[i];
-                    if (piece.SerializationLimitError() != null) return null;
-                    var offset = i == 0 ? target.offset : origin;
-                    var frame = Matrix4x4.TRS(offset, target.rotation, Vector3.one).inverse * piece.GetTransform();
-                    var result = piece.CloneTransformed(frame, i == 0 ? target.id : meshIds.Next(), target.groupId, offset, target.rotation);
-                    if (i == 0) meshes[index] = result;
-                    else meshes.Add(result);
-                }
-            }
-            paintUnchanged = operation == Operation.PAINT_INTERSECT && !painted;
-            return paintUnchanged ? null : meshes;
         }
     }
 }

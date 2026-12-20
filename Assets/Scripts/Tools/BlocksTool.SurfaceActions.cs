@@ -331,19 +331,7 @@ namespace TiltBrush
                 batch.Add(hit, painting ? m_PaintWhole : !dissolve, painting ? PointerPaint(hit.Pointer) : default);
             }
             for (int i = m_SurfaceBatchCount; i < previous; ++i) m_SurfaceBatches[i].Reset();
-            // Editing a native import can append its parts to the layer model.
-            // Commit that model's own hits first while its captured revision
-            // is still current. Pointer priority within each model is unchanged.
-            if (applying && m_SurfaceBatchCount > 1)
-            {
-                var owner = ModelWidget.LayerBlocksModel(App.Scene.ActiveCanvas);
-                for (int i = 1; i < m_SurfaceBatchCount; ++i)
-                {
-                    if (m_SurfaceBatches[i].Widget != owner) continue;
-                    (m_SurfaceBatches[0], m_SurfaceBatches[i]) = (m_SurfaceBatches[i], m_SurfaceBatches[0]);
-                    break;
-                }
-            }
+            if (applying) PrioritizeLayerModel(m_SurfaceBatches, m_SurfaceBatchCount, batch => batch.Widget);
             if (m_SurfaceBatchCount > 0) return true;
             if (dissolve && !applying && !desktop) DrawNearbyTopology(ray, false, default);
             ShowSurfaceMiss(ray, desktop);
