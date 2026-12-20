@@ -239,7 +239,7 @@ namespace TiltBrush
             }
 
             public bool ApplyDissolve(BlocksSurfaceStroke stroke) =>
-                Widget.ApplyBlocksSurface(m_DissolveSource, Dissolved, stroke);
+                Widget.ApplyBlocksRevision(m_DissolveSource, Dissolved, stroke);
 
             private bool SamePaint(PeltzerFile source, bool whole, bool preview)
             {
@@ -270,7 +270,7 @@ namespace TiltBrush
                         App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish);
                     if (preview && result != null)
                         Preview.Build(Widget, source, result.meshes, palette: result.materials);
-                    else if (!preview && Widget.ApplyBlocksSurface(source, result, stroke))
+                    else if (!preview && Widget.ApplyBlocksRevision(source, result, stroke))
                     {
                         applied = true;
                         var current = Widget.EditableBlocksDocument;

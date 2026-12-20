@@ -345,6 +345,13 @@ namespace TiltBrush
             return new EditBlocksMeshCommand(this, after);
         }
 
+        internal static PeltzerFile MergeBlocksInFrame(PeltzerFile destination, Matrix4x4 destinationFrame,
+            PeltzerFile source, Matrix4x4 sourceFrame, List<int> selectedSlots = null)
+        {
+            var toDisplay = Matrix4x4.Translate(-destination.GetModelOrigin()) * destinationFrame.inverse;
+            return MergeBlocksDocuments(destination, source, toDisplay * sourceFrame, selectedSlots);
+        }
+
         // sourceToDisplay maps incoming native coordinates into the destination's
         // centred native frame. Keep existing mesh references intact for undo.
         internal static PeltzerFile MergeBlocksDocuments(PeltzerFile destination, PeltzerFile source,

@@ -358,8 +358,7 @@ namespace TiltBrush
                     source = hit.Document;
                     continue;
                 }
-                var toDisplay = Matrix4x4.Translate(-source.GetModelOrigin()) * target.ModelFrame.inverse;
-                source = ModelWidget.MergeBlocksDocuments(source, hit.Document, toDisplay * hit.ModelFrame)
+                source = ModelWidget.MergeBlocksInFrame(source, target.ModelFrame, hit.Document, hit.ModelFrame)
                     ?? throw new InvalidOperationException("Combined Blocks imports exceed the model limit.");
                 batch.Absorbed.Add(hit.Widget);
             }
@@ -391,7 +390,7 @@ namespace TiltBrush
                     changed = ModelWidget.PlaceNewBlocksModel(batch.Result, frame) != null;
                     continue;
                 }
-                if (!batch.Widget.ApplyBlocksSurface(batch.Source, batch.Result, stroke, batch.Absorbed)) continue;
+                if (!batch.Widget.ApplyBlocksRevision(batch.Source, batch.Result, stroke, batch.Absorbed)) continue;
                 changed = true;
                 var original = batch.Source.meshes;
                 for (int j = 0; j < original.Count; ++j)

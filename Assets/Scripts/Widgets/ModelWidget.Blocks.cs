@@ -362,9 +362,9 @@ namespace TiltBrush
             return result;
         }
 
-        internal bool ApplyBlocksSurface(PeltzerFile before, PeltzerFile after, BlocksSurfaceStroke stroke,
-            List<ModelWidget> absorbed = null) =>
-            after != null && EditBlocksDocument(current => current == before ? after : null, stroke: stroke, absorbed: absorbed);
+        internal bool ApplyBlocksRevision(PeltzerFile before, PeltzerFile after, BlocksSurfaceStroke stroke,
+            List<ModelWidget> absorbed = null, List<int> selectedSlots = null) =>
+            after != null && EditBlocksDocument(current => current == before ? after : null, selectedSlots, stroke, absorbed);
 
         internal bool EraseBlocksMeshes(IReadOnlyList<BlocksTool.FaceHit> parts, BlocksSurfaceStroke stroke = null)
         {

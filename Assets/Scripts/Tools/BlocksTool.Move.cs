@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
 using UnityEngine;
 using Handle = TiltBrush.TransformHandles.Handle;
 
@@ -776,19 +777,75 @@ namespace TiltBrush
             }
         }
 
+        // An untouched native import still has its own document. Merge only on
+        // commit, rebase the picked slots, then edit and hide the imports in
+        // the same undo command. Hovering and sweeping never convert anything.
+        private static bool EditMeshTargets(List<FaceHit> targets, List<int> indices,
+            System.Func<PeltzerFile, List<FaceHit>, List<MMesh>> edit)
+        {
+            var first = targets[0].Widget;
+            if (targets.All(hit => hit.Widget == first))
+                return first.EditBlocksMeshes(doc => edit(doc, targets), selectedSlots: indices);
+
+            var owner = ModelWidget.LayerBlocksModel(first.Canvas) ?? first;
+            if (!CanTarget(owner, first.Canvas))
+            {
+                OutputWindowScript.Error(owner.ShapePlacementIssue(first.Canvas, 0));
+                return false;
+            }
+            var before = owner.EditableBlocksDocument ?? owner.Model.BlocksSource;
+            var modelFrame = owner.BlocksModelFrame(before);
+            var combined = before;
+            var absorbed = new List<ModelWidget>();
+            var rebound = new List<FaceHit>(targets);
+            var toDisplayUnits = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS);
+            foreach (var group in Enumerable.Range(0, targets.Count).GroupBy(i => targets[i].Widget))
+            {
+                if (group.Key == owner) continue;
+                var source = group.Key.Model.BlocksSource;
+                var slots = new List<int>();
+                foreach (int i in group)
+                {
+                    if (!targets[i].Matches(source)) return false;
+                    slots.Add(targets[i].DocumentIndex);
+                }
+                combined = ModelWidget.MergeBlocksInFrame(combined, modelFrame, source,
+                    targets[group.First()].NativeModelToWorld, slots);
+                if (combined == null)
+                {
+                    OutputWindowScript.Error("Combined Blocks imports exceed the model limit.");
+                    return false;
+                }
+                absorbed.Add(group.Key);
+                int next = 0;
+                foreach (int i in group)
+                {
+                    var hit = targets[i];
+                    hit.DocumentIndex = slots[next++];
+                    hit.Mesh = combined.meshes[hit.DocumentIndex];
+                    hit.LocalToWorld = modelFrame * hit.Mesh.GetTransform() * toDisplayUnits;
+                    rebound[i] = hit;
+                }
+            }
+            var meshes = edit(combined, rebound);
+            if (meshes == null) return false;
+            var after = new PeltzerFile(combined.metadata, combined.zoomFactor, combined.materials, meshes);
+            return owner.ApplyBlocksRevision(before, after, null, absorbed, indices);
+        }
+
         private List<FaceHit> SetMeshGroup(List<FaceHit> targets, bool keepSelection)
         {
             if (m_UngroupByPointer.Count == 0) return keepSelection ? new List<FaceHit>(targets) : null;
             var canvas = targets[0].Widget.Canvas;
             var indices = keepSelection ? new List<int>(targets.Count) : null;
-            bool changed = targets[0].Widget.EditBlocksMeshes(doc =>
+            bool changed = EditMeshTargets(targets, indices, (doc, parts) =>
             {
                 var ids = BlocksModelImporter.GroupIds(doc);
                 var groups = new Dictionary<int, int>();
                 foreach (var pair in m_UngroupByPointer)
                     groups.Add(pair.Key, pair.Value ? MMesh.GROUP_NONE : ids.Next());
                 var result = new List<MMesh>(doc.meshes);
-                foreach (var h in targets)
+                foreach (var h in parts)
                 {
                     if (!h.Matches(doc)) return null;
                     int index = h.DocumentIndex;
@@ -796,7 +853,7 @@ namespace TiltBrush
                     indices?.Add(index);
                 }
                 return result;
-            }, selectedSlots: indices);
+            });
             return changed && keepSelection ? ResolveMeshSelection(canvas, indices, previous: targets) : null;
         }
 
@@ -805,10 +862,9 @@ namespace TiltBrush
         private List<FaceHit> ApplyMeshMotion(List<FaceHit> targets, Matrix4x4 motion, Quaternion worldTurn,
             bool clone, bool keepSelection, bool stamp = false)
         {
-            var widget = targets[0].Widget;
-            var canvas = widget.Canvas;
+            var canvas = targets[0].Widget.Canvas;
             var indices = keepSelection ? new List<int>(targets.Count) : null;
-            bool changed = widget.EditBlocksMeshes(doc =>
+            bool changed = EditMeshTargets(targets, indices, (doc, parts) =>
             {
                 var meshes = new List<MMesh>(doc.meshes);
                 // In-place moves retain IDs, groups and offsets. Only a copy needs new ones.
@@ -818,7 +874,7 @@ namespace TiltBrush
                 var groups = clone ? new Dictionary<int, int>() : null;
                 var turn = Matrix4x4.Rotate(worldTurn);
                 bool rotate = !worldTurn.Equals(Quaternion.identity);
-                foreach (var h in targets)
+                foreach (var h in parts)
                 {
                     if (!h.Matches(doc)) return null;
                     var frame = h.NativeMeshToWorld;
@@ -854,7 +910,7 @@ namespace TiltBrush
                     indices?.Add(index);
                 }
                 return meshes;
-            }, selectedSlots: indices);
+            });
             if (!changed || !keepSelection) return null;
             return ResolveMeshSelection(canvas, indices, stamp ? targets[0].Mesh : null, targets);
         }
@@ -893,7 +949,7 @@ namespace TiltBrush
                 var mesh = owner.EditableBlocksDocument.meshes[index];
                 selection.Add(new FaceHit
                 {
-                    Pointer = previous == null ? 0 : previous[selection.Count].Pointer,
+                    Pointer = previous != null && selection.Count < previous.Count ? previous[selection.Count].Pointer : 0,
                     DocumentIndex = index, Widget = owner, Mesh = mesh, Face = mesh.GetFaces().First(),
                     Part = partTransform, LocalToWorld = partTransform.localToWorldMatrix
                 });

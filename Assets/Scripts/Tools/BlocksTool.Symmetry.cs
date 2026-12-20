@@ -77,9 +77,9 @@ namespace TiltBrush
                 var copy = new Ray(matrix.MultiplyPoint3x4(ray.origin), matrix.MultiplyVector(ray.direction));
                 if (!FindTarget(copy, desktop, reshape, out var hit, toolRadius: surface ? TipRadius : -1,
                     index: m_SnapGeometry, reuseIndexOnly: reuseIndexOnly)) continue;
-                // Element grabs belong to one model. Surface strokes can visit
-                // multiple widgets and already merge their edits by trigger press.
-                if (!surface && m_SpatialHits.Count != 0 && m_SpatialHits[0].Widget != hit.Widget) continue;
+                // Only element grabs require a single document. Whole meshes
+                // and surface strokes can span native imports on the layer.
+                if (!surface && !MeshMode && m_SpatialHits.Count != 0 && m_SpatialHits[0].Widget != hit.Widget) continue;
                 hit.Pointer = i;
                 m_SpatialHits.Add(hit);
             }
