@@ -559,9 +559,11 @@ namespace TiltBrush
             var template = Model.BlocksSource;
             var previous = EditableBlocksDocument ?? template;
             var next = document ?? template;
-            if (ApplyPaletteChange(previous, next) || TryRepaintOwnedMesh(EditableBlocksDocument, document) ||
+            bool paletteOnly = previous.meshes == next.meshes && previous.materials != next.materials;
+            if (paletteOnly || TryRepaintOwnedMesh(EditableBlocksDocument, document) ||
                 OnlyGroupsChanged(previous, next))
             {
+                if (paletteOnly) RefreshLinkedFinishes(previous, next);
                 EditableBlocksDocument = document;
                 BlocksSnapshotOnly = snapshotOnly;
                 return;
@@ -684,6 +686,9 @@ namespace TiltBrush
             foreach (var pair in replacements) m_BlocksMeshes.Add(pair.Key, pair.Value);
             EditableBlocksDocument = document;
             BlocksSnapshotOnly = snapshotOnly;
+            // A clone can inherit several palette and topology edits at once.
+            // Parts still sharing the template mesh also need the current finish.
+            if (snapshotOnly && previous.materials != next.materials) RefreshLinkedFinishes(previous, next);
             if (hierarchyChanged)
             {
                 m_ObjModelScript.UpdateAllMeshChildren();
@@ -800,18 +805,17 @@ namespace TiltBrush
         // with other instances, and caching each intermediate value would leak them.
         private readonly Dictionary<int, Material> m_LinkedFinishes = new();
 
-        private bool ApplyPaletteChange(PeltzerFile previous, PeltzerFile next)
+        private void RefreshLinkedFinishes(PeltzerFile previous, PeltzerFile next)
         {
-            if (previous.meshes != next.meshes || previous.materials == next.materials) return false;
-            // Duplicating a swatch or undoing that duplication affects no faces.
-            if (previous.materials.Count != next.materials.Count) return true;
-            for (int i = 0; i < next.materials.Count; ++i)
+            // Appending a duplicate (or undoing it) leaves existing slots intact.
+            Dictionary<int, PeltzerMaterial> colors = null;
+            for (int i = 0; i < Math.Min(previous.materials.Count, next.materials.Count); ++i)
             {
                 var entry = next.materials[i];
                 var old = previous.materials[i];
                 if (entry == old) continue;
                 if (old.materialId != entry.materialId || !old.finish.HasValue || !entry.finish.HasValue)
-                    return false;
+                    continue;
 
                 int id = entry.materialId;
                 var settings = BlocksModelImporter.Settings(entry.finish.Value);
@@ -820,20 +824,18 @@ namespace TiltBrush
                     m_LinkedFinishes.Add(id, MeshEditing.EditableModelMaterialRenderer.Create(settings, color));
                 else MeshEditing.EditableModelMaterialRenderer.Apply(material, settings, color);
                 bool shellChanged = BlocksModelImporter.NeedsShell(old.finish) != BlocksModelImporter.NeedsShell(entry.finish);
-                Dictionary<int, PeltzerMaterial> colors = null;
                 List<Renderer> expanded = null;
                 foreach (var part in m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true))
                 {
-                    if (Array.IndexOf(part.MaterialSlots, id) < 0 ||
+                    if (!part.gameObject.activeSelf || Array.IndexOf(part.MaterialSlots, id) < 0 ||
                         (m_SnapGhost != null && part.transform.IsChildOf(m_SnapGhost))) continue;
-                    if (shellChanged)
-                        BlocksModelImporter.UpdateShell(part, part.MaterialSlots,
-                            colors ??= next.materials.ToDictionary(m => m.materialId));
+                    if (shellChanged || m_InitialMaterials != null)
+                        colors ??= next.materials.ToDictionary(m => m.materialId);
+                    if (shellChanged) BlocksModelImporter.UpdateShell(part, part.MaterialSlots, colors);
                     UpdateBlocksMaterialSlots(part, part.MaterialSlots, colors, ref expanded, id);
                 }
                 if (expanded != null) m_WidgetRenderers = expanded.ToArray();
             }
-            return true;
         }
 
         private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots, Dictionary<int, PeltzerMaterial> colors,
