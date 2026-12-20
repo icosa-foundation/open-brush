@@ -1,3 +1,7 @@
+Settings = {
+    description="Grow a new branching vine in front of the viewer."
+}
+
 -- Grow a branching tendril in front of the visitor. Each visit plants a new seed.
 Parameters = {
     distance = { label = "Distance", type = "float", min = 1, max = 20, default = 5 },

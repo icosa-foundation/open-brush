@@ -1,3 +1,7 @@
+Settings = {
+    description="Bring each piece forward in turn, then restore the layout."
+}
+
 -- Each touch brings the next piece to the front (-Z) and sends the rest
 -- to a row behind it. One more touch restores the original composition.
 Parameters = {

@@ -1,3 +1,7 @@
+Settings = {
+    description="Replay a hand gesture as a delayed trail of paint."
+}
+
 -- Move a hand through the air. Its gesture is painted behind it after a delay.
 -- Only the temporary trail survives the recording. Reset clears it.
 Parameters = {

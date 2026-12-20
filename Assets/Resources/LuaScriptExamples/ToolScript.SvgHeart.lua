@@ -1,4 +1,5 @@
 ﻿Settings = {
+    description="Draw a heart from an SVG outline.",
     previewType="stroke",
     previewInterval=0.1
 }

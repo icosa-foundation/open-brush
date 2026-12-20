@@ -1,3 +1,7 @@
+Settings = {
+    description="Fade the lighting from dawn through dusk to moonlight."
+}
+
 -- Fade through dawn, noon, sunset and moonlight. Use lit brushes or models.
 -- Trigger again to restart from the current lighting. Reset restores the sketch.
 Parameters = {

@@ -1,3 +1,7 @@
+Settings = {
+    description="Show a random layer from a set of alternatives."
+}
+
 -- Show one randomly chosen layer, avoiding the previous choice.
 -- Choose the variants in Parameters. With none selected, use all layers without triggers.
 Parameters = {

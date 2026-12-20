@@ -1,3 +1,7 @@
+Settings = {
+    description="Step through selected layers one by one or build them up."
+}
+
 -- Choose panels, illustrations or speech bubbles in the Layers picker.
 -- Leave the selection empty to use all layers without triggers.
 -- Turn on Build up for a comic page. Use a second trigger with Reverse to step back.

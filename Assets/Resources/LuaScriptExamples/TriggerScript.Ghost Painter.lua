@@ -1,3 +1,7 @@
+Settings = {
+    description="Replay strokes in the order they were painted."
+}
+
 -- Watch the drawing reconstruct itself in the order it was painted.
 -- Leave Layers empty to replay all visible strokes. Long pauses are compressed.
 Parameters = {

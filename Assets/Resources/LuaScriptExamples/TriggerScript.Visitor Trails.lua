@@ -1,3 +1,7 @@
+Settings = {
+    description="Leave a painted trail beneath you as you move."
+}
+
 -- Walk, fly or grab the world to leave a thread beneath your path.
 -- Large jumps start a new thread instead of drawing across a teleport.
 Parameters = {

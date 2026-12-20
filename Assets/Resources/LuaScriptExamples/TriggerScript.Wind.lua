@@ -1,3 +1,7 @@
+Settings = {
+    description="Bend strokes in a gust, keeping their roots anchored."
+}
+
 -- Pick grass, hair or fabric painted from root to tip. A gust travels
 -- through the lines. The first point stays rooted and the tips sway freely.
 Parameters = {

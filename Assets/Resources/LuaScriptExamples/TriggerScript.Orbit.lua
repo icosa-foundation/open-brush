@@ -1,3 +1,7 @@
+Settings = {
+    description="Arrange layers in a ring and advance them one place."
+}
+
 -- Gather pieces into a horizontal ring. Each further touch advances one place.
 -- Objects keep their orientation, like the seats of a carousel facing a camera.
 Parameters = {

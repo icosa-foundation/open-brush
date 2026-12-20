@@ -1,3 +1,7 @@
+Settings = {
+    description="Shift the hues of visible strokes on selected layers."
+}
+
 -- Rotate the palette without flattening the differences between stroke colours.
 -- Leave Layers empty to shift all visible strokes. Try 120 degrees for a three-colour cycle.
 Parameters = {

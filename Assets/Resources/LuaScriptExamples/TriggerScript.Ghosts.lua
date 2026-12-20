@@ -1,3 +1,7 @@
+Settings = {
+    description="Briefly reveal hidden layers in sequence."
+}
+
 -- Hide earlier drawing stages on separate layers. A trail of these memories
 -- appears over the finished work, then vanishes in the same order.
 -- Leave Layers empty to use hidden layers without triggers.

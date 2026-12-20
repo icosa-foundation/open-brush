@@ -1,3 +1,7 @@
+Settings = {
+    description="Reveal one more layer at a time, then start over."
+}
+
 -- Show the next hidden layer. When all are visible, hide them to start again.
 -- Layers with triggers stay untouched so the controls remain available.
 function OnTrigger()

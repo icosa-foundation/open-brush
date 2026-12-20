@@ -1,3 +1,7 @@
+Settings = {
+    description="Send a ripple through layers, one after another."
+}
+
 -- Send a ripple through the layers. Use a negative height for a dipping wave.
 -- Leave Layers empty to use all visible layers without triggers.
 Parameters = {

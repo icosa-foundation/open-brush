@@ -1,3 +1,7 @@
+Settings = {
+    description="Draw fine lines between nearby stroke tips."
+}
+
 -- Thread neighbouring stroke tips together, even across transformed layers.
 -- Each tip connects to its nearest neighbour on another stroke within Reach.
 Parameters = {

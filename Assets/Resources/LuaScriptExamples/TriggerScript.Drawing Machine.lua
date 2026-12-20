@@ -1,3 +1,7 @@
+Settings = {
+    description="Draw a looping 3D pattern in front of the viewer."
+}
+
 -- Trace a three-dimensional harmonograph. Integer frequencies close the curve.
 -- Set Lobes to zero to let the machine choose a new rhythm each time.
 Parameters = {

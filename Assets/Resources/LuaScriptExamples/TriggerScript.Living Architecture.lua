@@ -1,3 +1,7 @@
+Settings = {
+    description="Grow a ribbed pavilion inside each guide."
+}
+
 -- Grow a twisted pavilion inside each guide. Try a sphere, box or capsule.
 -- Ribs run between points on the lower and upper surfaces of the guide.
 Parameters = {

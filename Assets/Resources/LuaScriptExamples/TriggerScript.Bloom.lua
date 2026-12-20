@@ -1,3 +1,7 @@
+Settings = {
+    description="Open layers like petals, then close them in reverse order."
+}
+
 -- Unfold visible layers like petals, then close them in reverse order.
 -- Pick petals in sequence. Leave Layers empty to skip layers with triggers.
 Parameters = {

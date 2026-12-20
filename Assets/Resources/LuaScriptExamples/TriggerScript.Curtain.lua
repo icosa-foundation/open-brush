@@ -1,3 +1,7 @@
+Settings = {
+    description="Part two or more layers. Activate again to close them."
+}
+
 -- Choose two or more curtain layers. Touch again to close them.
 -- The left and right halves part around their original horizontal midpoint.
 Parameters = {

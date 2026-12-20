@@ -1,3 +1,7 @@
+Settings = {
+    description="Tint shadows and highlights with two chosen colours."
+}
+
 -- Reinterpret the painting as a two-ink print. Match both colours for
 -- monochrome, or choose contrasting hues for shadows and highlights.
 -- Each stroke keeps its brightness, even across successive palette changes.

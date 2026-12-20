@@ -1,3 +1,7 @@
+Settings = {
+    description="Show the stroke count and visible layer count."
+}
+
 -- Show a short summary in the controller console.
 function OnTrigger()
     local layers = Sketch.layers

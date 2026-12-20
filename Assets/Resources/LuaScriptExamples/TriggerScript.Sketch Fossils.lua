@@ -1,3 +1,7 @@
+Settings = {
+    description="Trace the strokes with a few straight segments each."
+}
+
 -- Strip strokes back to a few straight bones. Set Offset to compare
 -- the skeleton side by side with the painting. Reset clears the study.
 Parameters = {

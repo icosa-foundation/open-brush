@@ -1,3 +1,7 @@
+Settings = {
+    description="Show one layer at a time in sketch order."
+}
+
 -- Cycle through layers in sketch order. Show one layer to choose the starting slide.
 -- Layers with triggers stay untouched so the controls remain available.
 function OnTrigger()

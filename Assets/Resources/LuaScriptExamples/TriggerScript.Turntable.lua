@@ -1,3 +1,7 @@
+Settings = {
+    description="Rotate selected layers or the whole sketch in steps."
+}
+
 -- Spin selected parts as one sculpture. Leave Layers empty to turn the whole sketch.
 -- Two triggers with opposite angles make a pair of left and right controls.
 Parameters = {

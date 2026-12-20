@@ -1,3 +1,7 @@
+Settings = {
+    description="Reveal strokes as you turn your head towards them."
+}
+
 -- Turn your head to reveal individual strokes. This uses headset direction,
 -- not eye tracking. The full drawing returns at the end of the viewing time.
 Parameters = {

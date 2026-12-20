@@ -1,3 +1,7 @@
+Settings = {
+    description="Make layers expand and contract in a gentle rhythm."
+}
+
 -- A staggered pulse that settles back into the original composition.
 -- Leave Layers empty to breathe all visible parts without triggers.
 Parameters = {

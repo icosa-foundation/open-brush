@@ -1,3 +1,7 @@
+Settings = {
+    description="Turn alternate layers in opposite directions."
+}
+
 -- Stack translucent patterns on separate layers. Each touch turns adjacent
 -- layers in opposite directions around their shared centre in the drawing plane.
 Parameters = {

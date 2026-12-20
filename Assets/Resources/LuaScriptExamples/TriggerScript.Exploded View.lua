@@ -1,3 +1,7 @@
+Settings = {
+    description="Spread layers apart. Activate again to reassemble them."
+}
+
 -- Separate a sculpture into parts, then tap again to reassemble it.
 -- Leave Parts empty to use all visible layers without triggers.
 Parameters = {

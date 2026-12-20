@@ -1,4 +1,7 @@
-Settings = {space = "pointer"}
+Settings = {
+    description="Paint with a flock of brushes that steer around each other.",
+    space = "pointer"
+}
 
 Parameters = {
     copies = {label = "Number of copies", type="int", min=1, max=24, default=8},
