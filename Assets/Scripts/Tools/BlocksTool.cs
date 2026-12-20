@@ -162,7 +162,8 @@ namespace TiltBrush
         }
 
         private Vector2 m_CutMouseDrag;
-        private int m_PlaneAxis = -1;
+        private readonly List<int> m_PlaneAxes = new();
+        private readonly List<(Vector3 Start, Vector3 End)> m_CutMarkers = new();
         // Release must use the same face repair policy as the last displayed cut.
         private readonly List<(FaceHit part, List<MeshSubdivision.Cut> cuts, bool allowNoncoplanar)> m_CutPreview = new();
         private (CutMode mode, (int, int) first, (int, int) second, bool allowNoncoplanar)? m_SnappedCutKey;
@@ -289,7 +290,8 @@ namespace TiltBrush
             m_Target = default;
             m_InsertionCanvas = null;
             m_CutMouseDrag = Vector2.zero;
-            m_PlaneAxis = -1;
+            m_PlaneAxes.Clear();
+            m_SpatialHits.Clear();
             m_CutPreview.Clear();
             m_SnappedCutKey = null;
             m_CutBuffers = null;
@@ -443,80 +445,110 @@ namespace TiltBrush
                 SetCutValidity(false);
             }
 
-            FaceHit hit;
-            if (Dragging && (desktop || m_CutMode == CutMode.Plane))
+            // Lock each pointer to its own starting face. A primary miss does
+            // not prevent a reflected pointer from beginning or continuing a cut.
+            bool continuing = Dragging;
+            if (!continuing)
             {
-                // The press fixes the point on the face; mouse movement sets the cut angle.
-                hit = m_Target;
-                m_CutMouseDrag += mouseDelta;
+                CollectSymmetry(desktop);
+                if (!FindElementTargets(ray, desktop, out var firstHit))
+                {
+                    DrawNearbyTopology(ray, desktop, default);
+                    ShowMissingCut();
+                    return;
+                }
+                if (m_SpatialHits.Count == 0) m_SpatialHits.Add(firstHit);
+                m_PlaneAxes.Clear();
+                foreach (var unused in m_SpatialHits) m_PlaneAxes.Add(-1);
+                if (down) m_Target = firstHit;
             }
-            else if (!FindTarget(ray, desktop, false, out hit, index: m_SnapGeometry) ||
-                (Dragging && (hit.Widget != m_Target.Widget || hit.Mesh != m_Target.Mesh || hit.Face != m_Target.Face)))
-            {
-                if (!Dragging) DrawNearbyTopology(ray, desktop, default);
-                ShowMissingCut();
-                return;
-            }
+            else if (desktop) m_CutMouseDrag += mouseDelta;
 
-            // Lock the face on press even when the initial direction runs along
-            // an edge. A later sample can still produce a valid cut on this face.
-            if (down) m_Target = hit;
-            DrawNearbyTopology(ray, desktop, hit);
-            Vector3 direction = rotation * Vector3.right;
+            var direction = rotation * Vector3.right;
             if (desktop)
             {
                 var camera = App.VrSdk.GetVrCamera().transform;
                 direction = m_CutMouseDrag.sqrMagnitude < 4 ? camera.right :
                     camera.right * m_CutMouseDrag.x + camera.up * m_CutMouseDrag.y;
             }
-            var inverse = hit.LocalToWorld.inverse;
-            var batches = m_CutPreview;
-            bool snapped = false;
+
+            bool snap = SnapHeld(desktop);
             bool reuseCut = false;
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
-            if (m_CutMode == CutMode.Plane)
+            var batches = m_CutPreview;
+            m_CutMarkers.Clear();
+
+            // Always give the polygon splitter all chords on a mesh at once.
+            // A later pointer must never overwrite an earlier pointer's revision.
+            void AddCuts(FaceHit part, List<MeshSubdivision.Cut> cuts)
             {
-                Vector3 point = desktop ? hit.Point : ray.origin;
-                Vector3 normal = desktop ? Vector3.Cross(direction, ray.direction) : rotation * Vector3.up;
-                if (SnapHeld(desktop))
+                if (cuts.Count == 0) return;
+                if (m_SpatialHits.Count > 1)
                 {
-                    // Snap once in document space. Rotated group members share the same world plane.
-                    var model = hit.NativeModelToWorld;
-                    var local = model.transpose.MultiplyVector(normal);
-                    int axis = BlocksSnapPose.PlaneAxis(local, m_PlaneAxis);
-                    if (Dragging && !desktop) m_PlaneAxis = axis;
-                    var aligned = Vector3.zero;
-                    aligned[axis] = 1;
-                    normal = model.inverse.transpose.MultiplyVector(aligned).normalized;
+                    foreach (var batch in batches)
+                    {
+                        if (batch.part.DocumentIndex != part.DocumentIndex) continue;
+                        batch.cuts.AddRange(cuts);
+                        return;
+                    }
                 }
-                else m_PlaneAxis = -1;
-                foreach (var part in HoverGroup(hit))
-                {
-                    var frame = part.NativeMeshToWorld;
-                    var plane = new Plane(frame.transpose.MultiplyVector(normal).normalized,
-                        frame.inverse.MultiplyPoint3x4(point));
-                    if (!BlocksSnapGeometry.Intersects(plane, part.Mesh.localBounds)) continue;
-                    var candidates = part.Mesh.faceCount <= DirectPickFaceLimit ? null :
-                        BlocksSnapGeometry.Get(m_SnapGeometry, part.Mesh).PlaneFaces(plane);
-                    var cuts = MeshSubdivision.Plane(part.Mesh, plane, candidates);
-                    if (cuts.Count > 0) batches.Add((part, cuts, allowNoncoplanar));
-                }
+                batches.Add((part, cuts, allowNoncoplanar));
             }
-            else
+
+            bool drewTopology = false;
+            for (int i = 0; i < m_SpatialHits.Count; ++i)
             {
-                if (!FaceSubdivision.TryFindCut(hit.Mesh, hit.Face,
-                    inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS, inverse.MultiplyVector(direction),
-                    out var first, out var second))
+                var seed = m_SpatialHits[i];
+                var matrix = m_SymmetryMatrices[seed.Pointer];
+                var copy = new Ray(matrix.MultiplyPoint3x4(ray.origin), matrix.MultiplyVector(ray.direction));
+                var hit = seed;
+                if (continuing && !desktop && m_CutMode != CutMode.Plane &&
+                    (!FindTarget(copy, false, false, out hit, index: m_SnapGeometry) ||
+                     !SameElement(seed, hit))) continue;
+
+                if (!drewTopology)
                 {
-                    ShowMissingCut();
-                    return;
+                    DrawNearbyTopology(copy, desktop, hit);
+                    drewTopology = true;
                 }
-                bool snap = SnapHeld(desktop);
-                snapped = snap && (m_CutMode == CutMode.Loop ||
+                if (m_CutMode == CutMode.Plane)
+                {
+                    var point = desktop ? hit.Point : copy.origin;
+                    var normal = desktop ? Vector3.Cross(direction, ray.direction)
+                        : matrix.MultiplyVector(rotation * Vector3.up);
+                    if (snap)
+                    {
+                        // Use one snapped world plane across this pointer's group.
+                        var model = hit.NativeModelToWorld;
+                        int axis = BlocksSnapPose.PlaneAxis(model.transpose.MultiplyVector(normal), m_PlaneAxes[i]);
+                        if (Dragging && !desktop) m_PlaneAxes[i] = axis;
+                        var aligned = Vector3.zero;
+                        aligned[axis] = 1;
+                        normal = model.inverse.transpose.MultiplyVector(aligned).normalized;
+                    }
+                    else m_PlaneAxes[i] = -1;
+                    foreach (var part in HoverGroup(hit))
+                    {
+                        var frame = part.NativeMeshToWorld;
+                        var plane = new Plane(frame.transpose.MultiplyVector(normal).normalized,
+                            frame.inverse.MultiplyPoint3x4(point));
+                        if (!BlocksSnapGeometry.Intersects(plane, part.Mesh.localBounds)) continue;
+                        var candidates = part.Mesh.faceCount <= DirectPickFaceLimit ? null :
+                            BlocksSnapGeometry.Get(m_SnapGeometry, part.Mesh).PlaneFaces(plane);
+                        AddCuts(part, MeshSubdivision.Plane(part.Mesh, plane, candidates));
+                    }
+                    continue;
+                }
+
+                var inverse = hit.LocalToWorld.inverse;
+                if (!FaceSubdivision.TryFindCut(hit.Mesh, hit.Face,
+                    inverse.MultiplyPoint3x4(hit.Point) / App.METERS_TO_UNITS,
+                    inverse.MultiplyVector(matrix.MultiplyVector(direction)), out var first, out var second)) continue;
+                bool snapped = snap && (m_CutMode == CutMode.Loop ||
                     FaceSubdivision.TrySnapCut(hit.Mesh, hit.Face, ref first, ref second));
-                // The gesture locks the mesh revision and face. While snapped,
-                // the endpoint IDs determine the corners or exact edge midpoints.
-                if (Dragging && snapped)
+                // A single locked and snapped chord is fully identified by its
+                // endpoints. A multi-pointer batch also depends on the other hits.
+                if (Dragging && snapped && m_SpatialHits.Count == 1)
                 {
                     m_SnappedCutKey = (m_CutMode, first.Edge, second.Edge, allowNoncoplanar);
                     reuseCut = previousCuts != null && previousKey == m_SnappedCutKey;
@@ -524,7 +556,13 @@ namespace TiltBrush
                 var cuts = reuseCut ? previousCuts :
                     m_CutMode == CutMode.Loop ? MeshSubdivision.Loop(hit.Mesh, hit.Face, first, second, snap) :
                     new List<MeshSubdivision.Cut> { new(hit.Face.id, first, second) };
-                if (cuts.Count > 0) batches.Add((hit, cuts, allowNoncoplanar));
+                if (snapped && !desktop && cuts.Count > 0)
+                {
+                    var frame = hit.NativeMeshToWorld;
+                    m_CutMarkers.Add((frame.MultiplyPoint3x4(cuts[0].A.Position),
+                        frame.MultiplyPoint3x4(cuts[0].B.Position)));
+                }
+                AddCuts(hit, cuts);
             }
             if (batches.Count == 0)
             {
@@ -546,11 +584,24 @@ namespace TiltBrush
             }
             m_Material.color = valid || !held ? Color.cyan : Color.red;
             bool gpu = (m_PreviewBatch ??= new PreviewBatch()).Begin();
-            // Mark just the grabbed chord of a snapped loop, so a long cut
-            // stays legible. A rejected snap falls back to an unmarked free cut.
-            bool mark = snapped && valid && !desktop;
-            PreparePreviewLines(gpu ? 0 : batches.Sum(batch => batch.cuts.Count) + (mark ? 2 : 0), false);
+            // Mark only each pointer's grabbed chord, not the entire loop.
+            int markerCount = valid ? m_CutMarkers.Count : 0;
+            PreparePreviewLines(gpu ? 0 : batches.Sum(batch => batch.cuts.Count) + 2 * markerCount, false);
             int index = 0;
+            for (int i = 0; i < markerCount; ++i)
+            {
+                var (start, end) = m_CutMarkers[i];
+                if (gpu)
+                {
+                    m_PreviewBatch.AddDot(start);
+                    m_PreviewBatch.AddDot(end);
+                }
+                else
+                {
+                    DrawPoint(m_PreviewLines[index++], start);
+                    DrawPoint(m_PreviewLines[index++], end);
+                }
+            }
             foreach (var (part, cuts, _) in batches)
             {
                 var frame = part.NativeMeshToWorld;
@@ -558,20 +609,6 @@ namespace TiltBrush
                 {
                     var start = frame.MultiplyPoint3x4(cut.A.Position);
                     var end = frame.MultiplyPoint3x4(cut.B.Position);
-                    if (mark)
-                    {
-                        if (gpu)
-                        {
-                            m_PreviewBatch.AddDot(start);
-                            m_PreviewBatch.AddDot(end);
-                        }
-                        else
-                        {
-                            DrawPoint(m_PreviewLines[index++], start);
-                            DrawPoint(m_PreviewLines[index++], end);
-                        }
-                        mark = false;
-                    }
                     if (gpu)
                     {
                         m_PreviewBatch.AddSegment(start, end);
