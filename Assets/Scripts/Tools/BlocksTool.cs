@@ -452,6 +452,11 @@ namespace TiltBrush
             // Lock each pointer to its own starting face. A primary miss does
             // not prevent a reflected pointer from beginning or continuing a cut.
             bool continuing = Dragging;
+            if (continuing && !AllCurrent(m_SpatialHits))
+            {
+                CancelGesture();
+                return;
+            }
             if (!continuing)
             {
                 CollectSymmetry(desktop);
@@ -490,7 +495,7 @@ namespace TiltBrush
                 {
                     foreach (var batch in batches)
                     {
-                        if (batch.part.DocumentIndex != part.DocumentIndex) continue;
+                        if (!SamePartRevision(batch.part, part)) continue;
                         batch.cuts.AddRange(cuts);
                         return;
                     }
@@ -638,19 +643,21 @@ namespace TiltBrush
         private void CommitSubdivision(bool desktop)
         {
             if (m_CutPreview.Count == 0) return;
-            bool applied = m_CutValid && m_Target.Widget.EditBlocksMeshes(doc =>
+            bool applied = false;
+            if (m_CutValid)
             {
-                // All parts must still belong to this revision. Keep the operation atomic.
-                var result = new List<MMesh>(doc.meshes);
+                var targets = new List<FaceHit>(m_CutPreview.Count);
+                var revisions = new List<MMesh>(m_CutPreview.Count);
                 foreach (var (part, cuts, allowNoncoplanar) in m_CutPreview)
                 {
-                    if (!part.Matches(doc)) return null;
+                    if (!Current(part)) break;
                     var revision = MeshSubdivision.Apply(part.Mesh, cuts, allowNoncoplanar);
-                    if (revision == null) return null;
-                    result[part.DocumentIndex] = revision;
+                    if (revision == null) break;
+                    targets.Add(part);
+                    revisions.Add(revision);
                 }
-                return result;
-            });
+                if (targets.Count == m_CutPreview.Count) applied = ApplyElementRevisions(targets, revisions);
+            }
             if (!desktop && !applied)
             {
                 // An invalid preview already pulsed when it turned red.
