@@ -225,7 +225,6 @@ namespace TiltBrush
             m_RejectedPreview.Dispose();
             m_SurfaceTarget.Dispose();
             m_SurfaceBuffers = null;
-            m_PartPreview.Dispose();
             foreach (var batch in m_SurfaceBatches) batch.Preview.Dispose();
             m_SurfaceBatches.Clear();
             m_SurfaceBatchCount = 0;
@@ -274,7 +273,7 @@ namespace TiltBrush
             // picks. UpdateElements checks their revisions and frames on return.
             keepSelection = keepSelection && !InputBlocked() && m_Selection.Count > 0;
             EndSurfaceStroke();
-            ClearPartPreview();
+            ClearSurfaceBatches();
             ClearBooleanPreview();
             ClearSurfacePreview();
             InvalidateElementSelection();
@@ -353,7 +352,7 @@ namespace TiltBrush
                 }
                 else if (Mode == EditMode.Erase)
                 {
-                    ClearPartPreview();
+                    ClearSurfaceBatches();
                     m_DeletePart = !m_DeletePart;
                 }
                 else if (Mode == EditMode.Paint) m_PaintWhole = !m_PaintWhole;

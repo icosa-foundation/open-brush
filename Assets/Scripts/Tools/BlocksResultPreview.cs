@@ -28,17 +28,6 @@ namespace TiltBrush
             m_Layer = renderer.gameObject.layer;
         }
 
-        // Paint and dissolve replace a single part. A dissolve can remove it entirely.
-        internal void BuildPart(BlocksTool.FaceHit hit, PeltzerFile source, MMesh result, PeltzerMaterial paint = null)
-        {
-            ResetPieces();
-            ReplaceRenderer(hit.Part.GetComponent<Renderer>());
-            if (result.faceCount == 0) return;
-            var palette = source.materials.ToDictionary(m => m.materialId);
-            if (paint != null) palette[paint.materialId] = paint;
-            AddPiece(result, hit.Widget.Model, palette, false);
-        }
-
         internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
             PeltzerMaterial paint = null, bool distinguishSplit = false, List<PeltzerMaterial> palette = null)
         {

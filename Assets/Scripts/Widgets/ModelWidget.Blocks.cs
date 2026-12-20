@@ -366,48 +366,59 @@ namespace TiltBrush
             }, stroke: stroke);
         }
 
-        internal bool DissolveBlocksPart(BlocksTool.FaceHit hit, MMesh result) =>
-            EditPickedMesh(hit, _ => result);
-
-        internal static MMesh PreviewDissolve(BlocksTool.FaceHit hit, out IReadOnlyCollection<int> changed,
+        // Each hit identifies an element on the original revision. Resolve it
+        // by ID on the evolving mesh, never by picking the replacement surface.
+        internal static PeltzerFile PreviewDissolve(PeltzerFile source, IReadOnlyList<BlocksTool.FaceHit> hits,
+            bool allowNoncoplanar, out IReadOnlyCollection<int> changed,
             out (string limit, string warning) rejection)
         {
             changed = null;
             rejection = default;
-            var source = hit.Mesh;
-            MMesh mesh;
-            var ids = hit.Face.vertexIds;
-            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
+            var meshes = new List<MMesh>(source.meshes);
             try
             {
-                if (hit.Kind == BlocksTool.Element.Face)
+                foreach (var hit in hits)
                 {
-                    mesh = MeshDissolve.PreviewDeleteFace(source, hit.Face.id, allowNoncoplanar, out changed);
+                    if (!hit.Matches(source)) return null;
+                    int slot = hit.DocumentIndex;
+                    var mesh = meshes[slot];
+                    if (mesh.faceCount == 0) continue;
+                    var ids = hit.Face.vertexIds;
+                    MMesh result;
+                    IReadOnlyCollection<int> affected;
+                    if (hit.Kind == BlocksTool.Element.Face)
+                    {
+                        if (!mesh.HasFace(hit.Face.id)) continue;
+                        result = MeshDissolve.PreviewDeleteFace(mesh, hit.Face.id, allowNoncoplanar, out affected);
+                    }
+                    else if (hit.Kind == BlocksTool.Element.Vertex)
+                    {
+                        int id = ids[hit.Index];
+                        if (!mesh.HasVertex(id)) continue;
+                        result = MeshDissolve.PreviewDeleteVertex(mesh, id, allowNoncoplanar, out affected);
+                    }
+                    else
+                    {
+                        int a = ids[hit.Index], b = ids[(hit.Index + 1) % ids.Count];
+                        if (mesh != hit.Mesh && (!mesh.reverseTable.TryGetValue(a, out var incident) ||
+                            !incident.Any(id => MeshMath.HasEdge(mesh.GetFace(id).vertexIds, a, b)))) continue;
+                        result = MeshDissolve.PreviewDeleteEdge(mesh, a, b, allowNoncoplanar, out affected);
+                    }
+                    if (result == null) return null;
+                    rejection.limit = result.SerializationLimitError();
+                    if (rejection.limit != null) return null;
+                    meshes[slot] = result;
+                    // The local preview patch is relative to one input revision.
+                    // Multiple dissolves on a part require the combined topology.
+                    if (slot == hits[0].DocumentIndex) changed = mesh == hit.Mesh ? affected : null;
                 }
-                else if (hit.Kind == BlocksTool.Element.Vertex)
-                {
-                    mesh = MeshDissolve.PreviewDeleteVertex(source, ids[hit.Index], allowNoncoplanar, out changed);
-                }
-                else
-                {
-                    mesh = MeshDissolve.PreviewDeleteEdge(source, ids[hit.Index], ids[(hit.Index + 1) % ids.Count],
-                        allowNoncoplanar, out changed);
-                }
-                rejection.limit = mesh?.SerializationLimitError();
-                return rejection.limit == null ? mesh : null;
+                return new PeltzerFile(source.metadata, source.zoomFactor, source.materials, meshes);
             }
             catch (Exception ex)
             {
                 rejection.warning = ex.Message;
                 return null;
             }
-        }
-
-        private bool EditPickedMesh(BlocksTool.FaceHit hit, Func<MMesh, MMesh> edit,
-            PeltzerMaterial material = null, BlocksSurfaceStroke stroke = null)
-        {
-            return EditBlocksMeshes(source => hit.Widget == this && hit.Matches(source)
-                ? ReplacePart(source, hit.DocumentIndex, edit(hit.Mesh)) : null, material, stroke: stroke);
         }
 
         private bool EditBlocksMesh(int meshId, Func<MMesh, MMesh> edit)

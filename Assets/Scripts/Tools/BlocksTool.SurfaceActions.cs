@@ -15,84 +15,6 @@ namespace TiltBrush
         private bool m_PaintWhole;
         private float m_NextPaintFeedback;
         private bool m_DeletePart;
-        private readonly BlocksResultPreview m_PartPreview = new();
-        private FaceHit m_DissolveHover;
-        private MMesh m_DissolveResult;
-        private IReadOnlyCollection<int> m_DissolveChanged;
-        private bool m_DissolveAllowNoncoplanar;
-        private (string limit, string warning) m_DissolveRejection;
-
-        private void ClearPartPreview()
-        {
-            m_PartPreview.ResetPieces();
-            ClearSurfaceBatches();
-            m_DissolveHover = default;
-            m_DissolveResult = null;
-            m_DissolveChanged = null;
-            m_DissolveRejection = default;
-        }
-
-        private MMesh ResolveDissolve(FaceHit hit, bool preview)
-        {
-            bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
-            if (allowNoncoplanar != m_DissolveAllowNoncoplanar ||
-                hit.Part != m_DissolveHover.Part || !SameElement(hit, m_DissolveHover))
-            {
-                ClearPartPreview();
-                m_DissolveAllowNoncoplanar = allowNoncoplanar;
-                m_DissolveHover = hit;
-                m_DissolveResult = ModelWidget.PreviewDissolve(hit, out m_DissolveChanged,
-                    out m_DissolveRejection);
-            }
-            if (preview && m_DissolveResult != null)
-            {
-                if (!m_PartPreview.HasPreview)
-                {
-                    var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
-                    if (!hit.Matches(doc)) return null;
-                    m_PartPreview.BuildPart(hit, doc, m_DissolveResult);
-                }
-                m_PartPreview.Draw(hit.NativeModelToWorld);
-            }
-            return m_DissolveResult;
-        }
-
-        private void UpdateErase(FaceHit hit, bool down, bool held)
-        {
-            m_Material.color = Color.cyan;
-            if (m_DeletePart)
-            {
-                if (!down) return;
-                var result = ResolveDissolve(hit, preview: false);
-                var rejection = m_DissolveRejection;
-                ClearPartPreview();
-                if (result == null)
-                {
-                    SignalRejectedEdit();
-                    if (rejection.warning != null)
-                        Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {rejection.warning}");
-                    OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
-                        rejection.limit ?? "This part can’t be removed. Try a different vertex, edge or face.");
-                    return;
-                }
-                if (!hit.Widget.DissolveBlocksPart(hit, result)) return;
-                m_SnapGeometry.Remove(hit.Mesh);
-            }
-            else
-            {
-                var parts = HoverGroup(hit);
-                if (!down && !held)
-                {
-                    foreach (var part in parts)
-                        m_SurfaceTarget.Draw(part, true, new Color(1, 0.15f, 0.07f, 0.55f));
-                    return;
-                }
-                if (!hit.Widget.EraseBlocksMeshes(parts, m_SurfaceStroke ??= new BlocksSurfaceStroke())) return;
-                foreach (var part in parts) m_SnapGeometry.Remove(part.Mesh);
-            }
-            AudioManager.m_Instance.ShowHideWidget(false, hit.Point);
-            InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
-        }
 
         private void UpdateSurfaceAction(Ray ray, bool down, bool held, bool desktop)
         {
@@ -102,64 +24,125 @@ namespace TiltBrush
                 UpdatePaint(ray, down || held, desktop);
                 return;
             }
-            bool sample = Mode == EditMode.Eyedropper;
-            bool dissolve = Mode == EditMode.Erase && m_DeletePart;
-            // Painted parts retain their spatial index. Erased parts disappear,
-            // so avoid building new indices for a single erase sample.
-            bool erasing = Mode == EditMode.Erase && !dissolve && (down || held);
-            if (!FindTarget(ray, desktop, dissolve, out var hit, toolRadius: TipRadius,
-                sample: sample, index: m_SnapGeometry, reuseIndexOnly: erasing))
+            if (Mode == EditMode.Erase)
             {
-                ClearPartPreview();
-                if (dissolve && !held && !down) DrawNearbyTopology(ray, desktop, default);
-                if (m_Material != null) m_Material.color = Color.cyan;
-                if (!desktop) ShowPoint(ray.origin);
-                else if (m_Outline != null) m_Outline.enabled = false;
+                UpdateErase(ray, down, held, desktop);
                 return;
             }
 
-            if (dissolve && !held && !down)
+            // Eyedropper always samples the primary pointer.
+            if (!FindTarget(ray, desktop, false, out var hit, toolRadius: TipRadius,
+                sample: true, index: m_SnapGeometry))
             {
-                bool rejected = ResolveDissolve(hit, preview: true) == null;
-                if (!desktop && !rejected)
+                ShowSurfaceMiss(ray, desktop);
+                return;
+            }
+            ShowElement(hit, Matrix4x4.identity);
+            var document = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+            var color = BlocksModelImporter.FaceColor(document, hit.Face);
+            m_Material.color = color;
+            m_SurfaceTarget.Draw(hit, false, new Color(1, 1, 1, 0.28f));
+            if (!down) return;
+            PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(color);
+            AudioManager.m_Instance.PlayDropperPickSound(hit.Point);
+            m_RequestExit = true;
+        }
+
+        private void ShowSurfaceMiss(Ray ray, bool desktop)
+        {
+            if (m_Material != null) m_Material.color = Color.cyan;
+            if (!desktop) ShowPoint(ray.origin);
+            else if (m_Outline != null) m_Outline.enabled = false;
+        }
+
+        private void UpdateErase(Ray ray, bool down, bool held, bool desktop)
+        {
+            if (!CollectSurfaceTargets(ray, desktop, down || held)) return;
+            var first = m_SpatialHits[0];
+            if (m_DeletePart && !held && !down)
+            {
+                PreviewDeleteParts(ray, desktop, first);
+                return;
+            }
+
+            ShowElement(first, Matrix4x4.identity);
+            m_Material.color = Color.cyan;
+            if (m_DeletePart && !down) return;
+            for (int i = 0; i < m_SurfaceBatchCount; ++i)
+            {
+                var batch = m_SurfaceBatches[i];
+                if (m_DeletePart)
                 {
-                    // Show surviving edges at their new positions. Only the brush
-                    // target itself should be outlined on the original geometry.
-                    DrawTopology(hit, m_DissolveResult, ray.origin, default, changed: m_DissolveChanged);
-                    ShowElement(hit, Matrix4x4.identity);
-                    m_Material.color = Color.cyan;
-                }
-                else if (DrawNearbyTopology(ray, desktop, hit, rejected))
-                {
-                    if (m_Outline != null) m_Outline.enabled = false;
+                    if (!batch.ResolveDissolve())
+                    {
+                        var rejection = batch.Rejection;
+                        ClearSurfaceBatches();
+                        SignalRejectedEdit();
+                        if (rejection.warning != null)
+                            Debug.LogWarning($"[BlocksDissolve] Rejected invalid topology: {rejection.warning}");
+                        OutputWindowScript.m_Instance?.CreateInfoCardAtController(InputManager.ControllerName.Brush,
+                            rejection.limit ?? "This part can’t be removed. Try a different vertex, edge or face.");
+                        return;
+                    }
                 }
                 else
                 {
-                    ShowElement(hit, Matrix4x4.identity);
-                    m_Material.color = rejected ? Color.red : Color.cyan;
+                    batch.CollectGroups();
+                    if (!down && !held)
+                        foreach (var part in batch.Parts)
+                            m_SurfaceTarget.Draw(part, true, new Color(1, 0.15f, 0.07f, 0.55f));
                 }
-                return;
             }
-
-            ShowElement(hit, Matrix4x4.identity);
-            if (Mode == EditMode.Erase)
+            if (!down && !held) return;
+            bool changed = false;
+            m_SurfaceStroke ??= new BlocksSurfaceStroke();
+            for (int i = 0; i < m_SurfaceBatchCount; ++i)
             {
-                UpdateErase(hit, down, held);
-                return;
+                var batch = m_SurfaceBatches[i];
+                batch.Preview.ResetPieces();
+                bool applied = m_DeletePart ? batch.ApplyDissolve(m_SurfaceStroke)
+                    : batch.Widget.EraseBlocksMeshes(batch.Parts, m_SurfaceStroke);
+                if (!applied) continue;
+                foreach (var part in batch.Parts) m_SnapGeometry.Remove(part.Mesh);
+                changed = true;
             }
-            if (sample)
-            {
-                var document = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
-                var color = BlocksModelImporter.FaceColor(document, hit.Face);
-                m_Material.color = color;
-                m_SurfaceTarget.Draw(hit, false, new Color(1, 1, 1, 0.28f));
-                if (!down) return;
-                PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(color);
-                AudioManager.m_Instance.PlayDropperPickSound(hit.Point);
-                m_RequestExit = true;
-                return;
-            }
+            if (m_DeletePart) ClearSurfaceBatches();
+            if (!changed) return;
+            AudioManager.m_Instance.ShowHideWidget(false, first.Point);
+            InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
+        }
 
+        private void PreviewDeleteParts(Ray ray, bool desktop, FaceHit first)
+        {
+            bool valid = true;
+            for (int i = 0; i < m_SurfaceBatchCount; ++i)
+                valid &= m_SurfaceBatches[i].ResolveDissolve();
+            for (int i = 0; i < m_SurfaceBatchCount; ++i)
+            {
+                var batch = m_SurfaceBatches[i];
+                if (valid) batch.DrawDissolve();
+                else batch.Preview.ResetPieces();
+            }
+            var matrix = m_SymmetryMatrices[first.Pointer];
+            var tip = matrix.MultiplyPoint3x4(ray.origin);
+            if (valid && !desktop)
+            {
+                var batch = m_SurfaceBatches[0];
+                var mesh = batch.Dissolved.meshes[first.DocumentIndex];
+                if (mesh.faceCount != 0) DrawTopology(first, mesh, tip, default, changed: batch.ChangedFaces);
+                ShowElement(first, Matrix4x4.identity);
+                m_Material.color = Color.cyan;
+                DrawReflectedHits();
+            }
+            else if (DrawNearbyTopology(new Ray(tip, matrix.MultiplyVector(ray.direction)), desktop, first, !valid))
+            {
+                if (m_Outline != null) m_Outline.enabled = false;
+            }
+            else
+            {
+                ShowElement(first, Matrix4x4.identity);
+                m_Material.color = valid ? Color.cyan : Color.red;
+            }
         }
 
         // Reuse per-widget working lists while the tip moves. All hits for one
@@ -171,6 +154,13 @@ namespace TiltBrush
             public readonly BlocksResultPreview Preview = new();
             private readonly HashSet<(MMesh, Element, int, int)> m_Claimed = new();
             private readonly List<(int Slot, int Face, Color32 Color)> m_PaintKeys = new();
+            public readonly List<FaceHit> Parts = new();
+            private readonly HashSet<int> m_Groups = new();
+            private PeltzerFile m_DissolveSource;
+            private bool m_AllowNoncoplanar;
+            public PeltzerFile Dissolved;
+            public IReadOnlyCollection<int> ChangedFaces;
+            public (string limit, string warning) Rejection;
             private PeltzerFile m_PaintSource;
             private int m_PaintRevision;
             private bool m_PaintWhole;
@@ -191,6 +181,11 @@ namespace TiltBrush
                 Preview.ResetPieces();
                 Widget = null;
                 m_PaintSource = null;
+                m_DissolveSource = null;
+                Dissolved = null;
+                ChangedFaces = null;
+                Rejection = default;
+                Parts.Clear();
                 Targets.Clear();
                 m_Claimed.Clear();
                 m_PaintKeys.Clear();
@@ -203,6 +198,48 @@ namespace TiltBrush
                 // must not repaint it with a different colour or erase it twice.
                 if (m_Claimed.Add(key)) Targets.Add((hit, color));
             }
+
+            public void CollectGroups()
+            {
+                Parts.Clear();
+                m_Groups.Clear();
+                foreach (var (hit, _) in Targets)
+                    if (hit.Mesh.groupId == MMesh.GROUP_NONE || m_Groups.Add(hit.Mesh.groupId))
+                        AppendMeshGroup(hit, Parts);
+            }
+
+            private bool SameDissolve()
+            {
+                if (m_DissolveSource != Source || m_AllowNoncoplanar != Config.AllowNoncoplanarFaces ||
+                    Parts.Count != Targets.Count) return false;
+                for (int i = 0; i < Parts.Count; ++i)
+                    if (Parts[i].Part != Targets[i].Hit.Part || !SameElement(Parts[i], Targets[i].Hit)) return false;
+                return true;
+            }
+
+            public bool ResolveDissolve()
+            {
+                if (!SameDissolve())
+                {
+                    Preview.ResetPieces();
+                    m_DissolveSource = Source;
+                    m_AllowNoncoplanar = Config.AllowNoncoplanarFaces;
+                    Parts.Clear();
+                    foreach (var (hit, _) in Targets) Parts.Add(hit);
+                    Dissolved = ModelWidget.PreviewDissolve(m_DissolveSource, Parts, m_AllowNoncoplanar,
+                        out ChangedFaces, out Rejection);
+                }
+                return Dissolved != null;
+            }
+
+            public void DrawDissolve()
+            {
+                if (!Preview.HasPreview) Preview.Build(Widget, m_DissolveSource, Dissolved.meshes);
+                Preview.Draw(Targets[0].Hit.NativeModelToWorld);
+            }
+
+            public bool ApplyDissolve(BlocksSurfaceStroke stroke) =>
+                Widget.ApplyBlocksSurface(m_DissolveSource, Dissolved, stroke);
 
             private bool SamePaint(PeltzerFile source, bool whole, bool preview)
             {
@@ -279,10 +316,13 @@ namespace TiltBrush
             return batch;
         }
 
-        private bool CollectSurfaceTargets(Ray ray, bool desktop, bool painting, bool dissolve, bool erasing)
+        private bool CollectSurfaceTargets(Ray ray, bool desktop, bool applying)
         {
+            bool painting = Mode == EditMode.Paint;
+            bool dissolve = !painting && m_DeletePart;
             CollectSymmetry(desktop);
-            GatherHits(ray, desktop, dissolve, surface: true, reuseIndexOnly: erasing);
+            // Do not build a new spatial index just to delete its mesh.
+            GatherHits(ray, desktop, dissolve, surface: true, reuseIndexOnly: !painting && !dissolve && applying);
             int previous = m_SurfaceBatchCount;
             m_SurfaceBatchCount = 0;
             foreach (var hit in m_SpatialHits)
@@ -291,17 +331,28 @@ namespace TiltBrush
                 batch.Add(hit, painting ? m_PaintWhole : !dissolve, painting ? PointerPaint(hit.Pointer) : default);
             }
             for (int i = m_SurfaceBatchCount; i < previous; ++i) m_SurfaceBatches[i].Reset();
+            // Editing a native import can append its parts to the layer model.
+            // Commit that model's own hits first while its captured revision
+            // is still current. Pointer priority within each model is unchanged.
+            if (applying && m_SurfaceBatchCount > 1)
+            {
+                var owner = ModelWidget.LayerBlocksModel(App.Scene.ActiveCanvas);
+                for (int i = 1; i < m_SurfaceBatchCount; ++i)
+                {
+                    if (m_SurfaceBatches[i].Widget != owner) continue;
+                    (m_SurfaceBatches[0], m_SurfaceBatches[i]) = (m_SurfaceBatches[i], m_SurfaceBatches[0]);
+                    break;
+                }
+            }
             if (m_SurfaceBatchCount > 0) return true;
-            if (dissolve && !desktop) DrawNearbyTopology(ray, false, default);
-            if (m_Material != null) m_Material.color = Color.cyan;
-            if (!desktop) ShowPoint(ray.origin);
-            else if (m_Outline != null) m_Outline.enabled = false;
+            if (dissolve && !applying && !desktop) DrawNearbyTopology(ray, false, default);
+            ShowSurfaceMiss(ray, desktop);
             return false;
         }
 
         private void UpdatePaint(Ray ray, bool applying, bool desktop)
         {
-            if (!CollectSurfaceTargets(ray, desktop, true, false, false)) return;
+            if (!CollectSurfaceTargets(ray, desktop, applying)) return;
             ShowElement(m_SpatialHits[0], Matrix4x4.identity);
             m_Material.color = Color.cyan;
             bool tint = !applying && App.BrushColor.BlocksMaterial == BlocksMaterialChoice.Color &&
