@@ -33,11 +33,11 @@ namespace TiltBrush
             }
         }
 
-        public void SetPreset(Texture2D tex, string itemName, int itemIndex)
+        public void SetPreset(Texture2D tex, string itemName, int itemIndex, string description = null)
         {
             m_ItemIndex = itemIndex;
             ButtonLabel = itemName;
-            SetDescriptionText(itemName);
+            SetDescriptionText(itemName, description);
         }
 
         override protected void OnButtonPressed()

@@ -116,6 +116,10 @@ namespace TiltBrush
                 foreach (var widget in m_SelectedWidgets)
                 {
                     var duplicate = widget.Clone();
+                    if (duplicate is TriggerWidgetBase)
+                    {
+                        duplicate.m_PreviousCanvas = m_CurrentCanvas;
+                    }
                     m_DuplicatedWidgets.Add(duplicate);
                     if (widget.SymmetryPeerGroup != null) { DuplicateWidgetGroup(widget, duplicate); }
                 }
@@ -337,7 +341,14 @@ namespace TiltBrush
 
                 if (m_SelectedWidgets != null)
                 {
-                    SelectionManager.m_Instance.DeselectWidgets(m_SelectedWidgets, m_CurrentCanvas);
+                    // Keep the source trigger on its own layer. The selected clone goes
+                    // to the destination when the selection is released.
+                    foreach (var trigger in m_SelectedWidgets.OfType<TriggerWidgetBase>())
+                    {
+                        SelectionManager.m_Instance.DeselectWidgets(new[] { trigger });
+                    }
+                    SelectionManager.m_Instance.DeselectWidgets(
+                        m_SelectedWidgets.Where(widget => !(widget is TriggerWidgetBase)), m_CurrentCanvas);
                 }
 
                 SelectionManager.m_Instance.RegisterStrokesInSelectionCanvas(m_DuplicatedStrokes);

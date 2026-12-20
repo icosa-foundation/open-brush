@@ -10,6 +10,7 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Sine(float time, float frequency) => WaveGenerator.SineWave(time, frequency);
 
 
@@ -18,6 +19,7 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Cosine(float time, float frequency) => WaveGenerator.CosineWave(time, frequency);
 
 
@@ -26,6 +28,7 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Triangle(float time, float frequency) => WaveGenerator.TriangleWave(time, frequency);
 
 
@@ -34,6 +37,7 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Sawtooth(float time, float frequency) => WaveGenerator.SawtoothWave(time, frequency);
 
 
@@ -42,6 +46,7 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Square(float time, float frequency) => WaveGenerator.SquareWave(time, frequency);
 
 
@@ -51,6 +56,7 @@ namespace TiltBrush
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsParameter("pulseWidth", "The width of the pulse")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Pulse(float time, float frequency, float pulseWidth) => WaveGenerator.PulseWave(time, frequency, pulseWidth);
 
         [LuaDocsDescription("Returns the value of an exponential wave at the given time")]
@@ -58,6 +64,7 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Exponent(float time, float frequency) => WaveGenerator.ExponentWave(time, frequency);
 
         [LuaDocsDescription("Returns the value of a power wave at the given time, frequency, and power")]
@@ -66,6 +73,7 @@ namespace TiltBrush
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsParameter("power", "The power exponent of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Power(float time, float frequency, float power) => WaveGenerator.PowerWave(time, frequency, power);
 
         [LuaDocsDescription("Returns the value of a parabolic wave at the given time")]
@@ -73,6 +81,7 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float Parabolic(float time, float frequency) => WaveGenerator.ParabolicWave(time, frequency);
 
         [LuaDocsDescription("Returns the value of an exponential sawtooth wave with the specified exponent at the given time, frequency")]
@@ -81,6 +90,7 @@ namespace TiltBrush
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsParameter("exponent", "The exponent of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float ExponentialSawtooth(float time, float frequency, float exponent) => WaveGenerator.ExponentialSawtoothWave(time, frequency, exponent);
 
 
@@ -89,23 +99,27 @@ namespace TiltBrush
         [LuaDocsParameter("time", "The time to sample the waveform at")]
         [LuaDocsParameter("frequency", "The frequency of the wave")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float PerlinNoise(float time, float frequency) => WaveGenerator.PerlinNoise(time, frequency);
 
         [LuaDocsDescription("Returns the value of a white noise function")]
         [LuaDocsExample("value = Waveform.WhiteNoise()")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float WhiteNoise() => WaveGenerator.WhiteNoise();
 
         [LuaDocsDescription("Returns the value of a brown noise function")]
         [LuaDocsExample("value = Waveform.BrownNoise(previousValue)")]
         [LuaDocsParameter("previous", "The previous calculated value to feed back into the function")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float BrownNoise(float previous) => WaveGenerator.BrownNoise(previous);
 
         [LuaDocsDescription("Returns the value of a blue noise function")]
         [LuaDocsExample("value = Waveform.BlueNoise(previousValue)")]
         [LuaDocsParameter("previous", "The previous calculated value to feed back into the function")]
         [LuaDocsReturnValue("The value of the wave sampled at the given time")]
+        [LuaSafe]
         public static float BlueNoise(float previous) => WaveGenerator.BlueNoise(previous);
 
         // Bulk methods
@@ -118,6 +132,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Sine(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.SineWave, frequency, time, duration, sampleRate, amplitude);
 
@@ -129,6 +144,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Cosine(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.CosineWave, frequency, time, duration, sampleRate, amplitude);
 
@@ -140,6 +156,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Triangle(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.TriangleWave, frequency, time, duration, sampleRate, amplitude);
 
@@ -151,6 +168,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Sawtooth(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.SawtoothWave, frequency, time, duration, sampleRate, amplitude);
 
@@ -162,6 +180,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Square(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.SquareWave, frequency, time, duration, sampleRate, amplitude);
 
@@ -173,6 +192,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Exponent(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.ExponentWave, frequency, time, duration, sampleRate, amplitude);
 
@@ -184,6 +204,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Parabolic(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.ParabolicWave, frequency, time, duration, sampleRate, amplitude);
 
@@ -196,6 +217,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Pulse(float time, float frequency, float pulseWidth, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.PulseWave, frequency, pulseWidth, time, duration, sampleRate, amplitude);
 
@@ -208,6 +230,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] Power(float time, float frequency, float power, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.PowerWave, frequency, power, time, duration, sampleRate, amplitude);
 
@@ -220,6 +243,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] ExponentialSawtoothWave(float time, float frequency, float exponent, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.ExponentialSawtoothWave, frequency, exponent, time, duration, sampleRate, amplitude);
 
@@ -231,6 +255,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] PerlinNoise(float time, float frequency, float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(
             WaveGenerator.PerlinNoise, frequency, time, duration, sampleRate, amplitude);
 
@@ -240,6 +265,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] WhiteNoise(float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(WaveGenerator.WhiteNoise, duration, sampleRate, amplitude);
 
         [LuaDocsDescription("Returns a brown noise wave with the given duration and sample rate")]
@@ -248,6 +274,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] BrownNoise(float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(WaveGenerator.BrownNoise, duration, sampleRate, amplitude);
 
         [LuaDocsDescription("Returns a blue noise wave with the given duration and sample rate")]
@@ -256,6 +283,7 @@ namespace TiltBrush
         [LuaDocsParameter("sampleRate", "The sample rate of the generated waveform")]
         [LuaDocsParameter("amplitude", "The amplitude of the generated waveform")]
         [LuaDocsReturnValue("An array of float values")]
+        [LuaSafe]
         public static float[] BlueNoise(float duration, int sampleRate, float amplitude = 1) => WaveGenerator.Generate(WaveGenerator.BlueNoise, duration, sampleRate, amplitude);
     }
 }

@@ -551,7 +551,7 @@ namespace TiltBrush
             {
                 SketchMemoryScript.m_Instance.SetLastOperationStackCount(
                     snapshot.UnrecordedChangesRevision);
-                SketchMemoryScript.m_Instance.InitialSketchTransform = App.Scene.Pose;
+                SketchMemoryScript.m_Instance.InitialSketchTransform = snapshot.SavedScenePose;
             }
             m_SaveCoroutine = null;
             if (error == null)
@@ -729,6 +729,9 @@ namespace TiltBrush
 
                 if (!bAdditive)
                 {
+                    // Playback can span many frames before the new view state is captured.
+                    LuaManager.CancelTriggerTimers();
+                    SketchControlsScript.m_Instance.StrokePreview.Clear();
                     var environment = EnvironmentCatalog.m_Instance
                         .GetEnvironment(new Guid(jsonData.EnvironmentPreset));
                     if (environment != null)
@@ -871,7 +874,11 @@ namespace TiltBrush
                 if (data.TextWidgets != null) { widgets.SetTextDataFromTilt(data.TextWidgets); }
                 if (SoundClipCatalog.Instance != null && data.SoundClips != null) { widgets.SetSoundDataFromTilt(data.SoundClips); }
             }
-            if (data.Portals != null) { widgets.SetPortalDataFromTilt(data.Portals); }
+            if (data.Portals != null)
+            {
+                data.BindTriggerScripts();
+                widgets.SetPortalDataFromTilt(data.Portals);
+            }
             if (data.GaussianCaptures != null) { widgets.SetGaussianCaptureDataFromTilt(data.GaussianCaptures); }
             if (widgets.CreatingMediaWidgets)
             {
@@ -920,7 +927,16 @@ namespace TiltBrush
             foreach (var widget in data.SoundClips ?? Array.Empty<TiltSoundClip>())
             { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
             foreach (var widget in data.Portals ?? Array.Empty<TiltPortal>())
-            { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
+            {
+                // Additive import collapses the sketch onto one layer, so no distinct target survives.
+                widget.LayerId = targetLayer;
+                widget.TargetLayerId = null;
+                foreach (var action in widget.AdditionalActions ?? Array.Empty<TiltTriggerActionEntry>())
+                {
+                    if (action != null) { action.TargetLayerId = null; }
+                }
+                widget.GroupId = Remap(widget.GroupId);
+            }
             foreach (var widget in data.GaussianCaptures ?? Array.Empty<TiltGaussianCapture>())
             { widget.LayerId = targetLayer; widget.GroupId = Remap(widget.GroupId); }
         }

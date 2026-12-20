@@ -8,6 +8,7 @@ namespace TiltBrush
     {
         [LuaDocsDescription(
             "Control points for the single path selected by the active Tool Script stroke preview")]
+        [LuaSafe]
         public static ControlPointListApiWrapper latestControlPoints
         {
             get
@@ -18,6 +19,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The coordinate space for the latest Tool Script control points")]
+        [LuaSafe]
         public static ScriptCoordSpace latestControlPointSpace => LuaManager.Instance.LatestToolScriptControlPointSpace;
     }
 }

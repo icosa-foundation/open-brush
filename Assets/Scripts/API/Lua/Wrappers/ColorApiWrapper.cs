@@ -47,6 +47,7 @@ namespace TiltBrush
         [LuaDocsParameter("g", "The green component of the color. Default is 0")]
         [LuaDocsParameter("b", "The blue component of the color. Default is 0")]
         [LuaDocsReturnValue("instance of the Color")]
+        [LuaSafe]
         public static ColorApiWrapper New(float r = 0, float g = 0, float b = 0)
         {
             var instance = new ColorApiWrapper(r, g, b);
@@ -57,6 +58,7 @@ namespace TiltBrush
         [LuaDocsExample("myColor = Color:New(\"D3B322\")")]
         [LuaDocsParameter("html", "The HTML string representing the color")]
         [LuaDocsReturnValue("Returns the color. Invalid html inputs return bright magenta (r=1, g=0, b=1)")]
+        [LuaSafe]
         public static ColorApiWrapper New(string html)
         {
             return new ColorApiWrapper(html);
@@ -64,50 +66,64 @@ namespace TiltBrush
 
         [LuaDocsDescription("Converts the color to its string representation")]
         [LuaDocsReturnValue("A string representation of the color")]
+        [LuaSafe]
         public override string ToString()
         {
             return $"Color({_Color.r}, {_Color.g}, {_Color.b})";
         }
 
         [LuaDocsDescription("The color component at the specified index")]
+        [LuaSafe]
         public float this[int index]
         {
             get => Utils.WrappedIndexerGet(() => _Color[index]);
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() => _Color[index] = value);
         }
 
         [LuaDocsDescription("The red component")]
+        [LuaSafe]
         public float r => _Color.r;
 
         [LuaDocsDescription("The green component")]
+        [LuaSafe]
         public float g => _Color.g;
 
         [LuaDocsDescription("The blue component")]
+        [LuaSafe]
         public float b => _Color.b;
 
         [LuaDocsDescription("The alpha component")]
+        [LuaSafe]
         public float a => _Color.a;
 
         [LuaDocsDescription("The grayscale value")]
+        [LuaSafe]
         public float grayscale => _Color.grayscale;
 
         [LuaDocsDescription("The gamma color space representation")]
+        [LuaSafe]
         public Color gamma => _Color.gamma;
 
         [LuaDocsDescription("The linear color space representation")]
+        [LuaSafe]
         public Color linear => _Color.linear;
 
         [LuaDocsDescription("The maximum color component value")]
+        [LuaSafe]
         public float maxColorComponent => _Color.maxColorComponent;
 
 
         [LuaDocsDescription("The HTML hex string of the color (for example \"A4D0FF\")")]
+        [LuaSafe]
         public string html => ColorUtility.ToHtmlStringRGB(_Color);
 
         [LuaDocsDescription("The grayscale value")]
+        [LuaSafe]
         public float greyscale => _Color.grayscale;
 
         [LuaDocsDescription("The hue, saturation and brightess")]
+        [LuaSafe]
         public Vector3 hsv
         {
             get
@@ -123,6 +139,7 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The end color")]
         [LuaDocsParameter("t", "The interpolation value. Should be between 0 and 1")]
         [LuaDocsReturnValue("The interpolated color")]
+        [LuaSafe]
         public static Color Lerp(Color a, Color b, float t) => Color.Lerp(a, b, t);
 
         [LuaDocsDescription("Performs a linear interpolation between two colors without clamping the interpolation parameter")]
@@ -131,6 +148,7 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The end color")]
         [LuaDocsParameter("t", "The interpolation value")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public static Color LerpUnclamped(Color a, Color b, float t) => Color.LerpUnclamped(a, b, t);
 
         [LuaDocsDescription("Converts an HSV color to an RGB color")]
@@ -139,6 +157,7 @@ namespace TiltBrush
         [LuaDocsParameter("s", "The saturation value. Should be between 0 and 1")]
         [LuaDocsParameter("v", "The value value. Should be between 0 and 1")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public static Color HsvToRgb(float h, float s, float v) => Color.HSVToRGB(
             Mathf.Clamp01(h),
             Mathf.Clamp01(s),
@@ -149,6 +168,7 @@ namespace TiltBrush
         [LuaDocsExample("newColor = Color:HsvToRgb(myHsv)")]
         [LuaDocsParameter("hsv", "A Vector3 with xyz representing hsv. All values between 0 and 1")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public static Color HsvToRgb(Vector3 hsv) => Color.HSVToRGB(
             Mathf.Clamp01(hsv.x),
             Mathf.Clamp01(hsv.y),
@@ -156,46 +176,61 @@ namespace TiltBrush
         );
 
         [LuaDocsDescription("The color black")]
+        [LuaSafe]
         public static Color black => Color.black;
 
         [LuaDocsDescription("The color blue")]
+        [LuaSafe]
         public static Color blue => Color.blue;
 
         [LuaDocsDescription("The color cyan")]
+        [LuaSafe]
         public static Color cyan => Color.cyan;
 
         [LuaDocsDescription("The color gray")]
+        [LuaSafe]
         public static Color gray => Color.gray;
 
         [LuaDocsDescription("The color green")]
+        [LuaSafe]
         public static Color green => Color.green;
 
         [LuaDocsDescription("The color grey")]
+        [LuaSafe]
         public static Color grey => Color.grey;
 
         [LuaDocsDescription("The color magenta")]
+        [LuaSafe]
         public static Color magenta => Color.magenta;
 
         [LuaDocsDescription("The color red")]
+        [LuaSafe]
         public static Color red => Color.red;
 
         [LuaDocsDescription("The color white")]
+        [LuaSafe]
         public static Color white => Color.white;
 
         [LuaDocsDescription("The color yellow")]
+        [LuaSafe]
         public static Color yellow => Color.yellow;
 
         // Operators
 
+        [LuaSafe]
         public static Color operator +(ColorApiWrapper a, ColorApiWrapper b) => a._Color + b._Color;
+        [LuaSafe]
         public static Color operator -(ColorApiWrapper a, ColorApiWrapper b) => a._Color - b._Color;
+        [LuaSafe]
         public static Color operator *(ColorApiWrapper a, ColorApiWrapper b) => a._Color * b._Color;
+        [LuaSafe]
         public static Color operator /(ColorApiWrapper a, float b) => a._Color / b;
 
         [LuaDocsDescription("Adds the specified color to this color")]
         [LuaDocsExample("newColor = color1:Add(color2)")]
         [LuaDocsParameter("other", "The color to add")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public Color Add(Color other) => _Color + other;
 
         [LuaDocsDescription("Adds the specified RGB values to this color")]
@@ -204,12 +239,14 @@ namespace TiltBrush
         [LuaDocsParameter("g", "The green component value to add")]
         [LuaDocsParameter("b", "The blue component value to add")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public Color Add(float r, float g, float b) => _Color + new Color(r, g, b);
 
         [LuaDocsDescription("Subtracts the specified color from this color")]
         [LuaDocsExample("newColor = color1:Subtract(color2)")]
         [LuaDocsParameter("other", "The color to subtract")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public Color Subtract(Color other) => _Color - other;
 
         [LuaDocsDescription("Subtracts the specified RGB values from this color")]
@@ -218,12 +255,14 @@ namespace TiltBrush
         [LuaDocsParameter("g", "The green component value to subtract")]
         [LuaDocsParameter("b", "The blue component value to subtract")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public Color Subtract(float r, float g, float b) => _Color - new Color(r, g, b);
 
         [LuaDocsDescription("Multiplies this color by the specified value")]
         [LuaDocsExample("newColor = color1:Multiply(0.5)")]
         [LuaDocsParameter("value", "The value to multiply")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public Color Multiply(float value) => _Color * value;
 
         [LuaDocsDescription("Multiplies this color by the specified RGB values")]
@@ -232,12 +271,14 @@ namespace TiltBrush
         [LuaDocsParameter("g", "The green component value to multiply")]
         [LuaDocsParameter("b", "The blue component value to multiply")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public Color Multiply(float r, float g, float b) => _Color * new Color(r, g, b);
 
         [LuaDocsDescription("Divides this color by the specified value")]
         [LuaDocsExample("newColor = color1:Divide(0.5)")]
         [LuaDocsParameter("value", "The value to divide")]
         [LuaDocsReturnValue("color")]
+        [LuaSafe]
         public Color Divide(float value) => _Color / value;
 
         [LuaDocsDescription("Determines whether this color is equal to the specified color")]
@@ -265,6 +306,7 @@ namespace TiltBrush
         [LuaDocsExample("if color1:NotEquals(color2) then print(\"colors are different\") end")]
         [LuaDocsParameter("other", "The color to compare")]
         [LuaDocsReturnValue("true if this color is not equal to the specified color; otherwise, false")]
+        [LuaSafe]
         public bool NotEquals(ColorApiWrapper other) => !Equals(other);
 
         [LuaDocsDescription("Determines whether this color is not equal to the specified RGB values")]
@@ -273,6 +315,7 @@ namespace TiltBrush
         [LuaDocsParameter("g", "The green component value to compare")]
         [LuaDocsParameter("b", "The blue component value to compare")]
         [LuaDocsReturnValue("true if this color is not equal to the specified RGB values; otherwise, false")]
+        [LuaSafe]
         public bool NotEquals(float r, float g, float b) => _Color != new Color(r, g, b);
     }
 }

@@ -7,9 +7,11 @@ namespace TiltBrush
     public static class UserApiWrapper
     {
         [LuaDocsDescription(@"The 3D position of the user's viewpoint")]
+        [LuaSafe]
         public static Vector3 position
         {
             get => App.Scene.Pose.translation;
+            [LuaSafe]
             set
             {
                 TrTransform pose = App.Scene.Pose;
@@ -21,9 +23,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The 3D orientation of the User (usually only a rotation around the Y axis unless you've set it manually or disabled axis locking")]
+        [LuaSafe]
         public static Quaternion rotation
         {
             get => App.Scene.Pose.rotation;
+            [LuaSafe]
             set
             {
                 TrTransform pose = App.Scene.Pose;

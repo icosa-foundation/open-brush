@@ -49,16 +49,19 @@ namespace TiltBrush
 
         [LuaDocsDescription(@"Creates a new empty PathList")]
         [LuaDocsExample(@"PathList:New()")]
+        [LuaSafe]
         public static PathListApiWrapper New() => new();
 
         [LuaDocsDescription(@"Creates a new PathList from a list of Paths")]
         [LuaDocsExample(@"PathList:New(pathList)")]
         [LuaDocsParameter(@"pathList", "A list of Paths .")]
+        [LuaSafe]
         public static PathListApiWrapper New(List<PathApiWrapper> pathList) => new(pathList);
 
         [LuaDocsDescription("Draws this PathList using current settings")]
         [LuaDocsExample("myPaths:Draw()")]
         [LuaDocsReturnValue("The strokes that were created")]
+        [LuaSafe]
         public StrokeListApiWrapper Draw() => LuaApiMethods.DrawPaths(this);
 
         [LuaDocsDescription("Draws this PathList as brush strokes with explicit draw settings")]
@@ -70,6 +73,7 @@ namespace TiltBrush
         [LuaDocsParameter("layer", "The layer to draw on. Defaults to the active layer")]
         [LuaDocsParameter("group", "The group to assign the new strokes to")]
         [LuaDocsReturnValue("The strokes that were created")]
+        [LuaSafe]
         public StrokeListApiWrapper DrawWithBrush(
             string brushType, float brushSize, ColorApiWrapper color, float smoothing = 0,
             LayerApiWrapper layer = null, GroupApiWrapper group = null)
@@ -80,6 +84,7 @@ namespace TiltBrush
         [LuaDocsDescription("Creates a new PathList from a text")]
         [LuaDocsExample(@"PathList.FromText('example')")]
         [LuaDocsParameter(@"text", "Input text to generate a path.")]
+        [LuaSafe]
         public static PathListApiWrapper FromText(string text)
         {
             TextToStrokes builder = new TextToStrokes(ApiManager.Instance.TextFont);
@@ -87,18 +92,22 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Gets the number of paths in the PathList")]
+        [LuaSafe]
         public int count => _PathList?.Count ?? 0;
 
         [LuaDocsDescription("Gets the number of points in all paths in the PathList")]
+        [LuaSafe]
         public int pointCount => _PathList?.Sum(l => l.Count) ?? 0;
 
         [LuaDocsDescription("The axis-aligned bounds that contain all paths in this PathList")]
+        [LuaSafe]
         public BoundsApiWrapper bounds => new(BoundsApiWrapper.Calculate(
             (_PathList ?? Enumerable.Empty<List<TrTransform>>())
                 .SelectMany(path => path)
                 .Select(t => t.translation)
         ));
 
+        [LuaSafe]
         public override string ToString()
         {
             return _PathList == null ? "Empty Path" : $"PathList with {count} paths and {pointCount} points";
@@ -107,17 +116,20 @@ namespace TiltBrush
         [LuaDocsDescription("Inserts a path at the end of the PathList")]
         [LuaDocsExample(@"myPaths:Insert(myPath)")]
         [LuaDocsParameter(@"path", "The path to be inserted.")]
+        [LuaSafe]
         public void Insert(PathApiWrapper path) => _PathList.Add(path._Path);
 
         [LuaDocsDescription("Inserts a path at the specified index of the PathList")]
         [LuaDocsExample(@"myPaths:Insert(myPath, 3)")]
         [LuaDocsParameter(@"path", "The path to be inserted")]
         [LuaDocsParameter(@"index", "Inserts the new path at this position in the list of paths")]
+        [LuaSafe]
         public void Insert(PathApiWrapper path, int index) => _PathList.Insert(index, path._Path);
 
         [LuaDocsDescription("Inserts a point at the end of the last path in the PathList")]
         [LuaDocsExample(@"myPaths:InsertPoint(myTransform)")]
         [LuaDocsParameter(@"transform", "The point to be inserted")]
+        [LuaSafe]
         public void InsertPoint(TrTransform transform) => _PathList[^1].Add(transform);
 
         [LuaDocsDescription("Inserts a point at the specified index of the specified path")]
@@ -125,11 +137,13 @@ namespace TiltBrush
         [LuaDocsParameter(@"transform", "The point to be inserted")]
         [LuaDocsParameter(@"pathIndex", "Index of the path to add the point to")]
         [LuaDocsParameter(@"pointIndex", "Inserts the point at this index in the list of points")]
+        [LuaSafe]
         public void InsertPoint(TrTransform transform, int pathIndex, int pointIndex) => _PathList[pathIndex].Insert(pointIndex, transform);
 
         [LuaDocsDescription("Transforms the whole set of paths")]
         [LuaDocsExample(@"myPaths:TransformBy(myTransform)")]
         [LuaDocsParameter(@"transform", "A Transform specifying the translation, rotation and scale to apply")]
+        [LuaSafe]
         public void TransformBy(TrTransform transform)
         {
             for (var i = 0; i < _PathList.Count; i++)
@@ -145,16 +159,19 @@ namespace TiltBrush
         [LuaDocsDescription("Translates the whole set of paths by a given amount")]
         [LuaDocsExample(@"myPaths:TranslateBy(Vector3.up:Multiply(4))")]
         [LuaDocsParameter(@"amount", "The amount to move the paths by")]
+        [LuaSafe]
         public void TranslateBy(Vector3 amount) => TransformBy(TrTransform.T(amount));
 
         [LuaDocsDescription("Rotates the whole set of paths by a specified amount")]
         [LuaDocsExample(@"myPaths:RotateBy(Rotation.anticlockwise)")]
         [LuaDocsParameter(@"rotation", "The amount to rotate the paths by")]
+        [LuaSafe]
         public void RotateBy(Quaternion rotation) => TransformBy(TrTransform.R(rotation));
 
         [LuaDocsDescription("Scales the whole set of paths by a specified factor")]
         [LuaDocsExample(@"myPaths:ScaleBy(vector3)")]
         [LuaDocsParameter(@"scale", "The amount to scale the paths by")]
+        [LuaSafe]
         public void ScaleBy(Vector3 scale)
         {
             for (var i = 0; i < _PathList.Count; i++)
@@ -173,6 +190,7 @@ namespace TiltBrush
         [LuaDocsDescription("Scales the whole set of paths by a specified factor")]
         [LuaDocsExample(@"myPaths:ScaleBy(float)")]
         [LuaDocsParameter(@"scale", "The amount to scale the paths by")]
+        [LuaSafe]
         public void ScaleBy(float scale)
         {
             for (var i = 0; i < _PathList.Count; i++)
@@ -190,6 +208,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Offsets all points on the path so that their common center is at the origin")]
         [LuaDocsExample(@"myPaths:Center()")]
+        [LuaSafe]
         public void Center()
         {
             var allPoints = _PathList.SelectMany(p => p).ToList();
@@ -211,6 +230,7 @@ namespace TiltBrush
         [LuaDocsDescription("Scales the whole PathList to fit inside a cube of given size at the origin")]
         [LuaDocsExample(@"myPaths:Normalize(1.5)")]
         [LuaDocsParameter(@"size", "The size of the cube to fit inside")]
+        [LuaSafe]
         public void Normalize(float size = 1)
         {
             if (_PathList == null) return;
@@ -235,6 +255,7 @@ namespace TiltBrush
         [LuaDocsExample("myPaths:FitInside(bounds, true)")]
         [LuaDocsParameter("targetBounds", "The bounds to fit inside")]
         [LuaDocsParameter("keepAspect", "If true, scale uniformly so the paths keep their proportions")]
+        [LuaSafe]
         public void FitInside(BoundsApiWrapper targetBounds, bool keepAspect = true)
         {
             if (_PathList == null || _PathList.Count == 0) return;
@@ -257,6 +278,7 @@ namespace TiltBrush
         [LuaDocsExample("myPaths:FitInsideSphere(center, radius)")]
         [LuaDocsParameter("center", "The sphere center")]
         [LuaDocsParameter("radius", "The sphere radius")]
+        [LuaSafe]
         public void FitInsideSphere(Vector3 center, float radius)
         {
             if (_PathList == null || _PathList.Count == 0) return;
@@ -283,6 +305,7 @@ namespace TiltBrush
         [LuaDocsExample(@"myPaths:SampleByDistance(0.2)")]
         [LuaDocsParameter(@"spacing", "The distance between each new point")]
         [LuaDocsReturnValue(@"The new PathList")]
+        [LuaSafe]
         public void SampleByDistance(float spacing)
         {
             if (_PathList == null || spacing <= 0) return;
@@ -296,6 +319,7 @@ namespace TiltBrush
         [LuaDocsExample(@"myPaths:SampleByCount(4)")]
         [LuaDocsParameter(@"count", "Number of points in the new path")]
         [LuaDocsReturnValue(@"The new PathList")]
+        [LuaSafe]
         public void SampleByCount(int count)
         {
             if (_PathList == null || count <= 0) return;
@@ -309,6 +333,7 @@ namespace TiltBrush
         [LuaDocsExample(@"myPaths:SubdivideSegments(4)")]
         [LuaDocsParameter(@"parts", "Number of parts to subdivide each path segment into")]
         [LuaDocsReturnValue(@"The new PathList")]
+        [LuaSafe]
         public void SubdivideSegments(int parts)
         {
             if (_PathList == null || count <= 0) return;
@@ -321,6 +346,7 @@ namespace TiltBrush
         [LuaDocsDescription("Joins all the paths in order connecting each end to the following start")]
         [LuaDocsExample(@"myPaths:Join()")]
         [LuaDocsReturnValue(@"A single path")]
+        [LuaSafe]
         public PathApiWrapper Join()
         {
             return new PathApiWrapper(_PathList.SelectMany(p => p).ToList());
@@ -329,6 +355,7 @@ namespace TiltBrush
         [LuaDocsDescription("Returns the longest path in the PathList")]
         [LuaDocsExample(@"path = myPaths:Longest()")]
         [LuaDocsReturnValue(@"The path with the most control points")]
+        [LuaSafe]
         public PathApiWrapper Longest()
         {
             var empty = new List<TrTransform>();

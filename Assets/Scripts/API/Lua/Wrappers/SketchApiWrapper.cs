@@ -37,24 +37,29 @@ namespace TiltBrush
         // public static void exportSelected() => ApiMethods.SaveModel();
 
         [LuaDocsDescription(@"Returns a list of active camera paths in the sketch")]
+        [LuaSafe]
         public static CameraPathListApiWrapper cameraPaths => new(
             WidgetManager.m_Instance.ActiveCameraPathWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of all active strokes in the sketch")]
+        [LuaSafe]
         public static StrokeListApiWrapper strokes => new(
             SketchMemoryScript.m_Instance.GetAllActiveStrokes()
         );
 
         [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
+        [LuaSafe]
         public static LayerListApiWrapper layers => new(
             App.Scene.LayerCanvases.ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
+        [LuaSafe]
         public static LayerApiWrapper mainLayer => new(App.Scene.MainCanvas);
 
         [LuaDocsDescription("All the groups in this sketch")]
+        [LuaSafe]
         public static GroupListApiWrapper groups
         {
             get
@@ -72,26 +77,31 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"Returns a list of active image widgets in the sketch")]
+        [LuaSafe]
         public static ImageListApiWrapper images => new(
             WidgetManager.m_Instance.ActiveImageWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active video widgets in the sketch")]
+        [LuaSafe]
         public static VideoListApiWrapper videos => new(
             WidgetManager.m_Instance.ActiveVideoWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active model widgets in the sketch")]
+        [LuaSafe]
         public static ModelListApiWrapper models => new(
             WidgetManager.m_Instance.ActiveModelWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active stencil widgets in the sketch")]
+        [LuaSafe]
         public static GuideListApiWrapper guides => new(
             WidgetManager.m_Instance.ActiveStencilWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of all the available environments")]
+        [LuaSafe]
         public static EnvironmentListApiWrapper environments => new(
             EnvironmentCatalog.m_Instance.AllEnvironments.ToList()
         );
@@ -111,38 +121,50 @@ namespace TiltBrush
         private static CustomLights _CustomLights => LightsControlScript.m_Instance.CustomLightsFromScene;
 
         [LuaDocsDescription(@"The ambient light color")]
+        [LuaSafe]
         public static ColorApiWrapper ambientLightColor
         {
             get => new(_CustomLights.Ambient);
-            set => _CustomLights.Ambient = value._Color;
+            [LuaSafe]
+            set
+            {
+                SketchControlsScript.m_Instance.RememberLightColors();
+                UnityEngine.RenderSettings.ambientLight = value._Color;
+            }
         }
 
         [LuaDocsDescription(@"The main light's color")]
+        [LuaSafe]
         public static ColorApiWrapper mainLightColor
         {
             get => new(_CustomLights.Shadow.Color);
+            [LuaSafe]
             set
             {
-                _CustomLights.Shadow.Color = value._Color;
+                SketchControlsScript.m_Instance.RememberLightColors();
                 App.Scene.GetLight((int)LightMode.Shadow).color = value._Color;
             }
         }
 
         [LuaDocsDescription(@"The secondary light's color")]
+        [LuaSafe]
         public static ColorApiWrapper secondaryLightColor
         {
             get => new(_CustomLights.NoShadow.Color);
+            [LuaSafe]
             set
             {
-                _CustomLights.NoShadow.Color = value._Color;
+                SketchControlsScript.m_Instance.RememberLightColors();
                 App.Scene.GetLight((int)LightMode.NoShadow).color = value._Color;
             }
         }
 
         [LuaDocsDescription(@"The main light's rotation")]
+        [LuaSafe]
         public static RotationApiWrapper mainLightRotation
         {
             get => new(_CustomLights.Shadow.Orientation);
+            [LuaSafe]
             set
             {
                 _CustomLights.Shadow.Orientation = value._Quaternion;
@@ -151,9 +173,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The secondary light's rotation")]
+        [LuaSafe]
         public static RotationApiWrapper secondaryLightRotation
         {
             get => new(_CustomLights.NoShadow.Orientation);
+            [LuaSafe]
             set
             {
                 _CustomLights.NoShadow.Orientation = value._Quaternion;

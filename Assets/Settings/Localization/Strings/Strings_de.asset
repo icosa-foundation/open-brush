@@ -4277,7 +4277,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 526462189999579136
-    m_Localized: "Nur auf Icosa Gallery ver\xF6ffentlichte Skizzen k\xF6nnen als Portale verwendet werden"
+    m_Localized: "Eine auf Icosa Gallery ver\xF6ffentlichte Skizze w\xE4hlen"
     m_Metadata:
       m_Items: []
   - m_Id: 540641996467429376
@@ -4421,7 +4421,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 475814063085543424
-    m_Localized: Portal platzieren
+    m_Localized: "Skizzenausl\xF6ser hinzuf\xFCgen"
     m_Metadata:
       m_Items: []
   - m_Id: 554342843789434881
@@ -4793,11 +4793,167 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700001
-    m_Localized: "Mit der Faust greifen"
+    m_Localized: Mit der Faust greifen
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700002
-    m_Localized: "Wenn ausgeschaltet, ber\u00fchre Daumen und Zeigefinger, um ein hervorgehobenes Objekt zu greifen oder im freien Raum zu malen."
+    m_Localized: "Wenn ausgeschaltet, ber\xFChre Daumen und Zeigefinger, um ein hervorgehobenes Objekt zu greifen oder im freien Raum zu malen."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089112064000
+    m_Localized: Nur ansehen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310208
+    m_Localized: "Erlebnis zur\xFCcksetzen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310209
+    m_Localized: "Zur\xFCck zur Bearbeitung"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310210
+    m_Localized: "Ausl\xF6ser hinzuf\xFCgen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310211
+    m_Localized: Zuerst eine andere Ebene aktivieren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310212
+    m_Localized: Ebene einblenden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310213
+    m_Localized: Ebene ausblenden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310214
+    m_Localized: Ebenensichtbarkeit umschalten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310215
+    m_Localized: Skizze laden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310216
+    m_Localized: "Ausl\xF6ser im Ansichtsmodus verborgen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310217
+    m_Localized: "Umriss des Ausl\xF6sers anzeigen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310218
+    m_Localized: Zielvorschau anzeigen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310219
+    m_Localized: Zielebene festlegen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504512
+    m_Localized: Zielskizze festlegen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504513
+    m_Localized: Kein Ziel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504514
+    m_Localized: Zielauswahl abbrechen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504515
+    m_Localized: "Skizze mit Icosa-Asset-ID w\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504516
+    m_Localized: Speichern und fortfahren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504517
+    m_Localized: Ohne Speichern fortfahren
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504518
+    m_Localized: Abbrechen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575422973496352768
+    m_Localized: Open Brush beenden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086086397952
+    m_Localized: Interaktionen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Localized: "Ausl\xF6ser hinzuf\xFCgen oder zum Bearbeiten ber\xFChren"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Localized: "Ebenenaktion hinzuf\xFCgen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Localized: Aktion entfernen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Localized: Aussehen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Localized: Aktionen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Localized: "Aktion hinzuf\xFCgen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Localized: Unsichtbar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Localized: Sichtbare Kontur
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Localized: Vorschaubild
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Localized: Ebene umschalten
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Localized: "Ebene w\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Localized: "Skizze w\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Localized: Aktion
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059581915136
+    m_Localized: "Skript ausf\xFChren"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Localized: "Skript w\xE4hlen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Localized: Fehlendes Skript
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Localized: Kein Skript
     m_Metadata:
       m_Items: []
   references:

@@ -24,7 +24,24 @@ namespace TiltBrush
         public Transform m_ListPickerPopup;
         public string m_PropertyName;
         public List<string> m_Items;
+        public System.Func<int, string> ItemDescription { get; set; }
         public int ItemIndex { get; set; }
+        public HashSet<int> SelectedItems { get; private set; }
+        private string m_MultipleLabel;
+
+        public void SetMultipleSelection(string label, IEnumerable<int> indices)
+        {
+            m_MultipleLabel = label;
+            SelectedItems = new HashSet<int>(indices);
+            ButtonLabel = $"{label} ({SelectedItems.Count})";
+        }
+
+        public void OnItemsSelected(HashSet<int> indices)
+        {
+            if (SelectedItems.SetEquals(indices)) { return; }
+            SetMultipleSelection(m_MultipleLabel, indices);
+            m_AfterPopupAction?.Invoke(this);
+        }
         [SerializeField] private UnityEvent<OpenListPickerPopupButton> m_AfterPopupAction;
 
         private string m_ButtonLabel;
@@ -38,6 +55,20 @@ namespace TiltBrush
             }
         }
 
+
+        internal void SetHorizontalScale(float scaleX)
+        {
+            if (m_ScaleBase.x == scaleX) return;
+
+            // Resize the text box with the button while keeping the glyphs undistorted.
+            var label = GetComponentInChildren<TextMeshPro>(true).rectTransform;
+            var scale = label.localScale;
+            float correctedX = scale.y * m_ScaleBase.y / scaleX;
+            label.sizeDelta = new Vector2(label.sizeDelta.x * scale.x / correctedX, label.sizeDelta.y);
+            label.localScale = new Vector3(correctedX, scale.y, scale.z);
+            m_ScaleBase.x = scaleX;
+            transform.localScale = m_ScaleBase;
+        }
 
         protected override void Awake()
         {
@@ -62,9 +93,7 @@ namespace TiltBrush
             var popup = panel.PanelPopUp as StringItemPickerPopup;
             if (popup != null)
             {
-                popup.ActiveItemIndex = ItemIndex;
-                popup.m_OpenerButton = this;
-                popup.RefreshPage();
+                popup.OpenFor(this);
             }
         }
 

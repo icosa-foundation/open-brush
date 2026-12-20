@@ -21,13 +21,27 @@ namespace TiltBrush
 
     class LayersMenuPopUpWindow : MenuPopUpWindow
     {
+        [SerializeField] private ActionButton m_AddTrigger;
+        private CanvasScript m_Target;
+
+        public void AddTrigger()
+        {
+            if (m_Target == null) { return; }
+            TriggerControls.CreateTrigger(m_Target);
+            InteractionsPanel.OpenBeside(GetParentPanel());
+            RequestClose(true);
+        }
+
         public override void SetPopupCommandParameters(int iCommandParam, int iCommandParam2)
         {
-            // TODO : Fix this hangnail.
+            var layers = GetParentPanel().GetComponent<LayerUI_Manager>();
+            m_Target = layers?.LayerAt(iCommandParam);
+            m_AddTrigger.SetButtonAvailable(m_Target != null);
             OptionButton[] optionButtons = GetComponentsInChildren<OptionButton>();
             foreach (OptionButton button in optionButtons)
             {
                 button.SetCommandParameters(iCommandParam, iCommandParam2);
+                if (iCommandParam == 0) { button.SetButtonAvailable(false); }
             }
         }
 

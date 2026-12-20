@@ -11,11 +11,20 @@ namespace TiltBrush
         [LuaDocsParameter("interval", "How long to wait inbetween repeated calls")]
         [LuaDocsParameter("delay", "How long to wait until the first call")]
         [LuaDocsParameter("repeats", @"The number of times to call the function. A value of -1 means ""run forever""")]
+        [LuaSafe]
         public static void Set(Closure fn, float interval, float delay = 0, int repeats = -1) => LuaManager.SetTimer(fn, interval, delay, repeats);
 
-        [LuaDocsDescription("Removes a future function timer")]
+        [LuaDocsDescription("Calls a function once after the given delay in seconds")]
+        [LuaDocsExample("Timer:After(0.5, myFunction)")]
+        [LuaDocsParameter("delay", "Seconds to wait before calling the function")]
+        [LuaDocsParameter("fn", "The function to call")]
+        [LuaSafe]
+        public static void After(float delay, Closure fn) => LuaManager.After(delay, fn);
+
+        [LuaDocsDescription("Cancels pending calls to this function")]
         [LuaDocsExample("Timer:Unset(myFunction)")]
         [LuaDocsParameter("fn", "The function to remove")]
+        [LuaSafe]
         public static void Unset(Closure fn) => LuaManager.UnsetTimer(fn);
     }
 }

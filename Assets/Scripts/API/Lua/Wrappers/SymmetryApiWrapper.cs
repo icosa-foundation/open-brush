@@ -101,6 +101,7 @@ namespace TiltBrush
     public static class SymmetryApiWrapper
     {
         [LuaDocsDescription("The current physical brush pointer pose in the active canvas")]
+        [LuaSafe]
         public static TransformApiWrapper pointerPose
         {
             get
@@ -112,9 +113,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The current symmetry settings")]
+        [LuaSafe]
         public static SymmetrySettingsApiWrapper current
         {
             get => new(isCurrent: true);
+            [LuaSafe]
             set
             {
                 SymmetrySettingsApiWrapper._WriteToScene(value);
@@ -122,17 +125,21 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Gets the offset between the current brush position and the symmetry widget")]
+        [LuaSafe]
         public static Vector3 brushOffset => (App.Scene.MainCanvas.AsCanvas[PointerManager.m_Instance.SymmetryWidget.transform].inverse * TrTransform.T(LuaManager.Instance.GetPastBrushPos(0))).translation;
         [LuaDocsDescription("Gets the offset between the current wand position and the symmetry widget")]
+        [LuaSafe]
         public static Vector3 wandOffset => (App.Scene.MainCanvas.AsCanvas[PointerManager.m_Instance.SymmetryWidget.transform].inverse * TrTransform.T(LuaManager.Instance.GetPastWandPos(0))).translation;
 
         [LuaDocsDescription("Moves the Symmetry Widget close to user")]
         [LuaDocsExample("Symmetry:SummonWidget()")]
+        [LuaSafe]
         public static void SummonWidget() => ApiMethods.SummonMirror();
 
         [LuaDocsDescription("Sets up to four guide beam pairs for scripted symmetry. Directions are in the symmetry widget's local space, independent of Settings.space. Lengths are fixed; zero vectors and omitted pairs are disabled. All pairs reset to off when a symmetry script starts or ends.")]
         [LuaDocsParameter("directions", "A list of up to four finite direction vectors, one per positive/negative beam pair. An empty list turns all pairs off.")]
         [LuaDocsExample("Symmetry:SetGuideBeams({Vector3.up, Vector3:New(1, 1, 0)})")]
+        [LuaSafe]
         public static void SetGuideBeams(List<Vector3> directions)
         {
             try
@@ -147,6 +154,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Turns off all guide beam pairs for scripted symmetry")]
         [LuaDocsExample("Symmetry:ClearGuideBeams()")]
+        [LuaSafe]
         public static void ClearGuideBeams() => PointerManager.m_Instance.SymmetryWidget.ClearScriptedGuideBeams();
 
         [LuaDocsDescription("Returns the radius of an ellipse at a given angle")]
@@ -157,6 +165,7 @@ namespace TiltBrush
             "  pointer = Transform:New(Symmetry.brushOffset:ScaleBy(radius, 1, radius))\n" +
             "  pointers:Insert(pointer)\n" +
             "end")]
+        [LuaSafe]
         public static float Ellipse(float angle, float minorRadius)
         {
             return minorRadius / Mathf.Sqrt(Mathf.Pow(minorRadius * Mathf.Cos(angle), 2) + Mathf.Pow(Mathf.Sin(angle), 2));
@@ -169,6 +178,7 @@ namespace TiltBrush
             "  pointer = Transform:New(Symmetry.brushOffset:ScaleBy(radius, 1, radius))\n" +
             "  pointers:Insert(pointer)\n" +
             "end")]
+        [LuaSafe]
         public static float Square(float angle)
         {
             const float halfEdgeLength = 0.5f;
@@ -191,6 +201,7 @@ namespace TiltBrush
             "  pointer = Transform:New(Symmetry.brushOffset:ScaleBy(radius, 1, radius))\n" +
             "  pointers:Insert(pointer)\n" +
             "end")]
+        [LuaSafe]
         public static float Superellipse(float angle, float n, float a = 1f, float b = 1f)
         {
             float cosTheta = Mathf.Cos(angle);
@@ -210,6 +221,7 @@ namespace TiltBrush
             "  pointer = Transform:New(Symmetry.brushOffset:ScaleBy(radius, 1, radius))\n" +
             "  pointers:Insert(pointer)\n" +
             "end")]
+        [LuaSafe]
         public static float Rsquare(float angle, float size, float cornerRadius)
         {
             float x = Mathf.Abs(Mathf.Cos(angle));
@@ -240,6 +252,7 @@ namespace TiltBrush
             "  pointer = Transform:New(Symmetry.brushOffset:ScaleBy(radius, 1, radius))\n" +
             "  pointers:Insert(pointer)\n" +
             "end")]
+        [LuaSafe]
         public static float Polygon(float angle, int numSides, float radius = 1f)
         {
             // Calculate the angle of each sector in the polygon
@@ -268,6 +281,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Clears the list of symmetry pointer colors")]
         [LuaDocsExample("Symmetry:ClearColors()")]
+        [LuaSafe]
         public static void ClearColors()
         {
             PointerManager.m_Instance.SymmetryPointerColors.Clear();
@@ -276,6 +290,7 @@ namespace TiltBrush
         [LuaDocsDescription("Adds a color to the list of symmetry pointer colors")]
         [LuaDocsParameter("color", "The color to add")]
         [LuaDocsExample("Symmetry:AddColor(Color.red)")]
+        [LuaSafe]
         public static void AddColor(Color color)
         {
             PointerManager.m_Instance.SymmetryPointerColors.Add(color);
@@ -284,6 +299,7 @@ namespace TiltBrush
         [LuaDocsDescription("Sets all symmetry pointer colors to a single color")]
         [LuaDocsParameter("color", "The color to set")]
         [LuaDocsExample("Symmetry:SetColors(Color.red)")]
+        [LuaSafe]
         public static void SetColors(Color color)
         {
             PointerManager.m_Instance.SymmetryPointerColors = Enumerable.Repeat(
@@ -294,6 +310,7 @@ namespace TiltBrush
         [LuaDocsDescription("Sets the list of symmetry pointer colors")]
         [LuaDocsParameter("colors", "The list of colors to set")]
         [LuaDocsExample("Symmetry:SetColors({Color.red, Color.green, Color.blue})")]
+        [LuaSafe]
         public static void SetColors(List<Color> colors)
         {
             PointerManager.m_Instance.SymmetryPointerColors = colors;
@@ -301,6 +318,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Gets the list of symmetry pointer colors")]
         [LuaDocsExample("myColors = Symmetry:GetColors()")]
+        [LuaSafe]
         public static List<Color> GetColors()
         {
             return PointerManager.m_Instance.SymmetryPointerColors;
@@ -309,6 +327,7 @@ namespace TiltBrush
         [LuaDocsDescription("Adds a brush to the list of symmetry pointer brushes")]
         [LuaDocsParameter("brush", "The brush to add. Either the name or the GUID of the brush")]
         [LuaDocsExample("Symmetry:AddBrush(\"Ink\")")]
+        [LuaSafe]
         public static void AddBrush(string brush)
         {
             PointerManager.m_Instance.SymmetryPointerBrushes.Add(
@@ -318,6 +337,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Clears the list of symmetry pointer brushes")]
         [LuaDocsExample("Symmetry:ClearBrushes()")]
+        [LuaSafe]
         public static void ClearBrushes()
         {
             PointerManager.m_Instance.SymmetryPointerBrushes.Clear();
@@ -326,6 +346,7 @@ namespace TiltBrush
         [LuaDocsDescription("Sets the list of symmetry pointer brushes")]
         [LuaDocsParameter("brushes", "The list of brushes to set. Either the names or the GUIDs of the brushes")]
         [LuaDocsExample("Symmetry:SetBrushes({\"Ink\", \"Marker\"})")]
+        [LuaSafe]
         public static void SetBrushes(List<string> brushes)
         {
             PointerManager.m_Instance.SymmetryPointerBrushes = brushes.Select(
@@ -336,6 +357,7 @@ namespace TiltBrush
         [LuaDocsDescription("Sets the override color for all symmetry pointer brushes")]
         [LuaDocsParameter("color", "The color to set")]
         [LuaDocsExample("Symmetry:SetColorOverrides(Color.red)")]
+        [LuaSafe]
         public static void SetColorOverrides(Color color)
         {
             PointerManager.m_Instance.SetAllPointerColorOverrides(color);
@@ -344,6 +366,7 @@ namespace TiltBrush
         [LuaDocsDescription("Sets the override color mode for all symmetry pointer brushes")]
         [LuaDocsParameter("mode", "The mode to set")]
         [LuaDocsExample("Symmetry:SetColorOverrideModes(ColorOverrideMode.Blend)")]
+        [LuaSafe]
         public static void SetColorOverrideModes(ColorOverrideMode mode)
         {
             PointerManager.m_Instance.SetAllPointerColorOverrideModes(mode);
@@ -351,6 +374,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Clears the list of symmetry pointer override colors")]
         [LuaDocsExample("Symmetry:ClearColorOverride()")]
+        [LuaSafe]
         public static void ClearColorOverrides()
         {
             PointerManager.m_Instance.ClearSymmetryPointerColorOverrides();
@@ -358,6 +382,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Gets the list of symmetry pointer brushes as brush names")]
         [LuaDocsExample("brushNames = Symmetry:GetBrushNames()")]
+        [LuaSafe]
         public static List<string> GetBrushNames()
         {
             return PointerManager.m_Instance.SymmetryPointerBrushes.Select(
@@ -367,6 +392,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Gets the list of symmetry pointer brushes as brush GUIDs")]
         [LuaDocsExample("brushGuids = Symmetry:GetBrushGuids()")]
+        [LuaSafe]
         public static List<string> GetBrushGuids()
         {
             return PointerManager.m_Instance.SymmetryPointerBrushes.Select(
@@ -377,6 +403,7 @@ namespace TiltBrush
         [LuaDocsDescription("Converts a path to a format suitable for using as a symmetry path in polar mode")]
         [LuaDocsParameter("path", "The path to convert")]
         [LuaDocsExample("pointers = Symmetry:PathToPolar(myPath):OnY()")]
+        [LuaSafe]
         public static PathApiWrapper PathToPolar(PathApiWrapper path)
         {
             return new PathApiWrapper(Path2dToPolar(path.AsSingleTrList().Select(x =>
@@ -390,6 +417,7 @@ namespace TiltBrush
         [LuaDocsParameter("pointerIndex", "Zero-based pointer index matching the transform order returned by the symmetry script.")]
         [LuaDocsParameter("mode", "The override to apply to the pointer.")]
         [LuaDocsExample("Symmetry:SetPointerPaintMode(0, SymmetryPointerPaintMode.ForcedOn)")]
+        [LuaSafe]
         public static void SetPointerPaintMode(int pointerIndex, SymmetryPointerPaintMode mode)
         {
             PointerManager.m_Instance.SetScriptedPointerPaintOverride(
@@ -399,6 +427,7 @@ namespace TiltBrush
         [LuaDocsDescription("Gets the current painting override for a scripted pointer.")]
         [LuaDocsParameter("pointerIndex", "Zero-based pointer index matching the transform order returned by the symmetry script.")]
         [LuaDocsExample("local mode = Symmetry:GetPointerPaintMode(0)")]
+        [LuaSafe]
         public static SymmetryPointerPaintMode GetPointerPaintMode(int pointerIndex)
         {
             return (SymmetryPointerPaintMode)PointerManager.m_Instance.GetScriptedPointerPaintOverride(pointerIndex);
@@ -406,6 +435,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Returns the painting overrides for all active scripted pointers.")]
         [LuaDocsExample("for i, mode in ipairs(Symmetry:GetPointerPaintModes()) do\n  print(i, mode)\nend")]
+        [LuaSafe]
         public static List<SymmetryPointerPaintMode> GetPointerPaintModes()
         {
             return PointerManager.m_Instance
@@ -416,6 +446,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Sets painting modes in the order of transforms returned by the symmetry script")]
         [LuaDocsParameter("modes", "One painting mode per returned pointer transform")]
+        [LuaSafe]
         public static void SetPointerPaintModes(List<SymmetryPointerPaintMode> modes)
         {
             PointerManager.m_Instance.SetScriptedPointerPaintModes(
@@ -451,6 +482,7 @@ namespace TiltBrush
         [LuaDocsParameter("frame", "The frame in which the action is expressed, in the same space as the pose")]
         [LuaDocsParameter("action", "The local translation, rotation and scale to apply")]
         [LuaDocsReturnValue("The transformed pointer pose in the same space")]
+        [LuaSafe]
         public static TransformApiWrapper ApplyPoseAction(
             TransformApiWrapper pose, TransformApiWrapper frame, TransformApiWrapper action)
         {
@@ -462,6 +494,7 @@ namespace TiltBrush
         [LuaDocsParameter("pose", "The pointer pose")]
         [LuaDocsParameter("frame", "The frame defining the reflection plane, in the same space as the pose")]
         [LuaDocsReturnValue("The reflected pose with its handedness preserved")]
+        [LuaSafe]
         public static TransformApiWrapper ReflectPose(
             TransformApiWrapper pose, TransformApiWrapper frame)
         {
@@ -502,6 +535,7 @@ namespace TiltBrush
         [LuaDocsDescription("Creates multiple copies of a path based on the current symmetry settings")]
         [LuaDocsParameter("path", "The path to duplicate")]
         [LuaDocsExample("pathList = Symmetry:ApplyToPath(myPath)")]
+        [LuaSafe]
         public static PathListApiWrapper ApplyToPath(PathApiWrapper path)
         {
             var xfSymmetriesGS = PointerManager.m_Instance.GetSymmetriesForCurrentMode();

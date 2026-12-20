@@ -3858,7 +3858,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 475814063085543424
-    m_Localized: Drop Portal
+    m_Localized: Add sketch trigger
     m_Metadata:
       m_Items: []
   - m_Id: 482980427487338496
@@ -3988,7 +3988,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 526462189999579136
-    m_Localized: Only sketches published to Icosa Gallery can be used as portals
+    m_Localized: Choose a sketch published on Icosa Gallery
     m_Metadata:
       m_Items: []
   - m_Id: 533423339270135808
@@ -4390,11 +4390,427 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700001
-    m_Localized: "Grab with a fist"
+    m_Localized: Grab with a fist
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700002
-    m_Localized: "When off, pinch a highlighted object to grab it or pinch in empty space to paint."
+    m_Localized: When off, pinch a highlighted object to grab it or pinch in empty space to paint.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089112064000
+    m_Localized: View only
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310208
+    m_Localized: Reset experience
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310209
+    m_Localized: Return to editing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310210
+    m_Localized: Add trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310211
+    m_Localized: Select a different active layer first
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310212
+    m_Localized: Show layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310213
+    m_Localized: Hide layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310214
+    m_Localized: Toggle layer visibility
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310215
+    m_Localized: Load sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310216
+    m_Localized: Trigger hidden in View Only
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310217
+    m_Localized: Show trigger outline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310218
+    m_Localized: Show destination thumbnail
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310219
+    m_Localized: Set target layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504512
+    m_Localized: Set destination sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504513
+    m_Localized: No target
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504514
+    m_Localized: Cancel target selection
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504515
+    m_Localized: Choose a sketch with an Icosa asset ID
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504516
+    m_Localized: Save and continue
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504517
+    m_Localized: Continue without saving
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504518
+    m_Localized: Cancel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575422973496352768
+    m_Localized: Quit Open Brush
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086086397952
+    m_Localized: Interactions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Localized: Add a trigger or touch one to edit it
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Localized: Add action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Localized: Remove action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500800
+    m_Localized: Gesture
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500801
+    m_Localized: Point & Click
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500802
+    m_Localized: Touch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500803
+    m_Localized: Touch and Click
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500804
+    m_Localized: Move a controller inside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500805
+    m_Localized: Press the trigger while inside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500806
+    m_Localized: Look At
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500807
+    m_Localized: Point
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500808
+    m_Localized: Enter
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500809
+    m_Localized: Exit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500810
+    m_Localized: Touch End
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500811
+    m_Localized: Hit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500812
+    m_Localized: Face the trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500813
+    m_Localized: Point without clicking
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500814
+    m_Localized: Move your head inside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500815
+    m_Localized: Move your head outside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500816
+    m_Localized: Move a controller out
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500817
+    m_Localized: Strike with a controller
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Localized: Appearance
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Localized: Actions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Localized: Add action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Localized: Invisible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Localized: Visible outline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Localized: Thumbnail
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Localized: Toggle layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Localized: Choose layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Localized: Choose sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Localized: Action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059581915136
+    m_Localized: Run script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Localized: Choose script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Localized: Missing script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Localized: No script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440000
+    m_Localized: Point at the trigger and click
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440001
+    m_Localized: Make the target layer visible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440002
+    m_Localized: Make the target layer invisible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440003
+    m_Localized: Switch the target layer between visible and hidden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440004
+    m_Localized: Run the selected Lua script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440005
+    m_Localized: Open the destination sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440006
+    m_Localized: Clear the script for this action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440007
+    m_Localized: Choose a Lua script for this action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440008
+    m_Localized: Edit script parameters
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440009
+    m_Localized: Select a layer on the Layers panel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440010
+    m_Localized: Choose a sketch from the sketchbook
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440011
+    m_Localized: Place a new trigger in the sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440012
+    m_Localized: Try the triggers in View Only
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440013
+    m_Localized: Add another action to this trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440014
+    m_Localized: Remove this action from the trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440200
+    m_Localized: Adjust the settings for this script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440015
+    m_Localized: Next page
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440016
+    m_Localized: Previous page
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440017
+    m_Localized: Show the next page of actions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440018
+    m_Localized: Show the previous page of actions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440019
+    m_Localized: Show the next page of choices
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440020
+    m_Localized: Show the previous page of choices
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440021
+    m_Localized: Save this sketch before travelling
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440022
+    m_Localized: Leave this sketch without saving changes
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440023
+    m_Localized: Stay in this sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440024
+    m_Localized: Drag to adjust the value
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440025
+    m_Localized: Choose a colour
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440026
+    m_Localized: Turn this setting on or off
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440027
+    m_Localized: Enter text
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440028
+    m_Localized: Choose a value from the list
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440029
+    m_Localized: Choose a layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440030
+    m_Localized: Select one or more layers, then confirm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440031
+    m_Localized: Choose a brush
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440032
+    m_Localized: Choose an image
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440033
+    m_Localized: Choose a video
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440034
+    m_Localized: Choose a model
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440035
+    m_Localized: Apply the selected layers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440036
+    m_Localized: Use this value
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440037
+    m_Localized: Select or deselect this layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440100
+    m_Localized: Palette colour
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440101
+    m_Localized: Pick a saved colour or save the current one in an empty slot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440102
+    m_Localized: Remove colour
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440103
+    m_Localized: Delete this swatch from the palette
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440104
+    m_Localized: Disco lighting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440105
+    m_Localized: Turn colour cycling on or off
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440106
+    m_Localized: Close the keyboard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440107
+    m_Localized: Clear the entire text field
     m_Metadata:
       m_Items: []
   references:

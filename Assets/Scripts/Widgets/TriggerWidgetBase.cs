@@ -14,22 +14,47 @@
 
 using UnityEngine;
 using System.Linq;
+using System.Collections.Generic;
 using UnityEngine.Networking;
 
 namespace TiltBrush
 {
-    public abstract class PortalWidgetBase : ShapeWidget
+    internal readonly struct TriggerHand
+    {
+        private const float HitSpeedMetersPerSecond = 1f;
+        public readonly Vector3? Position;
+        public readonly bool Pressed;
+        private readonly Ray m_Swing;
+        private readonly float m_Length;
+
+        public TriggerHand(Vector3? position, bool pressed, Vector3? previous, float seconds)
+        {
+            Position = position;
+            Pressed = pressed;
+            m_Swing = default;
+            m_Length = 0;
+            if (!previous.HasValue || !position.HasValue || seconds <= 0) return;
+            var delta = position.Value - previous.Value;
+            float distance = delta.magnitude;
+            if (distance * App.UNITS_TO_METERS < seconds * HitSpeedMetersPerSecond) return;
+            m_Swing = new Ray(previous.Value, delta);
+            m_Length = distance;
+        }
+
+        // Catch a swing that passes right through a thin volume between samples.
+        public bool Strikes(Collider collider, bool inside) =>
+            m_Length > 0 && (inside || collider.Raycast(m_Swing, out _, m_Length));
+    }
+
+    public abstract class TriggerWidgetBase : ShapeWidget
     {
         private string m_Destination;
-        private bool m_TriggerWithBrushInside;
-        private bool m_AllowRepeatWhileInside;
         private Color m_LoadingColor = new Color(0.1f, 0.85f, 1.0f, 1.0f);
         private float m_LoadingFillDuration = 0.2f;
         private float m_LoadingMinFill = 0.6f;
         private float m_LoadingPulseAmplitude = 0.15f;
         private float m_LoadingPulseFrequency = 2.0f;
 
-        private bool m_CommandTriggeredWhileInside;
         private Texture m_DefaultThumbnail;
         private IcosaSketchSet[] m_ObservedSketchSets;
         private Coroutine m_ThumbnailFetchCoroutine;
@@ -42,17 +67,31 @@ namespace TiltBrush
         private float? m_LoadingProgress;
         private Coroutine m_WaitForPreloadThenLoadCoroutine;
         private string m_WaitForPreloadDestination;
-        private bool m_PointingEnabled = true;
-        private UIComponentManager m_UIComponentManager;
 
         public abstract StencilType PortalShapeType { get; }
 
+        public TriggerSettings Settings { get; private set; }
+        public int SettingsRevision { get; private set; }
         public string Destination
         {
             get => m_Destination;
-            set
+            set => Configure(TriggerSettings.ForSketch(value));
+        }
+
+        public CanvasScript OwnerLayer => Canvas == App.Scene.SelectionCanvas ? m_PreviousCanvas : Canvas;
+
+        public void Configure(TriggerSettings settings)
+        {
+            ResetContact();
+            Settings = settings;
+            ++SettingsRevision;
+            UpdateAppearance();
+            if (m_Destination != settings.Destination)
             {
-                m_Destination = value;
+                StopThumbnailFetch();
+                StopWaitingForPreload();
+                UnsubscribeFromSketchSets();
+                m_Destination = settings.Destination;
                 RefreshDestinationThumbnail();
             }
         }
@@ -65,22 +104,68 @@ namespace TiltBrush
         }
 
         // Shared initialization logic for static FromTiltPortal factory methods in subclasses.
-        protected static void InitFromTiltPortal(PortalWidgetBase widget, TiltPortal tiltPortal)
+        protected static void InitFromTiltPortal(TriggerWidgetBase widget, TiltPortal tiltPortal)
         {
             widget.m_SkipIntroAnim = true;
-            widget.transform.parent = App.Instance.m_CanvasTransform;
+            // The saved transform is local to the owning layer. SetCanvas preserves world
+            // space, so restore the local transform only after assigning that layer.
+            widget.transform.parent = App.Scene.GetOrCreateLayer(tiltPortal.LayerId).transform;
             widget.transform.localScale = Vector3.one;
             widget.SetSignedWidgetSize(tiltPortal.Transform.scale);
             widget.Show(bShow: true, bPlayAudio: false);
             widget.transform.localPosition = tiltPortal.Transform.translation;
             widget.transform.localRotation = tiltPortal.Transform.rotation;
-            widget.Destination = tiltPortal.Destination;
             if (tiltPortal.Pinned)
             {
                 widget.PinFromSave();
             }
             widget.Group = App.GroupManager.GetGroupFromId(tiltPortal.GroupId);
-            widget.SetCanvas(App.Scene.GetOrCreateLayer(tiltPortal.LayerId));
+            CanvasScript ResolveLayer(int? id) => id is int index && index >= 0
+                ? App.Scene.LayerCanvases.ElementAtOrDefault(index) : null;
+
+            Dictionary<string, CanvasScript> ResolveParameters(Dictionary<string, int> ids)
+            {
+                if (ids == null) { return null; }
+                var parameters = new Dictionary<string, CanvasScript>();
+                foreach (var pair in ids)
+                {
+                    var layer = ResolveLayer(pair.Value);
+                    if (layer != null) { parameters.Add(pair.Key, layer); }
+                }
+                return parameters.Count == 0 ? null : parameters;
+            }
+
+            Dictionary<string, CanvasScript[]> ResolveLists(Dictionary<string, int[]> lists) =>
+                lists?.ToDictionary(pair => pair.Key, pair => (pair.Value ?? System.Array.Empty<int>())
+                    .Select(index => ResolveLayer(index)).Where(layer => layer != null).Distinct().ToArray());
+
+            var settings = new TriggerSettings
+            {
+                Action = tiltPortal.Action,
+                Appearance = tiltPortal.Appearance,
+                Gesture = tiltPortal.Gesture,
+                Destination = tiltPortal.Destination,
+                ScriptLayerLists = tiltPortal.Action == TriggerAction.RunScript
+                    ? ResolveLists(tiltPortal.ScriptLayerLists) : null,
+                ScriptLayerParameters = tiltPortal.Action == TriggerAction.RunScript
+                    ? ResolveParameters(tiltPortal.ScriptLayerParameters) : null,
+                ScriptParameters = tiltPortal.Action == TriggerAction.RunScript ? tiltPortal.ScriptParameters : null,
+                Script = tiltPortal.Script,
+                Target = tiltPortal.Action == TriggerAction.RunScript ? null : ResolveLayer(tiltPortal.TargetLayerId)
+            };
+            if (settings.Action != TriggerAction.LoadSketch && tiltPortal.AdditionalActions != null)
+            {
+                foreach (var entry in tiltPortal.AdditionalActions)
+                {
+                    if (entry == null || entry.Action == TriggerAction.LoadSketch) { continue; }
+                    var layer = entry.Action == TriggerAction.RunScript ? null : ResolveLayer(entry.TargetLayerId);
+                    if (layer != null && settings.ContainsTarget(layer)) { continue; }
+                    settings = settings.WithAction(settings.Count, entry.Action, layer, entry.Script,
+                        entry.ScriptParameters, ResolveParameters(entry.ScriptLayerParameters),
+                        ResolveLists(entry.ScriptLayerLists));
+                }
+            }
+            widget.Configure(settings);
             tiltPortal.WidgetLink?.Attach(widget);
             widget.UpdateScale();
         }
@@ -88,7 +173,6 @@ namespace TiltBrush
         protected override void Awake()
         {
             base.Awake();
-            m_UIComponentManager = GetComponent<UIComponentManager>();
             RestoreStencilWidgetLayers();
             Renderer thumbnailRenderer = GetThumbnailRenderer();
             if (thumbnailRenderer != null)
@@ -109,6 +193,7 @@ namespace TiltBrush
 
         protected virtual void OnEnable()
         {
+            UpdateAppearance();
             RefreshDestinationThumbnail();
         }
 
@@ -138,71 +223,42 @@ namespace TiltBrush
         {
             base.OnUpdate();
             UpdateLoadingVisuals();
-            UpdatePointing();
-            m_UIComponentManager?.UpdateVisuals();
-
-            if (!m_TriggerWithBrushInside)
-            {
-                m_CommandTriggeredWhileInside = false;
-                return;
-            }
-
-            bool brushInside = GetActivationScore(
-                InputManager.m_Instance.GetBrushControllerAttachPoint().position,
-                InputManager.ControllerName.Brush) >= 0;
-
-            if (!brushInside)
-            {
-                m_CommandTriggeredWhileInside = false;
-                return;
-            }
-
-            bool triggerDown = InputManager.Brush.GetCommandDown(InputManager.SketchCommands.Activate);
-            bool canTriggerAgain = m_AllowRepeatWhileInside || !m_CommandTriggeredWhileInside;
-            if (!triggerDown || !canTriggerAgain)
-            {
-                return;
-            }
-
-            m_CommandTriggeredWhileInside = ExecutePortalCommand();
         }
 
-        private void UpdatePointing()
+        public static TriggerWidgetBase LastTouched { get; private set; }
+
+        public override void Activate(bool active)
         {
-            if (!m_PointingEnabled || m_UIComponentManager == null || m_Collider == null)
-            {
-                return;
-            }
-
-            Transform pointer = InputManager.m_Instance.GetBrushControllerAttachPoint();
-            Ray selectionRay = new Ray(pointer.position, pointer.forward);
-            bool inputValid = InputManager.m_Instance.GetCommand(InputManager.SketchCommands.Activate);
-            bool hitPortal = m_Collider.Raycast(selectionRay, out _, 100.0f);
-            if (!hitPortal)
-            {
-                m_UIComponentManager.ResetInput();
-                return;
-            }
-
-            m_UIComponentManager.UpdateUIComponents(selectionRay, inputValid, m_Collider);
+            base.Activate(active);
+            if (active && !SketchControlsScript.m_Instance.IsViewOnly) { LastTouched = this; }
         }
 
-        protected override void OnUserBeginInteracting()
-        {
-            base.OnUserBeginInteracting();
-            m_PointingEnabled = false;
-            m_UIComponentManager?.ManagerLostFocus();
-        }
+        public void SelectForEditing() => LastTouched = this;
 
-        protected override void OnUserEndInteracting()
+        private Renderer m_Outline;
+
+        public void UpdateAppearance()
         {
-            base.OnUserEndInteracting();
-            m_PointingEnabled = true;
+            var image = GetThumbnailRenderer();
+            bool thumbnail = Settings.Appearance == TriggerAppearance.Thumbnail;
+            if (image != null) { image.forceRenderingOff = !thumbnail; }
+
+            bool outline = !thumbnail && (Settings.Appearance == TriggerAppearance.Visible ||
+                !SketchControlsScript.m_Instance.IsViewOnly);
+            if (outline && m_Outline == null)
+            {
+                m_Outline = TriggerOutline.Create(transform, PortalShapeType == StencilType.Sphere);
+            }
+            if (m_Outline != null)
+            {
+                m_Outline.gameObject.layer = gameObject.layer;
+                m_Outline.enabled = outline;
+            }
         }
 
         private void RefreshDestinationThumbnail()
         {
-            if (!Application.isPlaying)
+            if (!Application.isPlaying || !isActiveAndEnabled || string.IsNullOrWhiteSpace(m_Destination))
             {
                 return;
             }
@@ -730,25 +786,104 @@ namespace TiltBrush
             TryLoadDestinationSketch();
         }
 
-        private bool ExecutePortalCommand()
+        private bool m_BrushInside, m_WandInside, m_HeadInside, m_Focused;
+        internal bool BrushInside => m_BrushInside;
+
+        internal void ResetContact() => m_BrushInside = m_WandInside = m_HeadInside = m_Focused = false;
+
+        private bool CheckHand(in TriggerHand hand, ref bool inside)
         {
-            if (AudioManager.m_Instance != null)
+            bool wasInside = inside;
+            inside = false;
+            // Losing tracking is not a release gesture.
+            if (!hand.Position.HasValue) return false;
+            var point = hand.Position.Value;
+            inside = m_Collider.ClosestPoint(point) == point;
+            return Settings.Gesture switch
             {
-                AudioManager.m_Instance.PlayPopUpSound(transform.position);
-            }
-            StartLoadingVisuals();
-            return TryLoadDestinationSketch();
+                TriggerGesture.Touch => inside && !wasInside,
+                TriggerGesture.TouchEnd => !inside && wasInside,
+                TriggerGesture.Grab => inside && hand.Pressed,
+                TriggerGesture.Hit => !wasInside && hand.Strikes(m_Collider, inside),
+                _ => false
+            };
         }
 
-        public bool ActivateFromPointing()
+        internal bool UpdateGesture(in TriggerHand brush, in TriggerHand wand, Vector3 head, bool focused)
         {
-            return ExecutePortalCommand();
+            if (m_Collider == null || !m_Collider.enabled) return false;
+            switch (Settings.Gesture)
+            {
+                case TriggerGesture.LookAt:
+                case TriggerGesture.Point:
+                    bool started = focused && !m_Focused;
+                    m_Focused = focused;
+                    return started;
+                case TriggerGesture.Enter:
+                case TriggerGesture.Exit:
+                    bool wasInside = m_HeadInside;
+                    m_HeadInside = m_Collider.ClosestPoint(head) == head;
+                    return wasInside != m_HeadInside && m_HeadInside == (Settings.Gesture == TriggerGesture.Enter);
+                default:
+                    // Update both hands even if the first one fires.
+                    return CheckHand(brush, ref m_BrushInside) | CheckHand(wand, ref m_WandInside);
+            }
+        }
+
+        public bool ActivateFromPointing() =>
+            Settings.Gesture == TriggerGesture.PointAndClick && FireTrigger();
+
+        internal bool FireTrigger()
+        {
+            if (!isActiveAndEnabled || !SketchControlsScript.m_Instance.IsViewOnly ||
+                App.Instance.IsLoading() || !SaveLoadScript.m_Instance.IsSavingAllowed()) { return false; }
+
+            if (Settings.Action == TriggerAction.LoadSketch)
+            {
+                if (string.IsNullOrEmpty(Destination)) { return false; }
+                AudioManager.m_Instance?.PlayPopUpSound(transform.position);
+                if (!SketchMemoryScript.m_Instance.IsMemoryDirty()) { return TryLoadDestinationSketch(); }
+                var panel = PanelManager.m_Instance.GetActivePanelByType(
+                    BasePanel.PanelType.AdminPanelViewOnly) as AdminPanel;
+                return panel != null && panel.ConfirmTravel(this);
+            }
+
+            bool applied = false;
+            var settings = Settings;
+            for (int i = 0; i < settings.Count; ++i)
+            {
+                var entry = settings[i];
+                if (entry.Action == TriggerAction.RunScript)
+                {
+                    if (entry.Script != null) { applied |= entry.Script.Run(entry); }
+                    if (this == null || !SketchControlsScript.m_Instance.IsViewOnly || App.Instance.IsLoading())
+                    {
+                        return applied;
+                    }
+                    continue;
+                }
+                var target = entry.Target;
+                if (target == null) { continue; }
+                switch (entry.Action)
+                {
+                    case TriggerAction.ShowLayer: App.Scene.ShowLayer(target); break;
+                    case TriggerAction.HideLayer: App.Scene.HideLayer(target); break;
+                    case TriggerAction.ToggleLayer: App.Scene.ToggleLayerVisibility(target); break;
+                    default: continue;
+                }
+                applied = true;
+            }
+            if (!applied) { return false; }
+            AudioManager.m_Instance?.PlayPopUpSound(transform.position);
+            return true;
         }
 
         public override bool DistanceToCollider(Ray ray, out float fDistance)
         {
             fDistance = 0.0f;
-            if (m_Collider == null || !m_Collider.Raycast(ray, out RaycastHit hitInfo, 100.0f))
+            if ((Settings.Gesture != TriggerGesture.PointAndClick && Settings.Gesture != TriggerGesture.Point) ||
+                m_Collider == null ||
+                !m_Collider.Raycast(ray, out RaycastHit hitInfo, 100.0f))
             {
                 return false;
             }
@@ -757,8 +892,51 @@ namespace TiltBrush
             return true;
         }
 
+        internal bool LookHit(Ray ray, out RaycastHit hit)
+        {
+            hit = default;
+            return m_Collider != null && m_Collider.Raycast(ray, out hit, 100f);
+        }
+
+        internal void ContinueTravel(bool save)
+        {
+            if (!isActiveAndEnabled || !SketchControlsScript.m_Instance.IsViewOnly) { return; }
+            if (save) { SketchControlsScript.m_Instance.StartCoroutine(SaveBeforeTravel()); }
+            else { TryLoadDestinationSketch(); }
+        }
+
+        private System.Collections.IEnumerator SaveBeforeTravel()
+        {
+            var saves = SaveLoadScript.m_Instance;
+            if (!saves.IsSavingAllowed() || !FileUtils.CheckDiskSpaceWithError(App.UserSketchPath()))
+            {
+                yield break;
+            }
+            SketchControlsScript.m_Instance.GenerateBestGuessSaveIcon();
+            if (saves.SceneFile.Valid && saves.CanOverwriteSource)
+            {
+                yield return saves.SaveOverwrite();
+            }
+            else
+            {
+                yield return saves.SaveNewName();
+            }
+            if (this != null && saves.LastWriteSnapshotError == null &&
+                !SketchMemoryScript.m_Instance.IsMemoryDirty())
+            {
+                ContinueTravel(false);
+            }
+        }
+
+        private System.Collections.IEnumerator DownloadDestination()
+        {
+            yield return VrAssetService.m_Instance.LoadTiltFile(m_Destination, UpdateLoadingProgress);
+            if (this != null) { StopLoadingVisuals(); }
+        }
+
         private bool TryLoadDestinationSketch()
         {
+            if (!SketchControlsScript.m_Instance.IsViewOnly) { return false; }
             if (string.IsNullOrWhiteSpace(m_Destination) || SketchCatalog.m_Instance == null)
             {
                 Debug.LogWarning($"Cannot load destination. Destination empty or SketchCatalog unavailable on {name}");
@@ -777,13 +955,13 @@ namespace TiltBrush
                     }
 
                     StartLoadingVisuals();
-                    StartCoroutine(VrAssetService.m_Instance.LoadTiltFile(m_Destination, UpdateLoadingProgress));
+                    StartCoroutine(DownloadDestination());
                     return true;
                 }
 
                 StartLoadingVisuals();
                 SketchControlsScript.m_Instance.IssueGlobalCommand(
-                    SketchControlsScript.GlobalCommands.LoadConfirmUnsaved,
+                    SketchControlsScript.GlobalCommands.LoadWaitOnDownload,
                     sketchIndex,
                     (int)setType);
                 return true;
@@ -791,7 +969,7 @@ namespace TiltBrush
 
             Debug.LogWarning($"Portal destination '{m_Destination}' not found in Curated/Liked/User sketch sets. Using direct Icosa fetch on {name}");
             StartLoadingVisuals();
-            StartCoroutine(VrAssetService.m_Instance.LoadTiltFile(m_Destination, UpdateLoadingProgress));
+            StartCoroutine(DownloadDestination());
             return true;
         }
     }

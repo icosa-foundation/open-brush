@@ -261,17 +261,62 @@ namespace TiltBrush
                 return null;
             }
 
+            // The saved layer list omits deleted layers, unlike the runtime canvas indices.
+            var layers = App.Scene.LayerCanvases.ToList();
+            Dictionary<string, int> SaveLayerParameters(Dictionary<string, CanvasScript> parameters)
+            {
+                if (parameters == null) { return null; }
+                var ids = new Dictionary<string, int>();
+                foreach (var pair in parameters)
+                {
+                    int index = layers.IndexOf(pair.Value);
+                    if (index >= 0) { ids.Add(pair.Key, index); }
+                }
+                return ids.Count == 0 ? null : ids;
+            }
+            Dictionary<string, int[]> SaveLayerLists(Dictionary<string, CanvasScript[]> lists) =>
+                lists?.ToDictionary(pair => pair.Key, pair => layers
+                    .Select((layer, index) => pair.Value.Contains(layer) ? index : -1)
+                    .Where(index => index >= 0).ToArray());
+
             return portals
+                .Where(portal => layers.Contains(portal.OwnerLayer))
                 .OrderBy(x => ByTranslation(x.GetSaveTransform()))
                 .Select(portal => new TiltPortal
                 {
                     ShapeType = portal.PortalShapeType,
                     Transform = portal.GetSaveTransform(),
                     Destination = portal.Destination,
+                    Action = portal.Settings.Action,
+                    ScriptName = portal.Settings.Script?.Name,
+                    Script = portal.Settings.Script,
+                    ScriptParameters = portal.Settings.ScriptParameters,
+                    ScriptLayerParameters = SaveLayerParameters(portal.Settings.ScriptLayerParameters),
+                    ScriptLayerLists = SaveLayerLists(portal.Settings.ScriptLayerLists),
+                    AdditionalActions = portal.Settings.Count == 1 ? null :
+                        Enumerable.Range(1, portal.Settings.Count - 1).Select(i =>
+                        {
+                            var entry = portal.Settings[i];
+                            return new TiltTriggerActionEntry
+                            {
+                                Action = entry.Action,
+                                ScriptName = entry.Script?.Name,
+                                Script = entry.Script,
+                                ScriptParameters = entry.ScriptParameters,
+                                ScriptLayerParameters = SaveLayerParameters(entry.ScriptLayerParameters),
+                                ScriptLayerLists = SaveLayerLists(entry.ScriptLayerLists),
+                                TargetLayerId = entry.Target != null && layers.Contains(entry.Target)
+                                    ? (int?)layers.IndexOf(entry.Target) : null
+                            };
+                        }).ToArray(),
+                    Appearance = portal.Settings.Appearance,
+                    Gesture = portal.Settings.Gesture,
+                    TargetLayerId = portal.Settings.Target != null && layers.Contains(portal.Settings.Target)
+                        ? (int?)layers.IndexOf(portal.Settings.Target) : null,
                     Pinned = portal.Pinned,
                     GroupId = groupIdMapping.GetId(portal.Group),
                     WidgetLink = links?.Get(portal),
-                    LayerId = App.Scene.GetIndexOfCanvas(portal.Canvas),
+                    LayerId = layers.IndexOf(portal.OwnerLayer),
                 })
                 .ToArray();
         }
