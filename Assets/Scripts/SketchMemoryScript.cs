@@ -628,6 +628,12 @@ namespace TiltBrush
             rNewStroke.m_ColorOverrideMode = colorMode;
             subset.m_Stroke = rNewStroke;
 
+            // Leave compound strokes, stencils and scripted batches with the
+            // canvas. Stage only a completed, independent freehand stroke.
+            if (isFinalStroke && strokeFlags == StrokeFlags.None && stencil == null &&
+                ApiManager.Instance.ActiveUndo == null)
+                App.Scene?.animationUI_manager?.StageImmPaintStroke(rNewStroke);
+
             PerformAndRecordCommand(
                 new BrushStrokeCommand(
                     rNewStroke,

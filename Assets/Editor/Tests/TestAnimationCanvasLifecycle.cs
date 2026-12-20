@@ -109,7 +109,7 @@ namespace TiltBrush.Tests
         }
 
 
-        private static Stroke AddPaintStroke(CanvasScript canvas, Guid brush)
+        private static Stroke AddPaintStroke(CanvasScript canvas, Guid brush, bool freehand = false)
         {
             var points = Enumerable.Range(0, 4).Select(i => new PointerManager.ControlPoint
             {
@@ -127,6 +127,14 @@ namespace TiltBrush.Tests
             stroke.Recreate(canvas: canvas);
             Assert.IsNotNull(stroke.m_BatchSubset);
             Assert.Greater(stroke.m_BatchSubset.m_VertLength, 0);
+            if (freehand)
+            {
+                var subset = stroke.m_BatchSubset;
+                SketchMemoryScript.m_Instance.MemorizeBatchedBrushStroke(subset, stroke.m_Color, brush,
+                    stroke.m_BrushSize, stroke.m_BrushScale, points.ToList(), SketchMemoryScript.StrokeFlags.None,
+                    null, 0.3f, stroke.m_Seed, isFinalStroke: true);
+                return subset.m_Stroke;
+            }
             SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
             return stroke;
         }
@@ -351,6 +359,69 @@ namespace TiltBrush.Tests
             finally
             {
                 config.Flags.UseImmAnimationPlayback = previousFlag;
+                camera.targetTexture = previous;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ImmFreehandReleasesOnlyPresentedStrokesAndRestoresHistory()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("The live IMM paint track needs a graphics device.");
+
+            var manager = App.Scene.animationUI_manager;
+            manager.StartTimeline();
+            manager.ConfigureLegacyAnimationTracks(
+                new List<IReadOnlyList<int>> { new[] { 2 } }, new[] { true });
+            var canvas = manager.GetOrCreateContentCanvas(0, 0);
+            manager.SelectTimelineFrame(0, 0);
+            var panel = SketchSurfacePanel.m_Instance;
+            var oldTool = panel.ActiveToolType;
+            var camera = App.VrSdk.GetVrCamera();
+            var previous = camera.targetTexture;
+            var target = RenderTexture.GetTemporary(256, 256, 24);
+            IEnumerator WaitForHandoff(Stroke stroke)
+            {
+                Assert.IsTrue(stroke.IsGeometryEnabled);
+                float deadline = Time.realtimeSinceStartup + 30f;
+                while (!stroke.IsDeferredPaint && Time.realtimeSinceStartup < deadline)
+                {
+                    camera.Render();
+                    yield return null;
+                }
+                Assert.IsTrue(stroke.IsDeferredPaint && manager.ImmFramePresented, manager.ImmPlaybackError);
+                Assert.IsNull(stroke.m_BatchSubset);
+                Assert.AreSame(canvas, stroke.Canvas);
+            }
+            try
+            {
+                camera.targetTexture = target;
+                panel.EnableSpecificTool(BaseTool.ToolType.FreePaintTool);
+                manager.SetImmPlaybackOverride(true);
+                var brush = new Guid(Quill.BRUSH_QUILL_CYLINDER);
+                var first = AddPaintStroke(canvas, brush, freehand: true);
+                yield return WaitForHandoff(first);
+                var second = AddPaintStroke(canvas, brush, freehand: true);
+                yield return WaitForHandoff(second);
+                Assert.IsTrue(first.IsDeferredPaint);
+                var memory = SketchMemoryScript.m_Instance;
+                memory.StepBack();
+                Assert.IsTrue(first.IsDeferredPaint && !second.IsDeferredPaint);
+                memory.StepForward();
+                Assert.IsTrue(first.IsDeferredPaint && second.IsDeferredPaint);
+                Assert.AreSame(canvas, manager.GetTimelineCanvas(0, 1));
+                memory.StepBack();
+                manager.SetImmPlaybackOverride(false);
+                Assert.IsTrue(first.IsGeometryEnabled);
+                Assert.AreEqual(Stroke.Type.NotCreated, second.m_Type);
+                memory.StepForward();
+                Assert.IsTrue(second.IsGeometryEnabled);
+            }
+            finally
+            {
+                manager.SetImmPlaybackOverride(false);
+                panel.EnableSpecificTool(oldTool);
                 camera.targetTexture = previous;
                 RenderTexture.ReleaseTemporary(target);
             }
