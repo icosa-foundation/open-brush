@@ -37,6 +37,15 @@ namespace TiltBrush
             return changed;
         }
 
+        private Color PointerPaint(int pointer)
+        {
+            var paint = App.BrushColor.BlocksColor;
+            int count = m_SymmetryMatrices.Count;
+            var manager = PointerManager.m_Instance;
+            return count > 1 && manager.CurrentSymmetryMode == PointerManager.SymmetryMode.MultiMirror
+                ? manager.CalcColorShift(paint, (float)pointer / count) : paint;
+        }
+
         private void CollectSymmetry(bool desktop)
         {
             var pointers = PointerManager.m_Instance;
@@ -53,23 +62,27 @@ namespace TiltBrush
         // The primary can miss while a reflected tip still touches geometry.
         private bool FindElementTargets(Ray ray, bool desktop, out FaceHit first)
         {
-            m_SpatialHits.Clear();
-            if (desktop || m_SymmetryMatrices.Count <= 1)
-                return FindTarget(ray, desktop, Mode == EditMode.Reshape, out first, index: m_SnapGeometry);
+            GatherHits(ray, desktop, Mode == EditMode.Reshape);
+            first = m_SpatialHits.Count == 0 ? default : m_SpatialHits[0];
+            return m_SpatialHits.Count != 0;
+        }
 
-            first = default;
+        private void GatherHits(Ray ray, bool desktop, bool reshape, bool surface = false,
+            bool reuseIndexOnly = false)
+        {
+            m_SpatialHits.Clear();
             for (int i = 0; i < m_SymmetryMatrices.Count; ++i)
             {
                 var matrix = m_SymmetryMatrices[i];
                 var copy = new Ray(matrix.MultiplyPoint3x4(ray.origin), matrix.MultiplyVector(ray.direction));
-                if (!FindTarget(copy, false, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry)) continue;
-                // A Blocks edit belongs to the editable model on this layer.
-                if (first.Face != null && first.Widget != hit.Widget) continue;
+                if (!FindTarget(copy, desktop, reshape, out var hit, toolRadius: surface ? TipRadius : -1,
+                    index: m_SnapGeometry, reuseIndexOnly: reuseIndexOnly)) continue;
+                // Element grabs belong to one model. Surface strokes can visit
+                // multiple widgets and already merge their edits by trigger press.
+                if (!surface && m_SpatialHits.Count != 0 && m_SpatialHits[0].Widget != hit.Widget) continue;
                 hit.Pointer = i;
-                if (first.Face == null) first = hit;
                 m_SpatialHits.Add(hit);
             }
-            return first.Face != null;
         }
 
         private void DrawReflectedHits()

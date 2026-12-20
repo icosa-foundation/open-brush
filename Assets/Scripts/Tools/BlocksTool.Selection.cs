@@ -197,10 +197,9 @@ namespace TiltBrush
             m_SweptElements.Clear();
         }
 
-        private void AddElement(FaceHit hit)
+        private void AddElements()
         {
-            if (m_SpatialHits.Count == 0) Add(hit);
-            else foreach (var candidate in m_SpatialHits) Add(candidate);
+            foreach (var candidate in m_SpatialHits) Add(candidate);
             if (!m_Sweeping) m_SweptElements.Clear();
 
             void Add(FaceHit candidate)
@@ -384,7 +383,7 @@ namespace TiltBrush
                 m_Sweeping = true;
                 return false;
             }
-            AddElement(hit);
+            AddElements();
             return true;
         }
 
@@ -498,7 +497,7 @@ namespace TiltBrush
                     (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget))
                 {
                     int first = m_Selection.Count;
-                    AddElement(hit);
+                    AddElements();
                     if (!desktop) RecordSweepStep(first, m_Selection.Count - first);
                 }
             }

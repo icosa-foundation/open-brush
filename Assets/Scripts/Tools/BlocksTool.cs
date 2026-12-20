@@ -226,6 +226,9 @@ namespace TiltBrush
             m_SurfaceTarget.Dispose();
             m_SurfaceBuffers = null;
             m_PartPreview.Dispose();
+            foreach (var batch in m_SurfaceBatches) batch.Preview.Dispose();
+            m_SurfaceBatches.Clear();
+            m_SurfaceBatchCount = 0;
             ClearWireMeshes();
         }
 
@@ -457,7 +460,6 @@ namespace TiltBrush
                     ShowMissingCut();
                     return;
                 }
-                if (m_SpatialHits.Count == 0) m_SpatialHits.Add(firstHit);
                 m_PlaneAxes.Clear();
                 foreach (var unused in m_SpatialHits) m_PlaneAxes.Add(-1);
                 if (down) m_Target = firstHit;

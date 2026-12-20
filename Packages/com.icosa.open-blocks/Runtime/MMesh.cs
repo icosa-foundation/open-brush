@@ -334,17 +334,27 @@ namespace com.google.apps.peltzer.client.model.core
         public MMesh Paint(int materialId, int? faceId = null)
         {
             MMesh painted = null;
-            if (faceId.HasValue) PaintFace(GetFace(faceId.Value));
-            else foreach (var face in facesById.Values) PaintFace(face);
+            if (faceId.HasValue) PaintFace(GetFace(faceId.Value), materialId, ref painted);
+            else foreach (var face in facesById.Values) PaintFace(face, materialId, ref painted);
             return painted;
+        }
 
-            void PaintFace(Face face)
-            {
-                if (face.properties.materialId == materialId) return;
-                painted ??= CopyRevision(id, groupId, shareVertices: true);
-                painted.facesById[face.id] = new Face(face.id, face.vertexIds, face.normal,
-                    new FaceProperties(materialId));
-            }
+        // All symmetric hits on this mesh refer to the same revision. Copy its
+        // face table only once, even when each pointer has a different colour.
+        public MMesh PaintFaces(IReadOnlyDictionary<int, int> materials)
+        {
+            MMesh painted = null;
+            foreach (var entry in materials)
+                PaintFace(GetFace(entry.Key), entry.Value, ref painted);
+            return painted;
+        }
+
+        private void PaintFace(Face face, int materialId, ref MMesh painted)
+        {
+            if (face.properties.materialId == materialId) return;
+            painted ??= CopyRevision(id, groupId, shareVertices: true);
+            painted.facesById[face.id] = new Face(face.id, face.vertexIds, face.normal,
+                new FaceProperties(materialId));
         }
 
         /// <summary>

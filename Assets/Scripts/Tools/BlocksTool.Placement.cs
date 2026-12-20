@@ -84,15 +84,13 @@ namespace TiltBrush
                 UpdateBoolean(frame, commit, commit || down || resized || wasLocked != m_SnapLocked);
                 return;
             }
-            var paint = App.BrushColor.BlocksColor;
             m_Placements.Clear();
             for (int i = 0; i < count; ++i)
             {
                 // Mirror the finished frame, including Fill and snapping. A coincident
                 // copy still belongs to its own pointer and remains independent.
                 var pose = m_SymmetryMatrices[i] * frame;
-                var color = count > 1 && PointerManager.m_Instance.CurrentSymmetryMode == PointerManager.SymmetryMode.MultiMirror
-                    ? PointerManager.m_Instance.CalcColorShift(paint, (float)i / count) : paint;
+                var color = PointerPaint(i);
                 m_Placements.Add((pose, color));
                 ShowPlacement(pose, color, blocked);
             }

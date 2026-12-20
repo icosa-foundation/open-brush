@@ -287,11 +287,67 @@ namespace TiltBrush
             BlocksSurfaceStroke stroke = null, BlocksMaterialChoice choice = BlocksMaterialChoice.Color,
             PeltzerFinish? finish = null)
         {
-            var source = EditableBlocksDocument ?? Model.BlocksSource;
-            var material = BlocksModelImporter.PaintMaterial(source, color, choice: choice, finish: finish);
-            return EditPickedMesh(hit, mesh => mesh.Paint(material.materialId, wholeMesh ? null : hit.Face.id),
-                material, stroke);
+            if (hit.Widget != this) return false;
+            return EditBlocksDocument(doc => PaintBlocksFaces(doc, new[] { (hit, color) }, wholeMesh, choice, finish),
+                stroke: stroke);
         }
+
+        // All pointers sample one immutable document. Accumulate the face
+        // colours before creating any replacement meshes or updating the widget.
+        internal static PeltzerFile PaintBlocksFaces(PeltzerFile source,
+            IReadOnlyList<(BlocksTool.FaceHit Hit, Color32 Color)> hits, bool wholeMesh,
+            BlocksMaterialChoice choice, PeltzerFinish? finish)
+        {
+            var result = new PeltzerFile(source.metadata, source.zoomFactor, source.materials,
+                new List<MMesh>(source.meshes));
+            HashSet<int> reserved = null;
+            Dictionary<int, Dictionary<int, int>> faces = null;
+            bool changed = false;
+            foreach (var (hit, color) in hits)
+            {
+                if (!hit.Matches(source)) return null;
+                int slot = hit.DocumentIndex;
+                var material = BlocksModelImporter.PaintMaterial(result, color, ref reserved, choice, finish);
+                int id = material.materialId;
+                if (!result.materials.Exists(m => m.materialId == id))
+                {
+                    if (result.materials == source.materials)
+                        result.materials = new List<PeltzerMaterial>(source.materials);
+                    result.materials.Add(material);
+                    reserved?.Add(id);
+                }
+
+                if (wholeMesh || hits.Count == 1)
+                {
+                    var painted = hit.Mesh.Paint(id, wholeMesh ? null : hit.Face.id);
+                    if (painted == null) continue;
+                    result.meshes[slot] = painted;
+                    changed = true;
+                }
+                else
+                {
+                    faces ??= new Dictionary<int, Dictionary<int, int>>();
+                    if (!faces.TryGetValue(slot, out var colors)) faces.Add(slot, colors = new Dictionary<int, int>());
+                    colors.TryAdd(hit.Face.id, id);
+                }
+            }
+            if (faces != null)
+            {
+                foreach (var entry in faces)
+                {
+                    var painted = source.meshes[entry.Key].PaintFaces(entry.Value);
+                    if (painted == null) continue;
+                    result.meshes[entry.Key] = painted;
+                    changed = true;
+                }
+            }
+            if (!changed) return null;
+            if (result.materials != source.materials) PruneUnusedBlocksMaterials(result.materials, result.meshes);
+            return result;
+        }
+
+        internal bool ApplyBlocksSurface(PeltzerFile before, PeltzerFile after, BlocksSurfaceStroke stroke) =>
+            after != null && EditBlocksDocument(current => current == before ? after : null, stroke: stroke);
 
         internal bool EraseBlocksMeshes(IReadOnlyList<BlocksTool.FaceHit> parts, BlocksSurfaceStroke stroke = null)
         {

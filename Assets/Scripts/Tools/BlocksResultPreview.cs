@@ -40,10 +40,10 @@ namespace TiltBrush
         }
 
         internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
-            PeltzerMaterial paint = null, bool distinguishSplit = false)
+            PeltzerMaterial paint = null, bool distinguishSplit = false, List<PeltzerMaterial> palette = null)
         {
             ResetPieces();
-            var colors = source.materials.ToDictionary(m => m.materialId);
+            var colors = (palette ?? source.materials).ToDictionary(m => m.materialId);
             if (paint != null) colors[paint.materialId] = paint;
             foreach (var filter in widget.GetMeshes())
             {

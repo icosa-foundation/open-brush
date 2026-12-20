@@ -119,7 +119,13 @@ namespace TiltBrush
         }
 
         internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color, HashSet<int> reserved = null,
-            BlocksMaterialChoice choice = BlocksMaterialChoice.Color, PeltzerFinish? finish = null)
+            BlocksMaterialChoice choice = BlocksMaterialChoice.Color, PeltzerFinish? finish = null) =>
+            PaintMaterial(document, color, ref reserved, choice, finish);
+
+        // Build the set only if the sample needs a new custom colour. Multiple
+        // pointer colours can then share one scan of the document.
+        internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color,
+            ref HashSet<int> reserved, BlocksMaterialChoice choice, PeltzerFinish? finish)
         {
             if (choice != BlocksMaterialChoice.Color)
             {

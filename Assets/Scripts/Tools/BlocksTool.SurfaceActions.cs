@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using com.google.apps.peltzer.client.model.core;
+using com.google.apps.peltzer.client.model.export;
 using UnityEngine;
 
 namespace TiltBrush
@@ -13,10 +14,8 @@ namespace TiltBrush
         private BlocksSurfaceStroke m_SurfaceStroke;
         private bool m_PaintWhole;
         private float m_NextPaintFeedback;
-        private (ModelWidget widget, MMesh mesh, int? face, Color32 color, int revision) m_LastPaint;
         private bool m_DeletePart;
         private readonly BlocksResultPreview m_PartPreview = new();
-        private (Transform part, MMesh mesh, int? face, int revision) m_PaintHover;
         private FaceHit m_DissolveHover;
         private MMesh m_DissolveResult;
         private IReadOnlyCollection<int> m_DissolveChanged;
@@ -26,7 +25,7 @@ namespace TiltBrush
         private void ClearPartPreview()
         {
             m_PartPreview.ResetPieces();
-            m_PaintHover = default;
+            ClearSurfaceBatches();
             m_DissolveHover = default;
             m_DissolveResult = null;
             m_DissolveChanged = null;
@@ -98,6 +97,11 @@ namespace TiltBrush
         private void UpdateSurfaceAction(Ray ray, bool down, bool held, bool desktop)
         {
             if (down || !held) EndSurfaceStroke();
+            if (Mode == EditMode.Paint)
+            {
+                UpdatePaint(ray, down || held, desktop);
+                return;
+            }
             bool sample = Mode == EditMode.Eyedropper;
             bool dissolve = Mode == EditMode.Erase && m_DeletePart;
             // Painted parts retain their spatial index. Erased parts disappear,
@@ -156,68 +160,172 @@ namespace TiltBrush
                 return;
             }
 
-            Color32 paint = App.BrushColor.BlocksColor;
-            var material = App.BrushColor.BlocksMaterial;
+        }
+
+        // Reuse per-widget working lists while the tip moves. All hits for one
+        // document must be resolved before an edit replaces any of its meshes.
+        private sealed class SurfaceBatch
+        {
+            public ModelWidget Widget;
+            public readonly List<(FaceHit Hit, Color32 Color)> Targets = new();
+            public readonly BlocksResultPreview Preview = new();
+            private readonly HashSet<(MMesh, Element, int, int)> m_Claimed = new();
+            private readonly List<(int Slot, int Face, Color32 Color)> m_PaintKeys = new();
+            private PeltzerFile m_PaintSource;
+            private int m_PaintRevision;
+            private bool m_PaintWhole;
+            private bool m_Previewing;
+
+            public PeltzerFile Source => Widget.EditableBlocksDocument ?? Widget.Model.BlocksSource;
+
+            public void Begin(ModelWidget widget)
+            {
+                if (Widget != widget) Reset();
+                Widget = widget;
+                Targets.Clear();
+                m_Claimed.Clear();
+            }
+
+            public void Reset()
+            {
+                Preview.ResetPieces();
+                Widget = null;
+                m_PaintSource = null;
+                Targets.Clear();
+                m_Claimed.Clear();
+                m_PaintKeys.Clear();
+            }
+
+            public void Add(FaceHit hit, bool whole, Color32 color)
+            {
+                var key = whole ? (hit.Mesh, Element.Face, -1, -1) : ElementKey(hit);
+                // Input is in pointer order. A second hit on the same target
+                // must not repaint it with a different colour or erase it twice.
+                if (m_Claimed.Add(key)) Targets.Add((hit, color));
+            }
+
+            private bool SamePaint(PeltzerFile source, bool whole, bool preview)
+            {
+                if (source != m_PaintSource || m_PaintRevision != App.BrushColor.BlocksPaintRevision ||
+                    whole != m_PaintWhole || preview != m_Previewing || m_PaintKeys.Count != Targets.Count)
+                    return false;
+                for (int i = 0; i < Targets.Count; ++i)
+                {
+                    var (hit, color) = Targets[i];
+                    var key = m_PaintKeys[i];
+                    if (key.Slot != hit.DocumentIndex || (!whole && key.Face != hit.Face.id) ||
+                        !key.Color.Equals(color)) return false;
+                }
+                return true;
+            }
+
+            // A held tip should not repaint every face each frame. A new
+            // document or pointer colour invalidates the entire sample.
+            public bool Paint(bool whole, bool preview, BlocksSurfaceStroke stroke,
+                Dictionary<MMesh, BlocksSnapGeometry> spatialIndex)
+            {
+                var source = Source;
+                bool applied = false;
+                if (!SamePaint(source, whole, preview))
+                {
+                    Preview.ResetPieces();
+                    var result = ModelWidget.PaintBlocksFaces(source, Targets, whole,
+                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish);
+                    if (preview && result != null)
+                        Preview.Build(Widget, source, result.meshes, palette: result.materials);
+                    else if (!preview && Widget.ApplyBlocksSurface(source, result, stroke))
+                    {
+                        applied = true;
+                        var current = Widget.EditableBlocksDocument;
+                        foreach (var (hit, _) in Targets)
+                        {
+                            if (current == null || (uint)hit.DocumentIndex >= current.meshes.Count)
+                            {
+                                spatialIndex.Remove(hit.Mesh);
+                                continue;
+                            }
+                            var painted = current.meshes[hit.DocumentIndex];
+                            if (painted != hit.Mesh) BlocksSnapGeometry.AfterPaint(spatialIndex, hit.Mesh, painted);
+                        }
+                    }
+                    m_PaintKeys.Clear();
+                    foreach (var (hit, color) in Targets)
+                        m_PaintKeys.Add((hit.DocumentIndex, hit.Face.id, color));
+                    m_PaintSource = applied ? Source : source;
+                    m_PaintWhole = whole;
+                    m_Previewing = preview;
+                    m_PaintRevision = App.BrushColor.BlocksPaintRevision;
+                }
+                if (preview && Preview.HasPreview) Preview.Draw(Targets[0].Hit.NativeModelToWorld);
+                return applied;
+            }
+        }
+
+        private readonly List<SurfaceBatch> m_SurfaceBatches = new();
+        private int m_SurfaceBatchCount;
+
+        private void ClearSurfaceBatches()
+        {
+            while (m_SurfaceBatchCount > 0) m_SurfaceBatches[--m_SurfaceBatchCount].Reset();
+        }
+
+        private SurfaceBatch BatchFor(ModelWidget widget)
+        {
+            for (int i = 0; i < m_SurfaceBatchCount; ++i)
+                if (m_SurfaceBatches[i].Widget == widget) return m_SurfaceBatches[i];
+            if (m_SurfaceBatches.Count == m_SurfaceBatchCount) m_SurfaceBatches.Add(new SurfaceBatch());
+            var batch = m_SurfaceBatches[m_SurfaceBatchCount++];
+            batch.Begin(widget);
+            return batch;
+        }
+
+        private bool CollectSurfaceTargets(Ray ray, bool desktop, bool painting, bool dissolve, bool erasing)
+        {
+            CollectSymmetry(desktop);
+            GatherHits(ray, desktop, dissolve, surface: true, reuseIndexOnly: erasing);
+            int previous = m_SurfaceBatchCount;
+            m_SurfaceBatchCount = 0;
+            foreach (var hit in m_SpatialHits)
+            {
+                var batch = BatchFor(hit.Widget);
+                batch.Add(hit, painting ? m_PaintWhole : !dissolve, painting ? PointerPaint(hit.Pointer) : default);
+            }
+            for (int i = m_SurfaceBatchCount; i < previous; ++i) m_SurfaceBatches[i].Reset();
+            if (m_SurfaceBatchCount > 0) return true;
+            if (dissolve && !desktop) DrawNearbyTopology(ray, false, default);
+            if (m_Material != null) m_Material.color = Color.cyan;
+            if (!desktop) ShowPoint(ray.origin);
+            else if (m_Outline != null) m_Outline.enabled = false;
+            return false;
+        }
+
+        private void UpdatePaint(Ray ray, bool applying, bool desktop)
+        {
+            if (!CollectSurfaceTargets(ray, desktop, true, false, false)) return;
+            ShowElement(m_SpatialHits[0], Matrix4x4.identity);
             m_Material.color = Color.cyan;
-            if (!held && !down && (material != BlocksMaterialChoice.Color || App.BrushColor.BlocksFinish.HasValue))
+            bool tint = !applying && App.BrushColor.BlocksMaterial == BlocksMaterialChoice.Color &&
+                !App.BrushColor.BlocksFinish.HasValue;
+            if (applying) m_SurfaceStroke ??= new BlocksSurfaceStroke();
+            bool changed = false;
+            int slot = 0;
+            for (int i = 0; i < m_SurfaceBatchCount; ++i)
             {
-                PreviewMaterial(hit, paint, material);
-                return;
+                var batch = m_SurfaceBatches[i];
+                if (tint)
+                {
+                    if (batch.Preview.HasPreview) batch.Preview.ResetPieces();
+                    foreach (var (hit, color) in batch.Targets)
+                        m_SurfaceTarget.Draw(hit, m_PaintWhole, new Color32(color.r, color.g, color.b, 210), slot++);
+                }
+                else changed |= batch.Paint(m_PaintWhole, !applying, m_SurfaceStroke, m_SnapGeometry);
             }
-
-            if (m_PaintHover.part != null) ClearPartPreview();
-            if (!held && !down)
-                m_SurfaceTarget.Draw(hit, m_PaintWhole, new Color32(paint.r, paint.g, paint.b, 210));
-            else PaintTarget(hit, paint, material);
-        }
-
-        private void PreviewMaterial(FaceHit hit, Color32 paint, BlocksMaterialChoice material)
-        {
-            // A tint over the opaque original cannot show transmission. Replace
-            // the renderer just for this hover, using the committed material slots.
-            int? face = m_PaintWhole ? null : hit.Face.id;
-            var key = (hit.Part, hit.Mesh, face, App.BrushColor.BlocksPaintRevision);
-            if (m_PaintHover != key)
-            {
-                ClearPartPreview();
-                var doc = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
-                if (!hit.Matches(doc)) return;
-                var selected = BlocksModelImporter.PaintMaterial(doc, paint, choice: material, finish: App.BrushColor.BlocksFinish);
-                var result = hit.Mesh.Paint(selected.materialId, face);
-                if (result != null) m_PartPreview.BuildPart(hit, doc, result, selected);
-                m_PaintHover = key;
-            }
-            if (m_PartPreview.HasPreview) m_PartPreview.Draw(hit.NativeModelToWorld);
-        }
-
-        private void EndSurfaceStroke()
-        {
-            m_SurfaceStroke = null;
-            m_LastPaint = default;
-        }
-
-        private void PaintTarget(FaceHit hit, Color32 paint, BlocksMaterialChoice material)
-        {
-            // A stationary whole-mesh brush would otherwise scan every face each frame.
-            // An edit replaces the native mesh, so revisiting a changed part still works.
-            int? face = m_PaintWhole ? null : hit.Face.id;
-            if (m_LastPaint.widget == hit.Widget && m_LastPaint.mesh == hit.Mesh &&
-                m_LastPaint.face == face && m_LastPaint.revision == App.BrushColor.BlocksPaintRevision && m_LastPaint.color.Equals(paint))
-                return;
-
-            bool changed = hit.Widget.PaintBlocksFace(hit, paint, m_PaintWhole,
-                m_SurfaceStroke ??= new BlocksSurfaceStroke(), material, App.BrushColor.BlocksFinish);
-            var current = hit.Widget.EditableBlocksDocument;
-            var painted = changed && current != null && (uint)hit.DocumentIndex < current.meshes.Count
-                ? current.meshes[hit.DocumentIndex] : hit.Mesh;
-            m_LastPaint = (hit.Widget, painted, face, paint, App.BrushColor.BlocksPaintRevision);
-            if (!changed) return;
-            if (painted != hit.Mesh) BlocksSnapGeometry.AfterPaint(m_SnapGeometry, hit.Mesh, painted);
-            else m_SnapGeometry.Remove(hit.Mesh);
-            if (Time.unscaledTime < m_NextPaintFeedback) return;
+            if (!changed || Time.unscaledTime < m_NextPaintFeedback) return;
             // Open Blocks Painter limits feedback to twice a second during a sweep.
             m_NextPaintFeedback = Time.unscaledTime + 0.5f;
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, 0.05f);
         }
+
+        private void EndSurfaceStroke() => m_SurfaceStroke = null;
     }
 }
