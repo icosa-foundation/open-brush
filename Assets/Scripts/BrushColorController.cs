@@ -23,30 +23,35 @@ namespace TiltBrush
         private float m_BrushLuminanceMin;
         private float m_BrushSaturationMax;
 
-        // A Blocks finish is independent of the ordinary brush's RGB value.
-        private Color? m_PaletteColor;
-        internal Color BlocksColor => m_PaletteColor ?? CurrentColor;
-        internal BlocksMaterialChoice BlocksMaterial { get; private set; }
-        internal PeltzerFinish? BlocksFinish { get; private set; }
-        internal int BlocksPaintRevision { get; private set; }
+        private int m_BlocksPaintRevision;
+        private BlocksPalette m_LastPalette;
+        private int m_LastPaletteRevision;
+        private static BlocksPalette Palette => App.Instance != null && App.Scene != null
+            ? App.Scene.ActiveCanvas?.PaletteState : null;
+        internal Color BlocksColor => Palette?.Selected is { } entry ? BlocksPalette.ColorOf(entry) : CurrentColor;
+        internal BlocksMaterialChoice BlocksMaterial => Palette?.Choice ?? BlocksMaterialChoice.Color;
+        internal PeltzerFinish? BlocksFinish => Palette?.Selected?.finish;
 
-        internal void SetBlocksPaint(BlocksMaterialChoice choice, PeltzerFinish? finish = null, Color? color = null)
+        internal int BlocksPaintRevision
         {
-            if (color.HasValue)
+            get
             {
-                CurrentColor = color.Value;
-                // Brush luminance restrictions must not change a native palette ID.
-                m_PaletteColor = color;
+                var palette = Palette;
+                int revision = palette?.Revision ?? 0;
+                if (palette != m_LastPalette || revision != m_LastPaletteRevision)
+                {
+                    m_LastPalette = palette;
+                    m_LastPaletteRevision = revision;
+                    ++m_BlocksPaintRevision;
+                }
+                return m_BlocksPaintRevision;
             }
-            BlocksMaterial = choice;
-            BlocksFinish = choice == BlocksMaterialChoice.Color ? finish : null;
-            ++BlocksPaintRevision;
         }
 
         private void ResetBlocksPaint()
         {
-            m_PaletteColor = null;
-            SetBlocksPaint(BlocksMaterialChoice.Color);
+            Palette?.ClearSelection();
+            ++m_BlocksPaintRevision;
         }
 
         override public Color CurrentColor

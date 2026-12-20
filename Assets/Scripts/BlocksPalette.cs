@@ -90,6 +90,28 @@ namespace TiltBrush
             ++Revision;
         }
 
+        internal void Sample(PeltzerFile document, Face face)
+        {
+            int id = face.properties.materialId;
+            if (id == PeltzerMaterial.PaletteSize || id == PeltzerMaterial.PaletteSize + 1)
+            {
+                Choice = id == PeltzerMaterial.PaletteSize ? BlocksMaterialChoice.Glass : BlocksMaterialChoice.Gem;
+                ++Revision;
+                return;
+            }
+            Refresh();
+            var sampled = document.materials.Find(m => m.materialId == id);
+            var color = BlocksModelImporter.FaceColor(document, face);
+            int rgb = (color.r << 16) | (color.g << 8) | color.b;
+            // IDs only have meaning inside their owning document. For an unadopted
+            // import, match the full finish or copy it to a fresh layer swatch.
+            var entry = document == m_Owner?.EditableBlocksDocument
+                ? m_Swatches.Find(m => m.materialId == id) : null;
+            entry ??= m_Swatches.Find(m => m.color == rgb && m.finish.Equals(sampled?.finish));
+            if (entry != null) Select(entry);
+            else Edit(color, sampled?.finish, null, duplicate: true);
+        }
+
         internal void Select(PeltzerMaterial entry)
         {
             // Changing the regular brush colour clears a previous Blocks selection.

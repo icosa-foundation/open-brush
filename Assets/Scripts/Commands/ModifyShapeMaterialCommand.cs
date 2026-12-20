@@ -9,8 +9,9 @@ namespace TiltBrush
     public sealed class ModifyShapeMaterialCommand :
         WidgetPropertyCommand<EditableModelWidget, (EditableModelMaterialData Material, Color? Color)>
     {
-        public ModifyShapeMaterialCommand(EditableModelWidget widget, EditableModelMaterialData material, object gesture)
-            : base(widget, (material.Clone(), null), peer => (peer.MaterialSettings?.Clone(), peer.m_Color), gesture)
+        public ModifyShapeMaterialCommand(EditableModelWidget widget, EditableModelMaterialData material, object gesture,
+            Color? color = null)
+            : base(widget, (material.Clone(), color), peer => (peer.MaterialSettings?.Clone(), peer.m_Color), gesture)
         {
             material.Validate();
         }

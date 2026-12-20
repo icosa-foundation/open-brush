@@ -15,10 +15,14 @@ namespace TiltBrush
         private EditableModelWidget m_Target;
         private EditableModelMaterialData m_AppliedMaterial;
         private object m_Gesture;
+        private BlocksPalette m_Palette;
+        private PeltzerMaterial m_AppliedEntry;
 
         internal void Configure(EditableModelWidget target, EditableModelMaterialData settings)
         {
             m_Target = target;
+            m_Palette = target == null ? BlocksPalette.Active : null;
+            m_AppliedEntry = m_Palette?.Selected;
             m_AppliedMaterial = target?.MaterialSettings;
             m_Settings = settings;
             Refresh();
@@ -27,6 +31,13 @@ namespace TiltBrush
         protected override void UpdateVisuals()
         {
             base.UpdateVisuals();
+            if (m_Palette != null && m_Palette == BlocksPalette.Active && m_Palette.Selected != m_AppliedEntry)
+            {
+                m_AppliedEntry = m_Palette.Selected;
+                m_Settings = m_AppliedEntry?.finish is { } finish
+                    ? BlocksModelImporter.Settings(finish) : new EditableModelMaterialData();
+                Refresh();
+            }
             // Undo, redo and edits to linked shapes replace the widget's material instance.
             if (m_Target != null && m_Target.gameObject.activeInHierarchy &&
                 m_Target.MaterialSettings != m_AppliedMaterial)
@@ -49,9 +60,11 @@ namespace TiltBrush
                 m_AppliedMaterial = m_Target.MaterialSettings;
                 return;
             }
-            var paint = App.BrushColor;
-            paint.SetBlocksPaint(BlocksMaterialChoice.Color, new PeltzerFinish(m_Settings.Unlit,
-                m_Settings.Transparent, m_Settings.Metallic, m_Settings.Smoothness, m_Settings.Opacity, m_Settings.TwoSided));
+            if (m_Palette != BlocksPalette.Active) return;
+            m_Palette.Edit(App.BrushColor.BlocksColor, new PeltzerFinish(m_Settings.Unlit,
+                m_Settings.Transparent, m_Settings.Metallic, m_Settings.Smoothness, m_Settings.Opacity, m_Settings.TwoSided),
+                m_Gesture ??= new object());
+            m_AppliedEntry = m_Palette.Selected;
         }
 
         private void Refresh()

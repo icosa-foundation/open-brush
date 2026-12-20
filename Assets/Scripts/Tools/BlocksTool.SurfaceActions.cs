@@ -44,6 +44,7 @@ namespace TiltBrush
             m_SurfaceTarget.Draw(hit, false, new Color(1, 1, 1, 0.28f));
             if (!down) return;
             PanelManager.m_Instance.SetCurrentColorOnAllColorPickers(color);
+            BlocksPalette.Active.Sample(document, hit.Face);
             AudioManager.m_Instance.PlayDropperPickSound(hit.Point);
             m_RequestExit = true;
         }

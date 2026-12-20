@@ -6,7 +6,7 @@ namespace TiltBrush
 {
     public sealed class MaterialActionButton : BaseButton
     {
-        internal enum Action { Glass, Gem, Color, Settings }
+        internal enum Action { Glass, Gem, Color, Settings, Previous, Duplicate, Next }
         [SerializeField] private Action m_Action;
 
         private MaterialsTray m_Tray;
@@ -30,7 +30,10 @@ namespace TiltBrush
             bool available = m_Action switch
             {
                 Action.Glass or Action.Gem => m_Tray.Target == null,
-                Action.Settings => choice == BlocksMaterialChoice.Color,
+                Action.Settings or Action.Color => choice == BlocksMaterialChoice.Color,
+                Action.Duplicate => m_Tray.Target == null && choice == BlocksMaterialChoice.Color,
+                Action.Previous => m_Tray.HasPrevious,
+                Action.Next => m_Tray.HasNext,
                 _ => true
             };
             if (available != IsAvailable()) SetButtonAvailable(available);

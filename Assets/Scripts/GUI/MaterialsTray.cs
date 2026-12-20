@@ -1,5 +1,6 @@
 // Copyright 2026 The Open Brush Authors
 // SPDX-License-Identifier: Apache-2.0
+using com.google.apps.peltzer.client.model.export;
 using UnityEngine;
 using Action = TiltBrush.MaterialActionButton.Action;
 
@@ -12,8 +13,13 @@ namespace TiltBrush
         [SerializeField] private MaterialsPopup m_SettingsPrefab;
         private BlocksShapeTray m_Shapes;
         private ShapesPanel m_ShapesPanel;
-        private Color32 m_DisplayedColor;
-        private BlocksMaterialChoice? m_DisplayedChoice;
+        private BlocksPalette m_Palette;
+        private PeltzerMaterial m_DisplayedSelection;
+        private EditableModelWidget m_DisplayedTarget;
+        private int m_Revision = -1;
+        private int m_Page;
+        internal bool HasPrevious => m_Page > 0;
+        internal bool HasNext => m_Palette != null && (m_Page + 1) * m_Swatches.Length < m_Palette.Swatches.Count;
 
         internal EditableModelWidget Target => m_ShapesPanel != null ? m_ShapesPanel.MaterialTarget : null;
         internal BlocksMaterialChoice Choice => Target != null ? BlocksMaterialChoice.Color : App.BrushColor.BlocksMaterial;
@@ -51,11 +57,21 @@ namespace TiltBrush
                 ? BlocksModelImporter.Settings(finish) : new EditableModelMaterialData();
         }
 
-        internal void ChooseSwatch(Color32 color)
+        internal void ChooseSwatch(int index)
         {
+            var palette = BlocksPalette.Active;
+            if (palette != m_Palette || (uint)index >= palette.Swatches.Count) return;
+            var entry = palette.Swatches[index];
             var target = Target;
-            if (target == null) App.BrushColor.SetBlocksPaint(BlocksMaterialChoice.Color, color: color);
-            else SketchMemoryScript.m_Instance.PerformAndRecordCommand(new RepaintShapeCommand(target, color));
+            if (target == null) palette.Select(entry);
+            else
+            {
+                // Procedural shapes receive a copy. They do not belong to the Blocks model.
+                var settings = entry.finish is { } finish ? BlocksModelImporter.Settings(finish)
+                    : new EditableModelMaterialData();
+                SketchMemoryScript.m_Instance.PerformAndRecordCommand(
+                    new ModifyShapeMaterialCommand(target, settings, null, BlocksPalette.ColorOf(entry)));
+            }
         }
 
         internal void Choose(Action action, Transform button)
@@ -63,11 +79,24 @@ namespace TiltBrush
             // Bind the entire gesture to the original target, even if it disappears.
             var target = Target;
             var paint = App.BrushColor;
+            var palette = BlocksPalette.Active;
+            if (action == Action.Previous || action == Action.Next)
+            {
+                m_Page += action == Action.Next ? 1 : -1;
+                m_Revision = -1;
+                return;
+            }
+            if (action == Action.Duplicate)
+            {
+                if (target == null && palette.Choice == BlocksMaterialChoice.Color)
+                    palette.Edit(paint.BlocksColor, paint.BlocksFinish, null, duplicate: true);
+                return;
+            }
             if (action == Action.Glass || action == Action.Gem)
             {
                 if (target != null) return;
                 var choice = action == Action.Glass ? BlocksMaterialChoice.Glass : BlocksMaterialChoice.Gem;
-                paint.SetBlocksPaint(paint.BlocksMaterial == choice ? BlocksMaterialChoice.Color : choice);
+                palette.Toggle(choice);
                 return;
             }
 
@@ -81,15 +110,15 @@ namespace TiltBrush
                 return;
             }
             var picker = popup.GetComponent<DraftColorPickerPopUpWindow>();
+            object gesture = null;
             if (target == null)
             {
-                picker.BindColor(() => paint.BlocksColor,
-                    value => paint.SetBlocksPaint(BlocksMaterialChoice.Color, paint.BlocksFinish, value),
-                    applyImmediately: true);
+                picker.BindColor(() => palette == BlocksPalette.Active ? paint.BlocksColor : (Color?)null,
+                    value => palette.Edit(value, paint.BlocksFinish, gesture ??= new object()),
+                    applyImmediately: true, colorFinalized: () => gesture = null);
                 return;
             }
 
-            object gesture = null;
             picker.BindColor(
                 () => target != null && target.gameObject.activeInHierarchy ? target.m_Color : (Color?)null,
                 color =>
@@ -105,17 +134,31 @@ namespace TiltBrush
         private void Update()
         {
             if (!IsOpen) return;
-            var choice = Choice;
-            Color32 color = CurrentColor;
-            color.a = 255;
-            if (m_DisplayedChoice == choice && m_DisplayedColor.Equals(color)) return;
-            m_DisplayedColor = color;
-            m_DisplayedChoice = choice;
-            bool rgb = choice == BlocksMaterialChoice.Color;
+            var palette = BlocksPalette.Active;
+            var entries = palette.Swatches;
+            var target = Target;
+            var selected = target == null ? palette.Selected : null;
+            if (m_Palette == palette && m_Revision == palette.Revision && m_DisplayedTarget == target) return;
+            if (m_Palette != palette) m_Page = 0;
+            if (selected != null && (m_Palette != palette || m_DisplayedSelection != selected))
+            {
+                for (int i = 0; i < entries.Count; ++i)
+                    if (entries[i] == selected) { m_Page = i / m_Swatches.Length; break; }
+            }
+            m_Palette = palette;
+            m_DisplayedSelection = selected;
+            m_DisplayedTarget = target;
+            m_Revision = palette.Revision;
+            m_Page = Mathf.Clamp(m_Page, 0, (entries.Count - 1) / m_Swatches.Length);
             for (int i = 0; i < m_Swatches.Length; ++i)
             {
-                var swatch = MaterialSwatchButton.Swatch(i);
-                m_Swatches[i].SetSwatch(i, swatch, rgb && swatch.Equals(color));
+                int index = m_Page * m_Swatches.Length + i;
+                var button = m_Swatches[i];
+                bool visible = index < entries.Count;
+                if (button.gameObject.activeSelf != visible) button.gameObject.SetActive(visible);
+                if (!visible) continue;
+                var entry = entries[index];
+                button.SetSwatch(index, BlocksPalette.ColorOf(entry), entry == selected);
             }
         }
     }
