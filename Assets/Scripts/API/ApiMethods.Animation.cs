@@ -52,6 +52,7 @@ namespace TiltBrush
                 playing = manager.IsPlaying,
                 scrubbing = manager.IsScrubbing,
                 immEnabled = manager.ImmPlaybackEnabled,
+                immCamera = manager.CameraPreview?.Status,
                 immFramePresented = manager.ImmFramePresented,
                 immPlaybackError = manager.ImmPlaybackError,
                 immActiveSourceChannels = manager.ImmActiveSourceChannels,
@@ -105,6 +106,31 @@ namespace TiltBrush
             "true")]
         public static void SetAnimationImmPlayback(bool enabled) =>
             GetAnimationTimeline()?.SetImmPlaybackOverride(enabled);
+
+        [ApiEndpoint("animation.imm.camera",
+            "Preview a loaded native model in the spectator camera. Use a zero-based model index and an optional camera group ID. Omit the group to follow cuts.",
+            "0")]
+        public static void PreviewImmCamera(int model, int group = -1) =>
+            GetAnimationTimeline(editing: false)?.GetCameraPreview().FollowModel(model, group);
+
+        [ApiEndpoint("animation.imm.camera.file",
+            "Preview a muted IMM scene from Models at the animation playhead. Omit the camera group ID to follow cuts.",
+            "scene.imm")]
+        public static void PreviewImmCameraFile(string file, int group = -1)
+        {
+            var manager = GetAnimationTimeline(editing: false);
+            if (manager == null) return;
+            string path = GetSafeRelativePathInDirectory(App.ModelLibraryPath(), file, "camera preview");
+            if (!path.EndsWith(".imm", System.StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(path))
+            {
+                Debug.LogWarning("[OB_IMM_CAMERA] Choose an existing .imm file under Models.");
+                return;
+            }
+            manager.GetCameraPreview().OpenFile(path, group);
+        }
+
+        [ApiEndpoint("animation.imm.camera.stop", "Stop camera preview and restore the spectator camera.")]
+        public static void StopImmCameraPreview() => App.Scene?.animationUI_manager?.CameraPreview?.Stop();
 
         [ApiEndpoint("animation.imm.reset", "Restore configured IMM preview while stopped.")]
         public static void ResetAnimationImmPlayback() =>

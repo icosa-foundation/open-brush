@@ -23,6 +23,27 @@ namespace TiltBrush.Tests
 {
     internal class TestImmAnimationTrackSnapshot
     {
+        [Test]
+        public void CameraLensFitsTheSpectatorViewport()
+        {
+            var area = new Rect(.25f, 0, .5f, 1);
+            Assert.AreEqual(new Rect(.375f, 0, .25f, 1), ImmCameraPreview.Fit(area, 2, 1));
+            Assert.AreEqual(new Rect(.25f, .25f, .5f, .5f), ImmCameraPreview.Fit(area, 1, 2));
+            Assert.AreEqual(area, ImmCameraPreview.Fit(area, 1, 1));
+            Assert.AreEqual(default(Rect), ImmCameraPreview.Fit(area, 1, float.NaN));
+        }
+
+        [Test]
+        public void CameraPoseUsesTheDocumentPlacementOnce()
+        {
+            var matrix = Matrix4x4.TRS(new Vector3(5, 0, 0), Quaternion.Euler(0, 90, 0), Vector3.one * 2);
+            var pose = new Pose(Vector3.forward, Quaternion.identity);
+            Assert.IsTrue(ImmCameraPreview.TryPlace(matrix, pose, out var world));
+            Assert.Less(Vector3.Distance(world.position, Vector3.right * 7), .0001f);
+            Assert.Less(Vector3.Distance(world.forward, Vector3.right), .0001f);
+            Assert.IsFalse(ImmCameraPreview.TryPlace(Matrix4x4.zero, pose, out _));
+        }
+
         [TestCase(Quill.BRUSH_QUILL_CYLINDER, BrushSectionType.Circle)]
         [TestCase(Quill.BRUSH_QUILL_ELLIPSE, BrushSectionType.Ellipse)]
         [TestCase(Quill.BRUSH_QUILL_CUBE, BrushSectionType.Square)]

@@ -468,8 +468,12 @@ namespace TiltBrush.FrameAnimation
             };
         }
 
+        internal ImmCameraPreview CameraPreview { get; private set; }
+        internal ImmCameraPreview GetCameraPreview() => CameraPreview ??= new ImmCameraPreview();
+
         private void OnDisable()
         {
+            CameraPreview?.Stop();
             RemoveMemorySubscriptions();
             m_EditedPaths.Clear();
             if (m_PerformanceStats != null) m_PerformanceStats.Enabled = false;
@@ -2134,6 +2138,7 @@ namespace TiltBrush.FrameAnimation
 
         public void StartTimeline()
         {
+            CameraPreview?.Stop();
             // The old timeline is being discarded. Do not recreate it during teardown.
             m_ImmPaintEdit = null;
             m_FirstImmStroke = null;
@@ -4149,6 +4154,8 @@ namespace TiltBrush.FrameAnimation
             if (!m_Playing && m_EditedPaths.Count != 0)
                 EvaluateLayerTransforms(editedOnly: true);
             UpdateImmPlayback();
+            if (CameraPreview != null && CameraPreview.Status != null && GetTimelineLength() > 0)
+                CameraPreview.Update(FrameOn, m_Fps);
             if (GetChanging()) RestoreVisibleDrawingCanvases();
         }
 
