@@ -38,12 +38,7 @@ namespace TiltBrush
         {
             get
             {
-                if (IsLocal)
-                {
-                    var scripts = LuaManager.Instance?.Scripts;
-                    return scripts != null && scripts.TryGetValue(LuaApiCategory.TriggerScript, out var triggers) &&
-                           triggers.TryGetValue(Name, out var script) ? LuaManager.GetScriptDescription(script) : null;
-                }
+                if (IsLocal) return LuaManager.Instance?.GetTriggerDescription(Name);
                 InitializeEmbedded();
                 return LuaManager.GetScriptDescription(m_Script);
             }

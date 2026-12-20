@@ -249,6 +249,7 @@ namespace TiltBrush.Layers
             picker.m_Items.Clear();
             picker.m_Items.Add(Label("NO_SCRIPT"));
             if (lua != null) { picker.m_Items.AddRange(lua.GetScriptNames(LuaApiCategory.TriggerScript)); }
+            picker.ItemDescription = index => index == 0 ? null : lua?.GetTriggerDescription(picker.m_Items[index]);
             if (binding != null && !binding.IsLocal)
             {
                 // Embedded scripts are not entries in the local picker.

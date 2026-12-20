@@ -60,7 +60,7 @@ namespace TiltBrush
         {
             var itemButton = icon.m_IconScript as StringPickerItemButton;
             string text = m_OpenerButton?.m_Items[iconIndex];
-            itemButton.SetPreset(null, text, iconIndex);
+            itemButton.SetPreset(null, text, iconIndex, m_OpenerButton?.ItemDescription?.Invoke(iconIndex));
             itemButton.SetButtonSelected(m_Pending?.Contains(iconIndex) ?? (iconIndex == ActiveItemIndex));
             itemButton.m_OnItemSelected = OnItemSelected;
         }

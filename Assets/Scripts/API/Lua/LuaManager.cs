@@ -810,6 +810,10 @@ namespace TiltBrush
         public Dictionary<string, ScriptWidgetConfig> GetTriggerConfigs(string name) =>
             name != null && m_TriggerConfigs.TryGetValue(name, out var configs) ? configs : null;
 
+        internal string GetTriggerDescription(string name) =>
+            name != null && Scripts != null && Scripts.TryGetValue(LuaApiCategory.TriggerScript, out var triggers) &&
+            triggers.TryGetValue(name, out var script) ? GetScriptDescription(script) : null;
+
         internal static string GetScriptDescription(Script script)
         {
             var settings = script?.Globals.Get(LuaNames.Settings);

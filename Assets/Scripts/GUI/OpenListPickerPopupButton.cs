@@ -24,6 +24,7 @@ namespace TiltBrush
         public Transform m_ListPickerPopup;
         public string m_PropertyName;
         public List<string> m_Items;
+        public System.Func<int, string> ItemDescription { get; set; }
         public int ItemIndex { get; set; }
         public HashSet<int> SelectedItems { get; private set; }
         private string m_MultipleLabel;
