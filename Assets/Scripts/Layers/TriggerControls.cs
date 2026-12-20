@@ -225,7 +225,7 @@ namespace TiltBrush.Layers
                 row.Parameters.gameObject.SetActive(configurable);
                 row.Parameters.SetCommandParameters((int)LuaApiCategory.TriggerScript, index);
                 var picker = row.Script.transform;
-                picker.localPosition = new Vector3(configurable ? 0.18f : 0.268f, 0, picker.localPosition.z);
+                picker.localPosition = new Vector3(configurable ? 0.16f : 0.268f, 0, picker.localPosition.z);
                 if (script) { row.Script.SetHorizontalScale(configurable ? 0.49f : 0.66f); }
                 row.TargetName = entry.Target != null ? entry.Target.name : null;
                 if (script) { continue; }

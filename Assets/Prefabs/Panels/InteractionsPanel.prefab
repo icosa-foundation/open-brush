@@ -260,8 +260,8 @@ MonoBehaviour:
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
   m_ZAdjustClick: 0.05
-  m_HoverScale: 1.1
-  m_HoverBoxColliderGrow: 0.2
+  m_HoverScale: 1.035
+  m_HoverBoxColliderGrow: 0.03
   m_AddOverlay: 0
   m_Action:
     m_PersistentCalls:
@@ -1748,8 +1748,8 @@ MonoBehaviour:
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
   m_ZAdjustClick: 0.05
-  m_HoverScale: 1.1
-  m_HoverBoxColliderGrow: 0.2
+  m_HoverScale: 1.035
+  m_HoverBoxColliderGrow: 0.03
   m_AddOverlay: 0
   m_Action:
     m_PersistentCalls:
@@ -2543,8 +2543,8 @@ MonoBehaviour:
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
   m_ZAdjustClick: 0.05
-  m_HoverScale: 1.1
-  m_HoverBoxColliderGrow: 0.2
+  m_HoverScale: 1.035
+  m_HoverBoxColliderGrow: 0.03
   m_AddOverlay: 0
   m_Action:
     m_PersistentCalls:
@@ -3722,8 +3722,8 @@ MonoBehaviour:
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
   m_ZAdjustClick: 0.05
-  m_HoverScale: 1.1
-  m_HoverBoxColliderGrow: 0.2
+  m_HoverScale: 1.035
+  m_HoverBoxColliderGrow: 0.03
   m_AddOverlay: 0
   m_Action:
     m_PersistentCalls:
@@ -5639,6 +5639,14 @@ PrefabInstance:
     m_TransformParent: {fileID: 3332235374751246185}
     m_Modifications:
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverScale
+      value: 1.035
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverBoxColliderGrow
+      value: 0.03
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Command
       value: 6005
       objectReference: {fileID: 0}
@@ -6320,6 +6328,14 @@ PrefabInstance:
     m_TransformParent: {fileID: 6470076160158009837}
     m_Modifications:
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverScale
+      value: 1.035
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverBoxColliderGrow
+      value: 0.03
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Command
       value: 6005
       objectReference: {fileID: 0}
@@ -6632,6 +6648,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 954149187897020668}
     m_Modifications:
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverScale
+      value: 1.035
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverBoxColliderGrow
+      value: 0.03
+      objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Command
       value: 6005
@@ -7319,6 +7343,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 5943576164047106123}
     m_Modifications:
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverScale
+      value: 1.035
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_HoverBoxColliderGrow
+      value: 0.03
+      objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Command
       value: 6005
