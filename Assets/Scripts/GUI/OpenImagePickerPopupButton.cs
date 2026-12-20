@@ -79,7 +79,6 @@ namespace TiltBrush
             }
             m_PropertyName = propertyName;
             ImageIndex = textureIndex;
-            SetDescriptionText(propertyName);
         }
 
         public void OnItemSelected(int itemIndex)

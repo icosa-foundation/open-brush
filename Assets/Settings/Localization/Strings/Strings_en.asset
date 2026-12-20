@@ -4490,7 +4490,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 577603086254170113
-    m_Localized: Add layer action
+    m_Localized: Add action
     m_Metadata:
       m_Items: []
   - m_Id: 577603086254170114
@@ -4623,6 +4623,190 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 577624059674189826
     m_Localized: No script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440000
+    m_Localized: Point at the trigger and click
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440001
+    m_Localized: Make the target layer visible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440002
+    m_Localized: Make the target layer invisible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440003
+    m_Localized: Switch the target layer between visible and hidden
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440004
+    m_Localized: Run the selected Lua script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440005
+    m_Localized: Open the destination sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440006
+    m_Localized: Clear the script for this action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440007
+    m_Localized: Choose a Lua script for this action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440008
+    m_Localized: Edit script parameters
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440009
+    m_Localized: Select a layer on the Layers panel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440010
+    m_Localized: Choose a sketch from the sketchbook
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440011
+    m_Localized: Place a new trigger in the sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440012
+    m_Localized: Try the triggers in View Only
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440013
+    m_Localized: Add another action to this trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440014
+    m_Localized: Remove this action from the trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440015
+    m_Localized: Next page
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440016
+    m_Localized: Previous page
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440017
+    m_Localized: Show the next page of actions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440018
+    m_Localized: Show the previous page of actions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440019
+    m_Localized: Show the next page of choices
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440020
+    m_Localized: Show the previous page of choices
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440021
+    m_Localized: Save this sketch before travelling
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440022
+    m_Localized: Leave this sketch without saving changes
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440023
+    m_Localized: Stay in this sketch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440024
+    m_Localized: Drag to adjust the value
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440025
+    m_Localized: Choose a colour
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440026
+    m_Localized: Turn this setting on or off
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440027
+    m_Localized: Enter text
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440028
+    m_Localized: Choose a value from the list
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440029
+    m_Localized: Choose a layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440030
+    m_Localized: Select one or more layers, then confirm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440031
+    m_Localized: Choose a brush
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440032
+    m_Localized: Choose an image
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440033
+    m_Localized: Choose a video
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440034
+    m_Localized: Choose a model
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440035
+    m_Localized: Apply the selected layers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440036
+    m_Localized: Use this value
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440037
+    m_Localized: Select or deselect this layer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440100
+    m_Localized: Palette colour
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440101
+    m_Localized: Pick a saved colour or save the current one in an empty slot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440102
+    m_Localized: Remove colour
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440103
+    m_Localized: Delete this swatch from the palette
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440104
+    m_Localized: Disco lighting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440105
+    m_Localized: Turn colour cycling on or off
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440106
+    m_Localized: Close the keyboard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440107
+    m_Localized: Clear the entire text field
     m_Metadata:
       m_Items: []
   references:

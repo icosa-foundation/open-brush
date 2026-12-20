@@ -17,6 +17,7 @@ using System.Collections.Generic;
 using System.Linq;
 using MoonSharp.Interpreter;
 using UnityEngine;
+using UnityEngine.Localization;
 
 namespace TiltBrush
 {
@@ -84,6 +85,8 @@ namespace TiltBrush
                     ? lua.GetOrSetWidgetCurrentValue(m_Script, propertyName, config)
                     : LuaManager.TriggerParameterValue(config, m_Overrides, m_LayerOverrides, propertyName, m_LayerLists);
 
+                string label = string.IsNullOrWhiteSpace(config.label) ? propertyName : config.label;
+                string help = null;
                 Transform instance = null;
                 switch (config.type.ToLower())
                 {
@@ -94,7 +97,7 @@ namespace TiltBrush
                         slider.m_Param1 = m_Widgets.Count;
                         slider.SetMin((float)config.min.Number);
                         slider.SetMax((float)config.max.Number);
-                        slider.SetDescriptionText(config.label);
+                        help = Help("VALUE");
                         slider.SetInitialValueAndUpdate((float)val.Number);
                         break;
                     case var value when value == LuaNames.widgetTypeColor:
@@ -103,27 +106,28 @@ namespace TiltBrush
                         colorPickerButton.m_CommandParam = i;
                         colorPickerButton.ColorPropertyName = propertyName;
                         colorPickerButton.ChosenColor = ((ColorApiWrapper)val.ToObject())._Color;
-                        colorPickerButton.SetDescriptionText(config.label);
+                        help = Help("COLOR");
                         break;
                     case var value when value == LuaNames.widgetTypeToggle:
                         instance = Instantiate(m_ToggleButtonPrefab, transform);
                         instance.gameObject.SetActive(true); // ToggleState fails unless active so do it early
                         var toggleButton = instance.GetComponent<ScriptParametersToggleButton>();
-                        toggleButton.SetDescriptionText(config.label);
+                        help = Help("BOOL");
                         toggleButton.m_PropertyName = propertyName;
                         toggleButton.ToggleState = val.Boolean;
                         break;
                     case var value when value == LuaNames.widgetTypeText:
                         instance = Instantiate(m_TextInputPrefab, transform);
                         var textInputButton = instance.GetComponent<OpenTextInputPopupButton>();
-                        textInputButton.SetDescriptionText(config.label);
+                        help = Help("TEXT");
                         textInputButton.ButtonLabel = val.String;
                         textInputButton.m_PropertyName = propertyName;
                         break;
                     case var value when value == LuaNames.widgetTypeList:
                         instance = Instantiate(m_ListButtonPrefab, transform);
                         var listPickerButton = instance.GetComponent<OpenListPickerPopupButton>();
-                        listPickerButton.SetDescriptionText(config.label);
+                        help = Help("LIST");
+                        listPickerButton.ItemDescription = _ => Help("SELECT");
                         listPickerButton.m_PropertyName = propertyName;
                         listPickerButton.m_Items = config.items.Select(x => x.String).ToList();
                         listPickerButton.ButtonLabel = val.String;
@@ -132,7 +136,8 @@ namespace TiltBrush
                     case var value when value == LuaNames.widgetTypeEnum:
                         instance = Instantiate(m_EnumButtonPrefab, transform);
                         var enumPickerButton = instance.GetComponent<OpenListPickerPopupButton>();
-                        enumPickerButton.SetDescriptionText(config.label);
+                        help = Help("LIST");
+                        enumPickerButton.ItemDescription = _ => Help("SELECT");
                         enumPickerButton.m_PropertyName = propertyName;
                         enumPickerButton.m_Items = Enum.GetNames(config.enumType).ToList();
                         var enumVal = Enum.ToObject(config.enumType, val.UserData.Object);
@@ -142,7 +147,8 @@ namespace TiltBrush
                     case var value when value == LuaNames.widgetTypeLayer:
                         instance = Instantiate(m_ListButtonPrefab, transform);
                         var layerPickerButton = instance.GetComponent<OpenListPickerPopupButton>();
-                        layerPickerButton.SetDescriptionText(config.label);
+                        help = Help(config.allowMultiple ? "LAYERS" : "LAYER");
+                        layerPickerButton.ItemDescription = _ => Help(config.allowMultiple ? "MULTI" : "SELECT");
                         layerPickerButton.m_PropertyName = propertyName;
                         var choices = m_LayerChoices ??= App.Scene.LayerCanvases.ToList();
                         layerPickerButton.m_Items = choices.Select(x => x.name).ToList();
@@ -150,7 +156,7 @@ namespace TiltBrush
                         if (config.allowMultiple)
                         {
                             var list = (LayerListApiWrapper)val.UserData.Object;
-                            layerPickerButton.SetMultipleSelection(config.label,
+                            layerPickerButton.SetMultipleSelection(label,
                                 list._Layers.Select(item => choices.IndexOf(item)).Where(index => index >= 0));
                         }
                         else if (val.UserData?.Object is LayerApiWrapper layer && choices.Contains(layer._CanvasScript))
@@ -161,13 +167,14 @@ namespace TiltBrush
                         else if (m_Overrides != null)
                         {
                             layerPickerButton.ItemIndex = -1;
-                            layerPickerButton.ButtonLabel = config.label;
+                            layerPickerButton.ButtonLabel = label;
                         }
                         break;
                     case var value when value == LuaNames.widgetTypeBrush:
                         instance = Instantiate(m_ListButtonPrefab, transform);
                         var brushPickerButton = instance.GetComponent<OpenListPickerPopupButton>();
-                        brushPickerButton.SetDescriptionText(config.label);
+                        help = Help("BRUSH");
+                        brushPickerButton.ItemDescription = _ => Help("SELECT");
                         brushPickerButton.m_PropertyName = propertyName;
                         brushPickerButton.m_Items = BrushCatalog.m_Instance.AllBrushes.Select(x => x.name).ToList();
                         if (val.String != null)
@@ -179,7 +186,7 @@ namespace TiltBrush
                     case var value when value == LuaNames.widgetTypeImage:
                         instance = Instantiate(m_ImagePickerButtonPrefab, transform);
                         var imagePickerButton = instance.GetComponent<OpenImagePickerPopupButton>();
-                        imagePickerButton.SetDescriptionText(config.label);
+                        help = Help("IMAGE");
                         imagePickerButton.m_PropertyName = propertyName;
                         if (config.items != null)
                         {
@@ -203,13 +210,13 @@ namespace TiltBrush
                     case var value when value == LuaNames.widgetTypeVideo:
                         instance = Instantiate(m_ImagePickerButtonPrefab, transform);
                         var videoPickerButton = instance.GetComponent<OpenImagePickerPopupButton>();
-                        videoPickerButton.SetDescriptionText(config.label);
+                        help = Help("VIDEO");
                         videoPickerButton.m_PropertyName = propertyName;
                         break;
                     case var value when value == LuaNames.widgetTypeModel:
                         instance = Instantiate(m_ModelPickerButtonPrefab, transform);
                         var modelPickerButton = instance.GetComponent<OpenImagePickerPopupButton>();
-                        modelPickerButton.SetDescriptionText(config.label);
+                        help = Help("MODEL");
                         modelPickerButton.m_PropertyName = propertyName;
                         break;
                 }
@@ -218,11 +225,15 @@ namespace TiltBrush
                     instance.name = propertyName;
                     instance.transform.localPosition = new Vector3(0, 0.45f - (i * 0.28f), -0.03f);
                     instance.gameObject.SetActive(true);
+                    instance.GetComponent<UIComponent>().SetDescriptionText(label, help);
                     m_Widgets.Add(instance);
                 }
             }
             m_Initializing = false;
         }
+
+        private static string Help(string key) =>
+            new LocalizedString("Strings", $"TRIGGER_{key}_HELP").GetLocalizedString();
 
         private void SetValue(string key, DynValue value)
         {

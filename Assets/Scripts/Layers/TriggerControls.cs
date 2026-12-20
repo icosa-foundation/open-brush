@@ -100,12 +100,14 @@ namespace TiltBrush.Layers
 
         private void Start() => Display();
 
-        private static void SetChoices(OpenListPickerPopupButton picker, int index, string[] labels)
+        private static void SetChoices(OpenListPickerPopupButton picker, int index, string[] labels, string[] helpKeys)
         {
             picker.m_Items.Clear();
             picker.m_Items.AddRange(labels);
             picker.ItemIndex = Mathf.Clamp(index, 0, labels.Length - 1);
             picker.ButtonLabel = labels[picker.ItemIndex];
+            picker.ItemDescription = i => Label(helpKeys[i]);
+            picker.SetDescriptionText(picker.ButtonLabel, picker.ItemDescription(picker.ItemIndex));
         }
 
         private void LateUpdate()
@@ -176,19 +178,11 @@ namespace TiltBrush.Layers
             SetChoices(m_Gesture, (int)settings.Gesture, new[]
             {
                 Label("POINT_CLICK"), Label("TOUCH"), Label("GRAB"), Label("LOOK_AT"),
-                Label("POINT"), Label("ENTER"), Label("EXIT"), Label("TOUCH_END"), Label("HIT")
-            });
-            m_Gesture.SetDescriptionText(Label("GESTURE"), settings.Gesture switch
+                Label("POINT"), Label("ENTER"), Label("LEAVE"), Label("TOUCH_END"), Label("HIT")
+            }, new[]
             {
-                TriggerGesture.Touch => Label("TOUCH_HELP"),
-                TriggerGesture.Grab => Label("GRAB_HELP"),
-                TriggerGesture.LookAt => Label("LOOK_AT_HELP"),
-                TriggerGesture.Point => Label("POINT_HELP"),
-                TriggerGesture.Enter => Label("ENTER_HELP"),
-                TriggerGesture.Exit => Label("EXIT_HELP"),
-                TriggerGesture.TouchEnd => Label("TOUCH_END_HELP"),
-                TriggerGesture.Hit => Label("HIT_HELP"),
-                _ => Label("POINT_CLICK")
+                "POINT_CLICK_HELP", "TOUCH_HELP", "GRAB_HELP", "LOOK_AT_HELP", "POINT_HELP",
+                "ENTER_HELP", "EXIT_HELP", "TOUCH_END_HELP", "HIT_HELP"
             });
             m_ActionsHeading.text = Label("ACTIONS");
             m_AddLabel.text = Label("ADD_SHORT");
@@ -196,7 +190,8 @@ namespace TiltBrush.Layers
                 ? new[] { Label("HIDDEN"), Label("OUTLINE"), Label("IMAGE") }
                 : new[] { Label("HIDDEN"), Label("OUTLINE") };
             int appearance = System.Array.IndexOf(Appearances, settings.Appearance);
-            SetChoices(m_Appearance, appearance, appearances);
+            SetChoices(m_Appearance, appearance, appearances, new[] { "INVISIBLE", "VISIBLE", "THUMBNAIL" });
+            var actionHelp = new[] { "SHOW_HELP", "HIDE_HELP", "TOGGLE_HELP", "RUN_SCRIPT_HELP", "LOAD_HELP" };
 
             var actions = settings.Count == 1
                 ? new[] { Label("SHOW"), Label("HIDE"), Label("TOGGLE_SHORT"), Label("RUN_SCRIPT"), Label("LOAD") }
@@ -214,7 +209,7 @@ namespace TiltBrush.Layers
                 if (index >= settings.Count) { continue; }
 
                 var entry = settings[index];
-                SetChoices(row.Action, System.Array.IndexOf(Actions, entry.Action), actions);
+                SetChoices(row.Action, System.Array.IndexOf(Actions, entry.Action), actions, actionHelp);
                 row.Remove.SetButtonAvailable(settings.Count > 1);
                 bool script = entry.Action == TriggerAction.RunScript;
                 row.Target.gameObject.SetActive(!script);
@@ -224,6 +219,7 @@ namespace TiltBrush.Layers
                     entry.Script?.Configs?.Count > 0;
                 row.Parameters.gameObject.SetActive(configurable);
                 row.Parameters.SetCommandParameters((int)LuaApiCategory.TriggerScript, index);
+                if (configurable) { row.Parameters.SetDescriptionText(Label("PARAMETERS"), entry.Script.Name); }
                 var picker = row.Script.transform;
                 picker.localPosition = new Vector3(configurable ? 0.16f : 0.268f, 0, picker.localPosition.z);
                 if (script) { row.Script.SetHorizontalScale(configurable ? 0.49f : 0.66f); }
@@ -235,8 +231,8 @@ namespace TiltBrush.Layers
                 row.Target.m_ButtonLabel = picking ? Label("CANCEL") :
                     string.IsNullOrEmpty(target) ? Label(sketch ? "CHOOSE_SKETCH" : "CHOOSE_LAYER") : target;
                 row.Target.GetComponentInChildren<TextMeshPro>().text = row.Target.m_ButtonLabel;
-                row.Target.SetDescriptionText(Label(picking ? "CANCEL_TARGET" :
-                    sketch ? "DESTINATION" : "TARGET"), target);
+                row.Target.SetDescriptionText(row.Target.m_ButtonLabel,
+                    Label(picking ? "CANCEL_TARGET" : sketch ? "DESTINATION_HELP" : "TARGET_HELP"));
             }
             m_ScriptRevision = LuaManager.Instance != null ? LuaManager.Instance.TriggerScriptsRevision : 0;
         }
@@ -249,7 +245,8 @@ namespace TiltBrush.Layers
             picker.m_Items.Clear();
             picker.m_Items.Add(Label("NO_SCRIPT"));
             if (lua != null) { picker.m_Items.AddRange(lua.GetScriptNames(LuaApiCategory.TriggerScript)); }
-            picker.ItemDescription = index => index == 0 ? null : lua?.GetTriggerDescription(picker.m_Items[index]);
+            picker.ItemDescription = index => index == 0 ? Label("NO_SCRIPT_HELP") :
+                lua?.GetTriggerDescription(picker.m_Items[index]) ?? Label("RUN_SCRIPT_HELP");
             if (binding != null && !binding.IsLocal)
             {
                 // Embedded scripts are not entries in the local picker.
@@ -263,7 +260,7 @@ namespace TiltBrush.Layers
                 picker.ButtonLabel = string.IsNullOrEmpty(name) ? Label("CHOOSE_SCRIPT") :
                     index < 0 ? $"{Label("SCRIPT_MISSING")} {name}" : name;
             }
-            picker.SetDescriptionText(picker.ButtonLabel, binding?.Description);
+            picker.SetDescriptionText(picker.ButtonLabel, binding?.Description ?? Label("CHOOSE_SCRIPT_HELP"));
         }
 
         public void ChooseScript(OpenListPickerPopupButton picker)

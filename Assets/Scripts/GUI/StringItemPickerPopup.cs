@@ -36,7 +36,8 @@ namespace TiltBrush
                 var label = new UnityEngine.Localization.LocalizedString("Strings", "BUTTON_OK").GetLocalizedString();
                 m_Done.m_ButtonLabel = label;
                 m_Done.gameObject.SetActive(true);
-                m_Done.SetDescriptionText(label);
+                m_Done.SetDescriptionText(label,
+                    new UnityEngine.Localization.LocalizedString("Strings", "TRIGGER_APPLY_HELP").GetLocalizedString());
             }
             RefreshPage();
         }
