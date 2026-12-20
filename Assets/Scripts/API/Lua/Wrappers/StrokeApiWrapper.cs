@@ -44,7 +44,7 @@ namespace TiltBrush
                     for (int i = 0; i < count; i++)
                     {
                         var cp = _Stroke.m_ControlPoints[i];
-                        var tr = TrTransform.TR(cp.m_Pos, cp.m_Orient);
+                        var tr = TrTransform.TRS(cp.m_Pos, cp.m_Orient, cp.m_Pressure);
                         path.Add(tr);
                     }
                     m_Path = new PathApiWrapper(path);
@@ -54,21 +54,29 @@ namespace TiltBrush
             [LuaSafe]
             set
             {
+                if (value.count < 2) throw new ScriptRuntimeException("A stroke needs at least two points");
                 var startTime = _Stroke.m_ControlPoints[0].m_TimestampMs;
                 var endTime = _Stroke.m_ControlPoints[^1].m_TimestampMs;
-                _Stroke.m_ControlPoints = new PointerManager.ControlPoint[value._Path.Count];
-                for (var i = 0; i < value._Path.Count; i++)
+                var points = new PointerManager.ControlPoint[value.count];
+                for (var i = 0; i < points.Length; i++)
                 {
-                    var tr = value[i]._TrTransform;
-                    _Stroke.m_ControlPoints[i] = new PointerManager.ControlPoint
+                    var tr = value._Path[i];
+                    points[i] = new PointerManager.ControlPoint
                     {
                         m_Pos = tr.translation,
                         m_Orient = tr.rotation,
                         m_Pressure = tr.scale,
-                        m_TimestampMs = (uint)Mathf.RoundToInt(Mathf.Lerp(startTime, endTime, i))
+                        m_TimestampMs = points.Length == _Stroke.m_ControlPoints.Length
+                            ? _Stroke.m_ControlPoints[i].m_TimestampMs
+                            : (uint)System.Math.Round(startTime + ((double)endTime - startTime) * i / (points.Length - 1))
                     };
                 }
-                _Stroke.Recreate();
+                _Stroke.RebuildPreservingVisibility(() =>
+                {
+                    _Stroke.m_ControlPoints = points;
+                    _Stroke.m_ControlPointsToDrop = new bool[points.Length];
+                    m_Path = null;
+                });
             }
         }
 
@@ -80,8 +88,9 @@ namespace TiltBrush
             [LuaSafe]
             set
             {
-                _Stroke.m_BrushGuid = ApiMethods.LookupBrushDescriptor(value).m_Guid;
-                _Stroke.Recreate();
+                var brush = ApiMethods.LookupBrushDescriptor(value);
+                if (brush == null) throw new ScriptRuntimeException("Unknown brush");
+                _Stroke.RebuildPreservingVisibility(() => _Stroke.m_BrushGuid = brush.m_Guid);
             }
         }
 
@@ -93,8 +102,7 @@ namespace TiltBrush
             [LuaSafe]
             set
             {
-                _Stroke.m_BrushSize = value;
-                _Stroke.Recreate();
+                _Stroke.RebuildPreservingVisibility(() => _Stroke.m_BrushSize = value);
             }
         }
 

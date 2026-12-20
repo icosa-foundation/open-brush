@@ -506,7 +506,7 @@ namespace TiltBrush
             if (m_Color != color) { RebuildPreservingVisibility(() => m_Color = color); }
         }
 
-        private void RebuildPreservingVisibility(Action replaceData)
+        internal void RebuildPreservingVisibility(Action replaceData)
         {
             bool hadGeometry = m_Type != Type.NotCreated;
             bool wasEnabled = hadGeometry && IsGeometryEnabled;
