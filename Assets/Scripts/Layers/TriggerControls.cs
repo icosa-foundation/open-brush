@@ -254,14 +254,15 @@ namespace TiltBrush.Layers
                 // Embedded scripts are not entries in the local picker.
                 picker.ItemIndex = -1;
                 picker.ButtonLabel = string.IsNullOrEmpty(binding.Source) ? $"{Label("SCRIPT_MISSING")} {name}" : name;
-                picker.SetDescriptionText(Label("CHOOSE_SCRIPT"), picker.ButtonLabel);
-                return;
             }
-            int index = picker.m_Items.IndexOf(name, 1);
-            picker.ItemIndex = Mathf.Max(0, index);
-            picker.ButtonLabel = string.IsNullOrEmpty(name) ? Label("CHOOSE_SCRIPT") :
-                index < 0 ? $"{Label("SCRIPT_MISSING")} {name}" : name;
-            picker.SetDescriptionText(Label("CHOOSE_SCRIPT"), picker.ButtonLabel);
+            else
+            {
+                int index = picker.m_Items.IndexOf(name, 1);
+                picker.ItemIndex = Mathf.Max(0, index);
+                picker.ButtonLabel = string.IsNullOrEmpty(name) ? Label("CHOOSE_SCRIPT") :
+                    index < 0 ? $"{Label("SCRIPT_MISSING")} {name}" : name;
+            }
+            picker.SetDescriptionText(picker.ButtonLabel, binding?.Description);
         }
 
         public void ChooseScript(OpenListPickerPopupButton picker)

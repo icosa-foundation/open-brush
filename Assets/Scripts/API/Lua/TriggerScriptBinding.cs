@@ -34,6 +34,21 @@ namespace TiltBrush
 
         internal string Source => IsLocal ? LuaManager.Instance?.LocalTriggerSource(Name) : m_Source;
 
+        internal string Description
+        {
+            get
+            {
+                if (IsLocal)
+                {
+                    var scripts = LuaManager.Instance?.Scripts;
+                    return scripts != null && scripts.TryGetValue(LuaApiCategory.TriggerScript, out var triggers) &&
+                           triggers.TryGetValue(Name, out var script) ? LuaManager.GetScriptDescription(script) : null;
+                }
+                InitializeEmbedded();
+                return LuaManager.GetScriptDescription(m_Script);
+            }
+        }
+
         internal static Script Compile(string source, out Dictionary<string, ScriptWidgetConfig> configs)
         {
             var script = DistributedLuaApi.CreateScript();

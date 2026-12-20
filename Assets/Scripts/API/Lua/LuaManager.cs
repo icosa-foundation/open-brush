@@ -810,6 +810,14 @@ namespace TiltBrush
         public Dictionary<string, ScriptWidgetConfig> GetTriggerConfigs(string name) =>
             name != null && m_TriggerConfigs.TryGetValue(name, out var configs) ? configs : null;
 
+        internal static string GetScriptDescription(Script script)
+        {
+            var settings = script?.Globals.Get(LuaNames.Settings);
+            var description = settings?.Type == DataType.Table ? settings.Table.Get("description") : null;
+            return description?.Type == DataType.String && !string.IsNullOrWhiteSpace(description.String)
+                ? description.String : null;
+        }
+
         // Persist plain values only. The locally installed script supplies the schema and defaults.
         internal static string EncodeTriggerParameter(DynValue value)
         {
@@ -1170,8 +1178,7 @@ namespace TiltBrush
             var script = GetActiveScript(category);
             var scriptName = script.Globals.Get(LuaNames.ScriptNameString).String;
             var panel = (ScriptsPanel)PanelManager.m_Instance.GetPanelByType(BasePanel.PanelType.Scripts);
-            string description = script.Globals.Get(LuaNames.Settings)?.Table?.Get("description")?.String;
-            panel?.ConfigureScriptButton(category, scriptName, description);
+            panel?.ConfigureScriptButton(category, scriptName, GetScriptDescription(script));
         }
 
         public void InitScriptOnce(Script script)
