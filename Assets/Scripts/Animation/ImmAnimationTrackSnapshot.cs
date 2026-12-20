@@ -112,7 +112,7 @@ namespace TiltBrush.FrameAnimation
             internal long After;
             internal bool MayChangeMembership;
             internal bool HasTransfers;
-            internal bool OnlyDeferredRepaints;
+            internal bool OnlyDeferredEdits;
             internal readonly HashSet<Stroke> Strokes = new(new ReferenceComparer<Stroke>());
 
             internal StrokeChanges(FrameDrawing drawing, long before)
@@ -336,12 +336,12 @@ namespace TiltBrush.FrameAnimation
                     {
                         paint = updated;
                     }
-                    else if (canProjectChanges && changes.OnlyDeferredRepaints &&
+                    else if (canProjectChanges && changes.OnlyDeferredEdits &&
                         changes.Strokes.All(s => s.IsDeferredPaint && s.Canvas == drawing.Canvas &&
                             s.m_NodeByTime.List != null) &&
                         TryProjectStrokeChanges(changes, order, order, paint, out var repainted))
                     {
-                        // Repaint never changes the timestamp, order or membership of deferred paint.
+                        // Repaint and Reshape preserve timestamps, order and membership of deferred paint.
                         // Reuse the immutable order across the hold, just as for a colour-only edit.
                         paint = repainted;
                     }
@@ -1034,33 +1034,65 @@ namespace TiltBrush.FrameAnimation
         // the same tangent from the two adjacent directions; other orientations stay on Canvas.
         private static bool HasNativeSectionPlanes(List<PaintPoint> points)
         {
-            const float directionEpsilon = 1e-7f; // PaintGeometry::ComputeTangent
             Vector3 previous = Vector3.zero;
             for (int first = 0; first < points.Count;)
             {
                 int next = first + 1;
                 while (next < points.Count && points[next].Position.Equals(points[first].Position)) ++next;
-                Vector3 outgoing = Vector3.zero;
-                if (next < points.Count)
-                {
-                    Vector3 delta = points[next].Position - points[first].Position;
-                    float length = delta.magnitude;
-                    if (length < directionEpsilon) return false;
-                    outgoing = delta / length;
-                }
-                Vector3 bisector = previous + outgoing;
-                float magnitude = bisector.magnitude;
-                if (!(magnitude > directionEpsilon)) return false;
-                Vector3 tangent = bisector / magnitude;
+                Vector3? delta = next < points.Count ? points[next].Position - points[first].Position : null;
+                if (!TrySectionTangent(delta, ref previous, out var tangent)) return false;
                 for (int i = first; i < next; ++i)
                 {
                     // Tolerate unit-quaternion rounding in .tilt saves.
                     if (Vector3.Dot(points[i].Direction, tangent) < 0.9999f) return false;
                 }
-                previous = outgoing;
                 first = next;
             }
             return true;
+        }
+
+        // IMM bisects unit segment directions, even for unequal lengths. Use the same
+        // rule in canvas space when sculpting and in reflected space when validating.
+        private static bool TrySectionTangent(Vector3? delta, ref Vector3 previous, out Vector3 tangent)
+        {
+            const float directionEpsilon = 1e-7f; // PaintGeometry::ComputeTangent
+            tangent = default;
+            Vector3 outgoing = Vector3.zero;
+            if (delta.HasValue)
+            {
+                float length = delta.Value.magnitude;
+                if (length < directionEpsilon) return false;
+                outgoing = delta.Value / length;
+            }
+            Vector3 bisector = previous + outgoing;
+            float magnitude = bisector.magnitude;
+            if (!(magnitude > directionEpsilon)) return false;
+            tangent = bisector / magnitude;
+            previous = outgoing;
+            return true;
+        }
+
+        internal static void AlignReshapedSections(PointerManager.ControlPoint[] points, bool[] dropped)
+        {
+            Vector3 previous = Vector3.zero;
+            for (int first = 0; first < points.Length;)
+            {
+                if (dropped != null && dropped[first]) { ++first; continue; }
+                int next = first + 1;
+                while (next < points.Length && ((dropped != null && dropped[next]) ||
+                    points[next].m_Pos.Equals(points[first].m_Pos))) ++next;
+                Vector3? delta = next < points.Length ? points[next].m_Pos - points[first].m_Pos : null;
+                if (!TrySectionTangent(delta, ref previous, out var tangent)) return;
+                for (int i = first; i < next; ++i)
+                {
+                    if (dropped != null && dropped[i]) continue;
+                    // Minimal rotation preserves brush roll, including intentional Grab twist.
+                    var forward = points[i].m_Orient * Vector3.forward;
+                    if (Vector3.Dot(forward, tangent) < 0.9999f)
+                        points[i].m_Orient = Quaternion.FromToRotation(forward, tangent) * points[i].m_Orient;
+                }
+                first = next;
+            }
         }
 
         // The IMM player reflects document Z on the way into Unity. Widths and positions

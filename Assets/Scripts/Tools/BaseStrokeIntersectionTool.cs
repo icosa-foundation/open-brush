@@ -239,12 +239,21 @@ namespace TiltBrush
             bool intersectionHappened = false;
             bool scanComplete = true;
             Stroke stroke;
+            // Flatten's projected plane can reach outside a sphere. Keep its time-sliced
+            // volume test for deferred points, which have no enabled Unity geometry.
+            bool deferred = UseImmStrokeIntersections && m_CurrentCanvas == App.ActiveCanvas &&
+                App.Scene.animationUI_manager.CanScanDeferredPaint(m_CurrentCanvas, altSelect);
             // Advance one memory-list node at a time so filtering and enumeration both remain
             // inside the same frame budget; do not materialize the full active-stroke list here.
             while (SketchMemoryScript.m_Instance.TryGetNextStroke(
                        ref m_CustomIntersectionCursor, out stroke))
             {
-                if (stroke.IsGeometryEnabled && stroke.Canvas == m_CurrentCanvas &&
+                if (deferred && stroke.IsDeferredPaint && stroke.Canvas == m_CurrentCanvas)
+                {
+                    if (StrokeIntersectsCustomDetectionVolume(stroke) && HandleCustomDeferredStroke(stroke))
+                        intersectionHappened = true;
+                }
+                else if (stroke.IsGeometryEnabled && stroke.Canvas == m_CurrentCanvas &&
                     StrokeIntersectsCustomDetectionVolume(stroke))
                 {
                     switch (stroke.m_Type)
@@ -441,6 +450,7 @@ namespace TiltBrush
         protected void ResetImmSweep() => m_ImmSweep?.Reset();
 
         protected virtual bool HandleImmStrokeIntersections(List<Stroke> strokes) => false;
+        protected virtual bool HandleCustomDeferredStroke(Stroke stroke) => false;
 
         private bool TryUpdateImmStrokeIntersections(Vector3 center, out bool checkCanvas)
         {

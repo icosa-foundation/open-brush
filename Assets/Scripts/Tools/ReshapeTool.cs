@@ -229,15 +229,29 @@ namespace TiltBrush
             InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, m_HapticsToggleOn);
         }
 
-        protected override bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup)
+        protected override bool UseImmStrokeIntersections =>
+            App.Scene.animationUI_manager?.IsEditingDeferredPaint(m_CurrentCanvas) == true;
+
+        protected override bool HandleImmStrokeIntersections(List<Stroke> strokes)
+        {
+            bool modified = false;
+            foreach (var stroke in strokes)
+                modified |= ReshapeStroke(stroke, null);
+            return modified;
+        }
+
+        protected override bool HandleCustomDeferredStroke(Stroke stroke) => ReshapeStroke(stroke, null);
+
+        protected override bool HandleIntersectionWithBatchedStroke(BatchSubset rGroup) =>
+            ReshapeStroke(rGroup.m_Stroke, rGroup);
+
+        private bool ReshapeStroke(Stroke stroke, BatchSubset rGroup)
         {
             if (m_WaitingForTriggerRelease)
             {
                 return false;
             }
 
-            // Metadata of target stroke
-            var stroke = rGroup.m_Stroke;
             if (IsCapturedTransformMode)
             {
                 CaptureTransformContact(stroke);
@@ -336,8 +350,8 @@ namespace TiltBrush
 
             if (strokeIsModified)
             {
-                StrokeSculptInfluence.TransportOrientations(
-                    stroke.m_ControlPoints, newControlPoints);
+                if (!stroke.IsDeferredPaint)
+                    StrokeSculptInfluence.TransportOrientations(stroke.m_ControlPoints, newControlPoints);
                 ApplyStrokeModification(stroke, newControlPoints);
                 contactState.LastApplicationTime = nextApplicationTime;
                 m_SculptContacts[stroke] = contactState;
@@ -534,7 +548,7 @@ namespace TiltBrush
             }
         }
 
-        private void ApplyStrokeModification(
+        internal void ApplyStrokeModification(
             Stroke stroke, PointerManager.ControlPoint[] newControlPoints)
         {
             // One member drives each linked group for the whole drag: where the tool touches
@@ -553,6 +567,11 @@ namespace TiltBrush
                 }
             }
 
+            // Both direct sculpting and captured Grab poses must still project to IMM.
+            // Store the corrected orientations in the undo command as well as the preview.
+            if (stroke.IsDeferredPaint)
+                FrameAnimation.ImmAnimationTrackSnapshot.AlignReshapedSections(
+                    newControlPoints, stroke.m_ControlPointsToDrop);
             PlayModifyStrokeSound();
 
             // The rest of a linked group is derived from the reshaped copy once it moves.
@@ -583,6 +602,8 @@ namespace TiltBrush
                 }
                 // Apply immediately while keeping this command in the active undo group.
                 cmd.Redo();
+                if (stroke.IsDeferredPaint)
+                    App.Scene.animationUI_manager.PreviewDeferredReshape(stroke);
                 if (group != null) { m_ActiveRederives[group].Refresh(); }
             }
         }

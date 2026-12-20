@@ -324,7 +324,7 @@ namespace TiltBrush.Tests
                 Assert.IsTrue(previous.TryGetStrokeOrder(drawing, out var order));
                 var edits = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, drawing.ContentRevision)
                 {
-                    OnlyDeferredRepaints = true
+                    OnlyDeferredEdits = true
                 };
                 edits.Strokes.Add(resized);
                 resized.m_BrushSize *= .5f;
@@ -431,6 +431,19 @@ namespace TiltBrush.Tests
             finally { UnityEngine.Object.DestroyImmediate(go); }
         }
 
+
+        [Test]
+        public void ReshapedRibbonKeepsRollAndProjectsThroughUnequalSegments()
+        {
+            var stroke = MakeStroke(Quill.BRUSH_QUILL_RIBBON);
+            var points = stroke.m_ControlPoints;
+            points[1].m_Pos += Vector3.right + Vector3.forward * 0.5f;
+            points[1].m_Orient = Quaternion.AngleAxis(90, Vector3.forward);
+            Assert.IsFalse(ImmAnimationTrackSnapshot.TryProjectStroke(stroke, out _, out _));
+            ImmAnimationTrackSnapshot.AlignReshapedSections(points, null);
+            Assert.IsTrue(ImmAnimationTrackSnapshot.TryProjectStroke(stroke, out var projected, out _));
+            Assert.That(projected.Points[1].Normal.x, Is.LessThan(-0.9f));
+        }
 
         [Test]
         public void RejectsUnsupportedBrushAndTiltedSections()

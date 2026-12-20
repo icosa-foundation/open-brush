@@ -554,10 +554,52 @@ namespace TiltBrush.Tests
                     Assert.AreEqual(originalPoint, right.GetColor(2));
                     Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
 
-                    pointer.PointerColor = Color.green;
-                    panel.EnableSpecificTool(BaseTool.ToolType.RepaintTool);
                     var tip = canvas.Pose * (Vector3.right + Vector3.forward * 0.25f);
                     var radius = canvas.Pose.scale * 0.08f;
+                    panel.EnableSpecificTool(BaseTool.ToolType.ReshapeTool);
+                    var reshape = (ReshapeTool)panel.ActiveTool;
+                    var movedTip = canvas.Pose * (Vector3.right * 2 + Vector3.forward * 0.25f);
+                    IEnumerator CheckReshape(bool moved)
+                    {
+                        yield return null;
+                        yield return null;
+                        yield return WaitForPresentation();
+                        Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas, moved ? movedTip : tip,
+                            radius, hits, new ImmStrokeSweep()));
+                        CollectionAssert.AreEqual(new[] { right }, hits);
+                        Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas, moved ? tip : movedTip,
+                            radius, hits, new ImmStrokeSweep()));
+                        Assert.IsEmpty(hits);
+                        Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                    }
+
+                    // A captured drag continues to update the stroke even away from its old hit.
+                    yield return CheckReshape(false);
+                    ApiManager.Instance.StartUndo();
+                    try
+                    {
+                        for (int sample = 0; sample < 2; ++sample)
+                        {
+                            var points = right.m_ControlPoints.ToArray();
+                            for (int i = 0; i < points.Length; ++i) points[i].m_Pos += Vector3.right * 0.5f;
+                            reshape.ApplyStrokeModification(right, points);
+                        }
+                        Assert.AreEqual(1, ApiManager.Instance.ActiveUndo.ChildrenCount);
+                        yield return CheckReshape(true);
+                    }
+                    finally
+                    {
+                        ApiManager.Instance.EndUndo();
+                    }
+                    memory.StepBack();
+                    yield return CheckReshape(false);
+                    memory.StepForward();
+                    yield return CheckReshape(true);
+                    memory.StepBack();
+                    yield return CheckReshape(false);
+
+                    pointer.PointerColor = Color.green;
+                    panel.EnableSpecificTool(BaseTool.ToolType.RepaintTool);
                     Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas, tip, radius, hits, new ImmStrokeSweep()));
                     CollectionAssert.AreEqual(new[] { right }, hits);
                     var repaint = typeof(RepaintTool).GetMethod("HandleImmStrokeIntersections",

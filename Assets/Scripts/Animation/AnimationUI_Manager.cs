@@ -806,36 +806,61 @@ namespace TiltBrush.FrameAnimation
             if (group == null)
             {
                 if (first.HasChildren || SymmetryPeerEditing.IsLinked(first.TargetStroke)) return false;
-                MarkStrokeChange(drawing).Strokes.Add(first.TargetStroke);
+                MarkReshaped(drawing, first.TargetStroke.IsDeferredPaint).Strokes.Add(first.TargetStroke);
                 return true;
             }
+            bool deferred = true;
             foreach (var child in group)
             {
                 if (child is not ModifyStrokePointsCommand edit || edit.HasChildren ||
                     edit.TargetStroke?.Canvas != canvas || SymmetryPeerEditing.IsLinked(edit.TargetStroke))
                     return false;
+                deferred &= edit.TargetStroke.IsDeferredPaint;
             }
-            var changes = MarkStrokeChange(drawing);
+            var changes = MarkReshaped(drawing, deferred);
             foreach (ModifyStrokePointsCommand edit in group) changes.Strokes.Add(edit.TargetStroke);
             return true;
         }
 
+        private ImmAnimationTrackSnapshot.StrokeChanges MarkReshaped(FrameDrawing drawing, bool deferred)
+        {
+            deferred &= m_ImmPaintEdit?.Drawing == drawing && !m_ImmPaintEdit.HasReturnedPaint &&
+                !SelectionReferencesCanvas(drawing.Canvas);
+            if (deferred) m_ImmPaintEdit.Reproject = true;
+            return MarkStrokeChange(drawing, deferredEdit: deferred);
+        }
+
+        // Grab can keep moving captured points after the tip leaves the stroke. Collect
+        // changes at command application, then publish the whole batch in RefreshEditedPaint.
+        internal void PreviewDeferredReshape(Stroke stroke)
+        {
+            var edit = m_ImmPaintEdit;
+            if (edit == null || edit.Invalid || !stroke.IsDeferredPaint || stroke.Canvas != edit.Drawing.Canvas)
+                return;
+            // Each tool update can move several strokes before the next projection.
+            var changes = m_ImmStrokeChanges;
+            if (!edit.Reproject || changes?.Drawing != edit.Drawing || !changes.OnlyDeferredEdits ||
+                changes.After != edit.Drawing.ContentRevision)
+                changes = MarkReshaped(edit.Drawing, true);
+            changes.Strokes.Add(stroke);
+        }
+
         private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing,
-            bool preserveEdit = false, bool deferredRepaint = false)
+            bool preserveEdit = false, bool deferredEdit = false)
         {
             long before = drawing.ContentRevision;
-            MarkDrawingContentChanged(drawing, preserveEdit || deferredRepaint);
+            MarkDrawingContentChanged(drawing, preserveEdit || deferredEdit);
             if (m_ImmStrokeChanges?.Drawing != drawing || m_ImmStrokeChanges.After != before)
             {
                 m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before)
                 {
-                    OnlyDeferredRepaints = deferredRepaint
+                    OnlyDeferredEdits = deferredEdit
                 };
             }
             else
             {
-                // A transfer or reshape anywhere in this batch requires a fresh membership check.
-                m_ImmStrokeChanges.OnlyDeferredRepaints &= deferredRepaint;
+                // A transfer or materialized edit requires a fresh membership check.
+                m_ImmStrokeChanges.OnlyDeferredEdits &= deferredEdit;
             }
             m_ImmStrokeChanges.After = drawing.ContentRevision;
             return m_ImmStrokeChanges;
@@ -843,6 +868,17 @@ namespace TiltBrush.FrameAnimation
 
         internal bool IsEditingDeferredPaint(CanvasScript canvas) =>
             m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == canvas;
+
+        internal bool CanScanDeferredPaint(CanvasScript canvas, bool altSelect)
+        {
+            var edit = m_ImmPaintEdit;
+            if (edit == null || edit.Drawing.Canvas != canvas) return false;
+            if (!altSelect && CanContinueImmPaint(edit) && !edit.HasReturnedPaint &&
+                !SelectionReferencesCanvas(canvas))
+                return ImmFramePresented && edit.Masked.Count == 0;
+            FinishImmPaintEdit();
+            return false;
+        }
 
         internal void PreviewDeferredTint(IReadOnlyList<Stroke> changed)
         {
@@ -866,7 +902,7 @@ namespace TiltBrush.FrameAnimation
             {
                 // Reproject changed widths and sections, including on undo/redo. An open
                 // drawing keeps its untouched paint in IMM until the replacement is ready.
-                MarkStrokeChange(owner, deferredRepaint: deferred).Strokes.UnionWith(targets);
+                MarkStrokeChange(owner, deferredEdit: deferred).Strokes.UnionWith(targets);
                 return;
             }
             MarkDrawingContentChanged(owner, preserveEdit: deferred);
@@ -1946,7 +1982,7 @@ namespace TiltBrush.FrameAnimation
         // Solitary brush detection only visits GameObjects, so it needs real geometry.
         private static bool IsPaintEditTool =>
             App.Config.m_UseBatchedBrushes && SketchSurfacePanel.m_Instance != null &&
-            (SketchSurfacePanel.m_Instance.ActiveTool is FreePaintTool or EraserTool or SelectionTool or DropperTool or TintColorTool ||
+            (SketchSurfacePanel.m_Instance.ActiveTool is FreePaintTool or EraserTool or SelectionTool or DropperTool or TintColorTool or ReshapeTool ||
              (SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool && RepaintTool.CanRepaintImmPaint));
 
         private bool CanOpenImmPaint(FrameDrawing drawing, int trackId, int frame, Stroke first = null)
@@ -4045,11 +4081,10 @@ namespace TiltBrush.FrameAnimation
             var tip = pose.inverse * center;
             float size = radius / pose.scale;
             var tool = SketchSurfacePanel.m_Instance.ActiveTool;
-            bool changesPaint = tool is RepaintTool or TintColorTool;
+            bool changesPaint = tool is RepaintTool or TintColorTool or ReshapeTool;
             if (changesPaint && (edit.HasReturnedPaint || SelectionReferencesCanvas(drawing.Canvas))) return false;
-            // Tint samples pressure at the current tip. A sweep would also return strokes
-            // outside the sphere used by the per-point colour calculation.
-            var start = tool is TintColorTool ? null : sweep.Advance(drawing.Id, edit.SweepRevision, edit.Frame,
+            // Tint and Reshape calculate influence at the current tip, not along a sweep.
+            var start = tool is TintColorTool or ReshapeTool ? null : sweep.Advance(drawing.Id, edit.SweepRevision, edit.Frame,
                 Time.frameCount, pose, tip, size);
             if (!edit.Snapshot.TryQueryProjection(m_ImmPlayer, edit.Frame, drawing.Id, edit.ProjectedRevision,
                 tip, size, ImmLiveDrawingEdits.QueryShape.Sphere, ref m_ImmSphereHits, matches, start,
