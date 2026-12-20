@@ -131,16 +131,9 @@ namespace TiltBrush
         // this tool session, even across a brief miss or a trigger press.
         private sealed class BooleanPreviewBudget
         {
-            private const double Milliseconds = 5;
-            // Preview heuristics only. Count input geometry for each potential
-            // Boolean and use face pairs to catch two moderately detailed inputs.
-            private const int MaxFaces = 256;
-            private const int MaxVertices = 512;
-            private const int MaxTotalFacesAndVertices = 1024;
-            private const int MaxFacePairs = 8192;
-            private const int MaxActiveCutters = 32;
+            private PlatformConfig.BooleanPreviewLimits m_Limits;
             private readonly Dictionary<int, Bounds> m_ActiveCutters = new();
-            private int m_TotalGeometry, m_FacePairs;
+            private long m_TotalGeometry, m_FacePairs;
             private readonly HashSet<(ModelWidget, int)> m_Overlaps = new();
             private readonly HashSet<(ModelWidget, int)> m_SlowParts = new();
             private MMesh m_Shape;
@@ -156,9 +149,10 @@ namespace TiltBrush
                 m_SlowEmpty = false;
             }
 
-            public void Begin(MMesh shape, Operation operation, int pointers)
+            public void Begin(PlatformConfig.BooleanPreviewLimits limits, MMesh shape, Operation operation, int pointers)
             {
-                if (shape != m_Shape || operation != m_Operation || pointers < m_Pointers) Clear();
+                if (limits != m_Limits || shape != m_Shape || operation != m_Operation || pointers < m_Pointers) Clear();
+                m_Limits = limits;
                 m_Shape = shape;
                 m_Operation = operation;
                 m_Pointers = pointers;
@@ -167,14 +161,14 @@ namespace TiltBrush
                 m_TotalGeometry = m_FacePairs = 0;
             }
 
-            public static bool FitsMesh(MMesh mesh) =>
-                mesh.faceCount <= MaxFaces && mesh.vertexCount <= MaxVertices;
+            public bool FitsMesh(MMesh mesh) =>
+                mesh.faceCount <= m_Limits.MaxFaces && mesh.vertexCount <= m_Limits.MaxVertices;
 
             private bool CountPair(MMesh other)
             {
                 m_TotalGeometry += other.faceCount + other.vertexCount + m_Shape.faceCount + m_Shape.vertexCount;
-                m_FacePairs += other.faceCount * m_Shape.faceCount;
-                return m_TotalGeometry <= MaxTotalFacesAndVertices && m_FacePairs <= MaxFacePairs;
+                m_FacePairs += (long)other.faceCount * m_Shape.faceCount;
+                return m_TotalGeometry <= m_Limits.MaxTotalFacesAndVertices && m_FacePairs <= m_Limits.MaxFacePairs;
             }
 
             // Union places even the cutters in empty space. For the other modes
@@ -182,11 +176,11 @@ namespace TiltBrush
             public bool TryIncludeCutter(int pointer, Bounds bounds)
             {
                 if (m_ActiveCutters.ContainsKey(pointer)) return true;
-                if (m_ActiveCutters.Count >= MaxActiveCutters) return false;
+                if (m_ActiveCutters.Count >= m_Limits.MaxActiveCutters) return false;
                 if (m_Operation == Operation.UNION)
                 {
                     m_TotalGeometry += m_Shape.faceCount + m_Shape.vertexCount;
-                    if (m_TotalGeometry > MaxTotalFacesAndVertices) return false;
+                    if (m_TotalGeometry > m_Limits.MaxTotalFacesAndVertices) return false;
                 }
                 // Bound the pair scan even for very large custom mirror sets.
                 foreach (var previous in m_ActiveCutters.Values)
@@ -207,8 +201,8 @@ namespace TiltBrush
             public bool CuttersOnly => m_Overlaps.Count == 0 ? m_SlowEmpty :
                 m_SlowParts.Count > 0 && m_SlowParts.IsSubsetOf(m_Overlaps);
 
-            public static bool Expired(long start) =>
-                (Stopwatch.GetTimestamp() - start) * 1000.0 > Milliseconds * Stopwatch.Frequency;
+            public bool Expired(long start) =>
+                (Stopwatch.GetTimestamp() - start) * 1000.0 > m_Limits.MaxMilliseconds * Stopwatch.Frequency;
 
             public void RememberSlowPreview()
             {
@@ -246,7 +240,7 @@ namespace TiltBrush
             bool union = operation == Operation.UNION;
             var owner = union ? ModelWidget.LayerBlocksModel(App.Scene.ActiveCanvas) : null;
             var localBounds = PlacementBounds;
-            m_BooleanBudget.Begin(ShapeMesh, operation, m_SymmetryMatrices.Count);
+            m_BooleanBudget.Begin(App.PlatformConfig.BlocksBooleanPreview, ShapeMesh, operation, m_SymmetryMatrices.Count);
             m_Cutters.Clear();
             for (int i = 0; i < m_SymmetryMatrices.Count; ++i)
             {
@@ -297,7 +291,7 @@ namespace TiltBrush
                         // Never silently fall through an ambiguous cut to a model behind it.
                         m_BooleanFailure = ex.Message;
                     }
-                    if (!commit && BooleanPreviewBudget.Expired(start))
+                    if (!commit && m_BooleanBudget.Expired(start))
                     {
                         m_BooleanBudget.RememberSlowPreview();
                         ShowBooleanCutters();
@@ -354,7 +348,7 @@ namespace TiltBrush
             // remembers actual slow calculations separately.
             if (!commit)
             {
-                if (!BooleanPreviewBudget.FitsMesh(ShapeMesh)) return false;
+                if (!m_BooleanBudget.FitsMesh(ShapeMesh)) return false;
                 if (union)
                     for (int i = 0; i < m_Cutters.Count; ++i)
                         if (!m_BooleanBudget.TryIncludeCutter(i, m_Cutters[i].bounds)) return false;
@@ -410,7 +404,7 @@ namespace TiltBrush
             else CollectBooleanHits(shape, operation);
             // Stop between stages if picking already consumed the preview budget.
             // The caller discards partial results. Commits always run to completion.
-            if (!commit && BooleanPreviewBudget.Expired(start)) return;
+            if (!commit && m_BooleanBudget.Expired(start)) return;
 
             m_PaintUnchanged = operation == Operation.PAINT_INTERSECT;
             for (int i = 0; i < m_BooleanBatchCount; ++i)
@@ -426,7 +420,7 @@ namespace TiltBrush
                 if (result.materials != source.materials)
                     ModelWidget.PruneUnusedBlocksMaterials(result.materials, result.meshes);
                 if (commit) continue;
-                if (BooleanPreviewBudget.Expired(start)) return;
+                if (m_BooleanBudget.Expired(start)) return;
                 if (batch.Widget == null) batch.Preview.BuildPlacement(result, gameObject.layer);
                 else batch.Preview.Build(batch.Widget, source, result.meshes,
                     distinguishSplit: operation == Operation.SPLIT, palette: result.materials);
