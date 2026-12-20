@@ -99,6 +99,7 @@ namespace TiltBrush
             internal ModelWidget Widget;
             internal MMesh Mesh;
             internal int DocumentIndex;
+            internal int Pointer;
 
             // A slot can be reused after deletion. Match the immutable revision as well.
             internal bool Matches(PeltzerFile document) => document != null &&

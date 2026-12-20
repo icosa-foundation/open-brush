@@ -199,11 +199,19 @@ namespace TiltBrush
 
         private void AddElement(FaceHit hit)
         {
-            if (!m_SweptElements.Add(ElementKey(hit))) return;
-            InvalidateElementSelection();
-            m_Selection.Add(hit);
-            if (m_SelectCoplanar && hit.Kind == Element.Face) ExpandConnected(hit);
+            if (m_SpatialHits.Count == 0) Add(hit);
+            else foreach (var candidate in m_SpatialHits) Add(candidate);
             if (!m_Sweeping) m_SweptElements.Clear();
+
+            void Add(FaceHit candidate)
+            {
+                // Keep the first driver, including when multiple tips touch a
+                // shared edge or an already expanded coplanar patch.
+                if (!m_SweptElements.Add(ElementKey(candidate))) return;
+                InvalidateElementSelection();
+                m_Selection.Add(candidate);
+                if (m_SelectCoplanar && candidate.Kind == Element.Face) ExpandConnected(candidate);
+            }
         }
 
         private void ExpandConnected(FaceHit hit)
@@ -460,6 +468,8 @@ namespace TiltBrush
                 CancelGesture();
                 return;
             }
+            // Freeze the pointer frames once a drag begins, including handle grabs.
+            if (Mode == EditMode.Reshape) CollectSymmetry(desktop);
             // Handles only appear after a sweep. A new direct grab still uses the
             // normal element picker, including its vertex weld and face snap rules.
             var handle = Mode == EditMode.Reshape && !desktop && !m_Sweeping && m_Selection.Count > 0
@@ -473,12 +483,13 @@ namespace TiltBrush
                 DrawSelected(false);
                 return;
             }
-            bool found = FindTarget(ray, desktop, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry);
+            bool found = FindElementTargets(ray, desktop, out var hit);
             if (!down && !held && !m_Sweeping && RemovePickReleased(desktop, found ? hit : default))
             {
                 if (m_Selection.RemoveAll(item => SameElement(item, hit)) > 0) InvalidateElementSelection();
             }
             var grab = hit;
+            bool direct = m_Selection.Count == 0;
             bool startDrag = down && !m_Sweeping && PrepareElementGrab(ref grab, ray.origin, desktop);
             if (m_Sweeping)
             {
@@ -491,7 +502,7 @@ namespace TiltBrush
                     if (!desktop) RecordSweepStep(first, m_Selection.Count - first);
                 }
             }
-            else if (startDrag) BeginElementDrag(grab, ray.origin, rotation);
+            else if (startDrag) BeginElementDrag(grab, ray.origin, rotation, direct);
 
             bool overlay = DrawNearbyTopology(ray, desktop, hit);
             if (found && overlay)
@@ -504,10 +515,14 @@ namespace TiltBrush
             else if (!desktop) ShowPoint(ray.origin);
             else if (m_Outline != null) m_Outline.enabled = false;
             DrawSelected(false);
+            DrawReflectedHits();
         }
 
-        private void BeginElementDrag(FaceHit grab, Vector3 position, Quaternion rotation)
+        private void BeginElementDrag(FaceHit grab, Vector3 position, Quaternion rotation, bool direct = false)
         {
+            if (direct && Mode == EditMode.Reshape && m_Selection.Count > 1 && m_Selection.All(h => h.Kind == Element.Vertex))
+                foreach (var hit in m_Selection)
+                    m_MirroredContacts.Add((hit.Mesh, hit.Face.vertexIds[hit.Index]), null);
             m_Target = grab;
             m_StartPosition = position;
             m_StartRotation = rotation;
@@ -569,7 +584,8 @@ namespace TiltBrush
             retained.HasValue && retained.Value.SameFeature(mesh, kind, id, end)
                 ? squaredDistance / (BlocksSnapPose.ContactRetention * BlocksSnapPose.ContactRetention) : squaredDistance;
 
-        private void FindSurfaceContact(MMesh mesh, List<Face> nearby, int moving, Matrix4x4 frame,
+        private void FindSurfaceContact(MMesh mesh, List<Face> nearby, FaceHit target, Matrix4x4 frame,
+            ref VertexContact? contact,
             Vector3 tip, Vector3 localTip, in VertexContact? retained, ref float edgeDistance, ref float faceDistance)
         {
             var warped = BlocksSnapGeometry.WarpedFaces(mesh);
@@ -585,7 +601,7 @@ namespace TiltBrush
                 for (int i = 0; i < ids.Count; i++)
                 {
                     int b = ids[i];
-                    if (mesh == m_Target.Mesh && (a == moving || b == moving)) incident = true;
+                    if (IsMovingCorner(mesh, a, target) || IsMovingCorner(mesh, b, target)) incident = true;
                     else if (a != b)
                     {
                         // Canonical direction keeps a shared edge stable across both faces.
@@ -598,13 +614,13 @@ namespace TiltBrush
                         if (distance < edgeDistance)
                         {
                             edgeDistance = distance;
-                            m_VertexContact = new VertexContact(m_Target.Mesh, mesh,
+                            contact = new VertexContact(target.Mesh, mesh,
                                 Element.Edge, first, last, point, local);
                         }
                     }
                     a = b;
                 }
-                if (incident || m_VertexContact?.Kind == Element.Edge) continue;
+                if (incident || contact?.Kind == Element.Edge) continue;
                 // Only the polygon boundary is an edge. Project onto the actual
                 // render triangles for a warped face, never onto its average plane.
                 Face[] triangles = null;
@@ -620,23 +636,24 @@ namespace TiltBrush
                         mesh, Element.Face, polygon.id, polygon.id);
                     if (distance >= faceDistance || !FaceSubdivision.ContainsPoint(mesh, face, local)) continue;
                     faceDistance = distance;
-                    m_VertexContact = new VertexContact(m_Target.Mesh, mesh,
+                    contact = new VertexContact(target.Mesh, mesh,
                         Element.Face, polygon.id, polygon.id, point, local);
                 }
             }
         }
 
-        private Vector3 SnapDraggedVertex(Matrix4x4 modelToWorld, Vector3 translation, Vector3 gridDelta,
+        private VertexContact? FindVertexContact(FaceHit target, Matrix4x4 modelToWorld, Vector3 translation,
             bool surfaces, VertexContact? retained)
         {
-            int moving = m_Target.Face.vertexIds[m_Target.Index];
-            var origin = m_Target.Vertex(moving);
+            VertexContact? contact = null;
+            int moving = target.Face.vertexIds[target.Index];
+            var origin = target.Vertex(moving);
             var tip = origin + translation;
             var inverse = modelToWorld.inverse;
             var modelTip = inverse.MultiplyPoint3x4(tip);
             float reach = retained?.Kind == Element.Vertex ? PickRadius * BlocksSnapPose.ContactRetention : PickRadius;
             var region = TipRegion(modelTip, inverse, reach);
-            var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
+            var document = target.Widget.EditableBlocksDocument ?? target.Widget.Model.BlocksSource;
             float best = PickRadius * PickRadius;
             // Progressively narrower capture regions keep grid snapping accessible.
             const float faceRadius = 0.003f * App.METERS_TO_UNITS;
@@ -662,31 +679,32 @@ namespace TiltBrush
                     }
                 }
 
-                if (surfaces && nearby?.Count != 0 && m_VertexContact?.Kind != Element.Vertex)
-                    FindSurfaceContact(mesh, nearby, moving, frame, tip, localTip, retained, ref edgeDistance, ref faceDistance);
+                if (surfaces && nearby?.Count != 0 && contact?.Kind != Element.Vertex)
+                    FindSurfaceContact(mesh, nearby, target, frame, ref contact, tip, localTip,
+                        retained, ref edgeDistance, ref faceDistance);
 
                 void Consider(int id, Vector3 position)
                 {
-                    if (mesh == m_Target.Mesh && id == moving) return;
+                    if (IsMovingCorner(mesh, id, target)) return;
                     var candidate = frame.MultiplyPoint3x4(position);
                     float distance = ContactScore((candidate - tip).sqrMagnitude, retained, mesh, Element.Vertex, id, id);
                     if (distance >= best)
                     {
                         // A coincident point on an earlier part must not mask a
                         // weld on the grabbed mesh. Never weld across parts.
-                        if (distance != best || mesh != m_Target.Mesh ||
-                            m_VertexContact is not { Kind: Element.Vertex } previous || previous.Mesh == mesh ||
+                        if (distance != best || mesh != target.Mesh ||
+                            contact is not { Kind: Element.Vertex } previous || previous.Mesh == mesh ||
                             !previous.Point.Equals(candidate)) return;
                     }
                     // Indexed hits come from a face. Avoid materializing a full
                     // reverse table on a dense part just to confirm membership.
                     if (nearby == null && (!mesh.reverseTable.TryGetValue(id, out var faces) || faces.Count == 0)) return;
                     best = distance;
-                    m_VertexContact = new VertexContact(m_Target.Mesh, mesh,
+                    contact = new VertexContact(target.Mesh, mesh,
                         Element.Vertex, id, id, candidate, position);
                 }
             }
-            return m_VertexContact is { } contact ? contact.Point - origin : gridDelta;
+            return contact;
         }
 
         private Matrix4x4 DragMotion(Ray ray, Quaternion rotation, bool desktop, Vector2 delta, out Quaternion turn)
@@ -741,8 +759,25 @@ namespace TiltBrush
                         var frame = m_Target.NativeModelToWorld;
                         var axes = BlocksSnapPose.PartAxes(frame);
                         var snapped = axes * BlocksSnapPose.RoundPoint(Quaternion.Inverse(axes) * translation, grid);
-                        translation = m_Selection.Count == 1 && m_Target.Kind == Element.Vertex
-                            ? SnapDraggedVertex(frame, translation, snapped, !desktop, retained) : snapped;
+                        if (m_Selection.Count == 1 && m_Target.Kind == Element.Vertex)
+                        {
+                            var symmetry = m_PreviewParts[0].Symmetry;
+                            var pointer = symmetry != null && m_Target.Pointer < m_SymmetryMatrices.Count
+                                ? m_SymmetryMatrices[m_Target.Pointer] : Matrix4x4.identity;
+                            m_VertexContact = FindVertexContact(m_Target, frame, pointer.MultiplyVector(translation),
+                                !desktop, retained);
+                            if (symmetry != null && m_VertexContact is { } contact && !symmetry.AcceptsSnap(contact.Local))
+                                m_VertexContact = null;
+                            int id = m_Target.Face.vertexIds[m_Target.Index];
+                            translation = m_VertexContact.HasValue
+                                ? pointer.inverse.MultiplyVector(m_VertexContact.Value.Point - m_Target.Vertex(id)) : snapped;
+                        }
+                        else
+                        {
+                            if (m_MirroredContacts.Count > 0)
+                                m_ProjectionChanged |= SnapMirroredVertices(frame, translation);
+                            translation = snapped;
+                        }
                     }
                     else translation = Vector3.zero;
                 }

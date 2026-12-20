@@ -13,21 +13,8 @@ namespace TiltBrush
     public partial class BlocksTool
     {
         private const float FillDelay = 0.3f;
-        private readonly List<Matrix4x4> m_SymmetryMatrices = new();
         private readonly List<(Matrix4x4 Frame, Color Color)> m_Placements = new();
         private MaterialPropertyBlock m_PlacementTint;
-
-        private void CollectSymmetry(bool desktop)
-        {
-            var pointers = PointerManager.m_Instance;
-            if (!desktop && pointers != null)
-            {
-                pointers.GetGeometrySymmetryMatrices(m_SymmetryMatrices);
-                return;
-            }
-            m_SymmetryMatrices.Clear();
-            m_SymmetryMatrices.Add(Matrix4x4.identity);
-        }
 
         private CanvasScript m_InsertionCanvas;
         private Matrix4x4 m_InsertStart, m_InsertPreview;

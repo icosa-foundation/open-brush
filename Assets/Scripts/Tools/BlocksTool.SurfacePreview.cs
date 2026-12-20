@@ -29,6 +29,7 @@ namespace TiltBrush
             // Sample once per direction, even for a large coplanar patch.
             public bool ProjectFaces(Vector3 worldDelta, float worldGrid)
             {
+                if (Symmetry != null) return Symmetry.ProjectFaces(worldDelta, worldGrid);
                 if (FaceNormals == null || FaceNormals.Count == 0) return false;
                 m_Directions ??= FaceNormals.Values.Distinct().ToArray();
                 FaceOffsets ??= new Dictionary<Vector3, Vector3>(m_Directions.Length);
@@ -49,6 +50,7 @@ namespace TiltBrush
                 return changed;
             }
 
+            public SymmetricReshape Symmetry;
             public MeshReshape.Motion Motion;
             public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
                 Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
@@ -251,6 +253,8 @@ namespace TiltBrush
                     FaceNormals = Mode == EditMode.Reshape
                         ? MeshReshape.FaceNormals(group.Where(h => h.Kind == Element.Face).Select(h => h.Face))
                         : null,
+                    Symmetry = Mode == EditMode.Reshape && m_SymmetryMatrices.Count > 1
+                        ? new SymmetricReshape(group, hit.NativeMeshToWorld, m_SymmetryMatrices) : null,
                     Motion = new MeshReshape.Motion(Matrix4x4.identity),
                     Faces = Mode == EditMode.Extrude ? group.Select(h => h.Face.id).ToArray() : null,
                     Frame = hit.NativeMeshToWorld,
@@ -285,6 +289,7 @@ namespace TiltBrush
         private void ClearSurfacePreview()
         {
             m_VertexContact = null;
+            m_MirroredContacts.Clear();
             if (m_PreviewParts.Count == 0) return;
             foreach (var part in m_PreviewParts)
             {
@@ -449,6 +454,11 @@ namespace TiltBrush
                         alignOnly: !m_PreviewWeld.HasValue);
                     continue;
                 }
+                if (part.Symmetry != null)
+                {
+                    part.Motion = part.Symmetry.Apply(motion, m_PreviewProjectFaces, m_MirroredContacts);
+                    continue;
+                }
                 var inverse = part.Frame.inverse;
                 var localMotion = m_PreviewProjectFaces || (m_PreviewGridStep && taper == 1)
                     ? Matrix4x4.Translate(inverse.MultiplyVector(motion.GetColumn(3)))
@@ -478,7 +488,9 @@ namespace TiltBrush
             float mergeDistance = taper < 1 ? 0.01f : 0;
             foreach (var part in m_PreviewParts)
             {
-                bool moved = movedTogether ?? (m_PreviewGridStep ? part.HasGridMotion(translation) : part.HasMoved());
+                bool moved = movedTogether ?? (m_PreviewGridStep
+                    ? part.Symmetry?.Moved ?? part.HasGridMotion(translation) : part.HasMoved());
+                if (part.Symmetry != null && !m_PreviewVertexSnap.HasValue && !part.Symmetry.Moved) moved = false;
                 if (!moved)
                 {
                     part.Candidate = null;
