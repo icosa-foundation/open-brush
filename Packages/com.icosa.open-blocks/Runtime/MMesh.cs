@@ -307,6 +307,10 @@ namespace com.google.apps.peltzer.client.model.core
         public MMesh WithGroup(int newGroupId) => groupId == newGroupId ? this :
             CopyRevision(id, newGroupId, shareVertices: true, shareFaces: true);
 
+        // An RGB material entering or leaving the vertex-colour batch needs a
+        // fresh display mesh without copying any of its geometry.
+        public MMesh WithUpdatedMaterial() => CopyRevision(id, groupId, shareVertices: true, shareFaces: true);
+
         private MMesh CopyRevision(int newId, int newGroupId, bool shareVertices, bool shareFaces = false)
         {
             if (shareVertices) m_SharedVertices = true;

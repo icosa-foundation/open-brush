@@ -775,6 +775,7 @@ namespace TiltBrush
                         {
                             var layer = jsonData.Layers[i];
                             CanvasScript canvas = i == 0 ? App.Scene.MainCanvas : App.Scene.AddLayerNow();
+                            if (layer.HasEmptyBlocksModel) BlocksPalette.LoadEmpty(canvas, fileInfo, i);
                             canvas.gameObject.name = layer.Name;
                             canvas.gameObject.SetActive(layer.Visible);
 

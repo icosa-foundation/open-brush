@@ -210,7 +210,8 @@ namespace TiltBrush
 
         private static PeltzerFile BuildBlocksSelection(ConversionSources selected, Matrix4x4 worldToModel)
         {
-            var result = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
+            var canvas = App.Scene.ActiveCanvas;
+            var result = BlocksPalette.Empty(LayerBlocksModel(canvas) == null ? canvas.PaletteState?.Draft : null);
             var reserved = BlocksModelImporter.ReservedMaterialIds(result);
             var sourceGroups = new Dictionary<SketchGroupTag, int>();
             int nextGroup = 1;
@@ -395,7 +396,6 @@ namespace TiltBrush
                 if (slot == meshes.Count) meshes.Add(copy);
                 else meshes[slot] = copy;
             }
-            PruneUnusedBlocksMaterials(materials, meshes);
             if (materials.Count > SerializationConsts.MAX_MATERIALS_PER_FILE) return null;
             if (selectedSlots != null)
             {

@@ -665,6 +665,10 @@ namespace TiltBrush
     [Serializable]
     public class LayerMetadata
     {
+        // Only layers with a prepared palette but no geometry use an empty .blocks payload.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool HasEmptyBlocksModel;
+
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string Name;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]

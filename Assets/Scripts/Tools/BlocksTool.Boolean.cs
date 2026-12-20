@@ -82,7 +82,7 @@ namespace TiltBrush
                     // source IDs while the controller moves over the same model.
                     m_Reserved ??= m_SourceIds;
                     m_Material = BlocksModelImporter.PaintMaterial(Result, candidate.Color, ref m_Reserved,
-                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish);
+                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish, BlocksPalette.Active.Selected);
                     m_SourceIds ??= m_Reserved;
                     m_Cutter = shape.CloneTransformed(candidate.CutterInModel, 0, MMesh.GROUP_NONE,
                         Vector3.zero, Quaternion.identity, _ => m_Material.materialId);
@@ -417,8 +417,6 @@ namespace TiltBrush
                 if (unchanged) { batch.Result = null; continue; }
                 if (result.meshes == null) throw new InvalidOperationException("Invalid Boolean geometry or size limit.");
                 m_PaintUnchanged = false;
-                if (result.materials != source.materials)
-                    ModelWidget.PruneUnusedBlocksMaterials(result.materials, result.meshes);
                 if (commit) continue;
                 if (m_BooleanBudget.Expired(start)) return;
                 if (batch.Widget == null) batch.Preview.BuildPlacement(result, gameObject.layer);

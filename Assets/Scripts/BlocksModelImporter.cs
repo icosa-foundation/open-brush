@@ -96,20 +96,35 @@ namespace TiltBrush
             return ids;
         }
 
-        // Each imported model has its own material IDs. Reuse native slots by ID
-        // and custom paint by RGB, reserving missing entries referenced by faces.
+        // Import entries in table order. Distinct materials can have identical values.
+        // A custom default only takes over a slot in a new, empty destination.
         internal static Func<Face, int> MaterialMap(PeltzerFile source, PeltzerFile destination,
             HashSet<int> reserved)
         {
             var mapped = new Dictionary<int, int>();
+            bool empty = destination.meshes.Count == 0 && destination.materials.Count == 0;
+            foreach (var entry in source.materials)
+            {
+                if (entry.materialId < 32) continue;
+                int id = entry.materialId;
+                if (!destination.materials.Contains(entry))
+                {
+                    if (reserved.Contains(id)) id = NextMaterialId(reserved);
+                    destination.materials.Add(new PeltzerMaterial(id, entry.color, entry.finish)
+                    {
+                        replacesSwatch = empty ? entry.replacesSwatch : null
+                    });
+                    reserved.Add(id);
+                }
+                mapped.Add(entry.materialId, id);
+            }
             return face =>
             {
                 int old = face.properties.materialId;
                 if (mapped.TryGetValue(old, out int id)) return id;
-                var material = IsNativeMaterial(old)
+                var material = IsNativeMaterial(old) && !destination.materials.Exists(m => m.replacesSwatch == old)
                     ? source.materials.Find(m => m.materialId == old) ?? new PeltzerMaterial(old, FaceRgb(old, 0xffffff))
-                    : PaintMaterial(destination, FaceColor(source, face), reserved,
-                        finish: source.materials.Find(m => m.materialId == old)?.finish);
+                    : PaintMaterial(destination, FaceColor(source, face), reserved);
                 id = material.materialId;
                 if (!destination.materials.Exists(m => m.materialId == id)) destination.materials.Add(material);
                 reserved.Add(id);
@@ -119,13 +134,13 @@ namespace TiltBrush
         }
 
         internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color, HashSet<int> reserved = null,
-            BlocksMaterialChoice choice = BlocksMaterialChoice.Color, PeltzerFinish? finish = null) =>
-            PaintMaterial(document, color, ref reserved, choice, finish);
+            BlocksMaterialChoice choice = BlocksMaterialChoice.Color, PeltzerFinish? finish = null,
+            PeltzerMaterial selected = null) => PaintMaterial(document, color, ref reserved, choice, finish, selected);
 
         // Build the set only if the sample needs a new custom colour. Multiple
         // pointer colours can then share one scan of the document.
         internal static PeltzerMaterial PaintMaterial(PeltzerFile document, Color32 color,
-            ref HashSet<int> reserved, BlocksMaterialChoice choice, PeltzerFinish? finish)
+            ref HashSet<int> reserved, BlocksMaterialChoice choice, PeltzerFinish? finish, PeltzerMaterial selected = null)
         {
             if (choice != BlocksMaterialChoice.Color)
             {
@@ -133,16 +148,25 @@ namespace TiltBrush
                 return document.materials.Find(m => m.materialId == nativeId) ?? new PeltzerMaterial(nativeId, 0xffffff);
             }
             int rgb = (color.r << 16) | (color.g << 8) | color.b;
+            // Identity wins over equality, except for colour-shifted symmetry copies
+            // and foreign models whose IDs belong to a different material table.
+            if (selected != null && selected.color == rgb && selected.finish.Equals(finish) &&
+                document.materials.Contains(selected)) return selected;
             int id = finish.HasValue ? -1 : PeltzerMaterial.PaletteId(rgb);
-            if (id >= 0) return document.materials.Find(m => m.materialId == id) ?? new PeltzerMaterial(id, rgb);
+            if (id >= 0 && !document.materials.Exists(m => m.replacesSwatch == id)) return document.materials.Find(m => m.materialId == id) ?? new PeltzerMaterial(id, rgb);
             // Reserve the native palette and special materials. Store arbitrary Open Brush RGB
             // colors in the native file's material table, which travels with the sketch.
             var existing = document.materials.Find(m => m.materialId >= 32 && m.color == rgb && m.finish.Equals(finish));
             if (existing != null) return existing;
             reserved ??= ReservedMaterialIds(document);
-            id = 32;
+            return new PeltzerMaterial(NextMaterialId(reserved), rgb, finish);
+        }
+
+        internal static int NextMaterialId(HashSet<int> reserved)
+        {
+            int id = 32;
             while (reserved.Contains(id)) ++id;
-            return new PeltzerMaterial(id, rgb, finish);
+            return id;
         }
 
         // Allocate from a snapshot of the destination, including erased slots.

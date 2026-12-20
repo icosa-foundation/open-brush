@@ -267,7 +267,7 @@ namespace TiltBrush
                 {
                     Preview.ResetPieces();
                     var result = ModelWidget.PaintBlocksFaces(source, Targets, whole,
-                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish);
+                        App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish, BlocksPalette.Active.Selected);
                     if (preview && result != null)
                         Preview.Build(Widget, source, result.meshes, palette: result.materials);
                     else if (!preview && Widget.ApplyBlocksRevision(source, result, stroke))

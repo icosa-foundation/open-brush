@@ -186,6 +186,23 @@ namespace TiltBrush
             {
                 m_WidgetLinks ??= new WidgetLinkSaveContext(SymmetryWidgetGroup.ActiveWidgets, false);
                 metadata.ModelIndex = MetadataUtils.GetTiltModelsWithPayloads(m_GroupIdMapping, out m_EmbeddedModelPayloads, m_WidgetLinks);
+                int layerIndex = 0;
+                foreach (var canvas in App.Scene.LayerCanvases)
+                {
+                    var draft = canvas.PaletteState?.Draft;
+                    if (draft != null && ModelWidget.LayerBlocksModel(canvas) == null)
+                    {
+                        metadata.Layers[layerIndex].HasEmptyBlocksModel = true;
+                        var payload = new MetadataUtils.EmbeddedModelPayload
+                        {
+                            FilePath = BlocksPalette.EmptyPath(layerIndex),
+                            Bytes = BlocksModelImporter.Write(draft)
+                        };
+                        Array.Resize(ref m_EmbeddedModelPayloads, (m_EmbeddedModelPayloads?.Length ?? 0) + 1);
+                        m_EmbeddedModelPayloads[m_EmbeddedModelPayloads.Length - 1] = payload;
+                    }
+                    ++layerIndex;
+                }
                 metadata.EditableModelDefinitions = MetadataUtils.GetEditableModelDefinitions();
                 metadata.EditableModelIndex = MetadataUtils.GetTiltEditableModels(m_GroupIdMapping, m_WidgetLinks);
                 metadata.LightIndex = MetadataUtils.GetTiltLights(m_GroupIdMapping, m_WidgetLinks);

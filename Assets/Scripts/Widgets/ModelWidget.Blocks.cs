@@ -88,7 +88,7 @@ namespace TiltBrush
         private string LayerEditIssue(CanvasScript canvas) =>
             BlocksTool.CanTarget(this, canvas) ? null : "Deselect or unpin the layer's Blocks model before editing it.";
 
-        private bool CanExtendBlocksModel(CanvasScript canvas)
+        internal bool CanExtendBlocksModel(CanvasScript canvas)
         {
             var issue = LayerEditIssue(canvas);
             if (issue == null) return true;
@@ -164,7 +164,7 @@ namespace TiltBrush
             BlocksMaterialChoice material, PeltzerFinish? finish)
         {
             var result = source == null
-                ? new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>())
+                ? BlocksPalette.Empty(App.Scene.ActiveCanvas.PaletteState?.Draft)
                 : new PeltzerFile(source.metadata, source.zoomFactor,
                     new List<PeltzerMaterial>(source.materials), new List<MMesh>(source.meshes));
             var ids = BlocksModelImporter.MeshIds(result);
@@ -172,13 +172,12 @@ namespace TiltBrush
             var reserved = BlocksModelImporter.ReservedMaterialIds(result);
             foreach (var placement in placements)
             {
-                var paint = BlocksModelImporter.PaintMaterial(result, placement.Color, reserved, material, finish);
+                var paint = BlocksModelImporter.PaintMaterial(result, placement.Color, reserved, material, finish,
+                    BlocksPalette.Active.Selected);
                 if (reserved.Add(paint.materialId)) result.materials.Add(paint);
                 result.meshes.Add(CopyBlocksPart(shape, ids.Next(), MMesh.GROUP_NONE,
                     worldToNative * placement.Frame, _ => paint.materialId, origin));
             }
-            if (source != null && result.materials.Count > source.materials.Count)
-                PruneUnusedBlocksMaterials(result.materials, result.meshes);
             return result;
         }
 
@@ -312,7 +311,7 @@ namespace TiltBrush
         // colours before creating any replacement meshes or updating the widget.
         internal static PeltzerFile PaintBlocksFaces(PeltzerFile source,
             IReadOnlyList<(BlocksTool.FaceHit Hit, Color32 Color)> hits, bool wholeMesh,
-            BlocksMaterialChoice choice, PeltzerFinish? finish)
+            BlocksMaterialChoice choice, PeltzerFinish? finish, PeltzerMaterial selected = null)
         {
             var result = new PeltzerFile(source.metadata, source.zoomFactor, source.materials,
                 new List<MMesh>(source.meshes));
@@ -323,7 +322,7 @@ namespace TiltBrush
             {
                 if (!hit.Matches(source)) return null;
                 int slot = hit.DocumentIndex;
-                var material = BlocksModelImporter.PaintMaterial(result, color, ref reserved, choice, finish);
+                var material = BlocksModelImporter.PaintMaterial(result, color, ref reserved, choice, finish, selected);
                 int id = material.materialId;
                 if (!result.materials.Exists(m => m.materialId == id))
                 {
@@ -358,7 +357,6 @@ namespace TiltBrush
                 }
             }
             if (!changed) return null;
-            if (result.materials != source.materials) PruneUnusedBlocksMaterials(result.materials, result.meshes);
             return result;
         }
 
@@ -451,17 +449,6 @@ namespace TiltBrush
         private static List<MMesh> ReplacePart(PeltzerFile source, int index, MMesh edited) =>
             edited == null ? null : new List<MMesh>(source.meshes) { [index] = edited };
 
-        // Work on the new revision's table only. A palette filled by earlier
-        // paint or delete operations need not prevent adding a visible color.
-        internal static void PruneUnusedBlocksMaterials(List<PeltzerMaterial> materials, List<MMesh> meshes)
-        {
-            if (materials.Count <= SerializationConsts.MAX_MATERIALS_PER_FILE) return;
-            var used = new HashSet<int>();
-            foreach (var mesh in meshes)
-                foreach (var face in mesh.GetFaces()) used.Add(face.properties.materialId);
-            materials.RemoveAll(material => !used.Contains(material.materialId));
-        }
-
         // An edit can retain a selection by adding its new document indices to
         // selectedSlots. Layer adoption remaps them to their final display slots.
         internal bool EditBlocksMeshes(Func<PeltzerFile, List<MMesh>> edit, PeltzerMaterial material = null,
@@ -475,7 +462,6 @@ namespace TiltBrush
                 if (material != null && !materials.Exists(m => m.materialId == material.materialId))
                 {
                     materials = new List<PeltzerMaterial>(materials) { material };
-                    PruneUnusedBlocksMaterials(materials, meshes);
                 }
                 return new PeltzerFile(source.metadata, source.zoomFactor, materials, meshes);
             }, selectedSlots, stroke);
@@ -564,7 +550,8 @@ namespace TiltBrush
             var template = Model.BlocksSource;
             var previous = EditableBlocksDocument ?? template;
             var next = document ?? template;
-            if (TryRepaintOwnedMesh(EditableBlocksDocument, document) || OnlyGroupsChanged(previous, next))
+            if (ApplyPaletteChange(previous, next) || TryRepaintOwnedMesh(EditableBlocksDocument, document) ||
+                OnlyGroupsChanged(previous, next))
             {
                 EditableBlocksDocument = document;
                 BlocksSnapshotOnly = snapshotOnly;
@@ -800,8 +787,48 @@ namespace TiltBrush
             }
         }
 
+        // Keep live slider changes widget-local. Imported materials can be shared
+        // with other instances, and caching each intermediate value would leak them.
+        private readonly Dictionary<int, Material> m_LinkedFinishes = new();
+
+        private bool ApplyPaletteChange(PeltzerFile previous, PeltzerFile next)
+        {
+            if (previous.meshes != next.meshes || previous.materials == next.materials) return false;
+            // Duplicating a swatch or undoing that duplication affects no faces.
+            if (previous.materials.Count != next.materials.Count) return true;
+            for (int i = 0; i < next.materials.Count; ++i)
+            {
+                var entry = next.materials[i];
+                var old = previous.materials[i];
+                if (entry == old) continue;
+                if (old.materialId != entry.materialId || !old.finish.HasValue || !entry.finish.HasValue)
+                    return false;
+
+                int id = entry.materialId;
+                var settings = BlocksModelImporter.Settings(entry.finish.Value);
+                var color = BlocksPalette.ColorOf(entry);
+                if (!m_LinkedFinishes.TryGetValue(id, out var material))
+                    m_LinkedFinishes.Add(id, MeshEditing.EditableModelMaterialRenderer.Create(settings, color));
+                else MeshEditing.EditableModelMaterialRenderer.Apply(material, settings, color);
+                bool shellChanged = BlocksModelImporter.NeedsShell(old.finish) != BlocksModelImporter.NeedsShell(entry.finish);
+                Dictionary<int, PeltzerMaterial> colors = null;
+                List<Renderer> expanded = null;
+                foreach (var part in m_ModelInstance.GetComponentsInChildren<BlocksMeshPart>(true))
+                {
+                    if (Array.IndexOf(part.MaterialSlots, id) < 0 ||
+                        (m_SnapGhost != null && part.transform.IsChildOf(m_SnapGhost))) continue;
+                    if (shellChanged)
+                        BlocksModelImporter.UpdateShell(part, part.MaterialSlots,
+                            colors ??= next.materials.ToDictionary(m => m.materialId));
+                    UpdateBlocksMaterialSlots(part, part.MaterialSlots, colors, ref expanded, id);
+                }
+                if (expanded != null) m_WidgetRenderers = expanded.ToArray();
+            }
+            return true;
+        }
+
         private void UpdateBlocksMaterialSlots(BlocksMeshPart part, int[] slots, Dictionary<int, PeltzerMaterial> colors,
-            ref List<Renderer> expandedRenderers)
+            ref List<Renderer> expandedRenderers, int refreshId = -1)
         {
             var renderer = part.GetComponent<MeshRenderer>();
             Material[] previous = renderer.sharedMaterials;
@@ -826,20 +853,26 @@ namespace TiltBrush
                 // Never cache a sibling's transient highlight as the original material.
                 // A ghost keeps the override even as paint adds or removes slots.
                 int old = isGhost ? 0 : register ? -1 : Array.IndexOf(part.MaterialSlots, slots[i]);
-                if (old >= 0)
+                if (old >= 0 && slots[i] != refreshId)
                 {
                     materials[i] = previous[old];
                     if (instances != null) instances[i] = previousInstances[old];
                     continue;
                 }
 
-                var material = BlocksModelImporter.ResolveMaterial(slots[i], colors, Model);
+                var material = slots[i] == refreshId ? m_LinkedFinishes[refreshId] :
+                    BlocksModelImporter.ResolveMaterial(slots[i], colors, Model);
                 materials[i] = material;
                 if (instances == null) continue;
                 if (!m_BlocksKeywordMaterials.TryGetValue(material, out var instance))
                 {
                     instance = new Material(material);
                     m_BlocksKeywordMaterials.Add(material, instance);
+                }
+                else if (slots[i] == refreshId)
+                {
+                    instance.shader = material.shader;
+                    instance.CopyPropertiesFromMaterial(material);
                 }
                 instance.shaderKeywords = material.shaderKeywords;
                 foreach (var keyword in m_Keywords) instance.EnableKeyword(keyword);
@@ -859,6 +892,8 @@ namespace TiltBrush
         {
             foreach (var material in m_BlocksKeywordMaterials.Values) Destroy(material);
             m_BlocksKeywordMaterials.Clear();
+            foreach (var material in m_LinkedFinishes.Values) Destroy(material);
+            m_LinkedFinishes.Clear();
             foreach (var mesh in m_BlocksMeshes.Values) Destroy(mesh);
             m_BlocksMeshes.Clear();
         }
