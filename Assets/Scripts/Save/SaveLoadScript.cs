@@ -1070,9 +1070,12 @@ namespace TiltBrush
             IEnumerator<Timeslice> timeslicedConstructor;
             SketchSnapshot snapshot = new SketchSnapshot(
                 m_JsonSerializer, m_SaveIconCapture, out timeslicedConstructor, false);
-            while (timeslicedConstructor.MoveNext())
+            using (timeslicedConstructor)
             {
-                yield return timeslicedConstructor.Current;
+                while (timeslicedConstructor.MoveNext())
+                {
+                    yield return timeslicedConstructor.Current;
+                }
             }
             snapshot.Thumbnail = m_AutosaveThumbnailBytes;
 
@@ -1109,8 +1112,10 @@ namespace TiltBrush
         {
             if (m_AutosaveCoroutine != null)
             {
-                StopCoroutine(m_AutosaveCoroutine);
+                var autosave = m_AutosaveCoroutine;
                 m_AutosaveCoroutine = null;
+                StopCoroutine(autosave);
+                autosave.Dispose(); // Release pending stroke copies and timeline drawing leases.
             }
         }
 
