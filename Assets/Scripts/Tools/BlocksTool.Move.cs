@@ -231,7 +231,6 @@ namespace TiltBrush
             return false;
         }
 
-        private readonly List<FaceHit> m_SuppressedMeshHits = new();
 
         private static bool ContainsGroup(List<FaceHit> hits, FaceHit group)
         {
@@ -242,14 +241,10 @@ namespace TiltBrush
 
         private void SweepMeshGroups(bool record)
         {
-            // A stationary mirror must not immediately reselect the group
-            // just undone, or block a different pointer entering a new group.
-            for (int i = m_SuppressedMeshHits.Count - 1; i >= 0; --i)
-                if (!ContainsGroup(m_SpatialHits, m_SuppressedMeshHits[i])) m_SuppressedMeshHits.RemoveAt(i);
             int first = m_Selection.Count;
             foreach (var hit in m_SpatialHits)
             {
-                if (MeshSelected(hit) || ContainsGroup(m_SuppressedMeshHits, hit)) continue;
+                if (MeshSelected(hit)) continue;
                 AppendMeshGroup(hit, m_Selection);
             }
             if (m_Selection.Count == first) return;
@@ -449,7 +444,7 @@ namespace TiltBrush
             }
             if (m_Sweeping)
             {
-                if ((down || held) && (desktop || !HandleSweepHistory(hover)))
+                if ((down || held) && (desktop || !HandleSweepHistory()))
                     SweepMeshGroups(record: !desktop);
                 if (!held) EndSweep();
             }

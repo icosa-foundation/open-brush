@@ -18,7 +18,7 @@ namespace TiltBrush
         // history out of the sketch command stack, including redo after removing a group.
         private readonly List<(int index, List<FaceHit> picks)> m_SweepSteps = new();
         private int m_SweepCursor;
-        private FaceHit m_SuppressedPick;
+        private readonly List<FaceHit> m_SuppressedPicks = new();
         // A sweep is confined to one widget. Keep its order in m_Selection,
         // but don't rescan every previous patch when the tip reaches a new one.
         private readonly HashSet<(MMesh, Element, int, int)> m_SweptElements = new();
@@ -81,10 +81,9 @@ namespace TiltBrush
             m_SweepTrail.Clear();
             m_Sweeping = false;
             m_SweepSteps.Clear();
-            m_SuppressedMeshHits.Clear();
+            m_SuppressedPicks.Clear();
             m_SweptElements.Clear();
             m_SweepCursor = 0;
-            m_SuppressedPick = default;
         }
 
         private void RecordSweepStep(int index, int count)
@@ -96,7 +95,7 @@ namespace TiltBrush
             m_SweepCursor++;
         }
 
-        private bool HandleSweepHistory(FaceHit hover)
+        private bool HandleSweepHistory()
         {
             var wand = InputManager.Wand;
             bool undo = wand.IsTrackedObjectValid && wand.GetCommandDown(InputManager.SketchCommands.Undo);
@@ -122,22 +121,40 @@ namespace TiltBrush
                     if (!MeshMode)
                         foreach (var pick in step.picks) m_SweptElements.Remove(ElementKey(pick));
                 }
-                // Do not immediately reapply a pick still beneath the brush.
-                if (MeshMode)
+                // Only suppress targets from the undone sample that are still
+                // under a pointer. Other tips can continue the same sweep.
+                if (undo)
                 {
-                    if (undo)
-                        foreach (var hit in m_SpatialHits)
-                            if (ContainsGroup(step.picks, hit) && !ContainsGroup(m_SuppressedMeshHits, hit))
-                                m_SuppressedMeshHits.Add(hit);
+                    foreach (var hit in m_SpatialHits)
+                    {
+                        if (Suppressed(hit)) continue;
+                        foreach (var pick in step.picks)
+                        {
+                            if (!SamePickTarget(hit, pick)) continue;
+                            m_SuppressedPicks.Add(hit);
+                            break;
+                        }
+                    }
                 }
-                else m_SuppressedPick = hover;
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Wand, 0.05f);
                 return true;
             }
 
-            if (m_SuppressedPick.Face == null) return false;
-            if (hover.Face != null && SameSweepPick(hover, m_SuppressedPick)) return true;
-            m_SuppressedPick = default;
+            for (int i = m_SuppressedPicks.Count - 1; i >= 0; --i)
+            {
+                bool touching = false;
+                foreach (var hit in m_SpatialHits)
+                    if (SameSweepPick(hit, m_SuppressedPicks[i])) { touching = true; break; }
+                if (!touching) m_SuppressedPicks.RemoveAt(i);
+            }
+            if (m_SuppressedPicks.Count > 0) m_SpatialHits.RemoveAll(Suppressed);
+            return m_SpatialHits.Count == 0;
+        }
+
+        private bool Suppressed(FaceHit hit)
+        {
+            foreach (var previous in m_SuppressedPicks)
+                if (SameSweepPick(hit, previous)) return true;
             return false;
         }
 
@@ -340,7 +357,7 @@ namespace TiltBrush
 
         private readonly List<FaceHit> m_RemovalHits = new();
 
-        private bool SameRemovalTarget(FaceHit a, FaceHit b) =>
+        private bool SamePickTarget(FaceHit a, FaceHit b) =>
             MeshMode ? SameMeshGroup(a, b) : SameElement(a, b);
 
         private bool RemoveReleasedPicks(bool desktop, FaceHit hover)
@@ -373,7 +390,7 @@ namespace TiltBrush
                     var contact = m_RemovalHits[i];
                     bool held = false;
                     foreach (var hit in m_SpatialHits)
-                        if (hit.Pointer == contact.Pointer && SameRemovalTarget(contact, hit)) { held = true; break; }
+                        if (hit.Pointer == contact.Pointer && SamePickTarget(contact, hit)) { held = true; break; }
                     if (!held) m_RemovalHits.RemoveAt(i);
                 }
                 if (!wand.GetCommandUp(command))
@@ -394,7 +411,7 @@ namespace TiltBrush
             bool SelectedForRemoval(FaceHit item)
             {
                 foreach (var contact in m_RemovalHits)
-                    if (SameRemovalTarget(item, contact)) return true;
+                    if (SamePickTarget(item, contact)) return true;
                 return false;
             }
         }
@@ -536,7 +553,7 @@ namespace TiltBrush
             if (m_Sweeping)
             {
                 if (!held) EndSweep();
-                else if ((desktop || !HandleSweepHistory(hit)) && found &&
+                else if ((desktop || !HandleSweepHistory()) && found &&
                     (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget))
                 {
                     int first = m_Selection.Count;
