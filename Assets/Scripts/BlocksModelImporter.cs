@@ -96,6 +96,19 @@ namespace TiltBrush
             return ids;
         }
 
+        // While editing an imported mesh, previews need a collision-free ID in
+        // that mesh's table. Restore the exact layer entry on adoption, even when
+        // several swatches have identical values.
+        private sealed class ImportedPaint : PeltzerMaterial
+        {
+            internal readonly PeltzerMaterial LayerEntry;
+
+            internal ImportedPaint(int id, PeltzerMaterial entry) : base(id, entry.color, entry.finish)
+            {
+                LayerEntry = entry;
+            }
+        }
+
         // Import entries in table order. Distinct materials can have identical values.
         // A custom default only takes over a slot in a new, empty destination.
         internal static Func<Face, int> MaterialMap(PeltzerFile source, PeltzerFile destination,
@@ -107,7 +120,9 @@ namespace TiltBrush
             {
                 if (entry.materialId < 32) continue;
                 int id = entry.materialId;
-                if (!destination.materials.Contains(entry))
+                if (entry is ImportedPaint paint && destination.materials.Contains(paint.LayerEntry))
+                    id = paint.LayerEntry.materialId;
+                else if (!destination.materials.Contains(entry))
                 {
                     if (reserved.Contains(id)) id = NextMaterialId(reserved);
                     destination.materials.Add(new PeltzerMaterial(id, entry.color, entry.finish)
@@ -148,10 +163,15 @@ namespace TiltBrush
                 return document.materials.Find(m => m.materialId == nativeId) ?? new PeltzerMaterial(nativeId, 0xffffff);
             }
             int rgb = (color.r << 16) | (color.g << 8) | color.b;
-            // Identity wins over equality, except for colour-shifted symmetry copies
-            // and foreign models whose IDs belong to a different material table.
-            if (selected != null && selected.color == rgb && selected.finish.Equals(finish) &&
-                document.materials.Contains(selected)) return selected;
+            // Shifted symmetry copies still resolve from their own RGB values.
+            if (selected != null && selected.materialId >= 32 && selected.color == rgb && selected.finish.Equals(finish))
+            {
+                if (document.materials.Contains(selected)) return selected;
+                var local = document.materials.Find(m => m is ImportedPaint p && p.LayerEntry == selected);
+                if (local != null) return local;
+                reserved ??= ReservedMaterialIds(document);
+                return new ImportedPaint(NextMaterialId(reserved), selected);
+            }
             int id = finish.HasValue ? -1 : PeltzerMaterial.PaletteId(rgb);
             if (id >= 0 && !document.materials.Exists(m => m.replacesSwatch == id)) return document.materials.Find(m => m.materialId == id) ?? new PeltzerMaterial(id, rgb);
             // Reserve the native palette and special materials. Store arbitrary Open Brush RGB

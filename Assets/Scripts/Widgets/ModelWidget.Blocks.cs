@@ -498,6 +498,15 @@ namespace TiltBrush
                 var frame = BlocksDisplayFrame();
                 return destination.AbsorbBlocksDocument(after, frame, this, selectedSlots, stroke);
             }
+            if (destination == null && Canvas.PaletteState?.Draft is { } draft)
+            {
+                after = BlocksPalette.Adopt(draft, after);
+                if (after.SerializationLimitError(source) is { } issue)
+                {
+                    OutputWindowScript.Error(issue);
+                    return false;
+                }
+            }
             // Native imports already carry their original polygon topology.
             var command = new EditBlocksMeshCommand(this, after);
             if (absorbed != null)

@@ -146,6 +146,29 @@ namespace TiltBrush
             new(new Metadata("", "", ""), 1, draft == null ? new List<PeltzerMaterial>() :
                 new List<PeltzerMaterial>(draft.materials), new List<MMesh>());
 
+        // A native .blocks import can become the first editable model on a
+        // layer without going through placement or Convert. Keep its native frame.
+        internal static PeltzerFile Adopt(PeltzerFile draft, PeltzerFile source)
+        {
+            var result = new PeltzerFile(source.metadata, source.zoomFactor,
+                new List<PeltzerMaterial>(draft.materials), new List<MMesh>(source.meshes));
+            var map = BlocksModelImporter.MaterialMap(source, result,
+                new HashSet<int>(draft.materials.Select(m => m.materialId)));
+            for (int i = 0; i < result.meshes.Count; ++i)
+            {
+                var mesh = result.meshes[i];
+                Dictionary<int, int> changes = null;
+                foreach (var face in mesh.GetFaces())
+                {
+                    int id = map(face);
+                    if (id != face.properties.materialId)
+                        (changes ??= new Dictionary<int, int>()).Add(face.id, id);
+                }
+                if (changes != null) result.meshes[i] = mesh.PaintFaces(changes);
+            }
+            return result;
+        }
+
         internal void Edit(Color32 color, PeltzerFinish? finish, object gesture, bool duplicate = false)
         {
             if (m_Canvas == null || App.Scene.ActiveCanvas != m_Canvas) return;
