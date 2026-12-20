@@ -748,6 +748,7 @@ namespace TiltBrush.FrameAnimation
             using var projection = TransformProjectionMarker.Auto();
             var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(edits.Strokes.Count);
             bool changedBrush = false;
+            bool replacedWidest = false;
             float biggest = 0;
             // The common single-stroke case only needs one reference lookup.
             bool single = edits.Strokes.Count == 1;
@@ -763,11 +764,22 @@ namespace TiltBrush.FrameAnimation
                 changedBrush |= stroke.Brush != previous.Strokes[i].Brush;
                 replacements.Add(i, stroke);
                 biggest = Mathf.Max(biggest, width);
+                // The packing scale can only shrink if this batch replaces a previous
+                // maximum. Check the old points of the edited strokes first.
+                if (!replacedWidest && biggest < previous.BiggestStroke)
+                {
+                    foreach (var point in previous.Strokes[i].Points)
+                    {
+                        if (point.Width != previous.BiggestStroke) continue;
+                        replacedWidest = true;
+                        break;
+                    }
+                }
             }
             if (replacements.Count == 0 || replacements.Count != edits.Strokes.Count) return false;
 
-            // Scaling down the widest stroke can change the packing scale. Check retained
-            // widths only until we find another stroke at the old maximum.
+            if (!replacedWidest) biggest = Mathf.Max(biggest, previous.BiggestStroke);
+            // When shrinking a maximum, stop as soon as a retained stroke ties it.
             for (int i = 0; i < after.Length && biggest < previous.BiggestStroke; ++i)
             {
                 if (replacements.ContainsKey(i)) continue;
