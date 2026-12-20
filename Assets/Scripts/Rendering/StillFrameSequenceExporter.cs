@@ -120,9 +120,6 @@ namespace TiltBrush
 
             m_LastCaptureTime = currentTime;
 
-            string frameFileName = string.Format($"{m_BaseFileName}_frame_{m_FrameCount + 1:D6}.{FilenameExtension}");
-            string frameFilePath = Path.Combine(m_DirectoryPath, frameFileName);
-
             // Create a render texture for the screenshot
             RenderTexture renderTexture = m_ScreenshotManager.CreateTemporaryTargetForSave(m_Width, m_Height);
 
@@ -133,10 +130,7 @@ namespace TiltBrush
                     renderTexture,
                     includePostProcessing: includePostProcessing);
 
-                byte[] frameData = ScreenshotManager.SaveToMemory(renderTexture, UsePng); // false = JPG
-                File.WriteAllBytes(frameFilePath, frameData);
-
-                m_FrameCount++;
+                SubmitFrame(renderTexture);
             }
             catch (System.Exception e)
             {
@@ -147,6 +141,14 @@ namespace TiltBrush
                 RenderTexture.ReleaseTemporary(renderTexture);
             }
         }
+        internal void SubmitFrame(RenderTexture frame)
+        {
+            if (!m_IsCapturing) throw new System.InvalidOperationException("Frame sequence is inactive.");
+            string filename = $"{m_BaseFileName}_frame_{m_FrameCount + 1:D6}.{FilenameExtension}";
+            File.WriteAllBytes(Path.Combine(m_DirectoryPath, filename), ScreenshotManager.SaveToMemory(frame, UsePng));
+            ++m_FrameCount;
+        }
+
         public string FilenameExtension => UsePng ? "png" : "jpg";
         public bool UsePng => App.UserConfig.Video.UsePngForFrameSequence;
 

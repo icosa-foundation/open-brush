@@ -42,6 +42,22 @@ namespace TiltBrush
 
         private bool m_isPlayingBack = false;
         private bool m_isCapturing = false;
+        private bool m_ManualFrames;
+        internal bool ManualFrameFailed { get; private set; }
+        internal bool CanSubmitFrame => m_isCapturing && m_ManualFrames && !ManualFrameFailed &&
+            m_pendingReadbacks.Count == 0 && m_bufferedVideoFrames.Count == 0;
+        internal int CaptureWidth => m_width;
+        internal int CaptureHeight => m_height;
+
+        // Keep one explicit frame in flight. Its render target can be reused
+        // once Update has handed the readback to the encoder.
+        internal void SubmitFrame(RenderTexture target)
+        {
+            if (!CanSubmitFrame || target.width != m_width || target.height != m_height)
+                throw new System.InvalidOperationException("Invalid explicit video frame.");
+            m_pendingReadbacks.Enqueue(AsyncGPUReadback.Request(target, 0, TextureFormat.RGBA32));
+            ++m_videoFrameCount;
+        }
         private bool m_isSaving = false;
         private bool m_isCapturingAudio = false;
 
@@ -432,7 +448,7 @@ namespace TiltBrush
         // Launch the encoder targeting the given file path.
         // Return true on success, false if capture could not start.
         public bool StartCapture(string filePath, int audioSampleRate, bool captureAudio, bool blocking,
-                                 float fps)
+                                 float fps, bool manualFrames = false)
         {
             if (m_isCapturing)
             {
@@ -444,6 +460,8 @@ namespace TiltBrush
                 m_ffmpegVideoReader.Stop();
             }
 
+            m_ManualFrames = manualFrames;
+            ManualFrameFailed = false;
             m_FPS = (decimal)fps;
 
             m_audioBuffer.SetSampleRates(m_FPS, audioSampleRate);
@@ -945,6 +963,7 @@ namespace TiltBrush
                 }
                 if (request.hasError)
                 {
+                    ManualFrameFailed = m_ManualFrames;
                     UnityEngine.Debug.LogWarning("VideoRecorder: GPU readback failed, frame dropped.");
                     continue;
                 }
@@ -952,6 +971,7 @@ namespace TiltBrush
                 NativeArray<Color32> data = request.GetData<Color32>();
                 if (data.Length != m_width * m_height)
                 {
+                    ManualFrameFailed = m_ManualFrames;
                     UnityEngine.Debug.LogWarning(
                         $"VideoRecorder: frame size {request.width}x{request.height} does not match " +
                         $"{m_width}x{m_height}, frame dropped.");
@@ -994,7 +1014,7 @@ namespace TiltBrush
                 BlitPlaybackFrame(target);
                 return;
             }
-            if (!m_isCapturing)
+            if (!m_isCapturing || m_ManualFrames)
             {
                 return;
             }
