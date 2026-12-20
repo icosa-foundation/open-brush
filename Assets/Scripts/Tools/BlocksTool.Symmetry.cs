@@ -12,24 +12,24 @@ namespace TiltBrush
     {
         private readonly List<Matrix4x4> m_SymmetryMatrices = new();
         private readonly List<FaceHit> m_SpatialHits = new();
-        private readonly Dictionary<(MMesh Mesh, int Id), VertexContact?> m_MirroredContacts = new();
+        private readonly Dictionary<(ModelWidget Widget, MMesh Mesh, int Id), VertexContact?> m_MirroredContacts = new();
 
         private bool IsMovingCorner(MMesh mesh, int id, FaceHit target) =>
             m_MirroredContacts.Count == 0
                 ? mesh == target.Mesh && id == target.Face.vertexIds[target.Index]
-                : m_MirroredContacts.ContainsKey((mesh, id));
+                : m_MirroredContacts.ContainsKey((target.Widget, mesh, id));
 
         // A direct mirrored vertex grab is still a single tip per pointer.
         // Never snap to the starting point of another moving tip.
-        private bool SnapMirroredVertices(Matrix4x4 frame, Vector3 translation)
+        private bool SnapMirroredVertices(Vector3 translation)
         {
             bool changed = false;
             foreach (var hit in m_Selection)
             {
-                var key = (hit.Mesh, hit.Face.vertexIds[hit.Index]);
+                var key = (hit.Widget, hit.Mesh, hit.Face.vertexIds[hit.Index]);
                 var previous = m_MirroredContacts[key];
                 var delta = m_SymmetryMatrices[hit.Pointer].MultiplyVector(translation);
-                var contact = FindVertexContact(hit, frame, delta, true,
+                var contact = FindVertexContact(hit, hit.NativeModelToWorld, delta, true,
                     m_PreviewValid && m_PreviewProjectFaces ? previous : null);
                 changed |= !System.Nullable.Equals(previous, contact);
                 m_MirroredContacts[key] = contact;
@@ -77,7 +77,6 @@ namespace TiltBrush
                 var copy = new Ray(matrix.MultiplyPoint3x4(ray.origin), matrix.MultiplyVector(ray.direction));
                 if (!FindTarget(copy, desktop, reshape, out var hit, toolRadius: surface ? TipRadius : -1,
                     index: m_SnapGeometry, reuseIndexOnly: reuseIndexOnly)) continue;
-                if (ElementMode && m_SpatialHits.Count != 0 && m_SpatialHits[0].Widget != hit.Widget) continue;
                 hit.Pointer = i;
                 m_SpatialHits.Add(hit);
             }
@@ -165,6 +164,7 @@ namespace TiltBrush
                 public Seam Seam;
             }
 
+            private readonly ModelWidget m_Widget;
             private readonly MMesh m_Mesh;
             private readonly Corner[] m_Corners;
             private Dictionary<int, int?> m_Contacts;
@@ -177,7 +177,9 @@ namespace TiltBrush
             internal SymmetricMotion(IEnumerable<FaceHit> picks, Matrix4x4 frame, List<Matrix4x4> matrices,
                 IReadOnlyDictionary<int, Vector3> taperCenters)
             {
-                m_Mesh = picks.First().Mesh;
+                var first = picks.First();
+                m_Widget = first.Widget;
+                m_Mesh = first.Mesh;
                 var inverse = frame.inverse;
                 var planes = new List<Plane>();
                 foreach (var matrix in matrices)
@@ -257,7 +259,7 @@ namespace TiltBrush
             }
 
             public MeshReshape.Motion Apply(Matrix4x4 motion, bool project,
-                Dictionary<(MMesh Mesh, int Id), VertexContact?> contacts, float taper)
+                Dictionary<(ModelWidget Widget, MMesh Mesh, int Id), VertexContact?> contacts, float taper)
             {
                 m_Contacts?.Clear();
                 bool translate = motion.GetColumn(0) == new Vector4(1, 0, 0, 0) &&
@@ -275,7 +277,7 @@ namespace TiltBrush
                     var delta = project && corner.Normal != Vector3.zero ? corner.Offset
                         : corner.Driver.LocalMotion.MultiplyPoint3x4(corner.Start) - corner.Start;
                     var position = corner.Start + corner.Seam.Constrain(delta);
-                    if (project && contacts.Count > 0 && contacts.TryGetValue((m_Mesh, corner.Id), out var snap)
+                    if (project && contacts.Count > 0 && contacts.TryGetValue((m_Widget, m_Mesh, corner.Id), out var snap)
                         && snap is { } contact)
                     {
                         var offset = contact.Local - corner.Start;

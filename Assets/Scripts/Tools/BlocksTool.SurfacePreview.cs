@@ -16,6 +16,7 @@ namespace TiltBrush
         private sealed class PreviewPart
         {
             public FaceHit Hit;
+            public Dictionary<int, PeltzerMaterial> Colors;
             public int[] Vertices;
             public Dictionary<int, Vector3> FaceNormals;
             public Dictionary<Vector3, Vector3> FaceOffsets;
@@ -223,7 +224,6 @@ namespace TiltBrush
 
         private readonly List<PreviewPart> m_PreviewParts = new();
         private readonly BlocksTargetPreview m_RejectedPreview = new();
-        private Dictionary<int, PeltzerMaterial> m_PreviewColors;
         private bool m_ProjectFaces;
         private bool m_GridStep;
         private bool m_PreviewGridStep;
@@ -248,11 +248,11 @@ namespace TiltBrush
             foreach (var group in m_Selection.GroupBy(h =>
                 h.Pointer < m_SymmetryMatrices.Count ? h.Pointer : 0))
             {
-                var seen = new HashSet<(MMesh, int)>();
+                var seen = new HashSet<(Transform, int)>();
                 var sum = Vector3.zero;
                 foreach (var hit in group)
                     foreach (int id in hit.Face.vertexIds)
-                        if (seen.Add((hit.Mesh, id))) sum += hit.Vertex(id);
+                        if (seen.Add((hit.Part, id))) sum += hit.Vertex(id);
                 centers[group.Key] = sum / seen.Count;
             }
             return centers;
@@ -260,19 +260,22 @@ namespace TiltBrush
 
         private void BeginSurfacePreview()
         {
-            var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
-            m_PreviewColors = document.materials.ToDictionary(m => m.materialId);
+            var palettes = new Dictionary<PeltzerFile, Dictionary<int, PeltzerMaterial>>();
             bool symmetric = m_SymmetryMatrices.Count > 1;
             var centers = symmetric && Mode == EditMode.Extrude ? TaperCenters() : null;
-            foreach (var group in m_Selection.GroupBy(h => h.Mesh))
+            // Multiple instances of a catalog model can share the same native mesh.
+            foreach (var group in m_Selection.GroupBy(h => h.Part))
             {
                 var hit = group.First();
+                var document = hit.Widget.EditableBlocksDocument ?? hit.Widget.Model.BlocksSource;
+                if (!palettes.TryGetValue(document, out var colors))
+                    palettes.Add(document, colors = document.materials.ToDictionary(m => m.materialId));
                 var renderer = hit.Part.GetComponent<Renderer>();
                 var slots = hit.Part.TryGetComponent(out BlocksMeshPart nativePart) ?
                     nativePart.MaterialSlots : new[] { 0 };
                 m_PreviewParts.Add(new PreviewPart
                 {
-                    Hit = hit,
+                    Hit = hit, Colors = colors,
                     Vertices = group.SelectMany(ElementIds).Distinct().ToArray(),
                     FaceNormals = Mode == EditMode.Reshape
                         ? MeshReshape.FaceNormals(group.Where(h => h.Kind == Element.Face).Select(h => h.Face))
@@ -324,7 +327,6 @@ namespace TiltBrush
                 if (part.RejectedSurface != null) Destroy(part.RejectedSurface);
             }
             m_PreviewParts.Clear();
-            m_PreviewColors = null;
         }
 
         private void UpdateSurfacePreview(Matrix4x4 motion, float taper, bool held, Vector3 tip)
@@ -357,7 +359,7 @@ namespace TiltBrush
                 bool drewGrab = false;
                 foreach (var part in m_PreviewParts)
                 {
-                    if (part.Hit.Mesh == m_Target.Mesh && !part.WasHidden)
+                    if (SamePartRevision(part.Hit, m_Target) && !part.WasHidden)
                     {
                         var revision = part.Accepted ?? m_Target.Mesh;
                         var hover = m_Target;
@@ -404,41 +406,32 @@ namespace TiltBrush
 
         private void CommitSurfacePreview()
         {
-            var widget = m_Target.Widget;
-            var edits = m_PreviewParts.Where(p => p.Accepted != null).Select(p => (p.Hit, p.Accepted)).ToArray();
-            // A handle edit may be one of several adjustments to the same selection.
-            // Direct grabs and extrusions retain their usual release behaviour.
+            // Handle edits retain the selected loops. A stationary import should
+            // stay untouched even if another pointer moved a different model.
             bool keep = m_MeshHandles.Active != TransformHandles.Handle.None;
+            var canvas = m_Target.Widget.Canvas;
             var picks = keep ? m_Selection.ToArray() : null;
-            List<int> slots = null;
-            Dictionary<int, int> partBySlot = null;
-            if (keep && edits.Length > 0)
+            var targets = new List<FaceHit>(m_PreviewParts.Count);
+            var revisions = new List<MMesh>(m_PreviewParts.Count);
+            var slots = keep ? new List<int>(m_PreviewParts.Count) : null;
+            var partBySlot = keep ? new Dictionary<(ModelWidget, int), int>() : null;
+            var affected = keep ? new HashSet<ModelWidget>() : null;
+            if (keep)
             {
-                slots = new List<int>(m_PreviewParts.Count);
-                partBySlot = new Dictionary<int, int>(m_PreviewParts.Count);
                 foreach (var part in m_PreviewParts)
-                {
-                    partBySlot.Add(part.Hit.DocumentIndex, slots.Count);
-                    slots.Add(part.Hit.DocumentIndex);
-                }
+                    if (part.Accepted != null) affected.Add(part.Hit.Widget);
+                if (affected.Count > 0) affected.Add(ModelWidget.LayerBlocksModel(canvas));
             }
-            var canvas = widget.Canvas;
+            foreach (var part in m_PreviewParts)
+            {
+                var hit = part.Hit;
+                if (part.Accepted == null && (!keep || !affected.Contains(hit.Widget))) continue;
+                partBySlot?.Add((hit.Widget, hit.DocumentIndex), targets.Count);
+                targets.Add(hit);
+                revisions.Add(part.Accepted ?? hit.Mesh);
+            }
             CancelGesture();
-            if (edits.Length == 0)
-            {
-                if (keep) m_Selection.AddRange(picks);
-                return;
-            }
-            bool applied = widget.EditBlocksMeshes(doc =>
-            {
-                var result = new List<MMesh>(doc.meshes);
-                foreach (var (hit, revision) in edits)
-                {
-                    if (!hit.Matches(doc)) return null;
-                    result[hit.DocumentIndex] = revision;
-                }
-                return result;
-            }, selectedSlots: slots);
+            bool applied = targets.Count > 0 && ApplyElementRevisions(targets, revisions, slots);
             if (!keep) return;
             if (!applied)
             {
@@ -446,19 +439,30 @@ namespace TiltBrush
                 return;
             }
 
-            // The edit can adopt the widget into the layer model. Resolve the
-            // remapped slots and retain only elements whose loops survived intact.
             var parts = ResolveMeshSelection(canvas, slots);
             if (parts == null) return;
             foreach (var pick in picks)
             {
-                var hit = parts[partBySlot[pick.DocumentIndex]];
-                if (!hit.Mesh.TryGetFace(pick.Face.id, out hit.Face) ||
-                    (!hit.Mesh.SharesTopology(pick.Mesh) &&
-                     !hit.Face.vertexIds.SequenceEqual(pick.Face.vertexIds))) continue;
+                if (!partBySlot.TryGetValue((pick.Widget, pick.DocumentIndex), out int index))
+                {
+                    if (Current(pick)) m_Selection.Add(pick);
+                    continue;
+                }
+                var hit = parts[index];
+                if (!hit.Mesh.TryGetFace(pick.Face.id, out hit.Face)) continue;
+                hit.Pointer = pick.Pointer;
                 hit.Kind = pick.Kind;
                 hit.Index = pick.Index;
-                hit.Point = hit.Vertex(hit.Face.vertexIds[hit.Kind == Element.Face ? 0 : hit.Index]);
+                var loop = hit.Face.vertexIds;
+                if (!hit.Mesh.SharesTopology(pick.Mesh) && !loop.SequenceEqual(pick.Face.vertexIds))
+                {
+                    // Adoption through a reflected frame reverses winding. Keep
+                    // the same physical vertex or edge rather than its old index.
+                    if (!loop.SequenceEqual(pick.Face.vertexIds.Reverse())) continue;
+                    if (hit.Kind == Element.Vertex) hit.Index = loop.Count - 1 - pick.Index;
+                    if (hit.Kind == Element.Edge) hit.Index = (2 * loop.Count - 2 - pick.Index) % loop.Count;
+                }
+                hit.Point = hit.Vertex(loop[hit.Kind == Element.Face ? 0 : hit.Index]);
                 m_Selection.Add(hit);
             }
         }
@@ -561,7 +565,7 @@ namespace TiltBrush
                 part.AcceptedWeld = moved ? WeldVertexId : null;
                 if (!preview) continue;
                 if (moved && !part.WasHidden)
-                    part.UploadSurface(m_PreviewColors, m_SurfaceBuffers ??= new BlocksModelImporter.MeshBuffers());
+                    part.UploadSurface(part.Colors, m_SurfaceBuffers ??= new BlocksModelImporter.MeshBuffers());
                 part.SourceRenderer.forceRenderingOff = moved || part.WasHidden;
             }
             return true;

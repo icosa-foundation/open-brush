@@ -21,7 +21,7 @@ namespace TiltBrush
         private readonly List<FaceHit> m_SuppressedPicks = new();
         // A sweep is confined to one widget. Keep its order in m_Selection,
         // but don't rescan every previous patch when the tip reaches a new one.
-        private readonly HashSet<(MMesh, Element, int, int)> m_SweptElements = new();
+        private readonly HashSet<(ModelWidget, (MMesh, Element, int, int))> m_SweptElements = new();
 
         private readonly List<(Vector3 point, float time)> m_SweepTrail = new();
         private readonly List<Vector3> m_TrailVertices = new();
@@ -113,13 +113,13 @@ namespace TiltBrush
                     if (!AllCurrent(step.picks)) { CancelGesture(); return true; }
                     m_Selection.InsertRange(step.index, step.picks);
                     if (!MeshMode)
-                        foreach (var pick in step.picks) m_SweptElements.Add(ElementKey(pick));
+                        foreach (var pick in step.picks) m_SweptElements.Add((pick.Widget, ElementKey(pick)));
                 }
                 else
                 {
                     m_Selection.RemoveRange(step.index, step.picks.Count);
                     if (!MeshMode)
-                        foreach (var pick in step.picks) m_SweptElements.Remove(ElementKey(pick));
+                        foreach (var pick in step.picks) m_SweptElements.Remove((pick.Widget, ElementKey(pick)));
                 }
                 // Only suppress targets from the undone sample that are still
                 // under a pointer. Other tips can continue the same sweep.
@@ -208,16 +208,16 @@ namespace TiltBrush
             if (!m_SelectCoplanar) return;
             InvalidateElementSelection();
             foreach (var item in m_Selection)
-                if (item.Kind == Element.Face) m_SweptElements.Add(ElementKey(item));
+                if (item.Kind == Element.Face) m_SweptElements.Add((item.Widget, ElementKey(item)));
             // Expand only the original seeds. Newly appended faces may have slightly different planes.
             int count = m_Selection.Count;
-            bool expanded = false;
+            ModelWidget expandedOn = null;
             for (int i = 0; i < count; i++)
             {
                 var hit = m_Selection[i];
-                if (hit.Kind != Element.Face || (expanded && CanReuseRegion(hit))) continue;
+                if (hit.Kind != Element.Face || (expandedOn == hit.Widget && CanReuseRegion(hit))) continue;
                 ExpandConnected(hit);
-                expanded = true;
+                expandedOn = hit.Widget;
             }
             m_SweptElements.Clear();
         }
@@ -231,7 +231,7 @@ namespace TiltBrush
             {
                 // Keep the first driver, including when multiple tips touch a
                 // shared edge or an already expanded coplanar patch.
-                if (!m_SweptElements.Add(ElementKey(candidate))) return;
+                if (!m_SweptElements.Add((candidate.Widget, ElementKey(candidate)))) return;
                 InvalidateElementSelection();
                 m_Selection.Add(candidate);
                 if (m_SelectCoplanar && candidate.Kind == Element.Face) ExpandConnected(candidate);
@@ -242,7 +242,7 @@ namespace TiltBrush
         {
             foreach (int id in ConnectedRegion(hit))
             {
-                if (!m_SweptElements.Add((hit.Mesh, Element.Face, id, id))) continue;
+                if (!m_SweptElements.Add((hit.Widget, (hit.Mesh, Element.Face, id, id)))) continue;
                 var neighbor = hit;
                 neighbor.Face = hit.Mesh.GetFace(id);
                 m_Selection.Add(neighbor);
@@ -421,8 +421,14 @@ namespace TiltBrush
             bool found = hit.Face != null;
             if (found)
             {
-                foreach (var item in m_Selection)
-                    if (SameElement(item, hit)) return true;
+                // An unrelated primary hit must not hide a selected mirror hit.
+                foreach (var candidate in m_SpatialHits)
+                    foreach (var item in m_Selection)
+                    {
+                        if (!SameElement(item, candidate)) continue;
+                        hit = candidate;
+                        return true;
+                    }
             }
             if (!desktop && m_Selection.Count > 0)
             {
@@ -490,9 +496,14 @@ namespace TiltBrush
             var first = m_Selection[0];
             int seed = first.Face.vertexIds[first.Kind == Element.Face ? 0 : first.Index];
             var bounds = new Bounds(first.Mesh.VertexPositionInModelCoords(seed), Vector3.zero);
+            // A native import can have a different pose, handedness and size.
+            // Measure every selected vertex in the first model's coordinates.
+            var worldToFirst = first.NativeModelToWorld.inverse;
             foreach (var item in m_Selection)
                 foreach (int id in ElementIds(item))
-                    bounds.Encapsulate(item.Mesh.VertexPositionInModelCoords(id));
+                    bounds.Encapsulate(item.Widget == first.Widget
+                        ? item.Mesh.VertexPositionInModelCoords(id)
+                        : worldToFirst.MultiplyPoint3x4(item.Vertex(id)));
             m_ElementBounds = bounds;
             return bounds;
         }
@@ -553,8 +564,7 @@ namespace TiltBrush
             if (m_Sweeping)
             {
                 if (!held) EndSweep();
-                else if ((desktop || !HandleSweepHistory()) && found &&
-                    (m_Selection.Count == 0 || m_Selection[0].Widget == hit.Widget))
+                else if ((desktop || !HandleSweepHistory()) && found)
                 {
                     int first = m_Selection.Count;
                     AddElements();
@@ -581,7 +591,7 @@ namespace TiltBrush
         {
             if (direct && Mode == EditMode.Reshape && m_Selection.Count > 1 && m_Selection.All(h => h.Kind == Element.Vertex))
                 foreach (var hit in m_Selection)
-                    m_MirroredContacts.Add((hit.Mesh, hit.Face.vertexIds[hit.Index]), null);
+                    m_MirroredContacts.Add((hit.Widget, hit.Mesh, hit.Face.vertexIds[hit.Index]), null);
             m_Target = grab;
             m_StartPosition = position;
             m_StartRotation = rotation;
@@ -839,7 +849,7 @@ namespace TiltBrush
                         else
                         {
                             if (m_MirroredContacts.Count > 0)
-                                m_ProjectionChanged |= SnapMirroredVertices(frame, translation);
+                                m_ProjectionChanged |= SnapMirroredVertices(translation);
                             translation = snapped;
                         }
                     }
