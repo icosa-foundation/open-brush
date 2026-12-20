@@ -56,6 +56,20 @@ namespace TiltBrush
         }
 
 
+        internal void SetHorizontalScale(float scaleX)
+        {
+            if (m_ScaleBase.x == scaleX) return;
+
+            // Resize the text box with the button while keeping the glyphs undistorted.
+            var label = GetComponentInChildren<TextMeshPro>(true).rectTransform;
+            var scale = label.localScale;
+            float correctedX = scale.y * m_ScaleBase.y / scaleX;
+            label.sizeDelta = new Vector2(label.sizeDelta.x * scale.x / correctedX, label.sizeDelta.y);
+            label.localScale = new Vector3(correctedX, scale.y, scale.z);
+            m_ScaleBase.x = scaleX;
+            transform.localScale = m_ScaleBase;
+        }
+
         protected override void Awake()
         {
             base.Awake();
