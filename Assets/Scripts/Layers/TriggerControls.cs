@@ -28,6 +28,8 @@ namespace TiltBrush.Layers
         [SerializeField] private Row[] m_Rows;
         [SerializeField] private ActionButton m_Add;
         [SerializeField] private OpenListPickerPopupButton m_Appearance;
+        [SerializeField] private OpenListPickerPopupButton m_Gesture;
+        [SerializeField] private TextMeshPro m_GestureHeading;
         [SerializeField] private TextMeshPro m_CreateLabel, m_ViewLabel, m_AddLabel;
         [SerializeField] private TextMeshPro m_AppearanceHeading, m_ActionsHeading;
 
@@ -170,6 +172,15 @@ namespace TiltBrush.Layers
             m_Page = Mathf.Min(m_Page, LastPage);
             bool sketch = settings.Action == TriggerAction.LoadSketch;
             m_AppearanceHeading.text = Label("APPEARANCE");
+            m_GestureHeading.text = Label("GESTURE");
+            SetChoices(m_Gesture, (int)settings.Gesture,
+                new[] { Label("POINT_CLICK"), Label("TOUCH"), Label("GRAB") });
+            m_Gesture.SetDescriptionText(Label("GESTURE"), settings.Gesture switch
+            {
+                TriggerGesture.Touch => Label("TOUCH_HELP"),
+                TriggerGesture.Grab => Label("GRAB_HELP"),
+                _ => Label("POINT_CLICK")
+            });
             m_ActionsHeading.text = Label("ACTIONS");
             m_AddLabel.text = Label("ADD_SHORT");
             var appearances = sketch
@@ -288,10 +299,25 @@ namespace TiltBrush.Layers
             if (settings[index].Action == action) { return; }
             if (action == TriggerAction.LoadSketch)
             {
-                if (settings.Count == 1) { Apply(TriggerSettings.ForSketch(null)); }
+                if (settings.Count == 1)
+                {
+                    var travel = TriggerSettings.ForSketch(null);
+                    travel.Gesture = settings.Gesture;
+                    Apply(travel);
+                }
                 return;
             }
             Apply(settings.WithAction(index, action, settings[index].Target));
+        }
+
+        public void ChooseGesture(OpenListPickerPopupButton picker)
+        {
+            if (!IsCurrent || picker.ItemIndex < 0 || picker.ItemIndex > (int)TriggerGesture.Grab) return;
+            var settings = m_Widget.Settings;
+            var gesture = (TriggerGesture)picker.ItemIndex;
+            if (settings.Gesture == gesture) return;
+            settings.Gesture = gesture;
+            Apply(settings);
         }
 
         public void ChooseAppearance(OpenListPickerPopupButton picker)

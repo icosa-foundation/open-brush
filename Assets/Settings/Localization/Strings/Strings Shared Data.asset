@@ -4315,6 +4315,30 @@ MonoBehaviour:
     m_Key: TRIGGER_REMOVE_ACTION
     m_Metadata:
       m_Items: []
+  - m_Id: 579614833015500800
+    m_Key: TRIGGER_GESTURE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500801
+    m_Key: TRIGGER_POINT_CLICK
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500802
+    m_Key: TRIGGER_TOUCH
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500803
+    m_Key: TRIGGER_GRAB
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500804
+    m_Key: TRIGGER_TOUCH_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500805
+    m_Key: TRIGGER_GRAB_HELP
+    m_Metadata:
+      m_Items: []
   - m_Id: 577608129816649728
     m_Key: TRIGGER_APPEARANCE
     m_Metadata:

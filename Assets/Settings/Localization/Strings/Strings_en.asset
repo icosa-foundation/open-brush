@@ -4497,6 +4497,30 @@ MonoBehaviour:
     m_Localized: Remove action
     m_Metadata:
       m_Items: []
+  - m_Id: 579614833015500800
+    m_Localized: Gesture
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500801
+    m_Localized: Point & Click
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500802
+    m_Localized: Touch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500803
+    m_Localized: Grab
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500804
+    m_Localized: Move a controller inside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500805
+    m_Localized: Press the trigger while inside
+    m_Metadata:
+      m_Items: []
   - m_Id: 577608129816649728
     m_Localized: Appearance
     m_Metadata:
