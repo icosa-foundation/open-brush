@@ -16,18 +16,39 @@ namespace TiltBrush
     {
         internal struct ConversionSummary
         {
-            internal int Models, Shapes, Native, Voxels, Svgs, Editable, Images, Videos, Strokes, Other;
+            internal int Models, Shapes, Native, Voxels, Svgs, Hulls, Surfaces;
+            internal int Editable, Images, Videos, Strokes, Other;
             internal bool Blocked;
-            internal int Count => Models + Shapes + Native + Voxels + Svgs;
+            internal int Count => Models + Shapes + Native + Voxels + Svgs + Hulls + Surfaces;
             internal int Total => Count + Editable + Images + Videos + Strokes + Other;
             internal bool Available => !Blocked && Count > 0;
         }
 
-        internal static ConversionSummary InspectBlocksSelection(List<GrabWidget> sources = null)
+        internal sealed class ConversionSources
+        {
+            internal readonly List<GrabWidget> Widgets = new();
+            internal readonly List<Stroke> Strokes = new();
+
+            internal Vector3 Origin => Widgets.Count != 0 ? Widgets[0].transform.position :
+                Strokes[0].StrokeTransform.position;
+
+            internal SketchGroupTag CommonGroup
+            {
+                get
+                {
+                    var group = Widgets.Count != 0 ? Widgets[0].Group : Strokes[0].Group;
+                    return Widgets.All(w => w.Group == group) && Strokes.All(s => s.Group == group)
+                        ? group : SketchGroupTag.None;
+                }
+            }
+        }
+
+        internal static ConversionSummary InspectBlocksSelection(ConversionSources sources = null,
+            bool availabilityOnly = false)
         {
             var selection = SelectionManager.m_Instance;
             if (selection == null || !selection.HasSelection) return default;
-            var summary = new ConversionSummary { Strokes = selection.SelectedStrokeCount };
+            var summary = new ConversionSummary();
             foreach (var item in selection.SelectedWidgets)
             {
                 bool svg = BlocksSvgImport.IsSvg(item);
@@ -42,7 +63,7 @@ namespace TiltBrush
                 if (svg)
                 {
                     ++summary.Svgs;
-                    sources?.Add(item);
+                    sources?.Widgets.Add(item);
                     continue;
                 }
                 if (item is not ModelWidget widget) { ++summary.Other; continue; }
@@ -70,7 +91,22 @@ namespace TiltBrush
                 }
                 else if (widget.HasConvertibleGeometry()) ++summary.Models;
                 else { ++summary.Other; continue; }
-                sources?.Add(widget);
+                sources?.Widgets.Add(widget);
+            }
+            if (!availabilityOnly || summary.Count == 0)
+            {
+                foreach (var stroke in selection.SelectedStrokes)
+                {
+                    switch (BlocksStrokeImport.Classify(stroke))
+                    {
+                        case BlocksStrokeImport.Kind.ConcaveHull:
+                        case BlocksStrokeImport.Kind.Hull: ++summary.Hulls; break;
+                        case BlocksStrokeImport.Kind.Surface: ++summary.Surfaces; break;
+                        default: ++summary.Strokes; continue;
+                    }
+                    sources?.Strokes.Add(stroke);
+                    if (availabilityOnly) break;
+                }
             }
             if (summary.Count > 0)
             {
@@ -100,15 +136,15 @@ namespace TiltBrush
             return any;
         }
 
-        internal static bool CanCombineBlocksSelection() => InspectBlocksSelection().Available;
+        internal static bool CanCombineBlocksSelection() => InspectBlocksSelection(availabilityOnly: true).Available;
 
         internal static void CombineBlocksSelection()
         {
-            var selected = new List<GrabWidget>();
+            var selected = new ConversionSources();
             if (!InspectBlocksSelection(selected).Available) return;
             var canvas = App.Scene.ActiveCanvas;
             var rotation = canvas.transform.rotation;
-            var origin = selected[0].transform.position;
+            var origin = selected.Origin;
             float units = App.METERS_TO_UNITS;
             var modelToWorld = Matrix4x4.TRS(origin, rotation, Vector3.one * (canvas.Pose.scale * units));
             PeltzerFile result;
@@ -146,7 +182,7 @@ namespace TiltBrush
         // layer. Hide only the converted sources. Undo restores them before reselecting.
         private sealed class ConvertSelectionCommand : BaseCommand
         {
-            internal ConvertSelectionCommand(List<GrabWidget> selected, BaseCommand edit)
+            internal ConvertSelectionCommand(ConversionSources selected, BaseCommand edit)
             {
                 var end = SelectionManager.m_Instance.CreateEndSelectionCommand();
                 end.SetParent(this);
@@ -158,50 +194,52 @@ namespace TiltBrush
 
             private sealed class HideSources : BaseCommand
             {
-                private readonly List<GrabWidget> m_Sources;
-                internal HideSources(BaseCommand parent, List<GrabWidget> sources) : base(parent) =>
+                private readonly ConversionSources m_Sources;
+                internal HideSources(BaseCommand parent, ConversionSources sources) : base(parent) =>
                     m_Sources = sources;
 
                 protected override void OnRedo()
                 {
                     // HideWidgetCommand snapshots local pose and signed size in its constructor.
                     if (HasChildren) return;
-                    foreach (var source in m_Sources) new HideWidgetCommand(source, this, propagate: false);
+                    foreach (var source in m_Sources.Widgets) new HideWidgetCommand(source, this, propagate: false);
+                    foreach (var stroke in m_Sources.Strokes) new DeleteStrokeCommand(stroke, this);
                 }
             }
         }
 
-        private static PeltzerFile BuildBlocksSelection(List<GrabWidget> selected, Matrix4x4 worldToModel)
+        private static PeltzerFile BuildBlocksSelection(ConversionSources selected, Matrix4x4 worldToModel)
         {
             var result = new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>());
             var reserved = BlocksModelImporter.ReservedMaterialIds(result);
-            var widgetGroups = new Dictionary<SketchGroupTag, int>();
+            var sourceGroups = new Dictionary<SketchGroupTag, int>();
             int nextGroup = 1;
-            foreach (var item in selected)
+            int GroupId(SketchGroupTag tag)
+            {
+                if (tag == SketchGroupTag.None) return MMesh.GROUP_NONE;
+                if (!sourceGroups.TryGetValue(tag, out int id)) sourceGroups.Add(tag, id = nextGroup++);
+                return id;
+            }
+
+            void AddCenteredPart(MMesh mesh, Matrix4x4 part, int group)
+            {
+                // The part offset supplies the translation. Keep only relative vertex coordinates.
+                var pivot = part.MultiplyPoint3x4(mesh.bounds.center);
+                result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, group,
+                    Matrix4x4.Translate(-pivot) * part, face => face.properties.materialId, pivot));
+            }
+
+            foreach (var item in selected.Widgets)
             {
                 int firstMesh = result.meshes.Count;
-                int outerGroup = MMesh.GROUP_NONE;
-                if (item.Group != SketchGroupTag.None && !widgetGroups.TryGetValue(item.Group, out outerGroup))
-                {
-                    outerGroup = nextGroup++;
-                    widgetGroups.Add(item.Group, outerGroup);
-                }
-
-                void AddCenteredPart(MMesh mesh, Matrix4x4 part)
-                {
-                    // Each piece rotates around its own centre. The part offset supplies
-                    // that translation, so keep only the relative coordinates in the mesh.
-                    var pivot = part.MultiplyPoint3x4(mesh.bounds.center);
-                    result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, outerGroup,
-                        Matrix4x4.Translate(-pivot) * part, face => face.properties.materialId, pivot));
-                }
+                int outerGroup = GroupId(item.Group);
 
                 if (BlocksSvgImport.IsSvg(item))
                 {
                     var root = item is ImageWidget image ? image.m_ImageQuad.transform :
                         ((ModelWidget)item).GetMeshes().First().transform;
                     var frame = worldToModel * root.localToWorldMatrix;
-                    foreach (var mesh in BlocksSvgImport.Convert(item, result, reserved)) AddCenteredPart(mesh, frame);
+                    foreach (var mesh in BlocksSvgImport.Convert(item, result, reserved)) AddCenteredPart(mesh, frame, outerGroup);
                     if (result.meshes.Count == firstMesh) throw new InvalidOperationException("Empty SVG drawing.");
                     continue;
                 }
@@ -216,7 +254,7 @@ namespace TiltBrush
                         ?? throw new InvalidOperationException("The voxel source is unavailable.");
                     var frame = worldToModel * widget.m_ModelInstance.localToWorldMatrix;
                     foreach (var (mesh, pose) in BlocksVoxImport.Convert(vox, result, reserved))
-                        AddCenteredPart(mesh, frame * pose);
+                        AddCenteredPart(mesh, frame * pose, outerGroup);
                 }
                 else if (source == null)
                 {
@@ -259,6 +297,23 @@ namespace TiltBrush
                 }
                 if (result.meshes.Count == firstMesh) throw new InvalidOperationException("Empty model.");
             }
+
+            // Read the displayed pose before ending the selection. Leave degenerate
+            // strokes (for example an unfinished hull) out of the undoable hide step.
+            int converted = 0;
+            for (int i = 0; i < selected.Strokes.Count; ++i)
+            {
+                var stroke = selected.Strokes[i];
+                var parts = BlocksStrokeImport.Convert(stroke, result, reserved);
+                if (parts.Count == 0) continue;
+                int group = GroupId(stroke.Group);
+                if (parts.Count > 1 && group == MMesh.GROUP_NONE) group = nextGroup++;
+                var pose = worldToModel * stroke.StrokeTransform.localToWorldMatrix;
+                foreach (var mesh in parts) AddCenteredPart(mesh, pose, group);
+                selected.Strokes[converted++] = stroke;
+            }
+            selected.Strokes.RemoveRange(converted, selected.Strokes.Count - converted);
+            if (result.meshes.Count == 0) throw new InvalidOperationException("No usable stroke surfaces.");
             return result;
         }
 

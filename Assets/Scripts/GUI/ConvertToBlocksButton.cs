@@ -16,7 +16,7 @@ namespace TiltBrush
             {
                 bool editing = SketchSurfacePanel.m_Instance.ActiveTool is BlocksTool tool && tool.HasMeshSelection;
                 SetDescriptionText(editing ? "Already editable" : "Convert to Blocks",
-                    "Use Open Brush Select to choose models, shapes or SVG images.");
+                    "Select models, shapes, SVG images or brush strokes.");
             }
             else if (selection.Editable == selection.Total)
                 SetDescriptionText("Already editable", "Use Blocks Select to pick individual meshes.");
@@ -35,13 +35,15 @@ namespace TiltBrush
                 Add(convert, selection.Voxels, "voxel model");
                 Add(convert, selection.Svgs, "SVG");
                 Add(convert, selection.Shapes, "shape");
+                Add(convert, selection.Hulls, "hull");
+                Add(convert, selection.Surfaces, "stroke");
                 Add(convert, selection.Native, "Blocks import");
                 Add(skip, selection.Editable, "editable model");
                 Add(skip, selection.Images, "image");
                 Add(skip, selection.Videos, "video");
                 Add(skip, selection.Strokes, "stroke");
                 Add(skip, selection.Other, "unsupported object");
-                if (selection.Models > 0) convert.Add("flat colours only");
+                if (selection.Models + selection.Hulls + selection.Surfaces > 0) convert.Add("flat colours only");
                 string detail = string.Join(", ", convert);
                 if (skip.Count > 0) detail = $"{detail}  Skip {string.Join(", ", skip)}".TrimStart();
                 SetDescriptionText(title, detail);

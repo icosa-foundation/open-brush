@@ -42,19 +42,21 @@ namespace TiltBrush
         }
 
         // Each input provides its own indices, which are remapped in place during welding.
-        internal static MMesh Convert(Vector3[] points, IEnumerable<(int[] Triangles, int Material)> parts)
+        internal static MMesh Convert(IReadOnlyList<Vector3> points,
+            IEnumerable<(int[] Triangles, int Material)> parts, bool removeBackfaces = false)
         {
             var welded = new Dictionary<Vector3, int>();
-            for (int i = 0; i < points.Length; ++i) welded.TryAdd(points[i], i);
+            for (int i = 0; i < points.Count; ++i) welded.TryAdd(points[i], i);
 
             var vertices = new List<Vector3>();
             var indices = new Dictionary<int, int>();
             var faces = new List<List<int>>();
             var properties = new List<FaceProperties>();
+            var seen = removeBackfaces ? new HashSet<(int, int, int)>() : null;
             foreach (var (triangles, material) in parts)
             {
                 for (int i = 0; i < triangles.Length; ++i) triangles[i] = welded[points[triangles[i]]];
-                foreach (var loop in Polygons(points, triangles))
+                foreach (var loop in Polygons(points, triangles, seen))
                 {
                     // Compact after merging so vertices inside a flat patch disappear.
                     for (int i = 0; i < loop.Count; ++i)
@@ -76,7 +78,8 @@ namespace TiltBrush
             return new MMesh(0, Vector3.zero, Quaternion.identity, vertices, faces, properties);
         }
 
-        private static IEnumerable<List<int>> Polygons(Vector3[] points, int[] triangles)
+        private static IEnumerable<List<int>> Polygons(IReadOnlyList<Vector3> points, int[] triangles,
+            HashSet<(int, int, int)> seen)
         {
             int count = triangles.Length / 3;
             var normals = new Vector3[count];
@@ -86,6 +89,16 @@ namespace TiltBrush
 
             for (int i = 0; i < count; ++i)
             {
+                // Several brushes emit the reverse of every triangle for rendering.
+                // Compare welded IDs so hard normals and duplicated UV seams do not matter.
+                if (seen != null)
+                {
+                    int x = At(i, 0), y = At(i, 1), z = At(i, 2);
+                    if (x > y) (x, y) = (y, x);
+                    if (y > z) (y, z) = (z, y);
+                    if (x > y) (x, y) = (y, x);
+                    if (!seen.Add((x, y, z))) { region[i] = -1; continue; }
+                }
                 var a = points[At(i, 0)];
                 var cross = Vector3.Cross(points[At(i, 1)] - a, points[At(i, 2)] - a);
                 float area = cross.magnitude;

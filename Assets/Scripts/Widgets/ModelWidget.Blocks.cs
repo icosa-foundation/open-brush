@@ -224,7 +224,7 @@ namespace TiltBrush
         }
 
         private static ModelWidget PlaceBlocksDocument(PeltzerFile document, string name, CanvasScript canvas,
-            TrTransform pose, float size, List<GrabWidget> combinedSelection = null)
+            TrTransform pose, float size, ConversionSources combinedSelection = null)
         {
             var model = new Model($"{name} {Guid.NewGuid():N}.blocks");
             try
@@ -244,8 +244,7 @@ namespace TiltBrush
                 if (combinedSelection != null)
                 {
                     widget.RestoreSignedWidgetSize(size);
-                    var group = combinedSelection[0].Group;
-                    if (combinedSelection.All(source => source.Group == group)) widget.Group = group;
+                    widget.Group = combinedSelection.CommonGroup;
                 }
                 else widget.SetSignedWidgetSize(size);
                 command.SetWidgetCost(widget.GetTiltMeterCost());
