@@ -4685,6 +4685,10 @@ MonoBehaviour:
     m_Localized: Remove this action from the trigger
     m_Metadata:
       m_Items: []
+  - m_Id: 590127361085440200
+    m_Localized: Adjust the settings for this script
+    m_Metadata:
+      m_Items: []
   - m_Id: 590127361085440015
     m_Localized: Next page
     m_Metadata:

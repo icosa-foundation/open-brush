@@ -4535,6 +4535,10 @@ MonoBehaviour:
     m_Key: TRIGGER_REMOVE_ACTION_HELP
     m_Metadata:
       m_Items: []
+  - m_Id: 590127361085440200
+    m_Key: TRIGGER_PARAMETERS_HELP
+    m_Metadata:
+      m_Items: []
   - m_Id: 590127361085440015
     m_Key: TRIGGER_NEXT_PAGE
     m_Metadata:

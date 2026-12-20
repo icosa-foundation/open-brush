@@ -4813,6 +4813,18 @@ PrefabInstance:
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_CHOOSE_SCRIPT_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440007
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
       value: 577624059674189824
       objectReference: {fileID: 0}
@@ -4990,15 +5002,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_APPEARANCE
+      value: TRIGGER_HIDDEN
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_HoverBoxColliderGrow
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_INVISIBLE
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 575171089225310216
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 577608129816649728
+      value: 577608129883758594
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
@@ -5174,15 +5198,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_ACTION
+      value: TRIGGER_TOGGLE_SHORT
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_HoverBoxColliderGrow
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TOGGLE_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440003
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 577608129883758600
+      value: 577608129883758597
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
@@ -5266,7 +5302,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_TARGET
+      value: TRIGGER_CHOOSE_LAYER
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_HoverBoxColliderGrow
@@ -5277,8 +5313,20 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TARGET_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440009
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 575171089225310219
+      value: 577608129883758598
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_Action.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
@@ -5467,7 +5515,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_TARGET
+      value: TRIGGER_CHOOSE_LAYER
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_HoverBoxColliderGrow
@@ -5478,8 +5526,20 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TARGET_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440009
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 575171089225310219
+      value: 577608129883758598
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_Action.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
@@ -5692,23 +5752,35 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_DescriptionText
-      value: Parameters
+      value: TRIGGER_PARAMETERS
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_PARAMETERS_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440200
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7630606763700834929, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Name
@@ -5897,15 +5969,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_ACTION
+      value: TRIGGER_TOGGLE_SHORT
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_HoverBoxColliderGrow
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TOGGLE_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440003
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 577608129883758600
+      value: 577608129883758597
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
@@ -6086,6 +6170,18 @@ PrefabInstance:
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_HoverBoxColliderGrow
       value: 0.03
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_CHOOSE_SCRIPT_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440007
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
@@ -6272,6 +6368,18 @@ PrefabInstance:
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_CHOOSE_SCRIPT_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440007
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
       value: 577624059674189824
       objectReference: {fileID: 0}
@@ -6381,23 +6489,35 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_DescriptionText
-      value: Parameters
+      value: TRIGGER_PARAMETERS
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_PARAMETERS_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440200
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7630606763700834929, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Name
@@ -6586,15 +6706,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_ACTION
+      value: TRIGGER_TOGGLE_SHORT
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_HoverBoxColliderGrow
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TOGGLE_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440003
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 577608129883758600
+      value: 577608129883758597
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
@@ -6702,23 +6834,35 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_DescriptionText
-      value: Parameters
+      value: TRIGGER_PARAMETERS
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_PARAMETERS_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440200
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7630606763700834929, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Name
@@ -6815,7 +6959,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_TARGET
+      value: TRIGGER_CHOOSE_LAYER
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_HoverBoxColliderGrow
@@ -6826,8 +6970,20 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TARGET_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440009
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 575171089225310219
+      value: 577608129883758598
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_Action.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
@@ -7111,6 +7267,18 @@ PrefabInstance:
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_CHOOSE_SCRIPT_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440007
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
       value: 577624059674189824
       objectReference: {fileID: 0}
@@ -7196,7 +7364,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_TARGET
+      value: TRIGGER_CHOOSE_LAYER
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_HoverBoxColliderGrow
@@ -7207,8 +7375,20 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TARGET_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440009
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 575171089225310219
+      value: 577608129883758598
       objectReference: {fileID: 0}
     - target: {fileID: 2323353000080118199, guid: bb51b0dc7d0840f4ca79f5cbee2db4f9, type: 3}
       propertyPath: m_Action.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
@@ -7421,23 +7601,35 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_DescriptionText
-      value: Parameters
+      value: TRIGGER_PARAMETERS
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_PARAMETERS_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440200
+      objectReference: {fileID: 0}
+    - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 0
+      value: 590127361085440008
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedPopup.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7525759816367303735, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
-      value: 
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
       objectReference: {fileID: 0}
     - target: {fileID: 7630606763700834929, guid: 71757eb1eb6bebe489a852e972821df3, type: 3}
       propertyPath: m_Name
@@ -7626,15 +7818,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_ACTION
+      value: TRIGGER_TOGGLE_SHORT
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_HoverBoxColliderGrow
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_TOGGLE_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440003
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 577608129883758600
+      value: 577608129883758597
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
@@ -7810,15 +8014,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_DescriptionText
-      value: TRIGGER_GESTURE
+      value: TRIGGER_POINT_CLICK
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_HoverBoxColliderGrow
       value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_DescriptionTextExtra
+      value: TRIGGER_POINT_CLICK_HELP
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableEntryReference.m_KeyId
+      value: 590127361085440000
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
+      propertyPath: m_LocalizedDescriptionExtra.m_TableReference.m_TableCollectionName
+      value: GUID:c84355079ab3f3e4f8f3812258805f86
+      objectReference: {fileID: 0}
+    - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableEntryReference.m_KeyId
-      value: 579614833015500800
+      value: 579614833015500801
       objectReference: {fileID: 0}
     - target: {fileID: 4599857359727874635, guid: 5c1725c7e47f9ee4f857ac443a6fae19, type: 3}
       propertyPath: m_LocalizedDescription.m_TableReference.m_TableCollectionName
