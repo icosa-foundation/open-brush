@@ -96,6 +96,7 @@ namespace TiltBrush
         {
             foreach (var stroke in m_StrokesFlipped)
             {
+                SketchWriter.PendingStrokeCopies.BeforeEdit(stroke);
                 for (int i = 0; i < stroke.m_ControlPoints.Length; i++)
                 {
                     var xf_CS = m_FlipPlane_CS.ReflectPoseKeepHandedness(

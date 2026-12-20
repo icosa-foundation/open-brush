@@ -416,8 +416,49 @@ namespace TiltBrush
             IEnumerable<Stroke> strokes)
             => EnumerateAdjustedSnapshots(App.Scene.animationUI_manager.GetStrokeSaveLocations(strokes));
 
+        // Membership and timeline metadata are captured before the first yield, but
+        // copying every point in that frame would defeat time slicing. Save the old
+        // data only for strokes edited between slices. Concurrent saves can start
+        // on different revisions. All capture and edit calls run on the main thread.
+        internal sealed class PendingStrokeCopies : IDisposable
+        {
+            // A stopped Unity coroutine is not guaranteed to dispose its iterator.
+            private static readonly List<WeakReference<PendingStrokeCopies>> s_Active = new();
+            private readonly WeakReference<PendingStrokeCopies> m_Registration;
+            private Dictionary<Stroke, StrokeData> m_Originals;
+
+            internal PendingStrokeCopies()
+            {
+                m_Registration = new WeakReference<PendingStrokeCopies>(this);
+                s_Active.Add(m_Registration);
+            }
+
+            public void Dispose() => s_Active.Remove(m_Registration);
+
+            internal static void BeforeEdit(Stroke stroke)
+            {
+                if (stroke.m_ControlPoints == null) return;
+                for (int i = s_Active.Count - 1; i >= 0; --i)
+                {
+                    if (!s_Active[i].TryGetTarget(out var save))
+                    {
+                        s_Active.RemoveAt(i);
+                        continue;
+                    }
+                    save.m_Originals ??= new Dictionary<Stroke, StrokeData>();
+                    if (!save.m_Originals.ContainsKey(stroke))
+                        save.m_Originals.Add(stroke, stroke.GetCopyForSaveThread());
+                }
+            }
+
+            internal StrokeData GetCopy(Stroke stroke) =>
+                m_Originals != null && m_Originals.TryGetValue(stroke, out var original)
+                    ? original : stroke.GetCopyForSaveThread();
+        }
+
         internal static IEnumerable<AdjustedMemoryBrushStroke> EnumerateAdjustedSnapshots(
-            IEnumerable<(Stroke Stroke, (int Track, int Frame)? Location)> strokeLocations)
+            IEnumerable<(Stroke Stroke, (int Track, int Frame)? Location)> strokeLocations,
+            PendingStrokeCopies pending = null)
         {
             // Example grouping adjustment cases (n = ID, "C"=ContinueGroup, "x" = erased object):
             //     |0  |1C |2C |  =>  |0  |1C |2C |
@@ -437,7 +478,7 @@ namespace TiltBrush
                 }
                 if (location.HasValue)
                 {
-                    snapshot.strokeData = stroke.GetCopyForSaveThread();
+                    snapshot.strokeData = pending?.GetCopy(stroke) ?? stroke.GetCopyForSaveThread();
                     snapshot.frameIndex = (uint)location.Value.Frame;
                     snapshot.trackIndex = (uint)location.Value.Track;
                     yield return snapshot;

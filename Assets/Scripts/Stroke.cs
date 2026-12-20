@@ -82,6 +82,7 @@ namespace TiltBrush
             get => m_Group;
             set
             {
+                SketchWriter.PendingStrokeCopies.BeforeEdit(this);
                 var oldGroup = m_Group;
                 m_Group = value;
                 InvalidateCopy();
@@ -132,6 +133,7 @@ namespace TiltBrush
             {
                 LeaveSymmetryGroup();
             }
+            SketchWriter.PendingStrokeCopies.BeforeEdit(this);
             m_SymmetryGroup = group;
             m_SymmetryPointerIndex = pointerIndex;
             group?.Add(this);
@@ -143,6 +145,7 @@ namespace TiltBrush
         public void LeaveSymmetryGroup()
         {
             if (m_SymmetryGroup == null) { return; }
+            SketchWriter.PendingStrokeCopies.BeforeEdit(this);
             var group = m_SymmetryGroup;
             m_SymmetryGroup = null;
             m_SymmetryPointerIndex = -1;
@@ -454,6 +457,7 @@ namespace TiltBrush
         // TODO: Possibly could optimize this in C++ for 11.5% of time in selection.
         private void LeftTransformControlPoints(TrTransform leftTransform, bool absoluteScale = false)
         {
+            SketchWriter.PendingStrokeCopies.BeforeEdit(this);
             for (int i = 0; i < m_ControlPoints.Length; i++)
             {
                 var point = m_ControlPoints[i];
@@ -472,6 +476,7 @@ namespace TiltBrush
 
         private void LeftTransformControlPoints(Matrix4x4 leftTransform)
         {
+            SketchWriter.PendingStrokeCopies.BeforeEdit(this);
             for (int i = 0; i < m_ControlPoints.Length; i++)
             {
                 var point = m_ControlPoints[i];
@@ -518,6 +523,7 @@ namespace TiltBrush
             if (geometryStep.HasValue && geometryStep.Value.IsFinite() && geometryStep.Value.scale > 0 &&
                 TransformGeometryInPlace(geometryStep.Value, updateControlPoints: false))
             {
+                SketchWriter.PendingStrokeCopies.BeforeEdit(this);
                 // Move the mesh cheaply, but restore the recorded data exactly rather than
                 // accumulating inverse-transform rounding in the stroke's control points.
                 m_ControlPoints = (PointerManager.ControlPoint[])points.Clone();
@@ -554,6 +560,7 @@ namespace TiltBrush
 
         internal void RebuildPreservingVisibility(Action replaceData)
         {
+            SketchWriter.PendingStrokeCopies.BeforeEdit(this);
             bool hadGeometry = m_Type != Type.NotCreated;
             bool wasEnabled = hadGeometry && IsGeometryEnabled;
             if (hadGeometry) { Uncreate(); }

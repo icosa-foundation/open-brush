@@ -140,7 +140,8 @@ namespace TiltBrush
                     m_SymmetryState.Settings[mirror] = mirror.Settings;
                 }
                 m_Strokes = new List<AdjustedMemoryBrushStroke>(strokeLocations.Count);
-                foreach (var strokeSnapshot in EnumerateAdjustedSnapshots(strokeLocations))
+                using var pending = new PendingStrokeCopies();
+                foreach (var strokeSnapshot in EnumerateAdjustedSnapshots(strokeLocations, pending))
                 {
                     if (stopwatch.ElapsedTicks > maxTicks)
                     {

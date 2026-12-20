@@ -4611,6 +4611,9 @@ namespace TiltBrush.Tests
             }
             Stroke coldStroke = null;
             Stroke residentStroke = null;
+            Stroke edited = null;
+            RepaintStrokeCommand repaint = null;
+            StrokeData expected = null;
             if (meshFree)
             {
                 var canvas = manager.GetOrCreateContentCanvas(1, 0);
@@ -4623,7 +4626,19 @@ namespace TiltBrush.Tests
                 coldStroke.SetParent(null);
                 coldStroke.m_Flags = SketchMemoryScript.StrokeFlags.IsGroupContinue;
                 coldStroke.m_Color = Color.green;
-                manager.SetUnmaterializedDrawing(1, 3, new[] { coldStroke },
+                edited = new Stroke(coldStroke)
+                {
+                    m_BrushGuid = new Guid(Quill.BRUSH_QUILL_CYLINDER),
+                    m_BrushScale = 1.25f,
+                    m_ColorOverrideMode = ColorOverrideMode.Replace,
+                    m_OverrideColors = new List<Color32?>(new Color32?[coldStroke.m_ControlPoints.Length])
+                };
+                edited.m_OverrideColors[0] = new Color32(255, 0, 0, 127);
+                repaint = new RepaintStrokeCommand(edited, Color.blue, new Guid(Quill.BRUSH_QUILL_CUBE),
+                    0.15f, recolor: true);
+                repaint.Redo();
+                expected = new StrokeData(edited);
+                manager.SetUnmaterializedDrawing(1, 3, new[] { coldStroke, edited },
                     TrTransform.T(new Vector3(1, 2, 3)));
                 residentStroke = AddPerformanceStroke(manager, canvas, "Simple.tilt");
                 residentStroke.m_Flags = SketchMemoryScript.StrokeFlags.IsGroupContinue;
@@ -4663,6 +4678,17 @@ namespace TiltBrush.Tests
             var snapshot = new SketchSnapshot(
                 serializer, saveIconCapture: null,
                 out IEnumerator<Timeslice> snapshotConstructor, selectedOnly: false);
+            if (meshFree)
+            {
+                // Pause after copying the first stroke. Undo must not leak into the
+                // remaining stroke of the same held drawing, even on the first save.
+                snapshotConstructor.Dispose();
+                snapshotConstructor = snapshot.TimeslicedConstructor(0);
+                Assert.IsTrue(snapshotConstructor.MoveNext());
+                repaint.Undo();
+                Assert.AreNotEqual(expected.m_BrushGuid, edited.m_BrushGuid);
+                repaint.Dispose();
+            }
             if (undoDuringSave)
             {
                 snapshotConstructor.Dispose();
@@ -4701,6 +4727,8 @@ namespace TiltBrush.Tests
                 {
                     Assert.IsNull(manager.Timeline[1].Frames[3].Canvas);
                     Assert.IsNull(coldStroke.Canvas);
+                    Assert.IsNull(edited.Canvas);
+                    Assert.AreEqual(Stroke.Type.NotCreated, edited.m_Type);
                     Assert.AreEqual(Stroke.Type.NotCreated, coldStroke.m_Type);
                     var editCanvas = manager.GetOrCreateContentCanvas(1, 3);
                     Assert.AreSame(editCanvas, coldStroke.Canvas);
@@ -4771,16 +4799,26 @@ namespace TiltBrush.Tests
                 }
                 if (meshFree)
                 {
-                    Assert.AreEqual(2, loadedStrokes.Count, "Erased strokes must stay out of the sketch.");
+                    Assert.AreEqual(3, loadedStrokes.Count, "Erased strokes must stay out of the sketch.");
                     Assert.AreEqual(coldStroke.m_Color, loadedStrokes[0].m_Color);
-                    Assert.AreEqual(residentStroke.m_Color, loadedStrokes[1].m_Color);
+                    var saved = loadedStrokes[1];
+                    Assert.AreSame(loadedStrokes[0].Canvas, saved.Canvas);
+                    Assert.AreEqual(expected.m_BrushGuid, saved.m_BrushGuid);
+                    Assert.AreEqual(expected.m_BrushSize, saved.m_BrushSize);
+                    Assert.AreEqual(expected.m_BrushScale, saved.m_BrushScale);
+                    Assert.AreEqual(expected.m_Color, saved.m_Color);
+                    Assert.AreEqual(expected.m_ColorOverrideMode, saved.m_ColorOverrideMode);
+                    CollectionAssert.AreEqual(expected.m_OverrideColors, saved.m_OverrideColors);
+                    CollectionAssert.AreEqual(expected.m_ControlPoints, saved.m_ControlPoints);
+                    Assert.AreEqual(residentStroke.m_Color, loadedStrokes[2].m_Color);
                     CollectionAssert.AreEqual(coldStroke.m_ControlPoints, loadedStrokes[0].m_ControlPoints);
                     Assert.AreEqual(coldStroke.m_BrushGuid, loadedStrokes[0].m_BrushGuid);
                     Assert.AreEqual(0, (int)(loadedStrokes[0].m_Flags & SketchMemoryScript.StrokeFlags.IsGroupContinue));
                     Assert.IsTrue(loadedStrokes[1].m_Flags.HasFlag(SketchMemoryScript.StrokeFlags.IsGroupContinue));
+                    Assert.IsTrue(loadedStrokes[2].m_Flags.HasFlag(SketchMemoryScript.StrokeFlags.IsGroupContinue));
                     Assert.AreEqual((1, 1), manager.GetCanvasLocation(loadedStrokes[0].Canvas));
                     Assert.AreSame(loadedStrokes[0].Canvas, manager.GetTimelineCanvas(1, 4));
-                    Assert.AreEqual((1, 0), manager.GetCanvasLocation(loadedStrokes[1].Canvas));
+                    Assert.AreEqual((1, 0), manager.GetCanvasLocation(loadedStrokes[2].Canvas));
                 }
                 AnimationMetadata after = App.Scene.AnimationTracksSerialized();
 

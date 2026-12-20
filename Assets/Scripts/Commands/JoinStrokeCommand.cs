@@ -277,6 +277,7 @@ namespace TiltBrush
         private void ModifyStroke(Stroke stroke, IEnumerable<PointerManager.ControlPoint> newControlPoints,
             List<Color32?> colors, ColorOverrideMode colorMode, bool[] drops = null)
         {
+            SketchWriter.PendingStrokeCopies.BeforeEdit(stroke);
             stroke.m_ControlPoints = newControlPoints.ToArray();
             stroke.m_OverrideColors = colors?.ToList();
             stroke.m_ColorOverrideMode = colorMode;
