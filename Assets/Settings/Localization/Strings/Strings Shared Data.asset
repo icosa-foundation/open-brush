@@ -4339,6 +4339,54 @@ MonoBehaviour:
     m_Key: TRIGGER_GRAB_HELP
     m_Metadata:
       m_Items: []
+  - m_Id: 579614833015500806
+    m_Key: TRIGGER_LOOK_AT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500807
+    m_Key: TRIGGER_POINT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500808
+    m_Key: TRIGGER_ENTER
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500809
+    m_Key: TRIGGER_EXIT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500810
+    m_Key: TRIGGER_TOUCH_END
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500811
+    m_Key: TRIGGER_HIT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500812
+    m_Key: TRIGGER_LOOK_AT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500813
+    m_Key: TRIGGER_POINT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500814
+    m_Key: TRIGGER_ENTER_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500815
+    m_Key: TRIGGER_EXIT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500816
+    m_Key: TRIGGER_TOUCH_END_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500817
+    m_Key: TRIGGER_HIT_HELP
+    m_Metadata:
+      m_Items: []
   - m_Id: 577608129816649728
     m_Key: TRIGGER_APPEARANCE
     m_Metadata:

@@ -1163,14 +1163,15 @@ namespace TiltBrush
                 // update tools.
                 if (bWidgetGrabOK && !m_GrabBrush.grabbingWorld)
                 {
-                    if (m_ViewOnly && m_ControlsType == ControlsType.SixDofControllers &&
-                        !IsUserGrabbingWorld() && !m_WorldBeingGrabbed && !App.Instance.IsLoading())
+                    if (m_ViewOnly && !IsUserGrabbingWorld() && !m_WorldBeingGrabbed && !App.Instance.IsLoading())
                     {
                         var input = InputManager.m_Instance;
-                        bool canPress = !m_EatInputGazeObject && !m_SketchSurfacePanel.ActiveTool.InputBlocked();
-                        if (m_WidgetManager.UpdateTriggerContacts(
-                            InputManager.Brush.IsTrackedObjectValid ? input.GetBrushControllerAttachPoint().position : (Vector3?)null,
-                            InputManager.Wand.IsTrackedObjectValid ? input.GetWandControllerAttachPoint().position : (Vector3?)null,
+                        bool tracked = m_ControlsType == ControlsType.SixDofControllers;
+                        bool canPress = tracked && !m_EatInputGazeObject && !m_SketchSurfacePanel.ActiveTool.InputBlocked();
+                        if (m_WidgetManager.UpdateTriggerGestures(m_CurrentGazeRay,
+                            tracked ? m_CurrentPointableWidget : m_MousePointed,
+                            tracked && InputManager.Brush.IsTrackedObjectValid ? input.GetBrushControllerAttachPoint().position : (Vector3?)null,
+                            tracked && InputManager.Wand.IsTrackedObjectValid ? input.GetWandControllerAttachPoint().position : (Vector3?)null,
                             canPress && InputManager.Brush.IsTriggerDown(), canPress && InputManager.Wand.IsTriggerDown()))
                         {
                             m_ContactPressFrame = Time.frameCount;
@@ -3458,13 +3459,14 @@ namespace TiltBrush
                     }
                 }
 
-                //forcing users to look away from gaze panel
+                m_MousePointed = null;
                 if (m_ViewOnly && !hasController && Mouse.current != null)
-            {
-                UpdateMouseTrigger();
-            }
+                {
+                    UpdateMouseTrigger();
+                }
 
-            if (m_EatInputGazeObject && m_CurrentGazeObject != -1)
+                //forcing users to look away from gaze panel
+                if (m_EatInputGazeObject && m_CurrentGazeObject != -1)
                 {
                     m_CurrentGazeObject = -1;
                 }
@@ -3663,6 +3665,7 @@ namespace TiltBrush
         }
 
         private TriggerWidgetBase m_MouseTrigger;
+        private GrabWidget m_MousePointed;
         private Vector2 m_MousePress;
 
         // Flat Fly uses left-drag to look. Only a click on the same widget activates it.
@@ -3677,11 +3680,11 @@ namespace TiltBrush
             }
             Vector2 position = mouse.position.ReadValue();
             if ((position - m_MousePress).sqrMagnitude > 25) { m_MouseTrigger = null; }
-            if (!mouse.leftButton.wasPressedThisFrame && !mouse.leftButton.wasReleasedThisFrame) { return; }
             var camera = App.VrSdk.GetVrCamera();
             if (camera == null) { return; }
             var ray = camera.ScreenPointToRay(position);
             m_WidgetManager.TryGetNearestPointableWidget(ray, out var widget, out _);
+            m_MousePointed = widget;
             if (mouse.leftButton.wasPressedThisFrame)
             {
                 m_MouseTrigger = widget as TriggerWidgetBase;

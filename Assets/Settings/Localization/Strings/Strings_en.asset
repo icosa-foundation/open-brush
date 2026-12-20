@@ -4521,6 +4521,54 @@ MonoBehaviour:
     m_Localized: Press the trigger while inside
     m_Metadata:
       m_Items: []
+  - m_Id: 579614833015500806
+    m_Localized: Look At
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500807
+    m_Localized: Point
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500808
+    m_Localized: Enter
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500809
+    m_Localized: Exit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500810
+    m_Localized: Touch End
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500811
+    m_Localized: Hit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500812
+    m_Localized: Face the trigger
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500813
+    m_Localized: Point without clicking
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500814
+    m_Localized: Move your head inside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500815
+    m_Localized: Move your head outside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500816
+    m_Localized: Move a controller out
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500817
+    m_Localized: Strike with a controller
+    m_Metadata:
+      m_Items: []
   - m_Id: 577608129816649728
     m_Localized: Appearance
     m_Metadata:

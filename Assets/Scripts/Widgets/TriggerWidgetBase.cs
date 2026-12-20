@@ -19,6 +19,33 @@ using UnityEngine.Networking;
 
 namespace TiltBrush
 {
+    internal readonly struct TriggerHand
+    {
+        private const float HitSpeedMetersPerSecond = 1f;
+        public readonly Vector3? Position;
+        public readonly bool Pressed;
+        private readonly Ray m_Swing;
+        private readonly float m_Length;
+
+        public TriggerHand(Vector3? position, bool pressed, Vector3? previous, float seconds)
+        {
+            Position = position;
+            Pressed = pressed;
+            m_Swing = default;
+            m_Length = 0;
+            if (!previous.HasValue || !position.HasValue || seconds <= 0) return;
+            var delta = position.Value - previous.Value;
+            float distance = delta.magnitude;
+            if (distance * App.UNITS_TO_METERS < seconds * HitSpeedMetersPerSecond) return;
+            m_Swing = new Ray(previous.Value, delta);
+            m_Length = distance;
+        }
+
+        // Catch a swing that passes right through a thin volume between samples.
+        public bool Strikes(Collider collider, bool inside) =>
+            m_Length > 0 && (inside || collider.Raycast(m_Swing, out _, m_Length));
+    }
+
     public abstract class TriggerWidgetBase : ShapeWidget
     {
         private string m_Destination;
@@ -759,28 +786,48 @@ namespace TiltBrush
             TryLoadDestinationSketch();
         }
 
-        private bool m_BrushInside, m_WandInside;
+        private bool m_BrushInside, m_WandInside, m_HeadInside, m_Focused;
         internal bool BrushInside => m_BrushInside;
 
-        internal void ResetContact() => m_BrushInside = m_WandInside = false;
+        internal void ResetContact() => m_BrushInside = m_WandInside = m_HeadInside = m_Focused = false;
 
-        private bool ContainsController(Vector3? position) =>
-            position.HasValue && m_Collider != null && m_Collider.enabled &&
-            m_Collider.ClosestPoint(position.Value) == position.Value;
-
-        internal bool UpdateContact(Vector3? brush, Vector3? wand, bool brushDown, bool wandDown)
+        private bool CheckHand(in TriggerHand hand, ref bool inside)
         {
-            bool brushInside = ContainsController(brush);
-            bool wandInside = ContainsController(wand);
-            bool entered = (brushInside && !m_BrushInside) || (wandInside && !m_WandInside);
-            m_BrushInside = brushInside;
-            m_WandInside = wandInside;
+            bool wasInside = inside;
+            inside = false;
+            // Losing tracking is not a release gesture.
+            if (!hand.Position.HasValue) return false;
+            var point = hand.Position.Value;
+            inside = m_Collider.ClosestPoint(point) == point;
             return Settings.Gesture switch
             {
-                TriggerGesture.Touch => entered,
-                TriggerGesture.Grab => (brushInside && brushDown) || (wandInside && wandDown),
+                TriggerGesture.Touch => inside && !wasInside,
+                TriggerGesture.TouchEnd => !inside && wasInside,
+                TriggerGesture.Grab => inside && hand.Pressed,
+                TriggerGesture.Hit => !wasInside && hand.Strikes(m_Collider, inside),
                 _ => false
             };
+        }
+
+        internal bool UpdateGesture(in TriggerHand brush, in TriggerHand wand, Vector3 head, bool focused)
+        {
+            if (m_Collider == null || !m_Collider.enabled) return false;
+            switch (Settings.Gesture)
+            {
+                case TriggerGesture.LookAt:
+                case TriggerGesture.Point:
+                    bool started = focused && !m_Focused;
+                    m_Focused = focused;
+                    return started;
+                case TriggerGesture.Enter:
+                case TriggerGesture.Exit:
+                    bool wasInside = m_HeadInside;
+                    m_HeadInside = m_Collider.ClosestPoint(head) == head;
+                    return wasInside != m_HeadInside && m_HeadInside == (Settings.Gesture == TriggerGesture.Enter);
+                default:
+                    // Update both hands even if the first one fires.
+                    return CheckHand(brush, ref m_BrushInside) | CheckHand(wand, ref m_WandInside);
+            }
         }
 
         public bool ActivateFromPointing() =>
@@ -834,7 +881,8 @@ namespace TiltBrush
         public override bool DistanceToCollider(Ray ray, out float fDistance)
         {
             fDistance = 0.0f;
-            if (Settings.Gesture != TriggerGesture.PointAndClick || m_Collider == null ||
+            if ((Settings.Gesture != TriggerGesture.PointAndClick && Settings.Gesture != TriggerGesture.Point) ||
+                m_Collider == null ||
                 !m_Collider.Raycast(ray, out RaycastHit hitInfo, 100.0f))
             {
                 return false;
@@ -842,6 +890,12 @@ namespace TiltBrush
 
             fDistance = hitInfo.distance;
             return true;
+        }
+
+        internal bool LookHit(Ray ray, out RaycastHit hit)
+        {
+            hit = default;
+            return m_Collider != null && m_Collider.Raycast(ray, out hit, 100f);
         }
 
         internal void ContinueTravel(bool save)

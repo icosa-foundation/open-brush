@@ -1668,15 +1668,43 @@ namespace TiltBrush
             return fNearestWidget;
         }
 
+        private Vector3? m_PreviousBrush, m_PreviousWand;
+        private int m_LastGestureFrame = -1;
+
         internal void ResetTriggerContacts()
         {
+            m_PreviousBrush = m_PreviousWand = null;
             foreach (var item in m_PortalWidgets)
                 if (item.WidgetScript != null) item.WidgetScript.ResetContact();
         }
 
         // Collect matches first. An action can hide a layer, delete a widget or start loading a sketch.
-        internal bool UpdateTriggerContacts(Vector3? brush, Vector3? wand, bool brushDown, bool wandDown)
+        internal bool UpdateTriggerGestures(Ray head, GrabWidget pointed, Vector3? brush, Vector3? wand,
+            bool brushDown, bool wandDown)
         {
+            if (m_PortalWidgets.Count == 0) return false;
+            // Never turn a pause for world grabbing or loading into a high-speed swing.
+            float seconds = m_LastGestureFrame == Time.frameCount - 1 ? Time.unscaledDeltaTime : 0;
+            var brushHand = new TriggerHand(brush, brushDown, m_PreviousBrush, seconds);
+            var wandHand = new TriggerHand(wand, wandDown, m_PreviousWand, seconds);
+            m_PreviousBrush = brush;
+            m_PreviousWand = wand;
+            m_LastGestureFrame = Time.frameCount;
+
+            TriggerWidgetBase lookedAt = null;
+            float nearest = float.MaxValue;
+            foreach (var item in m_PortalWidgets)
+            {
+                var trigger = item.WidgetScript;
+                if (trigger == null || !trigger.isActiveAndEnabled || trigger.Settings.Gesture != TriggerGesture.LookAt)
+                    continue;
+                if (trigger.LookHit(head, out var hit) && hit.distance < nearest)
+                {
+                    nearest = hit.distance;
+                    lookedAt = trigger;
+                }
+            }
+
             List<TriggerWidgetBase> matches = null;
             bool usedBrush = false;
             foreach (var item in m_PortalWidgets)
@@ -1688,7 +1716,8 @@ namespace TiltBrush
                     trigger.ResetContact();
                     continue;
                 }
-                if (!trigger.UpdateContact(brush, wand, brushDown, wandDown)) continue;
+                bool focused = trigger.Settings.Gesture == TriggerGesture.LookAt ? trigger == lookedAt : trigger == pointed;
+                if (!trigger.UpdateGesture(brushHand, wandHand, head.origin, focused)) continue;
                 (matches ??= new List<TriggerWidgetBase>()).Add(trigger);
                 usedBrush |= brushDown && trigger.BrushInside;
             }

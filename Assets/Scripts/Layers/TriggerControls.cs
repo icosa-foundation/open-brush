@@ -173,12 +173,21 @@ namespace TiltBrush.Layers
             bool sketch = settings.Action == TriggerAction.LoadSketch;
             m_AppearanceHeading.text = Label("APPEARANCE");
             m_GestureHeading.text = Label("GESTURE");
-            SetChoices(m_Gesture, (int)settings.Gesture,
-                new[] { Label("POINT_CLICK"), Label("TOUCH"), Label("GRAB") });
+            SetChoices(m_Gesture, (int)settings.Gesture, new[]
+            {
+                Label("POINT_CLICK"), Label("TOUCH"), Label("GRAB"), Label("LOOK_AT"),
+                Label("POINT"), Label("ENTER"), Label("EXIT"), Label("TOUCH_END"), Label("HIT")
+            });
             m_Gesture.SetDescriptionText(Label("GESTURE"), settings.Gesture switch
             {
                 TriggerGesture.Touch => Label("TOUCH_HELP"),
                 TriggerGesture.Grab => Label("GRAB_HELP"),
+                TriggerGesture.LookAt => Label("LOOK_AT_HELP"),
+                TriggerGesture.Point => Label("POINT_HELP"),
+                TriggerGesture.Enter => Label("ENTER_HELP"),
+                TriggerGesture.Exit => Label("EXIT_HELP"),
+                TriggerGesture.TouchEnd => Label("TOUCH_END_HELP"),
+                TriggerGesture.Hit => Label("HIT_HELP"),
                 _ => Label("POINT_CLICK")
             });
             m_ActionsHeading.text = Label("ACTIONS");
@@ -312,7 +321,7 @@ namespace TiltBrush.Layers
 
         public void ChooseGesture(OpenListPickerPopupButton picker)
         {
-            if (!IsCurrent || picker.ItemIndex < 0 || picker.ItemIndex > (int)TriggerGesture.Grab) return;
+            if (!IsCurrent || picker.ItemIndex < 0 || picker.ItemIndex >= picker.m_Items.Count) return;
             var settings = m_Widget.Settings;
             var gesture = (TriggerGesture)picker.ItemIndex;
             if (settings.Gesture == gesture) return;

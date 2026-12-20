@@ -10,7 +10,11 @@ namespace TiltBrush
     public enum TriggerAction { LoadSketch, ShowLayer, HideLayer, ToggleLayer, RunScript }
     public enum TriggerAppearance { Thumbnail, Invisible, Visible }
     // Serialized in .tilt files. Legacy triggers default to pointing.
-    public enum TriggerGesture { PointAndClick = 0, Touch = 1, Grab = 2 }
+    public enum TriggerGesture
+    {
+        PointAndClick = 0, Touch = 1, Grab = 2, LookAt = 3, Point = 4,
+        Enter = 5, Exit = 6, TouchEnd = 7, Hit = 8
+    }
 
     public readonly struct TriggerActionEntry
     {
