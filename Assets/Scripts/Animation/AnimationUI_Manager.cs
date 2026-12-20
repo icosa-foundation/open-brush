@@ -576,12 +576,18 @@ namespace TiltBrush.FrameAnimation
                     void SyncMask(DeleteStrokeCommand erase)
                     {
                         var target = erase.m_TargetStroke;
-                        edit.MaskDirty |= target.IsDeferredPaint
-                            ? edit.Masked.Remove(target) : edit.Masked.Add(target);
+                        if (target.IsDeferredPaint)
+                        {
+                            // A colour update may already have published the deletion.
+                            // Undo then needs the stroke back in the projection.
+                            if (edit.Masked.Remove(target)) edit.MaskDirty = true;
+                            else edit.Reproject = true;
+                        }
+                        else edit.MaskDirty |= edit.Masked.Add(target);
                     }
                     if (group == null) SyncMask((DeleteStrokeCommand)leaf);
                     else foreach (var child in group) SyncMask((DeleteStrokeCommand)child);
-                    MarkDrawingContentChanged(edit.Drawing, masked: true);
+                    MarkDrawingContentChanged(edit.Drawing, preserveEdit: true);
                     return true;
                 }
             }
@@ -834,7 +840,11 @@ namespace TiltBrush.FrameAnimation
         private void MarkRecolored(FrameDrawing owner, IReadOnlyList<Stroke> targets, bool selected)
         {
             long before = owner.ContentRevision;
-            MarkDrawingContentChanged(owner);
+            var edit = m_ImmPaintEdit;
+            bool deferred = edit != null && edit.Drawing == owner && !selected && !edit.HasReturnedPaint &&
+                targets.All(stroke => stroke.IsDeferredPaint) && !SelectionReferencesCanvas(owner.Canvas);
+            if (deferred) edit.Reproject = true;
+            MarkDrawingContentChanged(owner, preserveEdit: deferred);
             if (m_ImmSourceDrawingIds.Contains(owner.Id))
                 m_ImmRecolor = m_ImmRecolor.Advance(targets, owner.Id, before, owner.ContentRevision, selected);
         }
@@ -842,9 +852,9 @@ namespace TiltBrush.FrameAnimation
         private void MarkDrawingContentChanged(FrameDrawing drawing) =>
             MarkDrawingContentChanged(drawing, false);
 
-        private void MarkDrawingContentChanged(FrameDrawing drawing, bool masked)
+        private void MarkDrawingContentChanged(FrameDrawing drawing, bool preserveEdit)
         {
-            if (m_ImmPaintEdit != null && !masked && m_ImmSourceDrawingIds.Contains(drawing.Id))
+            if (m_ImmPaintEdit != null && !preserveEdit && m_ImmSourceDrawingIds.Contains(drawing.Id))
                 m_ImmPaintEdit.Invalid = true;
             drawing.MarkContentChanged();
             m_ProxyCompatibility.Remove(drawing.Id);
@@ -1862,8 +1872,9 @@ namespace TiltBrush.FrameAnimation
             internal FrameDrawing Drawing;
             internal ImmAnimationTrackSnapshot Snapshot;
             internal Stroke[] Source;
-            internal int Frame;
-            internal long ProjectedRevision;
+            internal int Frame, TrackId;
+            internal long ProjectedRevision, SweepRevision;
+            internal bool Reproject;
             internal readonly HashSet<Stroke> Masked = new();
             internal float Started;
             internal bool Invalid;
@@ -1875,9 +1886,11 @@ namespace TiltBrush.FrameAnimation
         // Retain only the source references offscreen. Masks and native ordinals
         // are always discarded when leaving the exposure.
         private readonly Dictionary<CanvasScript, Stroke[]> m_DeferredCanvases = new();
+        // Solitary brush detection only visits GameObjects, so it needs real geometry.
         private static bool IsPaintEditTool =>
-            SketchSurfacePanel.m_Instance != null &&
-            SketchSurfacePanel.m_Instance.ActiveTool is EraserTool or SelectionTool or DropperTool;
+            App.Config.m_UseBatchedBrushes && SketchSurfacePanel.m_Instance != null &&
+            (SketchSurfacePanel.m_Instance.ActiveTool is EraserTool or SelectionTool or DropperTool ||
+             (SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool && RepaintTool.CanRecolorImmPaint));
 
         private bool CanOpenImmPaint(FrameDrawing drawing, int trackId, int frame)
         {
@@ -1903,8 +1916,7 @@ namespace TiltBrush.FrameAnimation
             m_ImmPaintEdit?.HasReturnedPaint == true && m_ImmPaintEdit.Drawing.Canvas == canvas;
 
         internal bool OwnsDeferredPaint(Stroke stroke) =>
-            (m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == stroke.Canvas &&
-                m_ImmPaintEdit.Masked.Contains(stroke)) ||
+            (m_ImmPaintEdit != null && m_ImmPaintEdit.Drawing.Canvas == stroke.Canvas) ||
             (stroke.Canvas != null && m_DeferredCanvases.ContainsKey(stroke.Canvas));
 
         private void LeaveImmPaintFrame()
@@ -1942,7 +1954,8 @@ namespace TiltBrush.FrameAnimation
             m_ImmPaintEdit = new ImmPaintEdit
             {
                 Drawing = drawing, Snapshot = m_ImmSnapshots[trackId], Source = source,
-                Frame = frame, ProjectedRevision = drawing.ContentRevision, Started = Time.realtimeSinceStartup
+                Frame = frame, TrackId = trackId, ProjectedRevision = drawing.ContentRevision,
+                SweepRevision = drawing.ContentRevision, Started = Time.realtimeSinceStartup
             };
         }
 
@@ -3923,11 +3936,14 @@ namespace TiltBrush.FrameAnimation
             var pose = drawing.Canvas.Pose;
             var tip = pose.inverse * center;
             float size = radius / pose.scale;
-            var start = sweep.Advance(drawing.Id, edit.ProjectedRevision, edit.Frame,
+            bool repaint = SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool;
+            if (repaint && (edit.HasReturnedPaint || SelectionReferencesCanvas(drawing.Canvas))) return false;
+            // A colour-only change leaves the geometry under the moving tip intact.
+            var start = sweep.Advance(drawing.Id, edit.SweepRevision, edit.Frame,
                 Time.frameCount, pose, tip, size);
             if (!edit.Snapshot.TryQueryProjection(m_ImmPlayer, edit.Frame, drawing.Id, edit.ProjectedRevision,
-                tip, size, ImmLiveDrawingEdits.QueryShape.Sphere, ref m_ImmSphereHits, matches, start, out _))
-                return false;
+                tip, size, ImmLiveDrawingEdits.QueryShape.Sphere, ref m_ImmSphereHits, matches, start,
+                out bool pending)) return pending;
 
             // Never act on a hit twice. Queries without CurrentExposure can
             // include masked originals, including deleted and selected strokes.
@@ -3937,8 +3953,11 @@ namespace TiltBrush.FrameAnimation
             {
                 if (!stroke.IsDeferredPaint || stroke.Canvas != drawing.Canvas ||
                     stroke.m_NodeByTime.List == null) return false;
-                edit.Masked.Add(stroke);
             }
+            // Repaint changes the projected colours in place. Only erase and
+            // selection take these strokes out of the visible native drawing.
+            if (repaint) return true;
+            edit.Masked.UnionWith(matches);
             edit.MaskDirty = true;
             return ApplyEditMask(edit);
         }
@@ -3953,9 +3972,44 @@ namespace TiltBrush.FrameAnimation
             return applied;
         }
 
+        private void RefreshEditedPaint(ImmPaintEdit edit)
+        {
+            if (!edit.Reproject || !CanContinueImmPaint(edit)) return;
+            if (edit.HasReturnedPaint || SelectionReferencesCanvas(edit.Drawing.Canvas) ||
+                ((edit.MaskDirty || edit.Masked.Count != 0) && !m_ImmPlayer.ClearGripMasks()))
+            {
+                edit.Invalid = true;
+                return;
+            }
+
+            // Publish once for the complete command batch, including Undo/Redo.
+            // The new projection excludes erased strokes. Old ordinals cannot be reused.
+            RefreshImmSnapshots();
+            var drawing = edit.Drawing;
+            if (!m_ImmSnapshots.TryGetValue(edit.TrackId, out var snapshot) ||
+                (uint)edit.Frame >= (uint)snapshot.Frames.Length || snapshot.Frames[edit.Frame] != drawing.Id.Value ||
+                !snapshot.HasGripSource(drawing.Id.Value, drawing.ContentRevision))
+            {
+                edit.Invalid = true;
+                return;
+            }
+            if (edit.Masked.Count != 0) edit.SweepRevision = drawing.ContentRevision;
+            edit.Masked.Clear();
+            edit.MaskDirty = false;
+            edit.Reproject = false;
+            edit.Snapshot = snapshot;
+            edit.ProjectedRevision = drawing.ContentRevision;
+            edit.Started = Time.realtimeSinceStartup;
+            m_ImmPlayer.PrepareFrame(edit.Frame);
+        }
+
         private void PrepareImmFrame()
         {
-            if (m_ImmPaintEdit != null) return;
+            if (m_ImmPaintEdit != null)
+            {
+                RefreshEditedPaint(m_ImmPaintEdit);
+                return;
+            }
             FlushImmMediaChanges();
             bool preview = GetChanging();
             bool changed = m_ImmDrawingDirty;

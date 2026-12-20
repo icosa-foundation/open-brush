@@ -422,6 +422,51 @@ namespace TiltBrush.Tests
                 Assert.That(color.r, Is.LessThan(0.01f));
                 Assert.That(sampled.SizeInRoomSpace, Is.GreaterThan(0));
                 Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+
+                var memory = SketchMemoryScript.m_Instance;
+                var pointer = PointerManager.m_Instance;
+                var previousColor = pointer.PointerColor;
+                var options = (pointer.RecolorOn, pointer.RebrushOn, pointer.ResizeOn,
+                    pointer.JitterOn, pointer.positionJitter);
+                try
+                {
+                    pointer.RecolorOn = true;
+                    pointer.RebrushOn = pointer.ResizeOn = pointer.JitterOn = false;
+                    pointer.positionJitter = 0;
+                    pointer.PointerColor = Color.green;
+                    panel.EnableSpecificTool(BaseTool.ToolType.RepaintTool);
+                    var hits = new List<Stroke>();
+                    var tip = canvas.Pose * (Vector3.right + Vector3.forward * 0.25f);
+                    var radius = canvas.Pose.scale * 0.08f;
+                    Assert.IsTrue(manager.TryGetImmStrokeIntersections(canvas, tip, radius, hits, new ImmStrokeSweep()));
+                    CollectionAssert.AreEqual(new[] { right }, hits);
+                    var repaint = typeof(RepaintTool).GetMethod("HandleImmStrokeIntersections",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                    Assert.IsTrue((bool)repaint.Invoke(panel.ActiveTool, new object[] { hits }));
+
+                    IEnumerator CheckSample(bool green)
+                    {
+                        // Let SketchMemory submit its command batch and IMM publish the new revision.
+                        yield return null;
+                        yield return null;
+                        yield return WaitForPresentation();
+                        Assert.IsTrue(manager.TryPickImmStroke(canvas, tip, radius, out var hit, out var rgb));
+                        Assert.AreSame(right, hit);
+                        Assert.That(green ? rgb.g : rgb.b, Is.GreaterThan(0.99f));
+                        Assert.IsTrue(left.IsDeferredPaint && right.IsDeferredPaint);
+                    }
+                    yield return CheckSample(true);
+                    memory.StepBack();
+                    yield return CheckSample(false);
+                    memory.StepForward();
+                    yield return CheckSample(true);
+                }
+                finally
+                {
+                    pointer.PointerColor = previousColor;
+                    (pointer.RecolorOn, pointer.RebrushOn, pointer.ResizeOn,
+                        pointer.JitterOn, pointer.positionJitter) = options;
+                }
                 panel.EnableSpecificTool(BaseTool.ToolType.EraserTool);
                 var touches = new List<Stroke>();
                 var sweep = new ImmStrokeSweep();
@@ -432,7 +477,6 @@ namespace TiltBrush.Tests
                 }
                 Touch();
                 CollectionAssert.AreEqual(new[] { left }, touches);
-                var memory = SketchMemoryScript.m_Instance;
                 memory.MemorizeDeleteSelection(left);
                 yield return null;
                 Assert.IsFalse(left.IsDeferredPaint);
