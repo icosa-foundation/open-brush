@@ -30,6 +30,7 @@ namespace com.google.apps.peltzer.client.serialization
         // Recommended rotation of model on the Poly Menu (optional chunk).
         public const int CHUNK_PELTZER_EXT_MODEL_ROTATION = 103;
         public const int CHUNK_PELTZER_EXT_MATERIALS = 104;
+        public const int CHUNK_PELTZER_EXT_PALETTE = 105;
         // Note: when adding additional mesh chunks, name them CHUNK_MMESH_EXT_* and
         // describe what new fields they contain.
 

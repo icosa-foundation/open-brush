@@ -134,6 +134,21 @@ namespace com.google.apps.peltzer.client.model.export
                 serializer.FinishWritingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MODEL_ROTATION);
             }
             if (fallbacks != null) WriteFinishes(serializer, finishes, fallbacks);
+
+            // The table already orders additional swatches. Only replacements for
+            // the fixed native colours need a slot-to-ID mapping (see MATERIALS.md).
+            int replacements = materials.Count(m => m.replacesSwatch.HasValue);
+            if (replacements == 0) return;
+            serializer.StartWritingChunk(SerializationConsts.CHUNK_PELTZER_EXT_PALETTE);
+            serializer.WriteInt(1);
+            serializer.WriteCount(replacements);
+            foreach (var material in materials)
+            {
+                if (!material.replacesSwatch.HasValue) continue;
+                serializer.WriteInt(material.replacesSwatch.Value);
+                serializer.WriteInt(material.materialId);
+            }
+            serializer.FinishWritingChunk(SerializationConsts.CHUNK_PELTZER_EXT_PALETTE);
         }
 
         // See MATERIALS.md. Base faces remain usable in readers with a fixed palette.
@@ -191,6 +206,9 @@ namespace com.google.apps.peltzer.client.model.export
 
             if (materials.Any(m => m.finish.HasValue))
                 estimate += 64 + materials.Count * 20 + meshes.Sum(mesh => 8 + 8 * mesh.faceCount);
+
+            if (materials.Any(m => m.replacesSwatch.HasValue))
+                estimate += 32 + 8 * PeltzerMaterial.PaletteSize;
 
             // Calculate estimate for meshes:
             for (int i = 0; i < meshes.Count; i++)
@@ -266,6 +284,33 @@ namespace com.google.apps.peltzer.client.model.export
                 if (serializer.ReadInt() == 1) ReadFinishes(serializer);
                 serializer.FinishReadingChunk(SerializationConsts.CHUNK_PELTZER_EXT_MATERIALS);
             }
+            if (serializer.GetNextChunkLabel() == SerializationConsts.CHUNK_PELTZER_EXT_PALETTE)
+            {
+                serializer.StartReadingChunk(SerializationConsts.CHUNK_PELTZER_EXT_PALETTE);
+                if (serializer.ReadInt() == 1) ReadPalette(serializer);
+                serializer.FinishReadingChunk(SerializationConsts.CHUNK_PELTZER_EXT_PALETTE);
+            }
+        }
+
+        private void ReadPalette(PolySerializer reader)
+        {
+            var table = materials.ToDictionary(m => m.materialId);
+            var replaced = new HashSet<int>();
+            int count = reader.ReadCount(0, PeltzerMaterial.PaletteSize, "paletteReplacements");
+            for (int i = 0; i < count; ++i)
+            {
+                int slot = reader.ReadInt();
+                int id = reader.ReadInt();
+                if ((uint)slot >= PeltzerMaterial.PaletteSize || !replaced.Add(slot) ||
+                    id < 32 || !table.TryGetValue(id, out var material) || material.replacesSwatch.HasValue)
+                    throw new System.IO.InvalidDataException($"Invalid Blocks palette slot {slot} for material {id}.");
+                material.replacesSwatch = slot;
+            }
+            // Chunk 104 must already have restored every extended face assignment.
+            foreach (var mesh in meshes)
+            foreach (var face in mesh.GetFaces())
+                if (replaced.Contains(face.properties.materialId))
+                    throw new System.IO.InvalidDataException("Blocks face still uses a replaced swatch.");
         }
 
         private void ReadFinishes(PolySerializer reader)
@@ -375,6 +420,8 @@ namespace com.google.apps.peltzer.client.model.export
             return closest;
         }
 
+        // A customised default keeps its tray position while using an extended ID.
+        public int? replacesSwatch;
         public PeltzerFinish? finish;
         public int materialId;
         public int color; // e.g. 0xF06292
