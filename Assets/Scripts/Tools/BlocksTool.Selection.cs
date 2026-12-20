@@ -469,7 +469,7 @@ namespace TiltBrush
                 return;
             }
             // Freeze the pointer frames once a drag begins, including handle grabs.
-            if (Mode == EditMode.Reshape) CollectSymmetry(desktop);
+            CollectSymmetry(desktop);
             // Handles only appear after a sweep. A new direct grab still uses the
             // normal element picker, including its vertex weld and face snap rules.
             var handle = Mode == EditMode.Reshape && !desktop && !m_Sweeping && m_Selection.Count > 0
@@ -741,9 +741,14 @@ namespace TiltBrush
                     // Project before rounding. Rounding XYZ independently can move
                     // an angled face even when the controller slides along it.
                     var normal = m_Target.PullVector.normalized;
+                    // A reflected tip can be the only hit. Measure its pull in
+                    // its own frame before applying the common normal distance.
+                    bool mirrored = m_SymmetryMatrices.Count > 1;
+                    if (mirrored && m_Target.Pointer < m_SymmetryMatrices.Count)
+                        translation = m_SymmetryMatrices[m_Target.Pointer].MultiplyVector(translation);
                     float distance = MeshReshape.NormalDistance(translation, normal, grid);
                     translation = normal * distance;
-                    if (m_Selection.Count > 1) m_NormalPull = distance;
+                    if (mirrored || m_Selection.Count > 1) m_NormalPull = distance;
                 }
                 else
                 {
@@ -820,7 +825,8 @@ namespace TiltBrush
             if (Mode == EditMode.Extrude)
             {
                 taper = StepScale(ref m_TaperSteps, StickStep(desktop).y, allowCollapse: true);
-                if (taper != 1) motion *= ScaleAroundPivot(m_TaperCenter, taper);
+                if (taper != 1 && m_SymmetryMatrices.Count <= 1)
+                    motion *= ScaleAroundPivot(m_TaperCenter, taper);
             }
             UpdateSurfacePreview(motion, taper, held, desktop ? motion.MultiplyPoint3x4(m_Target.Point) : ray.origin);
             // Signal the transition only. The last accepted pose is still the

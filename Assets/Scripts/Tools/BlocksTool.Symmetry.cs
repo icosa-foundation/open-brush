@@ -54,7 +54,7 @@ namespace TiltBrush
         private bool FindElementTargets(Ray ray, bool desktop, out FaceHit first)
         {
             m_SpatialHits.Clear();
-            if (desktop || Mode != EditMode.Reshape || m_SymmetryMatrices.Count <= 1)
+            if (desktop || m_SymmetryMatrices.Count <= 1)
                 return FindTarget(ray, desktop, Mode == EditMode.Reshape, out first, index: m_SnapGeometry);
 
             first = default;
@@ -62,7 +62,7 @@ namespace TiltBrush
             {
                 var matrix = m_SymmetryMatrices[i];
                 var copy = new Ray(matrix.MultiplyPoint3x4(ray.origin), matrix.MultiplyVector(ray.direction));
-                if (!FindTarget(copy, false, true, out var hit, index: m_SnapGeometry)) continue;
+                if (!FindTarget(copy, false, Mode == EditMode.Reshape, out var hit, index: m_SnapGeometry)) continue;
                 // A Blocks edit belongs to the editable model on this layer.
                 if (first.Face != null && first.Widget != hit.Widget) continue;
                 hit.Pointer = i;
@@ -137,12 +137,13 @@ namespace TiltBrush
         // Capture the drivers and seams once at grab start. Every update produces
         // one set of destinations for the original mesh, even when both hands
         // of a reflection hit adjacent faces.
-        private sealed class SymmetricReshape
+        private sealed class SymmetricMotion
         {
             private sealed class Driver
             {
                 public int Index;
                 public Matrix4x4 ToMesh, FromMesh, LocalMotion;
+                public Vector3 TaperCenter;
             }
 
             private struct Corner
@@ -160,13 +161,28 @@ namespace TiltBrush
             private readonly Dictionary<int, (Vector3 Position, int Pointer)> m_Targets;
             public bool Moved { get; private set; }
 
-            internal SymmetricReshape(IEnumerable<FaceHit> picks, Matrix4x4 frame, List<Matrix4x4> matrices)
+            public bool MultipleDrivers => m_Drivers.Length > 1;
+
+            internal SymmetricMotion(IEnumerable<FaceHit> picks, Matrix4x4 frame, List<Matrix4x4> matrices,
+                IReadOnlyDictionary<int, Vector3> taperCenters)
             {
                 m_Mesh = picks.First().Mesh;
                 var inverse = frame.inverse;
                 var planes = new List<Plane>();
                 foreach (var matrix in matrices)
                     if (TryReflectionPlane(inverse * matrix * frame, out var plane)) planes.Add(plane);
+
+                // Reshape constrains all seam vertices. An extrusion only shares
+                // a seam where different pointers pull adjacent faces.
+                HashSet<int> shared = null;
+                if (taperCenters != null && planes.Count > 0)
+                {
+                    shared = new HashSet<int>();
+                    var owners = new Dictionary<int, int>();
+                    foreach (var hit in picks)
+                        foreach (int id in hit.Face.vertexIds)
+                            if (!owners.TryAdd(id, hit.Pointer) && owners[id] != hit.Pointer) shared.Add(id);
+                }
 
                 var drivers = new Dictionary<int, Driver>();
                 var corners = new List<Corner>();
@@ -180,6 +196,8 @@ namespace TiltBrush
                     {
                         var toMesh = inverse * matrices[pointer];
                         driver = new Driver { Index = pointer, ToMesh = toMesh, FromMesh = toMesh.inverse };
+                        if (taperCenters != null)
+                            driver.TaperCenter = inverse.MultiplyPoint3x4(taperCenters[pointer]);
                         drivers.Add(pointer, driver);
                     }
                     foreach (int id in ElementIds(hit))
@@ -187,9 +205,10 @@ namespace TiltBrush
                         if (!m_Targets.TryAdd(id, default)) continue;
                         var start = hit.Mesh.VertexPositionInMeshCoords(id);
                         var seam = new Seam();
-                        foreach (var plane in planes)
-                            if (Mathf.Abs(plane.GetDistanceToPoint(start)) <= MeshMath.MaxCoplanarDistance)
-                                seam.Add(plane.normal);
+                        if (shared == null || shared.Contains(id))
+                            foreach (var plane in planes)
+                                if (Mathf.Abs(plane.GetDistanceToPoint(start)) <= MeshMath.MaxCoplanarDistance)
+                                    seam.Add(plane.normal);
                         corners.Add(new Corner
                         {
                             Id = id, Start = start, Driver = driver, Seam = seam,
@@ -227,15 +246,18 @@ namespace TiltBrush
             }
 
             public MeshReshape.Motion Apply(Matrix4x4 motion, bool project,
-                Dictionary<(MMesh Mesh, int Id), VertexContact?> contacts)
+                Dictionary<(MMesh Mesh, int Id), VertexContact?> contacts, float taper)
             {
                 m_Contacts?.Clear();
                 bool translate = motion.GetColumn(0) == new Vector4(1, 0, 0, 0) &&
                     motion.GetColumn(1) == new Vector4(0, 1, 0, 0) && motion.GetColumn(2) == new Vector4(0, 0, 1, 0);
                 foreach (var driver in m_Drivers)
+                {
                     driver.LocalMotion = translate
                         ? Matrix4x4.Translate(driver.ToMesh.MultiplyVector(motion.GetColumn(3)))
                         : driver.ToMesh * motion * driver.FromMesh;
+                    if (taper != 1) driver.LocalMotion *= ScaleAroundPivot(driver.TaperCenter, taper);
+                }
                 Moved = false;
                 foreach (var corner in m_Corners)
                 {

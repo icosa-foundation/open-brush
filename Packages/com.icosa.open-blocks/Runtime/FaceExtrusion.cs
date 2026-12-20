@@ -83,7 +83,7 @@ namespace com.google.apps.peltzer.client.model.core
             private readonly Dictionary<int, Region> m_ByFace;
             public bool AlongNormals => m_ByFace != null;
 
-            public Selection(MMesh source, IEnumerable<int> faceIds, bool alongNormals)
+            public Selection(MMesh source, IEnumerable<int> faceIds, bool alongNormals, bool sharedMotion = false)
             {
                 Source = source;
                 if (alongNormals) m_ByFace = new Dictionary<int, Region>();
@@ -116,7 +116,7 @@ namespace com.google.apps.peltzer.client.model.core
                                 if (!remaining.Contains(id) || !other.Contains(id)) continue;
                                 var neighbour = source.GetFace(id);
                                 if (!MeshMath.HasEdge(neighbour.vertexIds, b, a, directed: true) ||
-                                    (!alongNormals && Vector3.Dot(face.normal,neighbour.normal) < 0.99999f)) continue;
+                                    (!alongNormals && !sharedMotion && Vector3.Dot(face.normal,neighbour.normal) < 0.99999f)) continue;
                                 remaining.Remove(id);
                                 pending.Enqueue(id);
                             }
@@ -134,6 +134,14 @@ namespace com.google.apps.peltzer.client.model.core
         }
 
         public static MMesh Extrude(Selection selection, Matrix4x4 motion, float mergeDistance,
+            float? distance, bool allowNoncoplanarFaces, ISet<(int start, int end)> collapsedCaps,
+            out IReadOnlyCollection<int> affectedFaces) =>
+            Extrude(selection, new MeshReshape.Motion(motion), mergeDistance, distance,
+                allowNoncoplanarFaces, collapsedCaps, out affectedFaces);
+
+        // A mirrored selection can have several motions on a single mesh.
+        // Resolve one destination per original corner before assembling the cap.
+        public static MMesh Extrude(Selection selection, MeshReshape.Motion motion, float mergeDistance,
             float? distance, bool allowNoncoplanarFaces, ISet<(int start, int end)> collapsedCaps,
             out IReadOnlyCollection<int> affectedFaces)
         {
@@ -157,7 +165,7 @@ namespace com.google.apps.peltzer.client.model.core
                     foreach (int id in face.vertexIds)
                     {
                         if (positions.ContainsKey(id)) continue;
-                        var position = motion.MultiplyPoint3x4(source.VertexPositionInMeshCoords(id));
+                        var position = motion.Apply(id, source.VertexPositionInMeshCoords(id));
                         if (distance.HasValue)
                         {
                             if (!TryGetNormalOffset(source, region.Ids, id, distance.Value, out var offset)) return null;

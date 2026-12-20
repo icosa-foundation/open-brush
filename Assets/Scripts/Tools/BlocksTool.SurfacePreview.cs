@@ -50,7 +50,7 @@ namespace TiltBrush
                 return changed;
             }
 
-            public SymmetricReshape Symmetry;
+            public SymmetricMotion Symmetry;
             public MeshReshape.Motion Motion;
             public Vector3 MovedVertex(int id) => Frame.MultiplyPoint3x4(
                 Motion.Apply(id, Hit.Mesh.VertexPositionInMeshCoords(id)));
@@ -71,7 +71,8 @@ namespace TiltBrush
                 get
                 {
                     if (m_Extrusion == null || m_Extrusion.AlongNormals != NormalDistance.HasValue)
-                        m_Extrusion = new FaceExtrusion.Selection(Hit.Mesh, Faces, NormalDistance.HasValue);
+                        m_Extrusion = new FaceExtrusion.Selection(Hit.Mesh, Faces, NormalDistance.HasValue,
+                            sharedMotion: Symmetry?.MultipleDrivers == true);
                     return m_Extrusion;
                 }
             }
@@ -83,7 +84,9 @@ namespace TiltBrush
                 // Incompatible planes have no shared corner. Show the gap between individual caps.
                 if (!Extrusion.TryGetNormalOffset(face.id, id, distance, out var offset))
                     offset = face.normal * distance;
-                return Frame.MultiplyPoint3x4(Taper.MultiplyPoint3x4(Hit.Mesh.VertexPositionInMeshCoords(id)) + offset);
+                var start = Hit.Mesh.VertexPositionInMeshCoords(id);
+                var cap = Symmetry != null ? Motion.Apply(id, start) : Taper.MultiplyPoint3x4(start);
+                return Frame.MultiplyPoint3x4(cap + offset);
             }
 
             public IReadOnlyCollection<int> AffectedFaces;
@@ -235,11 +238,32 @@ namespace TiltBrush
         private bool m_PreviewValid;
         private bool m_HasHeldSurface;
         private Vector3 m_TaperCenter;
+        private float m_PreviewTaper;
+
+        // The taper belongs to a pointer's selection, not the bounds of all
+        // its copies. Include a shared corner once in each participating cap.
+        private Dictionary<int, Vector3> TaperCenters()
+        {
+            var centers = new Dictionary<int, Vector3>();
+            foreach (var group in m_Selection.GroupBy(h =>
+                h.Pointer < m_SymmetryMatrices.Count ? h.Pointer : 0))
+            {
+                var seen = new HashSet<(MMesh, int)>();
+                var sum = Vector3.zero;
+                foreach (var hit in group)
+                    foreach (int id in hit.Face.vertexIds)
+                        if (seen.Add((hit.Mesh, id))) sum += hit.Vertex(id);
+                centers[group.Key] = sum / seen.Count;
+            }
+            return centers;
+        }
 
         private void BeginSurfacePreview()
         {
             var document = m_Target.Widget.EditableBlocksDocument ?? m_Target.Widget.Model.BlocksSource;
             m_PreviewColors = document.materials.ToDictionary(m => m.materialId);
+            bool symmetric = m_SymmetryMatrices.Count > 1;
+            var centers = symmetric && Mode == EditMode.Extrude ? TaperCenters() : null;
             foreach (var group in m_Selection.GroupBy(h => h.Mesh))
             {
                 var hit = group.First();
@@ -253,8 +277,8 @@ namespace TiltBrush
                     FaceNormals = Mode == EditMode.Reshape
                         ? MeshReshape.FaceNormals(group.Where(h => h.Kind == Element.Face).Select(h => h.Face))
                         : null,
-                    Symmetry = Mode == EditMode.Reshape && m_SymmetryMatrices.Count > 1
-                        ? new SymmetricReshape(group, hit.NativeMeshToWorld, m_SymmetryMatrices) : null,
+                    Symmetry = symmetric
+                        ? new SymmetricMotion(group, hit.NativeMeshToWorld, m_SymmetryMatrices, centers) : null,
                     Motion = new MeshReshape.Motion(Matrix4x4.identity),
                     Faces = Mode == EditMode.Extrude ? group.Select(h => h.Face.id).ToArray() : null,
                     Frame = hit.NativeMeshToWorld,
@@ -265,7 +289,7 @@ namespace TiltBrush
                         new[] { BlocksModelImporter.SlotMaterial(0) }
                 });
             }
-            if (Mode == EditMode.Extrude)
+            if (Mode == EditMode.Extrude && !symmetric)
             {
                 var sum = Vector3.zero;
                 int count = 0;
@@ -281,6 +305,7 @@ namespace TiltBrush
             m_PreviewGridStep = false;
             m_PreviewNormalPull = null;
             m_PreviewPose = Matrix4x4.identity;
+            m_PreviewTaper = 1;
             m_PreviewWeld = null;
             m_PreviewVertexSnap = null;
             m_PreviewValid = true;
@@ -307,7 +332,7 @@ namespace TiltBrush
             bool allowNoncoplanar = Config.AllowNoncoplanarFaces;
             var snap = m_VertexContact?.Local;
             if ((m_ProjectFaces && m_ProjectionChanged) || allowNoncoplanar != m_PreviewAllowNoncoplanar ||
-                !motion.Equals(m_PreviewPose) || !System.Nullable.Equals(m_PreviewVertexSnap, snap) ||
+                taper != m_PreviewTaper || !motion.Equals(m_PreviewPose) || !System.Nullable.Equals(m_PreviewVertexSnap, snap) ||
                 m_PreviewWeld != WeldVertexId || m_PreviewGridStep != m_GridStep ||
                 m_NormalPull != m_PreviewNormalPull || m_ProjectFaces != m_PreviewProjectFaces)
             {
@@ -316,6 +341,7 @@ namespace TiltBrush
                 m_PreviewGridStep = m_GridStep;
                 m_PreviewNormalPull = m_NormalPull;
                 m_PreviewPose = motion;
+                m_PreviewTaper = taper;
                 m_PreviewWeld = WeldVertexId;
                 m_PreviewVertexSnap = snap;
                 m_PreviewValid = EvaluateSurface(motion, taper, held);
@@ -456,7 +482,13 @@ namespace TiltBrush
                 }
                 if (part.Symmetry != null)
                 {
-                    part.Motion = part.Symmetry.Apply(motion, m_PreviewProjectFaces, m_MirroredContacts);
+                    // A snapped extrusion adds its own normal offset for every
+                    // face. Its transform need only supply the per-pointer taper.
+                    part.NormalDistance = m_PreviewNormalPull / part.Frame.MultiplyVector(Vector3.right).magnitude;
+                    part.Motion = part.Symmetry.Apply(part.NormalDistance.HasValue ? Matrix4x4.identity : motion,
+                        m_PreviewProjectFaces, m_MirroredContacts, taper);
+                    if (m_PreviewNormalPull is float pull)
+                        movedTogether = taper != 1 || Mathf.Abs(pull) > (m_PreviewGridStep ? 0 : HandJitter);
                     continue;
                 }
                 var inverse = part.Frame.inverse;
@@ -490,7 +522,8 @@ namespace TiltBrush
             {
                 bool moved = movedTogether ?? (m_PreviewGridStep
                     ? part.Symmetry?.Moved ?? part.HasGridMotion(translation) : part.HasMoved());
-                if (part.Symmetry != null && !m_PreviewVertexSnap.HasValue && !part.Symmetry.Moved) moved = false;
+                if (part.Symmetry != null && !part.NormalDistance.HasValue &&
+                    !m_PreviewVertexSnap.HasValue && !part.Symmetry.Moved) moved = false;
                 if (!moved)
                 {
                     part.Candidate = null;
@@ -511,7 +544,8 @@ namespace TiltBrush
                 else
                 {
                     if (preview && mergeDistance > 0) part.CollapsedCaps ??= new HashSet<(int, int)>();
-                    var transform = part.NormalDistance.HasValue ? part.Taper : part.Motion.Transform;
+                    var transform = part.NormalDistance.HasValue && part.Symmetry == null
+                        ? new MeshReshape.Motion(part.Taper) : part.Motion;
                     part.Candidate = FaceExtrusion.Extrude(part.Extrusion, transform,
                         mergeDistance, part.NormalDistance, m_PreviewAllowNoncoplanar, part.CollapsedCaps,
                         out part.CandidateFaces);
