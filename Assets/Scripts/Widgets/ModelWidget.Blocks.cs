@@ -111,6 +111,8 @@ namespace TiltBrush
         {
             var canvas = App.Scene.ActiveCanvas;
             var layerModel = LayerBlocksModel(canvas);
+            var material = App.BrushColor.BlocksMaterial;
+            var finish = App.BrushColor.BlocksFinish;
             if (layerModel != null)
             {
                 var issue = layerModel.ShapePlacementIssue(canvas, placements.Count);
@@ -120,8 +122,8 @@ namespace TiltBrush
                     return null;
                 }
                 var toNative = Matrix4x4.Scale(Vector3.one / App.METERS_TO_UNITS) * layerModel.BlocksDisplayFrame().inverse;
-                return layerModel.EditBlocksDocument(source => AddPlacedShapes(source, shape, toNative, placements))
-                    ? layerModel : null;
+                return layerModel.EditBlocksDocument(source =>
+                    AddPlacedShapes(source, shape, toNative, placements, material, finish)) ? layerModel : null;
             }
 
             // Only the unsymmetrised frame defines the widget. Bake each pointer's
@@ -130,7 +132,7 @@ namespace TiltBrush
             float uniform = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
             var pose = TrTransform.TRS(frame.MultiplyPoint3x4(Vector3.zero), frame.rotation, 1);
             var worldToNative = Matrix4x4.TRS(pose.translation, pose.rotation, uniform * Vector3.one).inverse;
-            var document = AddPlacedShapes(null, shape, worldToNative, placements);
+            var document = AddPlacedShapes(null, shape, worldToNative, placements, material, finish);
             var error = document.SerializationLimitError();
             if (error != null)
             {
@@ -142,7 +144,8 @@ namespace TiltBrush
         }
 
         private static PeltzerFile AddPlacedShapes(PeltzerFile source, MMesh shape, Matrix4x4 worldToNative,
-            IReadOnlyList<(Matrix4x4 Frame, Color Color)> placements)
+            IReadOnlyList<(Matrix4x4 Frame, Color Color)> placements,
+            BlocksMaterialChoice material, PeltzerFinish? finish)
         {
             var result = source == null
                 ? new PeltzerFile(new Metadata("", "", ""), 1, new List<PeltzerMaterial>(), new List<MMesh>())
@@ -153,8 +156,7 @@ namespace TiltBrush
             var reserved = BlocksModelImporter.ReservedMaterialIds(result);
             foreach (var placement in placements)
             {
-                var paint = BlocksModelImporter.PaintMaterial(result, placement.Color, reserved,
-                    App.BrushColor.BlocksMaterial, App.BrushColor.BlocksFinish);
+                var paint = BlocksModelImporter.PaintMaterial(result, placement.Color, reserved, material, finish);
                 if (reserved.Add(paint.materialId)) result.materials.Add(paint);
                 result.meshes.Add(CopyBlocksPart(shape, ids.Next(), MMesh.GROUP_NONE,
                     worldToNative * placement.Frame, _ => paint.materialId, origin));
