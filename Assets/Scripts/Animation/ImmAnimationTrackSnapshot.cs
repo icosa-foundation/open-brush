@@ -112,6 +112,7 @@ namespace TiltBrush.FrameAnimation
             internal long After;
             internal bool SelectionEdit;
             internal bool HasTransfers;
+            internal bool OnlyDeferredRepaints;
             internal readonly HashSet<Stroke> Strokes = new(new ReferenceComparer<Stroke>());
 
             internal StrokeChanges(FrameDrawing drawing, long before)
@@ -325,12 +326,24 @@ namespace TiltBrush.FrameAnimation
                     bool cached = previous != null && previous.m_Track.Id == track.Id &&
                         previous.m_ById.TryGetValue(id, out paint) && paint.Revision == drawing.ContentRevision;
                     var order = paint == null ? null : previous.m_StrokeOrder[id];
+                    bool canProjectChanges = !cached && verifyCachedGeometry == null && paint != null &&
+                        !recolor.FromSelection && changes?.Drawing == drawing &&
+                        changes.Before == paint.Revision && changes.After == drawing.ContentRevision;
                     if (!cached && verifyCachedGeometry == null && paint != null && !recolor.FromSelection &&
                         recolor.DrawingId == drawing.Id && recolor.Before == paint.Revision &&
                         recolor.After == drawing.ContentRevision &&
                         TryRecolor(drawing, recolor.Strokes, order, paint, out var updated))
                     {
                         paint = updated;
+                    }
+                    else if (canProjectChanges && changes.OnlyDeferredRepaints &&
+                        changes.Strokes.All(s => s.IsDeferredPaint && s.Canvas == drawing.Canvas &&
+                            s.m_NodeByTime.List != null) &&
+                        TryProjectStrokeChanges(changes, order, order, paint, out var repainted))
+                    {
+                        // Repaint never changes the timestamp, order or membership of deferred paint.
+                        // Reuse the immutable order across the hold, just as for a colour-only edit.
+                        paint = repainted;
                     }
                     else if (!cached || verifyCachedGeometry != null)
                     {
@@ -344,9 +357,7 @@ namespace TiltBrush.FrameAnimation
                             membership.After == drawing.ContentRevision;
                         if (!(canReuseProjection && TryProjectMembershipEdit(membership,
                                   previousOrder, order, paint, out var current)) &&
-                            !(verifyCachedGeometry == null && !recolor.FromSelection && paint != null &&
-                              changes?.Drawing == drawing && changes.Before == paint.Revision &&
-                              changes.After == drawing.ContentRevision &&
+                            !(canProjectChanges &&
                               TryProjectStrokeChanges(changes, previousOrder, order, paint, out current)) &&
                             !(verifyCachedGeometry == null && paint != null && crops != null &&
                               crops.TryGetValue(drawing, out var crop) && crop.Before == paint.Revision &&
@@ -733,14 +744,18 @@ namespace TiltBrush.FrameAnimation
             result = null;
             if (edits.SelectionEdit && before.Length != after.Length)
                 return TryProjectSelectionEdit(edits, before, after, previous, out result);
-            if (!before.SequenceEqual(after)) return false;
+            if (before != after && !before.SequenceEqual(after)) return false;
             using var projection = TransformProjectionMarker.Auto();
             var replacements = new Dictionary<int, ImmLiveDrawingEdits.Stroke>(edits.Strokes.Count);
             bool changedBrush = false;
             float biggest = 0;
-            for (int i = 0; i < after.Length; ++i)
+            // The common single-stroke case only needs one reference lookup.
+            bool single = edits.Strokes.Count == 1;
+            int start = single ? Array.IndexOf(after, edits.Strokes.First()) : 0;
+            if (start < 0) return false;
+            for (int i = start; i < after.Length && replacements.Count < edits.Strokes.Count; ++i)
             {
-                if (!edits.Strokes.Contains(after[i])) continue;
+                if (!single && !edits.Strokes.Contains(after[i])) continue;
                 // Symmetry can move peers that did not change canvas. Reproject those drawings in full.
                 if (SymmetryPeerEditing.IsLinked(after[i]) ||
                     !TryProjectStroke(after[i], out var stroke, out float width) ||

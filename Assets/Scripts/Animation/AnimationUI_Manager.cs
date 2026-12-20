@@ -820,12 +820,23 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing, bool preserveEdit = false)
+        private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing,
+            bool maskedTransfer = false, bool deferredRepaint = false)
         {
             long before = drawing.ContentRevision;
-            MarkDrawingContentChanged(drawing, preserveEdit);
+            MarkDrawingContentChanged(drawing, preserveEdit: maskedTransfer || deferredRepaint);
             if (m_ImmStrokeChanges?.Drawing != drawing || m_ImmStrokeChanges.After != before)
-                m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before);
+            {
+                m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before)
+                {
+                    OnlyDeferredRepaints = deferredRepaint
+                };
+            }
+            else
+            {
+                // A transfer or reshape anywhere in this batch requires a fresh membership check.
+                m_ImmStrokeChanges.OnlyDeferredRepaints &= deferredRepaint;
+            }
             m_ImmStrokeChanges.After = drawing.ContentRevision;
             return m_ImmStrokeChanges;
         }
@@ -842,7 +853,7 @@ namespace TiltBrush.FrameAnimation
             {
                 // Reproject changed widths and sections, including on undo/redo. An open
                 // drawing keeps its untouched paint in IMM until the replacement is ready.
-                MarkStrokeChange(owner, preserveEdit: deferred).Strokes.UnionWith(targets);
+                MarkStrokeChange(owner, deferredRepaint: deferred).Strokes.UnionWith(targets);
                 return;
             }
             MarkDrawingContentChanged(owner, preserveEdit: deferred);

@@ -251,6 +251,62 @@ namespace TiltBrush.Tests
         }
 
         [Test]
+        public void DeferredRepaintReusesOrderOnlyForTheProjectedRevision()
+        {
+            var go = new GameObject("Repaint projection test canvas");
+            go.SetActive(false);
+            try
+            {
+                var id = new AnimationDrawingId(1);
+                var drawing = new FrameDrawing(id, go.AddComponent<CanvasScript>());
+                var track = new AnimationTimelineModel.Track(1, true, false, 2,
+                    new List<AnimationTimelineModel.Span>
+                    {
+                        new AnimationTimelineModel.Span(0, 2, new AnimationTimelineModel.FrameValue(id))
+                    });
+                var resized = MakeStroke(Quill.BRUSH_QUILL_CYLINDER);
+                var widest = MakeStroke(Quill.BRUSH_QUILL_CUBE);
+                var visible = new[] { resized, widest };
+                var memory = new LinkedList<Stroke>();
+                foreach (var stroke in visible)
+                {
+                    stroke.m_IntendedCanvas = drawing.Canvas;
+                    stroke.IsDeferredPaint = true;
+                    memory.AddLast(stroke.m_NodeByTime);
+                }
+                widest.m_BrushSize *= 2;
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => visible,
+                    _ => false, out var previous));
+                Assert.IsTrue(previous.TryGetStrokeOrder(drawing, out var order));
+                var edits = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, drawing.ContentRevision)
+                {
+                    OnlyDeferredRepaints = true
+                };
+                edits.Strokes.Add(resized);
+                resized.m_BrushSize *= .5f;
+                resized.m_BrushGuid = new Guid(Quill.BRUSH_QUILL_ELLIPSE);
+                drawing.MarkContentChanged();
+                edits.After = drawing.ContentRevision;
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing,
+                    _ => throw new InvalidOperationException("Repaint enumerated the canvas"),
+                    _ => false, out var current, previous, changes: edits));
+                Assert.IsTrue(current.TryGetStrokeOrder(drawing, out var reused));
+                Assert.AreSame(order, reused);
+                Assert.AreSame(previous.Drawings[0].Strokes[1].Points, current.Drawings[0].Strokes[1].Points);
+                Assert.AreEqual(previous.Drawings[0].BiggestStroke, current.Drawings[0].BiggestStroke);
+                Assert.AreEqual(BrushSectionType.Ellipse, current.Drawings[0].Strokes[0].Brush);
+                Assert.AreEqual(.5f, current.Drawings[0].Strokes[0].Points[2].Width);
+
+                // A later deletion invalidates the hint even when the repainted stroke is still live.
+                drawing.MarkContentChanged();
+                Assert.IsTrue(ImmAnimationTrackSnapshot.TryCreate(track, _ => drawing, _ => new[] { resized },
+                    _ => false, out var afterDelete, previous, changes: edits));
+                Assert.AreEqual(1, afterDelete.Drawings[0].Strokes.Length);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        [Test]
         public void ScalingSelectionRecomputesPackingWidthAndRejectsStaleTransferHints()
         {
             var go = new GameObject("Transform projection test canvas");
