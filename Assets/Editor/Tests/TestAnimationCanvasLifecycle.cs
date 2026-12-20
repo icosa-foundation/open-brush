@@ -531,6 +531,39 @@ namespace TiltBrush.Tests
                     yield return CheckSample(false);
                     memory.StepForward();
                     yield return CheckSample(true);
+
+                    // Resize through the same tool on the hold. The original drawing and
+                    // point colours must survive both history directions without meshes.
+                    pointer.RecolorOn = false;
+                    pointer.ResizeOn = true;
+                    var brushPointer = pointer.MainPointer;
+                    float previousSize = brushPointer.BrushSizeAbsolute;
+                    float oldWidth = right.m_BrushSize;
+                    try
+                    {
+                        brushPointer.BrushSize01 = brushPointer.BrushSize01 < 0.5f ? 0.9f : 0.1f;
+                        float newWidth = brushPointer.BrushSizeAbsolute / Coords.CanvasPose.scale;
+                        if (Mathf.Approximately(newWidth, oldWidth))
+                        {
+                            brushPointer.BrushSize01 = 0.5f;
+                            newWidth = brushPointer.BrushSizeAbsolute / Coords.CanvasPose.scale;
+                        }
+                        Assert.IsTrue(RepaintTool.CanRepaintImmPaint);
+                        Assert.IsTrue((bool)repaint.Invoke(panel.ActiveTool, new object[] { hits }));
+                        yield return CheckSample(true);
+                        Assert.That(right.m_BrushSize, Is.EqualTo(newWidth).Within(1e-6f));
+                        Assert.AreEqual(oldWidth, left.m_BrushSize);
+                        memory.StepBack();
+                        yield return CheckSample(true);
+                        Assert.AreEqual(oldWidth, right.m_BrushSize);
+                        memory.StepForward();
+                        yield return CheckSample(true);
+                        Assert.That(right.m_BrushSize, Is.EqualTo(newWidth).Within(1e-6f));
+                    }
+                    finally
+                    {
+                        brushPointer.BrushSizeAbsolute = previousSize;
+                    }
                 }
                 finally
                 {

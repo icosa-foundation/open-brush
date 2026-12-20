@@ -572,7 +572,7 @@ namespace TiltBrush.FrameAnimation
                 !stored.StoredDrawingId.IsEmpty && m_Drawings.TryGet(stored.StoredDrawingId, out var sourceDrawing) &&
                 sourceDrawing.Canvas == null)
             {
-                MarkRecolored(sourceDrawing, stored.TargetStrokes, false);
+                MarkRepainted(sourceDrawing, stored.TargetStrokes, selected: false, changesGeometry: false);
                 return true;
             }
             var edit = m_ImmPaintEdit;
@@ -664,18 +664,12 @@ namespace TiltBrush.FrameAnimation
                 if (m_Drawings.TryGet(ownerCanvas, out var owner) &&
                     targets.All(stroke => stroke.Canvas == canvas && (!selected || stroke.m_PreviousCanvas == ownerCanvas)))
                 {
-                    if (changesGeometry && m_ImmSourceDrawingIds.Contains(owner.Id))
-                    {
-                        // Include transfers to and from the selection canvas in the same revision range.
-                        MarkStrokeChange(owner).Strokes.UnionWith(targets);
-                        return true;
-                    }
-                    MarkRecolored(owner, targets, selected);
+                    MarkRepainted(owner, targets, selected, changesGeometry);
                     return true;
                 }
 
-                // One paint gesture can touch drawings on several tracks. Advance each
-                // owner once and let the shared player publish the replacements together.
+                // A compound command can reference several owners. The interactive
+                // Repaint tool still only queries the active canvas.
                 var owners = new HashSet<FrameDrawing>();
                 foreach (var stroke in targets)
                 {
@@ -826,23 +820,31 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
-        private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing, bool masked = false)
+        private ImmAnimationTrackSnapshot.StrokeChanges MarkStrokeChange(FrameDrawing drawing, bool preserveEdit = false)
         {
             long before = drawing.ContentRevision;
-            MarkDrawingContentChanged(drawing, masked);
+            MarkDrawingContentChanged(drawing, preserveEdit);
             if (m_ImmStrokeChanges?.Drawing != drawing || m_ImmStrokeChanges.After != before)
                 m_ImmStrokeChanges = new ImmAnimationTrackSnapshot.StrokeChanges(drawing, before);
             m_ImmStrokeChanges.After = drawing.ContentRevision;
             return m_ImmStrokeChanges;
         }
 
-        private void MarkRecolored(FrameDrawing owner, IReadOnlyList<Stroke> targets, bool selected)
+        private void MarkRepainted(FrameDrawing owner, IReadOnlyList<Stroke> targets, bool selected,
+            bool changesGeometry)
         {
             long before = owner.ContentRevision;
             var edit = m_ImmPaintEdit;
             bool deferred = edit != null && edit.Drawing == owner && !selected && !edit.HasReturnedPaint &&
                 targets.All(stroke => stroke.IsDeferredPaint) && !SelectionReferencesCanvas(owner.Canvas);
             if (deferred) edit.Reproject = true;
+            if (changesGeometry && m_ImmSourceDrawingIds.Contains(owner.Id))
+            {
+                // Reproject changed widths and sections, including on undo/redo. An open
+                // drawing keeps its untouched paint in IMM until the replacement is ready.
+                MarkStrokeChange(owner, preserveEdit: deferred).Strokes.UnionWith(targets);
+                return;
+            }
             MarkDrawingContentChanged(owner, preserveEdit: deferred);
             if (m_ImmSourceDrawingIds.Contains(owner.Id))
                 m_ImmRecolor = m_ImmRecolor.Advance(targets, owner.Id, before, owner.ContentRevision, selected);
@@ -1916,7 +1918,7 @@ namespace TiltBrush.FrameAnimation
         private static bool IsPaintEditTool =>
             App.Config.m_UseBatchedBrushes && SketchSurfacePanel.m_Instance != null &&
             (SketchSurfacePanel.m_Instance.ActiveTool is FreePaintTool or EraserTool or SelectionTool or DropperTool ||
-             (SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool && RepaintTool.CanRecolorImmPaint));
+             (SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool && RepaintTool.CanRepaintImmPaint));
 
         private bool CanOpenImmPaint(FrameDrawing drawing, int trackId, int frame, Stroke first = null)
         {
@@ -4015,7 +4017,7 @@ namespace TiltBrush.FrameAnimation
             float size = radius / pose.scale;
             bool repaint = SketchSurfacePanel.m_Instance.ActiveTool is RepaintTool;
             if (repaint && (edit.HasReturnedPaint || SelectionReferencesCanvas(drawing.Canvas))) return false;
-            // A colour-only change leaves the geometry under the moving tip intact.
+            // Repaint preserves stroke order, so the next sweep can start at the previous tip.
             var start = sweep.Advance(drawing.Id, edit.SweepRevision, edit.Frame,
                 Time.frameCount, pose, tip, size);
             if (!edit.Snapshot.TryQueryProjection(m_ImmPlayer, edit.Frame, drawing.Id, edit.ProjectedRevision,
@@ -4031,7 +4033,7 @@ namespace TiltBrush.FrameAnimation
                 if (!stroke.IsDeferredPaint || stroke.Canvas != drawing.Canvas ||
                     stroke.m_NodeByTime.List == null) return false;
             }
-            // Repaint changes the projected colours in place. Only erase and
+            // Repaint replaces the projection after the command batch. Only erase and
             // selection take these strokes out of the visible native drawing.
             if (repaint) return true;
             edit.Masked.UnionWith(matches);

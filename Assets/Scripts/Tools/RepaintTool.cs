@@ -161,19 +161,19 @@ namespace TiltBrush
             }
         }
 
-        // Position jitter can modify control points even when colour is the
-        // only enabled repaint option. Keep geometry edits on the canvas.
-        internal static bool CanRecolorImmPaint => PointerManager.m_Instance is
-            { RecolorOn: true, RebrushOn: false, ResizeOn: false, JitterOn: false, positionJitter: 0 };
+        // Position jitter can modify control points independently of the jitter toggle.
+        internal static bool CanRepaintImmPaint => PointerManager.m_Instance is
+            { RebrushOn: false, JitterOn: false, positionJitter: 0 } pm && (pm.RecolorOn || pm.ResizeOn);
 
-        protected override bool UseImmStrokeIntersections => CanRecolorImmPaint;
+        protected override bool UseImmStrokeIntersections => CanRepaintImmPaint;
 
         protected override bool HandleImmStrokeIntersections(List<Stroke> strokes)
         {
+            var pm = PointerManager.m_Instance;
             bool changed = false;
             foreach (var stroke in strokes)
                 changed |= SketchMemoryScript.m_Instance.MemorizeStrokeRepaint(
-                    stroke, recolor: true, rebrush: false, resize: false);
+                    stroke, pm.RecolorOn, rebrush: false, resize: pm.ResizeOn);
             if (changed) PlayModifyStrokeSound();
             return changed;
         }
