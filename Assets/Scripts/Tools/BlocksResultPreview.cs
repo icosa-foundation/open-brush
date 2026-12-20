@@ -18,6 +18,7 @@ namespace TiltBrush
         private readonly List<Mesh> m_DisplayMeshes = new();
         private BlocksModelImporter.MeshBuffers m_Buffers;
         private Material m_SplitTint;
+        private Model m_PlacementOwner;
         private int m_Layer;
 
         internal bool HasPreview => m_Sources.Count != 0 || m_Pieces.Count != 0;
@@ -26,6 +27,21 @@ namespace TiltBrush
         {
             m_Sources.Add((renderer, renderer.forceRenderingOff));
             m_Layer = renderer.gameObject.layer;
+        }
+
+        internal void HideImport(ModelWidget widget)
+        {
+            foreach (var filter in widget.GetMeshes()) ReplaceRenderer(filter.GetComponent<Renderer>());
+        }
+
+        internal void BuildPlacement(PeltzerFile document, int layer)
+        {
+            ResetPieces();
+            m_Layer = layer;
+            var colors = document.materials.ToDictionary(m => m.materialId);
+            m_PlacementOwner ??= new Model("Blocks union preview.blocks");
+            foreach (var part in document.meshes)
+                if (part.faceCount > 0) AddPiece(part, m_PlacementOwner, colors, false);
         }
 
         internal void Build(ModelWidget widget, PeltzerFile source, List<MMesh> result,
@@ -116,6 +132,8 @@ namespace TiltBrush
             foreach (var mesh in m_DisplayMeshes) Object.Destroy(mesh);
             m_DisplayMeshes.Clear();
             m_Buffers = null;
+            m_PlacementOwner?.ReleaseFromCatalog();
+            m_PlacementOwner = null;
         }
 
         internal void Dispose()

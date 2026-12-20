@@ -111,6 +111,20 @@ namespace TiltBrush
                     var pieces = cut.Apply(part, accumulate ? Operation.INTERSECT : operation);
                     if (pieces != null) targets.Add((i, accumulate ? null : pieces));
                 }
+                // Union doubles as placement. A new island immediately becomes
+                // eligible for merging with every subsequent cutter.
+                if (operation == Operation.UNION && targets.Count == 0)
+                {
+                    if (meshIds == null)
+                    {
+                        origin = source.GetModelOrigin();
+                        meshIds = BlocksModelImporter.MeshIds(source);
+                    }
+                    var cutter = cut.Cutter;
+                    meshes.Add(cutter.CloneTransformed(Matrix4x4.Translate(-origin) * cutter.GetTransform(),
+                        meshIds.Next(), MMesh.GROUP_NONE, origin, Quaternion.identity));
+                    continue;
+                }
                 var union = cut.Cutter;
                 foreach (var (index, prepared) in targets)
                 {

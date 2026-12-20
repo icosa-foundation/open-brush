@@ -39,19 +39,21 @@ namespace TiltBrush
             public PeltzerFile Source;
             public PeltzerFile Result;
             public readonly List<MMesh> Consumed = new();
+            public readonly List<ModelWidget> Absorbed = new();
 
             private int m_Pointer;
             private MMesh m_Cutter;
             private PeltzerMaterial m_Material;
             private HashSet<int> m_SourceIds, m_Reserved;
 
-            public void Begin(int index, BooleanCandidate candidate)
+            public void Begin(int index, BooleanCandidate candidate, PeltzerFile combined = null)
             {
                 Widget = candidate.Widget;
                 var source = candidate.Document;
-                if (Source != source) m_SourceIds = null;
+                if (Source != source || Absorbed.Count > 0) m_SourceIds = null;
                 Source = source;
                 Candidate = index;
+                source = combined ?? source;
                 Result = new PeltzerFile(source.metadata, source.zoomFactor, source.materials, source.meshes);
             }
 
@@ -59,6 +61,8 @@ namespace TiltBrush
             {
                 Preview.ResetPieces();
                 Consumed.Clear();
+                if (Absorbed.Count > 0) m_SourceIds = null;
+                Absorbed.Clear();
                 Cuts.Clear();
                 Widget = null;
                 Result = null;
@@ -84,8 +88,12 @@ namespace TiltBrush
                     foreach (var cut in Cuts)
                         if (SameCutter(cut.Cutter, m_Cutter)) return true;
                 }
-                var pieces = CsgOperations.ApplyIfOverlapping(candidate.Part, m_Cutter, operation);
-                if (pieces == null) return false;
+                List<MMesh> pieces = null;
+                if (operation != Operation.UNION)
+                {
+                    pieces = CsgOperations.ApplyIfOverlapping(candidate.Part, m_Cutter, operation);
+                    if (pieces == null) return false;
+                }
                 Cuts.Add(new BooleanCut(m_Cutter, candidate.Part, pieces));
                 int id = m_Material.materialId;
                 if (!Result.materials.Exists(m => m.materialId == id))
@@ -135,6 +143,9 @@ namespace TiltBrush
 
         private void UpdateBoolean(Matrix4x4 frame, bool commit, bool immediate)
         {
+            var operation = BooleanModes[m_BooleanMode];
+            bool union = operation == Operation.UNION;
+            var owner = union ? ModelWidget.LayerBlocksModel(App.Scene.ActiveCanvas) : null;
             var localBounds = PlacementBounds;
             m_Cutters.Clear();
             for (int i = 0; i < m_SymmetryMatrices.Count; ++i)
@@ -153,6 +164,9 @@ namespace TiltBrush
                     var cutter = m_Cutters[i];
                     if (!part.Bounds.Intersects(cutter.bounds)) continue;
                     if (document == null && !part.Resolve(out hit, out document)) break;
+                    // Union evaluates the entire layer document once, including
+                    // cutters outside its bounds. Only imports need picking.
+                    if (union && hit.Widget == owner) break;
                     var modelFrame = hit.NativeModelToWorld;
                     m_BooleanCandidates.Add(new BooleanCandidate
                     {
@@ -163,7 +177,7 @@ namespace TiltBrush
                     });
                 }
             }
-            if (m_BooleanCandidates.Count == 0)
+            if (!union && m_BooleanCandidates.Count == 0)
             {
                 ClearBooleanPreview(keepBuffers: true);
                 if (commit) ShowCutterHint();
@@ -176,7 +190,16 @@ namespace TiltBrush
                     if (a.Pointer != b.Pointer) return a.Pointer.CompareTo(b.Pointer);
                     return a.Distance == b.Distance ? a.Order.CompareTo(b.Order) : a.Distance.CompareTo(b.Distance);
                 });
-                var operation = BooleanModes[m_BooleanMode];
+                if (union)
+                {
+                    if (owner != null && !CanTarget(owner, App.Scene.ActiveCanvas))
+                    {
+                        ClearBooleanPreview(keepBuffers: true);
+                        if (commit) OutputWindowScript.Error(owner.ShapePlacementIssue(App.Scene.ActiveCanvas, 0));
+                        return;
+                    }
+                    AddUnionPlacements(frame, owner);
+                }
                 if (NeedsBooleanCheck(operation, immediate))
                 {
                     try { CheckBoolean(operation, commit); }
@@ -203,7 +226,8 @@ namespace TiltBrush
                     ClearBooleanPreview();
                 }
                 else if (m_BooleanFailure != null || m_BooleanTargetIndex < 0 || m_PaintUnchanged)
-                    DrawBooleanTarget(selected.Part, selected.PartFrame, m_BooleanFailure != null);
+                    DrawBooleanTarget(selected.Part ?? ShapeMesh, selected.Part == null ? frame : selected.PartFrame,
+                        m_BooleanFailure != null);
                 else
                 {
                     for (int i = 0; i < m_BooleanBatchCount; ++i)
@@ -238,6 +262,36 @@ namespace TiltBrush
             m_CheckedPaintRevision = App.BrushColor.BlocksPaintRevision;
             m_NextOverlapCheck = Time.unscaledTime + 0.1f;
             var shape = PlacementGeometry();
+            if (operation == Operation.UNION) CollectUnion(shape);
+            else CollectBooleanHits(shape, operation);
+
+            m_PaintUnchanged = operation == Operation.PAINT_INTERSECT;
+            for (int i = 0; i < m_BooleanBatchCount; ++i)
+            {
+                var batch = m_BooleanBatches[i];
+                if (batch.Cuts.Count == 0) { batch.Result = null; continue; }
+                var source = batch.Source;
+                var result = batch.Result;
+                result.meshes = EvaluateBoolean(result, batch.Cuts, operation, out bool unchanged);
+                if (unchanged) { batch.Result = null; continue; }
+                if (result.meshes == null) throw new InvalidOperationException("Invalid Boolean geometry or size limit.");
+                m_PaintUnchanged = false;
+                if (result.materials != source.materials)
+                    ModelWidget.PruneUnusedBlocksMaterials(result.materials, result.meshes);
+                if (commit) continue;
+                if (batch.Widget == null) batch.Preview.BuildPlacement(result, gameObject.layer);
+                else batch.Preview.Build(batch.Widget, source, result.meshes,
+                    distinguishSplit: operation == Operation.SPLIT, palette: result.materials);
+                foreach (var import in batch.Absorbed) batch.Preview.HideImport(import);
+                if (operation == Operation.SUBTRACT)
+                    for (int j = 0; j < source.meshes.Count; ++j)
+                        if (source.meshes[j].faceCount > 0 && result.meshes[j].faceCount == 0)
+                            batch.Consumed.Add(source.meshes[j]);
+            }
+        }
+
+        private void CollectBooleanHits(MMesh shape, Operation operation)
+        {
             int hitPointer = -1;
             for (int i = 0; i < m_BooleanCandidates.Count; ++i)
             {
@@ -257,27 +311,66 @@ namespace TiltBrush
                 if (m_BooleanTargetIndex < 0) m_BooleanTargetIndex = i;
                 hitPointer = candidate.Pointer;
             }
+        }
 
-            m_PaintUnchanged = operation == Operation.PAINT_INTERSECT;
-            for (int i = 0; i < m_BooleanBatchCount; ++i)
+        // Include every pointer in the pose cache, even when all of them miss.
+        // Use the existing layer's coordinates or Place Shape's new-widget frame.
+        private readonly PeltzerFile m_EmptyUnion = new(new Metadata("", "", ""), 1, new(), new());
+
+        private void AddUnionPlacements(Matrix4x4 frame, ModelWidget owner)
+        {
+            var source = owner == null ? m_EmptyUnion : owner.EditableBlocksDocument;
+            var modelFrame = owner == null ? ModelWidget.NewBlocksFrame(frame) : owner.BlocksModelFrame(source);
+            var inverse = modelFrame.inverse;
+            for (int i = 0; i < m_Cutters.Count; ++i)
             {
-                var batch = m_BooleanBatches[i];
-                if (batch.Cuts.Count == 0) { batch.Result = null; continue; }
-                var source = batch.Source;
-                var result = batch.Result;
-                result.meshes = EvaluateBoolean(source, batch.Cuts, operation, out bool unchanged);
-                if (unchanged) { batch.Result = null; continue; }
-                if (result.meshes == null) throw new InvalidOperationException("Invalid Boolean geometry or size limit.");
-                m_PaintUnchanged = false;
-                if (result.materials != source.materials)
-                    ModelWidget.PruneUnusedBlocksMaterials(result.materials, result.meshes);
-                if (commit) continue;
-                batch.Preview.Build(batch.Widget, source, result.meshes,
-                    distinguishSplit: operation == Operation.SPLIT, palette: result.materials);
-                if (operation == Operation.SUBTRACT)
-                    for (int j = 0; j < source.meshes.Count; ++j)
-                        if (source.meshes[j].faceCount > 0 && result.meshes[j].faceCount == 0)
-                            batch.Consumed.Add(source.meshes[j]);
+                var cutter = m_Cutters[i];
+                m_BooleanCandidates.Add(new BooleanCandidate
+                {
+                    Widget = owner, Document = source, ModelFrame = modelFrame,
+                    Pointer = i, Color = cutter.color, CutterInModel = inverse * cutter.frame
+                });
+            }
+        }
+
+        private void CollectUnion(MMesh shape)
+        {
+            int placements = m_BooleanCandidates.Count - m_Cutters.Count;
+            int destination = placements;
+            var target = m_BooleanCandidates[destination];
+            if (m_BooleanBatches.Count == 0) m_BooleanBatches.Add(new BooleanBatch());
+            var batch = m_BooleanBatches[0];
+            m_BooleanBatchCount = 1;
+            var source = target.Document;
+            // An untouched native import joins the layer only on a real volume
+            // hit. Bring all such documents into the same frame before welding.
+            for (int i = 0; i < placements; ++i)
+            {
+                var hit = m_BooleanCandidates[i];
+                if (hit.Widget == target.Widget || batch.Absorbed.Contains(hit.Widget)) continue;
+                var test = shape.CloneTransformed(hit.CutterInModel, 0, MMesh.GROUP_NONE,
+                    Vector3.zero, Quaternion.identity);
+                if (CsgOperations.ApplyIfOverlapping(hit.Part, test, Operation.INTERSECT) == null) continue;
+                if (target.Widget == null)
+                {
+                    destination = i;
+                    target = hit;
+                    source = hit.Document;
+                    continue;
+                }
+                var toDisplay = Matrix4x4.Translate(-source.GetModelOrigin()) * target.ModelFrame.inverse;
+                source = ModelWidget.MergeBlocksDocuments(source, hit.Document, toDisplay * hit.ModelFrame)
+                    ?? throw new InvalidOperationException("Combined Blocks imports exceed the model limit.");
+                batch.Absorbed.Add(hit.Widget);
+            }
+            m_BooleanTargetIndex = destination;
+            batch.Begin(destination, target, source);
+            var inverse = target.ModelFrame.inverse;
+            for (int i = placements; i < m_BooleanCandidates.Count; ++i)
+            {
+                var placement = m_BooleanCandidates[i];
+                placement.CutterInModel = inverse * m_Cutters[placement.Pointer].frame;
+                batch.TryHit(placement, shape, Operation.UNION);
             }
         }
 
@@ -291,7 +384,14 @@ namespace TiltBrush
             for (int i = 0; i < m_BooleanBatchCount; ++i)
             {
                 var batch = m_BooleanBatches[i];
-                if (batch.Result == null || !batch.Widget.ApplyBlocksSurface(batch.Source, batch.Result, stroke)) continue;
+                if (batch.Result == null) continue;
+                if (batch.Widget == null)
+                {
+                    var frame = m_BooleanCandidates[batch.Candidate].ModelFrame;
+                    changed = ModelWidget.PlaceNewBlocksModel(batch.Result, frame) != null;
+                    continue;
+                }
+                if (!batch.Widget.ApplyBlocksSurface(batch.Source, batch.Result, stroke, batch.Absorbed)) continue;
                 changed = true;
                 var original = batch.Source.meshes;
                 for (int j = 0; j < original.Count; ++j)

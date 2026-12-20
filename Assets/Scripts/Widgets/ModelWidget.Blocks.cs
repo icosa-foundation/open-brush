@@ -126,13 +126,29 @@ namespace TiltBrush
                     AddPlacedShapes(source, shape, toNative, placements, material, finish)) ? layerModel : null;
             }
 
-            // Only the unsymmetrised frame defines the widget. Bake each pointer's
-            // reflection and unequal Fill dimensions into its own mesh.
+            var modelFrame = NewBlocksFrame(frame);
+            var document = AddPlacedShapes(null, shape, modelFrame.inverse, placements, material, finish);
+            return PlaceNewBlocksModel(document, modelFrame);
+        }
+
+        // Only the unsymmetrised frame defines the widget. Bake each pointer's
+        // reflection and nonuniform scale into its own mesh.
+        internal static Matrix4x4 NewBlocksFrame(Matrix4x4 frame)
+        {
             var size = frame.lossyScale;
             float uniform = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
-            var pose = TrTransform.TRS(frame.MultiplyPoint3x4(Vector3.zero), frame.rotation, 1);
-            var worldToNative = Matrix4x4.TRS(pose.translation, pose.rotation, uniform * Vector3.one).inverse;
-            var document = AddPlacedShapes(null, shape, worldToNative, placements, material, finish);
+            return Matrix4x4.TRS(frame.MultiplyPoint3x4(Vector3.zero), frame.rotation, uniform * Vector3.one);
+        }
+
+        internal Matrix4x4 BlocksModelFrame(PeltzerFile document) =>
+            BlocksDisplayFrame() * Matrix4x4.Scale(Vector3.one * App.METERS_TO_UNITS) *
+            Matrix4x4.Translate(-document.GetModelOrigin());
+
+        internal static ModelWidget PlaceNewBlocksModel(PeltzerFile document, Matrix4x4 modelFrame)
+        {
+            var canvas = App.Scene.ActiveCanvas;
+            var pose = TrTransform.TRS(modelFrame.MultiplyPoint3x4(Vector3.zero), modelFrame.rotation, 1);
+            float uniform = modelFrame.lossyScale.x;
             var error = document.SerializationLimitError();
             if (error != null)
             {
@@ -346,8 +362,9 @@ namespace TiltBrush
             return result;
         }
 
-        internal bool ApplyBlocksSurface(PeltzerFile before, PeltzerFile after, BlocksSurfaceStroke stroke) =>
-            after != null && EditBlocksDocument(current => current == before ? after : null, stroke: stroke);
+        internal bool ApplyBlocksSurface(PeltzerFile before, PeltzerFile after, BlocksSurfaceStroke stroke,
+            List<ModelWidget> absorbed = null) =>
+            after != null && EditBlocksDocument(current => current == before ? after : null, stroke: stroke, absorbed: absorbed);
 
         internal bool EraseBlocksMeshes(IReadOnlyList<BlocksTool.FaceHit> parts, BlocksSurfaceStroke stroke = null)
         {
@@ -465,7 +482,7 @@ namespace TiltBrush
         }
 
         private bool EditBlocksDocument(Func<PeltzerFile, PeltzerFile> edit,
-            List<int> selectedSlots = null, BlocksSurfaceStroke stroke = null)
+            List<int> selectedSlots = null, BlocksSurfaceStroke stroke = null, List<ModelWidget> absorbed = null)
         {
             if (Pinned || !gameObject.activeInHierarchy || !string.IsNullOrEmpty(Subtree) ||
                 MultiplayerManager.m_Instance?.State == ConnectionState.IN_ROOM) return false;
@@ -496,7 +513,10 @@ namespace TiltBrush
                 return destination.AbsorbBlocksDocument(after, frame, this, selectedSlots, stroke);
             }
             // Native imports already carry their original polygon topology.
-            BlocksSurfaceStroke.Record(new EditBlocksMeshCommand(this, after), stroke);
+            var command = new EditBlocksMeshCommand(this, after);
+            if (absorbed != null)
+                foreach (var original in absorbed) new HideWidgetCommand(original, command, propagate: false);
+            BlocksSurfaceStroke.Record(command, stroke);
             return true;
         }
 
