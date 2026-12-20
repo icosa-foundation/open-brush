@@ -29,8 +29,7 @@ namespace TiltBrush
         public static void DeleteStroke(int index)
         {
             var stroke = SketchMemoryScript.m_Instance.GetStrokeAtIndex(index);
-            SketchMemoryScript.m_Instance.RemoveMemoryObject(stroke);
-            stroke.Uncreate();
+            if (stroke != null) StrokeApiWrapper.DeleteWithoutHistory(stroke);
         }
 
         [ApiEndpoint(
@@ -41,7 +40,7 @@ namespace TiltBrush
         public static void SelectStroke(int index)
         {
             var stroke = SketchMemoryScript.m_Instance.GetStrokeAtIndex(index);
-            SelectionManager.m_Instance.SelectStrokes(new List<Stroke> { stroke });
+            if (stroke != null) SelectionManager.m_Instance.SelectStrokes(new List<Stroke> { stroke });
         }
 
 #if UNITY_EDITOR || DEBUG
@@ -120,10 +119,20 @@ namespace TiltBrush
         public static void TranslateStrokesTo(int start, int end, Vector3 position)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            var target = App.Scene.Pose * position;
+            var edit = new BaseCommand();
+            var groups = new HashSet<SymmetryStrokeGroup>();
             foreach (var stroke in strokes)
             {
-                stroke.RecreateAt(TrTransform.T(position));
+                if (SymmetryPeerEditing.IsLinked(stroke) && !groups.Add(stroke.SymmetryPeerGroup)) continue;
+                var offset = stroke.Canvas.Pose.inverse * target - stroke.CanvasBounds.center;
+                if (offset == Vector3.zero) continue;
+                var points = (PointerManager.ControlPoint[])stroke.m_ControlPoints.Clone();
+                for (int i = 0; i < points.Length; ++i) points[i].m_Pos += offset;
+                var move = new ModifyStrokePointsCommand(stroke, points, edit);
+                if (SymmetryPeerEditing.IsLinked(stroke)) new RederiveSymmetryGroupCommand(stroke, move);
             }
+            if (edit.HasChildren) SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 
         [ApiEndpoint(
@@ -134,6 +143,7 @@ namespace TiltBrush
         public static void TranslateStrokesBy(int start, int end, Vector3 translation)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            if (strokes.Count == 0) return;
             TransformItemsCommand cmd = new TransformItemsCommand(strokes, null, TrTransform.T(translation), Vector3.zero);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
         }
@@ -146,6 +156,7 @@ namespace TiltBrush
         public static void RotateStrokesBy(int start, int end, float angle)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            if (strokes.Count == 0) return;
             var axis = ApiManager.Instance.BrushRotation * Vector3.forward;
             var rot = TrTransform.R(angle, axis);
             var pivot = ApiManager.Instance.BrushPosition;
@@ -159,6 +170,7 @@ namespace TiltBrush
         public static void ScaleStrokesBy(int start, int end, float scale)
         {
             var strokes = SketchMemoryScript.GetStrokesBetween(start, end);
+            if (strokes.Count == 0) return;
             var pivot = ApiManager.Instance.BrushPosition;
             TransformItemsCommand cmd = new TransformItemsCommand(strokes, null, TrTransform.S(scale), pivot);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
@@ -193,21 +205,27 @@ namespace TiltBrush
         )]
         public static void TrimSelection(int count)
         {
-            foreach (Stroke stroke in SelectionManager.m_Instance.SelectedStrokes)
+            if (count <= 0) return;
+            var edit = new BaseCommand();
+            var remove = new List<Stroke>();
+            var groups = new HashSet<SymmetryStrokeGroup>();
+            foreach (var stroke in SelectionManager.m_Instance.SelectedStrokes)
             {
-                int newCount = Mathf.Max(0, stroke.m_ControlPoints.Length - count);
-                if (newCount > 0)
+                int length = stroke.m_ControlPoints.Length - count;
+                if (length <= 0)
                 {
-                    Array.Resize(ref stroke.m_ControlPoints, newCount);
-                    stroke.Recreate(null, stroke.Canvas);
-                    SketchMemoryScript.m_Instance.MemorizeStrokeRepaint(stroke, false, false, true);
+                    remove.Add(stroke);
+                    continue;
                 }
-                else
-                {
-                    SketchMemoryScript.m_Instance.RemoveMemoryObject(stroke);
-                    stroke.Uncreate();
-                }
+                if (SymmetryPeerEditing.IsLinked(stroke) && !groups.Add(stroke.SymmetryPeerGroup)) continue;
+                var points = stroke.m_ControlPoints.Take(length).ToArray();
+                EditPoints(stroke, points, Enumerable.Range(0, length).ToArray(), edit);
             }
+
+            // A fully trimmed stroke leaves the selection through normal Undo.
+            // Keep the other strokes and any selected widgets in the selection.
+            if (remove.Count > 0) new DeleteSelectionCommand(remove, Array.Empty<GrabWidget>(), edit);
+            if (edit.HasChildren) SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 
         [ApiEndpoint(
@@ -217,14 +235,17 @@ namespace TiltBrush
         )]
         public static void PerlinNoiseSelection(string axis, Vector3 scale)
         {
-            Enum.TryParse(axis.ToUpper(), out Axis _axis);
-            Func<Vector3, Vector3> quantize = pos => _PerlinNoiseToPosition(pos, scale, _axis);
-            _ModifyStrokeControlPoints(quantize);
+            if (!Enum.TryParse(axis, true, out Axis direction) || scale.x == 0 || scale.y == 0 || scale.z == 0)
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Perlin needs a valid axis and nonzero scale components.");
+                return;
+            }
+            _ModifyStrokeControlPoints(pos => _PerlinNoiseToPosition(pos, scale, direction));
         }
 
         [ApiEndpoint(
             "stroke.points.quantize",
-            "Snaps all the points in selected strokes to a grid (buggy)",
+            "Snaps selected stroke points to a grid. A zero grid spacing leaves that axis unchanged.",
             "2,2,2"
         )]
         public static void QuantizeSelection(Vector3 grid)
@@ -236,33 +257,40 @@ namespace TiltBrush
         [ApiEndpoint("stroke.join", "Joins a stroke with the previous one")]
         public static Stroke JoinStroke()
         {
-            var stroke1 = SketchMemoryScript.m_Instance.GetStrokeAtIndex(0);
-            var stroke2 = SketchMemoryScript.m_Instance.GetStrokeAtIndex(-1);
-            return JoinStrokes(stroke1, stroke2);
+            return JoinPreviousStroke(SketchMemoryScript.m_Instance.GetStrokeAtIndex(-1));
+        }
+
+        private static bool SameDrawing(Stroke a, Stroke b) =>
+            a.Canvas == b.Canvas && (a.Canvas != App.Scene.SelectionCanvas || a.m_PreviousCanvas == b.m_PreviousCanvas);
+
+        internal static Stroke JoinPreviousStroke(Stroke stroke)
+        {
+            for (var node = stroke?.m_NodeByTime?.Previous; node != null; node = node.Previous)
+            {
+                if (node.Value.IsGeometryEnabled && SameDrawing(node.Value, stroke))
+                    return JoinStrokes(node.Value, stroke);
+            }
+            return stroke;
         }
 
         public static Stroke JoinStrokes(Stroke stroke1, Stroke stroke2)
         {
-            switch (JoinStrokeCommand.ClassifySymmetryJoin(stroke2, stroke1))
+            if (stroke1 == null || stroke2 == null || stroke1 == stroke2 ||
+                !stroke1.IsGeometryEnabled || !stroke2.IsGeometryEnabled) return stroke2;
+            // Control points are local to their drawing. Selection can temporarily
+            // put strokes from different frames under the same selection canvas.
+            if (!SameDrawing(stroke1, stroke2))
             {
-                case JoinStrokeCommand.SymmetryJoin.Refused:
-                    ControllerConsoleScript.m_Instance.AddNewLine(
-                        "These strokes cannot be joined: their linked mirrors or copy placements do not match");
-                    return stroke2;
-                case JoinStrokeCommand.SymmetryJoin.PeerGroups:
-                    // Every pair of copies joins, as the join tool does.
-                    SketchMemoryScript.m_Instance.PerformAndRecordCommand(
-                        new JoinStrokeCommand(stroke2, stroke1));
-                    return stroke2;
+                Debug.LogWarning("[OB_ANIMATION_API] Join needs strokes from the same drawing.");
+                return stroke2;
             }
-            stroke1.LeaveSymmetryGroup();
-            stroke2.LeaveSymmetryGroup();
-            MergeJoinedStrokeColors(new[] { stroke2, stroke1 }, stroke2);
-            stroke2.m_ControlPoints = stroke2.m_ControlPoints.Concat(stroke1.m_ControlPoints).ToArray();
-            stroke2.Uncreate();
-            stroke2.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke2.m_ControlPoints.Length).ToArray();
-            stroke2.Recreate(null, stroke2.Canvas);
-            DeleteStroke(0);
+            if (!JoinStrokeCommand.CanJoin(stroke2, stroke1))
+            {
+                ControllerConsoleScript.m_Instance.AddNewLine(
+                    "These strokes cannot be joined because their linked mirrors or copy placements do not match");
+                return stroke2;
+            }
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(JoinStrokeCommand.Append(stroke2, stroke1));
             return stroke2;
         }
 
@@ -274,7 +302,13 @@ namespace TiltBrush
         public static Stroke JoinStrokes(int from, int to)
         {
             var strokesToJoin = SketchMemoryScript.GetStrokesBetween(from, to);
+            if (strokesToJoin.Count < 2) return strokesToJoin.FirstOrDefault();
             var firstStroke = strokesToJoin[0];
+            if (strokesToJoin.Any(stroke => !SameDrawing(firstStroke, stroke)))
+            {
+                Debug.LogWarning("[OB_ANIMATION_API] Join needs strokes from the same drawing.");
+                return firstStroke;
+            }
             // As with joining two strokes: unlinked strokes, or copies of one linked group (whose
             // result leaves the group). Mixing groups or mirrors would break their links.
             var linkedGroups = strokesToJoin
@@ -289,18 +323,7 @@ namespace TiltBrush
                     "Strokes from different linked groups can't be joined as a range");
                 return firstStroke;
             }
-            foreach (var stroke in strokesToJoin) { stroke.LeaveSymmetryGroup(); }
-            MergeJoinedStrokeColors(strokesToJoin, firstStroke);
-            firstStroke.m_ControlPoints = strokesToJoin.SelectMany(x => x.m_ControlPoints).ToArray();
-            for (int i = 1; i < strokesToJoin.Count; i++)
-            {
-                var stroke = strokesToJoin[i];
-                SketchMemoryScript.m_Instance.RemoveMemoryObject(stroke);
-                stroke.DestroyStroke();
-            }
-            firstStroke.Uncreate();
-            firstStroke.m_ControlPointsToDrop = Enumerable.Repeat(false, firstStroke.m_ControlPoints.Length).ToArray();
-            firstStroke.Recreate(null, firstStroke.Canvas);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(JoinStrokeCommand.AppendRange(strokesToJoin));
             return firstStroke;
         }
 
@@ -349,21 +372,17 @@ namespace TiltBrush
         public static void AddPointToStroke(int index)
         {
             var stroke = SketchMemoryScript.m_Instance.GetStrokeAtIndex(index);
-            var prevCP = stroke.m_ControlPoints[stroke.m_ControlPoints.Length - 1];
-            Array.Resize(ref stroke.m_ControlPoints, stroke.m_ControlPoints.Length + 1);
-
-            PointerManager.ControlPoint cp = new PointerManager.ControlPoint
-            {
-                m_Pos = ApiManager.Instance.BrushPosition,
-                m_Orient = ApiManager.Instance.BrushRotation,
-                m_Pressure = prevCP.m_Pressure,
-                m_TimestampMs = prevCP.m_TimestampMs
-            };
-
-            stroke.m_ControlPoints[stroke.m_ControlPoints.Length - 1] = cp;
-            stroke.Uncreate();
-            stroke.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke.m_ControlPoints.Length).ToArray();
-            stroke.Recreate(null, stroke.Canvas);
+            if (stroke == null || stroke.m_ControlPoints.Length == 0) return;
+            // API coordinates are scene-relative. Stroke points are local to
+            // their own drawing, which may be offscreen or animated by a path.
+            var brush = stroke.Canvas.Pose.inverse * _CurrentBrushTransform();
+            var points = stroke.m_ControlPoints;
+            var point = points[^1];
+            point.m_Pos = brush.translation;
+            point.m_Orient = brush.rotation;
+            var sources = Enumerable.Range(0, points.Length).Append(points.Length - 1).ToArray();
+            var edit = EditPoints(stroke, points.Append(point).ToArray(), sources, null);
+            SketchMemoryScript.m_Instance.PerformAndRecordCommand(edit);
         }
 
         [ApiEndpoint(

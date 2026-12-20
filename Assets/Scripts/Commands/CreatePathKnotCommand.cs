@@ -14,6 +14,7 @@
 
 using UnityEngine;
 
+
 namespace TiltBrush
 {
     public class CreatePathKnotCommand : BaseCommand
@@ -45,14 +46,11 @@ namespace TiltBrush
             m_CreatedKnot.gameObject.SetActive(false);
             WidgetManager.m_Instance.ValidateCurrentCameraPath();
             App.Switchboard.TriggerCameraPathKnotChanged();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Widget.Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         protected override void OnRedo()
         {
-            // The scale of path widgets is arbitrary.  However, the scale should be one at knot creation
-            // time so newly added knots have appropriate mesh scales.
-            m_Widget.transform.localScale = Vector3.one;
             if (m_CreatedKnot == null)
             {
                 switch (m_KnotType)
@@ -106,9 +104,21 @@ namespace TiltBrush
                     break;
             }
 
-            m_CreatedKnot.gameObject.SetActive(true);
+            // Preserve the authored path transform. Only the new handle needs a
+            // scale correction, even when the command runs again after Undo.
+            m_CreatedKnot.RefreshHandleScale();
+            m_CreatedKnot.RefreshVisuals();
+            if (m_Widget.Path.belongsToAnimation && !m_Widget.Path.KnotsActive)
+            {
+                // Position insertion also creates a segment renderer.
+                m_Widget.Path.SetKnotsActive(false);
+            }
+            else
+            {
+                m_CreatedKnot.gameObject.SetActive(true);
+            }
             App.Switchboard.TriggerCameraPathKnotChanged();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Widget.Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         protected override void OnDispose()

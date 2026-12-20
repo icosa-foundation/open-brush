@@ -51,10 +51,19 @@ namespace TiltBrush
 
         public override bool NeedsSave => true;
 
+        // Tool and API undo groups can run a crop before the group is recorded.
+        // Report its targets at application time, before MemoryListAdd registers fragments.
+        private void NotifyCrop()
+        {
+            App.Scene?.animationUI_manager?.NotifyStrokeCrop(m_Replacements,
+                m_BrokenLinks.Count == 0 && m_ReplacementGroups.Count == 0 && m_SelectedOriginals.Count == 0);
+        }
+
         protected override void OnRedo()
         {
             // API/ToolScript groups execute once immediately, then again when the group is recorded.
             if (m_Applied) return;
+            NotifyCrop();
             if (!m_Created)
             {
                 // Build every replacement before hiding any source, so a brush failure keeps the originals.
@@ -104,6 +113,7 @@ namespace TiltBrush
         protected override void OnUndo()
         {
             if (!m_Applied) return;
+            NotifyCrop();
             foreach (var replacement in m_Replacements.Values.SelectMany(value => value))
             {
                 DeregisterIfSelected(replacement);

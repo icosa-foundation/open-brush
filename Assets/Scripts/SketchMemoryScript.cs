@@ -104,6 +104,7 @@ namespace TiltBrush
         //    * edit case:  update current position in sequence-time list every frame (same as playback)
         //      so we're always ready to insert new strokes
         private LinkedList<Stroke> m_MemoryList = new LinkedList<Stroke>();
+        private long m_NextMemoryOrder;
 
         public struct MemoryListCursor
         {
@@ -249,22 +250,11 @@ namespace TiltBrush
 
         public Stroke GetStrokeAtIndex(int index)
         {
-            // Supports Python-style negative indexing
-            try
-            {
-                if (index < 0)
-                {
-                    return m_Instance.m_MemoryList.ElementAt(m_Instance.m_MemoryList.Count - Mathf.Abs(index));
-                }
-                if (index >= 0)
-                {
-                    return m_Instance.m_MemoryList.ElementAt(index);
-                }
-            }
-            catch (IndexOutOfRangeException)
-            {
-            }
-            return null;
+            var stroke = GetNodeAtIndex(index)?.Value;
+            if (stroke == null) return null;
+            if (stroke.m_Type == Stroke.Type.NotCreated && (stroke.Canvas == null || stroke.IsDeferredPaint))
+                App.Scene?.animationUI_manager?.PrepareDrawingsForEditing(new[] { stroke });
+            return IsLiveStroke(stroke) ? stroke : null;
         }
 
         public Stroke MostRecentStroke
@@ -310,7 +300,7 @@ namespace TiltBrush
             if (!m_MemoryExceeded && !m_MemoryWarningAccepted)
             {
                 int vertCount = numVerts +
-                    App.Scene.AllCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
+                    App.Scene.ResidentCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
                     WidgetManager.m_Instance.WidgetsVertCount;
                 return vertCount > m_MemoryWarningVertCount;
             }
@@ -326,7 +316,7 @@ namespace TiltBrush
                 if (App.CurrentState == App.AppState.Standard)
                 {
                     m_LastCheckedVertCount =
-                        App.Scene.AllCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
+                        App.Scene.ResidentCanvases.Sum(canvas => canvas.BatchManager.CountAllBatchVertices()) +
                         WidgetManager.m_Instance.WidgetsVertCount;
                     if (m_LastCheckedVertCount > m_MemoryWarningVertCount)
                     {
@@ -384,8 +374,10 @@ namespace TiltBrush
 
         void Update()
         {
-            // Brute force, but this should short circuit early.
-            m_HasVisibleObjects = m_MemoryList.Any(obj => obj.IsGeometryEnabled);
+            // A sketch may start on a blank exposure with all its paint on later
+            // frames. Those strokes have no geometry until opened for editing.
+            m_HasVisibleObjects = App.Scene?.animationUI_manager?.HasStoredPaint == true ||
+                m_MemoryList.Any(stroke => stroke.IsDeferredPaint || IsLiveStroke(stroke));
 
             // This may be unnecessary to do every frame.  We may, instead, want to do it after
             // specific operations.
@@ -411,6 +403,7 @@ namespace TiltBrush
                                 InitUndoObject(stroke.m_BatchSubset);
                                 break;
                             case Stroke.Type.NotCreated:
+                                if (!stroke.IsDeferredPaint)
                                 Debug.LogError("Unexpected: MemorizeDeleteSelection NotCreated stroke");
                                 break;
                         }
@@ -464,7 +457,6 @@ namespace TiltBrush
             SketchSurfacePanel.m_Instance.m_LastCommand = command;
             bool discardCommand = discardIfNotMerged;
             BaseCommand delta = command;
-            ClearRedo();
             while (m_OperationStack.Any())  // Are there any commands on the undo stack?
             {
                 BaseCommand top = m_OperationStack.Pop();
@@ -483,6 +475,7 @@ namespace TiltBrush
             }
             // Either something merged, or the caller wants this recorded regardless
             delta.Redo();
+            ClearRedo();
             m_OperationStack.Push(command);
             OperationStackChanged?.Invoke();
 
@@ -501,6 +494,7 @@ namespace TiltBrush
             BaseCommand delta = command;
             delta.Redo();
             if (!discard) m_NetworkStack.Push(command);
+            else command.ForgetDrawingHistory();
             NetworkOperationStackChanged?.Invoke();
         }
 
@@ -596,6 +590,8 @@ namespace TiltBrush
                 }
                 m_MemoryList.AddAfter(addAfter, node);
             }
+            // MemoryListAdd inserts after all strokes with the same timestamp.
+            stroke.m_MemoryOrder = m_NextMemoryOrder++;
             m_CurrentNodeByTime = node;
 
             // add to scene playback
@@ -603,6 +599,7 @@ namespace TiltBrush
             {
                 m_ScenePlayback.AddStroke(stroke);
             }
+            App.Scene?.animationUI_manager?.NotifyStrokeAdded(stroke);
         }
 
         public void MemorizeBatchedBrushStroke(
@@ -627,9 +624,15 @@ namespace TiltBrush
             rNewStroke.m_BrushScale = brushScale;
             rNewStroke.m_Flags = strokeFlags;
             rNewStroke.m_Seed = seed;
-            rNewStroke.m_OverrideColors = controlPointColors;
+            rNewStroke.m_OverrideColors = controlPointColors?.ToList();
             rNewStroke.m_ColorOverrideMode = colorMode;
             subset.m_Stroke = rNewStroke;
+
+            // Leave compound strokes, stencils and scripted batches with the
+            // canvas. Stage only a completed, independent freehand stroke.
+            if (isFinalStroke && strokeFlags == StrokeFlags.None && stencil == null &&
+                ApiManager.Instance.ActiveUndo == null)
+                App.Scene?.animationUI_manager?.StageImmPaintStroke(rNewStroke);
 
             PerformAndRecordCommand(
                 new BrushStrokeCommand(
@@ -646,9 +649,9 @@ namespace TiltBrush
                 SanityCheckGeometryGeneration(rNewStroke);
                 //SanityCheckVersusReplacementBrush(rNewObject);
             }
+            // PerformAndRecordCommand already charged the mesh in BrushStrokeCommand.OnRedo.
+            // Undo or handing the subset to IMM must leave no residual cost.
             MemoryListAdd(rNewStroke);
-
-            TiltMeterScript.m_Instance.AdjustMeter(rNewStroke, up: true);
         }
 
         public void MemorizeBrushStroke(
@@ -672,12 +675,13 @@ namespace TiltBrush
             rNewStroke.m_BrushSize = fBrushSize;
             rNewStroke.m_BrushScale = brushScale;
             rNewStroke.m_Flags = strokeFlags;
-            rNewStroke.m_OverrideColors = controlPointColors;
+            rNewStroke.m_OverrideColors = controlPointColors?.ToList();
             rNewStroke.m_ColorOverrideMode = colorMode;
             brushScript.Stroke = rNewStroke;
 
-            SketchMemoryScript.m_Instance.RecordCommand(
-                new BrushStrokeCommand(rNewStroke, stencil, lineLength, ApiManager.Instance.ActiveUndo));
+            var command = new BrushStrokeCommand(rNewStroke, stencil, lineLength, ApiManager.Instance.ActiveUndo);
+            command.AttachDrawingForEdit(rNewStroke.Canvas);
+            RecordCommand(command);
 
             MemoryListAdd(rNewStroke);
 
@@ -700,17 +704,10 @@ namespace TiltBrush
                 strokeObj.m_BatchSubset == null || strokeObj.m_BatchSubset.m_Active,
                 "Deleting deleted stroke");
 
-            if (!m_DeleteStrokes.Add(strokeObj))
-            {
-                // The API says this is ok; but it (currently) should never happen either.
-                Debug.LogWarningFormat(
-                    "Unexpected: enqueuing same stroke twice @ {0}",
-                    Time.frameCount);
-            }
+            // One eraser sphere can touch several copies of a linked stroke. The first
+            // hit already queued its visible peers for the same undo command.
+            if (!m_DeleteStrokes.Add(strokeObj)) return;
 
-            // When peer editing is on, the strokes the symmetry drew alongside this one go too.
-            // Unlike the stroke itself, a peer may legitimately already be queued or erased - the
-            // eraser often sweeps through several strokes of the same group.
             foreach (var peer in SymmetryPeerEditing.PeersOf(strokeObj))
             {
                 if (peer.IsGeometryEnabled)
@@ -757,7 +754,7 @@ namespace TiltBrush
             // A selected copy carries its linked group: the other copies are derived from it once
             // it is repainted. Nothing runs before the command is recorded, so the group's
             // instance data is still recorded from before the repaint.
-            var repaint = new RepaintStrokeCommand(strokes, newColors, newGuids, newSizes);
+            var repaint = new RepaintStrokeCommand(strokes, newColors, newGuids, newSizes, recolor: recolor);
             var groups = new HashSet<SymmetryStrokeGroup>();
             foreach (var stroke in strokes)
             {
@@ -807,7 +804,7 @@ namespace TiltBrush
             // Don't run unless there's something to change
             if (
                 force ||
-                ((recolor && stroke.m_Color != desiredColor) ||
+                ((recolor && RepaintStrokeCommand.WouldRecolor(stroke, desiredColor)) ||
                 (rebrush && stroke.m_BrushGuid != desiredGuid) ||
                 (resize && stroke.m_BrushSize != desiredSize) ||
                 (jitter && PointerManager.m_Instance.JitterEnabled))
@@ -846,7 +843,7 @@ namespace TiltBrush
                     new ModifyStrokePointsCommand(stroke, newControlPoints, m_RepaintStrokeParent);
                 }
 
-                new RepaintStrokeCommand(stroke, newColor, newGuid, newSize, m_RepaintStrokeParent);
+                new RepaintStrokeCommand(stroke, newColor, newGuid, newSize, m_RepaintStrokeParent, recolor);
 
                 // The rest of the group is derived from the repainted copy, after it. Nothing in
                 // the batch runs until the end of the frame, so the group's instance data is
@@ -870,18 +867,15 @@ namespace TiltBrush
         public bool MemorizeStrokeRepaint(GameObject rObject, bool recolor, bool rebrush, bool resize, bool jitter = false)
         {
             var brush = rObject.GetComponent<BaseBrushScript>();
-            if (brush)
-            {
+            return brush != null && brush.Stroke != null &&
                 MemorizeStrokeRepaint(brush.Stroke, recolor, rebrush, resize, jitter);
-                return true;
-            }
-            return false;
         }
 
         /// Removes stroke from our list only.
         /// It's the caller's responsibility to destroy if (if desired).
         public void RemoveMemoryObject(Stroke stroke)
         {
+            App.Scene?.animationUI_manager?.NotifyStrokeRemoved(stroke);
             var nodeByTime = stroke.m_NodeByTime;
             if (nodeByTime.List != null)
             { // implies stroke object
@@ -917,28 +911,35 @@ namespace TiltBrush
             }
         }
 
-        public List<Stroke> GetAllUnselectedActiveStrokes(CanvasScript layer)
-        {
-            return m_MemoryList.Where(
-                s => s.IsGeometryEnabled && s.Canvas == layer &&
-                    (s.m_Type != Stroke.Type.BatchedBrushStroke ||
-                    s.m_BatchSubset.m_VertLength > 0)).ToList();
-        }
+        // Selected strokes live on the selection canvas. Select All, Invert and
+        // Center Pivot can use the same per-drawing index as layer.strokes.
+        public List<Stroke> GetAllUnselectedActiveStrokes(CanvasScript layer) => GetAllActiveStrokes(layer);
+
+        internal static bool IsLiveStroke(Stroke stroke) =>
+            stroke.IsGeometryEnabled && App.Scene?.animationUI_manager?.IsLiveDrawingCanvas(stroke.Canvas) != false;
 
         public List<Stroke> GetAllActiveStrokes()
         {
+            // Sketch.strokes exposes mutable strokes and their owning layers.
+            // Only the explicit whole-sketch query needs every drawing editable.
+            App.Scene?.animationUI_manager?.PrepareDrawingsForEditing();
             return m_MemoryList.Where(
-                s => s.IsGeometryEnabled &&
+                s => IsLiveStroke(s) &&
                     (s.m_Type != Stroke.Type.BatchedBrushStroke ||
                     s.m_BatchSubset.m_VertLength > 0)).ToList();
         }
 
         public List<Stroke> GetAllActiveStrokes(CanvasScript layer)
         {
-            return m_MemoryList.Where(
-                s => s.IsGeometryEnabled && s.Canvas == layer &&
-                    (s.m_Type != Stroke.Type.BatchedBrushStroke ||
-                    s.m_BatchSubset.m_VertLength > 0)).ToList();
+            var manager = App.Scene?.animationUI_manager;
+            if (layer == null || manager?.IsLiveDrawingCanvas(layer) == false) return new List<Stroke>();
+
+            // Read just this drawing, including solitary brushes on a hidden frame.
+            var strokes = manager != null
+                ? manager.GetDrawingMemoryStrokes(layer)
+                : m_MemoryList.Where(s => s.Canvas == layer);
+            return strokes.Where(s => s.IsGeometryEnabled &&
+                (s.m_Type != Stroke.Type.BatchedBrushStroke || s.m_BatchSubset.m_VertLength > 0)).ToList();
         }
 
         public List<Stroke> GetAllUnselectedActiveStrokes()
@@ -978,6 +979,8 @@ namespace TiltBrush
             }
             SelectionManager.m_Instance.ForgetStrokesInSelectionCanvas();
             ClearRedo();
+            foreach (var command in m_OperationStack) command.ForgetDrawingHistory();
+            foreach (var command in m_NetworkStack) command.ForgetDrawingHistory();
             foreach (var item in m_MemoryList)
             {
                 //skip batched strokes here because they'll all get dumped in ResetPools()
@@ -1111,8 +1114,9 @@ namespace TiltBrush
 
         public void StepBack(bool invoke = true)
         {
-            var comm = m_OperationStack.Pop();
+            var comm = m_OperationStack.Peek();
             comm.Undo();
+            m_OperationStack.Pop();
             m_RedoStack.Push(comm);
             OperationStackChanged?.Invoke();
 
@@ -1124,8 +1128,9 @@ namespace TiltBrush
 
         public void StepForward(bool invoke = true)
         {
-            var comm = m_RedoStack.Pop();
+            var comm = m_RedoStack.Peek();
             comm.Redo();
+            m_RedoStack.Pop();
             m_OperationStack.Push(comm);
             OperationStackChanged?.Invoke();
 
@@ -1260,6 +1265,8 @@ namespace TiltBrush
             foreach (var obj in sorted)
             {
                 m_MemoryList.AddLast(obj.m_NodeByTime);
+                // Retiming can bring previously separate timestamp groups together.
+                obj.m_MemoryOrder = m_NextMemoryOrder++;
             }
         }
 
@@ -1518,70 +1525,35 @@ namespace TiltBrush
         // -1 is most recent, -2 is next etc
         public static LinkedListNode<Stroke> GetNodeAtIndex(int index)
         {
-            LinkedListNode<Stroke> node;
-            if (index < 0)
+            var strokes = m_Instance.m_MemoryList;
+            if (index < 0) index += strokes.Count;
+            if ((uint)index >= (uint)strokes.Count) return null;
+            if (index < strokes.Count / 2)
             {
-                index = m_Instance.StrokeCount - index;
-                node = m_Instance.m_MemoryList.ElementAt(index).m_NodeByTime;
+                var node = strokes.First;
+                for (int i = 0; i < index; ++i) node = node.Next;
+                return node;
             }
-            else
-            {
-                node = m_Instance.m_MemoryList.ElementAt(index).m_NodeByTime;
-            }
-            return node;
+            var tail = strokes.Last;
+            for (int i = strokes.Count - 1; i > index; --i) tail = tail.Previous;
+            return tail;
         }
 
         public static List<Stroke> GetStrokesBetween(int start, int end)
         {
-            if (m_Instance.StrokeCount == 0) return new List<Stroke>();
+            int count = m_Instance.StrokeCount;
+            if (start < 0) start += count;
+            if (end < 0) end += count;
+            int first = Math.Max(0, Math.Min(start, end));
+            int last = Math.Min(count - 1, Math.Max(start, end));
+            if (first > last) return new List<Stroke>();
 
-            int index0, index1;
-            int lastStrokeIndex = m_Instance.StrokeCount - 1;
-            if (start < 0)
-            {
-                // Counting backwards so subtract from last index
-                start += lastStrokeIndex;
-            }
-            if (end < 0)
-            {
-                // Counting backwards so subtract from last index
-                end += lastStrokeIndex;
-            }
-
-            if (start <= end)
-            {
-                index0 = start;
-                index1 = end;
-            }
-            else
-            {
-                index0 = end;
-                index1 = start;
-            }
-
-            // Clamp
-            index0 = Mathf.Min(index0, lastStrokeIndex);
-            index1 = Mathf.Min(index1, lastStrokeIndex);
-            index0 = Mathf.Max(index0, 0);
-            index1 = Mathf.Max(index1, 0);
-
-            var result = new List<Stroke>();
-            int i = index0;
-            var node = GetNodeAtIndex(index0);
-
-            while (i <= index1)
-            {
-                result.Add(node.Value);
-                i++;
-                if (i > index1) break;
-                node = node.Next;
-                if (node == null)
-                {
-                    Debug.LogError($"Aborting early due to no next stroke in linked list");
-                    break;
-                }
-            }
-
+            var result = new List<Stroke>(last - first + 1);
+            var node = GetNodeAtIndex(first);
+            for (int i = first; i <= last; ++i, node = node.Next) result.Add(node.Value);
+            App.Scene?.animationUI_manager?.PrepareDrawingsForEditing(result);
+            // Filter after resolving indices. Hidden undo entries still own their slots.
+            result.RemoveAll(stroke => !IsLiveStroke(stroke));
             return result;
         }
 

@@ -251,7 +251,19 @@ namespace TiltBrush
 
             if (App.Config.m_UseBatchedBrushes)
             {
-                UpdateBatchedBrushDetection(m_DropperTransform.position);
+                var manager = App.Scene.animationUI_manager;
+                var canvas = m_CurrentCanvas != null ? m_CurrentCanvas : App.ActiveCanvas;
+                if (manager != null && manager.TryPickImmStroke(canvas, m_DropperTransform.position,
+                    GetSize(), out var hit, out var color))
+                {
+                    // Discard pending canvas hits, even when the native query missed.
+                    ResetDetection();
+                    if (hit != null) HandleIntersection(hit, color);
+                }
+                else
+                {
+                    UpdateBatchedBrushDetection(m_DropperTransform.position);
+                }
             }
             else
             {
@@ -283,10 +295,12 @@ namespace TiltBrush
             m_DropperTransform.rotation = InputManager.Brush.Geometry.ToolAttachPoint.rotation;
         }
 
-        override protected void HandleIntersection(Stroke stroke)
+        override protected void HandleIntersection(Stroke stroke) => HandleIntersection(stroke, stroke.m_Color);
+
+        private void HandleIntersection(Stroke stroke, Color color)
         {
             var desc = BrushCatalog.m_Instance.GetBrush(stroke.m_BrushGuid);
-            SetDescriptionInfo(stroke.m_Color, stroke.m_BrushSize, desc, stroke);
+            SetDescriptionInfo(color, stroke.m_BrushSize, desc, stroke);
             m_ValidBrushFoundThisFrame = true;
         }
 

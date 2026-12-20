@@ -82,6 +82,7 @@ namespace TiltBrush
             base.HideTool(bHide);
             if (bHide)
             {
+                ResetImmSweep();
                 RequestPlayAudio(false);
             }
         }
@@ -89,6 +90,7 @@ namespace TiltBrush
         override public void EnableTool(bool bEnable)
         {
             base.EnableTool(bEnable);
+            ResetImmSweep();
             ResetDetection();
 
             if (bEnable)
@@ -195,6 +197,7 @@ namespace TiltBrush
             base.UpdateTool();
             UpdateAudioVisuals();
             SnapIntersectionObjectToController();
+            if (!m_ToolWasHot) ResetImmSweep();
             UpdateDetection();
         }
 

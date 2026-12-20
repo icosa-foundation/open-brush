@@ -36,7 +36,7 @@ namespace TiltBrush
         // public static void drive() => ApiMethods.LoadDrive();
         // public static void exportSelected() => ApiMethods.SaveModel();
 
-        [LuaDocsDescription(@"Returns a list of active camera paths in the sketch")]
+        [LuaDocsDescription(@"Camera paths in panel order. Use Animation.path for the active hold")]
         public static CameraPathListApiWrapper cameraPaths => new(
             WidgetManager.m_Instance.ActiveCameraPathWidgets.Select(w => w.WidgetScript).ToList()
         );
@@ -47,12 +47,10 @@ namespace TiltBrush
         );
 
         [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
-        public static LayerListApiWrapper layers => new(
-            App.Scene.LayerCanvases.ToList()
-        );
+        public static LayerListApiWrapper layers => LayerListApiWrapper.FromSketch();
 
-        [LuaDocsDescription(@"Returns a list of all layers in the sketch")]
-        public static LayerApiWrapper mainLayer => new(App.Scene.MainCanvas);
+        [LuaDocsDescription(@"Returns the main layer at the current frame")]
+        public static LayerApiWrapper mainLayer => new(App.Scene.GetCanvasByLayerIndex(0));
 
         [LuaDocsDescription("All the groups in this sketch")]
         public static GroupListApiWrapper groups
@@ -63,6 +61,7 @@ namespace TiltBrush
                 tags.UnionWith(strokes._Strokes.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(images._Images.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(videos._Videos.Select(x => (x.Group, x.Canvas)));
+                tags.UnionWith(sounds._Sounds.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(models._Models.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(guides._Guides.Select(x => (x.Group, x.Canvas)));
                 tags.UnionWith(cameraPaths._CameraPaths.Select(x => (x.Group, x.Canvas)));
@@ -79,6 +78,11 @@ namespace TiltBrush
         [LuaDocsDescription(@"Returns a list of active video widgets in the sketch")]
         public static VideoListApiWrapper videos => new(
             WidgetManager.m_Instance.ActiveVideoWidgets.Select(w => w.WidgetScript).ToList()
+        );
+
+        [LuaDocsDescription(@"Returns a list of active sound widgets in the sketch")]
+        public static SoundListApiWrapper sounds => new(
+            WidgetManager.m_Instance.ActiveSoundClipWidgets.Select(w => w.WidgetScript).ToList()
         );
 
         [LuaDocsDescription(@"Returns a list of active model widgets in the sketch")]

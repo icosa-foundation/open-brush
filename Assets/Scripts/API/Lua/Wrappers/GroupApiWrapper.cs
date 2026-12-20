@@ -52,6 +52,10 @@ namespace TiltBrush
             _Add(video._VideoWidget);
         }
 
+        [LuaDocsDescription("Adds a sound to this group, moving it to the group's layer if necessary")]
+        [LuaDocsParameter("sound", "The sound to add")]
+        public void Add(SoundApiWrapper sound) => _Add(sound.Widget);
+
         [LuaDocsDescription("Adds a model to this group moving it to the group's layer if necessary")]
         [LuaDocsParameter("model", "The model to add")]
         [LuaDocsExample(@"myGroup:Add(myModel)")]
@@ -78,8 +82,8 @@ namespace TiltBrush
 
         private void _Add(GrabWidget widget)
         {
-            if (widget.Canvas != _Layer) widget.SetCanvas(_Layer);
-            widget.Group = _Group;
+            ApiMethods.MoveWidgetWithoutHistory(widget, _Layer);
+            ApiMethods.SetWidgetGroup(widget, _Group);
         }
 
         [LuaDocsDescription("Adds a stroke to this group moving it to the group's layer if necessary")]
@@ -91,7 +95,7 @@ namespace TiltBrush
             {
                 StrokeApiWrapper.MoveToLayer(stroke._Stroke, _Layer);
             }
-            stroke._Stroke.Group = _Group;
+            stroke.group = this;
         }
 
         [LuaDocsDescription("All the images in this group")]
@@ -101,6 +105,10 @@ namespace TiltBrush
         [LuaDocsDescription("All the videos in this group")]
         public VideoListApiWrapper videos =>
             new(new LayerApiWrapper(_Layer).videos._Videos.Where(w => w.Group == _Group).ToList());
+
+        [LuaDocsDescription("All the sounds in this group")]
+        public SoundListApiWrapper sounds =>
+            new(new LayerApiWrapper(_Layer).sounds._Sounds.Where(w => w.Group == _Group).ToList());
 
         [LuaDocsDescription("All the models in this group")]
         public ModelListApiWrapper models =>

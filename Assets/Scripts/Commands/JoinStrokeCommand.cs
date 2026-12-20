@@ -22,9 +22,14 @@ namespace TiltBrush
     public class JoinStrokeCommand : BaseCommand
     {
         private Stroke m_StrokeA;
-        private Stroke m_StrokeB;
-        private JoinStrokeType m_JoinType;
+        private readonly (Stroke Stroke, SymmetryStrokeGroup Group, int Pointer)[] m_Sources;
 
+        internal Stroke RangeTarget => m_Sources.Length > 1 ? m_StrokeA : null;
+        internal (Stroke Modified, Stroke Other) UnlinkedTargets =>
+            m_Sources.Length == 1 && m_GroupA == null && m_Sources[0].Group == null
+                ? (m_StrokeA, m_Sources[0].Stroke) : default;
+
+        private readonly bool[] m_InitialDrops;
         private List<PointerManager.ControlPoint> m_InitialCP;
         private List<PointerManager.ControlPoint> m_NewCP;
         private readonly List<Color32?> m_InitialColors;
@@ -32,9 +37,7 @@ namespace TiltBrush
         private readonly ColorOverrideMode m_InitialColorMode;
         private readonly ColorOverrideMode m_NewColorMode;
         private readonly SymmetryStrokeGroup m_GroupA;
-        private readonly SymmetryStrokeGroup m_GroupB;
         private readonly int m_PointerA;
-        private readonly int m_PointerB;
         // Joining two groups of one mirror: stroke A keeps its place in its group, which becomes
         // the joined group, and stroke B (now part of A) leaves its own.
         private readonly bool m_KeepGroupA;
@@ -157,53 +160,83 @@ namespace TiltBrush
                 Mathf.Abs(x.scale - y.scale) <= 1e-3f * Mathf.Max(1f, Mathf.Abs(x.scale));
         }
 
+        // Script joins append in the requested order. Linked pairs still use the
+        // interactive join tool's counterpart matching and orientation.
+        internal static JoinStrokeCommand Append(Stroke destination, Stroke source) =>
+            ValidateSymmetryJoin(destination, source)
+                ? new JoinStrokeCommand(destination, source)
+                : AppendRange(new[] { destination, source });
+
+        // The caller validates that the range belongs to one drawing and that its
+        // symmetry groups can be joined. Snapshot all sources before mutating any.
+        internal static JoinStrokeCommand AppendRange(IReadOnlyList<Stroke> strokes) =>
+            new JoinStrokeCommand(strokes[0], strokes[1], null, keepGroupA: false, append: strokes);
+
         private JoinStrokeCommand(
-            Stroke strokeA, Stroke strokeB, BaseCommand parent, bool keepGroupA) : base(parent)
+            Stroke strokeA, Stroke strokeB, BaseCommand parent, bool keepGroupA,
+            IReadOnlyList<Stroke> append = null) : base(parent)
         {
             m_KeepGroupA = keepGroupA;
             m_StrokeA = strokeA;
-            m_StrokeB = strokeB;
             m_GroupA = strokeA.SymmetryPeerGroup;
-            m_GroupB = strokeB.SymmetryPeerGroup;
             m_PointerA = strokeA.SymmetryPointerIndex;
-            m_PointerB = strokeB.SymmetryPointerIndex;
-            m_JoinType = JoinStrokeType.FirstFirst;
+            m_Sources = new (Stroke, SymmetryStrokeGroup, int)[append == null ? 1 : append.Count - 1];
+            for (int i = 0; i < m_Sources.Length; ++i)
+            {
+                var source = append == null ? strokeB : append[i + 1];
+                m_Sources[i] = (source, source.SymmetryPeerGroup, source.SymmetryPointerIndex);
+            }
             m_InitialCP = strokeA.m_ControlPoints.ToList();
+            m_InitialDrops = (bool[])strokeA.m_ControlPointsToDrop?.Clone();
             m_InitialColors = strokeA.m_OverrideColors?.ToList();
             m_InitialColorMode = strokeA.m_ColorOverrideMode;
 
-            float prevDistance = (m_StrokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
-            float distanceTest;
-
-            int lastIndexA = m_StrokeA.m_ControlPoints.Length - 1;
-            int lastIndexB = strokeB.m_ControlPoints.Length - 1;
-
-            distanceTest = (m_StrokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
-            if (distanceTest < prevDistance)
+            if (append != null)
             {
-                m_JoinType = JoinStrokeType.FirstLast;
-                prevDistance = distanceTest;
+                // One concatenation and geometry rebuild even for long ranges.
+                m_NewCP = append.SelectMany(s => s.m_ControlPoints).ToList();
+                (m_NewColors, m_NewColorMode) = ApiMethods.GetJoinedStrokeColors(append, strokeA);
+                return;
             }
 
-            distanceTest = (m_StrokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
-            if (distanceTest < prevDistance)
-            {
-                m_JoinType = JoinStrokeType.LastFirst;
-                prevDistance = distanceTest;
-            }
-
-            distanceTest = (m_StrokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
-            if (distanceTest < prevDistance)
-            {
-                m_JoinType = JoinStrokeType.LastLast;
-            }
-
+            var join = ClosestEnds(strokeA, strokeB);
             var joined = BuildJoinedStrokeData(strokeA, strokeB,
-                prepend: m_JoinType == JoinStrokeType.FirstFirst || m_JoinType == JoinStrokeType.FirstLast,
-                reverse: m_JoinType == JoinStrokeType.FirstFirst || m_JoinType == JoinStrokeType.LastLast);
+                prepend: join == JoinStrokeType.FirstFirst || join == JoinStrokeType.FirstLast,
+                reverse: join == JoinStrokeType.FirstFirst || join == JoinStrokeType.LastLast);
             m_NewCP = joined.Points;
             m_NewColors = joined.Colors;
             m_NewColorMode = joined.Mode;
+        }
+
+        private static JoinStrokeType ClosestEnds(Stroke strokeA, Stroke strokeB)
+        {
+            var join = JoinStrokeType.FirstFirst;
+            float prevDistance = (strokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
+            float distanceTest;
+
+            int lastIndexA = strokeA.m_ControlPoints.Length - 1;
+            int lastIndexB = strokeB.m_ControlPoints.Length - 1;
+
+            distanceTest = (strokeA.m_ControlPoints[0].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
+            if (distanceTest < prevDistance)
+            {
+                join = JoinStrokeType.FirstLast;
+                prevDistance = distanceTest;
+            }
+
+            distanceTest = (strokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[0].m_Pos).sqrMagnitude;
+            if (distanceTest < prevDistance)
+            {
+                join = JoinStrokeType.LastFirst;
+                prevDistance = distanceTest;
+            }
+
+            distanceTest = (strokeA.m_ControlPoints[lastIndexA].m_Pos - strokeB.m_ControlPoints[lastIndexB].m_Pos).sqrMagnitude;
+            if (distanceTest < prevDistance)
+            {
+                join = JoinStrokeType.LastLast;
+            }
+            return join;
         }
 
         internal static (List<PointerManager.ControlPoint> Points, List<Color32?> Colors, ColorOverrideMode Mode)
@@ -225,27 +258,32 @@ namespace TiltBrush
         protected override void OnRedo()
         {
             if (!m_KeepGroupA) { m_StrokeA.LeaveSymmetryGroup(); }
-            m_StrokeB.LeaveSymmetryGroup();
+            foreach (var source in m_Sources) source.Stroke.LeaveSymmetryGroup();
             ModifyStroke(m_StrokeA, m_NewCP, m_NewColors, m_NewColorMode);
-            m_StrokeB.Uncreate();
+            foreach (var source in m_Sources) source.Stroke.Uncreate();
         }
 
         protected override void OnUndo()
         {
-            ModifyStroke(m_StrokeA, m_InitialCP, m_InitialColors, m_InitialColorMode);
-            m_StrokeB.Recreate();
+            ModifyStroke(m_StrokeA, m_InitialCP, m_InitialColors, m_InitialColorMode, m_InitialDrops);
             if (m_GroupA != null) { m_StrokeA.SetSymmetryGroup(m_GroupA, m_PointerA); }
-            if (m_GroupB != null) { m_StrokeB.SetSymmetryGroup(m_GroupB, m_PointerB); }
+            foreach (var source in m_Sources)
+            {
+                source.Stroke.Recreate();
+                if (source.Group != null) source.Stroke.SetSymmetryGroup(source.Group, source.Pointer);
+            }
         }
 
         private void ModifyStroke(Stroke stroke, IEnumerable<PointerManager.ControlPoint> newControlPoints,
-            List<Color32?> colors, ColorOverrideMode colorMode)
+            List<Color32?> colors, ColorOverrideMode colorMode, bool[] drops = null)
         {
             stroke.m_ControlPoints = newControlPoints.ToArray();
             stroke.m_OverrideColors = colors?.ToList();
             stroke.m_ColorOverrideMode = colorMode;
+            stroke.InvalidateCopy();
             stroke.Uncreate();
-            stroke.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke.m_ControlPoints.Length).ToArray();
+            stroke.m_ControlPointsToDrop = drops == null
+                ? new bool[stroke.m_ControlPoints.Length] : (bool[])drops.Clone();
             stroke.Recreate(null, stroke.Canvas);
         }
 

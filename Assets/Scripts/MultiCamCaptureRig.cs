@@ -173,6 +173,8 @@ namespace TiltBrush
             obj.m_CameraComponent.farClipPlane = obj.m_CameraClipPlanesBase.y * scale;
         }
 
+        internal GameObject CameraObjectFromStyle(MultiCamStyle style) => m_CaptureObjects[(int)style].m_Camera;
+
         public ScreenshotManager ManagerFromStyle(MultiCamStyle style)
         {
             return m_CaptureObjects[(int)style].m_Manager;

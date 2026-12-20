@@ -38,6 +38,19 @@ namespace TiltBrush
 
         /// How the geometry is contained (if there is any)
         public Type m_Type = Type.NotCreated;
+
+        // A native edit canvas can own live paint without a Unity brush object.
+        // NotCreated alone also describes deleted strokes and playback placeholders.
+        [NonSerialized] internal bool IsDeferredPaint;
+
+        internal void MaterializePaint()
+        {
+            if (!IsDeferredPaint) return;
+            Recreate();
+            IsDeferredPaint = false;
+            if (IsGeometryEnabled) TiltMeterScript.m_Instance.AdjustMeter(this, up: true);
+        }
+
         /// Valid only when type == NotCreated. May be null.
         public CanvasScript m_IntendedCanvas;
         /// Selected strokes need to remember which canvas they came from
@@ -49,12 +62,19 @@ namespace TiltBrush
 
         /// used by SketchMemoryScript.m_Instance.m_MemoryList (ordered by time)
         [NonSerialized] public LinkedListNode<Stroke> m_NodeByTime;
+        // Tie-breaker for equal head timestamps in sketch memory. A layer move
+        // changes the canvas index but leaves this order intact.
+        [NonSerialized] internal long m_MemoryOrder = long.MaxValue;
         /// used by one of the lists in ScenePlayback (ordered by time)
         [NonSerialized] public LinkedListNode<Stroke> m_PlaybackNode;
 
         /// A copy of the StrokeData part of the stroke.
         /// Used for the saving thread to serialize the sketch.
         private StrokeData m_CopyForSaveThread;
+
+        // Lua may hold several references to a stroke across edits and Undo.
+        // Control points can change in place, so array identity alone is insufficient.
+        [field: NonSerialized] internal uint DataRevision { get; private set; }
 
         /// The group this stroke is a part of. Cannot be null (as it is a struct).
         public new SketchGroupTag Group
@@ -64,6 +84,7 @@ namespace TiltBrush
             {
                 var oldGroup = m_Group;
                 m_Group = value;
+                InvalidateCopy();
 
                 SelectionManager.m_Instance.OnStrokeRemovedFromGroup(this, oldGroup);
                 SelectionManager.m_Instance.OnStrokeAddedToGroup(this);
@@ -194,8 +215,41 @@ namespace TiltBrush
         {
             get
             {
-                var localToRoom = Coords.AsRoom[this.StrokeTransform];
+                // Deferred paint has a canvas pose but no Unity batch or brush object.
+                var localToRoom = Coords.AsRoom[IsDeferredPaint ? Canvas.transform : StrokeTransform];
                 return localToRoom.scale * SizeInLocalSpace;
+            }
+        }
+
+        // Selection and timeline edits operate in the owning canvas, even when
+        // the renderer is hidden or the brush isn't part of a batch.
+        internal Bounds CanvasBounds
+        {
+            get
+            {
+                if (m_BatchSubset != null) return m_BatchSubset.m_Bounds;
+                var renderer = m_Object != null ? m_Object.GetComponent<Renderer>() : null;
+                if (renderer != null)
+                {
+                    var toCanvas = Canvas.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
+                    var local = renderer.localBounds;
+                    var min = local.min;
+                    var max = local.max;
+                    var bounds = new Bounds(toCanvas.MultiplyPoint3x4(min), Vector3.zero);
+                    for (int i = 1; i < 8; ++i)
+                    {
+                        var corner = new Vector3((i & 1) == 0 ? min.x : max.x,
+                            (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
+                        bounds.Encapsulate(toCanvas.MultiplyPoint3x4(corner));
+                    }
+                    return bounds;
+                }
+
+                // Brushes that only spawn child objects still have a path.
+                if (m_ControlPoints == null || m_ControlPoints.Length == 0) return default;
+                var path = new Bounds(m_ControlPoints[0].m_Pos, Vector3.zero);
+                foreach (var point in m_ControlPoints) path.Encapsulate(point.m_Pos);
+                return path;
             }
         }
 
@@ -266,6 +320,7 @@ namespace TiltBrush
         public void InvalidateCopy()
         {
             m_CopyForSaveThread = null;
+            unchecked { DataRevision++; }
         }
 
         /// Releases all resources owned by the stroke; consider the stroke unusable after this.
@@ -323,7 +378,7 @@ namespace TiltBrush
 
         public void RecreateAt(TrTransform xf_CS)
         {
-            TrTransform leftTransform = TrTransform.InvMul(TrTransform.T(m_BatchSubset.m_Bounds.center), xf_CS);
+            TrTransform leftTransform = TrTransform.InvMul(TrTransform.T(CanvasBounds.center), xf_CS);
             Recreate(leftTransform);
         }
 
@@ -497,7 +552,7 @@ namespace TiltBrush
             });
         }
 
-        private void RebuildPreservingVisibility(Action replaceData)
+        internal void RebuildPreservingVisibility(Action replaceData)
         {
             bool hadGeometry = m_Type != Type.NotCreated;
             bool wasEnabled = hadGeometry && IsGeometryEnabled;
@@ -556,6 +611,8 @@ namespace TiltBrush
                         break;
                     }
             }
+            App.Scene?.animationUI_manager?.NotifyStrokeCanvasChanged(
+                this, prevCanvas, canvas);
         }
 
         /// Set the parent canvas of this stroke, preserving the scene-relative position.
@@ -579,44 +636,55 @@ namespace TiltBrush
             //   newCanvas.Pose * newCP = prevCanvas.Pose * prevCP
             // Solve for newCp:
             //   newCP = (newCanvas.Pose.inverse * prevCanvas.Pose) * prevCP
-            TrTransform leftTransformValue = leftTransform ?? canvas.Pose.inverse * prevCanvas.Pose;
-            bool bWasTransformed = leftTransform.HasValue &&
-                !TrTransform.Approximately(App.ActiveCanvas.Pose, leftTransform.Value);
-            if (m_Type == Type.NotCreated || !bWasTransformed)
+            // The active track may be neither endpoint, especially when a
+            // selection spans layers with different poses. Apply the same
+            // relative transform to the mesh and its editable control points.
+            if (!leftTransform.HasValue)
+            {
+                var from = prevCanvas.Pose;
+                var to = canvas.Pose;
+                leftTransform = from == to ? TrTransform.identity : to.inverse * from;
+            }
+            if (leftTransform.Value == TrTransform.identity)
             {
                 SetParent(canvas);
-                LeftTransformControlPoints(leftTransformValue);
+                return;
+            }
+            if (m_Type == Type.NotCreated)
+            {
+                LeftTransformControlPoints(leftTransform.Value);
+                SetParent(canvas);
+                return;
+            }
+
+            if (m_Type == Type.BrushStroke)
+            {
+                Object.Destroy(m_Object);
+                m_Object = null;
+
+                m_Type = Type.NotCreated;
+                m_IntendedCanvas = canvas;
+
+                LeftTransformControlPoints(leftTransform.Value);
+                // PointerManager's pointer management is a complete mess.
+                // "5" is the most-likely to be unused. It's terrible that this
+                // needs to go through a pointer.
+                var pointer = PointerManager.m_Instance.GetTransientPointer(5);
+                pointer.RecreateLineFromMemory(this);
             }
             else
             {
-                if (m_Type == Type.BrushStroke)
-                {
-                    Object.Destroy(m_Object);
-                    m_Object = null;
+                Debug.Assert(m_Type == Type.BatchedBrushStroke);
 
-                    m_Type = Type.NotCreated;
-                    m_IntendedCanvas = canvas;
-
-                    LeftTransformControlPoints(leftTransform.Value);
-                    // PointerManager's pointer management is a complete mess.
-                    // "5" is the most-likely to be unused. It's terrible that this
-                    // needs to go through a pointer.
-                    var pointer = PointerManager.m_Instance.GetTransientPointer(5);
-                    pointer.RecreateLineFromMemory(this);
-                }
-                else
-                {
-                    Debug.Assert(m_Type == Type.BatchedBrushStroke);
-
-                    // Shortcut: modify existing geometry to new BatchManager rather than recreating from
-                    // scratch.
-                    BatchSubset newSubset = canvas.BatchManager.CreateSubset(m_BatchSubset, leftTransform);
-                    m_BatchSubset.m_ParentBatch.RemoveSubset(m_BatchSubset);
-                    m_BatchSubset = newSubset;
-                    m_BatchSubset.m_Stroke = this;
-                    LeftTransformControlPoints(leftTransform.Value);
-                }
+                // Shortcut: modify existing geometry to new BatchManager rather than recreating from
+                // scratch.
+                BatchSubset newSubset = canvas.BatchManager.CreateSubset(m_BatchSubset, leftTransform);
+                m_BatchSubset.m_ParentBatch.RemoveSubset(m_BatchSubset);
+                m_BatchSubset = newSubset;
+                m_BatchSubset.m_Stroke = this;
+                LeftTransformControlPoints(leftTransform.Value);
             }
+            App.Scene?.animationUI_manager?.NotifyStrokeCanvasChanged(this, prevCanvas, canvas);
         }
 
         public void Hide(bool hide)
@@ -650,18 +718,28 @@ namespace TiltBrush
             TiltMeterScript.m_Instance.AdjustMeter(this, up: !hide);
         }
 
-        private void _CheckValidLayerState()
+        internal Batch RequireBrushBatch()
         {
+            if (m_Type != Type.BatchedBrushStroke || m_BatchSubset?.m_ParentBatch == null)
+            {
+                throw new StrokeShaderModifierException("This stroke has no editable brush batch.");
+            }
+            return m_BatchSubset.m_ParentBatch;
+        }
+
+        private Batch RequireShaderBatch()
+        {
+            var batch = RequireBrushBatch();
             if (!Canvas.BatchManager.OneStrokePerBatch)
             {
                 throw new StrokeShaderModifierException($"Please set OneStrokePerBatch=true for this stroke's layer");
             }
+            return batch;
         }
 
         public void SetShaderClipping(float clipStart, float clipEnd)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasFloat("_ClipStart") || !material.HasFloat("_ClipEnd"))
             {
@@ -676,8 +754,7 @@ namespace TiltBrush
 
         public void SetShaderFloat(string parameter, float value)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasFloat(parameter))
             {
@@ -692,8 +769,7 @@ namespace TiltBrush
 
         public void SetShaderColor(string parameter, ColorApiWrapper color)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasColor(parameter))
             {
@@ -704,8 +780,7 @@ namespace TiltBrush
 
         public void SetShaderTexture(string parameter, Texture2D image)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasTexture(parameter))
             {
@@ -716,8 +791,7 @@ namespace TiltBrush
 
         public void SetShaderVector(string parameter, float x, float y = 0, float z = 0, float w = 0)
         {
-            _CheckValidLayerState();
-            var batch = m_BatchSubset.m_ParentBatch;
+            var batch = RequireShaderBatch();
             var material = batch.InstantiatedMaterial;
             if (!material.HasVector(parameter))
             {

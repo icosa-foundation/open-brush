@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -28,7 +28,9 @@ namespace TiltBrush
             AddFovKnot,
             RemoveKnot,
             Recording,
-            DrawPath
+            DrawPath = 6,
+            AddAnimationPositionKnot,
+            AddAnimationRotationKnot,
         }
 
         public enum ExtendPathType
@@ -145,7 +147,13 @@ namespace TiltBrush
                 return;
             }
 
-            var widgets = WidgetManager.m_Instance.CameraPathWidgets;
+            // A frame or track change can hide the path targeted by the previous input sample.
+            if (m_LastValidPath != null && !m_LastValidPath.Path.KnotsActive) m_LastValidPath = null;
+            if (m_ExtendPath != null && !m_ExtendPath.Path.KnotsActive)
+            {
+                m_ExtendPath = null;
+                m_ExtendPathType = ExtendPathType.None;
+            }
             Transform toolAttachXf = InputManager.Brush.Geometry.ToolAttachPoint;
 
             bool input = InputManager.m_Instance.GetCommand(InputManager.SketchCommands.Activate);
@@ -196,6 +204,41 @@ namespace TiltBrush
                             m_ExtendPath = WidgetManager.m_Instance.CreatePathWidget();
                             m_ExtendPathType = ExtendPathType.ExtendAtHead;
                             WidgetManager.m_Instance.SetCurrentCameraPath(m_ExtendPath);
+                            App.Scene.captureRig.SetActive(true);
+                        }
+
+                        if (m_LastValidPath != null)
+                        {
+                            m_LastValidPath.AddPathConstrainedKnot(
+                                CameraPathKnot.Type.Position, m_LastValidPosition, toolAttachXf.rotation);
+                            m_LastPlacedKnot = m_LastValidPath.Path.LastPlacedKnotInfo;
+                            m_LastPlacedKnotPath = m_LastValidPath;
+                        }
+                        else if (m_ExtendPath != null)
+                        {
+
+                            // Manipulation of a path we wish to extend.
+                            m_ExtendPath.ExtendPath(toolAttachXf.position, m_ExtendPathType);
+
+                            // Remember the index of the path we just added to, so we can manipulate it
+                            // while input is held.
+                            // Don't record this if we just made our path loop.
+                            if (!m_ExtendPath.Path.PathLoops)
+                            {
+                                m_LastPlacedKnot = m_ExtendPath.Path.LastPlacedKnotInfo;
+                                m_LastPlacedKnotPath = m_ExtendPath;
+                            }
+                        }
+                        break;
+                    case Mode.AddAnimationPositionKnot:
+                        // Create a new path if none exists or if we're trying to add a position point
+                        // in a place where we're not extending an existing path.
+                        if (!WidgetManager.m_Instance.AnyCameraPathWidgetsActive ||
+                            (m_LastValidPath == null && m_ExtendPath == null))
+                        {
+                            m_ExtendPath = App.Scene.animationUI_manager.CreateAnimationPath();
+                            if (m_ExtendPath == null) break;
+                            m_ExtendPathType = ExtendPathType.ExtendAtHead;
                         }
 
                         if (m_LastValidPath != null)
@@ -221,6 +264,15 @@ namespace TiltBrush
                         }
                         break;
                     case Mode.AddRotationKnot:
+                        if (m_LastValidPath != null)
+                        {
+                            m_LastValidPath.AddPathConstrainedKnot(
+                                CameraPathKnot.Type.Rotation, m_LastValidPosition, toolAttachXf.rotation);
+                            m_LastPlacedKnot = m_LastValidPath.Path.LastPlacedKnotInfo;
+                            m_LastPlacedKnotPath = m_LastValidPath;
+                        }
+                        break;
+                    case Mode.AddAnimationRotationKnot:
                         if (m_LastValidPath != null)
                         {
                             m_LastValidPath.AddPathConstrainedKnot(
@@ -268,7 +320,7 @@ namespace TiltBrush
                 {
                     CheckToRemoveKnot(toolAttachXf.position);
                 }
-                else if (m_LastPlacedKnot != null)
+                else if (m_LastPlacedKnot != null && m_LastPlacedKnotPath != null && m_LastPlacedKnotPath.Path.KnotsActive)
                 {
                     // Holding input from last frame can allow us to manipulate a just placed position knot.
                     WidgetManager.m_Instance.PathTinter.TintKnot(m_LastPlacedKnot.knot);
@@ -333,7 +385,8 @@ namespace TiltBrush
                     // Rotation knots hide when we grab them, make sure it's enabled.
                     if (m_LastPlacedKnot.knot.KnotType == CameraPathKnot.Type.Rotation)
                     {
-                        m_LastPlacedKnot.knot.gameObject.SetActive(true);
+                        m_LastPlacedKnot.knot.gameObject.SetActive(
+                            m_LastPlacedKnotPath != null && m_LastPlacedKnotPath.Path.KnotsActive);
                         SketchControlsScript.m_Instance.CameraPathCaptureRig.OverridePreviewWidgetPathT(null);
                     }
                 }
@@ -479,12 +532,17 @@ namespace TiltBrush
                 m_LastValidPath = null;
 
                 GrabWidgetData currentData = WidgetManager.m_Instance.GetCurrentCameraPath();
-                var datas = WidgetManager.m_Instance.CameraPathWidgets;
+                var datas = m_Mode == Mode.AddAnimationPositionKnot ||
+                    m_Mode == Mode.AddAnimationRotationKnot
+                    ? WidgetManager.m_Instance.AnimationPathWidgets
+                    : m_Mode == Mode.RemoveKnot
+                        ? WidgetManager.m_Instance.AllPathWidgets
+                        : WidgetManager.m_Instance.CameraPathWidgets;
                 foreach (TypedWidgetData<CameraPathWidget> data in datas)
                 {
                     CameraPathWidget widget = data.WidgetScript;
-                    if (!widget.gameObject.activeInHierarchy) continue;
                     Debug.AssertFormat(widget != null, "Non-CameraPathWidget in CameraPathWidget list");
+                    if (!widget.gameObject.activeInHierarchy || !widget.Path.KnotsActive) continue;
 
                     // Check our tool attach point against the path.  If there is a collision, we're going
                     // to jump the position of our mesh to the point on the path.
@@ -510,7 +568,7 @@ namespace TiltBrush
                     // path, they should be able to extend the length of the path.  That is, add a new knot
                     // off the respective end.
                     bool currentWidget = (currentData == null) ? false : currentData.m_WidgetScript == widget;
-                    if (currentWidget && m_Mode == Mode.AddPositionKnot)
+                    if (currentWidget && (m_Mode == Mode.AddPositionKnot || m_Mode == Mode.AddAnimationPositionKnot))
                     {
                         if (widget.Path.PathLoops)
                         {
@@ -583,7 +641,7 @@ namespace TiltBrush
         void CheckToRemoveKnot(Vector3 pos)
         {
             var currentPath = WidgetManager.m_Instance.GetCurrentCameraPath();
-            if (currentPath != null)
+            if (currentPath != null && currentPath.WidgetScript.Path.KnotsActive)
             {
                 bool knotRemoved = currentPath.WidgetScript.RemoveKnotAtPosition(pos);
                 if (knotRemoved)
@@ -640,6 +698,12 @@ namespace TiltBrush
                     break;
                 case Mode.RemoveKnot:
                     m_RemoveKnot.SetActive(true);
+                    break;
+                case Mode.AddAnimationPositionKnot:
+                    m_PositionKnot.SetActive(true);
+                    break;
+                case Mode.AddAnimationRotationKnot:
+                    m_RotationKnot.SetActive(true);
                     break;
                 case Mode.DrawPath:
                     m_PositionKnot.SetActive(true);

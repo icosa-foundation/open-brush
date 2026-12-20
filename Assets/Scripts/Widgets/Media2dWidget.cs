@@ -44,6 +44,16 @@ namespace TiltBrush
         /// width / height
         public abstract float? AspectRatio { get; }
 
+        // Use the same gesture boundary for slider undo and IMM reprojection.
+        internal const double EditSettleSeconds = 0.15;
+        internal bool IsMediaGrabbed => m_UserInteracting;
+
+        internal void NotifyImmMediaChanged(bool continuous = false)
+        {
+            if (this is ImageWidget || this is SoundClipWidget)
+                App.Scene?.animationUI_manager?.NotifyImmMediaChanged(this, continuous);
+        }
+
         public Texture ImageTexture
         {
             get { return m_ImageQuad.material.mainTexture; }
@@ -56,7 +66,7 @@ namespace TiltBrush
             {
                 TrTransform imageXf = TrTransform.FromLocalTransform(transform);
                 imageXf.scale = GetSignedWidgetSize();
-                return imageXf;
+                return App.Scene.GetSerializableTransform(this, imageXf);
             }
         }
 
@@ -135,8 +145,10 @@ namespace TiltBrush
 
         override protected void SetWidgetSizeInternal(float fScale)
         {
+            float before = m_Size;
             base.SetWidgetSizeInternal(fScale);
             transform.localScale = Vector3.one;
+            if (this is ImageWidget && before != m_Size) NotifyImmMediaChanged(continuous: true);
         }
 
         override protected void UpdateScale()
@@ -254,7 +266,9 @@ namespace TiltBrush
             set
             {
                 var mode = value ? UnityEngine.Rendering.CullMode.Off : UnityEngine.Rendering.CullMode.Back;
+                bool changed = TwoSided != value;
                 m_ImageQuad.material.SetInt("_CullMode", (int)mode);
+                if (changed) NotifyImmMediaChanged();
             }
         }
     }
