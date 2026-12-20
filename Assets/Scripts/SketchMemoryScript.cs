@@ -643,9 +643,9 @@ namespace TiltBrush
                 SanityCheckGeometryGeneration(rNewStroke);
                 //SanityCheckVersusReplacementBrush(rNewObject);
             }
+            // PerformAndRecordCommand already charged the mesh in BrushStrokeCommand.OnRedo.
+            // Undo or handing the subset to IMM must leave no residual cost.
             MemoryListAdd(rNewStroke);
-
-            TiltMeterScript.m_Instance.AdjustMeter(rNewStroke, up: true);
         }
 
         public void MemorizeBrushStroke(
