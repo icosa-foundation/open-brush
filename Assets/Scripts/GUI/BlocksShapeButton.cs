@@ -58,16 +58,8 @@ namespace TiltBrush
             }
         }
 
-        private void OnOptionSelected(int index)
-        {
-            SketchControlsScript.m_Instance.EatGazeObjectInput();
-            m_Tool.SelectShape(m_Preset, index);
-        }
+        private void OnOptionSelected(int index) => m_Tool.SelectShape(m_Preset, index);
 
-        protected override void OnButtonPressed()
-        {
-            SketchControlsScript.m_Instance.EatGazeObjectInput();
-            m_Tool.SelectShape(m_Preset);
-        }
+        protected override void OnButtonPressed() => m_Tool.SelectShape(m_Preset);
     }
 }

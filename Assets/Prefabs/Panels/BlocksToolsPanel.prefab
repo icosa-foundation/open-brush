@@ -1061,7 +1061,7 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
   m_Tool: 6003
-  m_EatGazeInputOnPress: 1
+  m_EatGazeInputOnPress: 0
   m_Mode: 8
   references:
     version: 2
@@ -1556,7 +1556,7 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
   m_Tool: 6003
-  m_EatGazeInputOnPress: 1
+  m_EatGazeInputOnPress: 0
   m_Mode: 7
   references:
     version: 2
@@ -2216,7 +2216,7 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.04
   m_AddOverlay: 0
   m_Tool: 6003
-  m_EatGazeInputOnPress: 1
+  m_EatGazeInputOnPress: 0
   m_Mode: 6
   references:
     version: 2
