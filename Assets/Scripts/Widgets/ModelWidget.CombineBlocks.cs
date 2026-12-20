@@ -16,9 +16,9 @@ namespace TiltBrush
     {
         internal struct ConversionSummary
         {
-            internal int Models, Shapes, Native, Editable, Images, Videos, Strokes, Other;
+            internal int Models, Shapes, Native, Voxels, Editable, Images, Videos, Strokes, Other;
             internal bool Blocked;
-            internal int Count => Models + Shapes + Native;
+            internal int Count => Models + Shapes + Native + Voxels;
             internal int Total => Count + Editable + Images + Videos + Strokes + Other;
             internal bool Available => !Blocked && Count > 0;
         }
@@ -50,6 +50,16 @@ namespace TiltBrush
                 }
                 else if (widget.EditableBlocksDocument != null || widget.Model?.BlocksSource != null)
                     ++summary.Native;
+                else if (widget.IsVoxModel())
+                {
+                    // This runs while hovering the button. Parse external VOX bytes only on conversion.
+                    var document = widget.EditableVoxDocument;
+                    bool available = document == null ? widget.Model.HasVoxSource :
+                        document.FloatingSelection?.Region.Lifted == true ||
+                        document.Models.Any(m => m.IsVisible && (m.Definition.IsDeferred || m.Voxels.Count > 0));
+                    if (!available) { ++summary.Other; continue; }
+                    ++summary.Voxels;
+                }
                 else if (widget.HasConvertibleGeometry()) ++summary.Models;
                 else { ++summary.Other; continue; }
                 sources?.Add(widget);
@@ -65,7 +75,7 @@ namespace TiltBrush
 
         private bool HasConvertibleGeometry()
         {
-            if (Model == null || IsVoxModel() || m_ObjModelScript?.m_SkinnedMeshChildren?.Length > 0) return false;
+            if (Model == null || m_ObjModelScript?.m_SkinnedMeshChildren?.Length > 0) return false;
             bool any = false;
             foreach (var filter in GetMeshes())
             {
@@ -172,7 +182,22 @@ namespace TiltBrush
                 var shape = widget as EditableModelWidget;
                 var source = shape != null ? shape.GetBlocksTopology() :
                     widget.EditableBlocksDocument ?? widget.Model?.BlocksSource;
-                if (source == null)
+                if (widget.IsVoxModel())
+                {
+                    var vox = widget.EditableVoxDocument ?? widget.Model.CreateEditableVoxDocument()
+                        ?? throw new InvalidOperationException("The voxel source is unavailable.");
+                    var frame = worldToModel * widget.m_ModelInstance.localToWorldMatrix;
+                    foreach (var (mesh, pose) in BlocksVoxImport.Convert(vox, result, reserved))
+                    {
+                        var part = frame * pose;
+                        // Each island rotates around its own centre. The part offset supplies
+                        // that translation, so keep only the relative coordinates in the mesh.
+                        var pivot = part.MultiplyPoint3x4(mesh.bounds.center);
+                        result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, outerGroup,
+                            Matrix4x4.Translate(-pivot) * part, face => face.properties.materialId, pivot));
+                    }
+                }
+                else if (source == null)
                 {
                     if (shape != null) throw new InvalidOperationException("Shape geometry is unavailable.");
                     foreach (var filter in widget.GetMeshes())

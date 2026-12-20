@@ -387,6 +387,8 @@ namespace TiltBrush
             return false;
         }
 
+        internal bool HasVoxSource => m_EditableVoxSource != null;
+
         internal RuntimeVoxDocument CreateEditableVoxDocument()
         {
             return m_EditableVoxSource == null

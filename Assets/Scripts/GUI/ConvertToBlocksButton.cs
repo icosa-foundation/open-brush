@@ -32,6 +32,7 @@ namespace TiltBrush
                     if (count > 0) list.Add(count == 1 ? $"1 {label}" : $"{count} {label}s");
                 }
                 Add(convert, selection.Models, "model");
+                Add(convert, selection.Voxels, "voxel model");
                 Add(convert, selection.Shapes, "shape");
                 Add(convert, selection.Native, "Blocks import");
                 Add(skip, selection.Editable, "editable model");
