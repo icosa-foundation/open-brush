@@ -23,8 +23,8 @@ namespace TiltBrush
         {
             var args = System.Environment.GetCommandLineArgs();
             bool flat = PreviewVR || TestMode || args.Contains("--EnableMonoscopicMode");
-            App.UserConfig.Flags.EnableMonoscopicMode = flat;
-            App.UserConfig.Flags.DisableXrMode = flat || args.Contains("--DisableXrMode");
+            App.UserConfig.Flags.EnableMonoscopicMode |= flat;
+            App.UserConfig.Flags.DisableXrMode |= flat || args.Contains("--DisableXrMode");
         }
         public static void Install()
         {
