@@ -9,15 +9,6 @@ This register covers the models, pose thumbnails and motion clips added by Rig L
 | HairSample.glb | pixiv · [VRoid Studio beta HairSample_Female](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Female.vrm) | [CC0](https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use) · VRM container renamed, alpha test adjusted |
 | Fox.glb | PixelMannen (mesh), tomkranis (rig and animation), @AsoboStudio and @scurest (conversion) · [Khronos sample](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) | [CC0 mesh](https://creativecommons.org/publicdomain/zero/1.0/) · [CC BY 4.0 rig, motion and conversion](https://creativecommons.org/licenses/by/4.0/) · unchanged |
 
-## Photo pose · 本机识别模型
-
-Google MediaPipe Tasks uses two unmodified bundles with the [Windows runtime 0.10.30](https://pypi.org/project/mediapipe/0.10.30/). The runtime license accompanies the player in `Support/RigPhoto/MediaPipe-LICENSE.txt`.
-
-| Task | Documentation and weights | SHA-256 |
-|---|---|---|
-| pose_landmarker_full | [Google documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) · [float16 v1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task) | `5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1` |
-| hand_landmarker | [Google documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) · [float16 v1](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) | `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1` |
-
 ## Library.bytes · 姿势与动作
 
 SHA-256  `6716e238ec902822d6f00a5d7b2ea16ee481cd6841454986176aa3b6cedab979`

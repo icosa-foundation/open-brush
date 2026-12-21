@@ -65,9 +65,8 @@ namespace TiltBrush
             }
             B(25,18,660,52,"-1");B(20,77,660,105,rig.Running?T("Pause","暂停"):T("Play","播放"),rig.Running);
             B(26,189,660,52,"+1");B(21,248,660,130,T("Loop","循环播放"),rig.loop);
-            if (PhotoAvailable) B(28,18,706,98,recognizing?T("Reading…","识别中"):T("Photo","照片识别"),true);
-            B(24,122,706,82,T("Clip","自带动画"));B(22,210,706,68,T("Reset","重置"));
-            if(Button(R(284,706,94,33),T("Bones","骨骼微调"),false,false)){
+            B(24,18,706,116,T("Clip","自带动画"));B(22,140,706,116,T("Reset","重置"));
+            if(Button(R(262,706,116,33),T("Bones","骨骼微调"),false,false)){
                 if(rig.Running)rig.Pause();
                 showBones=true;bookOpen=false;
             }

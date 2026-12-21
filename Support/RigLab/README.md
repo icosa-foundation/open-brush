@@ -8,9 +8,7 @@ Rig Lab adds character posing to Open Brush. Open it from the Labs panel in adva
 2. Place BVH, VRMA, VPD or animated GLB files in the `Rig Poses` folder under the media library. Open the pose library and choose Imports to refresh the list. If Shift-JIS is unavailable, convert VPD files to UTF-8 first.
 3. On Android, Open Brush caches the packaged assets as needed. The sample models are added to the model library when a Rig Lab panel is first used in VR.
 
-## Pose library and local photo posing
-
-On Windows with the optional helper installed, the **Photo** button opens a local image picker. A separate Windows process reads an image and returns body and hand landmarks. The pose solver maps these to the selected rig, estimates two-link limb bends and keeps the result editable. Photos and landmark arrays are excluded from the sketch. See the [asset register](ASSETS.md) for individual credits and sources.
+## Pose library
 
 The F8 window and a detachable VR panel share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. The two binary resources in StreamingAssets/RigLab contain the CC0 collection and the localized panel labels. See THIRD_PARTY_NOTICES.md for attribution.
 
@@ -21,7 +19,6 @@ The F8 window and a detachable VR panel share a humanoid pose library. It reads 
 - The input, panel and widget hooks reserve the drawing hand while posing. A swept selection acts on one model at a time. Only the highest selected joint on a chain receives the wrist rotation. A grip calibrates the controller against actual bone directions. Near vertical segments retain direct rotation in world space.
 - The model adapter temporarily uses a hip reference frame for recognized skirt chains. Some supported garment meshes get a separate copy with corrected weights during posing. The source model remains unchanged.
 - `SketchMetadata.cs`, `MetadataUtils.cs` and `ModelWidget.cs` integrate the optional model-instance pose data described below.
-- The optional photo tool uses `Support/RigPhoto/RigPhotoReader.exe` next to the application. Its source and build script are in `Support/RigLab/Photo`.
 - See [sample credits and terms](THIRD_PARTY_NOTICES.md).
 
 ## Sketch compatibility

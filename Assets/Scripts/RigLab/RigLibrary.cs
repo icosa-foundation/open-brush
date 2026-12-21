@@ -40,10 +40,10 @@ namespace TiltBrush
         static string[] zhParts={"全身","上身","下身","手势"};
         internal int Pages=>Math.Max(1,(entries.Count+PageSize-1)/PageSize);
         internal Entry Card(int i)=>page*PageSize+i<entries.Count?entries[page*PageSize+i]:null;
-        internal string GroupName=>category==Photos?RigText.Pick("Photos","照片"):RigText.Pick(groups[category],zhGroups[category]);
+        internal string GroupName=>RigText.Pick(groups[category],zhGroups[category]);
         internal string PartName=>RigText.Pick(parts[rig?.part??0],zhParts[rig?.part??0]);
         internal bool Starred=>rig?.motionId!=null&&stars.Contains(rig.motionId);
-        internal string CurrentTitle=>recognizing?RigText.Pick("Recognizing…","正在识别…"):rig?.libraryMotion!=null&&rig.motionId==null?RigText.Pick("Photo pose","照片姿势"):catalog.Find(e=>e.id==rig?.motionId)?.Name??(rig?.HasAnimation==true?RigText.Pick("Model clip","自带动画"):RigText.Pick("Choose a pose","请选择姿势"));
+        internal string CurrentTitle=>catalog.Find(e=>e.id==rig?.motionId)?.Name??(rig?.HasAnimation==true?RigText.Pick("Model clip","自带动画"):RigText.Pick("Choose a pose","请选择姿势"));
         internal void BookNotice(string msg){
             Notice(msg);
             if(NativePanels&&ControllerConsoleScript.m_Instance)ControllerConsoleScript.m_Instance.AddNewLine(msg);
@@ -84,14 +84,9 @@ namespace TiltBrush
             }catch(Exception e){BookNotice(e.Message);}
         }
         internal void ListGroup(int index,bool reset=true){
-            if(category==Photos&&index!=Photos)
-                foreach(var photo in entries.Where(e=>e.thumb))Destroy(photo.thumb);
-            category = index == Photos && PhotoAvailable ? Photos : (index + groups.Length) % groups.Length;
-            if(category==Photos)BrowsePhotos();
-            else {
-                entries.Clear();
-                entries.AddRange(catalog.Where(e=>category==0?stars.Contains(e.id):e.group==category));
-            }
+            category = (index + groups.Length) % groups.Length;
+            entries.Clear();
+            entries.AddRange(catalog.Where(e => category == 0 ? stars.Contains(e.id) : e.group == category));
             page=reset?0:Mathf.Clamp(page,0,Pages-1);
             revision++;
         }
@@ -118,10 +113,6 @@ namespace TiltBrush
         {
             if(e==null||e.error!=null)return null;
             if(e.thumb)return e.thumb;
-            if(e.group==Photos){
-                if(e.path==null)return Word(38);
-                StartCoroutine(PreviewPhoto(e));return Word(34);
-            }
             try{
                 if(e.icon!=null&&e.icon[1]>0){
                     var t=new Texture2D(2,2,TextureFormat.RGBA32,true);
@@ -174,11 +165,6 @@ namespace TiltBrush
         {
             if(e==null)return;
             RequireHuman();
-            if(e.group==Photos){
-                if(e.path==null)PickFile(false,true);
-                else BeginPhoto(e.path);
-                return;
-            }
             var m=Decode(e);
             if(!Enumerable.Range(0,Anatomy.Count).Any(i=>m.mapped[i]&&Anatomy.Includes(i,rig.part)))
                 throw new InvalidDataException(RigText.Pick("Choose another body region","该姿势不包含所选部位"));
@@ -217,21 +203,16 @@ namespace TiltBrush
         {
             try {
                 revision++;
-                if(recognizing)return;
                 if(id>=0&&id<PageSize){Choose(Card(id));return;}
                 switch(id){
                     case 6:ListGroup(category-1);return;
-                    case 7:ListGroup(category==Photos?0:category+1);return;
-                    case 28:
-                        if(NativePanels)ListGroup(category==Photos?3:Photos);
-                        else PickFile(false,true);
-                        return;
+                    case 7:ListGroup(category+1);return;
                     case 8:page=(page+Pages-1)%Pages;return;
                     case 9:page=(page+1)%Pages;return;
                     case 10:if(Posing)StopGesture(true);Cycle(1);BookNotice(rig==null?RigText.Pick("No rig","未找到模型"):Path.GetFileNameWithoutExtension(rig.file));return;
-                    case 11:if(category==Photos)PickFile(false,true);else PickFile(true);return;
+                    case 11:PickFile(true);return;
                     case 12:ListGroup(0);return;
-                    case 13:if(category==Photos)ListGroup(Photos);else {OpenBook();ListGroup(8);}return;
+                    case 13:OpenBook();ListGroup(8);return;
                     case 14:ListGroup(7);return;
                 }
                 if(rig==null){Cycle(1);if(rig==null)throw new InvalidDataException(RigText.Pick("Add a model first","请先放入模型"));}

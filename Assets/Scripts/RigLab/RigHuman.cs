@@ -168,7 +168,7 @@ namespace TiltBrush
             }
         }
     }
-    internal sealed partial class HumanRig
+    internal sealed class HumanRig
     {
         readonly RigModel r;
         internal readonly int[] ids;
@@ -187,7 +187,6 @@ namespace TiltBrush
             if(ids[0]<0||ids[7]<0||ids[30]<0||ids[10]<0||ids[33]<0||(ids[4]<0&&ids[5]<0))return;
             var p=r.joints.Select(j=>Root.InverseTransformPoint(j.bone.position)).ToArray();
             basis=Anatomy.Basis(ids,p);
-            ReadReference(p);
             adjust=Anatomy.Calibrate(ids,p,basis);
             bind=ids.Select(k=>k<0?Quaternion.identity:Quaternion.Inverse(Root.rotation*basis)*r.joints[k].bone.rotation).ToArray();
             hips=At(0).localPosition;

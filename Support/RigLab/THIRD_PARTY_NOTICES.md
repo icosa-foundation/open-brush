@@ -43,7 +43,3 @@ Thanks to Anrico, blindsaypatten, callharvey3d, culturalibre, DredNicolson, Elva
 The 35 GLB motion clips come from the [KinemIQ Free Animation Pack](https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0), based on the Universal Animation Library by [Quaternius](https://quaternius.com/). KinemIQ retargeted, cleaned and exported the animations. Rig Lab generates preview silhouettes at runtime.
 
 These collections are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Models and files added by users retain their own terms.
-
-## Local photo pose reader
-
-RigPhotoReader uses the Windows x64 C API from [MediaPipe 0.10.30](https://pypi.org/project/mediapipe/0.10.30/), © The MediaPipe Authors. The package's Apache License 2.0 is included in Support/RigPhoto/MediaPipe-LICENSE.txt. The reader uses Google's [Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) and [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker). Model bundles are unmodified [Pose Full float16 v1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task) and [Hand float16 v1](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). See the providers' model cards and terms. Source versions and SHA-256 checksums are pinned in Support/RigLab/Photo/Build-Photo.ps1.

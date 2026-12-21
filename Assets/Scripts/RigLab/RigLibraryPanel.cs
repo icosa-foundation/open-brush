@@ -56,8 +56,7 @@ namespace TiltBrush
             ButtonAt(8,-.576f,.285f,.155f,.24f);
             ButtonAt(9,.576f,.285f,.155f,.24f);
             Row(-.112f,17,18,19,15,23);
-            if (PhotoAvailable) Row(-.276f, 28, 11, 13, 16, 14, 22);
-            else if (HasNativePicker) Row(-.276f, 11, 13, 16, 14, 22);
+            if (HasNativePicker) Row(-.276f, 11, 13, 16, 14, 22);
             else Row(-.276f, 13, 16, 14, 22);
             Row(-.44f,24,25,20,26,21);
             var rail=Element(mesh,"Clip timeline",new Vector3(0,-.64f,.04f));
@@ -82,13 +81,7 @@ namespace TiltBrush
                 chosen=e.id==rig?.motionId;
                 return Thumb(e)??Word(34);
             }
-            if(id==28){
-                tip=RigText.Pick("Photo pose · Local JPG / PNG","照片识别 · 本地 JPG / PNG");
-                chosen=category==Photos||recognizing;
-                return Word(recognizing?39:36);
-            }
-            if(category==Photos&&id==11){tip=RigText.Pick("Browse on PC","电脑选图");return Word(38);}
-            if(id==27){tip=GroupName+"  "+(page+1)+" / "+Pages;return Word(category==Photos?37:25+category);}
+            if(id==27){tip=GroupName+"  "+(page+1)+" / "+Pages;return Word(25+category);}
             int key=id-6;
             string[] en={"Previous category","Next category","Previous page","Next page","Switch model","Import BVH / VRMA / VPD / GLB","Favorites","Scan Media Library / Rig Poses","My poses","Favorite selection","Save current frame","Apply region","Mirror","Align feet","Play / pause","Loop","Reset pose","Undo","Embedded animation","Previous frame","Next frame"};
             string[] zh={"上一分类","下一分类","上一页","下一页","切换模型","导入 BVH / VRMA / VPD / GLB","收藏夹","刷新 Media Library / Rig Poses","我的姿势","收藏当前姿势","保存当前帧","套用范围","左右镜像","脚底落地","播放或暂停","循环播放","姿势复位","撤销","模型自带动画","上一帧","下一帧"};
