@@ -3,20 +3,65 @@ using System.IO;
 using TMPro;
 using UnityEngine;
 
+using Control = TiltBrush.RigCardButton.Control;
+
 namespace TiltBrush
 {
 
     public sealed partial class RigLab
     {
-        internal void ShowLibrary(Transform source)
+        bool motionsTab;
+        int lastPoseCategory = 3;
+        static readonly int[] PoseGroups = { 1, 2, 3, 4, 5, 7, 8, 0 };
+        static readonly int[] MotionGroups = { 6, 8, 0 };
+
+        internal void PanelAction(Control control)
         {
-            if(!NativePanels){if(!open)Toggle();bookOpen=true;OpenBook();return;}
-            var pm=PanelManager.m_Instance;
-            if(pm.IsPanelOpen(BasePanel.PanelType.RigLibrary)){pm.DismissNonCorePanel(BasePanel.PanelType.RigLibrary);return;}
-            if(rig==null)FindVrRig();
-            OpenBook();
-            SketchControlsScript.m_Instance.OpenPanelOfType(BasePanel.PanelType.RigLibrary,TrTransform.FromTransform(source));
+            switch (control)
+            {
+                case Control.Poses:
+                    motionsTab = false;
+                    ListGroup(lastPoseCategory);
+                    break;
+                case Control.Motions:
+                    motionsTab = true;
+                    ListGroup(6);
+                    break;
+                case Control.PreviousCategory:
+                case Control.NextCategory:
+                    var choices = motionsTab ? MotionGroups : PoseGroups;
+                    int current = System.Array.IndexOf(choices, category);
+                    int step = control == Control.PreviousCategory ? -1 : 1;
+                    ListGroup(choices[(current + step + choices.Length) % choices.Length]);
+                    break;
+                case Control.Category:
+                    ListGroup(0);
+                    break;
+                case Control.PreviousModel:
+                    if (Posing) StopGesture(true);
+                    Cycle(-1);
+                    break;
+                case Control.Model:
+                    BookAction(10);
+                    break;
+                case Control.Imports:
+                    BookAction(13);
+                    break;
+                case Control.Full:
+                case Control.Upper:
+                case Control.Lower:
+                case Control.Hands:
+                    if (rig == null) Cycle(1);
+                    if (rig != null) rig.part = (int)control - (int)Control.Full;
+                    else BookNotice(RigText.Get("RIGLAB_NO_RIG"));
+                    revision++;
+                    break;
+                default:
+                    BookAction((int)control);
+                    break;
+            }
         }
+
         static readonly string[] actionKeys =
         {
                 "RIGLAB_PREVIOUS_CATEGORY",
@@ -41,8 +86,9 @@ namespace TiltBrush
                 "RIGLAB_PREVIOUS_FRAME",
                 "RIGLAB_NEXT_FRAME"
         };
-        internal Texture2D Face(int id, out string tip, out string caption, out bool chosen)
+        internal Texture2D Face(Control control, out string tip, out string caption, out bool chosen)
         {
+            int id = (int)control;
             chosen = false;
             caption = "";
             if (id < PageSize)
@@ -57,10 +103,25 @@ namespace TiltBrush
                 chosen = entry.id == rig?.motionId;
                 return Thumb(entry) ?? Texture2D.blackTexture;
             }
-            if (id == 27)
+            if (id >= (int)Control.Category)
             {
-                caption = GroupName;
-                tip = $"{caption}  {page + 1} / {Pages}";
+                chosen = control == Control.Poses && !motionsTab || control == Control.Motions && motionsTab;
+                if (id >= (int)Control.Full && id <= (int)Control.Hands)
+                    chosen = rig?.part == id - (int)Control.Full;
+                caption = control switch
+                {
+                    Control.Category => $"{GroupName}   {page + 1}/{Pages}",
+                    Control.Poses => RigText.Get("RIGLAB_POSES"),
+                    Control.Motions => RigText.Get("RIGLAB_MOTIONS"),
+                    Control.Dynamics => RigText.Get("RIGLAB_DYNAMICS"),
+                    Control.Settings => RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"),
+                    Control.PreviousModel => RigText.Get("RIGLAB_SWITCH_MODEL"),
+                    Control.Model => rig == null ? RigText.Get("RIGLAB_NO_RIG") : Path.GetFileNameWithoutExtension(rig.file),
+                    Control.Close => RigText.Get("CAMERA_PANEL_CLOSE_BUTTON_DESCRIPTION"),
+                    Control.Imports => RigText.Get("RIGLAB_IMPORTS"),
+                    _ => RigText.Get(parts[id - (int)Control.Full])
+                };
+                tip = control == Control.Category ? RigText.Get("RIGLAB_FAVORITES_TOOLTIP") : caption;
                 return Texture2D.blackTexture;
             }
             tip = RigText.Get(actionKeys[id - 6]);
@@ -71,7 +132,6 @@ namespace TiltBrush
                 10 => RigText.Get("RIGLAB_MODEL"),
                 11 => RigText.Get("RIGLAB_IMPORT"),
                 13 => RigText.Get("RIGLAB_REFRESH"),
-                15 => "★",
                 16 => RigText.Get("RIGLAB_SAVE_FRAME"),
                 17 => PartName,
                 20 => Rolling ? RigText.Get("RIGLAB_PAUSE") : RigText.Get("RIGLAB_PLAY"),
@@ -104,6 +164,8 @@ namespace TiltBrush
             text.fontSizeMin = 60;
             text.fontSizeMax = 380;
             text.richText = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
             return text;
         }
         internal bool Rolling => rig?.Running == true;

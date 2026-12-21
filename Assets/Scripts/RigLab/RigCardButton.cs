@@ -1,32 +1,80 @@
 // SPDX-License-Identifier: Apache-2.0
-using UnityEngine.Localization;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Localization;
 
 namespace TiltBrush
 {
-    public sealed class RigCardButton:BaseButton
+    public sealed class RigCardButton : BaseButton
     {
-        public int slot;
-        int revision=-1; bool rolling;
+        // The first six slots are cards. Actions through NextFrame share the desktop library IDs.
+        public enum Control
+        {
+            Card1, Card2, Card3, Card4, Card5, Card6,
+            PreviousCategory, NextCategory, PreviousPage, NextPage, NextModel,
+            Import, Favorites, Refresh, Saved, Favorite, Save, Region, Mirror, Ground,
+            Play, Loop, Reset, Clip = 24, PreviousFrame, NextFrame,
+            Category, Poses, Motions, Dynamics, Settings, PreviousModel, Model,
+            Full, Upper, Lower, Hands, Close, Imports
+        }
+
+        public Control slot;
+        public GameObject popup;
+        public GameObject tabContent;
+        public Texture2D alternateIcon;
+        int revision = -1;
+        bool rolling;
         Locale locale;
         TextMeshPro caption;
-        protected override void Awake(){
-            m_AtlasTexture=false;m_ButtonTexture=Texture2D.blackTexture;m_DescriptionText=RigText.Get("RIGLAB_POSE_LIBRARY");base.Awake();
-            if (slot == 11 && !RigLab.HasNativePicker) gameObject.SetActive(false);
+        Texture2D icon;
+
+        protected override void Awake()
+        {
+            m_AtlasTexture = false;
+            icon = m_ButtonTexture;
+            if (!icon) m_ButtonTexture = Texture2D.blackTexture;
+            m_DescriptionText = RigText.Get("RIGLAB_POSE_LIBRARY");
+            base.Awake();
+            if (slot == Control.Import && !RigLab.HasNativePicker) gameObject.SetActive(false);
         }
-        protected override void OnButtonPressed(){RigLab.Instance.BookAction(slot==27?12:slot);}
-        void LateUpdate(){
-            var lab=RigLab.Instance;
-            if(!lab||revision==lab.revision&&locale==RigText.Locale&&rolling==lab.Rolling)return;
-            revision=lab.revision;locale=RigText.Locale;rolling=lab.Rolling;
-            var tex=lab.Face(slot,out var label,out var text,out var selected);
-            if (slot >= RigLab.PageSize)
+
+        protected override void OnButtonPressed()
+        {
+            var lab = RigLab.Instance;
+            if (popup)
+            {
+                var title = slot == Control.Dynamics ? "RIGLAB_DYNAMICS" : "ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION";
+                GetComponentInParent<BasePanel>().CreatePopUp(popup, Vector3.zero, false, true,
+                    sDelayedText: RigText.Get(title));
+                return;
+            }
+
+            var window = GetComponentInParent<PopUpWindow>();
+            if (window && slot != Control.Mirror && slot != Control.Ground) window.RequestClose();
+            if (slot != Control.Close) lab.PanelAction(slot);
+        }
+
+        void LateUpdate()
+        {
+            var lab = RigLab.Instance;
+            if (!lab || (revision == lab.revision && locale == RigText.Locale && rolling == lab.Rolling)) return;
+            revision = lab.revision;
+            locale = RigText.Locale;
+            rolling = lab.Rolling;
+            var texture = lab.Face(slot, out var label, out var text, out var selected);
+            if (tabContent) tabContent.SetActive(selected);
+            if (icon) texture = rolling && alternateIcon ? alternateIcon : icon;
+            else if ((int)slot >= RigLab.PageSize)
             {
                 if (!caption) caption = RigLab.CreateCaption(transform);
-                caption.text = text;
+                texture = Texture2D.grayTexture;
+                caption.text = slot == Control.Close ? "×" : text;
+                // PanelButton shifts the selected quad forward by 0.2 in local space.
+                caption.transform.localPosition = Vector3.back * (selected ? .26f : .06f);
             }
-            SetButtonTexture(tex);SetDescriptionText(label);SetButtonSelected(selected);
+            SetButtonTexture(texture);
+            SetDescriptionText(label);
+            SetButtonSelected(selected);
         }
     }
 }

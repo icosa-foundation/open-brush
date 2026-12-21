@@ -13,7 +13,8 @@ namespace TiltBrush
     public sealed partial class RigLab
     {
         bool poseEnabled;
-        BasePanel vrPanel, dynamicsPanel;
+        BasePanel vrPanel;
+        bool panelShowing;
         float nextScan;
         RigLines skeleton, chain, selection, contour;
         public static bool Posing => Instance != null && Instance.poseEnabled && Instance.rig != null &&
@@ -33,8 +34,6 @@ namespace TiltBrush
         {
             var manager = PanelManager.m_Instance;
             advanced = manager.AdvancedModeActive();
-            dynamicsPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == BasePanel.PanelType.RigDynamics && p.AvailableInCurrentMode)?.m_Panel;
-            libraryPanel=manager.GetAllPanels().FirstOrDefault(p=>p.m_Panel.Type==BasePanel.PanelType.RigLibrary&&p.AvailableInCurrentMode)?.m_Panel;
             vrPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == BasePanel.PanelType.RigPosing &&
                 p.AvailableInCurrentMode)?.m_Panel;
         }
@@ -79,8 +78,10 @@ namespace TiltBrush
                         TrTransform.TRS(head.position + head.forward * 3.7f - head.right * 1.8f, head.rotation, 1));
                 }
             }
-            bool Showing(BasePanel p) => p && p.gameObject.activeInHierarchy && p.WidgetSibling.Showing;
-            if (!poseEnabled && !Showing(vrPanel) && !Showing(libraryPanel) && !Showing(dynamicsPanel))
+            bool showing = vrPanel.gameObject.activeInHierarchy && vrPanel.WidgetSibling.Showing;
+            if (showing && !panelShowing) OpenBook();
+            panelShowing = showing;
+            if (!poseEnabled && !showing)
                 return;
             if (Time.unscaledTime > nextScan)
             {

@@ -79,11 +79,7 @@ namespace TiltBrush
                 Toggle();
                 return;
             }
-            TogglePanel(BasePanel.PanelType.RigPosing, from);
-        }
-
-        internal void TogglePanel(BasePanel.PanelType type, Transform from)
-        {
+            const BasePanel.PanelType type = BasePanel.PanelType.RigPosing;
             var pm = PanelManager.m_Instance;
             if (pm.IsPanelOpen(type))
             {

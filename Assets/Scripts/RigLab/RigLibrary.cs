@@ -28,7 +28,6 @@ namespace TiltBrush
         bool bookOpen;
         internal const int PageSize=6;
         internal int category=3,page,revision;
-        internal BasePanel libraryPanel;
         readonly List<Entry> catalog=new List<Entry>();
         readonly List<Entry> entries=new List<Entry>();
         readonly HashSet<string> stars=new HashSet<string>();
@@ -153,8 +152,15 @@ namespace TiltBrush
         }
         internal void ListGroup(int index,bool reset=true){
             category = (index + groups.Length) % groups.Length;
+            if (NativePanels && category != 0 && category != 8)
+            {
+                motionsTab = category == 6;
+                if (!motionsTab) lastPoseCategory = category;
+            }
             entries.Clear();
-            entries.AddRange(catalog.Where(e => category == 0 ? stars.Contains(e.id) : e.group == category));
+            entries.AddRange(catalog.Where(e => category == 0
+                ? stars.Contains(e.id) && (!NativePanels || e.group == 8 || (e.group == 6) == motionsTab)
+                : e.group == category));
             page=reset?0:Mathf.Clamp(page,0,Pages-1);
             revision++;
         }
