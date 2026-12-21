@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-using UnityEngine.Localization;
 using System.IO;
 using TMPro;
 using UnityEngine;

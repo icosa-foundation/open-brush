@@ -81,10 +81,7 @@ namespace TiltBrush
             }
             bool Showing(BasePanel p) => p && p.gameObject.activeInHierarchy && p.WidgetSibling.Showing;
             if (!poseEnabled && !Showing(vrPanel) && !Showing(libraryPanel) && !Showing(dynamicsPanel))
-            {
-                EndPose();
                 return;
-            }
             if (Time.unscaledTime > nextScan)
             {
                 nextScan = Time.unscaledTime + .65f;

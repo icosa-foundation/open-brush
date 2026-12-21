@@ -319,10 +319,7 @@ namespace TiltBrush
 
         public Vector3 GetBounds() { return m_Bounds; }
         public float GetPositioningExtent() { return m_PositioningExtent; }
-        public bool IsAvailable()
-        {
-            return m_CurrentState != PanelState.Unavailable;
-        }
+        public bool IsAvailable() { return m_CurrentState != PanelState.Unavailable; }
         public bool IsActive() { return m_GazeActive; }
         public bool BeginFixed { get { return m_BeginFixed; } }
         public void ClearBeginFixed() { m_BeginFixed = false; }
