@@ -23,21 +23,13 @@ namespace TiltBrush
             [JsonIgnore] internal MotionData source;
             [JsonIgnore] internal string sourceId;
             [JsonIgnore] internal float time;
-            [JsonIgnore] internal bool flipped, aligned, frozen, hasTimeline;
+            [JsonIgnore] internal bool flipped, aligned, frozen, looping, hasTimeline;
             [JsonIgnore] internal int selection;
             public Pose()
             {
             }
             public Pose(RigModel model)
             {
-                hasTimeline=true;
-                source=model.libraryMotion;
-                sourceId=model.motionId;
-                time=model.cursor;
-                flipped=model.mirror;
-                aligned=model.ground;
-                selection=model.part;
-                frozen=model.framePinned;
                 var a = model.joints;
                 bones = a.Select(j => j.bone.name).ToArray();
                 dynamics = new bool[a.Count];
@@ -48,6 +40,15 @@ namespace TiltBrush
             }
             public void UpdateSettings(RigModel model)
             {
+                hasTimeline=true;
+                source=model.libraryMotion;
+                sourceId=model.motionId;
+                time=model.cursor;
+                flipped=model.mirror;
+                aligned=model.ground;
+                selection=model.part;
+                frozen=model.framePinned;
+                looping = model.loop;
                 for (int i = 0; i < dynamics.Length; i++)
                 {
                     var j = model.joints[i];
@@ -68,6 +69,15 @@ namespace TiltBrush
             }
             public bool SameSettings(RigModel r)
             {
+                if (sourceId != r.motionId || selection != r.part || flipped != r.mirror ||
+                    aligned != r.ground || looping != r.loop)
+                    return false;
+                // Playback advances the cursor and samples the skeleton every frame.
+                // Manual seeking pauses the clip, so compare its frame only when paused.
+                if (r.Running)
+                    return true;
+                if (time != r.cursor || frozen != r.framePinned)
+                    return false;
                 if (simulate != r.WindOn || collide != r.Collision || wind[3] != r.Wind || wind[4] != r.Stiffness ||
                     !new Vector3(wind[0], wind[1], wind[2]).Equals(r.Direction))
                     return false;
@@ -109,6 +119,7 @@ namespace TiltBrush
                     r.mirror=flipped;
                     r.ground=aligned;
                     r.part=selection;
+                    r.loop = looping;
                 }
                 r.WindOn = simulate;
                 r.Collision = collide;

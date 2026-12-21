@@ -267,7 +267,7 @@ namespace TiltBrush
         void CheckPoseEdits()
         {
             if (tracked == null || rig == null || !rig.Live ||
-               (trackedPlaying == rig.Running && (rig.Running||tracked.SameSettings(rig))))
+               (trackedPlaying == rig.Running && tracked.SameSettings(rig)))
                 return;
             tracked.UpdateSettings(rig);
             trackedPlaying = rig.Running;
