@@ -152,7 +152,6 @@ namespace TiltBrush
             baseScales = joints.Select(j=>j.bone.localScale).ToArray();
             try { human = new HumanRig(this); } catch(Exception e) { Debug.LogWarning("[RigLab] Mapping "+e.Message); }
             Selected = Mathf.Max(0, joints.FindIndex(j => j.auto && (j.label.ToLowerInvariant().Contains("hair") || j.label.ToLowerInvariant().Contains("tail"))));
-            Debug.Log("[RigLab] " + Path.GetFileName(file) + " skins=" + skins.Length + " joints=" + joints.Count + " dynamic=" + joints.Count(j => j.dynamic) + " metadata=" + HasMetadata + " proxies=" + body.Count + " extent=" + extent);
         }
         public void Pause()
         {

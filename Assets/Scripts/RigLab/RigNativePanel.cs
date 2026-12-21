@@ -100,7 +100,6 @@ namespace TiltBrush
             Array.Resize(ref keys, keys.Length + 1);
             keys[keys.Length - 1] = bookKey;
             mapField.SetValue(manager, keys);
-            Debug.Log("[RigLab] Native wind panel template registered");
         }
         internal static GameObject Element(Transform parent, string name, Vector3 pos)
         {
@@ -237,7 +236,6 @@ namespace TiltBrush
             if (rig == null)
                 FindVrRig();
             SketchControlsScript.m_Instance.OpenPanelOfType(WindPanel, TrTransform.FromTransform(from));
-            Debug.Log("[RigLab] Opened grabbable RigWind PanelWidget");
         }
     }
 

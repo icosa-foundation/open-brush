@@ -56,7 +56,6 @@ namespace TiltBrush
         }
         IEnumerator Start()
         {
-            Debug.Log("[RigLab] Starting Rig Lab");
             while (App.CurrentState != App.AppState.Standard)
                 yield return null;
             yield return null;
@@ -64,7 +63,6 @@ namespace TiltBrush
                 if (panel && panel.gameObject.scene.IsValid() && (panel.Type == BasePanel.PanelType.Labs ||
                     panel.Type == BasePanel.PanelType.LabsMobile))
                     InstallButton(panel);
-            Debug.Log("[RigLab] Ready " + App.VrSdk.GetVrCamera() + " mode=" + App.Config.m_SdkMode);
             if (NativePanels)
                 InitVr();
         }
@@ -118,7 +116,6 @@ namespace TiltBrush
             box.center = new Vector3(0, 0, -.05f);
             go.AddComponent<RigLabButton>();
             go.SetActive(true);
-            Debug.Log("[RigLab] Labs button installed on " + panel.name);
         }
         public static Texture2D MakeIcon()
         {

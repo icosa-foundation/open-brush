@@ -11,14 +11,6 @@ namespace TiltBrush
     {
         readonly List<(SkinnedMeshRenderer skin, Mesh source, Mesh pose)> skirtMeshes =
             new List<(SkinnedMeshRenderer, Mesh, Mesh)>();
-        public int SkirtMounts
-        {
-            get; private set;
-        }
-        public int SkirtWeights
-        {
-            get; private set;
-        }
         static bool SkirtName(string raw)
         {
             string n = raw.ToLowerInvariant();
@@ -71,7 +63,6 @@ namespace TiltBrush
                 j.mountPosition = j.mount.InverseTransformPoint(j.bone.position);
                 j.rest = Quaternion.Inverse(j.mount.rotation) * j.bone.rotation;
                 hips[joints[leg].bone] = j.mount;
-                SkirtMounts++;
             }
             if (hips.Count == 0)
                 return;
@@ -85,7 +76,6 @@ namespace TiltBrush
                 }
                 catch (Exception e) { Debug.LogWarning("[RigLab] Retained imported weights: " + e.Message); }
             }
-            Debug.Log("[RigLab] Independent skirt anchors=" + SkirtMounts + " adjusted garment vertices=" + SkirtWeights);
         }
         static int Index(BoneWeight w, int n) => n == 0 ? w.boneIndex0 : n == 1 ? w.boneIndex1 : n == 2 ? w.boneIndex2 : w.boneIndex3;
         static float Amount(BoneWeight w, int n) => n == 0 ? w.weight0 : n == 1 ? w.weight1 : n == 2 ? w.weight2 : w.weight3;
@@ -192,7 +182,6 @@ namespace TiltBrush
             copy.name = mesh.name + " (RigLab pose)";
             copy.boneWeights = weights;
             skirtMeshes.Add((skin, mesh, copy));
-            SkirtWeights += changes;
             skin.gameObject.AddComponent<RigGarmentMesh>().owned = copy;
         }
         void UseGarmentBind(bool edit)

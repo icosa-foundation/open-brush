@@ -26,7 +26,6 @@ namespace TiltBrush
                 Debug.LogError("[RigLab] Missing native wind panel");
                 return;
             }
-            Debug.Log("[RigLab] Native PanelWidget=" + vrPanel.WidgetSibling + " headset=" + App.VrSdk.IsHmdInitialized());
         }
 
         bool samplesAdded;
@@ -65,7 +64,6 @@ namespace TiltBrush
                 rigs.Add(model);
                 if (!poseEnabled || rig == null)
                     SelectRig(model);
-                Debug.Log("[RigLab] Attached VR controls to " + model.joints.Count + " joints");
             }
             if (rig == null)
                 SelectRig(rigs.LastOrDefault(r => r.Live));

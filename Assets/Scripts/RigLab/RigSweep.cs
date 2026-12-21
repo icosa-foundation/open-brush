@@ -64,7 +64,6 @@ namespace TiltBrush
             sweepOutline.Ring(Vector3.zero, Vector3.right, Vector3.forward, 1, .014f);
             sweepOutline.Ring(Vector3.zero, Vector3.up, Vector3.forward, 1, .014f);
             sweepOutline.Flush();
-            Debug.Log("[RigLab] Native selection visuals: " + orbSkin.name + " / " + orbRotor.name + " size=" + radius + " offset=" + forwardOffset);
         }
         void PlaceOrb(Vector3 center, Quaternion rotation, bool active)
         {

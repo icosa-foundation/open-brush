@@ -26,7 +26,6 @@ namespace TiltBrush
         {
             status = s;
             noticeUntil = Time.unscaledTime + 5;
-            Debug.Log("[RigLab] " + s);
         }
         void Tick()
         {

@@ -239,7 +239,6 @@ namespace TiltBrush
                     rigs.Add(r);
                 if (rig == r)
                     TrackPose();
-                Debug.Log("[RigLab] Restored sketch pose " + Path.GetFileName(r.file) + " joints=" + r.joints.Count);
             }
             catch (Exception e)
             {
