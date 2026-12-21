@@ -12,10 +12,10 @@ namespace TiltBrush
         {
             Card1, Card2, Card3, Card4, Card5, Card6,
             PreviousCategory, NextCategory, PreviousPage, NextPage, NextModel,
-            Import, Favorites, Refresh, Saved, Favorite, Save, Region, Mirror, Ground,
+            Import, Refresh = 13, Favorite = 15, Save, Region, Mirror, Ground,
             Play, Loop, Reset, Clip = 24, PreviousFrame, NextFrame,
             Category, Poses, Motions, Dynamics, Settings, PreviousModel, Model,
-            Full, Upper, Lower, Hands, Close, Imports
+            Full, Upper, Lower, Hands, Close
         }
 
         public Control slot;

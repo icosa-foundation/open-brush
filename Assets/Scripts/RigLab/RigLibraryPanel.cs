@@ -44,9 +44,6 @@ namespace TiltBrush
                 case Control.Model:
                     BookAction(10);
                     break;
-                case Control.Imports:
-                    BookAction(13);
-                    break;
                 case Control.Full:
                 case Control.Upper:
                 case Control.Lower:
@@ -70,9 +67,9 @@ namespace TiltBrush
                 "RIGLAB_NEXT_PAGE",
                 "RIGLAB_SWITCH_MODEL",
                 "RIGLAB_IMPORT_BVH_VRMA_VPD_GLB",
-                "RIGLAB_FAVORITES_TOOLTIP",
+                null, // Desktop-only category shortcut.
                 "RIGLAB_SCAN_MEDIA_LIBRARY_RIG_POSES",
-                "RIGLAB_MY_POSES",
+                null, // Desktop-only category shortcut.
                 "RIGLAB_FAVORITE_SELECTION",
                 "RIGLAB_SAVE_CURRENT_FRAME",
                 "RIGLAB_APPLY_REGION",
@@ -118,7 +115,6 @@ namespace TiltBrush
                     Control.PreviousModel => RigText.Get("RIGLAB_SWITCH_MODEL"),
                     Control.Model => rig == null ? RigText.Get("RIGLAB_NO_RIG") : Path.GetFileNameWithoutExtension(rig.file),
                     Control.Close => RigText.Get("CAMERA_PANEL_CLOSE_BUTTON_DESCRIPTION"),
-                    Control.Imports => RigText.Get("RIGLAB_IMPORTS"),
                     _ => RigText.Get(parts[id - (int)Control.Full])
                 };
                 tip = control == Control.Category ? RigText.Get("RIGLAB_FAVORITES_TOOLTIP") : caption;
