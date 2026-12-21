@@ -50,6 +50,7 @@ namespace TiltBrush
         public override void ButtonPressed(RaycastHit hit)
         {
             previous = transform.InverseTransformPoint(hit.point);
+            RigLab.Instance.BeginControlEdit(this);
             dragging = true;
             SetDescriptionActive(false);
         }
@@ -72,10 +73,16 @@ namespace TiltBrush
         public override void ButtonReleased()
         {
             dragging = false;
+            if (RigLab.Instance) RigLab.Instance.EndControlEdit(this);
+        }
+        protected override void OnDisable()
+        {
+            ButtonReleased();
+            base.OnDisable();
         }
         public override void ResetState()
         {
-            dragging = false;
+            ButtonReleased();
             LostFocus();
         }
         void LateUpdate()

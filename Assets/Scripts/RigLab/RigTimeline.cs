@@ -18,10 +18,22 @@ namespace TiltBrush
         }
         public override void GainFocus(){SetDescriptionActive(true);}
         public override void LostFocus(){SetDescriptionActive(false);}
-        public override void ButtonPressed(RaycastHit hit){ButtonHeld(hit);}
+        public override void ButtonPressed(RaycastHit hit)
+        {
+            RigLab.Instance.BeginControlEdit(this);
+            ButtonHeld(hit);
+        }
         public override void ButtonHeld(RaycastHit hit){RigLab.Instance.Seek(Mathf.Clamp01(transform.InverseTransformPoint(hit.point).x/1.2f+.5f));}
-        public override void ButtonReleased(){}
-        public override void ResetState(){LostFocus();}
+        public override void ButtonReleased()
+        {
+            if (RigLab.Instance) RigLab.Instance.EndControlEdit(this);
+        }
+        protected override void OnDisable()
+        {
+            ButtonReleased();
+            base.OnDisable();
+        }
+        public override void ResetState(){ButtonReleased(); LostFocus();}
         float last=-1;
         int revision=-1;
         Locale locale;

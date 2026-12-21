@@ -56,10 +56,18 @@ namespace TiltBrush
             Disc(new Vector2(rail.x+352*Progress,rail.y+13),7,Light);
             var ev=Event.current;
             int cid=GUIUtility.GetControlID(179820,FocusType.Passive);
-            if(ev.type==EventType.MouseDown&&ev.button==0&&rail.Contains(ev.mousePosition))GUIUtility.hotControl=cid;
+            if(ev.type==EventType.MouseDown&&ev.button==0&&rail.Contains(ev.mousePosition))
+            {
+                BeginControlEdit(this);
+                GUIUtility.hotControl=cid;
+            }
             if(GUIUtility.hotControl==cid&&(ev.type==EventType.MouseDrag||ev.type==EventType.MouseDown||ev.type==EventType.MouseUp)){
                 Seek((ev.mousePosition.x-rail.x)/352);
-                if(ev.type==EventType.MouseUp)GUIUtility.hotControl=0;
+                if(ev.type==EventType.MouseUp)
+                {
+                    GUIUtility.hotControl=0;
+                    EndControlEdit(this);
+                }
                 ev.Use();
             }
             B(25,18,660,52,"-1");B(20,77,660,105,rig.Running?RigText.Get("RIGLAB_PAUSE"):RigText.Get("RIGLAB_PLAY"),rig.Running);

@@ -67,9 +67,6 @@ namespace TiltBrush
         void OnRigChanged()
         {
             revision++;
-            EndDrag();
-            undo.Clear();
-            redo.Clear();
             first = 0;
             onlyDynamic = false;
             RefreshList();
@@ -288,7 +285,7 @@ namespace TiltBrush
                     Label(R(20, 339, 225, 32), rig.Current.label, 15, Light, true);
                     if (Button(R(240, 342, 138, 29), rig.Current.dynamic ? RigText.Get("RIGLAB_CLEAR_CHAIN") : RigText.Get("RIGLAB_MAKE_DYNAMIC"), rig.Current.dynamic))
                     {
-                        Remember();
+                        PauseForEdit();
                         rig.Chain(rig.Selected, !rig.Current.dynamic);
                         RefreshList();
                     }
@@ -301,31 +298,31 @@ namespace TiltBrush
                         Label(R(319, y, 55, 27), v.ToString("0") + "°", 14, Light, false, TextAnchor.MiddleRight);
                     }
                     if (Button(R(18, 469, 72, 31), RigText.Get("RIGLAB_UNDO")))
-                        Restore(false);
+                        StepHistory(false);
                     if (Button(R(97, 469, 72, 31), RigText.Get("RIGLAB_REDO")))
-                        Restore(true);
+                        StepHistory(true);
                     if (Button(R(176, 469, 96, 31), RigText.Get("RIGLAB_RESET_JOINT")))
                     {
-                        Remember();
+                        PauseForEdit();
                         rig.Current.offset = Vector3.zero;
                         rig.ResetMotion();
                     }
                     if (Button(R(279, 469, 99, 31), RigText.Get("RIGLAB_RESET_ALL")))
                     {
-                        Remember();
+                        PauseForEdit();
                         rig.ResetAll();
                     }
                     Box(R(18, 514, 360, 1), Raised);
                     Label(R(18, 523, 102, 34), RigText.Get("RIGLAB_DYNAMICS"), 16, Light, true);
                     if (Button(R(126, 524, 96, 31), rig.WindOn ? RigText.Get("RIGLAB_WIND_ON") : RigText.Get("RIGLAB_WIND_OFF"), rig.WindOn))
                     {
-                        Remember();
+                        PauseForEdit();
                         rig.WindOn = !rig.WindOn;
                         rig.ResetMotion();
                     }
                     if (Button(R(230, 524, 148, 31), rig.Collision ? RigText.Get("RIGLAB_COLLISION_ON") : RigText.Get("RIGLAB_COLLISION_OFF"), rig.Collision))
                     {
-                        Remember();
+                        PauseForEdit();
                         rig.Collision = !rig.Collision;
                         rig.ResetMotion();
                     }
@@ -339,12 +336,12 @@ namespace TiltBrush
                     Label(R(18, 687, 123, 28), RigText.Get("RIGLAB_DRAG_TO_AIM"), 13, Muted, false, TextAnchor.MiddleCenter);
                     if (Button(R(149, 684, 70, 30), RigText.Get("RIGLAB_FLIP")))
                     {
-                        Remember();
+                        PauseForEdit();
                         rig.Direction = -rig.Direction;
                     }
                     if (Button(R(227, 684, 151, 30), RigText.Get("RIGLAB_AUTO_DETECT")))
                     {
-                        Remember();
+                        PauseForEdit();
                         foreach (var j in rig.joints)
                             j.dynamic = j.auto;
                         rig.ResetMotion();

@@ -30,17 +30,33 @@ namespace TiltBrush
         ModelWidget draggedWidget;
         TrTransform dragStartTransform;
 
+        static MoveWidgetCommand FinishMove(ModelWidget widget, TrTransform before, MoveWidgetCommand parent = null)
+        {
+            if (!widget || widget.LocalTransform == before) return parent;
+            var after = widget.LocalTransform;
+            // MoveWidgetCommand reads its starting transform from the widget.
+            widget.LocalTransform = before;
+            var command = new MoveWidgetCommand(widget, after, widget.CustomDimension, final: true, parent: parent);
+            return parent ?? command;
+        }
+
+        static void RecordMove(MoveWidgetCommand command)
+        {
+            if (command != null) SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
+        }
+
         void EndDrag()
         {
-            if (draggedWidget && draggedWidget.LocalTransform != dragStartTransform)
-                NotifySketchEdit();
+            RecordMove(FinishMove(draggedWidget, dragStartTransform));
             draggedWidget = null;
+            bool wasDragging = drag != Drag.None;
             drag = Drag.None;
+            if (wasDragging) CheckPoseEdits();
         }
         void BeginDrag(Drag action, Rect area)
         {
             if (action != Drag.Orbit && action != Drag.Pan && action != Drag.Scroll)
-                Remember();
+                PauseForEdit();
             if (action == Drag.Orbit || action == Drag.Pan)
             {
                 draggedWidget = rig.widget;
@@ -72,12 +88,12 @@ namespace TiltBrush
                     Toggle();
                     return;
                 }
+                if (k.ctrlKey.isPressed && k.zKey.wasPressedThisFrame)
+                    StepHistory(k.shiftKey.isPressed);
+                if (k.ctrlKey.isPressed && k.yKey.wasPressedThisFrame)
+                    StepHistory(true);
                 if (rig != null)
                 {
-                    if (k.ctrlKey.isPressed && k.zKey.wasPressedThisFrame)
-                        Restore(k.shiftKey.isPressed);
-                    if (k.ctrlKey.isPressed && k.yKey.wasPressedThisFrame)
-                        Restore(true);
                     if (k.fKey.wasPressedThisFrame)
                         FaceView();
                     if (k.bKey.wasPressedThisFrame)
@@ -98,12 +114,12 @@ namespace TiltBrush
                     Scroll(wheel > 0 ? -2 : 2);
                 else
                 {
+                    var before = w.LocalTransform;
                     var pivot = Pivot;
                     float size = w.GetSignedWidgetSize();
                     w.SetSignedWidgetSize(size * (wheel > 0 ? 1.1f : 1 / 1.1f));
                     CenterAt(pivot);
-                    if (size != w.GetSignedWidgetSize())
-                        NotifySketchEdit();
+                    if (!draggedWidget) RecordMove(FinishMove(w, before));
                 }
             }
             if (!over && drag == Drag.None)

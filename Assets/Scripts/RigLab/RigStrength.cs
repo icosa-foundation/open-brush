@@ -23,6 +23,30 @@ namespace TiltBrush
             SetSliderPositionToReflectValue();
             SetDescriptionText(RigText.Get("RIGLAB_WIND_STRENGTH"), Mathf.RoundToInt(v * 100) + "%");
         }
+        public override void ButtonPressed(RaycastHit hit)
+        {
+            RigLab.Instance.BeginControlEdit(this);
+            base.ButtonPressed(hit);
+        }
+
+        public override void ButtonReleased()
+        {
+            base.ButtonReleased();
+            if (RigLab.Instance) RigLab.Instance.EndControlEdit(this);
+        }
+
+        protected override void OnDisable()
+        {
+            ButtonReleased();
+            base.OnDisable();
+        }
+
+        public override void ResetState()
+        {
+            ButtonReleased();
+            base.ResetState();
+        }
+
         public override void UpdateValue(float v)
         {
             if (RigLab.Instance)

@@ -283,7 +283,7 @@ namespace TiltBrush
             }
             if (roots.Count == 0)
                 return;
-            Remember();
+            PauseForEdit();
             handAtGrab = hand;
             // Topological order: freeze wind only within the turned subtrees while gripping.
             for (int i = 0; i < rig.joints.Count; i++)
@@ -318,6 +318,7 @@ namespace TiltBrush
                 foreach (var j in pickedModel.joints)
                     j.held = false;
             roots.Clear();
+            CheckPoseEdits();
         }
         RigModel hoverModel;
         void Gesture(Vector3 tip, Quaternion orientation, bool trigger, bool grip)

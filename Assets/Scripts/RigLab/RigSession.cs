@@ -38,7 +38,11 @@ namespace TiltBrush
                     continue;
                 }
                 if (r.Live) {
-                    r.Advance(Time.unscaledDeltaTime);
+                    bool advancing = r.Running;
+                r.Advance(Time.unscaledDeltaTime);
+                // Keep the current playback frame as the baseline, including a natural stop.
+                if (advancing && r == rig && !editingControl && drag == Drag.None && !heldBone)
+                    tracked?.UpdateSettings(r);
                     r.Step(Time.unscaledDeltaTime, Time.unscaledTime);
                 }
             }
@@ -47,7 +51,9 @@ namespace TiltBrush
         }
         void SelectRig(RigModel r)
         {
-            CheckPoseEdits();
+            EndDrag();
+            CheckPoseEdits(finish: true);
+            editingControl = null;
             rig = r;
             OnRigChanged();
             TrackPose();
@@ -87,6 +93,7 @@ namespace TiltBrush
         void Leave()
         {
             EndDrag();
+            EndControlEdit(this);
         }
 #if UNITY_ANDROID && !UNITY_EDITOR
         static readonly Dictionary<string, string> cachedAssets = new Dictionary<string, string>();
@@ -217,8 +224,7 @@ namespace TiltBrush
             var other = rig.IsDemo ? rigs.FirstOrDefault(a => a != rig && a.Live && a.IsDemo) : null;
             if (other == null)
             {
-                if (before != w.LocalTransform)
-                    NotifySketchEdit();
+                RecordMove(FinishMove(w, before));
                 return;
             }
             var otherBefore = other.widget.LocalTransform;
@@ -230,8 +236,8 @@ namespace TiltBrush
                 r.widget.SetSignedWidgetSize(max * (person ? 1 : .91f) / r.extent / Mathf.Max(.0001f, Mathf.Abs(t.parent.lossyScale.x)));
                 t.position += cam.ViewportToWorldPoint(new Vector3(available * (person ? .27f : .74f), person ? .53f : .465f, dist)) - t.TransformPoint(r.widget.MeshBounds.center);
             }
-            if (before != w.LocalTransform || otherBefore != other.widget.LocalTransform)
-                NotifySketchEdit();
+            var move = FinishMove(w, before);
+            RecordMove(FinishMove(other.widget, otherBefore, move));
         }
         Vector3 Pivot => rig.widget.transform.TransformPoint(rig.widget.MeshBounds.center);
         void CenterAt(Vector3 spot)

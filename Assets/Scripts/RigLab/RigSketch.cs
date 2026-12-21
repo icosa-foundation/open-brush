@@ -261,25 +261,35 @@ namespace TiltBrush
         // Only user edits should schedule an autosave. Spring motion and loading
         // an existing sketch must never make it dirty on every frame.
         Pose tracked;
-        bool trackedPlaying;
+        Component editingControl;
+
         void TrackPose()
         {
             tracked = rig != null && rig.Live ? new Pose(rig) : null;
-            trackedPlaying = rig != null && rig.Running;
         }
-        void CheckPoseEdits()
+
+        internal void BeginControlEdit(Component control)
         {
-            if (tracked == null || rig == null || !rig.Live ||
-               (trackedPlaying == rig.Running && tracked.SameSettings(rig)))
-                return;
-            tracked.UpdateSettings(rig);
-            trackedPlaying = rig.Running;
-            NotifySketchEdit();
+            if (editingControl == control) return;
+            CheckPoseEdits();
+            editingControl = control;
         }
-        static void NotifySketchEdit()
+
+        internal void EndControlEdit(Component control)
         {
-            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
-            SaveLoadScript.m_Instance.SketchChanged();
+            if (editingControl != control) return;
+            editingControl = null;
+            CheckPoseEdits();
+        }
+
+        void CheckPoseEdits(bool finish = false)
+        {
+            if (!finish && (heldBone || drag != Drag.None || editingControl)) return;
+            if (tracked == null || rig == null || !rig.Live || tracked.SameSettings(rig)) return;
+            var before = tracked;
+            TrackPose();
+            // The next frame of playback can mutate the tracking snapshot.
+            SketchMemoryScript.m_Instance.RecordCommand(new PoseCommand(this, rig, before, new Pose(rig)));
         }
     }
 }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -22,7 +21,7 @@ namespace TiltBrush
             [JsonIgnore] internal MotionData source;
             [JsonIgnore] internal string sourceId;
             [JsonIgnore] internal float time;
-            [JsonIgnore] internal bool flipped, aligned, frozen, looping, hasTimeline;
+            [JsonIgnore] internal bool flipped, aligned, frozen, looping, hasTimeline, playing, rolling;
             [JsonIgnore] internal int selection;
             public Pose()
             {
@@ -41,6 +40,8 @@ namespace TiltBrush
             public void UpdateSettings(RigModel model)
             {
                 hasTimeline=true;
+                playing = model.Playing;
+                rolling = model.rolling;
                 source=model.libraryMotion;
                 sourceId=model.motionId;
                 time=model.cursor;
@@ -71,18 +72,17 @@ namespace TiltBrush
             }
             public bool SameSettings(RigModel r)
             {
-                if (sourceId != r.motionId || selection != r.part || flipped != r.mirror ||
+                if (playing != r.Playing || rolling != r.rolling || source != r.libraryMotion ||
+                    sourceId != r.motionId || selection != r.part || flipped != r.mirror ||
                     aligned != r.ground || looping != r.loop)
                     return false;
                 // Playback advances the cursor and samples the skeleton every frame.
                 // Manual seeking pauses the clip, so compare its frame only when paused.
-                if (r.Running)
-                    return true;
-                if (time != r.cursor || frozen != r.framePinned)
-                    return false;
                 if (simulate != r.WindOn || collide != r.Collision || wind[3] != r.Wind || wind[4] != r.Stiffness ||
                     !new Vector3(wind[0], wind[1], wind[2]).Equals(r.Direction))
                     return false;
+                if (r.Running) return true;
+                if (time != r.cursor || frozen != r.framePinned) return false;
                 for (int i = 0; i < dynamics.Length; i++)
                 {
                     var j = r.joints[i];
@@ -134,30 +134,56 @@ namespace TiltBrush
                 r.Wind = Mathf.Clamp01(wind[3]);
                 r.Stiffness = Mathf.Clamp01(wind[4]);
                 r.ResetMotion();
+                if (playing) r.Play();
+                else r.rolling = rolling;
             }
         }
-        readonly List<Pose> undo = new List<Pose>(), redo = new List<Pose>();
-        void Remember()
+        sealed class PoseCommand : BaseCommand
         {
-            if (rig.Running)
-                rig.Pause();
-            undo.Add(new Pose(rig));
-            if (undo.Count > 64)
-                undo.RemoveAt(0);
-            redo.Clear();
+            readonly RigLab lab;
+            readonly RigModel target;
+            readonly Pose before, after;
+
+            public PoseCommand(RigLab lab, RigModel target, Pose before, Pose after)
+            {
+                this.lab = lab;
+                this.target = target;
+                this.before = before;
+                this.after = after;
+            }
+
+            public override bool NeedsSave => true;
+            protected override void OnUndo() => Apply(before);
+            protected override void OnRedo() => Apply(after);
+
+            void Apply(Pose pose)
+            {
+                if (!lab || !target.Live) return;
+                pose.Apply(target);
+                if (lab.rig != target) return;
+                lab.TrackPose();
+                lab.revision++;
+                lab.RefreshList();
+            }
         }
-        void Restore(bool forward)
+
+        void PauseForEdit()
         {
-            var stack = forward ? redo : undo;
-            if (stack.Count == 0)
-                return;
-            if(rig.Running)rig.Pause();
-            (forward ? undo : redo).Add(new Pose(rig));
-            revision++;
-            stack[stack.Count - 1].Apply(rig);
-            stack.RemoveAt(stack.Count - 1);
-            RefreshList();
+            if (rig.Running) rig.Pause();
         }
+
+        void StepHistory(bool forward)
+        {
+            if (GestureActive || drag != Drag.None || editingControl) return;
+            CheckPoseEdits();
+            var memory = SketchMemoryScript.m_Instance;
+            if (forward)
+            {
+                if (memory.CanRedo()) memory.StepForward();
+            }
+            else if (memory.CanUndo()) memory.StepBack();
+        }
+
         void Preset(bool save)
         {
             try
@@ -179,7 +205,7 @@ namespace TiltBrush
                         return;
                     }
                     var p = JsonConvert.DeserializeObject<Pose>(File.ReadAllText(path));
-                    Remember();
+                    PauseForEdit();
                     p.Apply(rig);
                     RefreshList();
                     Notice(RigText.Get("RIGLAB_LOADED_POSE_AND_WIND"));

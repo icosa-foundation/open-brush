@@ -210,7 +210,7 @@ namespace TiltBrush
             var m=Decode(e);
             if(!Enumerable.Range(0,Anatomy.Count).Any(i=>m.mapped[i]&&Anatomy.Includes(i,rig.part)))
                 throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_ANOTHER_BODY_REGION"));
-            Remember();
+            PauseForEdit();
             rig.libraryMotion=m;rig.motionId=e.id;rig.cursor=0;
             rig.SampleLibrary();rig.ResetMotion();
             rig.rolling=m.Length>0;
@@ -270,7 +270,7 @@ namespace TiltBrush
                     case 18:
                         RequireHuman();
                         var resume=rig.rolling;
-                        Remember();
+                        PauseForEdit();
                         var snapshot=rig.human.Capture();
                         rig.mirror=!rig.mirror;
                         rig.human.Apply(snapshot,0,rig.part,true,rig.ground);rig.ResetMotion();
@@ -278,7 +278,7 @@ namespace TiltBrush
                     case 19:
                         var playing=rig.rolling;
                         RequireHuman();
-                        Remember();
+                        PauseForEdit();
                         rig.ground=!rig.ground;
                         if(rig.ground){
                             rig.human.Apply(rig.human.Capture(),0,2,false,true);
@@ -288,11 +288,10 @@ namespace TiltBrush
                         break;
                     case 20:rig.TogglePlayback();break;
                     case 21:rig.loop=!rig.loop;break;
-                    case 22:Remember();rig.ResetAll();break;
-                    case 23:Restore(false);break;
+                    case 22:PauseForEdit();rig.ResetAll();break;
                     case 24:
                         if(!rig.HasAnimation)throw new InvalidDataException(RigText.Get("RIGLAB_NO_EMBEDDED_CLIP"));
-                        Remember();rig.libraryMotion=null;rig.motionId=null;rig.cursor=0;rig.Play();break;
+                        PauseForEdit();rig.libraryMotion=null;rig.motionId=null;rig.cursor=0;rig.Play();break;
                     case 25:case 26:Seek((rig.cursor+(id==25?-1:1)*(rig.libraryMotion?.dt??1f/30))/Mathf.Max(.001f,rig.Duration));break;
                 }
             }catch(Exception ex){BookNotice(RigText.Get("RIGLAB_POSE_LIBRARY_ERROR_PREFIX")+ex.Message);}
