@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -111,4 +110,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

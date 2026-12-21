@@ -45,6 +45,30 @@ public final class DirectStorage {
         }
     }
 
+    // Packed pose clips need random access, which compressed APK entries cannot provide.
+    public static String cacheRigAsset(String build, String name) throws IOException {
+        if (UnityPlayer.currentActivity == null) throw new IOException("Activity is unavailable");
+        if (!validName(build) || !validName(name)) throw new IOException("Invalid Rig Lab asset");
+        File dir = new File(UnityPlayer.currentActivity.getCacheDir(), "RigLab/" + build);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create Rig Lab cache");
+        File file = new File(dir, name);
+        if (!file.isFile()) {
+            File temp = File.createTempFile("rig", ".tmp", dir);
+            try {
+                try (InputStream input = UnityPlayer.currentActivity.getAssets().open("RigLab/" + name);
+                     FileOutputStream output = new FileOutputStream(temp)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                }
+                if (!temp.renameTo(file)) throw new IOException("Cannot cache " + name);
+            } finally {
+                temp.delete();
+            }
+        }
+        return file.getAbsolutePath();
+    }
+
     public static String documentsRoot(String name) throws IOException {
         if (!validName(name)) throw new IOException("Invalid workspace folder name");
         return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),

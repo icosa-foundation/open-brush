@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // Local pose state belongs to a single widget, never the cached media prefab.
-#if UNITY_STANDALONE_WIN
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -438,4 +437,3 @@ namespace TiltBrush
         public static float MaxComponentRig(this Vector3 a) => Mathf.Max(a.x, Mathf.Max(a.y, a.z));
     }
 }
-#endif

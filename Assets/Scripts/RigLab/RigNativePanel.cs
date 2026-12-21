@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.Linq;
 using System.Reflection;
@@ -24,6 +23,7 @@ namespace TiltBrush
             var keys = (PanelMapKey[])mapField.GetValue(manager);
             if (keys.Any(k => k.m_PanelPrefab && k.m_PanelPrefab.GetComponent<BasePanel>()?.Type == WindPanel))
                 return;
+            // Both runtime panels reuse the desktop Labs slider, absent from LabsMobile.
             var key = keys.First(k => k.m_PanelPrefab && k.m_PanelPrefab.GetComponent<BasePanel>()?.Type == BasePanel.PanelType.Labs);
             var staging = new GameObject("RigLab runtime template");
             staging.SetActive(false);
@@ -92,12 +92,13 @@ namespace TiltBrush
             key.m_Basic = true;
             key.m_Advanced = true;
             key.m_ModeVr = true;
-            key.m_ModeMono = true;
+            key.m_ModeQuest = true;
             Array.Resize(ref keys, keys.Length + 1);
             keys[keys.Length - 1] = key;
-            var bookKey=keys.First(k=>k.m_PanelPrefab&&k.m_PanelPrefab.GetComponent<BasePanel>()?.Type==BasePanel.PanelType.Labs);
-            bookKey.m_PanelPrefab=book;bookKey.m_Basic=bookKey.m_Advanced=bookKey.m_ModeVr=bookKey.m_ModeMono=true;
-            Array.Resize(ref keys,keys.Length+1);keys[keys.Length-1]=bookKey;
+            var bookKey = key;
+            bookKey.m_PanelPrefab = book;
+            Array.Resize(ref keys, keys.Length + 1);
+            keys[keys.Length - 1] = bookKey;
             mapField.SetValue(manager, keys);
             Debug.Log("[RigLab] Native wind panel template registered");
         }
@@ -305,4 +306,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

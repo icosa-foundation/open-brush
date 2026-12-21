@@ -2638,11 +2638,7 @@ namespace TiltBrush
                     best = candidate;
                 }
             }
-#if UNITY_STANDALONE_WIN
             return RigLab.FilterCandidate(best);
-#else
-            return best;
-#endif
         }
 
         private bool LayerScopedWidgetIsOnInactiveLayer(GrabWidget widget)

@@ -360,10 +360,8 @@ namespace TiltBrush
     [Serializable]
     public class TiltModels75
     {
-#if UNITY_STANDALONE_WIN
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public Newtonsoft.Json.Linq.JToken[] RigLabPoses;
-#endif
         internal TiltModels75 CopyForSave(WidgetLink[] links)
         {
             var copy = (TiltModels75)MemberwiseClone();

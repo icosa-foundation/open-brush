@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -7,7 +6,6 @@ using System.Linq;
 using UnityEngine;
 using Newtonsoft.Json.Linq;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 namespace TiltBrush
@@ -163,17 +161,17 @@ namespace TiltBrush
             }
             return s.clip;
         }
-        [DllImport("kernel32.dll",SetLastError=true)]
-        static extern int MultiByteToWideChar(uint page,uint flags,byte[] data,int length,[Out] byte[] wide,int cap);
         static MotionData Vpd(byte[] bytes)
         {
             string text;
             try{text=new UTF8Encoding(false,true).GetString(bytes);}
             catch(DecoderFallbackException){
-                var utf16=new byte[bytes.Length*2];
-                int count=MultiByteToWideChar(932,0,bytes,bytes.Length,utf16,bytes.Length);
-                if(count==0)throw new InvalidDataException("VPD text encoding");
-                text=Encoding.Unicode.GetString(utf16,0,count*2);
+                // Classic VPD files use Japanese Shift-JIS rather than UTF-8.
+                try { text = Encoding.GetEncoding(932).GetString(bytes); }
+                catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException)
+                {
+                    throw new InvalidDataException("Shift-JIS is unavailable. Save the VPD as UTF-8.", ex);
+                }
             }
             var slots=new Dictionary<string,int>{{"センター",0},{"上半身",1},{"上半身2",2},{"上半身２",2},{"首",4},{"頭",5}};
             for(int side=0;side<2;side++){
@@ -221,4 +219,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

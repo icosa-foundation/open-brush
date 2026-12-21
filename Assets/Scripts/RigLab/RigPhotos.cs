@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -8,12 +7,19 @@ using UnityEngine;
 using Newtonsoft.Json.Linq;
 using System.Collections;
 using System.Threading.Tasks;
+#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
 using Process = System.Diagnostics.Process;
 using ProcessStartInfo = System.Diagnostics.ProcessStartInfo;
+#endif
 namespace TiltBrush
 {
     public sealed partial class RigLab
     {
+#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
+        static bool PhotoAvailable => File.Exists(PhotoReader);
+#else
+        static bool PhotoAvailable => false;
+#endif
         const int Photos=9;
         bool recognizing;
         int photoRequest,previewCount;
@@ -25,6 +31,7 @@ namespace TiltBrush
         // resulting transforms, never a path, photograph or face/hand landmarks.
         static string RunPhoto(string exe,string file,bool thumbnail)
         {
+#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
             if(!File.Exists(exe))throw new FileNotFoundException("RigPhotoReader");
             if(file.IndexOf('"')>=0||!File.Exists(file))throw new InvalidDataException();
             var options=new ProcessStartInfo{
@@ -42,6 +49,9 @@ namespace TiltBrush
             if(!Task.WaitAll(new Task[]{output,errors},3000)||worker.ExitCode!=0||output.Result.Length>200000)
                 throw new InvalidDataException();
             return output.Result.Trim();
+#else
+            throw new PlatformNotSupportedException();
+#endif
         }
         void BrowsePhotos(){
             foreach(var photo in entries.Where(e=>e.group==Photos&&e.thumb))Destroy(photo.thumb);
@@ -126,4 +136,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

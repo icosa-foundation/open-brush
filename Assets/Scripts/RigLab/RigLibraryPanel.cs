@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -18,7 +17,13 @@ namespace TiltBrush
         {
             int id=index*2+(RigText.Chinese?1:0);
             if(wordIcons.TryGetValue(id,out var found)&&found)return found;
-            var path=Path.Combine(Application.streamingAssetsPath,"RigLab","BookLabels.bytes");
+            string path;
+            try { path = RigAsset("BookLabels.bytes"); }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[RigLab] Cannot load pose labels: {e.Message}");
+                return MakeIcon();
+            }
             if(!File.Exists(path))return MakeIcon();
             using var f=new BinaryReader(File.OpenRead(path));
             for(int i=0;i<id;i++){int skip=f.ReadInt32();f.BaseStream.Position+=skip;}
@@ -51,9 +56,12 @@ namespace TiltBrush
             ButtonAt(8,-.576f,.285f,.155f,.24f);
             ButtonAt(9,.576f,.285f,.155f,.24f);
             Row(-.112f,17,18,19,15,23);
-            ButtonAt(28,-.5f,-.276f,.324f,.137f);
-            int[] actions={11,13,16,14,22};
-            for(int i=0;i<actions.Length;i++)ButtonAt(actions[i],-.23f+i*.20f,-.276f,.183f,.137f);
+#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
+            if (PhotoAvailable) Row(-.276f, 28, 11, 13, 16, 14, 22);
+            else Row(-.276f, 11, 13, 16, 14, 22);
+#else
+            Row(-.276f, 13, 16, 14, 22);
+#endif
             Row(-.44f,24,25,20,26,21);
             var rail=Element(mesh,"Clip timeline",new Vector3(0,-.64f,.04f));
             rail.AddComponent<BoxCollider>().size=new Vector3(1.31f,.158f,.055f);
@@ -151,4 +159,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

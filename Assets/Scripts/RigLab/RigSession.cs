@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -93,7 +92,22 @@ namespace TiltBrush
         {
             EndDrag();
         }
-        static string Demo(bool human) => Path.Combine(Application.streamingAssetsPath, "RigLab", human ? "HairSample.glb" : "Fox.glb");
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static readonly Dictionary<string, string> cachedAssets = new Dictionary<string, string>();
+#endif
+        static string RigAsset(string name)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (cachedAssets.TryGetValue(name, out var path) && File.Exists(path))
+                return path;
+            using var storage = new AndroidJavaClass("foundation.icosa.openbrush.DirectStorage");
+            return cachedAssets[name] = storage.CallStatic<string>("cacheRigAsset", Application.buildGUID, name);
+#else
+            return Path.Combine(Application.streamingAssetsPath, "RigLab", name);
+#endif
+        }
+
+        static string Demo(bool human) => RigAsset(human ? "HairSample.glb" : "Fox.glb");
         void StartLoad(string path)
         {
             if (busy || string.IsNullOrEmpty(path))
@@ -229,6 +243,7 @@ namespace TiltBrush
             rig.widget.transform.position += spot - Pivot;
         }
 
+#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
         // Use the native, Unicode Windows open dialog. A copy becomes the sketch's local media.
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct FileDialog
@@ -284,6 +299,58 @@ namespace TiltBrush
                 Marshal.FreeHGlobal(dlg.title);
             }
         }
+#else
+        // Browse the same local media folders that Open Brush uses for import.
+        string[] importFiles;
+        int importIndex;
+        bool importingMotion;
+
+        void PickFile(bool motion = false, bool photo = false)
+        {
+            if (busy || photo) return;
+            string root = motion ? BookDir : App.ModelLibraryPath();
+            var extensions = motion ? new[] { ".bvh", ".vrma", ".vpd", ".glb", ".json" }
+                                    : new[] { ".glb", ".vrm" };
+            try
+            {
+                Directory.CreateDirectory(root);
+                importFiles = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                    .Where(path => extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
+                        && !path.EndsWith(".pose.json", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+                importingMotion = motion;
+                importIndex = 0;
+            }
+            catch (Exception e) { Notice(e.Message); }
+        }
+
+        void DrawImportFiles(Rect window)
+        {
+            string root = importingMotion ? BookDir : App.ModelLibraryPath();
+            Rect R(float x, float y, float w) => new Rect(window.x + x, window.y + y, w, 32);
+            Label(R(18, 58, 360), root, 12, Muted);
+            if (importFiles.Length == 0)
+                Label(R(18, 98, 360), RigText.Pick("No compatible files in this folder", "此文件夹中没有可用文件"), 14, Light);
+            int rows = Mathf.Max(1, (int)((window.height - 140) / 36));
+            for (int i = 0; i < rows && importIndex + i < importFiles.Length; ++i)
+            {
+                var file = importFiles[importIndex + i];
+                if (!Button(R(18, 94 + i * 36, 360), Path.GetRelativePath(root, file))) continue;
+                importFiles = null;
+                try
+                {
+                    if (importingMotion) ImportMotion(file);
+                    else StartLoad(file);
+                }
+                catch (Exception ex) { Notice(ex.Message); }
+                return;
+            }
+            float bottom = window.height - 42;
+            if (importIndex > 0 && Button(R(18, bottom, 60), "‹")) importIndex -= rows;
+            if (Button(R(100, bottom, 194), RigText.Pick("Cancel", "取消"))) importFiles = null;
+            if (importFiles != null && importIndex + rows < importFiles.Length && Button(R(318, bottom, 60), "›"))
+                importIndex += rows;
+        }
+#endif
     }
 }
-#endif

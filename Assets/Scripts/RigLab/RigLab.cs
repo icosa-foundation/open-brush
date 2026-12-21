@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -21,7 +20,7 @@ namespace TiltBrush
         public static void Install()
         {
             if (Instance == null)
-                Instance = new GameObject("Rig Lab · Desktop").AddComponent<RigLab>();
+                Instance = new GameObject("Rig Lab").AddComponent<RigLab>();
         }
         bool open;
         int blockThrough;
@@ -62,14 +61,10 @@ namespace TiltBrush
                 yield return null;
             yield return null;
             foreach (var panel in Resources.FindObjectsOfTypeAll<BasePanel>())
-                if (panel && panel.gameObject.scene.IsValid() && panel.Type == BasePanel.PanelType.Labs)
+                if (panel && panel.gameObject.scene.IsValid() && (panel.Type == BasePanel.PanelType.Labs ||
+                    panel.Type == BasePanel.PanelType.LabsMobile))
                     InstallButton(panel);
             Debug.Log("[RigLab] Ready " + App.VrSdk.GetVrCamera() + " mode=" + App.Config.m_SdkMode);
-            try {
-                System.IO.Directory.CreateDirectory(BookDir);
-                Debug.Log("[RigLab] Pose folder " + BookDir);
-            }
-            catch (Exception ex) { Debug.LogWarning("[RigLab] Pose folder unavailable " + ex.Message); }
             if (NativePanels)
                 InitVr();
         }
@@ -103,7 +98,7 @@ namespace TiltBrush
             go.SetActive(false);
             go.layer = src.gameObject.layer;
             go.transform.SetParent(grid, false);
-            go.transform.localPosition = new Vector3(.48f, .60f, .05f);
+            go.transform.localPosition = new Vector3(.48f, grid.Find("QuillLibrary")?.localPosition.y ?? .60f, .05f);
             go.transform.localScale = Vector3.one * .292f;
             // An instantiated Labs button can already point at a small region of the icon atlas.
             // A dedicated unit quad keeps our standalone texture's full [0,1] UV range.
@@ -195,4 +190,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

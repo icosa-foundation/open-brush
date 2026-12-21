@@ -379,9 +379,7 @@ namespace TiltBrush
                 {
                     // Models we download from Poly are called ".gltf2", but ".gltf" is more standard
                     List<string> extensions = new() { ".gltf2", ".gltf", ".glb", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox" };
-#if UNITY_STANDALONE_WIN
                     extensions.Add(".vrm");
-#endif
 
 #if USD_SUPPORTED
                     extensions.AddRange(new [] { ".usda", ".usdc", ".usd" });

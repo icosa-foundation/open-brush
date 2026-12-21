@@ -341,9 +341,7 @@ namespace TiltBrush
                 }
                 clone.CloneInitialMaterials(this);
                 clone.TrySetCanvasKeywordsFromObject(transform);
-#if UNITY_STANDALONE_WIN
                 RigLab.CopySketchPose(this, clone);
-#endif
                 return clone;
             }
             catch
@@ -1211,9 +1209,7 @@ namespace TiltBrush
         public static async Task CreateModelFromSaveData(
             TiltModels75 modelDatas, SceneFileInfo fileInfo = null)
         {
-#if UNITY_STANDALONE_WIN
             RigLab.StageSketchPoses(modelDatas.RawTransforms, modelDatas.RigLabPoses);
-#endif
             Debug.AssertFormat(modelDatas.AssetId == null || modelDatas.FilePath == null,
                 "Model Data should not have an AssetID *and* a File Path");
             Debug.AssertFormat(!modelDatas.InSet_deprecated,
@@ -1389,9 +1385,7 @@ namespace TiltBrush
                     uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
                     int layerId = (layerIds != null && i < layerIds.Length) ? layerIds[i] : 0;
                     var widget = CreateModel(model, subtrees[i], rawXfs[i], pin, isNonRawTransform: false, groupId, layerId, widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
-#if UNITY_STANDALONE_WIN
                     RigLab.RestoreSketchPose(widget, rawXfs, i);
-#endif
                 }
             }
             return true;
@@ -1486,9 +1480,7 @@ namespace TiltBrush
                 string subtree = (subtrees != null && i < subtrees.Length) ? subtrees[i] : null;
                 var widget = CreateModel(model, subtree, rawXfs[i], pin, isNonRawTransform: false,
                     groupId, layerId, assetId, widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
-#if UNITY_STANDALONE_WIN
                 RigLab.RestoreSketchPose(widget, rawXfs, i);
-#endif
             }
             return true;
         }

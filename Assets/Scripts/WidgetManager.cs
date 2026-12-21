@@ -1672,9 +1672,7 @@ namespace TiltBrush
         {
             widget = null;
             hitInfo = default;
-#if UNITY_STANDALONE_WIN
             if (RigLab.Posing) return false;
-#endif
             float nearestDistance = float.MaxValue;
 
             foreach (var elt in ActiveGrabWidgets)

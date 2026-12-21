@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.Linq;
 using UnityEngine;
@@ -60,6 +59,13 @@ namespace TiltBrush
         }
         void HandleInput()
         {
+#if !(UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
+            if (importFiles != null)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) importFiles = null;
+                return;
+            }
+#endif
             var k = Keyboard.current;
             if (k != null)
             {
@@ -291,4 +297,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

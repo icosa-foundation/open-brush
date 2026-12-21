@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -28,7 +27,12 @@ namespace TiltBrush
                 return;
             }
             Debug.Log("[RigLab] Native PanelWidget=" + vrPanel.WidgetSibling + " headset=" + App.VrSdk.IsHmdInitialized());
-            // Seed both demos without adding permanent model selectors to the VR panel.
+        }
+
+        bool samplesAdded;
+        void AddSampleModels()
+        {
+            samplesAdded = true;
             try
             {
                 CopyToLibrary(Demo(true));
@@ -94,6 +98,7 @@ namespace TiltBrush
                 EndPose();
                 return;
             }
+            if (!samplesAdded) AddSampleModels();
             if (Time.unscaledTime > nextScan)
             {
                 nextScan = Time.unscaledTime + .65f;
@@ -176,4 +181,3 @@ namespace TiltBrush
         }
     }
 }
-#endif

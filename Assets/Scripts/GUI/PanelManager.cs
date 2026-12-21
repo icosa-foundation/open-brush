@@ -535,9 +535,7 @@ namespace TiltBrush
 
         public void Init()
         {
-#if UNITY_STANDALONE_WIN
             RigLab.PreparePanels(this);
-#endif
             m_AllPanels = new List<PanelData>();
             m_SketchbookPanels = new List<BasePanel>();
             m_SettingsPanels = new List<BasePanel>();

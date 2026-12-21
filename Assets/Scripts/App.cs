@@ -703,9 +703,7 @@ namespace TiltBrush
 
         void Start()
         {
-#if UNITY_STANDALONE_WIN
             RigLab.Install();
-#endif
             // Use of ControllerConsoleScript must wait until Start()
             ControllerConsoleScript.m_Instance.AddNewLine(GetStartupString());
 

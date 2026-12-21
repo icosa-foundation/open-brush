@@ -114,11 +114,7 @@ namespace TiltBrush
                 }
             }
 
-#if UNITY_STANDALONE_WIN
             public string Extension => RigLab.ImportExtension(Path.GetExtension(AbsolutePath)?.ToLowerInvariant() ?? "");
-#else
-            public string Extension => Path.GetExtension(AbsolutePath)?.ToLowerInvariant() ?? "";
-#endif
 
             public string AssetId
             {

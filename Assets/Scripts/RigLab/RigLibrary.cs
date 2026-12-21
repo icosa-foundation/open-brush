@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#if UNITY_STANDALONE_WIN
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -31,7 +30,7 @@ namespace TiltBrush
         readonly List<Entry> entries=new List<Entry>();
         readonly HashSet<string> stars=new HashSet<string>();
         int dataStart;
-        static string PackPath=>Path.Combine(Application.streamingAssetsPath,"RigLab","Library.bytes");
+        static string PackPath=>RigAsset("Library.bytes");
         static string BookDir=>Path.Combine(
             App.MediaLibraryPath(),"Rig Poses");
         static string FavoritesPath=>Path.Combine(BookDir,"favorites.txt");
@@ -87,7 +86,7 @@ namespace TiltBrush
         internal void ListGroup(int index,bool reset=true){
             if(category==Photos&&index!=Photos)
                 foreach(var photo in entries.Where(e=>e.thumb))Destroy(photo.thumb);
-            category=index==Photos?Photos:(index+groups.Length)%groups.Length;
+            category = index == Photos && PhotoAvailable ? Photos : (index + groups.Length) % groups.Length;
             if(category==Photos)BrowsePhotos();
             else {
                 entries.Clear();
@@ -280,4 +279,3 @@ namespace TiltBrush
     }
 
 }
-#endif
