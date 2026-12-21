@@ -4397,6 +4397,1150 @@ MonoBehaviour:
     m_Localized: "When off, pinch a highlighted object to grab it or pinch in empty space to paint."
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800001
+    m_Localized: "Add a BVH, VRMA, VPD or GLB"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800002
+    m_Localized: "Add a model first"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800003
+    m_Localized: "Add a rigged model from the library first"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800004
+    m_Localized: "Align feet"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800005
+    m_Localized: "All bones"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800006
+    m_Localized: "Apply region"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800007
+    m_Localized: "Auto-detect"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800008
+    m_Localized: "Auto-detected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800009
+    m_Localized: "Avatar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800010
+    m_Localized: "Body collision"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800011
+    m_Localized: "Bones"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800012
+    m_Localized: "Bones  /  "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800013
+    m_Localized: "Bone posing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800014
+    m_Localized: "Cancel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800015
+    m_Localized: "Choose another body region"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800016
+    m_Localized: "Choose a card first"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800017
+    m_Localized: "Choose a complete GLB 2.0 or VRM file"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800018
+    m_Localized: "Choose a humanoid model"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800019
+    m_Localized: "Choose a pose"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800020
+    m_Localized: "Choose a pose and tap the star"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800021
+    m_Localized: "Clear chain"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800022
+    m_Localized: "Clip"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800023
+    m_Localized: "   /   Colliders "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800024
+    m_Localized: "Collision off"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800025
+    m_Localized: "Collision on"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800026
+    m_Localized: "Combat"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800027
+    m_Localized: "Controller posing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800028
+    m_Localized: "Drag ring  \u00b7  Right orbit  \u00b7  Middle pan  \u00b7  Wheel zoom"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800029
+    m_Localized: "Drag the globe to aim"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800030
+    m_Localized: "Drag to aim"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800031
+    m_Localized: "Drama"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800032
+    m_Localized: "Dyn"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800033
+    m_Localized: "Dynamic  "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800034
+    m_Localized: "Dynamics"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800035
+    m_Localized: " dynamic bones"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800036
+    m_Localized: "Embedded animation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800037
+    m_Localized: "Empty"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800038
+    m_Localized: "Favorites"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800039
+    m_Localized: "Favorites"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800040
+    m_Localized: "Favorite selection"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800041
+    m_Localized: "+ File"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800042
+    m_Localized: "File dialog unavailable. Use the library."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800043
+    m_Localized: "Find rigs in the scene"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800044
+    m_Localized: "Flip"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800045
+    m_Localized: "Fox"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800046
+    m_Localized: "Frame F"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800047
+    m_Localized: "Frame saved in My poses"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800048
+    m_Localized: "Full"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800049
+    m_Localized: "Ground"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800050
+    m_Localized: "Hands"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800051
+    m_Localized: "Hide rig"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800052
+    m_Localized: "Humanoid skeleton required"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800053
+    m_Localized: "Import"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800054
+    m_Localized: "Importing  "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800055
+    m_Localized: "Imports"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800056
+    m_Localized: "+ Import"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800057
+    m_Localized: "Import BVH / VRMA / VPD / GLB"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800058
+    m_Localized: "Import failed \u00b7 "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800059
+    m_Localized: "Import motion"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800060
+    m_Localized: "Import motion"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800061
+    m_Localized: "Incompatible hierarchy or version"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800062
+    m_Localized: "Invalid joint coordinates"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800063
+    m_Localized: "Invalid joint rotation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800064
+    m_Localized: " joints  \u00b7  "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800065
+    m_Localized: "Loaded  "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800066
+    m_Localized: "Loaded pose and wind"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800067
+    m_Localized: "Load failed \u00b7 "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800068
+    m_Localized: "Load pose"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800069
+    m_Localized: "Loop"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800070
+    m_Localized: "Lower"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800071
+    m_Localized: "Make dynamic"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800072
+    m_Localized: "Mirror"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800073
+    m_Localized: "Mirror"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800074
+    m_Localized: "Missing skeleton"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800075
+    m_Localized: "Model"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800076
+    m_Localized: "Model clip"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800077
+    m_Localized: "Motions"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800078
+    m_Localized: "My poses"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800079
+    m_Localized: "Next category"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800080
+    m_Localized: "Next frame"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800081
+    m_Localized: "Next page"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800082
+    m_Localized: "No clip"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800083
+    m_Localized: "No compatible files in this folder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800084
+    m_Localized: "No editable joints"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800085
+    m_Localized: "No embedded clip"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800086
+    m_Localized: "No pose saved for this model"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800087
+    m_Localized: "No rig"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800088
+    m_Localized: "No skinned models in the scene"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800089
+    m_Localized: "No skin joints. Check export settings."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800090
+    m_Localized: "No usable skin joints"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800091
+    m_Localized: "  \u00b7  Off"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800092
+    m_Localized: "  \u00b7  On"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800093
+    m_Localized: "Open a skinned GLB or VRM"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800094
+    m_Localized: "Or add a glTF from the library and press F8."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800095
+    m_Localized: "Pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800096
+    m_Localized: "Pause the animation to edit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800097
+    m_Localized: "Play"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800098
+    m_Localized: "Play"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800099
+    m_Localized: "Play / pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800100
+    m_Localized: "Poses"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800101
+    m_Localized: "Sitting02"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800102
+    m_Localized: "Sitting03"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800103
+    m_Localized: "Sitting04"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800104
+    m_Localized: "Sitting07"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800105
+    m_Localized: "Sitting10"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800106
+    m_Localized: "Lotus"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800107
+    m_Localized: "Sittingdefault"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800108
+    m_Localized: "Sittingfloor2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800109
+    m_Localized: "Sittingfloorstretch2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800110
+    m_Localized: "Sittinglegscrossed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800111
+    m_Localized: "Sittingnatural"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800112
+    m_Localized: "What Have I Done"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800113
+    m_Localized: "Sit 01A"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800114
+    m_Localized: "Swinging 01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800115
+    m_Localized: "Sitting In Armchair Holding Wine Glass"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800116
+    m_Localized: "Sitting-Pose"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800117
+    m_Localized: "Sit On Ground 01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800118
+    m_Localized: "Sitting Floor 3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800119
+    m_Localized: "Archer Hero"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800120
+    m_Localized: "Archer Square Stance"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800121
+    m_Localized: "Floating"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800122
+    m_Localized: "Gymnastic Pose 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800123
+    m_Localized: "Gymnastic Pose 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800124
+    m_Localized: "Pushups 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800125
+    m_Localized: "Yoga Cobra Pose 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800126
+    m_Localized: "Yoga Star Pose 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800127
+    m_Localized: "Yoga Triangle Pose 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800128
+    m_Localized: "Snorkel Diver 01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800129
+    m_Localized: "Cyclist 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800130
+    m_Localized: "Cyclist Normal"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800131
+    m_Localized: "Cyclist Normal Tough"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800132
+    m_Localized: "Cyclist Talking"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800133
+    m_Localized: "Cyclist Waving"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800134
+    m_Localized: "Pose For A Race Bicycle"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800135
+    m_Localized: "Tennis Serve"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800136
+    m_Localized: "Cyclist01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800137
+    m_Localized: "Freestyle01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800138
+    m_Localized: "Snorkel Diver 02"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800139
+    m_Localized: "Tennis Forehand Volley"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800140
+    m_Localized: "Tennis Serve Wind-Up"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800141
+    m_Localized: "Tennis Two-Handed Backhand"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800142
+    m_Localized: "Standing10"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800143
+    m_Localized: "Standing11"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800144
+    m_Localized: "David"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800145
+    m_Localized: "Curious"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800146
+    m_Localized: "Salute"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800147
+    m_Localized: "Standingatattention"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800148
+    m_Localized: "Standingatease"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800149
+    m_Localized: "Standingdefault"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800150
+    m_Localized: "Standingmodest"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800151
+    m_Localized: "Standingmodestembarrassed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800152
+    m_Localized: "Standingnatural"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800153
+    m_Localized: "Arms Akimbo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800154
+    m_Localized: "Epic Haute Couture 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800155
+    m_Localized: "Epic Haute Couture 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800156
+    m_Localized: "Super Him Standing Pose 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800157
+    m_Localized: "Super Him Standing Pose 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800158
+    m_Localized: "Peace And Love"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800159
+    m_Localized: "Standing Posing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800160
+    m_Localized: "Leaning On Counter Hands Folded"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800161
+    m_Localized: "Standing Holding Wine Glass"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800162
+    m_Localized: "Hand On Shoulder 01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800163
+    m_Localized: "Hand On Shoulder 02"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800164
+    m_Localized: "Hand On Shoulder 03"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800165
+    m_Localized: "Pd Fashion01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800166
+    m_Localized: "Pd Fashion02"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800167
+    m_Localized: "Pd Fashion Handbag"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800168
+    m_Localized: "Train Departure"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800169
+    m_Localized: "Posing1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800170
+    m_Localized: "Posing2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800171
+    m_Localized: "Posing3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800172
+    m_Localized: "Posing4"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800173
+    m_Localized: "Posing5"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800174
+    m_Localized: "Posing6"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800175
+    m_Localized: "Sohh Embarrassed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800176
+    m_Localized: "Standing1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800177
+    m_Localized: "Standing2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800178
+    m_Localized: "Fallinginvertedimpact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800179
+    m_Localized: "Falling"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800180
+    m_Localized: "Neck Grab"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800181
+    m_Localized: "Spider Man 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800182
+    m_Localized: "Wizard With Sceptre 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800183
+    m_Localized: "Wizard With Sceptre 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800184
+    m_Localized: "Wizard With Sceptre 3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800185
+    m_Localized: "Prostrate"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800186
+    m_Localized: "Spider Man"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800187
+    m_Localized: "Sisyphus"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800188
+    m_Localized: "Playing Guitar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800189
+    m_Localized: "Arms Up Pose 001"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800190
+    m_Localized: "Summoning Pose"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800191
+    m_Localized: "Archer Leap"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800192
+    m_Localized: "Cl Fight 01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800193
+    m_Localized: "Gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800194
+    m_Localized: "Gun 2 Female"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800195
+    m_Localized: "Gun 2 Male"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800196
+    m_Localized: "Gun 3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800197
+    m_Localized: "Warhammer 01"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800198
+    m_Localized: "Boxing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800199
+    m_Localized: "Hadouken"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800200
+    m_Localized: "Ninja Focus"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800201
+    m_Localized: "Action dance"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800202
+    m_Localized: "Action interact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800203
+    m_Localized: "Action pick up from a table"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800204
+    m_Localized: "Action sit down"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800205
+    m_Localized: "Action stand up from sitting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800206
+    m_Localized: "Block with the sword"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800207
+    m_Localized: "Death fall backwards"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800208
+    m_Localized: "Dodge roll"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800209
+    m_Localized: "Hit knockback"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800210
+    m_Localized: "Hit to the chest"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800211
+    m_Localized: "Hit to the head"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800212
+    m_Localized: "Idle arms folded waiting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800213
+    m_Localized: "Idle crouching"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800214
+    m_Localized: "Idle relaxed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800215
+    m_Localized: "Idle sitting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800216
+    m_Localized: "Idle talking"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800217
+    m_Localized: "Idle with a sword"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800218
+    m_Localized: "Idle zombie"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800219
+    m_Localized: "Jump in the air"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800220
+    m_Localized: "Jump landing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800221
+    m_Localized: "Jump take off"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800222
+    m_Localized: "Move climb up 1 m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800223
+    m_Localized: "Move get up from the ground"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800224
+    m_Localized: "Punch cross right 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800225
+    m_Localized: "Punch hook right 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800226
+    m_Localized: "Punch jab left 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800227
+    m_Localized: "Run jog forwards"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800228
+    m_Localized: "Run sprint"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800229
+    m_Localized: "Strike zombie scratch"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800230
+    m_Localized: "Sword slash"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800231
+    m_Localized: "Walk carrying"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800232
+    m_Localized: "Walk crouched forwards"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800233
+    m_Localized: "Walk formal"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800234
+    m_Localized: "Walk forwards"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800235
+    m_Localized: "Walk zombie forwards"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800236
+    m_Localized: "Pose does not match this skeleton"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800237
+    m_Localized: "Pose file \u00b7 "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800238
+    m_Localized: "Pose library"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800239
+    m_Localized: "Pose library \u00b7 "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800240
+    m_Localized: "Pose library"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800241
+    m_Localized: "Previous category"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800242
+    m_Localized: "Previous frame"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800243
+    m_Localized: "Previous page"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800244
+    m_Localized: "Redo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800245
+    m_Localized: "Refresh"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800246
+    m_Localized: "Release the model before posing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800247
+    m_Localized: "Reset"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800248
+    m_Localized: "Reset all"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800249
+    m_Localized: "Reset joint"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800250
+    m_Localized: "Reset pose"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800251
+    m_Localized: "        Rig   \u00b7   F8"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800252
+    m_Localized: "Rig Lab"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800253
+    m_Localized: "Rig Lab"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800254
+    m_Localized: "Rig Lab \u00b7 Open a skinned GLB / VRM"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800255
+    m_Localized: "Rig Lab \u00b7 Pose and wind"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800256
+    m_Localized: "Saved"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800257
+    m_Localized: "Saved to Media Library / Rig Poses / "
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800258
+    m_Localized: "Save a pose or a frame here"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800259
+    m_Localized: "Save current frame"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800260
+    m_Localized: "Save frame"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800261
+    m_Localized: "Save pose"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800262
+    m_Localized: "Scan Media Library / Rig Poses"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800263
+    m_Localized: "Scrub to pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800264
+    m_Localized: "Scrub to pause. Sketches remember this frame."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800265
+    m_Localized: "Seated"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800266
+    m_Localized: "Select a joint to mark a dynamic chain."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800267
+    m_Localized: "Set body region before selecting a pose."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800268
+    m_Localized: "Show rig"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800269
+    m_Localized: "Sports"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800270
+    m_Localized: "Standing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800271
+    m_Localized: "Stiffness"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800272
+    m_Localized: "Strength"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800273
+    m_Localized: "Switch model"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800274
+    m_Localized: "Timed out"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800275
+    m_Localized: "Trigger to select, grip to rotate"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800276
+    m_Localized: "Turn off to allow clipping"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800277
+    m_Localized: "Undo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800278
+    m_Localized: "Upper"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800279
+    m_Localized: "VRM springs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800280
+    m_Localized: "Wind direction \u00b7 Drag"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800281
+    m_Localized: "Wind in"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800282
+    m_Localized: "Wind off"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800283
+    m_Localized: "Wind on"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800284
+    m_Localized: "Wind out"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800285
+    m_Localized: "Wind simulation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800286
+    m_Localized: "Wind strength"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

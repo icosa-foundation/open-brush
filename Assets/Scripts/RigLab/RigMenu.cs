@@ -184,7 +184,7 @@ namespace TiltBrush
                 if (!open)
                 {
                     var launch = Launcher;
-                    if (Button(launch, RigText.Pick("        Rig   ·   F8", "        骨骼   ·   F8"), true))
+                    if (Button(launch, RigText.Get("RIGLAB_RIG_F8"), true))
                         Toggle();
                     GUI.color = Dark;
                     GUI.DrawTexture(new Rect(launch.x + 12, launch.y + 6, 26, 26), MakeIcon());
@@ -199,33 +199,33 @@ namespace TiltBrush
                 Box(window, Dark, 14);
                 Box(R(17, 16, 34, 34), Deep, 9);
                 GUI.DrawTexture(R(20, 19, 28, 28), MakeIcon());
-                Label(R(61, 11, 155, 42), RigText.Pick("Rig Lab", "骨骼工作室"), 20, Light, true);
+                Label(R(61, 11, 155, 42), RigText.Get("RIGLAB_DESKTOP_TITLE"), 20, Light, true);
                 if (importFiles != null)
                 {
                     DrawImportFiles(window);
                     return;
                 }
-                if(Button(R(188,16,127,32),RigText.Pick("Pose library","姿势库"),bookOpen)) { bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
+                if(Button(R(188,16,127,32),RigText.Get("RIGLAB_POSE_LIBRARY"),bookOpen)) { bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
                 if (Button(R(325, 16, 53, 32), "F8  ×"))
                 {
                     Toggle();
                     return;
                 }
-                if (Button(R(18, 63, 132, 36), RigText.Pick("+ Import", "＋ 导入模型"), false, true))
+                if (Button(R(18, 63, 132, 36), RigText.Get("RIGLAB_IMPORT_MODEL"), false, true))
                     PickFile();
-                if (Button(R(158, 63, 106, 36), RigText.Pick("Avatar", "人形示例")))
+                if (Button(R(158, 63, 106, 36), RigText.Get("RIGLAB_AVATAR")))
                     StartLoad(Demo(true));
-                if (Button(R(272, 63, 106, 36), RigText.Pick("Fox", "狐狸示例")))
+                if (Button(R(272, 63, 106, 36), RigText.Get("RIGLAB_FOX")))
                     StartLoad(Demo(false));
                 if (rig == null)
                 {
-                    Label(R(20, 111, 355, 34), RigText.Pick("Open a skinned GLB or VRM", "打开带蒙皮的 GLB 或 VRM"), 16, Light, true);
-                    Label(R(20, 145, 358, 26), RigText.Pick("Or add a glTF from the library and press F8.", "也可从素材库导入 glTF，再按 F8 选择模型。"), 14, Muted);
-                    if (Button(R(18, 184, 360, 34), RigText.Pick("Find rigs in the scene", "查找场景中的骨骼模型")))
+                    Label(R(20, 111, 355, 34), RigText.Get("RIGLAB_OPEN_A_SKINNED_GLB_OR_VRM"), 16, Light, true);
+                    Label(R(20, 145, 358, 26), RigText.Get("RIGLAB_OR_ADD_A_GLTF_FROM_THE_LIBRARY_AND_PRESS_F8"), 14, Muted);
+                    if (Button(R(18, 184, 360, 34), RigText.Get("RIGLAB_FIND_RIGS_IN_THE_SCENE")))
                     {
                         Cycle(1);
                         if (rig == null)
-                            Notice(RigText.Pick("No skinned models in the scene", "场景里还没有带蒙皮的模型"));
+                            Notice(RigText.Get("RIGLAB_NO_SKINNED_MODELS_IN_THE_SCENE"));
                     }
                 }
                 else if (rig.Live)
@@ -247,14 +247,14 @@ namespace TiltBrush
                         return;
                     }
                     Box(R(18, 152, 360, 1), Raised);
-                    Label(R(19, 160, 132, 30), RigText.Pick("Bones  /  ", "骨架  /  ") + rig.joints.Count, 15, Light, true);
-                    if (Button(R(151, 160, 116, 29), onlyDynamic ? RigText.Pick("All bones", "全部骨骼") : RigText.Pick("Dynamic  ", "动态骨  ") + dynCount, onlyDynamic))
+                    Label(R(19, 160, 132, 30), RigText.Get("RIGLAB_BONE_COUNT_PREFIX") + rig.joints.Count, 15, Light, true);
+                    if (Button(R(151, 160, 116, 29), onlyDynamic ? RigText.Get("RIGLAB_ALL_BONES") : RigText.Get("RIGLAB_DYNAMIC") + dynCount, onlyDynamic))
                     {
                         onlyDynamic = !onlyDynamic;
                         first = 0;
                         RefreshList();
                     }
-                    if (Button(R(275, 160, 103, 29), showBones ? RigText.Pick("Hide rig", "隐藏骨架") : RigText.Pick("Show rig", "显示骨架"), showBones))
+                    if (Button(R(275, 160, 103, 29), showBones ? RigText.Get("RIGLAB_HIDE_RIG") : RigText.Get("RIGLAB_SHOW_RIG"), showBones))
                         showBones = !showBones;
                     Box(R(18, 197, 360, 136), Surface, 8);
                     for (int n = 0; n < Rows && n + first < visible.Count; n++)
@@ -272,12 +272,12 @@ namespace TiltBrush
                         Disc(joint, 3, sel ? Dark : j.dynamic ? Light : Muted);
                         Label(R(43 + dx, 200 + n * 26, 266 - dx, 26), j.label, 14, sel ? Dark : Light, sel);
                         if (j.dynamic)
-                            Label(R(307, 200 + n * 26, 47, 26), RigText.Pick("Dyn", "动态"), 12, sel ? Dark : Light, false, TextAnchor.MiddleRight);
+                            Label(R(307, 200 + n * 26, 47, 26), RigText.Get("RIGLAB_DYN"), 12, sel ? Dark : Light, false, TextAnchor.MiddleRight);
                         if (GUI.Button(line, GUIContent.none, GUIStyle.none))
                             SelectJoint(id);
                     }
                     if (visible.Count == 0)
-                        Label(R(34, 232, 334, 60), RigText.Pick("Select a joint to mark a dynamic chain.", "未检测到动态骨，可选中关节后手动指定。"), 14, Muted);
+                        Label(R(34, 232, 334, 60), RigText.Get("RIGLAB_SELECT_A_JOINT_TO_MARK_A_DYNAMIC_CHAIN"), 14, Muted);
                     if (visible.Count > Rows)
                     {
                         float pos = first / (float)(visible.Count - Rows);
@@ -286,7 +286,7 @@ namespace TiltBrush
                         Down(R(357, 211, 21, 105), Drag.Scroll);
                     }
                     Label(R(20, 339, 225, 32), rig.Current.label, 15, Light, true);
-                    if (Button(R(240, 342, 138, 29), rig.Current.dynamic ? RigText.Pick("Clear chain", "取消这条动态链") : RigText.Pick("Make dynamic", "设为动态链"), rig.Current.dynamic))
+                    if (Button(R(240, 342, 138, 29), rig.Current.dynamic ? RigText.Get("RIGLAB_CLEAR_CHAIN") : RigText.Get("RIGLAB_MAKE_DYNAMIC"), rig.Current.dynamic))
                     {
                         Remember();
                         rig.Chain(rig.Selected, !rig.Current.dynamic);
@@ -300,49 +300,49 @@ namespace TiltBrush
                         Track(R(52, y, 256, 27), Drag.X + i, .5f + v / 360, Axis[i], true);
                         Label(R(319, y, 55, 27), v.ToString("0") + "°", 14, Light, false, TextAnchor.MiddleRight);
                     }
-                    if (Button(R(18, 469, 72, 31), RigText.Pick("Undo", "撤销")))
+                    if (Button(R(18, 469, 72, 31), RigText.Get("RIGLAB_UNDO")))
                         Restore(false);
-                    if (Button(R(97, 469, 72, 31), RigText.Pick("Redo", "重做")))
+                    if (Button(R(97, 469, 72, 31), RigText.Get("RIGLAB_REDO")))
                         Restore(true);
-                    if (Button(R(176, 469, 96, 31), RigText.Pick("Reset joint", "复位关节")))
+                    if (Button(R(176, 469, 96, 31), RigText.Get("RIGLAB_RESET_JOINT")))
                     {
                         Remember();
                         rig.Current.offset = Vector3.zero;
                         rig.ResetMotion();
                     }
-                    if (Button(R(279, 469, 99, 31), RigText.Pick("Reset all", "复位全身")))
+                    if (Button(R(279, 469, 99, 31), RigText.Get("RIGLAB_RESET_ALL")))
                     {
                         Remember();
                         rig.ResetAll();
                     }
                     Box(R(18, 514, 360, 1), Raised);
-                    Label(R(18, 523, 102, 34), RigText.Pick("Dynamics", "动态骨骼"), 16, Light, true);
-                    if (Button(R(126, 524, 96, 31), rig.WindOn ? RigText.Pick("Wind on", "风力  开") : RigText.Pick("Wind off", "风力  关"), rig.WindOn))
+                    Label(R(18, 523, 102, 34), RigText.Get("RIGLAB_DYNAMICS"), 16, Light, true);
+                    if (Button(R(126, 524, 96, 31), rig.WindOn ? RigText.Get("RIGLAB_WIND_ON") : RigText.Get("RIGLAB_WIND_OFF"), rig.WindOn))
                     {
                         Remember();
                         rig.WindOn = !rig.WindOn;
                         rig.ResetMotion();
                     }
-                    if (Button(R(230, 524, 148, 31), rig.Collision ? RigText.Pick("Collision on", "碰撞  开 · 防穿模") : RigText.Pick("Collision off", "碰撞  关 · 可穿模"), rig.Collision))
+                    if (Button(R(230, 524, 148, 31), rig.Collision ? RigText.Get("RIGLAB_COLLISION_ON") : RigText.Get("RIGLAB_COLLISION_OFF"), rig.Collision))
                     {
                         Remember();
                         rig.Collision = !rig.Collision;
                         rig.ResetMotion();
                     }
                     Globe(R(22, 569, 114, 114));
-                    Label(R(148, 565, 100, 26), RigText.Pick("Strength", "风力"), 14, Light);
+                    Label(R(148, 565, 100, 26), RigText.Get("RIGLAB_STRENGTH"), 14, Light);
                     Label(R(304, 565, 71, 26), Mathf.RoundToInt(rig.Wind * 100) + "%", 14, Light, true, TextAnchor.MiddleRight);
                     Track(R(152, 592, 218, 23), Drag.Strength, rig.Wind, Light);
-                    Label(R(148, 623, 107, 26), RigText.Pick("Stiffness", "回弹强度"), 14, Light);
+                    Label(R(148, 623, 107, 26), RigText.Get("RIGLAB_STIFFNESS"), 14, Light);
                     Label(R(304, 623, 71, 26), Mathf.RoundToInt(rig.Stiffness * 100) + "%", 14, Muted, false, TextAnchor.MiddleRight);
                     Track(R(152, 649, 218, 23), Drag.Spring, rig.Stiffness, Muted);
-                    Label(R(18, 687, 123, 28), RigText.Pick("Drag to aim", "拖球调风向"), 13, Muted, false, TextAnchor.MiddleCenter);
-                    if (Button(R(149, 684, 70, 30), RigText.Pick("Flip", "反向")))
+                    Label(R(18, 687, 123, 28), RigText.Get("RIGLAB_DRAG_TO_AIM"), 13, Muted, false, TextAnchor.MiddleCenter);
+                    if (Button(R(149, 684, 70, 30), RigText.Get("RIGLAB_FLIP")))
                     {
                         Remember();
                         rig.Direction = -rig.Direction;
                     }
-                    if (Button(R(227, 684, 151, 30), RigText.Pick("Auto-detect", "恢复自动识别")))
+                    if (Button(R(227, 684, 151, 30), RigText.Get("RIGLAB_AUTO_DETECT")))
                     {
                         Remember();
                         foreach (var j in rig.joints)
@@ -351,22 +351,22 @@ namespace TiltBrush
                         RefreshList();
                     }
                     Box(R(18, 728, 360, 1), Raised);
-                    if (Button(R(18, 742, 84, 32), RigText.Pick("Frame F", "居中  F")))
+                    if (Button(R(18, 742, 84, 32), RigText.Get("RIGLAB_FRAME_F")))
                         FaceView();
-                    if (Button(R(110, 742, 84, 32), RigText.Pick("Save pose", "存姿态")))
+                    if (Button(R(110, 742, 84, 32), RigText.Get("RIGLAB_SAVE_POSE")))
                         Preset(true);
-                    if (Button(R(202, 742, 84, 32), RigText.Pick("Load pose", "读姿态")))
+                    if (Button(R(202, 742, 84, 32), RigText.Get("RIGLAB_LOAD_POSE")))
                         Preset(false);
-                    if (Button(R(294, 742, 84, 32), rig.Running ? RigText.Pick("Pause", "暂停") : rig.Duration>0 ? RigText.Pick("Play", "播动画") : RigText.Pick("No clip", "无动画"), rig.Running))
+                    if (Button(R(294, 742, 84, 32), rig.Running ? RigText.Get("RIGLAB_PAUSE") : rig.Duration>0 ? RigText.Get("RIGLAB_PLAY_ANIMATION") : RigText.Get("RIGLAB_NO_CLIP"), rig.Running))
                     {
                         rig.TogglePlayback();
                     }
-                    Label(R(18, 778, 362, 28), (rig.Running ? RigText.Pick("Pause the animation to edit", "动画播放中 · 暂停后编辑") : (rig.HasMetadata ? RigText.Pick("VRM springs", "VRM 弹簧骨") : RigText.Pick("Auto-detected", "骨名与层级识别")) + RigText.Pick("   /   Colliders ", "   /   碰撞体 ") + rig.ColliderCount + "   /   " + (Eye.transform.InverseTransformDirection(rig.Direction).z > 0 ? RigText.Pick("Wind in", "风向屏内") : RigText.Pick("Wind out", "风向屏外"))), 12, Muted, false, TextAnchor.MiddleCenter);
+                    Label(R(18, 778, 362, 28), (rig.Running ? RigText.Get("RIGLAB_PAUSE_THE_ANIMATION_TO_EDIT") : (rig.HasMetadata ? RigText.Get("RIGLAB_VRM_SPRINGS") : RigText.Get("RIGLAB_AUTO_DETECTED")) + RigText.Get("RIGLAB_COLLIDERS") + rig.ColliderCount + "   /   " + (Eye.transform.InverseTransformDirection(rig.Direction).z > 0 ? RigText.Get("RIGLAB_WIND_IN") : RigText.Get("RIGLAB_WIND_OUT"))), 12, Muted, false, TextAnchor.MiddleCenter);
                     var help = new Rect((window.x - 482) / 2, Screen.height / Scale - 57, 482, 37);
                     if (help.x > 0)
                     {
                         Box(help, Dark, 10);
-                        Label(help, RigText.Pick("Drag ring  ·  Right orbit  ·  Middle pan  ·  Wheel zoom", "点关节  ·  拖色环旋转  ·  右键转模型  ·  中键平移  ·  滚轮缩放"), 14, Light, false, TextAnchor.MiddleCenter);
+                        Label(help, RigText.Get("RIGLAB_DRAG_RING_RIGHT_ORBIT_MIDDLE_PAN_WHEEL_ZOOM"), 14, Light, false, TextAnchor.MiddleCenter);
                     }
                 }
                 if (busy || Time.unscaledTime < noticeUntil)

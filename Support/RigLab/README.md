@@ -10,7 +10,7 @@ Rig Lab adds character posing to Open Brush. Open it from the Labs panel in adva
 
 ## Pose library
 
-The F8 window and a detachable VR panel share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. The two binary resources in StreamingAssets/RigLab contain the CC0 collection and the localized panel labels. See THIRD_PARTY_NOTICES.md for attribution.
+The F8 window and a detachable VR panel share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. The archive in `StreamingAssets/RigLab` supplies the CC0 samples and thumbnails. The Open Brush Strings table supplies the pose names and interface text, including the TextMeshPro labels in VR. See THIRD_PARTY_NOTICES.md for attribution.
 
 ## Simulation
 

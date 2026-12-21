@@ -13,12 +13,13 @@ namespace TiltBrush
     {
         internal class Entry
         {
-            public string id,en,zh,author;
+            public string id, author;
             public int group;
             public int[] src,icon;
             public string path;
             public string SampleFile => $"{id}{(group == 6 ? ".glb" : ".bvh")}";
-            public string Name=>RigText.Pick(en,zh);
+            public string Name => group < 7 ? RigText.Get($"RIGLAB_POSE_{id.ToUpperInvariant().Replace("-", "_")}")
+                                             : Path.GetFileNameWithoutExtension(path);
             public Texture2D thumb;
             public MotionData cache;
             public string error;
@@ -36,16 +37,31 @@ namespace TiltBrush
         static string BookDir=>Path.Combine(
             App.MediaLibraryPath(),"Rig Poses");
         static string FavoritesPath=>Path.Combine(BookDir,"favorites.txt");
-        static string[] groups={"Favorites","Seated","Sports","Standing","Drama","Combat","Motions","Saved","Imports"};
-        static string[] zhGroups={"收藏","坐姿","运动","站姿","剧情","战斗","动画","我的","导入"};
-        static string[] parts={"Full","Upper","Lower","Hands"};
-        static string[] zhParts={"全身","上身","下身","手势"};
+        static readonly string[] groups =
+        {
+                "RIGLAB_FAVORITES",
+                "RIGLAB_SEATED",
+                "RIGLAB_SPORTS",
+                "RIGLAB_STANDING",
+                "RIGLAB_DRAMA",
+                "RIGLAB_COMBAT",
+                "RIGLAB_MOTIONS",
+                "RIGLAB_SAVED",
+                "RIGLAB_IMPORTS"
+        };
+        static readonly string[] parts =
+        {
+                "RIGLAB_FULL",
+                "RIGLAB_UPPER",
+                "RIGLAB_LOWER",
+                "RIGLAB_HANDS"
+        };
         internal int Pages=>Math.Max(1,(entries.Count+PageSize-1)/PageSize);
         internal Entry Card(int i)=>page*PageSize+i<entries.Count?entries[page*PageSize+i]:null;
-        internal string GroupName=>RigText.Pick(groups[category],zhGroups[category]);
-        internal string PartName=>RigText.Pick(parts[rig?.part??0],zhParts[rig?.part??0]);
+        internal string GroupName=>RigText.Get(groups[category]);
+        internal string PartName=>RigText.Get(parts[rig?.part??0]);
         internal bool Starred=>rig?.motionId!=null&&stars.Contains(rig.motionId);
-        internal string CurrentTitle=>catalog.Find(e=>e.id==rig?.motionId)?.Name??(rig?.HasAnimation==true?RigText.Pick("Model clip","自带动画"):RigText.Pick("Choose a pose","请选择姿势"));
+        internal string CurrentTitle=>catalog.Find(e=>e.id==rig?.motionId)?.Name??(rig?.HasAnimation==true?RigText.Get("RIGLAB_MODEL_CLIP"):RigText.Get("RIGLAB_CHOOSE_A_POSE"));
         internal void BookNotice(string msg){
             Notice(msg);
             if(NativePanels&&ControllerConsoleScript.m_Instance)ControllerConsoleScript.m_Instance.AddNewLine(msg);
@@ -95,8 +111,7 @@ namespace TiltBrush
                     if(path.EndsWith(".pose.json",StringComparison.OrdinalIgnoreCase))continue;
                     string ext=Path.GetExtension(path).ToLowerInvariant();
                     if(!new[]{".bvh",".vrma",".vpd",".glb",".json"}.Contains(ext))continue;
-                    string name=Path.GetFileNameWithoutExtension(path);
-                    catalog.Add(new Entry{id="user/"+Path.GetFileName(path),group=ext==".json"?7:8,en=name,zh=name,path=path});
+                    catalog.Add(new Entry{id="user/"+Path.GetFileName(path),group=ext==".json"?7:8,path=path});
                 }
                 ListGroup(category,false);
                 foreach(var r in rigs){
@@ -186,7 +201,7 @@ namespace TiltBrush
             tex.SetPixels32(pixels);tex.Apply(true,true);return tex;
         }
         void RequireHuman(){
-            if(rig==null||rig.human==null||!rig.human.Valid)throw new InvalidDataException(RigText.Pick("Choose a humanoid model","请先选中支持的人形骨架"));
+            if(rig==null||rig.human==null||!rig.human.Valid)throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_HUMANOID_MODEL"));
         }
         internal void Choose(Entry e)
         {
@@ -194,7 +209,7 @@ namespace TiltBrush
             RequireHuman();
             var m=Decode(e);
             if(!Enumerable.Range(0,Anatomy.Count).Any(i=>m.mapped[i]&&Anatomy.Includes(i,rig.part)))
-                throw new InvalidDataException(RigText.Pick("Choose another body region","该姿势不包含所选部位"));
+                throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_ANOTHER_BODY_REGION"));
             Remember();
             rig.libraryMotion=m;rig.motionId=e.id;rig.cursor=0;
             rig.SampleLibrary();rig.ResetMotion();
@@ -209,7 +224,7 @@ namespace TiltBrush
             var path=Path.Combine(BookDir,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".json");
             using(var f=new StreamWriter(new FileStream(path,FileMode.CreateNew),new UTF8Encoding(false)))f.Write(RigMotionReader.Save(data));
             OpenBook();ListGroup(7);
-            BookNotice(RigText.Pick("Frame saved in My poses","已保存当前帧到「我的」"));
+            BookNotice(RigText.Get("RIGLAB_FRAME_SAVED_IN_MY_POSES"));
         }
         void ImportMotion(string path)
         {
@@ -236,16 +251,16 @@ namespace TiltBrush
                     case 7:ListGroup(category+1);return;
                     case 8:page=(page+Pages-1)%Pages;return;
                     case 9:page=(page+1)%Pages;return;
-                    case 10:if(Posing)StopGesture(true);Cycle(1);BookNotice(rig==null?RigText.Pick("No rig","未找到模型"):Path.GetFileNameWithoutExtension(rig.file));return;
+                    case 10:if(Posing)StopGesture(true);Cycle(1);BookNotice(rig==null?RigText.Get("RIGLAB_NO_RIG"):Path.GetFileNameWithoutExtension(rig.file));return;
                     case 11:PickFile(true);return;
                     case 12:ListGroup(0);return;
                     case 13:OpenBook();ListGroup(8);return;
                     case 14:ListGroup(7);return;
                 }
-                if(rig==null){Cycle(1);if(rig==null)throw new InvalidDataException(RigText.Pick("Add a model first","请先放入模型"));}
+                if(rig==null){Cycle(1);if(rig==null)throw new InvalidDataException(RigText.Get("RIGLAB_ADD_A_MODEL_FIRST"));}
                 switch(id){
                     case 15:
-                        if(rig.motionId==null)throw new InvalidDataException(RigText.Pick("Choose a card first","先选姿势或动画"));
+                        if(rig.motionId==null)throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_CARD_FIRST"));
                         if(!stars.Add(rig.motionId))stars.Remove(rig.motionId);
                         File.WriteAllLines(FavoritesPath,stars);
                         if(category==0)ListGroup(0,false);
@@ -276,11 +291,11 @@ namespace TiltBrush
                     case 22:Remember();rig.ResetAll();break;
                     case 23:Restore(false);break;
                     case 24:
-                        if(!rig.HasAnimation)throw new InvalidDataException(RigText.Pick("No embedded clip","此模型没有自带动画"));
+                        if(!rig.HasAnimation)throw new InvalidDataException(RigText.Get("RIGLAB_NO_EMBEDDED_CLIP"));
                         Remember();rig.libraryMotion=null;rig.motionId=null;rig.cursor=0;rig.Play();break;
                     case 25:case 26:Seek((rig.cursor+(id==25?-1:1)*(rig.libraryMotion?.dt??1f/30))/Mathf.Max(.001f,rig.Duration));break;
                 }
-            }catch(Exception ex){BookNotice(RigText.Pick("Pose library · ","姿势库 · ")+ex.Message);}
+            }catch(Exception ex){BookNotice(RigText.Get("RIGLAB_POSE_LIBRARY_ERROR_PREFIX")+ex.Message);}
         }
         internal float Progress=>rig!=null&&rig.Duration>0?rig.cursor/rig.Duration:0;
         internal void Seek(float t){if(rig!=null&&rig.Duration>0)rig.Timeline(t);}

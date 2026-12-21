@@ -176,7 +176,7 @@ namespace TiltBrush
     {
         protected override void Awake()
         {
-            m_DescriptionText = RigText.Pick("Rig Lab · Pose and wind", "骨骼与风力  /  Rig Lab");
+            m_LocalizedDescription = new UnityEngine.Localization.LocalizedString("Strings", "RIGLAB_RIG_LAB_POSE_AND_WIND");
             m_AtlasTexture = false;
             m_ButtonTexture = RigLab.MakeIcon();
             base.Awake();

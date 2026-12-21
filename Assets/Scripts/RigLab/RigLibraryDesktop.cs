@@ -15,16 +15,15 @@ namespace TiltBrush
         {
             Rect R(float x,float y,float w,float h)=>new Rect(window.x+x,window.y+y,w,h);
             void B(int id,float x,float y,float w,string name,bool selected=false)=>ActionButton(id,R(x,y,w,33),name,selected);
-            string T(string a,string b)=>RigText.Pick(a,b);
             for(int i=0;i<9;i++){
                 int group=new[]{3,1,2,4,5,6,0,7,8}[i];
                 float x=18+(i%5)*73;
-                if(Button(R(x,151+37*(i/5),68,32),T(groups[group],zhGroups[group]),category==group,false,12)){
+                if(Button(R(x,151+37*(i/5),68,32),RigText.Get(groups[group]),category==group,false,12)){
                     if(group>=7)OpenBook();
                     ListGroup(group);
                 }
             }
-            B(11,310,188,68,T("+ File","＋文件"));
+            B(11,310,188,68,RigText.Get("RIGLAB_FILE"));
             for(int i=0;i<PageSize;i++){
                 var e=Card(i);if(e==null)break;
                 var r=R(18+i%3*122,232+i/3*135,115,128);
@@ -41,14 +40,14 @@ namespace TiltBrush
                 if(GUI.Button(r,GUIContent.none,GUIStyle.none))BookAction(i);
             }
             if(entries.Count==0){
-                Label(R(20,289,356,40),category==0?T("Choose a pose and tap the star","选中姿势后，点星号收藏"):category==7?T("Save a pose or a frame here","点击「存当前帧」保存姿势"):T("Add a BVH, VRMA, VPD or GLB","支持 BVH、VRMA、VPD、GLB"),15,Light,false,TextAnchor.MiddleCenter);
-                B(11,120,345,156,T("Import motion","导入姿势或动画"));
+                Label(R(20,289,356,40),category==0?RigText.Get("RIGLAB_CHOOSE_A_POSE_AND_TAP_THE_STAR"):category==7?RigText.Get("RIGLAB_SAVE_A_POSE_OR_A_FRAME_HERE"):RigText.Get("RIGLAB_ADD_A_BVH_VRMA_VPD_OR_GLB"),15,Light,false,TextAnchor.MiddleCenter);
+                B(11,120,345,156,RigText.Get("RIGLAB_IMPORT_MOTION"));
             }
             B(8,18,506,45,"‹");B(9,159,506,45,"›");
             Label(R(65,506,90,33),(page+1)+" / "+Pages,15,Light,true,TextAnchor.MiddleCenter);
-            B(15,212,506,59,Starred?"★":"☆",Starred);B(16,279,506,99,T("Save frame","存当前帧"));
-            B(17,18,551,82,PartName,true);B(18,108,551,82,T("Mirror","镜像"),rig.mirror);
-            B(19,198,551,86,T("Ground","落地"),rig.ground);B(23,292,551,86,T("Undo","撤销"));
+            B(15,212,506,59,Starred?"★":"☆",Starred);B(16,279,506,99,RigText.Get("RIGLAB_SAVE_FRAME"));
+            B(17,18,551,82,PartName,true);B(18,108,551,82,RigText.Get("RIGLAB_MIRROR_BUTTON"),rig.mirror);
+            B(19,198,551,86,RigText.Get("RIGLAB_GROUND"),rig.ground);B(23,292,551,86,RigText.Get("RIGLAB_UNDO"));
             Label(R(18,592,218,32),CurrentTitle,14,Light,true);
             Label(R(236,592,142,32),$"{rig.cursor:0.00} / {rig.Duration:0.00} s",13,Muted,false,TextAnchor.MiddleRight);
             var rail=R(22,625,352,26);
@@ -63,15 +62,15 @@ namespace TiltBrush
                 if(ev.type==EventType.MouseUp)GUIUtility.hotControl=0;
                 ev.Use();
             }
-            B(25,18,660,52,"-1");B(20,77,660,105,rig.Running?T("Pause","暂停"):T("Play","播放"),rig.Running);
-            B(26,189,660,52,"+1");B(21,248,660,130,T("Loop","循环播放"),rig.loop);
-            B(24,18,706,116,T("Clip","自带动画"));B(22,140,706,116,T("Reset","重置"));
-            if(Button(R(262,706,116,33),T("Bones","骨骼微调"),false,false)){
+            B(25,18,660,52,"-1");B(20,77,660,105,rig.Running?RigText.Get("RIGLAB_PAUSE"):RigText.Get("RIGLAB_PLAY"),rig.Running);
+            B(26,189,660,52,"+1");B(21,248,660,130,RigText.Get("RIGLAB_LOOP"),rig.loop);
+            B(24,18,706,116,RigText.Get("RIGLAB_CLIP"));B(22,140,706,116,RigText.Get("RIGLAB_RESET"));
+            if(Button(R(262,706,116,33),RigText.Get("RIGLAB_BONES"),false,false)){
                 if(rig.Running)rig.Pause();
                 showBones=true;bookOpen=false;
             }
-            Label(R(18,753,360,26),T("Set body region before selecting a pose.","先选全身、上身、下身或手势，再点缩略图。"),13,Light);
-            Label(R(18,780,360,24),T("Scrub to pause. Sketches remember this frame.","拖动时间轴暂停，保存作品时记住当前帧。"),12,Muted);
+            Label(R(18,753,360,26),RigText.Get("RIGLAB_SET_BODY_REGION_BEFORE_SELECTING_A_POSE"),13,Light);
+            Label(R(18,780,360,24),RigText.Get("RIGLAB_SCRUB_TO_PAUSE_SKETCHES_REMEMBER_THIS_FRAME"),12,Muted);
         }
         void ActionButton(int id,Rect r,string name,bool active){if(Button(r,name,active))BookAction(id);}
     }

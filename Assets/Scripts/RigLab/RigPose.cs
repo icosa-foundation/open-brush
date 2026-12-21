@@ -103,7 +103,7 @@ namespace TiltBrush
                    dynamics.Length != bones.Length || wind.Length != 5 || (local!=null&&(local.Length!=bones.Length*3||local.Any(x=>float.IsNaN(x)||Math.Abs(x)>100000))) ||
                    (scales != null && (scales.Length != bones.Length * 3 || scales.Any(x => float.IsNaN(x) || Mathf.Abs(x) > 1e7f))) ||
                    angles.Concat(wind).Any(v => float.IsNaN(v) || float.IsInfinity(v) || Mathf.Abs(v) > 360))
-                    throw new InvalidDataException(RigText.Pick("Pose does not match this skeleton", "骨架或姿态数据不匹配"));
+                    throw new InvalidDataException(RigText.Get("RIGLAB_POSE_DOES_NOT_MATCH_THIS_SKELETON"));
             }
             public void Apply(RigModel r)
             {
@@ -169,23 +169,23 @@ namespace TiltBrush
                 if (save)
                 {
                     File.WriteAllText(path, JsonConvert.SerializeObject(new Pose(rig), Formatting.Indented));
-                    Notice(RigText.Pick("Saved to Media Library / Rig Poses / ", "已保存到 Media Library / Rig Poses / ") + Path.GetFileName(path));
+                    Notice(RigText.Get("RIGLAB_SAVED_TO_MEDIA_LIBRARY_RIG_POSES") + Path.GetFileName(path));
                 }
                 else
                 {
                     if (!File.Exists(path))
                     {
-                        Notice(RigText.Pick("No pose saved for this model", "这个模型还没有保存过姿态"));
+                        Notice(RigText.Get("RIGLAB_NO_POSE_SAVED_FOR_THIS_MODEL"));
                         return;
                     }
                     var p = JsonConvert.DeserializeObject<Pose>(File.ReadAllText(path));
                     Remember();
                     p.Apply(rig);
                     RefreshList();
-                    Notice(RigText.Pick("Loaded pose and wind", "已读取姿态和风场"));
+                    Notice(RigText.Get("RIGLAB_LOADED_POSE_AND_WIND"));
                 }
             }
-            catch (Exception e) { Notice(RigText.Pick("Pose file · ", "姿态文件 · ") + e.Message); }
+            catch (Exception e) { Notice(RigText.Get("RIGLAB_POSE_FILE") + e.Message); }
         }
     }
 }

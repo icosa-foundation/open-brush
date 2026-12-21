@@ -99,7 +99,7 @@ namespace TiltBrush
         bool dragging;
         protected override void Awake()
         {
-            m_DescriptionText = RigText.Pick("Wind direction · Drag", "风向  ·  按住并拖动");
+            m_DescriptionText = RigText.Get("RIGLAB_WIND_DIRECTION_DRAG");
             m_HoldFocus = true;
             base.Awake();
             globe = new RigLines(transform, "Wind globe", Color.gray);

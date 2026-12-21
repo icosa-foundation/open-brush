@@ -72,7 +72,7 @@ namespace TiltBrush
                 r = new RigModel(w);
                 if (!r.Live)
                 {
-                    Notice(RigText.Pick("No usable skin joints", "模型没有可用的蒙皮骨骼"));
+                    Notice(RigText.Get("RIGLAB_NO_USABLE_SKIN_JOINTS"));
                     return;
                 }
                 rigs.Add(r);
@@ -146,14 +146,14 @@ namespace TiltBrush
             if (busy)
                 yield break;
             busy = true;
-            Notice(RigText.Pick("Importing  ", "正在导入  ") + Path.GetFileNameWithoutExtension(source));
+            Notice(RigText.Get("RIGLAB_IMPORTING") + Path.GetFileNameWithoutExtension(source));
             yield return null;
             Model model = null;
             try
             {
                 using (var f = new BinaryReader(File.OpenRead(source)))
                     if (f.ReadUInt32() != 0x46546C67 || f.ReadUInt32() != 2 || f.ReadUInt32() != f.BaseStream.Length)
-                        throw new InvalidDataException(RigText.Pick("Choose a complete GLB 2.0 or VRM file", "请选择完整的 GLB 2.0 或 VRM 文件"));
+                        throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_COMPLETE_GLB_2_0_OR_VRM_FILE"));
                 string relative = Path.GetRelativePath(App.ModelLibraryPath(), source).Replace('\\', '/');
                 var path = Path.IsPathRooted(relative) || relative.StartsWith("../", StringComparison.Ordinal)
                     ? CopyToLibrary(source) : relative;
@@ -161,20 +161,20 @@ namespace TiltBrush
                 if (!model.m_Valid)
                     model.LoadModel();
             }
-            catch (Exception e) { Notice(RigText.Pick("Import failed · ", "导入失败 · ") + e.Message); busy = false; yield break; }
+            catch (Exception e) { Notice(RigText.Get("RIGLAB_IMPORT_FAILED") + e.Message); busy = false; yield break; }
             float deadline = Time.realtimeSinceStartup + 90;
             while (!model.m_Valid && !model.Error.HasValue && Time.realtimeSinceStartup < deadline)
                 yield return null;
             if (!model.m_Valid)
             {
-                Notice(RigText.Pick("Load failed · ", "载入失败 · ") + (model.Error?.message ?? RigText.Pick("Timed out", "超时")));
+                Notice(RigText.Get("RIGLAB_LOAD_FAILED") + (model.Error?.message ?? RigText.Get("RIGLAB_TIMED_OUT")));
                 busy = false;
                 yield break;
             }
             try
             {
                 if (!model.m_ModelParent.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(s => s.bones.Length > 0))
-                    throw new InvalidDataException(RigText.Pick("No skin joints. Check export settings.", "没有蒙皮骨骼，请检查导出选项"));
+                    throw new InvalidDataException(RigText.Get("RIGLAB_NO_SKIN_JOINTS_CHECK_EXPORT_SETTINGS"));
                 var cam = Eye;
                 var spawn = TrTransform.TRS(cam.transform.position + cam.transform.forward * 8, cam.transform.rotation, 1);
                 var cmd = new CreateWidgetCommand(WidgetManager.m_Instance.ModelWidgetPrefab, spawn, null, true);
@@ -188,11 +188,11 @@ namespace TiltBrush
                 WidgetManager.m_Instance.WidgetsDormant = false;
                 var r = new RigModel(w) { DemoSource = source == Demo(true) || source == Demo(false) ? source : null };
                 if (!r.Live)
-                    throw new InvalidDataException(RigText.Pick("No editable joints", "没有可编辑的关节"));
+                    throw new InvalidDataException(RigText.Get("RIGLAB_NO_EDITABLE_JOINTS"));
                 rigs.Add(r);
                 SelectRig(r);
                 FaceView();
-                Notice(RigText.Pick("Loaded  ", "已载入  ") + r.joints.Count + RigText.Pick(" joints  ·  ", " 个关节  ·  ") + r.joints.Count(j => j.dynamic) + RigText.Pick(" dynamic bones", " 个动态骨"));
+                Notice(RigText.Get("RIGLAB_LOADED") + r.joints.Count + RigText.Get("RIGLAB_JOINTS") + r.joints.Count(j => j.dynamic) + RigText.Get("RIGLAB_DYNAMIC_BONES"));
             }
             catch (Exception ex) { Debug.LogException(ex); Notice(ex.Message); }
             busy = false;
@@ -282,14 +282,14 @@ namespace TiltBrush
                 Marshal.WriteInt16(dlg.file, 0);
                 dlg.filter = Marshal.StringToHGlobalUni(motion?"Motion (*.bvh;*.vrma;*.vpd;*.glb;*.json)\0*.bvh;*.vrma;*.vpd;*.glb;*.json\0\0":"Rigged models (*.glb;*.vrm)\0*.glb;*.vrm\0\0");
                 dlg.initialDir = Marshal.StringToHGlobalUni(motion?BookDir:App.ModelLibraryPath());
-                dlg.title = Marshal.StringToHGlobalUni(motion?RigText.Pick("Import motion","导入动作"):RigText.Pick("Rig Lab · Open a skinned GLB / VRM", "Rig Lab · 选择带蒙皮的 GLB / VRM"));
+                dlg.title = Marshal.StringToHGlobalUni(motion?RigText.Get("RIGLAB_IMPORT_MOTION_DIALOG"):RigText.Get("RIGLAB_RIG_LAB_OPEN_A_SKINNED_GLB_VRM"));
                 if (GetOpenFileNameW(ref dlg))
                 {
                     var file=Marshal.PtrToStringUni(dlg.file);
                     if(motion)ImportMotion(file);else StartLoad(file);
                 }
                 else if (CommDlgExtendedError() != 0)
-                    Notice(RigText.Pick("File dialog unavailable. Use the library.", "文件窗口无法打开，请使用素材库"));
+                    Notice(RigText.Get("RIGLAB_FILE_DIALOG_UNAVAILABLE_USE_THE_LIBRARY"));
             }
             catch (Exception ex) { if(motion)BookNotice(ex.Message);else Notice(ex.Message); }
             finally
@@ -330,7 +330,7 @@ namespace TiltBrush
             Rect R(float x, float y, float w) => new Rect(window.x + x, window.y + y, w, 32);
             Label(R(18, 58, 360), root, 12, Muted);
             if (importFiles.Length == 0)
-                Label(R(18, 98, 360), RigText.Pick("No compatible files in this folder", "此文件夹中没有可用文件"), 14, Light);
+                Label(R(18, 98, 360), RigText.Get("RIGLAB_NO_COMPATIBLE_FILES_IN_THIS_FOLDER"), 14, Light);
             int rows = Mathf.Max(1, (int)((window.height - 140) / 36));
             for (int i = 0; i < rows && importIndex + i < importFiles.Length; ++i)
             {
@@ -347,7 +347,7 @@ namespace TiltBrush
             }
             float bottom = window.height - 42;
             if (importIndex > 0 && Button(R(18, bottom, 60), "‹")) importIndex -= rows;
-            if (Button(R(100, bottom, 194), RigText.Pick("Cancel", "取消"))) importFiles = null;
+            if (Button(R(100, bottom, 194), RigText.Get("RIGLAB_CANCEL"))) importFiles = null;
             if (importFiles != null && importIndex + rows < importFiles.Length && Button(R(318, bottom, 60), "›"))
                 importIndex += rows;
         }

@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-using System;
-using System.Linq;
-using UnityEngine;
+using System.Collections.Generic;
+using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 
 namespace TiltBrush
 {
     internal static class RigText
     {
-        static int frame = -1;
-        static bool chinese;
-        public static bool Chinese
-        {
-            get
-            {
-                if (frame == Time.frameCount)
-                    return chinese;
-                frame = Time.frameCount;
-                var locale = LocalizationSettings.SelectedLocale;
-                chinese = locale != null
-                    ? locale.Identifier.Code.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
-                    : Application.systemLanguage == SystemLanguage.ChineseSimplified;
-                return chinese;
-            }
-        }
+        // IMGUI and panel refreshes request the same labels repeatedly.
+        static readonly Dictionary<string, string> labels = new();
+        static Locale cachedLocale;
+        public static Locale Locale => LocalizationSettings.SelectedLocale;
 
-        public static string Pick(string english, string simplifiedChinese) =>
-            Chinese ? simplifiedChinese : english;
+        public static string Get(string key)
+        {
+            var locale = Locale;
+            if (cachedLocale != locale)
+            {
+                labels.Clear();
+                cachedLocale = locale;
+            }
+            if (!labels.TryGetValue(key, out var label))
+            {
+                label = LocalizationSettings.StringDatabase.GetLocalizedString("Strings", key);
+                labels[key] = label;
+            }
+            return label;
+        }
     }
 }

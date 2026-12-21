@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-using System;
+using UnityEngine.Localization;
 using System.IO;
-using System.Collections.Generic;
-using System.Linq;
+using TMPro;
 using UnityEngine;
-using Newtonsoft.Json.Linq;
 
 namespace TiltBrush
 {
@@ -12,25 +10,6 @@ namespace TiltBrush
     public sealed partial class RigLab
     {
         internal const BasePanel.PanelType LibraryPanel=(BasePanel.PanelType)20304;
-        static readonly Dictionary<int,Texture2D> wordIcons=new Dictionary<int,Texture2D>();
-        internal static Texture2D Word(int index)
-        {
-            int id=index*2+(RigText.Chinese?1:0);
-            if(wordIcons.TryGetValue(id,out var found)&&found)return found;
-            string path;
-            try { path = RigAsset("BookLabels.bytes"); }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"[RigLab] Cannot load pose labels: {e.Message}");
-                return MakeIcon();
-            }
-            if(!File.Exists(path))return MakeIcon();
-            using var f=new BinaryReader(File.OpenRead(path));
-            for(int i=0;i<id;i++){int skip=f.ReadInt32();f.BaseStream.Position+=skip;}
-            var t=new Texture2D(2,2,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp};
-            t.LoadImage(f.ReadBytes(f.ReadInt32()),true);
-            return wordIcons[id]=t;
-        }
         static GameObject BookQuad(Transform mesh,string title,float x,float y,float width,float height){
             var g=Element(mesh,title,new Vector3(x,y,.043f));
             g.transform.localScale=new Vector3(width,height,.30f);
@@ -72,50 +51,144 @@ namespace TiltBrush
             OpenBook();
             SketchControlsScript.m_Instance.OpenPanelOfType(LibraryPanel,TrTransform.FromTransform(source));
         }
-        internal Texture2D Face(int id,out string tip,out bool chosen){
-            chosen=false;
-            if(id<6){
-                var e=Card(id);
-                if(e==null){tip=RigText.Pick("Empty","空位");return Word(34);}
-                tip=e.Name+(stars.Contains(e.id)?" ★":"");
-                chosen=e.id==rig?.motionId;
-                return Thumb(e)??Word(34);
+        static readonly string[] actionKeys =
+        {
+                "RIGLAB_PREVIOUS_CATEGORY",
+                "RIGLAB_NEXT_CATEGORY",
+                "RIGLAB_PREVIOUS_PAGE",
+                "RIGLAB_NEXT_PAGE",
+                "RIGLAB_SWITCH_MODEL",
+                "RIGLAB_IMPORT_BVH_VRMA_VPD_GLB",
+                "RIGLAB_FAVORITES_TOOLTIP",
+                "RIGLAB_SCAN_MEDIA_LIBRARY_RIG_POSES",
+                "RIGLAB_MY_POSES",
+                "RIGLAB_FAVORITE_SELECTION",
+                "RIGLAB_SAVE_CURRENT_FRAME",
+                "RIGLAB_APPLY_REGION",
+                "RIGLAB_MIRROR",
+                "RIGLAB_ALIGN_FEET",
+                "RIGLAB_PLAY_PAUSE",
+                "RIGLAB_LOOP",
+                "RIGLAB_RESET_POSE",
+                "RIGLAB_UNDO",
+                "RIGLAB_EMBEDDED_ANIMATION",
+                "RIGLAB_PREVIOUS_FRAME",
+                "RIGLAB_NEXT_FRAME"
+        };
+        internal Texture2D Face(int id, out string tip, out string caption, out bool chosen)
+        {
+            chosen = false;
+            caption = "";
+            if (id < PageSize)
+            {
+                var entry = Card(id);
+                if (entry == null)
+                {
+                    tip = RigText.Get("RIGLAB_EMPTY");
+                    return Texture2D.blackTexture;
+                }
+                tip = entry.Name + (stars.Contains(entry.id) ? " ★" : "");
+                chosen = entry.id == rig?.motionId;
+                return Thumb(entry) ?? Texture2D.blackTexture;
             }
-            if(id==27){tip=GroupName+"  "+(page+1)+" / "+Pages;return Word(25+category);}
-            int key=id-6;
-            string[] en={"Previous category","Next category","Previous page","Next page","Switch model","Import BVH / VRMA / VPD / GLB","Favorites","Scan Media Library / Rig Poses","My poses","Favorite selection","Save current frame","Apply region","Mirror","Align feet","Play / pause","Loop","Reset pose","Undo","Embedded animation","Previous frame","Next frame"};
-            string[] zh={"上一分类","下一分类","上一页","下一页","切换模型","导入 BVH / VRMA / VPD / GLB","收藏夹","刷新 Media Library / Rig Poses","我的姿势","收藏当前姿势","保存当前帧","套用范围","左右镜像","脚底落地","播放或暂停","循环播放","姿势复位","撤销","模型自带动画","上一帧","下一帧"};
-            tip=RigText.Pick(en[key],zh[key]);
-            if(id==10&&rig!=null)tip+=" · "+Path.GetFileNameWithoutExtension(rig.file);
-            if(id==8||id==9)tip+="  "+(page+1)+" / "+Pages;
-            if(id==17){tip+=" · "+PartName;if(rig!=null&&rig.part>0)key=21+rig.part;}
-            if(id==20&&rig?.Running==true)key=21;
-            chosen=id==15&&Starred||id==18&&rig?.mirror==true||id==19&&rig?.ground==true||id==21&&rig?.loop==true;
-            return Word(key);
+            if (id == 27)
+            {
+                caption = GroupName;
+                tip = $"{caption}  {page + 1} / {Pages}";
+                return Texture2D.blackTexture;
+            }
+            tip = RigText.Get(actionKeys[id - 6]);
+            caption = id switch
+            {
+                6 or 8 => "‹",
+                7 or 9 => "›",
+                10 => RigText.Get("RIGLAB_MODEL"),
+                11 => RigText.Get("RIGLAB_IMPORT"),
+                13 => RigText.Get("RIGLAB_REFRESH"),
+                15 => "★",
+                16 => RigText.Get("RIGLAB_SAVE_FRAME"),
+                17 => PartName,
+                20 => Rolling ? RigText.Get("RIGLAB_PAUSE") : RigText.Get("RIGLAB_PLAY"),
+                24 => RigText.Get("RIGLAB_CLIP"),
+                25 => "-1",
+                26 => "+1",
+                _ => tip
+            };
+            if (id == 10 && rig != null) tip += $" · {Path.GetFileNameWithoutExtension(rig.file)}";
+            if (id == 8 || id == 9) tip += $"  {page + 1} / {Pages}";
+            if (id == 17) tip += $" · {PartName}";
+            chosen = id == 15 && Starred || id == 18 && rig?.mirror == true ||
+                     id == 19 && rig?.ground == true || id == 21 && rig?.loop == true;
+            return Texture2D.blackTexture;
         }
-        internal bool Rolling=>rig?.Running==true;
+
+        internal static TextMeshPro CreateCaption(Transform button)
+        {
+            // Cancel the non-uniform scale of the button quad so glyphs retain their aspect.
+            float aspect = button.localScale.x / button.localScale.y;
+            var label = new GameObject("Label", typeof(RectTransform)) { layer = button.gameObject.layer };
+            var rect = (RectTransform)label.transform;
+            rect.SetParent(button, false);
+            rect.localPosition = new Vector3(0, 0, -.06f);
+            rect.localScale = new Vector3(.01f / aspect, .01f, .01f);
+            rect.sizeDelta = new Vector2(94 * aspect, 88);
+            var text = label.AddComponent<TextMeshPro>();
+            text.alignment = TextAlignmentOptions.Center;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 60;
+            text.fontSizeMax = 380;
+            text.richText = false;
+            return text;
+        }
+        internal bool Rolling => rig?.Running == true;
         internal string ClockLabel=>rig==null?"":$"{rig.cursor:0.00} / {rig.Duration:0.00} s";
     }
     public sealed class RigOpenBook:BaseButton
     {
-        protected override void Awake(){
-            m_AtlasTexture=false;m_ButtonTexture=RigLab.Word(35);m_DescriptionText=RigText.Pick("Pose library","姿势与动作库");base.Awake();
+        TextMeshPro caption;
+        Locale locale;
+        protected override void Awake()
+        {
+            m_AtlasTexture = false;
+            m_ButtonTexture = Texture2D.blackTexture;
+            caption = RigLab.CreateCaption(transform);
+            RefreshLabel();
+            base.Awake();
+        }
+        void RefreshLabel()
+        {
+            locale = RigText.Locale;
+            caption.text = RigText.Get("RIGLAB_POSES");
+            m_DescriptionText = RigText.Get("RIGLAB_POSE_LIBRARY_TOOLTIP");
+        }
+        void LateUpdate()
+        {
+            if (locale == RigText.Locale) return;
+            RefreshLabel();
+            SetDescriptionText(m_DescriptionText);
         }
         protected override void OnButtonPressed(){RigLab.Instance.ShowLibrary(transform);}
     }
     public sealed class RigCardButton:BaseButton
     {
         public int slot;
-        int revision=-1;bool zh,rolling;
+        int revision=-1; bool rolling;
+        Locale locale;
+        TextMeshPro caption;
         protected override void Awake(){
-            m_AtlasTexture=false;m_ButtonTexture=Texture2D.blackTexture;m_DescriptionText=RigText.Pick("Pose library","姿势库");base.Awake();
+            m_AtlasTexture=false;m_ButtonTexture=Texture2D.blackTexture;m_DescriptionText=RigText.Get("RIGLAB_POSE_LIBRARY");base.Awake();
         }
         protected override void OnButtonPressed(){RigLab.Instance.BookAction(slot==27?12:slot);}
         void LateUpdate(){
             var lab=RigLab.Instance;
-            if(!lab||revision==lab.revision&&zh==RigText.Chinese&&rolling==lab.Rolling)return;
-            revision=lab.revision;zh=RigText.Chinese;rolling=lab.Rolling;
-            var tex=lab.Face(slot,out var label,out var selected);
+            if(!lab||revision==lab.revision&&locale==RigText.Locale&&rolling==lab.Rolling)return;
+            revision=lab.revision;locale=RigText.Locale;rolling=lab.Rolling;
+            var tex=lab.Face(slot,out var label,out var text,out var selected);
+            if (slot >= RigLab.PageSize)
+            {
+                if (!caption) caption = RigLab.CreateCaption(transform);
+                caption.text = text;
+            }
             SetButtonTexture(tex);SetDescriptionText(label);SetButtonSelected(selected);
         }
     }
@@ -123,7 +196,7 @@ namespace TiltBrush
     {
         RigLines lines,knob;
         protected override void Awake(){
-            m_DescriptionText=RigText.Pick("Scrub to pause","拖动定位并暂停");m_HoldFocus=true;base.Awake();
+            m_DescriptionText=RigText.Get("RIGLAB_SCRUB_TO_PAUSE");m_HoldFocus=true;base.Awake();
             lines=new RigLines(transform,"Timeline",Color.gray);
             knob=new RigLines(transform,"Frame",Color.white);
             lines.Tube(new Vector3(-.60f,0,-.026f),new Vector3(.60f,0,-.026f),.009f);
@@ -137,12 +210,14 @@ namespace TiltBrush
         public override void ResetState(){LostFocus();}
         float last=-1;
         int revision=-1;
+        Locale locale;
         float position=-1;
         void LateUpdate(){
             var lab=RigLab.Instance;if(!lab)return;
             knob.obj.transform.localPosition=Vector3.right*((lab.Progress-.5f)*1.2f);
-            if(Time.unscaledTime-last>.16f&&(revision!=lab.revision||position!=lab.Progress)){
+            if(Time.unscaledTime-last>.16f&&(revision!=lab.revision||position!=lab.Progress||locale!=RigText.Locale)){
                 last=Time.unscaledTime;
+                locale=RigText.Locale;
                 revision=lab.revision;position=lab.Progress;
                 SetDescriptionText(lab.CurrentTitle,lab.ClockLabel);
             }

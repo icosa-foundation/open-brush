@@ -89,7 +89,7 @@ namespace TiltBrush
             static void CheckArray(float[] a, int length)
             {
                 if (a == null || a.Length != length || a.Any(x => float.IsNaN(x) || Mathf.Abs(x) > 1e7f))
-                    throw new InvalidDataException(RigText.Pick("Invalid joint coordinates", "无效的关节坐标"));
+                    throw new InvalidDataException(RigText.Get("RIGLAB_INVALID_JOINT_COORDINATES"));
             }
             public void RestoreOn(RigModel r)
             {
@@ -104,13 +104,13 @@ namespace TiltBrush
                 bool MatchesParents(bool mounted) => parents.SequenceEqual(
                     Enumerable.Range(0, n).Select(i => r.PoseParent(i, mounted)));
                 if (version != 1 || parents == null || !(MatchesParents(simulate) || MatchesParents(true)))
-                    throw new InvalidDataException(RigText.Pick("Incompatible hierarchy or version", "骨骼层级或版本不匹配"));
+                    throw new InvalidDataException(RigText.Get("RIGLAB_INCOMPATIBLE_HIERARCHY_OR_VERSION"));
                 for (int i = 0; i < n; i++)
                 {
                     var b = Rot(bind, 4 * i);
                     var q = Rot(rotations, 4 * i);
                     if (Mathf.Abs(Quaternion.Dot(b, b) - 1) > .001f || Mathf.Abs(Quaternion.Dot(q, q) - 1) > .001f)
-                        throw new InvalidDataException(RigText.Pick("Invalid joint rotation", "无效的骨骼旋转"));
+                        throw new InvalidDataException(RigText.Get("RIGLAB_INVALID_JOINT_ROTATION"));
                 }
                 // Apply only after validating the entire record. Keep the FK rotation
                 // separate from the simulated sample, so the wind is never baked twice.
@@ -245,7 +245,7 @@ namespace TiltBrush
                 var data = token.ToObject<SketchPose>();
                 var r = rigs.Find(a => a.widget == w && a.Live) ?? new RigModel(w);
                 if (!r.Live)
-                    throw new InvalidDataException(RigText.Pick("Missing skeleton", "模型缺少蒙皮骨骼"));
+                    throw new InvalidDataException(RigText.Get("RIGLAB_MISSING_SKELETON"));
                 data.RestoreOn(r);
                 if (!rigs.Contains(r))
                     rigs.Add(r);

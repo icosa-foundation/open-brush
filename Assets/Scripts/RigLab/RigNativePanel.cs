@@ -33,8 +33,8 @@ namespace TiltBrush
             obj.SetActive(false);
             var panel = obj.GetComponent<BasePanel>();
             Field<BasePanel>("m_PanelType").SetValue(panel, WindPanel);
-            Field<BasePanel>("m_PanelDescription").SetValue(panel, "骨骼与风力");
-            Field<BasePanel>("m_LocalizedPanelDescription").SetValue(panel, null);
+            Field<BasePanel>("m_PanelDescription").SetValue(panel, "Rig Lab");
+            Field<BasePanel>("m_LocalizedPanelDescription").SetValue(panel, new UnityEngine.Localization.LocalizedString("Strings", "RIGLAB_PANEL_TITLE"));
             // Keep the original baked outline instead of the optional cyan tutorial border.
             Field<BasePanel>("m_PromoBorders").SetValue(panel, Array.Empty<MeshRenderer>());
             panel.ClearBeginFixed();
@@ -50,7 +50,8 @@ namespace TiltBrush
             book.name="RigLibrary";
             var bp=book.GetComponent<BasePanel>();
             Field<BasePanel>("m_PanelType").SetValue(bp,LibraryPanel);
-            Field<BasePanel>("m_PanelDescription").SetValue(bp,"姿势库 / Pose Library");
+            Field<BasePanel>("m_PanelDescription").SetValue(bp, "Pose Library");
+            Field<BasePanel>("m_LocalizedPanelDescription").SetValue(bp, new UnityEngine.Localization.LocalizedString("Strings", "RIGLAB_POSE_LIBRARY"));
             var bookMesh=bp.m_Mesh.transform;
             Object.DestroyImmediate(bookMesh.Find("Slider_CameraMode").gameObject);
             MakeLibraryPanel(bookMesh);
@@ -180,7 +181,7 @@ namespace TiltBrush
                     Cycle(1);
                 if (rig == null)
                 {
-                    ControllerConsoleScript.m_Instance.AddNewLine(RigText.Pick("Add a rigged model from the library first", "请先从模型库载入带骨骼的模型"));
+                    ControllerConsoleScript.m_Instance.AddNewLine(RigText.Get("RIGLAB_ADD_A_RIGGED_MODEL_FROM_THE_LIBRARY_FIRST"));
                     return;
                 }
                 if (poseEnabled)
@@ -243,11 +244,11 @@ namespace TiltBrush
     {
         public int kind;
         int state = -1;
-        bool wasChinese;
+        UnityEngine.Localization.Locale lastLocale;
         protected override void Awake()
         {
             m_AtlasTexture = false;
-            m_DescriptionText = kind == 0 ? RigText.Pick("Controller posing", "手柄摆姿") : kind == 1 ? RigText.Pick("Wind simulation", "风力模拟") : RigText.Pick("Body collision", "身体碰撞");
+            m_DescriptionText = kind == 0 ? RigText.Get("RIGLAB_CONTROLLER_POSING") : kind == 1 ? RigText.Get("RIGLAB_WIND_SIMULATION") : RigText.Get("RIGLAB_BODY_COLLISION");
             m_ToggleButton = true;
             m_ButtonTexture = RigLab.Glyph(kind);
             base.Awake();
@@ -267,29 +268,31 @@ namespace TiltBrush
             if (!lab)
                 return;
             int now = lab.IsOn(kind) ? 1 : 0;
-            if (state == now && wasChinese == RigText.Chinese)
+            if (state == now && lastLocale == RigText.Locale)
                 return;
-            wasChinese = RigText.Chinese;
+            lastLocale = RigText.Locale;
             state = now;
             m_ToggleActive = now == 1;
             SetButtonSelected(m_ToggleActive);
-            SetDescriptionText((kind == 0 ? RigText.Pick("Bone posing", "骨骼摆姿") : kind == 1 ? RigText.Pick("Wind simulation", "风力模拟") : RigText.Pick("Body collision", "身体碰撞")) + (now == 1 ? RigText.Pick("  ·  On", "  ·  开") : RigText.Pick("  ·  Off", "  ·  关")),
-                kind == 0 ? RigText.Pick("Trigger to select, grip to rotate", "按扳机扫选，握住侧键转动手腕") : kind == 1 ? RigText.Pick("Drag the globe to aim", "拖动球体调节风向") : RigText.Pick("Turn off to allow clipping", "关闭后允许穿模"));
+            SetDescriptionText((kind == 0 ? RigText.Get("RIGLAB_BONE_POSING") : kind == 1 ? RigText.Get("RIGLAB_WIND_SIMULATION") : RigText.Get("RIGLAB_BODY_COLLISION")) + (now == 1 ? RigText.Get("RIGLAB_ON") : RigText.Get("RIGLAB_OFF")),
+                kind == 0 ? RigText.Get("RIGLAB_TRIGGER_TO_SELECT_GRIP_TO_ROTATE") : kind == 1 ? RigText.Get("RIGLAB_DRAG_THE_GLOBE_TO_AIM") : RigText.Get("RIGLAB_TURN_OFF_TO_ALLOW_CLIPPING"));
         }
     }
     public sealed class RigStrength : BaseSlider
     {
         protected override void Awake()
         {
-            m_DescriptionText = RigText.Pick("Wind strength", "风力大小");
+            m_DescriptionText = RigText.Get("RIGLAB_WIND_STRENGTH");
             base.Awake();
             Display(.55f);
         }
+        UnityEngine.Localization.Locale lastLocale;
         void Display(float v)
         {
+            lastLocale = RigText.Locale;
             base.UpdateValue(v);
             SetSliderPositionToReflectValue();
-            SetDescriptionText(RigText.Pick("Wind strength", "风力大小"), Mathf.RoundToInt(v * 100) + "%");
+            SetDescriptionText(RigText.Get("RIGLAB_WIND_STRENGTH"), Mathf.RoundToInt(v * 100) + "%");
         }
         public override void UpdateValue(float v)
         {
@@ -299,7 +302,8 @@ namespace TiltBrush
         }
         void LateUpdate()
         {
-            if (RigLab.Instance && Mathf.Abs(RigLab.Instance.Strength - m_CurrentValue) > .0001f)
+            if (RigLab.Instance && (lastLocale != RigText.Locale ||
+                Mathf.Abs(RigLab.Instance.Strength - m_CurrentValue) > .0001f))
                 Display(RigLab.Instance.Strength);
         }
     }

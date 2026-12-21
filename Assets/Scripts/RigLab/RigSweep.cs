@@ -121,7 +121,7 @@ namespace TiltBrush
             var controls = SketchControlsScript.m_Instance;
             if (controls.IsUserInteractingWithAnyWidget() && !controls.IsUserGrabbingAnyPanel())
             {
-                ControllerConsoleScript.m_Instance.AddNewLine(RigText.Pick("Release the model before posing", "请先松开模型，再进入骨骼摆姿"));
+                ControllerConsoleScript.m_Instance.AddNewLine(RigText.Get("RIGLAB_RELEASE_THE_MODEL_BEFORE_POSING"));
                 return;
             }
             MakeOrb();

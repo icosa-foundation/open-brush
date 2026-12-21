@@ -108,7 +108,7 @@ namespace TiltBrush
             if(left.sqrMagnitude<1e-10f)left=Across(10,33);
             var up=Across(5,0);
             if(up.sqrMagnitude<1e-10f)up=Across(4,0);
-            if(left.sqrMagnitude<1e-10f||up.sqrMagnitude<1e-10f)throw new InvalidDataException(RigText.Pick("Humanoid skeleton required","未识别出人形肩、髋或头部"));
+            if(left.sqrMagnitude<1e-10f||up.sqrMagnitude<1e-10f)throw new InvalidDataException(RigText.Get("RIGLAB_HUMANOID_SKELETON_REQUIRED"));
             // Avoid a small head or pelvis offset tilting a standing character.
             var unit=up.normalized;
             foreach(var a in new[]{Vector3.up,Vector3.forward,Vector3.right,-Vector3.up,-Vector3.forward})
