@@ -10,7 +10,7 @@ Rig Lab adds character posing to Open Brush. Open it from the Labs panel in adva
 
 ## Pose library and local photo posing
 
-On Windows with the optional helper installed, the **Photo** button opens a local image picker. A separate Windows process reads an image and returns body and hand landmarks. The pose solver maps these to the selected rig, estimates two-link limb bends and keeps the result editable. Photos and landmark arrays are excluded from the sketch. See the [asset register](RIGLAB-ASSETS.md) for individual credits and sources.
+On Windows with the optional helper installed, the **Photo** button opens a local image picker. A separate Windows process reads an image and returns body and hand landmarks. The pose solver maps these to the selected rig, estimates two-link limb bends and keeps the result editable. Photos and landmark arrays are excluded from the sketch. See the [asset register](ASSETS.md) for individual credits and sources.
 
 The F8 window and a detachable VR panel share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. The two binary resources in StreamingAssets/RigLab contain the CC0 collection and the localized panel labels. See THIRD_PARTY_NOTICES.md for attribution.
 
