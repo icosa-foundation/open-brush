@@ -253,6 +253,10 @@ namespace TiltBrush
                 return;
             tracked.UpdateSettings(rig);
             trackedPlaying = rig.Running;
+            NotifySketchEdit();
+        }
+        static void NotifySketchEdit()
+        {
             SketchMemoryScript.m_Instance.MarkUnrecordedChange();
             SaveLoadScript.m_Instance.SketchChanged();
         }

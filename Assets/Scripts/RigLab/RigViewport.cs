@@ -28,14 +28,25 @@ namespace TiltBrush
                 return new Vector2(p.x, Screen.height - p.y) / Scale;
             }
         }
+        ModelWidget draggedWidget;
+        TrTransform dragStartTransform;
+
         void EndDrag()
         {
+            if (draggedWidget && draggedWidget.LocalTransform != dragStartTransform)
+                NotifySketchEdit();
+            draggedWidget = null;
             drag = Drag.None;
         }
         void BeginDrag(Drag action, Rect area)
         {
             if (action != Drag.Orbit && action != Drag.Pan && action != Drag.Scroll)
                 Remember();
+            if (action == Drag.Orbit || action == Drag.Pan)
+            {
+                draggedWidget = rig.widget;
+                dragStartTransform = draggedWidget.LocalTransform;
+            }
             drag = action;
             control = area;
             dragStart = last = Pointer;
@@ -87,6 +98,8 @@ namespace TiltBrush
                     float size = w.GetSignedWidgetSize();
                     w.SetSignedWidgetSize(size * (wheel > 0 ? 1.1f : 1 / 1.1f));
                     CenterAt(pivot);
+                    if (size != w.GetSignedWidgetSize())
+                        NotifySketchEdit();
                 }
             }
             if (!over && drag == Drag.None)
