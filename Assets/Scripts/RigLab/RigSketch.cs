@@ -166,22 +166,40 @@ namespace TiltBrush
                 var widget = ordered[i].modelWidget;
                 if (!widget)
                     continue;
-                if (!Instance.pendingPoses.TryGetValue(widget, out var token))
-                {
-                    var r = Instance.rigs.Find(x => x.widget == widget && x.joints[0].bone);
-                    if (r == null || r.joints.Any(j => !j.bone))
-                        continue;
-                    token = JObject.FromObject(new SketchPose(r));
-#if RIGLAB_CHECKS
-                    if(SketchTest=="--rig-book-test")RecordFrame(r);
-#endif
-                }
+                var token = Instance.CapturePose(widget);
+                if (token == null)
+                    continue;
                 if (poses == null)
                     poses = new JToken[ordered.Length];
                 poses[i] = token;
             }
             return poses;
         }
+        JToken CapturePose(ModelWidget widget)
+        {
+            if (pendingPoses.TryGetValue(widget, out var pending))
+                return pending;
+            var model = rigs.Find(x => x.widget == widget && x.joints.Count > 0 && x.joints[0].bone);
+            if (model == null || model.joints.Any(j => !j.bone))
+                return null;
+            var token = JObject.FromObject(new SketchPose(model));
+#if RIGLAB_CHECKS
+            if (SketchTest == "--rig-book-test") RecordFrame(model);
+#endif
+            return token;
+        }
+
+        public static void CopySketchPose(ModelWidget source, ModelWidget clone)
+        {
+            if (!Instance)
+                return;
+            var token = Instance.CapturePose(source);
+            if (token == null)
+                return;
+            Instance.pendingPoses[clone] = token.DeepClone();
+            Instance.TryRestorePose(clone);
+        }
+
         public static void StageSketchPoses(TrTransform[] transforms, JToken[] poses)
         {
             if (transforms == null || poses == null || poses.Length != transforms.Length)

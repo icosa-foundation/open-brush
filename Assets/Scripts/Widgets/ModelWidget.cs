@@ -341,6 +341,9 @@ namespace TiltBrush
                 }
                 clone.CloneInitialMaterials(this);
                 clone.TrySetCanvasKeywordsFromObject(transform);
+#if UNITY_STANDALONE_WIN
+                RigLab.CopySketchPose(this, clone);
+#endif
                 return clone;
             }
             catch
