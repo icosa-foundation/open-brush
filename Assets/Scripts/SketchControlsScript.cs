@@ -1953,7 +1953,7 @@ namespace TiltBrush
                 GrabWidget brushTarget = pinchBrushTarget != null && IsWidgetEligibleForGrab(pinchBrushTarget)
                     ? pinchBrushTarget
                     : panelOnBrush ? touchedRightHandPanel : m_BackupBrushGrabData?.m_WidgetScript;
-                if (brushTarget != null)
+                if (brushTarget != null && m_SketchSurfacePanel.ActiveTool.CanGrabWidget(brushTarget, InputManager.ControllerName.Brush))
                 {
                     m_PotentialGrabWidgetBrush = brushTarget;
 
@@ -2011,7 +2011,7 @@ namespace TiltBrush
                 GrabWidget wandTarget = pinchWandTarget != null && IsWidgetEligibleForGrab(pinchWandTarget)
                     ? pinchWandTarget
                     : panelOnWand ? touchedRightHandPanel : m_BackupWandGrabData?.m_WidgetScript;
-                if (wandTarget != null)
+                if (wandTarget != null && m_SketchSurfacePanel.ActiveTool.CanGrabWidget(wandTarget, InputManager.ControllerName.Wand))
                 {
                     m_PotentialGrabWidgetWand = wandTarget;
                     // Allow wand widget grab if brush grab failed.
@@ -2637,7 +2637,7 @@ namespace TiltBrush
                     best = candidate;
                 }
             }
-            return RigLab.FilterCandidate(best);
+            return best;
         }
 
         private bool LayerScopedWidgetIsOnInactiveLayer(GrabWidget widget)

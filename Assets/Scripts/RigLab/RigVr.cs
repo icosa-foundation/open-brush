@@ -17,7 +17,7 @@ namespace TiltBrush
         float nextScan;
         RigLines skeleton, chain, selection, contour;
         public static bool Posing => Instance != null && Instance.poseEnabled && Instance.rig != null &&
-            Instance.rig.Live && Instance.vrPanel && Instance.vrPanel.gameObject.activeInHierarchy;
+            Instance.rig.Live;
         void InitVr()
         {
             RefreshVrPanel();
@@ -61,7 +61,6 @@ namespace TiltBrush
         {
             if (PanelManager.m_Instance && PanelManager.m_Instance.AdvancedModeActive() != advanced)
             {
-                EndPose();
                 RefreshVrPanel();
             }
             if (!vrPanel || App.CurrentState != App.AppState.Standard)
@@ -81,7 +80,7 @@ namespace TiltBrush
                 }
             }
             bool Showing(BasePanel p) => p && p.gameObject.activeInHierarchy && p.WidgetSibling.Showing;
-            if (!Showing(vrPanel) && !Showing(libraryPanel) && !Showing(dynamicsPanel))
+            if (!poseEnabled && !Showing(vrPanel) && !Showing(libraryPanel) && !Showing(dynamicsPanel))
             {
                 EndPose();
                 return;
@@ -96,10 +95,6 @@ namespace TiltBrush
                 EndPose();
                 return;
             }
-            if (!vrPanel.gameObject.activeInHierarchy||!vrPanel.WidgetSibling.Showing)EndPose();
-            if (!Posing)
-                return;
-            UpdateSweep();
         }
         void DrawVrBones()
         {
@@ -114,7 +109,6 @@ namespace TiltBrush
                 }
                 return;
             }
-            SilenceTool();
             if (skeleton == null)
             {
                 contour = new RigLines(transform, "Rig outline", new Color(0, 0, 0, .92f), true);

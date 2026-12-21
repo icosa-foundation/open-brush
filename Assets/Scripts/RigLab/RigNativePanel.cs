@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-using System;
-using System.Linq;
-using System.Reflection;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace TiltBrush
 {
     public sealed partial class RigLab
     {
-        static FieldInfo Field<T>(string name) => typeof(T).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
-            ?? throw new MissingFieldException(typeof(T).Name, name);
-
         internal static GameObject Element(Transform parent, string name, Vector3 pos)
         {
             var g = new GameObject(name) { layer = parent.gameObject.layer };

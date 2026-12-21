@@ -54,7 +54,8 @@ namespace TiltBrush
             ScriptedTool = 6001,
             VoxelTool = 6002,
             SnipTool = 11000,
-            JoinTool = 11001
+            JoinTool = 11001,
+            PoseTool = 11002
         }
         public ToolType m_Type;
 
@@ -236,6 +237,8 @@ namespace TiltBrush
         {
             return true;
         }
+
+        public virtual bool CanGrabWidget(GrabWidget widget, InputManager.ControllerName hand) => true;
 
         virtual public bool AllowsWidgetManipulation()
         {

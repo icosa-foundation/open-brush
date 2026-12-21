@@ -11,7 +11,7 @@ namespace TiltBrush
         readonly HashSet<int> hovered = new HashSet<int>();
         readonly List<RotationRoot> roots = new List<RotationRoot>();
         RigModel pickedModel;
-        bool sweeping, previousTrigger, previousGrip, waitRelease, gripLatch, wandLatch;
+        bool sweeping, previousTrigger, previousGrip, waitRelease;
         Vector3 previousTip;
         Quaternion handAtGrab;
         bool heldBone => roots.Count != 0;
@@ -35,16 +35,15 @@ namespace TiltBrush
                 tool = UnityEngine.Object.FindAnyObjectByType<SelectionTool>(FindObjectsInactive.Include);
             if (!tool)
                 throw new InvalidOperationException("Selection tool visual missing");
-            forwardOffset = (float)Field<BaseStrokeIntersectionTool>("m_PointerForwardOffset").GetValue(tool);
+            forwardOffset = tool.PointerOffset;
             range = tool.m_SizeRange;
             radius = Mathf.Clamp(tool.GetSize(), range.x, range.y);
             cool = tool.m_ToolColdMaterial;
             hot = tool.m_ToolHotMaterial;
             orbVisual = Element(transform, "Rig selection sphere", Vector3.zero).transform;
             orbVisual.gameObject.SetActive(false);
-            Renderer CopyPart(string field)
+            Renderer CopyPart(Renderer src)
             {
-                var src = (Renderer)Field<ToggleStrokeModificationTool>(field).GetValue(tool);
                 var go = Element(orbVisual, src.name, src.transform.localPosition);
                 go.transform.localRotation = src.transform.localRotation;
                 go.transform.localScale = src.transform.localScale;
@@ -55,8 +54,8 @@ namespace TiltBrush
                 dst.sharedMaterial = cool;
                 return dst;
             }
-            orbSkin = CopyPart("m_OnMesh");
-            orbRotor = CopyPart("m_OnRotationMesh");
+            orbSkin = CopyPart(tool.ActiveMesh);
+            orbRotor = CopyPart(tool.RotationMesh);
             orbSpin = orbRotor.transform;
             sweepOutline = new RigLines(orbVisual, "Selection volume", new Color(1, 1, 1, .75f), true);
             sweepOutline.material.renderQueue = 3974;
@@ -79,42 +78,9 @@ namespace TiltBrush
             spin = (spin + Time.unscaledDeltaTime * (active ? 650 : 75)) % 360;
             orbSpin.localRotation = Quaternion.AngleAxis(spin, Vector3.forward);
         }
-        public static bool AdjustOrb(float amount)
-        {
-            if (!Posing)
-                return false;
-            var s = Instance;
-            s.radius = Mathf.Clamp(s.radius + amount * (s.range.y - s.range.x), s.range.x, s.range.y);
-            return true;
-        }
-
-        // Ordinary grips are consumed before Open Brush can latch onto a model or the
-        // canvas. The non-brush hand can still pick up the floating control panel.
-        public static bool ReserveGrip(ControllerInfo info)
-        {
-            var s = Instance;
-            if (!s || (!s.poseEnabled && !s.gripLatch && !s.wandLatch))
-                return false;
-            bool brush = ReferenceEquals(info, InputManager.Brush);
-            bool wand = ReferenceEquals(info, InputManager.Wand);
-            if (!brush && !wand)
-                return false;
-            if (!Posing)
-            {
-                if (brush)
-                    return s.gripLatch = s.gripLatch && info.GetVrInput(VrInput.Grip);
-                return s.wandLatch = s.wandLatch && info.GetVrInput(VrInput.Grip);
-            }
-            if (brush)
-                return true;
-            var controls = SketchControlsScript.m_Instance;
-            return !controls || (!controls.IsHoldingWidget(InputManager.ControllerName.Wand) &&
-                !(controls.GetPotentialGrabWidget(InputManager.ControllerName.Wand) is PanelWidget));
-        }
-        public static bool BlockPanel(BasePanel panel) => Posing &&
-            (Instance.sweeping || Instance.heldBone);
-        public static GrabWidgetData FilterCandidate(GrabWidgetData candidate) =>
-            Posing && !(candidate?.m_WidgetScript is PanelWidget) ? null : candidate;
+        internal bool GestureActive => sweeping || heldBone;
+        internal float OrbSize => Mathf.InverseLerp(range.x, range.y, radius);
+        internal void AdjustOrb(float amount) => radius = Mathf.Lerp(range.x, range.y, OrbSize + amount);
 
         void BeginPose()
         {
@@ -124,30 +90,32 @@ namespace TiltBrush
                 ControllerConsoleScript.m_Instance.AddNewLine(RigText.Get("RIGLAB_RELEASE_THE_MODEL_BEFORE_POSING"));
                 return;
             }
-            MakeOrb();
-            StopGesture(true);
-            poseEnabled = true;
-            waitRelease = true;
-            gripLatch = wandLatch = false;
-            rig.Pause();
-            // A GPU intersection from the previous tool can be cached for three frames.
-            Field<SketchControlsScript>("m_BackupBrushGrabData").SetValue(controls, null);
-            Field<SketchControlsScript>("m_BackupWandGrabData").SetValue(controls, null);
-            SilenceTool();
+            SketchSurfacePanel.m_Instance.EnableSpecificTool(BaseTool.ToolType.PoseTool);
         }
-        void SilenceTool()
+
+        internal void SetPosing(bool enabled)
         {
-            var surface = SketchSurfacePanel.m_Instance;
-            if (!surface)
-                return;
-            surface.RequestHideActiveTool(true);
-            if (!surface.ActiveTool.ToolHidden())
-                surface.ActiveTool.HideTool(true);
-            var pointers = PointerManager.m_Instance;
-            pointers.RequestPointerRendering(false);
-            pointers.AllowPointerPreviewLine(false);
-            pointers.EnableLine(false);
+            if (poseEnabled == enabled) return;
+            StopGesture(true);
+            poseEnabled = enabled;
+            if (enabled)
+            {
+                MakeOrb();
+                waitRelease = true;
+                rig?.Pause();
+            }
+            else if (SketchControlsScript.m_Instance)
+            {
+                SketchControlsScript.m_Instance.EatGrabInput();
+            }
         }
+
+        internal void SuspendGesture()
+        {
+            StopGesture(false);
+            waitRelease = true;
+        }
+
         void StopGesture(bool clear)
         {
             sweeping = false;
@@ -164,20 +132,7 @@ namespace TiltBrush
         }
         void EndPose()
         {
-            if (!poseEnabled)
-                return;
-            poseEnabled = false;
-            StopGesture(true);
-            gripLatch = InputManager.Brush != null && InputManager.Brush.GetVrInput(VrInput.Grip);
-            wandLatch = InputManager.Wand != null && InputManager.Wand.GetVrInput(VrInput.Grip);
-            var surface = SketchSurfacePanel.m_Instance;
-            if (!surface)
-                return;
-            surface.ActiveTool?.EatInput();
-            bool ui = SketchControlsScript.m_Instance.IsUserInteractingWithUI();
-            surface.RequestHideActiveTool(ui);
-            PointerManager.m_Instance.AllowPointerPreviewLine(!ui);
-            PointerManager.m_Instance.RequestPointerRendering(!ui && surface.ShouldShowPointer());
+            if (poseEnabled) SketchSurfacePanel.m_Instance.EnableDefaultTool();
         }
 
         static float PointDistance2(Vector3 p, Vector3 from, Vector3 to)
@@ -399,7 +354,7 @@ namespace TiltBrush
             previousTrigger = trigger;
             previousTip = tip;
         }
-        void UpdateSweep()
+        internal void UpdateSweep()
         {
             var brush = InputManager.Brush;
             if (brush == null || !brush.IsTrackedObjectValid || !brush.Geometry)
@@ -411,14 +366,6 @@ namespace TiltBrush
             var tip = brush.Geometry.ToolAttachPoint;
             bool trigger = brush.GetCommand(InputManager.SketchCommands.Activate);
             bool grip = brush.GetVrInput(VrInput.Grip);
-            var gaze = SketchControlsScript.m_Instance.GazeObjectTransform();
-            bool pointingAtPanel = gaze != null && (gaze == vrPanel.transform || (libraryPanel && gaze == libraryPanel.transform));
-            if (!heldBone && !sweeping && pointingAtPanel)
-            {
-                StopGesture(false);
-                waitRelease = trigger || grip;
-                return;
-            }
             if (waitRelease)
             {
                 if (trigger || grip)

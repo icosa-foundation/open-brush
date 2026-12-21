@@ -1671,7 +1671,7 @@ namespace TiltBrush
         {
             widget = null;
             hitInfo = default;
-            if (RigLab.Posing) return false;
+            if (SketchSurfacePanel.m_Instance && SketchSurfacePanel.m_Instance.ActiveTool.InputBlocked()) return false;
             float nearestDistance = float.MaxValue;
 
             foreach (var elt in ActiveGrabWidgets)

@@ -464,7 +464,6 @@ namespace TiltBrush
         /// Returns the same value as GetVrInput(VrControllerInput.Grip)
         public bool GetControllerGrip()
         {
-            if (RigLab.ReserveGrip(this)) return false;
             return GetVrInput(VrInput.Grip);
         }
 

@@ -423,7 +423,6 @@ namespace TiltBrush
 
         public void UpdateCurrentTool()
         {
-            if (RigLab.Posing) return;
             UnityEngine.Profiling.Profiler.BeginSample("SketchSurfacePanel.UpdateCurrentTool");
             m_UpdatedToolThisFrame = true;
             ActiveTool.UpdateTool();
@@ -460,7 +459,6 @@ namespace TiltBrush
 
         public void UpdateToolSize(float fAdjustAmount)
         {
-            if (RigLab.AdjustOrb(fAdjustAmount)) return;
             ActiveTool.UpdateSize(fAdjustAmount);
         }
 
@@ -491,7 +489,6 @@ namespace TiltBrush
 
         public bool ShouldShowPointer()
         {
-            if (RigLab.Posing) return false;
             return ActiveTool.ShouldShowPointer();
         }
 

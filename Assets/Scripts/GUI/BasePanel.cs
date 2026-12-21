@@ -321,7 +321,6 @@ namespace TiltBrush
         public float GetPositioningExtent() { return m_PositioningExtent; }
         public bool IsAvailable()
         {
-            if (RigLab.BlockPanel(this)) return false;
             return m_CurrentState != PanelState.Unavailable;
         }
         public bool IsActive() { return m_GazeActive; }

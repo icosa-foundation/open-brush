@@ -9843,8 +9843,37 @@ Transform:
   - {fileID: 1906386440}
   - {fileID: 2116015200423560311}
   - {fileID: 2100000101}
+  - {fileID: 593121482}
   m_Father: {fileID: 1796800572}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &593121481
+GameObject:
+  m_ObjectHideFlags: 0
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 593121482}
+  - component: {fileID: 593121483}
+  m_Layer: 0
+  m_Name: PoseTool
+  m_TagString: Untagged
+  m_IsActive: 0
+--- !u!4 &593121482
+Transform:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 593121481}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 593121476}
+--- !u!114 &593121483
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 593121481}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 3b91d41fa2da454c98171b7b1333b475, type: 3}
+  m_Type: 11002
 --- !u!114 &593121477
 MonoBehaviour:
   m_ObjectHideFlags: 0

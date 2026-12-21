@@ -26,8 +26,10 @@ namespace TiltBrush
         int blockThrough;
         bool oldCursor;
         CursorLockMode oldLock;
-        public static bool OwnsInput => Instance != null && !NativePanels && (Instance.open ||
-            Time.frameCount <= Instance.blockThrough || Instance.OverLauncher());
+        void OnEnable() => InputManager.RegisterDesktopCapture(OwnsInput);
+        void OnDisable() => InputManager.UnregisterDesktopCapture(OwnsInput);
+        bool OwnsInput() => !NativePanels && (open || Time.frameCount <= blockThrough || OverLauncher());
+
         bool OverLauncher()
         {
             if (Mouse.current == null)
