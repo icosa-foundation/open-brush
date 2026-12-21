@@ -17,6 +17,7 @@ namespace TiltBrush
             public int group;
             public int[] src,icon;
             public string path;
+            public string SampleFile => $"{id}{(group == 6 ? ".glb" : ".bvh")}";
             public string Name=>RigText.Pick(en,zh);
             public Texture2D thumb;
             public MotionData cache;
@@ -30,6 +31,7 @@ namespace TiltBrush
         readonly List<Entry> entries=new List<Entry>();
         readonly HashSet<string> stars=new HashSet<string>();
         int dataStart;
+        Dictionary<string, Entry> samples;
         static string PackPath=>RigAsset("Library.bytes");
         static string BookDir=>Path.Combine(
             App.MediaLibraryPath(),"Rig Poses");
@@ -48,22 +50,47 @@ namespace TiltBrush
             Notice(msg);
             if(NativePanels&&ControllerConsoleScript.m_Instance)ControllerConsoleScript.m_Instance.AddNewLine(msg);
         }
+        void SeedPoseLibrary()
+        {
+            using var reader = new BinaryReader(File.OpenRead(PackPath));
+            int size = reader.ReadInt32();
+            if (size < 0 || size > 1000000) throw new InvalidDataException("Catalog");
+            var records = JArray.Parse(Encoding.UTF8.GetString(reader.ReadBytes(size))).ToObject<Entry[]>();
+            dataStart = size + 4;
+            var defaults = records.ToDictionary(e => e.SampleFile, StringComparer.Ordinal);
+            DefaultMediaSeeder.Seed(BookDir, defaults.Keys.ToArray(), null,
+                App.kPlayerPrefSeededDefaultRigPoses, App.Instance.HasPlayedBefore, name =>
+                {
+                    var range = defaults[name].src;
+                    reader.BaseStream.Position = dataStart + range[0];
+                    var bytes = reader.ReadBytes(range[1]);
+                    if (bytes.Length != range[1]) throw new EndOfStreamException(name);
+                    return bytes;
+                });
+            samples = defaults;
+            if (File.Exists(FavoritesPath)) stars.UnionWith(File.ReadLines(FavoritesPath).Take(10000));
+        }
+
         internal void OpenBook()
         {
             try {
                 if(rig==null)Cycle(1);
                 Directory.CreateDirectory(BookDir);
-                if(catalog.Count==0){
-                    using var f=new BinaryReader(File.OpenRead(PackPath));
-                    int n=f.ReadInt32();if(n<0||n>1000000)throw new InvalidDataException("Catalog");
-                    var list=JArray.Parse(Encoding.UTF8.GetString(f.ReadBytes(n))).ToObject<Entry[]>();
-                    dataStart=n+4;
-                    catalog.AddRange(list);
-                    if(File.Exists(FavoritesPath))stars.UnionWith(File.ReadLines(FavoritesPath).Take(10000));
+                if (samples == null) SeedPoseLibrary();
+                foreach (var entry in catalog)
+                    if (entry.thumb) Destroy(entry.thumb);
+                catalog.Clear();
+                recent.Clear();
+                // Keep stable sample IDs for favourites and clips referenced by sketches.
+                foreach (var sample in samples.Values)
+                {
+                    sample.path = Path.Combine(BookDir, sample.SampleFile);
+                    sample.cache = null;
+                    sample.error = null;
+                    if (File.Exists(sample.path)) catalog.Add(sample);
                 }
-                foreach(var e in catalog.Where(x=>x.group>=7))if(e.thumb)Destroy(e.thumb);
-                catalog.RemoveAll(e=>e.group>=7);
                 foreach(string path in Directory.EnumerateFiles(BookDir).OrderByDescending(p=>p).Take(2000)){
+                    if (samples.ContainsKey(Path.GetFileName(path))) continue;
                     // Model-specific FK and wind presets belong to the bone tools.
                     if(path.EndsWith(".pose.json",StringComparison.OrdinalIgnoreCase))continue;
                     string ext=Path.GetExtension(path).ToLowerInvariant();
@@ -103,8 +130,8 @@ namespace TiltBrush
         readonly Queue<Entry> recent=new Queue<Entry>();
         MotionData Decode(Entry e){
             if(e.cache!=null)return e.cache;
-            var blob=e.path==null?Packed(e.src):ReadLocal(e.path);
-            var m=RigMotionReader.Read(blob,e.path!=null?Path.GetExtension(e.path):e.group==6?".glb":".bvh");
+            var blob = ReadLocal(e.path);
+            var m = RigMotionReader.Read(blob, Path.GetExtension(e.path));
             if(recent.Count>=7)recent.Dequeue().cache=null;
             recent.Enqueue(e);e.cache=m;
             return m;

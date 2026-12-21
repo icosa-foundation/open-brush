@@ -67,6 +67,7 @@ namespace TiltBrush
 
         public const string kPlayerPrefHasPlayedBefore = "Has played before";
         private const string kPlayerPrefExplicitHandGrab = "Handtracking.UseExplicitGrab";
+        public const string kPlayerPrefSeededDefaultRigPoses = "SeededDefaultRigPoses";
         public const string kPlayerPrefSeededDefaultModels = "SeededDefaultModels";
         public const string kPlayerPrefSeededDefaultQuillFiles = "SeededDefaultQuillFiles";
         public const string kPlayerPrefSeededDefaultBackgroundImages = "SeededDefaultBackgroundImages";
@@ -614,6 +615,7 @@ namespace TiltBrush
                 PlayerPrefs.DeleteKey(kPlayerPrefHasPlayedBefore);
                 PlayerPrefs.DeleteKey(kPlayerPrefSeededDefaultModels);
                 DefaultMediaSeeder.Reset(kPlayerPrefSeededDefaultModels);
+                DefaultMediaSeeder.Reset(kPlayerPrefSeededDefaultRigPoses);
                 PlayerPrefs.DeleteKey(kPlayerPrefSeededDefaultQuillFiles);
                 DefaultMediaSeeder.Reset(kPlayerPrefSeededDefaultQuillFiles);
                 PlayerPrefs.DeleteKey(kPlayerPrefSeededDefaultBackgroundImages);

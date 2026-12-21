@@ -31,7 +31,8 @@ namespace TiltBrush
         public static void ResetDefaultMedia()
         {
             foreach (string key in new[] {
-                App.kPlayerPrefSeededDefaultModels, App.kPlayerPrefSeededDefaultQuillFiles,
+                App.kPlayerPrefSeededDefaultModels, App.kPlayerPrefSeededDefaultRigPoses,
+                App.kPlayerPrefSeededDefaultQuillFiles,
                 App.kPlayerPrefSeededDefaultBackgroundImages, App.kPlayerPrefSeededDefaultReferenceImages,
                 App.kPlayerPrefSeededDefaultVideos, App.kPlayerPrefSeededDefaultSavedStrokes,
                 App.kPlayerPrefSeededDefaultSoundClips, "Seeded bundled sketches"
