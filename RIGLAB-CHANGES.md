@@ -1,6 +1,6 @@
 # Rig Lab v0.2.0-alpha
 
-Independent Windows changes by kudoalbus, based on the [Open Brush 2.32.65 source](https://github.com/icosa-foundation/open-brush/commit/5f91eda037266301ab6211b5e9f5fecaf8c93f01). The `riglab` branch has its own release tags. The PICO branch is maintained separately.
+Rig Lab adds character posing to Open Brush on Windows. Open it from the Labs panel in VR or press F8 in desktop mode. The original implementation was contributed by kudoalbus.
 
 ## Pose library and local photo posing
 
@@ -11,12 +11,12 @@ The F8 window and a detachable VR panel share a humanoid pose library. It reads 
 ## Files and behavior
 
 - `Assets/Scripts/RigLab/` contains the new controller and desktop tools, character posing, wind simulation, optional pose presets and regression checks. Rig Lab uses the existing model library, widgets, scene hierarchy and Labs panel.
-- `App.cs`, `VrSdk.cs`, `Model.cs` and `ModelCatalog.cs` connect startup, the Windows data directory, desktop mode and local VRM discovery. The independent documents directory remains **OB Rig Lab** to preserve access to previous local test sketches.
+- `App.cs`, `VrSdk.cs`, `Model.cs` and `ModelCatalog.cs` connect the feature to startup, desktop mode and local VRM discovery.
 - The input, panel and widget hooks reserve the drawing hand while posing. A swept selection acts on one model at a time. Only the highest selected joint on a chain receives the wrist rotation. A grip calibrates the controller against actual bone directions. Near vertical segments retain direct rotation in world space.
 - The model adapter temporarily uses a hip reference frame for recognized skirt chains. Some supported garment meshes get a separate copy with corrected weights during posing. The source model remains unchanged.
 - `SketchMetadata.cs`, `MetadataUtils.cs` and `ModelWidget.cs` integrate the optional model-instance pose data described below.
-- `Assets/Editor/BuildTiltBrush.cs`, `Assets/Textures/RigLabIcon.png` and `ProjectSettings/ProjectSettings.asset` give the Windows build its own icon, product ID, vendor display and application ID. The Unity project GUID and standalone identifier differ from upstream.
-- The branch README replaces the upstream landing page. The unmodified [upstream README](https://github.com/icosa-foundation/open-brush/blob/5f91eda037266301ab6211b5e9f5fecaf8c93f01/README.md) has project history, official store links and credits. The sample assets and their terms are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- The optional photo tool uses `Support/RigPhoto/RigPhotoReader.exe` next to the application. Its source and build script are in `Support/RigLab/Photo`.
+- See [sample credits and terms](THIRD_PARTY_NOTICES.md), [VR controls](Support/RigLab/Images/panel.png), [desktop controls](Support/RigLab/Images/desktop-en.png), [Chinese controls](Support/RigLab/Images/desktop-zh.png) and [sample poses](Support/RigLab/Images/poses.png).
 
 ## Sketch compatibility
 
