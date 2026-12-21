@@ -37,7 +37,7 @@ namespace TiltBrush
                 "RIGLAB_PLAY_PAUSE",
                 "RIGLAB_LOOP",
                 "RIGLAB_RESET_POSE",
-                "RIGLAB_UNDO",
+                null, // Slot 23 was the panel-specific undo action.
                 "RIGLAB_EMBEDDED_ANIMATION",
                 "RIGLAB_PREVIOUS_FRAME",
                 "RIGLAB_NEXT_FRAME"

@@ -47,7 +47,8 @@ namespace TiltBrush
             Label(R(65,506,90,33),(page+1)+" / "+Pages,15,Light,true,TextAnchor.MiddleCenter);
             B(15,212,506,59,Starred?"★":"☆",Starred);B(16,279,506,99,RigText.Get("RIGLAB_SAVE_FRAME"));
             B(17,18,551,82,PartName,true);B(18,108,551,82,RigText.Get("RIGLAB_MIRROR_BUTTON"),rig.mirror);
-            B(19,198,551,86,RigText.Get("RIGLAB_GROUND"),rig.ground);B(23,292,551,86,RigText.Get("RIGLAB_UNDO"));
+            B(19,198,551,86,RigText.Get("RIGLAB_GROUND"),rig.ground);
+            if (Button(R(292, 551, 86, 33), RigText.Get("RIGLAB_UNDO"))) StepHistory(false);
             Label(R(18,592,218,32),CurrentTitle,14,Light,true);
             Label(R(236,592,142,32),$"{rig.cursor:0.00} / {rig.Duration:0.00} s",13,Muted,false,TextAnchor.MiddleRight);
             var rail=R(22,625,352,26);
