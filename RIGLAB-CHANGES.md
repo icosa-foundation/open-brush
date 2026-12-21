@@ -1,22 +1,28 @@
-# Rig Lab v0.2.0-alpha
+# Rig Lab in Open Brush
 
-Rig Lab adds character posing to Open Brush on Windows. Open it from the Labs panel in VR or press F8 in desktop mode. The original implementation was contributed by kudoalbus.
+Rig Lab adds character posing to Open Brush. Open it from the Labs panel in advanced VR mode, including on standalone Quest and Pico, or press F8 on desktop. The original implementation was contributed by kudoalbus.
+
+## Importing models and poses
+
+1. Add skinned GLB or VRM models to the Open Brush model library. In VR, add a model to the sketch and open Rig Lab. On desktop, use **Import** to choose a model. Windows also supports browsing outside the library.
+2. Place BVH, VRMA, VPD or animated GLB files in the `Rig Poses` folder under the media library. Open the pose library and choose Imports to refresh the list. If Shift-JIS is unavailable, convert VPD files to UTF-8 first.
+3. On Android, Open Brush caches the packaged assets as needed. The sample models are added to the model library when a Rig Lab panel is first used in VR.
 
 ## Pose library and local photo posing
 
-The **Photo** button opens a local image picker. A separate Windows process reads an image and returns body and hand landmarks. The pose solver maps these to the selected rig, estimates two-link limb bends and keeps the result editable. Photos and landmark arrays are excluded from the sketch. See the [asset register](RIGLAB-ASSETS.md) for individual credits and sources.
+On Windows with the optional helper installed, the **Photo** button opens a local image picker. A separate Windows process reads an image and returns body and hand landmarks. The pose solver maps these to the selected rig, estimates two-link limb bends and keeps the result editable. Photos and landmark arrays are excluded from the sketch. See the [asset register](RIGLAB-ASSETS.md) for individual credits and sources.
 
 The F8 window and a detachable VR panel share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. The two binary resources in StreamingAssets/RigLab contain the CC0 collection and the localized panel labels. See THIRD_PARTY_NOTICES.md for attribution.
 
 ## Files and behavior
 
-- `Assets/Scripts/RigLab/` contains the new controller and desktop tools, character posing, wind simulation, optional pose presets and regression checks. Rig Lab uses the existing model library, widgets, scene hierarchy and Labs panel.
-- `App.cs`, `VrSdk.cs`, `Model.cs` and `ModelCatalog.cs` connect the feature to startup, desktop mode and local VRM discovery.
+- `Assets/Scripts/RigLab/` contains the new controller and desktop tools, character posing, wind simulation and optional pose presets. Rig Lab uses the existing model library, widgets, scene hierarchy and Labs panel.
+- `App.cs`, `Model.cs` and `ModelCatalog.cs` connect the feature to startup and local VRM discovery.
 - The input, panel and widget hooks reserve the drawing hand while posing. A swept selection acts on one model at a time. Only the highest selected joint on a chain receives the wrist rotation. A grip calibrates the controller against actual bone directions. Near vertical segments retain direct rotation in world space.
 - The model adapter temporarily uses a hip reference frame for recognized skirt chains. Some supported garment meshes get a separate copy with corrected weights during posing. The source model remains unchanged.
 - `SketchMetadata.cs`, `MetadataUtils.cs` and `ModelWidget.cs` integrate the optional model-instance pose data described below.
 - The optional photo tool uses `Support/RigPhoto/RigPhotoReader.exe` next to the application. Its source and build script are in `Support/RigLab/Photo`.
-- See [sample credits and terms](THIRD_PARTY_NOTICES.md), [VR controls](Support/RigLab/Images/panel.png), [desktop controls](Support/RigLab/Images/desktop-en.png), [Chinese controls](Support/RigLab/Images/desktop-zh.png) and [sample poses](Support/RigLab/Images/poses.png).
+- See [sample credits and terms](THIRD_PARTY_NOTICES.md).
 
 ## Sketch compatibility
 

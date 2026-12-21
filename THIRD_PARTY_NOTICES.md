@@ -2,13 +2,13 @@
 
 The [Rig Lab asset register](RIGLAB-ASSETS.md) lists the sample models, all 100 pose authors and file IDs, all 35 clip filenames, model sources and checksums. Each pose is attributed to its own contributor.
 
-Rig Lab is an independent Windows modification of [Open Brush](https://github.com/icosa-foundation/open-brush/tree/5f91eda037266301ab6211b5e9f5fecaf8c93f01), a project led by the Icosa Foundation and its community. Open Brush grew out of [Tilt Brush](https://github.com/googlevr/tilt-brush), originally developed by Skillman & Hackett and released as open source by Google. Thank you to everyone who built and maintains those projects.
+Rig Lab was originally developed by kudoalbus as a Windows modification of [Open Brush](https://github.com/icosa-foundation/open-brush/tree/5f91eda037266301ab6211b5e9f5fecaf8c93f01), a project led by the Icosa Foundation and its community. Open Brush grew out of [Tilt Brush](https://github.com/googlevr/tilt-brush), originally developed by Skillman & Hackett and released as open source by Google. Thank you to everyone who built and maintains those projects.
 
 ## Code and runtime
 
 The Open Brush code and the new Rig Lab C# code are covered by the [Apache License 2.0](LICENSE), subject to the notices and licenses for individual components. See [AUTHORS](AUTHORS), [Rig Lab changes](RIGLAB-CHANGES.md), [Tilt Brush brand guidelines](TILT_BRUSH_BRAND_GUIDELINES.md) and the [generated third-party notices](Support/ThirdParty/GeneratedThirdPartyNotices.txt). The Windows package includes LICENSE and NOTICE. Retain the notices and license files shipped with the third-party components, including those in Support.
 
-Unity and other separately licensed components retain their own terms. The Windows package incorporates the Unity Runtime as part of the application. See the [Unity Editor Software Terms](https://unity.com/legal/editor-terms-of-service/software). The project names and marks belong to their respective owners. This release has no official affiliation or endorsement.
+Unity and other separately licensed components retain their own terms. See the [Unity Editor Software Terms](https://unity.com/legal/editor-terms-of-service/software). The project names and marks belong to their respective owners.
 
 ## Sample avatar
 
