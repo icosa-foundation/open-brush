@@ -33,9 +33,6 @@ namespace TiltBrush
         int dataStart;
         static string PackPath=>Path.Combine(Application.streamingAssetsPath,"RigLab","Library.bytes");
         static string BookDir=>Path.Combine(
-#if RIGLAB_CHECKS
-            TestMode||PreviewVR?TestPath(Path.Combine("Sandbox","Media Library")):
-#endif
             App.MediaLibraryPath(),"Rig Poses");
         static string FavoritesPath=>Path.Combine(BookDir,"favorites.txt");
         static string[] groups={"Favorites","Seated","Sports","Standing","Drama","Combat","Motions","Saved","Imports"};

@@ -18,7 +18,7 @@ namespace TiltBrush
         // Called before the stock PanelManager builds its panel list and its gaze arrays.
         public static void PreparePanels(PanelManager manager)
         {
-            if (!PreviewVR && (TestMode || App.Config.m_SdkMode != SdkMode.UnityXR))
+            if (App.Config.m_SdkMode != SdkMode.UnityXR)
                 return;
             var mapField = Field<PanelManager>("m_PanelMap");
             var keys = (PanelMapKey[])mapField.GetValue(manager);

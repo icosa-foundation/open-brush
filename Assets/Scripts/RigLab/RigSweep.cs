@@ -307,7 +307,7 @@ namespace TiltBrush
                 }
                 picked.Add(hit);
             }
-            if (!PreviewVR && picked.Count > old)
+            if (picked.Count > old)
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, .025f);
             return target;
         }

@@ -185,9 +185,6 @@ namespace TiltBrush
         {
             r=model;
             ids=Anatomy.Map(r.joints.Select((j,i)=>r.humanNames.TryGetValue(i,out var s)?s:j.label.Trim()).ToArray());
-#if RIGLAB_CHECKS
-            Debug.Log("[RigLab] Map "+string.Join(",",ids)+" raw="+string.Join(",",r.joints.Take(15).Select(j=>j.bone.name))+" metadata="+r.humanNames.Count);
-#endif
             if(ids[0]<0||ids[7]<0||ids[30]<0||ids[10]<0||ids[33]<0||(ids[4]<0&&ids[5]<0))return;
             var p=r.joints.Select(j=>Root.InverseTransformPoint(j.bone.position)).ToArray();
             basis=Anatomy.Basis(ids,p);

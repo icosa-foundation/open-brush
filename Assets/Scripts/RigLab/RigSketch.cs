@@ -179,9 +179,6 @@ namespace TiltBrush
             if (model == null || model.joints.Any(j => !j.bone))
                 return null;
             var token = JObject.FromObject(new SketchPose(model));
-#if RIGLAB_CHECKS
-            if (SketchTest == "--rig-book-test") RecordFrame(model);
-#endif
             return token;
         }
 

@@ -19,9 +19,6 @@ namespace TiltBrush
         int photoRequest,previewCount;
         static string PhotoReader=>Path.GetFullPath(Path.Combine(Application.dataPath,"..","Support","RigPhoto","RigPhotoReader.exe"));
         static string ImageFolder=>
-#if RIGLAB_CHECKS
-            TestMode||PreviewVR?TestPath(Path.Combine("Sandbox","Media Library","Images")):
-#endif
             App.ReferenceImagePath();
 
         // Only the selected file goes to the local CPU worker. The sketch stores the

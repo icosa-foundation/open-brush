@@ -36,10 +36,6 @@ namespace TiltBrush
                 ModelCatalog.m_Instance.ForceCatalogScan();
             }
             catch (Exception ex) { Debug.LogWarning("[RigLab] sample library " + ex.Message); }
-#if RIGLAB_CHECKS
-            if (!PreviewVR)
-                StartCoroutine(ReportDevices());
-#endif
         }
         bool advanced;
         void RefreshVrPanel()
@@ -50,22 +46,6 @@ namespace TiltBrush
             vrPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == WindPanel &&
                 p.AvailableInCurrentMode)?.m_Panel;
         }
-#if RIGLAB_CHECKS
-        IEnumerator ReportDevices()
-        {
-            for (int n = 0; n < 8; n++)
-            {
-                var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-                var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-                var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-                head.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out var tracked);
-                Debug.Log($"[RigLab] OpenXR HMD={head.name} valid={head.isValid} tracked={tracked} left={left.name} right={right.name} stereo={Eye.stereoEnabled}");
-                if (tracked && left.isValid && right.isValid && Eye.stereoEnabled)
-                    yield break;
-                yield return new WaitForSecondsRealtime(2);
-            }
-        }
-#endif
         void FindVrRig()
         {
             var widgets = Object.FindObjectsByType<ModelWidget>();
@@ -88,7 +68,7 @@ namespace TiltBrush
         }
         void UpdateVr()
         {
-            if (!PreviewVR && PanelManager.m_Instance && PanelManager.m_Instance.AdvancedModeActive() != advanced)
+            if (PanelManager.m_Instance && PanelManager.m_Instance.AdvancedModeActive() != advanced)
             {
                 EndPose();
                 RefreshVrPanel();
@@ -98,7 +78,7 @@ namespace TiltBrush
                 EndPose();
                 return;
             }
-            if (!PreviewVR && Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
+            if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
             {
                 if (vrPanel.gameObject.activeInHierarchy)
                     PanelManager.m_Instance.HidePanel(WindPanel);
@@ -114,7 +94,7 @@ namespace TiltBrush
                 EndPose();
                 return;
             }
-            if (!PreviewVR && Time.unscaledTime > nextScan)
+            if (Time.unscaledTime > nextScan)
             {
                 nextScan = Time.unscaledTime + .65f;
                 FindVrRig();
@@ -125,7 +105,7 @@ namespace TiltBrush
                 return;
             }
             if (!vrPanel.gameObject.activeInHierarchy||!vrPanel.WidgetSibling.Showing)EndPose();
-            if (!Posing || PreviewVR)
+            if (!Posing)
                 return;
             UpdateSweep();
         }

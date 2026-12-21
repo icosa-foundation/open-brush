@@ -9,17 +9,12 @@ namespace TiltBrush
 {
     internal static class RigText
     {
-        static readonly string[] Arguments = System.Environment.GetCommandLineArgs();
-        static readonly bool? Override = Arguments.Contains("--rig-zh") ? true :
-            Arguments.Contains("--rig-en") ? false : (bool?)null;
         static int frame = -1;
         static bool chinese;
         public static bool Chinese
         {
             get
             {
-                if (Override.HasValue)
-                    return Override.Value;
                 if (frame == Time.frameCount)
                     return chinese;
                 frame = Time.frameCount;
