@@ -269,41 +269,22 @@ namespace TiltBrush
             if (picked.Count == 0 || pickedModel != rig || !rig.Live)
                 return;
             roots.Clear();
-            foreach (int id in picked)
-            {
-                var j = rig.joints[id];
-                if (!j.bone)
-                    continue;
-                int p = j.parent;
-                while (p >= 0 && !picked.Contains(p))
-                    p = rig.joints[p].parent;
-                if (p >= 0)
-                    continue;
-                roots.Add(new RotationRoot { joint = j, id = id });
-            }
-            if (roots.Count == 0)
-                return;
             PauseForEdit();
             handAtGrab = hand;
-            // Topological order: freeze wind only within the turned subtrees while gripping.
+            // Parents precede children. Freeze the whole subtree, but rotate only its root.
             for (int i = 0; i < rig.joints.Count; i++)
             {
-                var j = rig.joints[i];
-                j.held = picked.Contains(i) || (j.parent >= 0 && rig.joints[j.parent].held);
-                if (j.held)
-                {
-                    j.primed = false;
-                    j.ApplyPose();
-                }
-            }
-            // Calibrate once per grip after any held spring chains are back in FK.
-            for (int i = 0; i < roots.Count; i++)
-            {
-                var root = roots[i];
-                root.Calibrate(hand, GripShaft(root.id));
-                roots[i] = root;
+                var joint = rig.joints[i];
+                bool parentHeld = joint.parent >= 0 && rig.joints[joint.parent].held;
+                joint.held = joint.bone && (parentHeld || picked.Contains(i));
+                if (!joint.held) continue;
+
+                joint.primed = false;
+                joint.ApplyPose();
+                if (!parentHeld) roots.Add(new RotationRoot(joint));
             }
         }
+
         void RotateHeld(Quaternion hand)
         {
             var delta = hand * Quaternion.Inverse(handAtGrab);
