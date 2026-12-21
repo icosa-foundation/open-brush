@@ -1,4 +1,3 @@
-// Modified for Rig Lab by kudoalbus (2026). See RIGLAB-CHANGES.md.
 // Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -1066,17 +1065,6 @@ static class BuildTiltBrush
                 Debug.Log("Configured Android XR PlayerSettings for this build.");
             }
 
-            if (m_Target == BuildTarget.StandaloneWindows64)
-            {
-                var standalone = UnityEditor.Build.NamedBuildTarget.Standalone;
-                var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/RigLabIcon.png");
-                if (!icon) throw new InvalidOperationException("Missing Rig Lab Windows icon");
-                m_Icons = PlayerSettings.GetIcons(standalone, IconKind.Any);
-                m_RestoreIcons = true;
-                var sizes = PlayerSettings.GetIconSizes(standalone, IconKind.Any);
-                PlayerSettings.SetIcons(standalone, Enumerable.Repeat(icon, sizes.Length).ToArray(), IconKind.Any);
-            }
-
             switch (tiltOptions.XrSdk)
             {
                 case XrSdkMode.Zapbox:
@@ -1257,9 +1245,8 @@ static class BuildTiltBrush
             {
                 PlayerSettings.SetApplicationIdentifier(TargetToGroup(target), new_identifier);
             }
-            bool rigLab = m_Target == BuildTarget.StandaloneWindows64;
-            PlayerSettings.productName = rigLab ? "Rig Lab" : new_name;
-            PlayerSettings.companyName = rigLab ? "kudoalbus" : kDisplayVendorName;
+            PlayerSettings.productName = new_name;
+            PlayerSettings.companyName = kDisplayVendorName;
         }
 
         public void Dispose()
@@ -2039,8 +2026,6 @@ static class BuildTiltBrush
             ? StereoRenderingPath.SinglePass : StereoRenderingPath.MultiPass))
         using (var unused3 = new TempDefineSymbols(
             tiltOptions,
-            target == BuildTarget.StandaloneWindows64 &&
-                (tiltOptions.UnityOptions & BuildOptions.Development) != 0 ? "RIGLAB_CHECKS" : null,
             tiltOptions.Il2Cpp ? "DISABLE_SYSTEM_AUDIO_CAPTURE" : null,
             tiltOptions.AutoProfile ? "AUTOPROFILE_ENABLED" : null,
             tiltOptions.XrSdk == XrSdkMode.AndroidXR ? "OPEN_BRUSH_ANDROID_XR" : null,

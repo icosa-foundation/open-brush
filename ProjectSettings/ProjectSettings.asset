@@ -4,8 +4,7 @@
 PlayerSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 30
-  # Modified for Rig Lab by kudoalbus. Independent Windows product identity.
-  productGUID: 8c55d82574d09547bad229638d689996
+  productGUID: 0b046a3af5488455a9031c2c6c6e9f1d
   AndroidProfiler: 0
   AndroidFilterTouchesWhenObscured: 0
   AndroidEnableSustainedPerformanceMode: 0
@@ -178,7 +177,7 @@ PlayerSettings:
   androidMinAspectRatio: 1
   applicationIdentifier:
     Android: foundation.icosa.openbrush
-    Standalone: io.github.kudoalbus.riglab
+    Standalone: foundation.icosa.openbrush
     Tizen: com.yourcompany.yourproduct
     WebGL: com.yourcompany.yourproduct
     Windows Store Apps: com.yourcompany.yourproduct

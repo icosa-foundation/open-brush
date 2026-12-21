@@ -74,7 +74,6 @@ namespace TiltBrush
         IEnumerator Start()
         {
             Debug.Log("[RigLab] Starting Rig Lab");
-            Application.runInBackground = true;
             while (App.CurrentState != App.AppState.Standard)
                 yield return null;
             yield return null;
