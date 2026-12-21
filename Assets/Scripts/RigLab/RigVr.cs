@@ -28,18 +28,6 @@ namespace TiltBrush
             }
         }
 
-        bool samplesAdded;
-        void AddSampleModels()
-        {
-            samplesAdded = true;
-            try
-            {
-                CopyToLibrary(Demo(true));
-                CopyToLibrary(Demo(false));
-                ModelCatalog.m_Instance.ForceCatalogScan();
-            }
-            catch (Exception ex) { Debug.LogWarning("[RigLab] sample library " + ex.Message); }
-        }
         bool advanced;
         void RefreshVrPanel()
         {
@@ -96,7 +84,6 @@ namespace TiltBrush
                 EndPose();
                 return;
             }
-            if (!samplesAdded) AddSampleModels();
             if (Time.unscaledTime > nextScan)
             {
                 nextScan = Time.unscaledTime + .65f;

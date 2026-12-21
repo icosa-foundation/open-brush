@@ -6,7 +6,7 @@ Rig Lab adds character posing to Open Brush. Open it from the Labs panel in adva
 
 1. Add skinned GLB or VRM models to the Open Brush model library. In VR, add a model to the sketch and open Rig Lab. On desktop, use **Import** to choose a model. Windows also supports browsing outside the library.
 2. Place BVH, VRMA, VPD or animated GLB files in the `Rig Poses` folder under the media library. Open the pose library and choose Imports to refresh the list. If Shift-JIS is unavailable, convert VPD files to UTF-8 first.
-3. On Android, Open Brush caches the packaged assets as needed. The sample models are added to the model library when a Rig Lab panel is first used in VR.
+3. Open Brush adds Fox and HairSample to the model library alongside the other sample models.
 
 ## Pose library
 

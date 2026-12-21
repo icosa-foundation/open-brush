@@ -101,7 +101,7 @@ namespace TiltBrush
         static string RigAsset(string name) => Path.Combine(Application.streamingAssetsPath, "RigLab", name);
 #endif
 
-        static string Demo(bool human) => RigAsset(human ? "HairSample.glb" : "Fox.glb");
+        static string Demo(bool human) => Path.Combine(App.ModelLibraryPath(), human ? "HairSample.glb" : "Fox.glb");
         void StartLoad(string path)
         {
             if (busy || string.IsNullOrEmpty(path))
@@ -154,7 +154,9 @@ namespace TiltBrush
                 using (var f = new BinaryReader(File.OpenRead(source)))
                     if (f.ReadUInt32() != 0x46546C67 || f.ReadUInt32() != 2 || f.ReadUInt32() != f.BaseStream.Length)
                         throw new InvalidDataException(RigText.Pick("Choose a complete GLB 2.0 or VRM file", "请选择完整的 GLB 2.0 或 VRM 文件"));
-                var path = CopyToLibrary(source);
+                string relative = Path.GetRelativePath(App.ModelLibraryPath(), source).Replace('\\', '/');
+                var path = Path.IsPathRooted(relative) || relative.StartsWith("../", StringComparison.Ordinal)
+                    ? CopyToLibrary(source) : relative;
                 model = ModelCatalog.m_Instance.GetModel(path) ?? new Model(path);
                 if (!model.m_Valid)
                     model.LoadModel();
