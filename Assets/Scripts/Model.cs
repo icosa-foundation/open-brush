@@ -114,7 +114,7 @@ namespace TiltBrush
                 }
             }
 
-            public string Extension => RigLab.ImportExtension(Path.GetExtension(AbsolutePath)?.ToLowerInvariant() ?? "");
+            public string Extension => Path.GetExtension(AbsolutePath)?.ToLowerInvariant() ?? "";
 
             public string AssetId
             {
@@ -985,8 +985,7 @@ namespace TiltBrush
 
             if (m_Location.GetLocationType() == Location.Type.IcosaAssetId)
             {
-                if (m_Location.Extension == ".gltf" || m_Location.Extension == ".gltf2" ||
-                    m_Location.Extension == ".glb")
+                if (m_Location.Extension is ".gltf" or ".gltf2" or ".glb" or ".vrm")
                 {
                     m_builder = new GltfModelBuilder(m_Location, useThreadedImageLoad);
                 }
@@ -1115,7 +1114,7 @@ namespace TiltBrush
                     CalcBoundsNonGltf(go);
                     EndCreatePrefab(go, warnings);
                 }
-                else if (ext == ".gltf2" || ext == ".gltf" || ext == ".glb")
+                else if (ext is ".gltf" or ".gltf2" or ".glb" or ".vrm")
                 {
                     Task t = LoadGltf(warnings);
                     await t;

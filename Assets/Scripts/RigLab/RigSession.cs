@@ -14,8 +14,6 @@ namespace TiltBrush
 {
     public sealed partial class RigLab
     {
-        // A VRM file uses the glTF 2.0 binary container. Preserve the actual library filename.
-        public static string ImportExtension(string ext) => ext == ".vrm" ? ".glb" : ext;
         readonly List<RigModel> rigs = new List<RigModel>();
         RigModel rig;
         Camera Eye => App.VrSdk.GetVrCamera();
