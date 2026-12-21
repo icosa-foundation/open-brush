@@ -200,13 +200,11 @@ namespace TiltBrush
                 Box(R(17, 16, 34, 34), Deep, 9);
                 GUI.DrawTexture(R(20, 19, 28, 28), MakeIcon());
                 Label(R(61, 11, 155, 42), RigText.Pick("Rig Lab", "骨骼工作室"), 20, Light, true);
-#if !(UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
                 if (importFiles != null)
                 {
                     DrawImportFiles(window);
                     return;
                 }
-#endif
                 if(Button(R(188,16,127,32),RigText.Pick("Pose library","姿势库"),bookOpen)) { bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
                 if (Button(R(325, 16, 53, 32), "F8  ×"))
                 {

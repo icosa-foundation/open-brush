@@ -7,19 +7,11 @@ using UnityEngine;
 using Newtonsoft.Json.Linq;
 using System.Collections;
 using System.Threading.Tasks;
-#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
-using Process = System.Diagnostics.Process;
-using ProcessStartInfo = System.Diagnostics.ProcessStartInfo;
-#endif
 namespace TiltBrush
 {
     public sealed partial class RigLab
     {
-#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
-        static bool PhotoAvailable => File.Exists(PhotoReader);
-#else
-        static bool PhotoAvailable => false;
-#endif
+        static bool PhotoAvailable => HasNativePicker && File.Exists(PhotoReader);
         const int Photos=9;
         bool recognizing;
         int photoRequest,previewCount;
@@ -34,12 +26,12 @@ namespace TiltBrush
 #if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
             if(!File.Exists(exe))throw new FileNotFoundException("RigPhotoReader");
             if(file.IndexOf('"')>=0||!File.Exists(file))throw new InvalidDataException();
-            var options=new ProcessStartInfo{
+            var options=new System.Diagnostics.ProcessStartInfo{
                 FileName=exe,WorkingDirectory=Path.GetDirectoryName(exe),
                 Arguments="\""+file+"\""+(thumbnail?" --thumb":""),
                 CreateNoWindow=true,UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true
             };
-            using var worker=Process.Start(options);
+            using var worker=System.Diagnostics.Process.Start(options);
             var output=worker.StandardOutput.ReadToEndAsync();
             var errors=worker.StandardError.ReadToEndAsync();
             if(!worker.WaitForExit(25000)){

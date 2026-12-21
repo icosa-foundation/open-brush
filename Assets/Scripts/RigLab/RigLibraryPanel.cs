@@ -56,12 +56,9 @@ namespace TiltBrush
             ButtonAt(8,-.576f,.285f,.155f,.24f);
             ButtonAt(9,.576f,.285f,.155f,.24f);
             Row(-.112f,17,18,19,15,23);
-#if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
             if (PhotoAvailable) Row(-.276f, 28, 11, 13, 16, 14, 22);
-            else Row(-.276f, 11, 13, 16, 14, 22);
-#else
-            Row(-.276f, 13, 16, 14, 22);
-#endif
+            else if (HasNativePicker) Row(-.276f, 11, 13, 16, 14, 22);
+            else Row(-.276f, 13, 16, 14, 22);
             Row(-.44f,24,25,20,26,21);
             var rail=Element(mesh,"Clip timeline",new Vector3(0,-.64f,.04f));
             rail.AddComponent<BoxCollider>().size=new Vector3(1.31f,.158f,.055f);

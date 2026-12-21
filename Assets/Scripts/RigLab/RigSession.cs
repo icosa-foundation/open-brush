@@ -91,18 +91,16 @@ namespace TiltBrush
         }
 #if UNITY_ANDROID && !UNITY_EDITOR
         static readonly Dictionary<string, string> cachedAssets = new Dictionary<string, string>();
-#endif
         static string RigAsset(string name)
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
             if (cachedAssets.TryGetValue(name, out var path) && File.Exists(path))
                 return path;
             using var storage = new AndroidJavaClass("foundation.icosa.openbrush.DirectStorage");
             return cachedAssets[name] = storage.CallStatic<string>("cacheRigAsset", Application.buildGUID, name);
-#else
-            return Path.Combine(Application.streamingAssetsPath, "RigLab", name);
-#endif
         }
+#else
+        static string RigAsset(string name) => Path.Combine(Application.streamingAssetsPath, "RigLab", name);
+#endif
 
         static string Demo(bool human) => RigAsset(human ? "HairSample.glb" : "Fox.glb");
         void StartLoad(string path)
@@ -240,7 +238,12 @@ namespace TiltBrush
             rig.widget.transform.position += spot - Pivot;
         }
 
+        string[] importFiles;
+        int importIndex;
+        bool importingMotion;
+
 #if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
+        static bool HasNativePicker => true;
         // Use the native, Unicode Windows open dialog. A copy becomes the sketch's local media.
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct FileDialog
@@ -297,10 +300,7 @@ namespace TiltBrush
             }
         }
 #else
-        // Browse the same local media folders that Open Brush uses for import.
-        string[] importFiles;
-        int importIndex;
-        bool importingMotion;
+        static bool HasNativePicker => false;
 
         void PickFile(bool motion = false, bool photo = false)
         {
@@ -320,6 +320,8 @@ namespace TiltBrush
             }
             catch (Exception e) { Notice(e.Message); }
         }
+
+#endif
 
         void DrawImportFiles(Rect window)
         {
@@ -348,6 +350,5 @@ namespace TiltBrush
             if (importFiles != null && importIndex + rows < importFiles.Length && Button(R(318, bottom, 60), "›"))
                 importIndex += rows;
         }
-#endif
     }
 }
