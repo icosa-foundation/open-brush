@@ -31,17 +31,28 @@ namespace TiltBrush
         // A number of VRM exporters parent the front/back skirt chains directly
         // under the thigh. Change the FK frame only, never rename/reparent nodes in
         // the original hierarchy (animation paths and shared prefabs stay intact).
+        // Record both bind frames while the imported skeleton is still at rest.
+        readonly Dictionary<int, (int parent, int hip, Vector3 position, Quaternion rotation)> anchors = new();
+        readonly Dictionary<Transform, Transform> skirtHips = new();
+        readonly HashSet<Transform> skirtBones = new();
+        bool weightsPrepared;
+
+        internal int PoseParent(int index, bool simulate)
+        {
+            if (!anchors.TryGetValue(index, out var anchor)) return joints[index].parent;
+            return simulate ? anchor.hip : anchor.parent;
+        }
+
         void ConfigureSkirts()
         {
-            var hips = new Dictionary<Transform, Transform>();
-            var skirts = new HashSet<Transform>();
-            foreach (var j in joints)
+            for (int i = 0; i < joints.Count; i++)
             {
+                var j = joints[i];
                 int parent = j.parent;
                 j.skirt = SkirtName(j.label) || (parent >= 0 && joints[parent].skirt);
                 if (!j.skirt)
                     continue;
-                skirts.Add(j.bone);
+                skirtBones.Add(j.bone);
                 if (parent < 0 || joints[parent].skirt)
                     continue;
                 int leg = parent;
@@ -56,26 +67,40 @@ namespace TiltBrush
                     hip = joints[leg].parent;
                 if (hip < 0)
                     continue;
-                j.parent = hip;
-                j.mount = joints[hip].bone;
+                var mount = joints[hip].bone;
                 j.originalPosition = j.bone.localPosition;
                 j.originalRotation = j.bone.localRotation;
-                j.mountPosition = j.mount.InverseTransformPoint(j.bone.position);
-                j.rest = Quaternion.Inverse(j.mount.rotation) * j.bone.rotation;
-                hips[joints[leg].bone] = j.mount;
+                anchors[i] = (parent, hip, mount.InverseTransformPoint(j.bone.position),
+                    Quaternion.Inverse(mount.rotation) * j.bone.rotation);
+                skirtHips[joints[leg].bone] = mount;
             }
-            if (hips.Count == 0)
-                return;
+        }
+
+        void SetGarmentSimulation(bool enabled)
+        {
+            if (anchors.Count == 0) return;
+            foreach (var (index, anchor) in anchors)
+            {
+                var j = joints[index];
+                j.parent = enabled ? anchor.hip : anchor.parent;
+                j.mount = enabled ? joints[anchor.hip].bone : null;
+                j.rest = enabled ? anchor.rotation : j.originalRotation;
+                basePositions[index] = enabled ? anchor.position : j.originalPosition;
+                if (enabled) j.mountPosition = anchor.position;
+                else if (j.bone) j.bone.localPosition = j.originalPosition;
+            }
             foreach (var j in joints)
                 j.depth = j.parent < 0 ? 0 : joints[j.parent].depth + 1;
-            foreach (var skin in skins)
+            if (enabled && !weightsPrepared)
             {
-                try
+                weightsPrepared = true;
+                foreach (var skin in skins)
                 {
-                    CorrectSkirtWeights(skin, hips, skirts);
+                    try { CorrectSkirtWeights(skin, skirtHips, skirtBones); }
+                    catch (Exception e) { Debug.LogWarning($"[RigLab] Retained imported weights: {e.Message}"); }
                 }
-                catch (Exception e) { Debug.LogWarning("[RigLab] Retained imported weights: " + e.Message); }
             }
+            UseGarmentBind(enabled && !Playing);
         }
         static int Index(BoneWeight w, int n) => n == 0 ? w.boneIndex0 : n == 1 ? w.boneIndex1 : n == 2 ? w.boneIndex2 : w.boneIndex3;
         static float Amount(BoneWeight w, int n) => n == 0 ? w.weight0 : n == 1 ? w.weight1 : n == 2 ? w.weight2 : w.weight3;

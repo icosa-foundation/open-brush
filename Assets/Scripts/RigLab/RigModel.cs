@@ -56,7 +56,18 @@ namespace TiltBrush
         public readonly float extent;
         public int Selected;
         public Joint Current => joints[Selected];
-        public bool WindOn = true, Collision = true, Playing;
+        bool windOn;
+        public bool WindOn
+        {
+            get => windOn;
+            set
+            {
+                if (windOn == value) return;
+                windOn = value;
+                SetGarmentSimulation(value);
+            }
+        }
+        public bool Collision = true, Playing;
         public float Wind = .55f, Stiffness = .55f;
         public Vector3 Direction = new Vector3(.95f, .16f, -.25f).normalized;
         public int Hits;
@@ -167,7 +178,7 @@ namespace TiltBrush
                 if (a)
                     a.enabled = false;
             Playing = false;
-            UseGarmentBind(true);
+            UseGarmentBind(WindOn);
             ResetMotion();
         }
         public void Play()

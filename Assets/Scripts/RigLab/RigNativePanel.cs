@@ -170,7 +170,7 @@ namespace TiltBrush
         internal Vector3 Breeze => rig?.Direction ?? pendingWind;
         float pendingPower = .55f;
         Vector3 pendingWind = new Vector3(.95f, .16f, -.25f).normalized;
-        bool pendingCollision = true, pendingSim = true;
+        bool pendingCollision = true, pendingSim;
         internal bool IsOn(int k) => k == 0 ? poseEnabled : k == 1 ? (rig?.WindOn ?? pendingSim) : (rig?.Collision ?? pendingCollision);
         internal void Change(int k)
         {

@@ -100,7 +100,10 @@ namespace TiltBrush
                 CheckArray(rotations, 4 * n);
                 if (motion != null)
                     CheckArray(motion, 7 * n);
-                if (version != 1 || parents == null || !parents.SequenceEqual(r.joints.Select(j => j.parent)))
+                // Older sketches also used hip-relative skirt roots when wind was off.
+                bool MatchesParents(bool mounted) => parents.SequenceEqual(
+                    Enumerable.Range(0, n).Select(i => r.PoseParent(i, mounted)));
+                if (version != 1 || parents == null || !(MatchesParents(simulate) || MatchesParents(true)))
                     throw new InvalidDataException(RigText.Pick("Incompatible hierarchy or version", "骨骼层级或版本不匹配"));
                 for (int i = 0; i < n; i++)
                 {
@@ -125,9 +128,18 @@ namespace TiltBrush
                 {
                     var j = r.joints[i];
                     if(scales!=null)j.bone.localScale=Vec(scales,3*i);
-                    j.rest = Rot(bind, 4 * i).normalized;
                     var p = Vec(positions, 3 * i);
                     var q = Rot(rotations, 4 * i).normalized;
+                    if (j.parent != parents[i])
+                    {
+                        // A pinned frame or legacy pose may need converting back to the imported parent.
+                        var hip = r.joints[parents[i]].bone;
+                        j.bone.SetPositionAndRotation(hip.TransformPoint(p), hip.rotation * q);
+                        j.offset = (Quaternion.Inverse(j.rest) * j.bone.localRotation).eulerAngles;
+                        j.primed = false;
+                        continue;
+                    }
+                    j.rest = Rot(bind, 4 * i).normalized;
                     if (j.mount)
                     {
                         j.mountPosition = p;

@@ -110,6 +110,7 @@ namespace TiltBrush
                 Validate(r);
                 if (r.Running)
                     r.Pause();
+                r.WindOn = simulate;
                 for (int i = 0; i < bones.Length; i++)
                 {
                     if(local!=null){var p=new Vector3(local[i*3],local[i*3+1],local[i*3+2]);if(r.joints[i].mount)r.joints[i].mountPosition=p;else r.joints[i].bone.localPosition=p;}
@@ -128,7 +129,6 @@ namespace TiltBrush
                     r.part=selection;
                     r.loop = looping;
                 }
-                r.WindOn = simulate;
                 r.Collision = collide;
                 r.Direction = new Vector3(wind[0], wind[1], wind[2]).normalized;
                 r.Wind = Mathf.Clamp01(wind[3]);

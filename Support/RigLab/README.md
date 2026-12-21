@@ -12,6 +12,10 @@ Rig Lab adds character posing to Open Brush. Open it from the Labs panel in adva
 
 The F8 window and a detachable VR panel share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. The two binary resources in StreamingAssets/RigLab contain the CC0 collection and the localized panel labels. See THIRD_PARTY_NOTICES.md for attribution.
 
+## Simulation
+
+New rigs start with simulation off. Enable wind to activate spring motion and the temporary garment corrections. The collision toggle controls body collisions while simulation is active. Disabling wind restores the original garment meshes and joint parents.
+
 ## Files and behavior
 
 - `Assets/Scripts/RigLab/` contains the new controller and desktop tools, character posing, wind simulation and optional pose presets. Rig Lab uses the existing model library, widgets, scene hierarchy and Labs panel.
