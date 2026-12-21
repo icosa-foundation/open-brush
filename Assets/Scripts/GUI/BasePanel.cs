@@ -117,6 +117,9 @@ namespace TiltBrush
             WhatsNewPanel = 20300,
             BlocksPromoPanel = 20301,
             AdminPanelViewOnly = 20302,
+            RigPosing = 20303,
+            RigLibrary = 20304,
+            RigDynamics = 20305,
         }
 
         private enum FixedTransitionState

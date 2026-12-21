@@ -13,7 +13,7 @@ namespace TiltBrush
     public sealed partial class RigLab
     {
         bool poseEnabled;
-        BasePanel vrPanel;
+        BasePanel vrPanel, dynamicsPanel;
         float nextScan;
         RigLines skeleton, chain, selection, contour;
         public static bool Posing => Instance != null && Instance.poseEnabled && Instance.rig != null &&
@@ -23,7 +23,7 @@ namespace TiltBrush
             RefreshVrPanel();
             if (!vrPanel)
             {
-                Debug.LogError("[RigLab] Missing native wind panel");
+                Debug.LogError("[RigLab] Missing posing panel");
                 return;
             }
         }
@@ -33,8 +33,9 @@ namespace TiltBrush
         {
             var manager = PanelManager.m_Instance;
             advanced = manager.AdvancedModeActive();
-            libraryPanel=manager.GetAllPanels().FirstOrDefault(p=>p.m_Panel.Type==LibraryPanel&&p.AvailableInCurrentMode)?.m_Panel;
-            vrPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == WindPanel &&
+            dynamicsPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == BasePanel.PanelType.RigDynamics && p.AvailableInCurrentMode)?.m_Panel;
+            libraryPanel=manager.GetAllPanels().FirstOrDefault(p=>p.m_Panel.Type==BasePanel.PanelType.RigLibrary&&p.AvailableInCurrentMode)?.m_Panel;
+            vrPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == BasePanel.PanelType.RigPosing &&
                 p.AvailableInCurrentMode)?.m_Panel;
         }
         void FindVrRig()
@@ -71,15 +72,16 @@ namespace TiltBrush
             if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
             {
                 if (vrPanel.gameObject.activeInHierarchy)
-                    PanelManager.m_Instance.HidePanel(WindPanel);
+                    PanelManager.m_Instance.HidePanel(BasePanel.PanelType.RigPosing);
                 else
                 {
                     var head = Eye.transform;
-                    SketchControlsScript.m_Instance.OpenPanelOfType(WindPanel,
+                    SketchControlsScript.m_Instance.OpenPanelOfType(BasePanel.PanelType.RigPosing,
                         TrTransform.TRS(head.position + head.forward * 3.7f - head.right * 1.8f, head.rotation, 1));
                 }
             }
-            if ((!vrPanel.gameObject.activeInHierarchy || !vrPanel.WidgetSibling.Showing) && !(libraryPanel&&libraryPanel.gameObject.activeInHierarchy&&libraryPanel.WidgetSibling.Showing))
+            bool Showing(BasePanel p) => p && p.gameObject.activeInHierarchy && p.WidgetSibling.Showing;
+            if (!Showing(vrPanel) && !Showing(libraryPanel) && !Showing(dynamicsPanel))
             {
                 EndPose();
                 return;

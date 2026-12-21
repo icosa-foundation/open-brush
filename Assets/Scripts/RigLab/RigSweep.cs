@@ -112,7 +112,7 @@ namespace TiltBrush
                 !(controls.GetPotentialGrabWidget(InputManager.ControllerName.Wand) is PanelWidget));
         }
         public static bool BlockPanel(BasePanel panel) => Posing &&
-            (panel.Type != WindPanel && panel.Type != LibraryPanel || Instance.sweeping || Instance.heldBone);
+            (Instance.sweeping || Instance.heldBone);
         public static GrabWidgetData FilterCandidate(GrabWidgetData candidate) =>
             Posing && !(candidate?.m_WidgetScript is PanelWidget) ? null : candidate;
 

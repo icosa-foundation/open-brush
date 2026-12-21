@@ -187,7 +187,7 @@ namespace TiltBrush
                     if (Button(launch, RigText.Get("RIGLAB_RIG_F8"), true))
                         Toggle();
                     GUI.color = Dark;
-                    GUI.DrawTexture(new Rect(launch.x + 12, launch.y + 6, 26, 26), MakeIcon());
+                    GUI.DrawTexture(new Rect(launch.x + 12, launch.y + 6, 26, 26), Icon);
                     GUI.color = Color.white;
                     return;
                 }
@@ -198,7 +198,7 @@ namespace TiltBrush
                 Box(R(-2, -2, 400, window.height + 4), new Color(1, 1, 1, .65f), 16);
                 Box(window, Dark, 14);
                 Box(R(17, 16, 34, 34), Deep, 9);
-                GUI.DrawTexture(R(20, 19, 28, 28), MakeIcon());
+                GUI.DrawTexture(R(20, 19, 28, 28), Icon);
                 Label(R(61, 11, 155, 42), RigText.Get("RIGLAB_DESKTOP_TITLE"), 20, Light, true);
                 if (importFiles != null)
                 {

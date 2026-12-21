@@ -244,7 +244,7 @@ namespace TiltBrush
         bool importingMotion;
 
 #if (UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR))
-        static bool HasNativePicker => true;
+        internal static bool HasNativePicker => true;
         // Use the native, Unicode Windows open dialog. A copy becomes the sketch's local media.
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct FileDialog
@@ -301,7 +301,7 @@ namespace TiltBrush
             }
         }
 #else
-        static bool HasNativePicker => false;
+        internal static bool HasNativePicker => false;
 
         void PickFile(bool motion = false)
         {

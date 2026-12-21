@@ -59,86 +59,12 @@ namespace TiltBrush
             while (App.CurrentState != App.AppState.Standard)
                 yield return null;
             yield return null;
-            foreach (var panel in Resources.FindObjectsOfTypeAll<BasePanel>())
-                if (panel && panel.gameObject.scene.IsValid() && (panel.Type == BasePanel.PanelType.Labs ||
-                    panel.Type == BasePanel.PanelType.LabsMobile))
-                    InstallButton(panel);
             if (NativePanels)
                 InitVr();
         }
-        public static Texture2D Icon
-        {
-            get; private set;
-        }
-        static void InstallButton(BasePanel panel)
-        {
-            var src = panel.GetComponentsInChildren<BaseButton>(true).FirstOrDefault(b => b.name == "Button_Voxel");
-            if (!src)
-            {
-                Debug.LogWarning("[RigLab] Missing Labs grid");
-                return;
-            }
-            var grid = src.transform.parent;
-            if (grid.Find("Button_RigLab"))
-                return;
-            // Pack the first row into four equal hit targets. Leave every existing command present.
-            foreach (Transform t in grid)
-            {
-                if (t.name != "QuillLibrary" && t.name != "OptionButton_Export" && t.name != "PanelButton_SaveStrokes")
-                    continue;
-                var p = t.localPosition;
-                p.x = t.name == "QuillLibrary" ? -.48f : (t.name == "OptionButton_Export" ? -.16f : .16f);
-                t.localPosition = p;
-                t.localScale = Vector3.one * .292f;
-                t.GetComponent<BaseButton>()?.RegisterComponent();
-            }
-            var go = new GameObject("Button_RigLab");
-            go.SetActive(false);
-            go.layer = src.gameObject.layer;
-            go.transform.SetParent(grid, false);
-            go.transform.localPosition = new Vector3(.48f, grid.Find("QuillLibrary")?.localPosition.y ?? .60f, .05f);
-            go.transform.localScale = Vector3.one * .292f;
-            // An instantiated Labs button can already point at a small region of the icon atlas.
-            // A dedicated unit quad keeps our standalone texture's full [0,1] UV range.
-            var quad = new Mesh { name = "Rig Lab icon" };
-            quad.vertices = new[]{new Vector3(-.5f,-.5f,-.08f),new Vector3(-.5f,.5f,-.08f),
-                new Vector3(.5f,.5f,-.08f),new Vector3(.5f,-.5f,-.08f)};
-            quad.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
-            quad.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            quad.RecalculateBounds();
-            go.AddComponent<MeshFilter>().sharedMesh = quad;
-            var shader = Shader.Find("Custom/PanelButton");
-            var mat = shader ? new Material(shader) : new Material(src.GetComponent<MeshRenderer>().sharedMaterial);
-            mat.mainTexture = MakeIcon();
-            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
-            var box = go.AddComponent<BoxCollider>();
-            box.size = new Vector3(1, 1, .01f);
-            box.center = new Vector3(0, 0, -.05f);
-            go.AddComponent<RigLabButton>();
-            go.SetActive(true);
-        }
-        public static Texture2D MakeIcon()
-        {
-            if (Icon)
-                return Icon;
-            Icon = new Texture2D(128, 128, TextureFormat.RGBA32, false);
-            Icon.wrapMode = TextureWrapMode.Clamp;
-            Icon.name = "RigLab · articulated arm";
-            var a = new Vector2(32, 27);
-            var b = new Vector2(51, 79);
-            var c = new Vector2(99, 100);
-            for (int y = 0; y < 128; y++)
-                for (int x = 0; x < 128; x++)
-                {
-                    var p = new Vector2(x, y);
-                    float d = Mathf.Min(Vector2.Distance(p, a), Mathf.Min(Vector2.Distance(p, b), Vector2.Distance(p, c)));
-                    float seg = Mathf.Min(Segment(p, a, b), Segment(p, b, c));
-                    bool fill = d < 14 ? d > 6 : seg < 6;
-                    Icon.SetPixel(x, y, fill ? Color.white : Color.clear);
-                }
-            Icon.Apply();
-            return Icon;
-        }
+        Texture2D icon;
+        Texture2D Icon => icon ? icon : icon = Resources.Load<Texture2D>("RigLabIcon");
+
         static float Segment(Vector2 p, Vector2 a, Vector2 b) =>
             Vector2.Distance(p, a + (b - a) * Mathf.Clamp01(Vector2.Dot(p - a, b - a) / Mathf.Max(.0001f, (b - a).sqrMagnitude)));
         void Update()
@@ -169,21 +95,6 @@ namespace TiltBrush
         {
             if (!NativePanels && App.CurrentState == App.AppState.Standard)
                 DrawLab();
-        }
-    }
-
-    public sealed class RigLabButton : BaseButton
-    {
-        protected override void Awake()
-        {
-            m_LocalizedDescription = new UnityEngine.Localization.LocalizedString("Strings", "RIGLAB_RIG_LAB_POSE_AND_WIND");
-            m_AtlasTexture = false;
-            m_ButtonTexture = RigLab.MakeIcon();
-            base.Awake();
-        }
-        protected override void OnButtonPressed()
-        {
-            RigLab.Instance.OpenFromLab(transform);
         }
     }
 }
