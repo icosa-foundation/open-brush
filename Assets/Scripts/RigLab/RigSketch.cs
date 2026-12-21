@@ -22,7 +22,6 @@ namespace TiltBrush
             public float seconds;
             public int region;
             public bool mirrored, freeHeight, once;
-            public float[] scales;
             public int[] parents;
             public float[] positions, bind, rotations, motion;
             public SketchPose()
@@ -54,7 +53,6 @@ namespace TiltBrush
                 mirrored=r.mirror;
                 freeHeight=!r.ground;
                 once=!r.loop;
-                scales = new float[3*r.joints.Count];
                 int n = r.joints.Count;
                 parents = new int[n];
                 positions = new float[3 * n];
@@ -74,7 +72,6 @@ namespace TiltBrush
                     Write(positions, 3 * i, p);
                     Write(bind, 4 * i, j.rest);
                     Write(rotations, 4 * i, q);
-                    Write(scales,3*i,j.bone.localScale);
                     if (pinned)
                     {
                         // Pin the current animation sample as an editable pose on reopen.
@@ -102,7 +99,6 @@ namespace TiltBrush
                 CheckArray(positions, 3 * n);
                 CheckArray(bind, 4 * n);
                 CheckArray(rotations, 4 * n);
-                if(scales!=null)CheckArray(scales,3*n);
                 if (motion != null)
                     CheckArray(motion, 7 * n);
                 if (version != 1 || parents == null || !parents.SequenceEqual(r.joints.Select(j => j.parent)))
