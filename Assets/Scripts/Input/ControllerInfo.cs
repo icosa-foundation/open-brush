@@ -1,5 +1,4 @@
-﻿// Modified for Rig Lab by kudoalbus (2026). See Support/RigLab/README.md.
-// Copyright 2020 The Tilt Brush Authors
+﻿// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
