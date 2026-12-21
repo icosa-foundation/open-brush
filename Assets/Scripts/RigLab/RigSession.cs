@@ -95,19 +95,6 @@ namespace TiltBrush
             EndDrag();
             EndControlEdit(this);
         }
-#if UNITY_ANDROID && !UNITY_EDITOR
-        static readonly Dictionary<string, string> cachedAssets = new Dictionary<string, string>();
-        static string RigAsset(string name)
-        {
-            if (cachedAssets.TryGetValue(name, out var path) && File.Exists(path))
-                return path;
-            using var storage = new AndroidJavaClass("foundation.icosa.openbrush.DirectStorage");
-            return cachedAssets[name] = storage.CallStatic<string>("cacheRigAsset", Application.buildGUID, name);
-        }
-#else
-        static string RigAsset(string name) => Path.Combine(Application.streamingAssetsPath, "RigLab", name);
-#endif
-
         static string Demo(bool human) => Path.Combine(App.ModelLibraryPath(), human ? "HairSample.glb" : "Fox.glb");
         void StartLoad(string path)
         {

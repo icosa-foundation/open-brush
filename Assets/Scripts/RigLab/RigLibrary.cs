@@ -17,6 +17,7 @@ namespace TiltBrush
             public int group;
             public int[] src,icon;
             public string path;
+            public string PreviewFile => $"{id}.png";
             public string SampleFile => $"{id}{(group == 6 ? ".glb" : ".bvh")}";
             public string Name => group < 7 ? RigText.Get($"RIGLAB_POSE_{id.ToUpperInvariant().Replace("-", "_")}")
                                              : Path.GetFileNameWithoutExtension(path);
@@ -31,9 +32,8 @@ namespace TiltBrush
         readonly List<Entry> catalog=new List<Entry>();
         readonly List<Entry> entries=new List<Entry>();
         readonly HashSet<string> stars=new HashSet<string>();
-        int dataStart;
-        Dictionary<string, Entry> samples;
-        static string PackPath=>RigAsset("Library.bytes");
+        readonly Dictionary<string, Entry> samples = new Dictionary<string, Entry>();
+        static string PreviewDir => Path.Combine(BookDir, "Previews");
         static string BookDir=>Path.Combine(
             App.MediaLibraryPath(),"Rig Poses");
         static string FavoritesPath=>Path.Combine(BookDir,"favorites.txt");
@@ -68,23 +68,50 @@ namespace TiltBrush
         }
         void SeedPoseLibrary()
         {
-            using var reader = new BinaryReader(File.OpenRead(PackPath));
-            int size = reader.ReadInt32();
-            if (size < 0 || size > 1000000) throw new InvalidDataException("Catalog");
-            var records = JArray.Parse(Encoding.UTF8.GetString(reader.ReadBytes(size))).ToObject<Entry[]>();
-            dataStart = size + 4;
-            var defaults = records.ToDictionary(e => e.SampleFile, StringComparer.Ordinal);
-            DefaultMediaSeeder.Seed(BookDir, defaults.Keys.ToArray(), null,
-                App.kPlayerPrefSeededDefaultRigPoses, App.Instance.HasPlayedBefore, name =>
+            if (!App.InitMediaLibraryPath() || !App.InitDirectoryAtPath(BookDir)) return;
+
+            var archive = Resources.Load<TextAsset>("RigLab/Library");
+            if (!archive)
+            {
+                Debug.LogWarning("[RigLab] Missing default pose library");
+                return;
+            }
+
+            try
+            {
+                using var reader = new BinaryReader(new MemoryStream(archive.bytes, writable: false));
+                int size = reader.ReadInt32();
+                if (size < 0 || size > 1000000) throw new InvalidDataException("Invalid pose catalogue");
+                var records = JArray.Parse(Encoding.UTF8.GetString(reader.ReadBytes(size))).ToObject<Entry[]>();
+                long dataStart = reader.BaseStream.Position;
+                foreach (var entry in records) samples.Add(entry.SampleFile, entry);
+
+                byte[] ReadRange(int[] range)
                 {
-                    var range = defaults[name].src;
                     reader.BaseStream.Position = dataStart + range[0];
                     var bytes = reader.ReadBytes(range[1]);
-                    if (bytes.Length != range[1]) throw new EndOfStreamException(name);
+                    if (bytes.Length != range[1]) throw new EndOfStreamException();
                     return bytes;
-                });
-            samples = defaults;
-            if (File.Exists(FavoritesPath)) stars.UnionWith(File.ReadLines(FavoritesPath).Take(10000));
+                }
+
+                DefaultMediaSeeder.Seed(BookDir, samples.Keys.ToArray(), null,
+                    App.kPlayerPrefSeededDefaultRigPoses, App.Instance.HasPlayedBefore,
+                    name => ReadRange(samples[name].src));
+
+                if (!App.InitDirectoryAtPath(PreviewDir)) return;
+                var previews = records.Where(e => e.icon[1] > 0).ToDictionary(e => e.PreviewFile);
+                DefaultMediaSeeder.Seed(PreviewDir, previews.Keys.ToArray(), null,
+                    App.kPlayerPrefSeededDefaultRigPoses, App.Instance.HasPlayedBefore,
+                    name => ReadRange(previews[name].icon));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RigLab] Could not seed the pose library: {ex.Message}");
+            }
+            finally
+            {
+                Resources.UnloadAsset(archive);
+            }
         }
 
         internal void OpenBook()
@@ -92,7 +119,6 @@ namespace TiltBrush
             try {
                 if(rig==null)Cycle(1);
                 Directory.CreateDirectory(BookDir);
-                if (samples == null) SeedPoseLibrary();
                 foreach (var entry in catalog)
                     if (entry.thumb) Destroy(entry.thumb);
                 catalog.Clear();
@@ -132,10 +158,6 @@ namespace TiltBrush
             page=reset?0:Mathf.Clamp(page,0,Pages-1);
             revision++;
         }
-        byte[] Packed(int[] range){
-            using var f=new BinaryReader(File.OpenRead(PackPath));
-            f.BaseStream.Position=dataStart+range[0];return f.ReadBytes(range[1]);
-        }
         static byte[] ReadLocal(string path){
             using var stream=File.OpenRead(path);
             if(stream.Length>32*1024*1024)throw new InvalidDataException("32 MB max");
@@ -156,12 +178,18 @@ namespace TiltBrush
             if(e==null||e.error!=null)return null;
             if(e.thumb)return e.thumb;
             try{
-                if(e.icon!=null&&e.icon[1]>0){
-                    var t=new Texture2D(2,2,TextureFormat.RGBA32,true);
-                    if(!t.LoadImage(Packed(e.icon),true)){Destroy(t);throw new InvalidDataException("Preview");}
-                    e.thumb=t;
+                if (e.icon != null && e.icon[1] > 0)
+                {
+                    string preview = Path.Combine(PreviewDir, e.PreviewFile);
+                    if (File.Exists(preview))
+                    {
+                        var bytes = ReadLocal(preview);
+                        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+                        if (texture.LoadImage(bytes, true)) e.thumb = texture;
+                        else Destroy(texture);
+                    }
                 }
-                else e.thumb=Silhouette(Decode(e));
+                if (!e.thumb) e.thumb = Silhouette(Decode(e));
                 e.thumb.wrapMode=TextureWrapMode.Clamp;
             }catch(Exception ex){e.error=ex.Message;return null;}
             return e.thumb;

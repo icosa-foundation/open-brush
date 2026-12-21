@@ -80,10 +80,8 @@
 /Requests
 
 # TextMesh Pro from Unity
-# Rig Lab demo models and pose library.
-/Assets/StreamingAssets/*
-!/Assets/StreamingAssets/RigLab.meta
-!/Assets/StreamingAssets/RigLab/
+/Assets/StreamingAssets/
+/Assets/StreamingAssets.meta
 
 # Photon Integration
 /Assets/Photon/**

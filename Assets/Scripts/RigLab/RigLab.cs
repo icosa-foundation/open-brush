@@ -53,6 +53,7 @@ namespace TiltBrush
         }
         IEnumerator Start()
         {
+            SeedPoseLibrary();
             while (App.CurrentState != App.AppState.Standard)
                 yield return null;
             yield return null;
