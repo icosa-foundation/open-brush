@@ -6031,7 +6031,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800293
-    m_Localized: "请仅选择马克笔、墨水或油画笔笔画。"
+    m_Localized: "请仅选择具有批处理网格的笔画。"
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800294

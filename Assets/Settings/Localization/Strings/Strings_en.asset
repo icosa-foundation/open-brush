@@ -5714,7 +5714,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800293
-    m_Localized: "Select only Marker, Ink or Oil Paint strokes."
+    m_Localized: "Select only strokes with batched mesh geometry."
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800294

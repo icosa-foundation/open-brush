@@ -109,8 +109,7 @@ namespace TiltBrush
         static bool Supported(Stroke stroke)
         {
             var subset = stroke.m_BatchSubset;
-            return subset != null && subset.m_Active && subset.m_VertLength > 0 && subset.m_nTriIndex > 0 &&
-                subset.m_ParentBatch.Brush.m_DurableName is "Marker" or "Ink" or "OilPaint";
+            return subset != null && subset.m_Active && subset.m_VertLength > 0 && subset.m_nTriIndex > 0;
         }
 
         internal void BindSelection()
