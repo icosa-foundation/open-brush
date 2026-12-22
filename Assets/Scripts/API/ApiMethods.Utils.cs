@@ -302,7 +302,8 @@ namespace TiltBrush
                 filename.ToLower().EndsWith(".mp4") ||
                 filename.ToLower().EndsWith(".obj") || filename.ToLower().EndsWith(".off") ||
                 filename.ToLower().EndsWith(".gltf") || filename.ToLower().EndsWith(".glb") ||
-                filename.ToLower().EndsWith(".usd") || filename.ToLower().EndsWith(".fbx"))
+                filename.ToLower().EndsWith(".usd") || filename.ToLower().EndsWith(".fbx") ||
+                AssimpImportScene.SupportsExtension(Path.GetExtension(filename)))
             {
 
                 if (allowRedirects)

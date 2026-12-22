@@ -451,6 +451,7 @@ namespace TiltBrush
 
         // MeshPayload for a poly or media library model; might also be used for
         // exporting environments from the editor?
+
         public class ModelMeshPayload : BaseMeshPayload
         {
             public Model model;
