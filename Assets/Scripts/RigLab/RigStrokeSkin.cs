@@ -108,8 +108,29 @@ namespace TiltBrush
 
         static bool Supported(Stroke stroke)
         {
+            if (!stroke.IsGeometryEnabled) return false;
+            if (stroke.m_Type == Stroke.Type.BatchedBrushStroke)
+                return stroke.m_BatchSubset.m_VertLength > 0 && stroke.m_BatchSubset.m_nTriIndex > 0;
+
+            var mesh = stroke.m_Object.GetComponent<MeshFilter>()?.sharedMesh;
+            return mesh && mesh.isReadable && mesh.vertexCount > 0 && mesh.subMeshCount == 1 &&
+                mesh.GetTopology(0) == MeshTopology.Triangles && mesh.GetIndexCount(0) > 0 &&
+                stroke.m_Object.GetComponent<MeshRenderer>();
+        }
+
+        static void HideSource(Stroke stroke, bool hide)
+        {
             var subset = stroke.m_BatchSubset;
-            return subset != null && subset.m_Active && subset.m_VertLength > 0 && subset.m_nTriIndex > 0;
+            if (subset != null && subset.m_ParentBatch)
+            {
+                if (hide) subset.m_ParentBatch.DisableSubset(subset);
+                else subset.m_ParentBatch.EnableSubset(subset);
+            }
+            else if (stroke.m_Object)
+            {
+                stroke.m_Object.GetComponent<BaseBrushScript>().HideBrush(hide);
+            }
+            stroke.SkinHidden = hide;
         }
 
         internal void BindSelection()
@@ -198,8 +219,8 @@ namespace TiltBrush
                 {
                     if (group.strokes.Any(s => !Supported(s)))
                         throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
-                    foreach (var batch in group.strokes.GroupBy(s => s.m_BatchSubset.m_ParentBatch))
-                        BuildBatch(group, batch.Key, batch, surface);
+                    foreach (var source in group.strokes.GroupBy(s => s.m_Object ?? s.m_BatchSubset.m_ParentBatch.gameObject))
+                        BuildBatch(group, source.Key, source, surface);
                 }
             }
             catch
@@ -211,9 +232,7 @@ namespace TiltBrush
             {
                 foreach (var stroke in group.strokes)
                 {
-                    var subset = stroke.m_BatchSubset;
-                    subset.m_ParentBatch.DisableSubset(subset);
-                    subset.SkinHidden = true;
+                    HideSource(stroke, true);
                     stroke.SkinBinding = group.id;
                     stroke.InvalidateCopy();
                 }
@@ -222,10 +241,12 @@ namespace TiltBrush
             Changed();
         }
 
-        void BuildBatch(Binding group, Batch batch, IEnumerable<Stroke> strokes, RigSkinSurface surface)
+        void BuildBatch(Binding group, GameObject source, IEnumerable<Stroke> strokes, RigSkinSurface surface)
         {
             var pool = GeometryPool.Allocate();
-            var mesh = new Mesh { name = $"Bound {batch.Brush.m_DurableName}" };
+            var first = strokes.First();
+            var brush = BrushCatalog.m_Instance.GetBrush(first.m_BrushGuid);
+            var mesh = new Mesh { name = $"Bound {brush.m_DurableName}" };
             var go = new GameObject(mesh.name) { layer = Root.gameObject.layer };
             go.transform.SetParent(Root, false);
             var renderer = go.AddComponent<SkinnedMeshRenderer>();
@@ -233,13 +254,9 @@ namespace TiltBrush
             group.renderers.Add(renderer);
             try
             {
-                pool.Layout = batch.Geometry.Layout;
-                foreach (var stroke in strokes)
-                {
-                    var subset = stroke.m_BatchSubset;
-                    pool.Append(batch.Geometry, subset.m_StartVertIndex, subset.m_VertLength,
-                        subset.m_iTriIndex, subset.m_nTriIndex, group.modelFromCanvas);
-                }
+                pool.Layout = first.m_BatchSubset?.m_ParentBatch.Geometry.Layout ?? brush.VertexLayout;
+                foreach (var stroke in strokes) pool.Append(stroke);
+                pool.ApplyTransform(group.modelFromCanvas, 0, pool.NumVerts);
                 pool.CopyToMesh(mesh);
                 var weights = new BoneWeight[pool.m_Vertices.Count];
                 for (int i = 0; i < weights.Length; ++i)
@@ -250,7 +267,7 @@ namespace TiltBrush
                 renderer.sharedMesh = mesh;
                 renderer.bones = surface.bones;
                 renderer.rootBone = Root;
-                renderer.sharedMaterials = batch.GetComponent<MeshRenderer>().sharedMaterials;
+                renderer.sharedMaterials = source.GetComponent<MeshRenderer>().sharedMaterials;
                 var bounds = mesh.bounds;
                 foreach (var bone in surface.bones)
                     if (bone) bounds.Encapsulate(Root.InverseTransformPoint(bone.position));
@@ -279,12 +296,7 @@ namespace TiltBrush
                 if (group.strokes != null)
                     foreach (var stroke in group.strokes)
                     {
-                        var subset = stroke.m_BatchSubset;
-                        if (subset != null && subset.SkinHidden && subset.m_ParentBatch)
-                        {
-                            subset.SkinHidden = false;
-                            subset.m_ParentBatch.EnableSubset(subset);
-                        }
+                        if (stroke.SkinHidden) HideSource(stroke, false);
                         stroke.SkinBinding = SketchGroupTag.None;
                         stroke.InvalidateCopy();
                     }

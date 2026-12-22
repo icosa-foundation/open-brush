@@ -438,8 +438,8 @@ namespace TiltBrush
                     snapshot.adjustedStrokeFlags &= ~StrokeFlags.IsGroupContinue;
                     resetGroupContinue = false;
                 }
-                // Bound strokes keep their editable source geometry hidden in the original batch.
-                bool visible = stroke.IsGeometryEnabled || stroke.m_BatchSubset?.SkinHidden == true;
+                // Bound strokes keep their editable source geometry hidden until unbound.
+                bool visible = stroke.IsGeometryEnabled || stroke.SkinHidden;
                 if (visible && stroke.Canvas == App.Scene.SelectionCanvas)
                 {
                     if (canvasToIndexMap.ContainsKey(stroke.m_PreviousCanvas))
