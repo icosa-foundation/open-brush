@@ -29,6 +29,7 @@ namespace TiltBrush
         /// Number of index-buffer entries.
         public int m_nTriIndex;
         public bool m_Active;
+        internal bool SkinHidden;
         /// Lazily-created
         public ushort[] m_TriangleBackup;
 

@@ -79,6 +79,7 @@ namespace TiltBrush
             // and the shared settings of their mirrors are in the trailing symmetry table.
             SymmetryGroup = 1 << 5,
             SymmetryPointerIndex = 1 << 6, // int32, which of the symmetry's pointers drew this
+            SkinBinding = 1 << 7, // uint32, linked to a model instance in RigLabPoses
             ControlPointColors = 1 << 16, // Variable-length: Color32[] + ColorControlMode; per-point colors
         }
 
@@ -437,7 +438,9 @@ namespace TiltBrush
                     snapshot.adjustedStrokeFlags &= ~StrokeFlags.IsGroupContinue;
                     resetGroupContinue = false;
                 }
-                if (stroke.IsGeometryEnabled && stroke.Canvas == App.Scene.SelectionCanvas)
+                // Bound strokes keep their editable source geometry hidden in the original batch.
+                bool visible = stroke.IsGeometryEnabled || stroke.m_BatchSubset?.SkinHidden == true;
+                if (visible && stroke.Canvas == App.Scene.SelectionCanvas)
                 {
                     if (canvasToIndexMap.ContainsKey(stroke.m_PreviousCanvas))
                     {
@@ -450,13 +453,13 @@ namespace TiltBrush
                     }
                     yield return snapshot;
                 }
-                else if (stroke.IsGeometryEnabled && canvasToIndexMap.ContainsKey(stroke.Canvas))
+                else if (visible && canvasToIndexMap.ContainsKey(stroke.Canvas))
                 {
                     // Don't use the method in SceneScript as they count deleted layers
                     snapshot.layerIndex = canvasToIndexMap[stroke.Canvas];
                     yield return snapshot;
                 }
-                else if (stroke.IsGeometryEnabled && !canvasToIndexMap.ContainsKey(stroke.Canvas))
+                else if (visible && !canvasToIndexMap.ContainsKey(stroke.Canvas))
                 {
                     // This shouldn't happen
                     Debug.Log($"Skipping layerless stroke {stroke.m_BrushGuid}");
@@ -517,6 +520,7 @@ namespace TiltBrush
                 StrokeExtension strokeExtensionMask = StrokeExtension.Flags | StrokeExtension.Seed;
                 if (stroke.m_BrushScale != 1) { strokeExtensionMask |= StrokeExtension.Scale; }
                 if (stroke.Group != SketchGroupTag.None) { strokeExtensionMask |= StrokeExtension.Group; }
+                if (stroke.SkinBinding != SketchGroupTag.None) strokeExtensionMask |= StrokeExtension.SkinBinding;
                 strokeExtensionMask |= StrokeExtension.Layer;
                 if (stroke.m_OverrideColors != null) { strokeExtensionMask |= StrokeExtension.ControlPointColors; }
                 uint symmetryGroupId = symmetryTable?.GetGroupId(stroke) ?? 0;
@@ -556,6 +560,10 @@ namespace TiltBrush
                 if ((uint)(strokeExtensionMask & StrokeExtension.SymmetryPointerIndex) != 0)
                 {
                     writer.Int32(stroke.m_SymmetryPointerIndex);
+                }
+                if ((strokeExtensionMask & StrokeExtension.SkinBinding) != 0)
+                {
+                    writer.UInt32(groupIdMapping.GetId(stroke.SkinBinding));
                 }
                 if ((uint)(strokeExtensionMask & StrokeExtension.ControlPointColors) != 0)
                 {
@@ -665,6 +673,7 @@ namespace TiltBrush
                 StrokeExtension strokeExtensionMask = StrokeExtension.Flags | StrokeExtension.Seed;
                 if (stroke.m_BrushScale != 1) { strokeExtensionMask |= StrokeExtension.Scale; }
                 if (stroke.Group != SketchGroupTag.None) { strokeExtensionMask |= StrokeExtension.Group; }
+                if (stroke.SkinBinding != SketchGroupTag.None) strokeExtensionMask |= StrokeExtension.SkinBinding;
                 strokeExtensionMask |= StrokeExtension.Layer;
                 if (stroke.m_OverrideColors != null) { strokeExtensionMask |= StrokeExtension.ControlPointColors; }
                 uint symmetryGroupId = symmetryTable?.GetGroupId(stroke) ?? 0;
@@ -704,6 +713,10 @@ namespace TiltBrush
                 if ((uint)(strokeExtensionMask & StrokeExtension.SymmetryPointerIndex) != 0)
                 {
                     writer.Int32(stroke.m_SymmetryPointerIndex);
+                }
+                if ((strokeExtensionMask & StrokeExtension.SkinBinding) != 0)
+                {
+                    writer.UInt32(groupIdMapping.GetId(stroke.SkinBinding));
                 }
                 if ((uint)(strokeExtensionMask & StrokeExtension.ControlPointColors) != 0)
                 {
@@ -999,6 +1012,9 @@ namespace TiltBrush
                         case StrokeExtension.SymmetryGroup:
                             symmetryGroupId = reader.UInt32();
                             break;
+                        case StrokeExtension.SkinBinding:
+                            stroke.SkinBinding = App.GroupManager.GetGroupFromId(reader.UInt32());
+                            break;
                         case StrokeExtension.SymmetryPointerIndex:
                             symmetryPointerIndex = reader.Int32();
                             break;
@@ -1229,6 +1245,9 @@ namespace TiltBrush
                             break;
                         case StrokeExtension.SymmetryGroup:
                             symmetryGroupId = reader.UInt32();
+                            break;
+                        case StrokeExtension.SkinBinding:
+                            stroke.SkinBinding = App.GroupManager.GetGroupFromId(reader.UInt32());
                             break;
                         case StrokeExtension.SymmetryPointerIndex:
                             symmetryPointerIndex = reader.Int32();

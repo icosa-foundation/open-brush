@@ -32,8 +32,10 @@ namespace TiltBrush
             for (int i = rigs.Count - 1; i >= 0; i--)
             {
                 var r = rigs[i];
+                if (r.Live && App.CurrentState == App.AppState.Standard) r.strokeSkin?.RestoreWhenReady();
                 if (!r.widget || !r.joints[0].bone)
                 {
+                    r.strokeSkin?.Detach();
                     rigs.RemoveAt(i);
                     continue;
                 }

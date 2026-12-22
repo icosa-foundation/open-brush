@@ -6010,6 +6010,38 @@ MonoBehaviour:
     m_Localized: "音频"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800288
+    m_Localized: "蒙皮"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800289
+    m_Localized: "恢复绑定姿势"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800290
+    m_Localized: "绑定选中笔画"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800291
+    m_Localized: "全部解绑"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800292
+    m_Localized: "显示角色"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800293
+    m_Localized: "请仅选择马克笔、墨水或油画笔笔画。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800294
+    m_Localized: "请先恢复绑定姿势。"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800295
+    m_Localized: "未找到可读取的蒙皮表面。"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

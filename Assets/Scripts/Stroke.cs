@@ -234,6 +234,7 @@ namespace TiltBrush
         /// caller can do it explicitly if desired.
         public Stroke(Stroke existing) : base(existing)
         {
+            SkinBinding = SketchGroupTag.None;
             m_ControlPointsToDrop = new bool[existing.m_ControlPointsToDrop.Length];
             Array.Copy(existing.m_ControlPointsToDrop, m_ControlPointsToDrop,
                 existing.m_ControlPointsToDrop.Length);

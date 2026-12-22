@@ -5693,6 +5693,38 @@ MonoBehaviour:
     m_Localized: "Audio"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800288
+    m_Localized: "Skin"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800289
+    m_Localized: "Rest pose"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800290
+    m_Localized: "Bind selected strokes"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800291
+    m_Localized: "Unbind all"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800292
+    m_Localized: "Show character"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800293
+    m_Localized: "Select only Marker, Ink or Oil Paint strokes."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800294
+    m_Localized: "Use Rest pose before binding."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800295
+    m_Localized: "No readable skinned surface found."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -195,7 +195,7 @@ namespace TiltBrush
                     }
                     val.EditableVoxPaths = editableVoxPaths;
                     val.EditableVoxPreserveSource = editableVoxPreserveSource;
-                    val.RigLabPoses = RigLab.CaptureSketchPoses(ordered);
+                    val.RigLabPoses = RigLab.CaptureSketchPoses(ordered, groupIdMapping);
                     models.Add(val);
                 }
             }

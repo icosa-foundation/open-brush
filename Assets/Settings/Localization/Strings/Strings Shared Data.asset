@@ -5511,6 +5511,38 @@ MonoBehaviour:
     m_Key: RIGLAB_AUDIO
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800288
+    m_Key: RIGLAB_SKIN
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800289
+    m_Key: RIGLAB_SKIN_REST
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800290
+    m_Key: RIGLAB_SKIN_BIND
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800291
+    m_Key: RIGLAB_SKIN_UNBIND
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800292
+    m_Key: RIGLAB_SKIN_SHOW
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800293
+    m_Key: RIGLAB_SKIN_SELECT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800294
+    m_Key: RIGLAB_SKIN_REST_FIRST
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800295
+    m_Key: RIGLAB_SKIN_NO_SURFACE
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -15,7 +15,8 @@ namespace TiltBrush
             Import, Refresh = 13, Favorite = 15, Save, Region, Mirror, Ground,
             Play, Loop, Reset, Clip = 24, PreviousFrame, NextFrame,
             Category, Poses, Motions, Dynamics, Settings,
-            Full = 34, Upper, Lower, Hands, Close, AudioTab, PosesTab, BonesTab
+            Full = 34, Upper, Lower, Hands, Close, AudioTab, PosesTab, BonesTab,
+            SkinTab, RestPose, BindStrokes, UnbindStrokes, ShowCharacter
         }
 
         public Control slot;
@@ -27,6 +28,7 @@ namespace TiltBrush
         {
             Control.PosesTab => ReferencePanelModelTab.Mode.Poses,
             Control.BonesTab => ReferencePanelModelTab.Mode.Bones,
+            Control.SkinTab => ReferencePanelModelTab.Mode.Skin,
             Control.AudioTab => ReferencePanelModelTab.Mode.Audio,
             _ => ReferencePanelModelTab.Mode.None
         };

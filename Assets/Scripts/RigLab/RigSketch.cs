@@ -159,7 +159,7 @@ namespace TiltBrush
             new ConditionalWeakTable<TrTransform[], JToken[]>();
         readonly Dictionary<ModelWidget, JToken> pendingPoses = new Dictionary<ModelWidget, JToken>();
         readonly List<ModelWidget> readyPoses = new List<ModelWidget>();
-        public static JToken[] CaptureSketchPoses(MetadataUtils.WidgetMetadata[] ordered)
+        public static JToken[] CaptureSketchPoses(MetadataUtils.WidgetMetadata[] ordered, GroupIdMapping groups)
         {
             if (!Instance)
                 return null;
@@ -170,6 +170,12 @@ namespace TiltBrush
                 if (!widget)
                     continue;
                 var token = Instance.CapturePose(widget);
+                var skin = Instance.rigs.Find(r => r.widget == widget)?.strokeSkin;
+                if (skin != null && skin.HasState)
+                {
+                    token ??= new JObject { ["version"] = 2 };
+                    token["skin"] = skin.Save(groups);
+                }
                 if (token == null)
                     continue;
                 if (poses == null)
@@ -200,7 +206,9 @@ namespace TiltBrush
             var token = Instance.CapturePose(source);
             if (token == null)
                 return;
-            Instance.pendingPoses[clone] = token.DeepClone();
+            var copy = (JObject)token.DeepClone();
+            copy.Remove("skin");
+            Instance.pendingPoses[clone] = copy;
             Instance.TryRestorePose(clone);
         }
 
@@ -256,6 +264,8 @@ namespace TiltBrush
                     r.Playback.RestoreSketchTransport(data.clipId,
                         data.seconds >= 0 && data.seconds < 100000 ? data.seconds : 0, !data.once);
                 }
+                if (token["skin"] is JObject skin)
+                    r.StrokeSkin.Restore(skin);
                 if (!rigs.Contains(r))
                     rigs.Add(r);
                 if (rig == r)

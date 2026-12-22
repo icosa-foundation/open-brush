@@ -64,6 +64,8 @@ namespace TiltBrush
             Label(r, title, size, invert ? Dark : Light, primary || active, TextAnchor.MiddleCenter);
             return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
+        bool skinMenu;
+
         void OnRigChanged()
         {
             revision++;
@@ -202,7 +204,7 @@ namespace TiltBrush
                     DrawImportFiles(window);
                     return;
                 }
-                if(Button(R(188,16,127,32),RigText.Get("RIGLAB_POSE_LIBRARY"),bookOpen)) { bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
+                if(Button(R(188,16,127,32),RigText.Get("RIGLAB_POSE_LIBRARY"),bookOpen)) { skinMenu=false; bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
                 if (Button(R(325, 16, 53, 32), "F8  ×"))
                 {
                     Toggle();
@@ -233,7 +235,26 @@ namespace TiltBrush
                         Cycle(1);
                     if (rig == null)
                         return;
-                    Label(R(55, 110, 284, 32), Path.GetFileNameWithoutExtension(rig.file), 16, Light, true, TextAnchor.MiddleCenter);
+                    Label(R(55, 110, 194, 32), Path.GetFileNameWithoutExtension(rig.file), 16, Light, true, TextAnchor.MiddleCenter);
+                    if (Button(R(254, 111, 88, 30), RigText.Get("RIGLAB_SKIN"), skinMenu))
+                    {
+                        bookOpen = false;
+                        skinMenu = !skinMenu;
+                    }
+                    if (skinMenu)
+                    {
+                        if (Button(R(18, 166, 360, 36), RigText.Get("RIGLAB_SKIN_REST")))
+                            SkinAction(RigCardButton.Control.RestPose);
+                        if (Button(R(18, 212, 360, 36), RigText.Get("RIGLAB_SKIN_BIND")))
+                            SkinAction(RigCardButton.Control.BindStrokes);
+                        if (Button(R(18, 258, 360, 36), $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig.strokeSkin?.Count ?? 0})"))
+                            SkinAction(RigCardButton.Control.UnbindStrokes);
+                        if (Button(R(18, 304, 360, 36), RigText.Get("RIGLAB_SKIN_SHOW"), rig.strokeSkin?.Hidden != true))
+                            SkinAction(RigCardButton.Control.ShowCharacter);
+                        Label(R(18, 354, 360, 90), RigText.Get("RIGLAB_SKIN_SELECT"), 14, Muted);
+                        if (Time.unscaledTime < noticeUntil) Label(R(18, 450, 360, 100), status, 14, Light);
+                        return;
+                    }
                     if(bookOpen) {
                         DrawBook(window);
                         if(busy||Time.unscaledTime<noticeUntil){

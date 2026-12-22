@@ -3836,6 +3836,7 @@ MonoBehaviour:
   m_RigControls: {fileID: 8600440080000000002}
   m_PoseLibrary: {fileID: 8600440080000000003}
   m_BoneControls: {fileID: 8600440080000000004}
+  m_SkinControls: {fileID: 8600440080000000006}
   m_FrameSteps: {fileID: 8600440080000000005}
   m_ModelControls: {fileID: 7073545943339495988}
   m_ModelControlsCollider: {fileID: 2903032193929427608}
@@ -6167,5 +6168,10 @@ GameObject:
 --- !u!1 &8600440080000000005 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8100440080000000005, guid: aee925f87116fc34ea86b1b2fbc58951, type: 3}
+  m_PrefabInstance: {fileID: 8600440080000000000}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8600440080000000006 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8100440080000000007, guid: aee925f87116fc34ea86b1b2fbc58951, type: 3}
   m_PrefabInstance: {fileID: 8600440080000000000}
   m_PrefabAsset: {fileID: 0}

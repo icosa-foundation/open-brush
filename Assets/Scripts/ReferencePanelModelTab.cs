@@ -64,8 +64,9 @@ namespace TiltBrush
         [SerializeField] private GameObject m_PoseLibrary;
         [SerializeField] private GameObject m_BoneControls;
         [SerializeField] private GameObject m_FrameSteps;
+        [SerializeField] private GameObject m_SkinControls;
 
-        internal enum Mode { None, Poses, Bones, Audio }
+        internal enum Mode { None, Poses, Bones, Skin, Audio }
         private RigCardButton[] m_ModeButtons;
         private bool m_LibraryPending;
         internal Mode CurrentMode { get; private set; }
@@ -176,7 +177,7 @@ namespace TiltBrush
             bool poses = rigged && lab.CanRetarget;
             bool audio = playback != null && playback.HasAudio;
             if (CurrentMode == Mode.None || (CurrentMode == Mode.Poses && !poses) ||
-                (CurrentMode == Mode.Bones && !rigged) || (CurrentMode == Mode.Audio && !audio))
+                ((CurrentMode == Mode.Bones || CurrentMode == Mode.Skin) && !rigged) || (CurrentMode == Mode.Audio && !audio))
             {
                 CurrentMode = poses ? Mode.Poses : rigged ? Mode.Bones : audio ? Mode.Audio : Mode.None;
                 m_LibraryPending = CurrentMode == Mode.Poses;
@@ -189,6 +190,7 @@ namespace TiltBrush
                 m_RigControls.SetActive(rigged);
                 m_PoseLibrary.SetActive(rigged && CurrentMode == Mode.Poses);
                 m_BoneControls.SetActive(rigged && CurrentMode == Mode.Bones);
+                m_SkinControls.SetActive(rigged && CurrentMode == Mode.Skin);
                 m_FrameSteps.SetActive(rigged && supported);
                 SetRigLayout(rigged);
             }
@@ -386,17 +388,21 @@ namespace TiltBrush
                 Array.Sort(m_ModeButtons, (a, b) => a.Mode.CompareTo(b.Mode));
             }
 
-            // A rig always has Bones. Show a tab bar only when there is a choice.
-            int count = 1 + (poses ? 1 : 0) + (audio ? 1 : 0);
+            // Skinned models always have Bones and Skin.
+            int count = 2 + (poses ? 1 : 0) + (audio ? 1 : 0);
             int index = 0;
             foreach (var button in m_ModeButtons)
             {
-                bool visible = count > 1 && (button.Mode == Mode.Bones ||
-                    (button.Mode == Mode.Poses && poses) || (button.Mode == Mode.Audio && audio));
+                bool visible = button.Mode == Mode.Bones || button.Mode == Mode.Skin ||
+                    (button.Mode == Mode.Poses && poses) || (button.Mode == Mode.Audio && audio);
                 button.gameObject.SetActive(visible);
                 if (!visible) continue;
                 var position = button.transform.localPosition;
-                float x = .445f * (index++ - (count - 1) * .5f);
+                float spacing = count == 4 ? .335f : .445f;
+                var scale = button.transform.localScale;
+                scale.x = spacing - .025f;
+                if (button.transform.localScale != scale) button.transform.localScale = scale;
+                float x = spacing * (index++ - (count - 1) * .5f);
                 if (position.x != x) button.transform.localPosition = new Vector3(x, position.y, position.z);
             }
         }
