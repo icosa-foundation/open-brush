@@ -16,7 +16,8 @@ namespace TiltBrush
             Play, Loop, Reset, Clip = 24, PreviousFrame, NextFrame,
             Category, Poses, Motions, Dynamics, Settings,
             Full = 34, Upper, Lower, Hands, Close, AudioTab, PosesTab, BonesTab,
-            SkinTab, RestPose, BindStrokes, UnbindStrokes, ShowCharacter
+            SkinTab, RestPose, BindStrokes, UnbindStrokes, ShowCharacter,
+            PreviousBinding, BindingMethod, NextBinding
         }
 
         public Control slot;
@@ -83,6 +84,7 @@ namespace TiltBrush
             if (slot == Control.Save || slot == Control.Mirror || slot == Control.Ground ||
                 slot == Control.Region)
                 SetButtonAvailable(lab.CanRetarget);
+            if (slot == Control.RestPose) SetButtonAvailable(!lab.RigidBinding);
             if (tabContent) tabContent.SetActive(selected);
             if (icon) texture = rolling && alternateIcon ? alternateIcon : icon;
             else if ((int)slot >= RigLab.PageSize)

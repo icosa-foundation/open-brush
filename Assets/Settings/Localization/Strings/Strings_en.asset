@@ -5725,6 +5725,18 @@ MonoBehaviour:
     m_Localized: "No readable skinned surface found."
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800296
+    m_Localized: "Surface"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800297
+    m_Localized: "Rigid"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800298
+    m_Localized: "Target bone"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

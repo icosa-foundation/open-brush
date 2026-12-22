@@ -16,6 +16,9 @@ namespace TiltBrush
 
     internal sealed class RigStrokeSkin
     {
+        internal enum Method { Surface, Rigid }
+        internal Method NextMethod { get; set; }
+
         readonly RigModel rig;
         Transform Root => rig.widget.ExportModelRoot;
         readonly List<Binding> bindings = new List<Binding>();
@@ -30,6 +33,8 @@ namespace TiltBrush
         {
             public SketchGroupTag id;
             public TrTransform modelFromCanvas;
+            public int joint = -1;
+            public Matrix4x4 boneFromModel;
             public Stroke[] strokes;
             public readonly List<SkinnedMeshRenderer> renderers = new List<SkinnedMeshRenderer>();
         }
@@ -139,11 +144,14 @@ namespace TiltBrush
             var strokes = selection.SelectedStrokes.Where(Supported).ToArray();
             if (strokes.Length == 0)
                 throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
-            var rest = RestTransforms();
-            if (rig.Running || rig.WindOn || rest.Any(pair =>
-                (Root.InverseTransformVector(pair.Key.position - (Vector3)pair.Value.GetColumn(3))).sqrMagnitude > 1e-6f ||
-                Quaternion.Angle(pair.Key.rotation, pair.Value.rotation) > .25f))
-                throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_REST_FIRST"));
+            if (NextMethod == Method.Surface)
+            {
+                var rest = RestTransforms();
+                if (rig.Running || rig.WindOn || rest.Any(pair =>
+                    (Root.InverseTransformVector(pair.Key.position - (Vector3)pair.Value.GetColumn(3))).sqrMagnitude > 1e-6f ||
+                    Quaternion.Angle(pair.Key.rotation, pair.Value.rotation) > .25f))
+                    throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_REST_FIRST"));
+            }
 
             // End selection before copying geometry so its transform is baked into the source canvas.
             var command = new BindCommand(this, strokes, selection.CreateEndSelectionCommand());
@@ -184,11 +192,15 @@ namespace TiltBrush
                 deselect.Redo();
                 try
                 {
+                    int joint = skin.NextMethod == Method.Rigid ? skin.rig.Selected : -1;
                     groups ??= selection.GroupBy(s => s.Canvas).Select(group => new Binding
                     {
                         id = App.GroupManager.NewUnusedGroup(),
                         modelFromCanvas = TrTransform.FromMatrix4x4(
                             skin.Root.worldToLocalMatrix * group.Key.transform.localToWorldMatrix),
+                        joint = joint,
+                        boneFromModel = joint < 0 ? Matrix4x4.identity :
+                            skin.rig.joints[joint].bone.worldToLocalMatrix * skin.Root.localToWorldMatrix,
                         strokes = group.ToArray()
                     }).ToArray();
                     skin.Add(groups);
@@ -212,13 +224,14 @@ namespace TiltBrush
 
         void Add(Binding[] groups)
         {
-            var surface = new RigSkinSurface(Root, rig.skins);
+            RigSkinSurface surface = null;
             try
             {
                 foreach (var group in groups)
                 {
                     if (group.strokes.Any(s => !Supported(s)))
                         throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
+                    if (group.joint < 0) surface ??= new RigSkinSurface(Root, rig.skins);
                     foreach (var source in group.strokes.GroupBy(s => s.m_Object ?? s.m_BatchSubset.m_ParentBatch.gameObject))
                         BuildBatch(group, source.Key, source, surface);
                 }
@@ -259,17 +272,28 @@ namespace TiltBrush
                 pool.ApplyTransform(group.modelFromCanvas, 0, pool.NumVerts);
                 pool.CopyToMesh(mesh);
                 var weights = new BoneWeight[pool.m_Vertices.Count];
-                for (int i = 0; i < weights.Length; ++i)
-                    weights[i] = surface.Sample(pool.m_Vertices[i]);
-                mesh.bindposes = surface.bindposes;
+                Transform[] bones;
+                if (group.joint >= 0)
+                {
+                    bones = new[] { rig.joints[group.joint].bone };
+                    mesh.bindposes = new[] { group.boneFromModel };
+                    Array.Fill(weights, new BoneWeight { weight0 = 1 });
+                }
+                else
+                {
+                    bones = surface.bones;
+                    mesh.bindposes = surface.bindposes;
+                    for (int i = 0; i < weights.Length; ++i)
+                        weights[i] = surface.Sample(pool.m_Vertices[i]);
+                }
                 mesh.boneWeights = weights;
                 mesh.RecalculateBounds();
                 renderer.sharedMesh = mesh;
-                renderer.bones = surface.bones;
+                renderer.bones = bones;
                 renderer.rootBone = Root;
                 renderer.sharedMaterials = source.GetComponent<MeshRenderer>().sharedMaterials;
                 var bounds = mesh.bounds;
-                foreach (var bone in surface.bones)
+                foreach (var bone in bones)
                     if (bone) bounds.Encapsulate(Root.InverseTransformPoint(bone.position));
                 bounds.Expand(bounds.size.magnitude);
                 renderer.localBounds = bounds;
@@ -319,10 +343,17 @@ namespace TiltBrush
                 var xf = group.modelFromCanvas;
                 var t = xf.translation;
                 var q = xf.rotation;
-                list.Add(new JObject {
+                var item = new JObject {
                     ["id"] = groups.GetId(group.id),
                     ["transform"] = new JArray(t.x, t.y, t.z, q.x, q.y, q.z, q.w, xf.scale)
-                });
+                };
+                if (group.joint >= 0)
+                {
+                    item["joint"] = group.joint;
+                    item["bone"] = rig.joints[group.joint].bone.name;
+                    item["boneFromModel"] = new JArray(Enumerable.Range(0, 16).Select(i => group.boneFromModel[i]));
+                }
+                list.Add(item);
             }
             return new JObject { ["hidden"] = Hidden, ["bindings"] = list };
         }
@@ -336,8 +367,20 @@ namespace TiltBrush
                 var v = item["transform"].ToObject<float[]>();
                 if (id == SketchGroupTag.None || !seen.Add(id) || v.Length != 8 ||
                     v.Any(x => float.IsNaN(x) || float.IsInfinity(x)) || v[7] == 0) continue;
-                bindings.Add(new Binding { id = id, modelFromCanvas = TrTransform.TRS(
-                    new Vector3(v[0], v[1], v[2]), new Quaternion(v[3], v[4], v[5], v[6]), v[7]) });
+                var group = new Binding { id = id, modelFromCanvas = TrTransform.TRS(
+                    new Vector3(v[0], v[1], v[2]), new Quaternion(v[3], v[4], v[5], v[6]), v[7]) };
+                if (item["joint"] != null)
+                {
+                    int joint = (int)item["joint"];
+                    var matrix = item["boneFromModel"]?.ToObject<float[]>();
+                    if (joint < 0 || joint >= rig.joints.Count ||
+                        rig.joints[joint].bone.name != (string)item["bone"] ||
+                        matrix == null || matrix.Length != 16 ||
+                        matrix.Any(x => float.IsNaN(x) || float.IsInfinity(x))) continue;
+                    group.joint = joint;
+                    for (int i = 0; i < 16; ++i) group.boneFromModel[i] = matrix[i];
+                }
+                bindings.Add(group);
             }
             pending = bindings.Count > 0;
             SetHidden((bool)data["hidden"]);

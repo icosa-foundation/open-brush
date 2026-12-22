@@ -6042,6 +6042,18 @@ MonoBehaviour:
     m_Localized: "未找到可读取的蒙皮表面。"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800296
+    m_Localized: "表面"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800297
+    m_Localized: "刚性"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800298
+    m_Localized: "目标骨骼"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

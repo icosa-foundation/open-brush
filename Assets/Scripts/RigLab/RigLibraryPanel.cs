@@ -15,6 +15,10 @@ namespace TiltBrush
         static readonly int[] PoseGroups = { 1, 2, 3, 4, 5, 7, 8, 0 };
         static readonly int[] MotionGroups = { 6, 8, 0 };
 
+        internal bool RigidBinding => rig?.strokeSkin?.NextMethod == RigStrokeSkin.Method.Rigid;
+        string BindingLabel => RigText.Get(RigidBinding ? "RIGLAB_SKIN_RIGID" : "RIGLAB_SKIN_SURFACE");
+        string TargetLabel => $"{RigText.Get("RIGLAB_SKIN_TARGET")}  {rig?.Current.label}";
+
         void SkinAction(Control control)
         {
             if (rig == null || !rig.Live) return;
@@ -23,7 +27,14 @@ namespace TiltBrush
                 CheckPoseEdits();
                 switch (control)
                 {
+                    case Control.PreviousBinding:
+                    case Control.BindingMethod:
+                    case Control.NextBinding:
+                        rig.StrokeSkin.NextMethod = RigidBinding ? RigStrokeSkin.Method.Surface : RigStrokeSkin.Method.Rigid;
+                        revision++;
+                        break;
                     case Control.RestPose:
+                        if (RigidBinding) return;
                         rig.StrokeSkin.RestPose();
                         CheckPoseEdits();
                         break;
@@ -135,7 +146,10 @@ namespace TiltBrush
                     Control.Dynamics => RigText.Get("RIGLAB_DYNAMICS"),
                     Control.Settings => RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"),
                     Control.SkinTab => RigText.Get("RIGLAB_SKIN"),
-                    Control.RestPose => RigText.Get("RIGLAB_SKIN_REST"),
+                    Control.PreviousBinding => "‹",
+                    Control.NextBinding => "›",
+                    Control.BindingMethod => BindingLabel,
+                    Control.RestPose => RigidBinding ? TargetLabel : RigText.Get("RIGLAB_SKIN_REST"),
                     Control.BindStrokes => RigText.Get("RIGLAB_SKIN_BIND"),
                     Control.UnbindStrokes => $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig?.strokeSkin?.Count ?? 0})",
                     Control.ShowCharacter => RigText.Get("RIGLAB_SKIN_SHOW"),

@@ -18,12 +18,14 @@ In **Bones**, enable the posing tool. Select a single wrist or ankle with the tr
 
 ## Painting on a character
 
-1. Load a skinned model such as HairSample. Open **Skin** in the model flyout or the F8 desktop menu and choose **Rest pose**. This stops playback and wind.
+1. Load a skinned model such as HairSample. Open **Skin** in the model flyout or the F8 desktop menu. For **Surface**, the default binding method, choose **Rest pose**. This stops playback and wind.
 2. Paint close to the surface with any brush that produces mesh geometry. Select the strokes and choose **Bind selected strokes**. Binding ignores selected models, other widgets and unsupported strokes. For a first test, draw a sleeve across an elbow.
 3. Bend the arm or play a motion. Turn off **Show character** to see the strokes on their own. The sketch saves the binding and visibility for this model instance.
 4. Choose **Unbind all** to restore the original editable strokes at their original positions. Binding and unbinding support undo and redo.
 
-Each brush vertex takes its bone weights from the nearest point on the character mesh. Nearby surfaces can give unexpected results, especially between fingers or where clothing overlaps the body. The strokes follow the skeleton, including during playback. They do not inherit cloth simulation or facial blend shapes.
+Use the arrows above the binding controls to switch to **Rigid** for accessories. Select a joint in **Bones** or the desktop joint list, check **Target bone** in **Skin**, then bind the strokes. A sword attached to a hand follows it as one piece. You can bind in the current pose and mix methods on one character. The selector only affects new bindings.
+
+With **Surface**, each brush vertex takes its bone weights from the nearest point on the character mesh. Nearby surfaces can give unexpected results, especially between fingers or where clothing overlaps the body. The strokes follow the skeleton, including during playback. They do not inherit cloth simulation or facial blend shapes.
 
 ## Simulation
 

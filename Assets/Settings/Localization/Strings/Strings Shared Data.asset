@@ -5543,6 +5543,18 @@ MonoBehaviour:
     m_Key: RIGLAB_SKIN_NO_SURFACE
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800296
+    m_Key: "RIGLAB_SKIN_SURFACE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800297
+    m_Key: "RIGLAB_SKIN_RIGID"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800298
+    m_Key: "RIGLAB_SKIN_TARGET"
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
