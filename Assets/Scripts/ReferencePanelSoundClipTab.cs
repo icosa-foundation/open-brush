@@ -72,7 +72,6 @@ namespace TiltBrush
         private bool m_PreviewLoading;
         private string m_PreviewError;
         private Texture2D m_PreviewWaveform;
-        private bool m_TabActive;
 
         // Track authored edits at the UI boundary. Controller setters also serve loading,
         // duplication and undo, which must not create additional unsaved changes.
@@ -158,26 +157,9 @@ namespace TiltBrush
         protected override Type IconType => typeof(AudioIcon);
         protected SoundClip.SoundClipController SelectedSoundClip => m_SelectedSoundClipWidget != null ? m_SelectedSoundClipWidget.SoundClipController : null;
 
-        void RefreshSoundClipControlsVisibility()
+        internal override void HideFlyout()
         {
-            if (m_SoundClipControls != null)
-            {
-                bool widgetActive = WidgetManager.m_Instance != null &&
-                    WidgetManager.m_Instance.AnySoundClipWidgetActive;
-                m_SoundClipControls.SetActive(m_TabActive && widgetActive);
-            }
-        }
-
-        public override void OnTabEnable()
-        {
-            m_TabActive = true;
-            RefreshSoundClipControlsVisibility();
-        }
-
-        public override void OnTabDisable()
-        {
-            m_TabActive = false;
-            RefreshSoundClipControlsVisibility();
+            if (m_SoundClipControls) m_SoundClipControls.SetActive(false);
         }
 
         public override void RefreshTab(bool selected)
@@ -187,8 +169,6 @@ namespace TiltBrush
             {
                 m_AllIconTexturesAssigned = false;
             }
-            m_TabActive = selected;
-            RefreshSoundClipControlsVisibility();
         }
 
         public override void InitTab()
@@ -198,26 +178,23 @@ namespace TiltBrush
             {
                 ((AudioIcon)icon).Parent = GetComponentInParent<ReferencePanel>();
             }
-            OnTabDisable();
-            App.Switchboard.SoundClipWidgetActivated += OnSoundClipWidgetActivated;
+            HideFlyout();
             m_PreviewMaterial = m_Preview.GetComponent<Renderer>().material;
             m_PreviewMaterial.mainTexture = Texture2D.blackTexture;
         }
 
         public void OnSoundClipWidgetActivated(SoundClipWidget widget)
         {
+            if (m_SelectedSoundClipWidget == widget && m_SoundClipControls.activeSelf) return;
             m_SelectedSoundClipWidget = widget;
+            m_SoundClipControls.SetActive(true);
             RefreshPlaybackPreview(force: true);
             m_Scrubber.SoundClipWidget = widget;
             RefreshPlaybackToggles();
-
-            RefreshSoundClipControlsVisibility();
         }
 
         private void OnDestroy()
         {
-            if (App.Switchboard != null)
-                App.Switchboard.SoundClipWidgetActivated -= OnSoundClipWidgetActivated;
             if (m_PreviewWaveform != null) Destroy(m_PreviewWaveform);
         }
 
@@ -272,11 +249,18 @@ namespace TiltBrush
             if (m_SpatialBlendToggle.ToggleState != spatial) m_SpatialBlendToggle.ToggleState = spatial;
         }
 
+        internal override void UpdateFlyout()
+        {
+            bool active = m_SelectedSoundClipWidget && m_SelectedSoundClipWidget.gameObject.activeInHierarchy;
+            m_SoundClipControls.SetActive(active);
+            if (!active) return;
+            RefreshPlaybackPreview();
+            RefreshPlaybackToggles();
+        }
+
         public override void UpdateTab()
         {
             base.UpdateTab();
-            RefreshPlaybackPreview();
-            RefreshPlaybackToggles();
             if (!m_AllIconTexturesAssigned)
             {
                 m_AllIconTexturesAssigned = true;
@@ -353,7 +337,7 @@ namespace TiltBrush
             {
                 return true;
             }
-            if (m_SoundClipControlsCollider == null)
+            if (!m_SoundClipControls.activeInHierarchy || m_SoundClipControlsCollider == null)
             {
                 return false;
             }

@@ -57,8 +57,8 @@ namespace TiltBrush
         [SerializeField] private float m_ModelSkipTime = 10f;
 
         private ModelWidget m_SelectedModelWidget;
+        private bool m_FlyoutActive;
         private BaseButton[] m_PlaybackButtons = new BaseButton[0];
-        private bool m_TabActive;
         private float? m_PendingVolume;
         [SerializeField] private GameObject m_RigControls;
         [SerializeField] private GameObject m_PoseLibrary;
@@ -110,22 +110,17 @@ namespace TiltBrush
                 m_PlaybackButtons = Array.FindAll(m_ModelControls.GetComponentsInChildren<BaseButton>(true),
                     button => button != m_AnimationSelector &&
                         (!m_RigControls || !button.transform.IsChildOf(m_RigControls.transform)));
-            App.Switchboard.ModelWidgetActivated += OnModelWidgetActivated;
-            OnTabDisable();
-        }
-
-        private void OnDestroy()
-        {
-            if (App.Switchboard != null) App.Switchboard.ModelWidgetActivated -= OnModelWidgetActivated;
+            HideFlyout();
         }
 
         public void OnModelWidgetActivated(ModelWidget widget)
         {
             var lab = RigLab.Instance;
-            if (m_SelectedModelWidget == widget || (lab && lab.EditingModel) ||
-                (m_Scrubber && m_Scrubber.IsDragging) || (m_VolumeSlider && m_VolumeSlider.IsDragging)) return;
+            bool returning = m_SelectedModelWidget == widget;
+            if (returning && m_FlyoutActive) return;
+            m_FlyoutActive = true;
             if (lab) lab.ActivateModel(widget);
-            CurrentMode = Mode.Model;
+            if (!returning) CurrentMode = Mode.Model;
             m_SelectedModelWidget = widget;
             m_PendingVolume = null;
             m_ClipIds = null;
@@ -149,22 +144,14 @@ namespace TiltBrush
             RefreshModelControls();
         }
 
-        public override void OnTabEnable()
+        internal override void HideFlyout()
         {
-            base.OnTabEnable();
-            m_TabActive = true;
-            RefreshModelControls();
+            m_FlyoutActive = false;
+            if (m_ModelControls) m_ModelControls.SetActive(false);
         }
 
-        public override void OnTabDisable()
+        internal override void UpdateFlyout()
         {
-            m_TabActive = false;
-            RefreshModelControls();
-        }
-
-        public override void UpdateTab()
-        {
-            base.UpdateTab();
             ApplyPendingVolume();
             RefreshModelControls();
         }
@@ -197,7 +184,7 @@ namespace TiltBrush
             bool available = supported && !playback.IsRestoring;
             bool brokenApart = m_SelectedModelWidget != null && m_SelectedModelWidget.gameObject.activeInHierarchy &&
                 m_SelectedModelWidget.Model != null && !string.IsNullOrEmpty(m_SelectedModelWidget.Subtree);
-            if (m_ModelControls != null) m_ModelControls.SetActive(m_TabActive && (supported || brokenApart || rigged));
+            if (m_ModelControls != null) m_ModelControls.SetActive(m_FlyoutActive && (supported || brokenApart || rigged));
             if (m_Scrubber != null) m_Scrubber.gameObject.SetActive(supported);
             if (m_PlaybackButtonsRoot != null) m_PlaybackButtonsRoot.SetActive(supported);
             if (m_PlayPauseButton != null && m_PlayPauseButton.gameObject.activeInHierarchy)
@@ -501,8 +488,6 @@ namespace TiltBrush
         public override void RefreshTab(bool selected)
         {
             base.RefreshTab(selected);
-            m_TabActive = selected;
-            RefreshModelControls();
             if (selected)
             {
                 // Destroy previews so only the thumbnail is visible.

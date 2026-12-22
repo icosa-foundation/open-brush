@@ -36,6 +36,7 @@ namespace TiltBrush
         public event Action AllWidgetsDestroyed;
         public event Action SelectionChanged;
         public event Action<ModelWidget> ModelWidgetGrabbed;
+        public event Action<ImageWidget> ImageWidgetActivated;
         public event Action<VideoWidget> VideoWidgetActivated;
         public event Action<SoundClipWidget> SoundClipWidgetActivated;
         public event Action<ModelWidget> ModelWidgetActivated;
@@ -132,6 +133,11 @@ namespace TiltBrush
         public void TriggerSelectionChanged()
         {
             SelectionChanged?.Invoke();
+        }
+
+        public void TriggerImageWidgetActivated(ImageWidget widget)
+        {
+            ImageWidgetActivated?.Invoke(widget);
         }
 
         public void TriggerVideoWidgetActivated(VideoWidget widget)

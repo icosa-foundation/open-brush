@@ -36,6 +36,8 @@ namespace TiltBrush
         [SerializeField] private TextMeshPro m_InfoText;
         [SerializeField] private GameObject m_AddMediaButton;
         private ReferencePanelTab m_CurrentTab;
+        private ReferencePanelTab m_FlyoutTab;
+        private BaseSlider[] m_Sliders;
         private int m_EnabledCount = 0;
         private string[] m_CurrentSubdirectories;
         private bool m_FolderNavButtonsNeedUpdate;
@@ -116,6 +118,7 @@ namespace TiltBrush
             RefreshCatalogIfRequested();
 
             m_CurrentTab.UpdateTab();
+            m_FlyoutTab?.UpdateFlyout();
             if (m_RefreshingSpinner != null)
             {
                 m_RefreshingSpinner.SetActive(m_CurrentTab != null && m_CurrentTab.Catalog.IsScanning);
@@ -172,6 +175,11 @@ namespace TiltBrush
         {
             base.Awake();
             AndroidDirectStorage.Refreshed += OnStorageRefreshed;
+            m_Sliders = GetComponentsInChildren<BaseSlider>(true);
+            App.Switchboard.ImageWidgetActivated += OnMediaActivated;
+            App.Switchboard.VideoWidgetActivated += OnMediaActivated;
+            App.Switchboard.SoundClipWidgetActivated += OnMediaActivated;
+            App.Switchboard.ModelWidgetActivated += OnMediaActivated;
             foreach (var tab in m_Tabs)
             {
                 tab.InitTab();
@@ -186,9 +194,43 @@ namespace TiltBrush
         protected void OnDestroy()
         {
             AndroidDirectStorage.Refreshed -= OnStorageRefreshed;
+            if (App.Switchboard != null)
+            {
+                App.Switchboard.ImageWidgetActivated -= OnMediaActivated;
+                App.Switchboard.VideoWidgetActivated -= OnMediaActivated;
+                App.Switchboard.SoundClipWidgetActivated -= OnMediaActivated;
+                App.Switchboard.ModelWidgetActivated -= OnMediaActivated;
+            }
             foreach (var tab in m_Tabs)
             {
                 tab.Catalog.CatalogChanged -= OnCatalogChanged;
+            }
+        }
+
+        private void OnMediaActivated(MediaWidget widget)
+        {
+            if (RigLab.Instance && RigLab.Instance.EditingModel) return;
+            foreach (var slider in m_Sliders)
+                if (slider && slider.IsDragging) return;
+
+            ReferencePanelTab target = widget switch
+            {
+                ModelWidget => System.Array.Find(m_Tabs, tab => tab is ReferencePanelModelTab),
+                VideoWidget => System.Array.Find(m_Tabs, tab => tab is ReferencePanelVideoTab),
+                SoundClipWidget => System.Array.Find(m_Tabs, tab => tab is ReferencePanelSoundClipTab),
+                _ => null // Images have no playback controls.
+            };
+            if (target != m_FlyoutTab)
+            {
+                m_FlyoutTab?.HideFlyout();
+                m_FlyoutTab = target;
+            }
+
+            switch (target)
+            {
+                case ReferencePanelModelTab models: models.OnModelWidgetActivated((ModelWidget)widget); break;
+                case ReferencePanelVideoTab videos: videos.OnVideoWidgetActivated((VideoWidget)widget); break;
+                case ReferencePanelSoundClipTab sounds: sounds.OnSoundClipWidgetActivated((SoundClipWidget)widget); break;
             }
         }
 
@@ -432,10 +474,8 @@ namespace TiltBrush
             {
                 return true;
             }
-            // Gaze raycasts reach us before the panel is first enabled, and m_CurrentTab
-            // is only assigned in OnEnablePanel.
-            return m_CurrentTab != null &&
-                m_CurrentTab.RaycastAgainstMeshCollider(ray, out hitInfo, dist);
+            return m_FlyoutTab != null &&
+                m_FlyoutTab.RaycastAgainstMeshCollider(ray, out hitInfo, dist);
         }
 
         public void ChangeDirectoryForCurrentTab(string path)
