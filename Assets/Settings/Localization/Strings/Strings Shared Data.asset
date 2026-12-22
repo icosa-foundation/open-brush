@@ -5507,6 +5507,10 @@ MonoBehaviour:
     m_Key: RIGLAB_WIND_STRENGTH
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800287
+    m_Key: RIGLAB_AUDIO
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

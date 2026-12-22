@@ -65,7 +65,9 @@ namespace TiltBrush
         [SerializeField] private GameObject m_BoneControls;
         [SerializeField] private GameObject m_FrameSteps;
 
-        internal enum Mode { Model, Poses, Bones }
+        internal enum Mode { None, Poses, Bones, Audio }
+        private RigCardButton[] m_ModeButtons;
+        private bool m_LibraryPending;
         internal Mode CurrentMode { get; private set; }
         private string[] m_ClipIds;
         private string m_ListedMotion;
@@ -120,7 +122,7 @@ namespace TiltBrush
             if (returning && m_FlyoutActive) return;
             m_FlyoutActive = true;
             if (lab) lab.ActivateModel(widget);
-            if (!returning) CurrentMode = Mode.Model;
+            if (!returning) CurrentMode = Mode.None;
             m_SelectedModelWidget = widget;
             m_PendingVolume = null;
             m_ClipIds = null;
@@ -133,6 +135,7 @@ namespace TiltBrush
             if (!RigLab.Instance || !RigLab.Instance.IsActiveRig(m_SelectedModelWidget) ||
                 !RigLab.Instance.CanRetarget) return;
             CurrentMode = Mode.Poses;
+            m_LibraryPending = false;
             RigLab.Instance.BrowseLibrary(motions);
             RefreshModelControls();
         }
@@ -170,11 +173,19 @@ namespace TiltBrush
             var playback = SelectedPlayback;
             var lab = RigLab.Instance;
             bool rigged = m_RigControls && lab && lab.IsActiveRig(m_SelectedModelWidget);
-            bool model = !rigged || CurrentMode == Mode.Model;
+            bool poses = rigged && lab.CanRetarget;
+            bool audio = playback != null && playback.HasAudio;
+            if (CurrentMode == Mode.None || (CurrentMode == Mode.Poses && !poses) ||
+                (CurrentMode == Mode.Bones && !rigged) || (CurrentMode == Mode.Audio && !audio))
+            {
+                CurrentMode = poses ? Mode.Poses : rigged ? Mode.Bones : audio ? Mode.Audio : Mode.None;
+                m_LibraryPending = CurrentMode == Mode.Poses;
+            }
             bool supported = playback != null && playback.Initialized &&
                 (playback.Document != null || playback.Length > 0);
             if (m_RigControls)
             {
+                if (rigged) RefreshModeButtons(poses, audio);
                 m_RigControls.SetActive(rigged);
                 m_PoseLibrary.SetActive(rigged && CurrentMode == Mode.Poses);
                 m_BoneControls.SetActive(rigged && CurrentMode == Mode.Bones);
@@ -185,6 +196,12 @@ namespace TiltBrush
             bool brokenApart = m_SelectedModelWidget != null && m_SelectedModelWidget.gameObject.activeInHierarchy &&
                 m_SelectedModelWidget.Model != null && !string.IsNullOrEmpty(m_SelectedModelWidget.Subtree);
             if (m_ModelControls != null) m_ModelControls.SetActive(m_FlyoutActive && (supported || brokenApart || rigged));
+            // Hover may select a character before the Media Library is open.
+            if (m_LibraryPending && poses && m_PoseLibrary.activeInHierarchy)
+            {
+                m_LibraryPending = false;
+                lab.BrowseLibrary(false);
+            }
             if (m_Scrubber != null) m_Scrubber.gameObject.SetActive(supported);
             if (m_PlaybackButtonsRoot != null) m_PlaybackButtonsRoot.SetActive(supported);
             if (m_PlayPauseButton != null && m_PlayPauseButton.gameObject.activeInHierarchy)
@@ -204,13 +221,14 @@ namespace TiltBrush
             foreach (var button in m_PlaybackButtons)
                 if (button != null) button.SetButtonAvailable(available);
             RefreshImmNavigation(playback, supported, available);
-            RefreshAnimationSelector(playback, supported || rigged, rigged && lab.CanRetarget);
+            RefreshAnimationSelector(playback, supported || rigged, poses);
             RefreshPlaybackTime(playback, supported);
-            if (m_VolumeSlider != null) m_VolumeSlider.gameObject.SetActive(model && supported && playback.HasAudio && !playback.HasRigSource);
+            bool showAudio = CurrentMode == Mode.Audio && audio && playback.Initialized;
+            if (m_VolumeSlider != null) m_VolumeSlider.gameObject.SetActive(showAudio);
             if (m_SpatialBlendToggle != null)
             {
-                m_SpatialBlendToggle.gameObject.SetActive(model && supported && playback.CanSpatializeAudio && !playback.HasRigSource);
-                if (supported && playback.CanSpatializeAudio &&
+                m_SpatialBlendToggle.gameObject.SetActive(showAudio && playback.CanSpatializeAudio);
+                if (showAudio && playback.CanSpatializeAudio &&
                     m_SpatialBlendToggle.ToggleState != (playback.SpatialBlend > 0))
                     m_SpatialBlendToggle.ToggleState = playback.SpatialBlend > 0;
             }
@@ -357,6 +375,30 @@ namespace TiltBrush
             return time.TotalHours >= 1
                 ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}.{time.Milliseconds / 100}"
                 : $"{(int)time.TotalMinutes}:{time.Seconds:00}.{time.Milliseconds / 100}";
+        }
+
+        private void RefreshModeButtons(bool poses, bool audio)
+        {
+            if (m_ModeButtons == null)
+            {
+                m_ModeButtons = Array.FindAll(m_RigControls.GetComponentsInChildren<RigCardButton>(true),
+                    button => button.Mode != Mode.None);
+                Array.Sort(m_ModeButtons, (a, b) => a.Mode.CompareTo(b.Mode));
+            }
+
+            // A rig always has Bones. Show a tab bar only when there is a choice.
+            int count = 1 + (poses ? 1 : 0) + (audio ? 1 : 0);
+            int index = 0;
+            foreach (var button in m_ModeButtons)
+            {
+                bool visible = count > 1 && (button.Mode == Mode.Bones ||
+                    (button.Mode == Mode.Poses && poses) || (button.Mode == Mode.Audio && audio));
+                button.gameObject.SetActive(visible);
+                if (!visible) continue;
+                var position = button.transform.localPosition;
+                float x = .445f * (index++ - (count - 1) * .5f);
+                if (position.x != x) button.transform.localPosition = new Vector3(x, position.y, position.z);
+            }
         }
 
         private void SetRigLayout(bool rigged)
