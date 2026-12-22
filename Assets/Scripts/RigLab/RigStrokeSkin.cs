@@ -115,8 +115,8 @@ namespace TiltBrush
         internal void BindSelection()
         {
             var selection = SelectionManager.m_Instance;
-            var strokes = selection.SelectedStrokes.ToArray();
-            if (strokes.Length == 0 || selection.SelectedWidgets.Any() || strokes.Any(s => !Supported(s)))
+            var strokes = selection.SelectedStrokes.Where(Supported).ToArray();
+            if (strokes.Length == 0)
                 throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
             var rest = RestTransforms();
             if (rig.Running || rig.WindOn || rest.Any(pair =>
