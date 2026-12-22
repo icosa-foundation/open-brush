@@ -6054,6 +6054,14 @@ MonoBehaviour:
     m_Localized: "目标骨骼"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800299
+    m_Localized: "上一种绑定方式"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800300
+    m_Localized: "下一种绑定方式"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

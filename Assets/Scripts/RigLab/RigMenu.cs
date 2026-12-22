@@ -68,7 +68,7 @@ namespace TiltBrush
 
         void OnRigChanged()
         {
-            revision++;
+            NotifySkinChanged();
             first = 0;
             onlyDynamic = false;
             RefreshList();
@@ -98,7 +98,7 @@ namespace TiltBrush
         void SelectJoint(int i)
         {
             rig.Selected = i;
-            revision++;
+            NotifySkinChanged();
             if (onlyDynamic && !rig.Current.dynamic)
             {
                 onlyDynamic = false;
@@ -244,19 +244,19 @@ namespace TiltBrush
                     }
                     if (skinMenu)
                     {
-                        if (Button(R(18, 166, 44, 36), "‹")) SkinAction(RigCardButton.Control.PreviousBinding);
-                        Label(R(64, 166, 268, 36), BindingLabel, 16, Light, true, TextAnchor.MiddleCenter);
-                        if (Button(R(334, 166, 44, 36), "›")) SkinAction(RigCardButton.Control.NextBinding);
+                        if (Button(R(18, 166, 44, 36), "‹")) ChangeBindingMethod(-1);
+                        Label(R(64, 166, 268, 36), RigText.Get(RigidBinding ? "RIGLAB_SKIN_RIGID" : "RIGLAB_SKIN_SURFACE"), 16, Light, true, TextAnchor.MiddleCenter);
+                        if (Button(R(334, 166, 44, 36), "›")) ChangeBindingMethod(1);
                         if (RigidBinding)
-                            Label(R(18, 212, 360, 36), TargetLabel, 15, Light, true, TextAnchor.MiddleCenter);
+                            Label(R(18, 212, 360, 36), $"{RigText.Get("RIGLAB_SKIN_TARGET")}  {rig.Current.label}", 15, Light, true, TextAnchor.MiddleCenter);
                         else if (Button(R(18, 212, 360, 36), RigText.Get("RIGLAB_SKIN_REST")))
-                            SkinAction(RigCardButton.Control.RestPose);
+                            UseRestPose();
                         if (Button(R(18, 258, 360, 36), RigText.Get("RIGLAB_SKIN_BIND")))
-                            SkinAction(RigCardButton.Control.BindStrokes);
+                            BindSelectedStrokes();
                         if (Button(R(18, 304, 360, 36), $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig.strokeSkin?.Count ?? 0})"))
-                            SkinAction(RigCardButton.Control.UnbindStrokes);
+                            UnbindStrokes();
                         if (Button(R(18, 350, 360, 36), RigText.Get("RIGLAB_SKIN_SHOW"), rig.strokeSkin?.Hidden != true))
-                            SkinAction(RigCardButton.Control.ShowCharacter);
+                            SetCharacterVisible(rig.StrokeSkin.Hidden);
                         Label(R(18, 395, 360, 50), RigText.Get("RIGLAB_SKIN_SELECT"), 14, Muted);
                         if (Time.unscaledTime < noticeUntil) Label(R(18, 450, 360, 100), status, 14, Light);
                         return;

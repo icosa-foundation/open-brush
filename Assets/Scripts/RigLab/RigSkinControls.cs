@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+using TMPro;
+using UnityEngine;
+using UnityEngine.Localization;
+using UnityEngine.Localization.Settings;
+
+namespace TiltBrush
+{
+    public sealed class RigSkinControls : MonoBehaviour
+    {
+        [SerializeField] private TextMeshPro m_Method;
+        [SerializeField] private TextActionButton m_RestPose;
+        [SerializeField] private TextMeshPro m_Target;
+        [SerializeField] private TextActionButton m_Unbind;
+        [SerializeField] private TextMeshPro m_UnbindCaption;
+        [SerializeField] private ActionToggleButton m_ShowCharacter;
+        [SerializeField] private LocalizedString m_SurfaceLabel;
+        [SerializeField] private LocalizedString m_RigidLabel;
+        [SerializeField] private LocalizedString m_TargetLabel;
+        [SerializeField] private LocalizedString m_UnbindLabel;
+
+        private RigLab m_Lab;
+
+        // Let the child buttons initialize their labels and toggle states before the first refresh.
+        private void Start() => Connect();
+
+        private void OnEnable()
+        {
+            if (didStart) Connect();
+        }
+
+        private void Connect()
+        {
+            m_Lab = RigLab.Instance;
+            if (!m_Lab) return;
+            m_Lab.SkinChanged += Refresh;
+            LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
+            Refresh();
+        }
+
+        private void OnDisable()
+        {
+            if (m_Lab) m_Lab.SkinChanged -= Refresh;
+            LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
+        }
+
+        private void OnLocaleChanged(Locale locale) => Refresh();
+
+        private void Refresh()
+        {
+            bool rigid = m_Lab.RigidBinding;
+            m_Method.text = (rigid ? m_RigidLabel : m_SurfaceLabel).GetLocalizedString();
+            m_RestPose.gameObject.SetActive(!rigid);
+            m_Target.gameObject.SetActive(rigid);
+            if (rigid) m_Target.text = $"{m_TargetLabel.GetLocalizedString()}  {m_Lab.TargetBone}";
+            int count = m_Lab.BoundStrokeCount;
+            m_UnbindCaption.text = $"{m_UnbindLabel.GetLocalizedString()} ({count})";
+            m_Unbind.SetButtonAvailable(count > 0);
+            m_ShowCharacter.ToggleState = m_Lab.CharacterVisible;
+        }
+
+        public void ChangeBindingMethod(int direction) => m_Lab.ChangeBindingMethod(direction);
+        public void RestPose() => m_Lab.UseRestPose();
+        public void BindSelectedStrokes() => m_Lab.BindSelectedStrokes();
+        public void UnbindAll() => m_Lab.UnbindStrokes();
+        public void HandleCharacterVisibility() => m_Lab.SetCharacterVisible(m_ShowCharacter.ToggleState);
+    }
+}

@@ -8,6 +8,55 @@ using Object = UnityEngine.Object;
 
 namespace TiltBrush
 {
+    public sealed partial class RigLab
+    {
+        internal event Action SkinChanged;
+        internal bool RigidBinding => rig?.strokeSkin?.NextMethod == RigStrokeSkin.Method.Rigid;
+        internal string TargetBone => rig?.Current.label;
+        internal int BoundStrokeCount => rig?.strokeSkin?.Count ?? 0;
+        internal bool CharacterVisible => rig?.strokeSkin?.Hidden != true;
+
+        internal void NotifySkinChanged()
+        {
+            revision++;
+            SkinChanged?.Invoke();
+        }
+
+        internal void ChangeBindingMethod(int direction)
+        {
+            if (rig == null || !rig.Live) return;
+            var skin = rig.StrokeSkin;
+            int count = Enum.GetValues(typeof(RigStrokeSkin.Method)).Length;
+            skin.NextMethod = (RigStrokeSkin.Method)(((int)skin.NextMethod + direction + count) % count);
+            NotifySkinChanged();
+        }
+
+        internal void UseRestPose() => RunSkinAction(skin => skin.RestPose());
+        internal void BindSelectedStrokes() => RunSkinAction(skin => skin.BindSelection());
+        internal void UnbindStrokes() => RunSkinAction(skin => skin.UnbindAll());
+
+        internal void SetCharacterVisible(bool visible)
+        {
+            if (visible != CharacterVisible) RunSkinAction(skin => skin.ToggleModel());
+        }
+
+        void RunSkinAction(Action<RigStrokeSkin> action)
+        {
+            if (rig == null || !rig.Live) return;
+            try
+            {
+                CheckPoseEdits();
+                action(rig.StrokeSkin);
+                CheckPoseEdits();
+            }
+            catch (Exception e)
+            {
+                BookNotice(e.Message);
+                Debug.LogWarning($"[RigStrokeSkin] {e}");
+            }
+        }
+    }
+
     internal sealed partial class RigModel
     {
         internal RigStrokeSkin strokeSkin;
@@ -43,7 +92,7 @@ namespace TiltBrush
 
         void Changed()
         {
-            if (RigLab.Instance) RigLab.Instance.revision++;
+            if (RigLab.Instance) RigLab.Instance.NotifySkinChanged();
         }
 
         void SetHidden(bool hide)

@@ -15,48 +15,8 @@ namespace TiltBrush
         static readonly int[] PoseGroups = { 1, 2, 3, 4, 5, 7, 8, 0 };
         static readonly int[] MotionGroups = { 6, 8, 0 };
 
-        internal bool RigidBinding => rig?.strokeSkin?.NextMethod == RigStrokeSkin.Method.Rigid;
-        string BindingLabel => RigText.Get(RigidBinding ? "RIGLAB_SKIN_RIGID" : "RIGLAB_SKIN_SURFACE");
-        string TargetLabel => $"{RigText.Get("RIGLAB_SKIN_TARGET")}  {rig?.Current.label}";
-
-        void SkinAction(Control control)
-        {
-            if (rig == null || !rig.Live) return;
-            try
-            {
-                CheckPoseEdits();
-                switch (control)
-                {
-                    case Control.PreviousBinding:
-                    case Control.BindingMethod:
-                    case Control.NextBinding:
-                        rig.StrokeSkin.NextMethod = RigidBinding ? RigStrokeSkin.Method.Surface : RigStrokeSkin.Method.Rigid;
-                        revision++;
-                        break;
-                    case Control.RestPose:
-                        if (RigidBinding) return;
-                        rig.StrokeSkin.RestPose();
-                        CheckPoseEdits();
-                        break;
-                    case Control.BindStrokes: rig.StrokeSkin.BindSelection(); break;
-                    case Control.UnbindStrokes: rig.StrokeSkin.UnbindAll(); break;
-                    case Control.ShowCharacter: rig.StrokeSkin.ToggleModel(); break;
-                }
-            }
-            catch (System.Exception e)
-            {
-                BookNotice(e.Message);
-                Debug.LogWarning($"[RigStrokeSkin] {e}");
-            }
-        }
-
         internal void PanelAction(Control control)
         {
-            if ((int)control >= (int)Control.RestPose)
-            {
-                SkinAction(control);
-                return;
-            }
             switch (control)
             {
                 case Control.Poses:
@@ -137,7 +97,6 @@ namespace TiltBrush
                 chosen = control == Control.Poses && !motionsTab || control == Control.Motions && motionsTab;
                 if (id >= (int)Control.Full && id <= (int)Control.Hands)
                     chosen = rig?.part == id - (int)Control.Full;
-                if (control == Control.ShowCharacter) chosen = rig?.strokeSkin?.Hidden != true;
                 caption = control switch
                 {
                     Control.Category => $"{GroupName}   {page + 1}/{Pages}",
@@ -146,13 +105,6 @@ namespace TiltBrush
                     Control.Dynamics => RigText.Get("RIGLAB_DYNAMICS"),
                     Control.Settings => RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"),
                     Control.SkinTab => RigText.Get("RIGLAB_SKIN"),
-                    Control.PreviousBinding => "‹",
-                    Control.NextBinding => "›",
-                    Control.BindingMethod => BindingLabel,
-                    Control.RestPose => RigidBinding ? TargetLabel : RigText.Get("RIGLAB_SKIN_REST"),
-                    Control.BindStrokes => RigText.Get("RIGLAB_SKIN_BIND"),
-                    Control.UnbindStrokes => $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig?.strokeSkin?.Count ?? 0})",
-                    Control.ShowCharacter => RigText.Get("RIGLAB_SKIN_SHOW"),
                     Control.AudioTab => RigText.Get("RIGLAB_AUDIO"),
                     Control.PosesTab => RigText.Get("RIGLAB_POSES"),
                     Control.BonesTab => RigText.Get("RIGLAB_BONES"),
