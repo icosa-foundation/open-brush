@@ -41,16 +41,29 @@ namespace TiltBrush
             if (rig != null && !rig.Live)
                 SelectRig(null);
         }
-        internal bool TryGetRig(ModelWidget widget, out RigModel model)
+        internal RigModel GetOrCreateRig(ModelWidget widget)
         {
-            model = rigs.Find(r => r.widget == widget && r.Live);
+            var model = rigs.Find(r => r.widget == widget && r.Live);
             if (model == null && widget && widget.Model != null &&
                 widget.GetComponentsInChildren<SkinnedMeshRenderer>().Any(s => s.bones.Length > 0))
             {
                 model = new RigModel(widget);
-                if (model.Live) rigs.Add(model);
+                if (model.Live)
+                {
+                    model.WindOn = pendingSim;
+                    model.Collision = pendingCollision;
+                    model.Direction = pendingWind;
+                    model.Wind = pendingPower;
+                    rigs.Add(model);
+                }
             }
-            return model != null && model.Live && model.human?.Valid == true;
+            return model != null && model.Live ? model : null;
+        }
+
+        internal bool TryGetRig(ModelWidget widget, out RigModel model)
+        {
+            model = GetOrCreateRig(widget);
+            return model?.human?.Valid == true;
         }
 
         void SelectRig(RigModel r)

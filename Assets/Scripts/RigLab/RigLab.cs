@@ -57,8 +57,6 @@ namespace TiltBrush
             while (App.CurrentState != App.AppState.Standard)
                 yield return null;
             yield return null;
-            if (NativePanels)
-                InitVr();
         }
         Texture2D icon;
         Texture2D Icon => icon ? icon : icon = Resources.Load<Texture2D>("RigLabIcon");

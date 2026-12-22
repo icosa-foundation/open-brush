@@ -37,18 +37,10 @@ namespace TiltBrush
                 case Control.Category:
                     ListGroup(0);
                     break;
-                case Control.PreviousModel:
-                    if (Posing) StopGesture(true);
-                    Cycle(-1);
-                    break;
-                case Control.Model:
-                    BookAction(10);
-                    break;
                 case Control.Full:
                 case Control.Upper:
                 case Control.Lower:
                 case Control.Hands:
-                    if (rig == null) Cycle(1);
                     if (rig != null) rig.part = (int)control - (int)Control.Full;
                     else BookNotice(RigText.Get("RIGLAB_NO_RIG"));
                     revision++;
@@ -112,8 +104,9 @@ namespace TiltBrush
                     Control.Motions => RigText.Get("RIGLAB_MOTIONS"),
                     Control.Dynamics => RigText.Get("RIGLAB_DYNAMICS"),
                     Control.Settings => RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"),
-                    Control.PreviousModel => RigText.Get("RIGLAB_SWITCH_MODEL"),
-                    Control.Model => rig == null ? RigText.Get("RIGLAB_NO_RIG") : Path.GetFileNameWithoutExtension(rig.file),
+                    Control.ModelTab => RigText.Get("RIGLAB_MODEL"),
+                    Control.PosesTab => RigText.Get("RIGLAB_POSES"),
+                    Control.BonesTab => RigText.Get("RIGLAB_BONES"),
                     Control.Close => RigText.Get("CAMERA_PANEL_CLOSE_BUTTON_DESCRIPTION"),
                     _ => RigText.Get(parts[id - (int)Control.Full])
                 };
@@ -165,6 +158,5 @@ namespace TiltBrush
             return text;
         }
         internal bool Rolling => rig?.Running == true;
-        internal string ClockLabel=>rig==null?"":$"{rig.cursor:0.00} / {rig.Duration:0.00} s";
     }
 }

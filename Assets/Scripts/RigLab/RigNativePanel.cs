@@ -30,8 +30,6 @@ namespace TiltBrush
             if (k == 0)
             {
                 if (rig == null)
-                    Cycle(1);
-                if (rig == null)
                 {
                     ControllerConsoleScript.m_Instance.AddNewLine(RigText.Get("RIGLAB_ADD_A_RIGGED_MODEL_FROM_THE_LIBRARY_FIRST"));
                     return;
@@ -81,16 +79,17 @@ namespace TiltBrush
                 Toggle();
                 return;
             }
-            const BasePanel.PanelType type = BasePanel.PanelType.RigPosing;
-            var pm = PanelManager.m_Instance;
-            if (pm.IsPanelOpen(type))
+            var manager = PanelManager.m_Instance;
+            foreach (var entry in manager.GetAllPanels())
             {
-                pm.DismissNonCorePanel(type);
+                if (!entry.AvailableInCurrentMode || !(entry.m_Panel is ReferencePanel panel)) continue;
+                if (!manager.IsPanelOpen(panel.Type))
+                    SketchControlsScript.m_Instance.OpenPanelOfType(panel.Type, TrTransform.FromTransform(from));
+                panel.ButtonPressed(ReferenceButton.Type.Models);
+                var tab = panel.GetComponentInChildren<ReferencePanelModelTab>(true);
+                if (tab) tab.ShowPoses(false);
                 return;
             }
-            if (rig == null)
-                FindVrRig();
-            SketchControlsScript.m_Instance.OpenPanelOfType(type, TrTransform.FromTransform(from));
         }
     }
 }

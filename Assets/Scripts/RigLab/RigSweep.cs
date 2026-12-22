@@ -213,19 +213,14 @@ namespace TiltBrush
             if (target == null)
             {
                 float best = float.PositiveInfinity;
-                foreach (var model in rigs)
+                for (int i = 0; i < rig.joints.Count; i++)
                 {
-                    if (!model.Live)
+                    int candidate = HitBone(rig, i, a, b, size, out float dist, true);
+                    if (candidate < 0 || dist >= best)
                         continue;
-                    for (int i = 0; i < model.joints.Count; i++)
-                    {
-                        int candidate = HitBone(model, i, a, b, size, out float dist, true);
-                        if (candidate < 0 || dist >= best)
-                            continue;
-                        best = dist;
-                        target = model;
-                        seed = candidate;
-                    }
+                    best = dist;
+                    target = rig;
+                    seed = candidate;
                 }
             }
             if (target == null || !target.Live)
@@ -251,8 +246,6 @@ namespace TiltBrush
                 {
                     pickedModel = target;
                     sweepSeed = seed;
-                    if (target != rig)
-                        SelectRig(target);
                     SelectJoint(seed);
                 }
                 picked.Add(hit);

@@ -60,7 +60,19 @@ namespace TiltBrush
         private BaseButton[] m_PlaybackButtons = new BaseButton[0];
         private bool m_TabActive;
         private float? m_PendingVolume;
-        private bool m_AnimationClipsLoaded;
+        [SerializeField] private GameObject m_RigControls;
+        [SerializeField] private GameObject m_PoseLibrary;
+        [SerializeField] private GameObject m_BoneControls;
+        [SerializeField] private GameObject m_FrameSteps;
+
+        internal enum Mode { Model, Poses, Bones }
+        internal Mode CurrentMode { get; private set; }
+        private string[] m_ClipIds;
+        private string m_ListedMotion;
+        private bool m_BrowseMotions;
+        private UnityEngine.Localization.Locale m_ClipLocale;
+        private bool m_RigLayout;
+        private readonly Dictionary<Transform, Vector3> m_DefaultPositions = new Dictionary<Transform, Vector3>();
         private bool m_ConvertingImm;
         private bool? m_PlaybackIconShowingPause;
         private ModelPlaybackController SelectedPlayback => m_SelectedModelWidget != null &&
@@ -95,7 +107,9 @@ namespace TiltBrush
         {
             base.InitTab();
             if (m_ModelControls != null)
-                m_PlaybackButtons = m_ModelControls.GetComponentsInChildren<BaseButton>(true);
+                m_PlaybackButtons = Array.FindAll(m_ModelControls.GetComponentsInChildren<BaseButton>(true),
+                    button => button != m_AnimationSelector &&
+                        (!m_RigControls || !button.transform.IsChildOf(m_RigControls.transform)));
             App.Switchboard.ModelWidgetActivated += OnModelWidgetActivated;
             OnTabDisable();
         }
@@ -107,11 +121,31 @@ namespace TiltBrush
 
         public void OnModelWidgetActivated(ModelWidget widget)
         {
-            if (m_SelectedModelWidget == widget) return;
+            var lab = RigLab.Instance;
+            if (m_SelectedModelWidget == widget || (lab && lab.EditingModel) ||
+                (m_Scrubber && m_Scrubber.IsDragging) || (m_VolumeSlider && m_VolumeSlider.IsDragging)) return;
+            if (lab) lab.ActivateModel(widget);
+            CurrentMode = Mode.Model;
             m_SelectedModelWidget = widget;
             m_PendingVolume = null;
-            m_AnimationClipsLoaded = false;
+            m_ClipIds = null;
             if (m_Scrubber != null) m_Scrubber.ModelWidget = widget;
+            RefreshModelControls();
+        }
+
+        internal void ShowPoses(bool motions)
+        {
+            if (!RigLab.Instance || !RigLab.Instance.IsActiveRig(m_SelectedModelWidget) ||
+                !RigLab.Instance.CanRetarget) return;
+            CurrentMode = Mode.Poses;
+            RigLab.Instance.BrowseLibrary(motions);
+            RefreshModelControls();
+        }
+
+        internal void SetMode(Mode mode)
+        {
+            if (mode == Mode.Poses) { ShowPoses(false); return; }
+            CurrentMode = mode;
             RefreshModelControls();
         }
 
@@ -147,11 +181,23 @@ namespace TiltBrush
         private void RefreshModelControls()
         {
             var playback = SelectedPlayback;
-            bool supported = playback != null && playback.Initialized;
+            var lab = RigLab.Instance;
+            bool rigged = m_RigControls && lab && lab.IsActiveRig(m_SelectedModelWidget);
+            bool model = !rigged || CurrentMode == Mode.Model;
+            bool supported = playback != null && playback.Initialized &&
+                (playback.Document != null || playback.Length > 0);
+            if (m_RigControls)
+            {
+                m_RigControls.SetActive(rigged);
+                m_PoseLibrary.SetActive(rigged && CurrentMode == Mode.Poses);
+                m_BoneControls.SetActive(rigged && CurrentMode == Mode.Bones);
+                m_FrameSteps.SetActive(rigged && supported);
+                SetRigLayout(rigged);
+            }
             bool available = supported && !playback.IsRestoring;
             bool brokenApart = m_SelectedModelWidget != null && m_SelectedModelWidget.gameObject.activeInHierarchy &&
                 m_SelectedModelWidget.Model != null && !string.IsNullOrEmpty(m_SelectedModelWidget.Subtree);
-            if (m_ModelControls != null) m_ModelControls.SetActive(m_TabActive && (supported || brokenApart));
+            if (m_ModelControls != null) m_ModelControls.SetActive(m_TabActive && (supported || brokenApart || rigged));
             if (m_Scrubber != null) m_Scrubber.gameObject.SetActive(supported);
             if (m_PlaybackButtonsRoot != null) m_PlaybackButtonsRoot.SetActive(supported);
             if (m_PlayPauseButton != null && m_PlayPauseButton.gameObject.activeInHierarchy)
@@ -171,12 +217,12 @@ namespace TiltBrush
             foreach (var button in m_PlaybackButtons)
                 if (button != null) button.SetButtonAvailable(available);
             RefreshImmNavigation(playback, supported, available);
-            RefreshAnimationSelector(playback, supported);
+            RefreshAnimationSelector(playback, supported || rigged, rigged && lab.CanRetarget);
             RefreshPlaybackTime(playback, supported);
-            if (m_VolumeSlider != null) m_VolumeSlider.gameObject.SetActive(supported && playback.HasAudio);
+            if (m_VolumeSlider != null) m_VolumeSlider.gameObject.SetActive(model && supported && playback.HasAudio && !playback.HasRigSource);
             if (m_SpatialBlendToggle != null)
             {
-                m_SpatialBlendToggle.gameObject.SetActive(supported && playback.CanSpatializeAudio);
+                m_SpatialBlendToggle.gameObject.SetActive(model && supported && playback.CanSpatializeAudio && !playback.HasRigSource);
                 if (supported && playback.CanSpatializeAudio &&
                     m_SpatialBlendToggle.ToggleState != (playback.SpatialBlend > 0))
                     m_SpatialBlendToggle.ToggleState = playback.SpatialBlend > 0;
@@ -326,30 +372,74 @@ namespace TiltBrush
                 : $"{(int)time.TotalMinutes}:{time.Seconds:00}.{time.Milliseconds / 100}";
         }
 
-        private void RefreshAnimationSelector(ModelPlaybackController playback, bool supported)
+        private void SetRigLayout(bool rigged)
         {
-            if (m_AnimationSelector == null) return;
-            if (!supported) m_AnimationClipsLoaded = false;
-            if (supported && !m_AnimationClipsLoaded)
+            if (m_RigLayout == rigged) return;
+            m_RigLayout = rigged;
+            void Position(Transform target, float x, float y)
             {
-                m_AnimationSelector.m_Items = new List<string>(playback.Clips);
-                m_AnimationClipsLoaded = true;
+                if (!target) return;
+                if (!m_DefaultPositions.ContainsKey(target)) m_DefaultPositions.Add(target, target.localPosition);
+                var original = m_DefaultPositions[target];
+                target.localPosition = rigged ? new Vector3(x, y, original.z) : original;
             }
-            bool visible = supported && m_AnimationSelector.m_Items.Count > 1;
+            Position(m_AnimationSelector.transform, 0, -.33f);
+            Position(m_Scrubber.transform, 0, -.55f);
+            Position(m_PlaybackButtonsRoot.transform, 0, -.78f);
+            Position(m_PlaybackTime.transform, 0, -.14f);
+            Position(m_LoopToggle.transform, .55f, -.78f);
+            Position(m_VolumeSlider.transform, 0, .15f);
+            Position(m_SpatialBlendToggle.transform, 0, .43f);
+        }
+
+        private void RefreshAnimationSelector(ModelPlaybackController playback, bool supported, bool browse)
+        {
+            if (!m_AnimationSelector) return;
+            if (!supported)
+            {
+                m_ClipIds = null;
+                m_AnimationSelector.gameObject.SetActive(false);
+                return;
+            }
+            if (m_ClipIds == null || m_ListedMotion != playback.RigMotionId || m_BrowseMotions != browse ||
+                (browse && m_ClipLocale != RigText.Locale))
+            {
+                if (browse) m_ClipLocale = RigText.Locale;
+                m_ListedMotion = playback.RigMotionId;
+                m_BrowseMotions = browse;
+                m_ClipIds = playback.Clips;
+                // The controller appends the active library item after embedded clips.
+                // Keep static poses in the pose browser.
+                bool external = m_ListedMotion != null && playback.RigMotion?.Length > 0;
+                if (m_ListedMotion != null && !external)
+                    Array.Resize(ref m_ClipIds, m_ClipIds.Length - 1);
+                var labels = new List<string>(m_ClipIds);
+                if (external && RigLab.Instance)
+                    labels[labels.Count - 1] = RigLab.Instance.MotionLabel(m_ListedMotion);
+                if (browse) labels.Add($"{RigText.Get("RIGLAB_MOTIONS")}…");
+                m_AnimationSelector.m_Items = labels;
+            }
+            bool visible = browse || m_ClipIds.Length > 1 || (m_ListedMotion != null && m_ClipIds.Length > 0);
             m_AnimationSelector.gameObject.SetActive(visible);
             if (!visible) return;
-            int index = Math.Max(0, m_AnimationSelector.m_Items.IndexOf(playback.ClipName));
+            m_AnimationSelector.SetButtonAvailable(!playback.IsRestoring);
+            int index = Array.IndexOf(m_ClipIds, playback.ClipName);
             m_AnimationSelector.ItemIndex = index;
-            string label = m_AnimationSelector.m_Items[index];
+            var label = index < 0 ? RigText.Get("RIGLAB_MOTIONS") : m_AnimationSelector.m_Items[index];
             if (m_AnimationSelector.ButtonLabel != label) m_AnimationSelector.ButtonLabel = label;
         }
 
         public void HandleAnimationSelected(OpenListPickerPopupButton button)
         {
             var playback = SelectedPlayback;
-            if (playback == null || !playback.Initialized || playback.IsRestoring ||
-                button.ItemIndex < 0 || button.ItemIndex >= button.m_Items.Count) return;
-            playback.SelectClip(button.m_Items[button.ItemIndex]);
+            if (playback == null || playback.IsRestoring || m_ClipIds == null || button.ItemIndex < 0) return;
+            if (m_BrowseMotions && button.ItemIndex == m_ClipIds.Length)
+            {
+                ShowPoses(true);
+                return;
+            }
+            if (button.ItemIndex >= m_ClipIds.Length) return;
+            playback.SelectClip(m_ClipIds[button.ItemIndex]);
             RefreshModelControls();
         }
 

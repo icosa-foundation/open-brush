@@ -1,99 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.XR;
-using Object = UnityEngine.Object;
 
 namespace TiltBrush
 {
     public sealed partial class RigLab
     {
         bool poseEnabled;
-        BasePanel vrPanel;
-        bool panelShowing;
-        float nextScan;
         RigLines skeleton, chain, selection, contour;
         public static bool Posing => Instance != null && Instance.poseEnabled && Instance.rig != null &&
             Instance.rig.Live;
-        void InitVr()
+        internal bool EditingModel => GestureActive || editingControl || drag != Drag.None;
+
+        internal void ActivateModel(ModelWidget widget)
         {
-            RefreshVrPanel();
-            if (!vrPanel)
-            {
-                Debug.LogError("[RigLab] Missing posing panel");
-                return;
-            }
+            if (rig != null && rig.widget == widget && rig.Live) return;
+            if (EditingModel) return;
+            var target = GetOrCreateRig(widget);
+            if (target == rig) return;
+            if (poseEnabled) EndPose();
+            SelectRig(target);
         }
 
-        bool advanced;
-        void RefreshVrPanel()
+        internal bool CanRetarget => rig?.human?.Valid == true;
+        internal bool IsActiveRig(ModelWidget widget) => rig != null && rig.Live && rig.widget == widget;
+
+        internal void BrowseLibrary(bool motions)
         {
-            var manager = PanelManager.m_Instance;
-            advanced = manager.AdvancedModeActive();
-            vrPanel = manager.GetAllPanels().FirstOrDefault(p => p.m_Panel.Type == BasePanel.PanelType.RigPosing &&
-                p.AvailableInCurrentMode)?.m_Panel;
+            OpenBook();
+            PanelAction(motions ? RigCardButton.Control.Motions : RigCardButton.Control.Poses);
         }
-        void FindVrRig()
-        {
-            var widgets = Object.FindObjectsByType<ModelWidget>();
-            foreach (var w in widgets)
-            {
-                if (w.Model == null || rigs.Any(r => r.widget == w && r.Live))
-                    continue;
-                if (!w.GetComponentsInChildren<SkinnedMeshRenderer>().Any(s => s.bones.Length > 0))
-                    continue;
-                var model = new RigModel(w) { WindOn = pendingSim, Collision = pendingCollision, Direction = pendingWind, Wind = pendingPower };
-                if (!model.Live)
-                    continue;
-                rigs.Add(model);
-                if (!poseEnabled || rig == null)
-                    SelectRig(model);
-            }
-            if (rig == null)
-                SelectRig(rigs.LastOrDefault(r => r.Live));
-        }
+
         void UpdateVr()
         {
-            if (PanelManager.m_Instance && PanelManager.m_Instance.AdvancedModeActive() != advanced)
-            {
-                RefreshVrPanel();
-            }
-            if (!vrPanel || App.CurrentState != App.AppState.Standard)
+            if (App.CurrentState != App.AppState.Standard)
             {
                 EndPose();
                 return;
             }
             if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
-            {
-                if (vrPanel.gameObject.activeInHierarchy)
-                    PanelManager.m_Instance.HidePanel(BasePanel.PanelType.RigPosing);
-                else
-                {
-                    var head = Eye.transform;
-                    SketchControlsScript.m_Instance.OpenPanelOfType(BasePanel.PanelType.RigPosing,
-                        TrTransform.TRS(head.position + head.forward * 3.7f - head.right * 1.8f, head.rotation, 1));
-                }
-            }
-            bool showing = vrPanel.gameObject.activeInHierarchy && vrPanel.WidgetSibling.Showing;
-            if (showing && !panelShowing) OpenBook();
-            panelShowing = showing;
-            if (!poseEnabled && !showing)
-                return;
-            if (Time.unscaledTime > nextScan)
-            {
-                nextScan = Time.unscaledTime + .65f;
-                FindVrRig();
-            }
-            if (rig == null || !rig.Live)
-            {
-                EndPose();
-                return;
-            }
+                OpenFromLab(Eye.transform);
+            if (poseEnabled && (rig == null || !rig.Live)) EndPose();
         }
+
         void DrawVrBones()
         {
             if (!Posing)
@@ -120,37 +69,32 @@ namespace TiltBrush
             chain.obj.SetActive(true);
             selection.obj.SetActive(true);
             contour.obj.SetActive(true);
-            foreach (var r in rigs)
+            float radius = Mathf.Clamp((Eye.transform.position - rig.widget.transform.position).magnitude * .0047f, .012f, .07f);
+            for (int i = 0; i < rig.joints.Count; i++)
             {
-                if (!r.Live)
+                var j = rig.joints[i];
+                if (!j.bone)
                     continue;
-                float radius = Mathf.Clamp((Eye.transform.position - r.widget.transform.position).magnitude * .0047f, .012f, .07f);
-                for (int i = 0; i < r.joints.Count; i++)
+                bool marked = rig == pickedModel && picked.Contains(i);
+                bool hover = rig == hoverModel && hovered.Contains(i);
+                var lines = marked ? selection : j.dynamic ? chain : skeleton;
+                float dot = radius * (marked ? 1.75f : hover ? 1.25f : 1);
+                contour.Dot(j.bone.position, dot + radius * .5f);
+                lines.Dot(j.bone.position, dot);
+                if (j.parent >= 0 && j.skirt == rig.joints[j.parent].skirt)
                 {
-                    var j = r.joints[i];
-                    if (!j.bone)
-                        continue;
-                    bool marked = r == pickedModel && picked.Contains(i);
-                    bool hover = r == hoverModel && hovered.Contains(i);
-                    var lines = marked ? selection : j.dynamic ? chain : skeleton;
-                    float dot = radius * (marked ? 1.75f : hover ? 1.25f : 1);
-                    contour.Dot(j.bone.position, dot + radius * .5f);
-                    lines.Dot(j.bone.position, dot);
-                    if (j.parent >= 0 && j.skirt == r.joints[j.parent].skirt)
-                    {
-                        bool lit = r == pickedModel && picked.Contains(j.parent);
-                        var shaft = lit ? selection : j.dynamic ? chain : skeleton;
-                        float width = radius * (lit ? .64f : .25f);
-                        contour.Tube(r.joints[j.parent].bone.position, j.bone.position, width + radius * .28f);
-                        shaft.Tube(r.joints[j.parent].bone.position, j.bone.position, width);
-                    }
-                    if (marked || hover)
-                    {
-                        var eye = Eye.transform;
-                        float ring = radius * (marked ? 2.9f : 1.95f);
-                        contour.Ring(j.bone.position, eye.right, eye.up, ring, radius * .55f);
-                        selection.Ring(j.bone.position, eye.right, eye.up, ring, radius * .25f);
-                    }
+                    bool lit = rig == pickedModel && picked.Contains(j.parent);
+                    var shaft = lit ? selection : j.dynamic ? chain : skeleton;
+                    float width = radius * (lit ? .64f : .25f);
+                    contour.Tube(rig.joints[j.parent].bone.position, j.bone.position, width + radius * .28f);
+                    shaft.Tube(rig.joints[j.parent].bone.position, j.bone.position, width);
+                }
+                if (marked || hover)
+                {
+                    var eye = Eye.transform;
+                    float ring = radius * (marked ? 2.9f : 1.95f);
+                    contour.Ring(j.bone.position, eye.right, eye.up, ring, radius * .55f);
+                    selection.Ring(j.bone.position, eye.right, eye.up, ring, radius * .25f);
                 }
             }
             contour.Flush();

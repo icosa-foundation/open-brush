@@ -26531,14 +26531,6 @@ MonoBehaviour:
     m_Advanced: 0
     m_ViewOnly: 1
     m_Multiplayer: 0
-  - m_PanelPrefab: {fileID: 3427070497121434731, guid: aee925f87116fc34ea86b1b2fbc58951, type: 3}
-    m_ModeVr: 1
-    m_ModeMono: 0
-    m_ModeQuest: 1
-    m_Basic: 1
-    m_Advanced: 1
-    m_ViewOnly: 0
-    m_Multiplayer: 0
   m_WandPanelsRotationFeedbackInterval: 20
   m_WandPanelsRotationScalar: 200
   m_WandPanelsRotationVelocityScalar: 7500

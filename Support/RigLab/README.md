@@ -1,16 +1,16 @@
 # Rig Lab in Open Brush
 
-Rig Lab adds character posing to Open Brush. Open it from the Labs panel in advanced VR mode, including on standalone Quest and Pico, or press F8 on desktop. The original implementation was contributed by kudoalbus.
+Rig Lab adds character posing to Open Brush. In VR, open Models in the Media Library and activate a rigged model in the sketch. On desktop, press F8. The original implementation was contributed by kudoalbus.
 
 ## Importing models and poses
 
-1. Add skinned GLB or VRM models to the Open Brush model library. In VR, add a model to the sketch and open Rig Lab. On desktop, use **Import** to choose a model. Windows also supports browsing outside the library.
+1. Add skinned GLB or VRM models to the Open Brush model library. In VR, use **Poses** to browse poses and motions or **Bones** to enable the controller posing tool and adjust simulation settings. On desktop, use **Import** to choose a model. Windows also supports browsing outside the library.
 2. Opening the pose library for the first time adds the bundled poses and clips to `Media Library/Rig Poses`. Open Brush remembers which samples it has installed, so deleting a sample removes it from the library. Place BVH, VRMA, VPD or animated GLB files in the `Rig Poses` folder under the media library. Open the pose library and choose Imports to refresh the list. If Shift-JIS is unavailable, convert VPD files to UTF-8 first.
 3. Open Brush adds Fox and HairSample to the model library alongside the other sample models.
 
 ## Pose library
 
-The F8 window and a detachable VR panel share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. At startup, Open Brush seeds CC0 samples from `Resources/RigLab/Library.bytes` into the Media Library’s `Rig Poses` folder and puts bundled thumbnails in its `Previews` subfolder. The Open Brush Strings table supplies the pose names and interface text, including the TextMeshPro labels in VR. See THIRD_PARTY_NOTICES.md for attribution.
+The F8 window and the Media Library model flyout share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. At startup, Open Brush seeds CC0 samples from `Resources/RigLab/Library.bytes` into the Media Library’s `Rig Poses` folder and puts bundled thumbnails in its `Previews` subfolder. The Open Brush Strings table supplies the pose names and interface text, including the TextMeshPro labels in VR. See THIRD_PARTY_NOTICES.md for attribution.
 
 ## Simulation
 
@@ -31,9 +31,9 @@ Each model record can carry a `RigLabPoses` array in the sketch's `metadata.json
 
 A full pose stores ordered joint names, parent indices, local positions, bind and sampled rotations, editable angle offsets, dynamic flags, wind and collision settings, and optional spring motion. The loader validates the joint layout and numeric data before applying a pose. A missing field follows the normal Open Brush load path. Changed rigs can be incompatible. The original media is still required.
 
-Version 2 keeps joint scales, the sampled pose, body region, mirroring and grounding in `RigLabPoses`. The matching `PlaybackStates` slot stores the source, cursor, loop and play state. The Pose panel, model controls and API share the same playback controller for each instance.
+Version 2 keeps joint scales, the sampled pose, body region, mirroring and grounding in `RigLabPoses`. The matching `PlaybackStates` slot stores the source, cursor, loop and play state. The desktop controls, model flyout and API share the same playback controller for each instance.
 
-Opening Pose leaves embedded animation running. Editing a joint holds the current frame and pauses the model’s audio. A library motion resumes at its saved time if it was playing. If its file is missing, the saved pose remains editable. Version 1 poses still load as held frames.
+Opening Poses leaves embedded animation running. Editing a joint holds the current frame and pauses the model’s audio. A library motion resumes at its saved time if it was playing. If its file is missing, the saved pose remains editable. Version 1 poses still load as held frames.
 
 Native sketch save and autosave share the same capture path. Desktop pose presets are independent files. Pose changes mark the document dirty without adding native undo commands. Use the desktop pose controls for pose undo and redo. Opening and resaving in another edition may lose the additional fields. Keep a backup.
 

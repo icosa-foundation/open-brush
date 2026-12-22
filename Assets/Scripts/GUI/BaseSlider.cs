@@ -109,6 +109,8 @@ namespace TiltBrush
             }
         }
 
+        internal bool IsDragging => m_HadButtonPress && isActiveAndEnabled;
+
         override public void ButtonPressed(RaycastHit rHitInfo)
         {
             if (IsAvailable())

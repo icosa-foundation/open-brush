@@ -60,6 +60,12 @@ namespace TiltBrush
         internal string GroupName=>RigText.Get(groups[category]);
         internal string PartName=>RigText.Get(parts[rig?.part??0]);
         internal bool Starred=>rig?.motionId!=null&&stars.Contains(rig.motionId);
+        internal string MotionLabel(string id)
+        {
+            var sample = samples.Values.FirstOrDefault(entry => entry.id == id);
+            return sample?.Name ?? Path.GetFileNameWithoutExtension(id);
+        }
+
         internal string CurrentTitle=>catalog.Find(e=>e.id==rig?.motionId)?.Name??(rig?.HasAnimation==true?RigText.Get("RIGLAB_MODEL_CLIP"):RigText.Get("RIGLAB_CHOOSE_A_POSE"));
         internal void BookNotice(string msg){
             Notice(msg);
@@ -140,7 +146,7 @@ namespace TiltBrush
         internal void OpenBook()
         {
             try {
-                if(rig==null)Cycle(1);
+                if(rig==null && !NativePanels)Cycle(1);
                 Directory.CreateDirectory(BookDir);
                 foreach (var entry in catalog)
                     if (entry.thumb) Destroy(entry.thumb);
@@ -303,7 +309,7 @@ namespace TiltBrush
                     case 13:OpenBook();ListGroup(8);return;
                     case 14:ListGroup(7);return;
                 }
-                if(rig==null){Cycle(1);if(rig==null)throw new InvalidDataException(RigText.Get("RIGLAB_ADD_A_MODEL_FIRST"));}
+                if(rig==null){if(!NativePanels)Cycle(1);if(rig==null)throw new InvalidDataException(RigText.Get("RIGLAB_ADD_A_MODEL_FIRST"));}
                 switch(id){
                     case 15:
                         if(rig.motionId==null)throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_CARD_FIRST"));
