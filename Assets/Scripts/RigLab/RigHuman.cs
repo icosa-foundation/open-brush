@@ -200,6 +200,32 @@ namespace TiltBrush
             foreach(int i in new[]{12,13,35,36})if(ids[i]>=0)v=Mathf.Min(v,Y(i));
             return v;
         }
+        // Arm and leg slots are consecutive within each side: upper, lower, endpoint.
+        internal bool TryGetLimb(int endpoint, out RigModel.Joint upper, out RigModel.Joint lower,
+            out Vector3 bendHint)
+        {
+            upper = lower = null;
+            bendHint = Vector3.zero;
+            int slot = Array.IndexOf(ids, endpoint);
+            int side = Anatomy.Side(slot);
+            if (side != 3 && side != 6) return false; // wrist or ankle
+            if (ids[slot - 2] < 0 || ids[slot - 1] < 0) return false;
+
+            upper = r.joints[ids[slot - 2]];
+            lower = r.joints[ids[slot - 1]];
+            var tip = At(slot);
+            if (!upper.bone || !lower.bone || !tip ||
+                !lower.bone.IsChildOf(upper.bone) || !tip.IsChildOf(lower.bone)) return false;
+
+            // A straight limb has no bend plane. Use the torso frame for elbows and
+            // the pelvis frame for knees. The calibrated basis has +X toward the left.
+            bool arm = side == 3;
+            int body = arm && ids[3] >= 0 ? 3 : 0;
+            var frame = Valid ? At(body).rotation * Quaternion.Inverse(bind[body]) : Root.rotation;
+            bendHint = frame * (arm ? Vector3.down + Vector3.forward : Vector3.back);
+            return true;
+        }
+
         internal void ResetPosition(){if(Valid)At(0).localPosition=hips;}
         Quaternion Current(int i,Quaternion inv)=>inv*At(i).rotation*Quaternion.Inverse(bind[i])*adjust[i];
         internal MotionData Capture()

@@ -14,6 +14,7 @@ namespace TiltBrush
         bool sweeping, previousTrigger, previousGrip, waitRelease;
         Vector3 previousTip;
         Quaternion handAtGrab;
+        LimbDrag limbDrag;
         bool heldBone => roots.Count != 0;
         float radius = .24f, forwardOffset = .1f;
         Vector2 range = new Vector2(.1f, .38f);
@@ -254,7 +255,7 @@ namespace TiltBrush
                 InputManager.m_Instance.TriggerHaptics(InputManager.ControllerName.Brush, .025f);
             return target;
         }
-        void BeginTurn(Quaternion hand)
+        void BeginTurn(Vector3 controller, Quaternion hand)
         {
             if (picked.Count == 0 || pickedModel != rig || !rig.Live)
                 return;
@@ -273,11 +274,18 @@ namespace TiltBrush
                 joint.ApplyPose();
                 if (!parentHeld) roots.Add(new RotationRoot(joint));
             }
+            if (picked.Count == 1 && roots.Count == 1 && picked.Contains(sweepSeed))
+                limbDrag = LimbDrag.Begin(rig, sweepSeed, roots[0], controller);
         }
 
-        void RotateHeld(Quaternion hand)
+        void MoveHeld(Vector3 controller, Quaternion hand)
         {
             var delta = hand * Quaternion.Inverse(handAtGrab);
+            if (limbDrag != null)
+            {
+                limbDrag.Move(controller, delta);
+                return;
+            }
             foreach (var root in roots)
             {
                 root.Turn(delta);
@@ -288,11 +296,12 @@ namespace TiltBrush
             if (pickedModel != null && heldBone)
                 foreach (var j in pickedModel.joints)
                     j.held = false;
+            limbDrag = null;
             roots.Clear();
             CheckPoseEdits();
         }
         RigModel hoverModel;
-        void Gesture(Vector3 tip, Quaternion orientation, bool trigger, bool grip)
+        void Gesture(Vector3 tip, Vector3 controller, Quaternion orientation, bool trigger, bool grip)
         {
             if (pickedModel != null && (!pickedModel.Live || pickedModel != rig))
                 StopGesture(true);
@@ -301,9 +310,9 @@ namespace TiltBrush
                 sweeping = false;
                 hovered.Clear();
                 if (!previousGrip)
-                    BeginTurn(orientation);
+                    BeginTurn(controller, orientation);
                 if (heldBone)
-                    RotateHeld(orientation);
+                    MoveHeld(controller, orientation);
             }
             else
             {
@@ -345,7 +354,8 @@ namespace TiltBrush
                 waitRelease = false;
             }
             var point = tip.position + tip.forward * forwardOffset;
-            Gesture(point, tip.rotation, trigger, grip);
+            // Translation comes from the tracked grip, not the forward-offset selection orb.
+            Gesture(point, brush.Transform.position, tip.rotation, trigger, grip);
             PlaceOrb(point, tip.rotation, sweeping || heldBone);
         }
     }

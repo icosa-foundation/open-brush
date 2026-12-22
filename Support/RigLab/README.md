@@ -12,6 +12,10 @@ Rig Lab adds character posing to Open Brush. In VR, open Models in the Media Lib
 
 The F8 window and the Media Library model flyout share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. At startup, Open Brush seeds CC0 samples from `Resources/RigLab/Library.bytes` into the Media Library’s `Rig Poses` folder and puts bundled thumbnails in its `Previews` subfolder. The Open Brush Strings table supplies the pose names and interface text, including the TextMeshPro labels in VR. See THIRD_PARTY_NOTICES.md for attribution.
 
+## Dragging hands and feet in VR
+
+In **Bones**, enable the posing tool. Select a single wrist or ankle with the trigger, then hold the grip. Move the controller to bend the arm or leg and rotate it to turn the hand or foot. The shoulder or hip stays fixed. Release the grip to finish the edit. Other joints, multi-joint selections and limbs without a complete mapping keep their rotation controls.
+
 ## Simulation
 
 New rigs start with simulation off. Enable wind to activate spring motion and the temporary garment corrections. The collision toggle controls body collisions while simulation is active. Disabling wind restores the original garment meshes and joint parents.
@@ -20,7 +24,7 @@ New rigs start with simulation off. Enable wind to activate spring motion and th
 
 - `Assets/Scripts/RigLab/` contains the new controller and desktop tools, character posing, wind simulation and optional pose presets. Rig Lab uses the existing model library, widgets, scene hierarchy and Labs panel.
 - `App.cs`, `Model.cs` and `ModelCatalog.cs` connect the feature to startup and local VRM discovery.
-- The input, panel and widget hooks reserve the drawing hand while posing. A swept selection acts on one model at a time. Only the highest selected joint on a chain receives the wrist rotation. Each selected root rotates about its own pivot by the controller’s change in world-space orientation since grip began. Moving the controller without rotating it leaves the pose unchanged.
+- The input, panel and widget hooks reserve the drawing hand while posing. A swept selection acts on one model at a time. Only the highest selected joint on a chain receives the wrist rotation. Each selected root rotates about its own pivot by the controller’s change in world-space orientation since grip began. For a single mapped hand or foot, translation also bends the limb using two-bone inverse kinematics. The solver writes the resulting rotations into the pose and stops on release.
 - The model adapter temporarily uses a hip reference frame for recognized skirt chains. Some supported garment meshes get a separate copy with corrected weights during posing. The source model remains unchanged.
 - `SketchMetadata.cs`, `MetadataUtils.cs` and `ModelWidget.cs` integrate the optional model-instance pose data described below.
 - See [sample credits and terms](THIRD_PARTY_NOTICES.md).
