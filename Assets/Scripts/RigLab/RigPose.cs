@@ -19,9 +19,8 @@ namespace TiltBrush
             public float[] local, scales;
             // Undo must also restore the source and time shown by the library.
             [JsonIgnore] internal MotionData source;
-            [JsonIgnore] internal string sourceId;
-            [JsonIgnore] internal float time;
-            [JsonIgnore] internal bool flipped, aligned, frozen, looping, hasTimeline, playing, rolling;
+            [JsonIgnore] internal ModelPlaybackState playback;
+            [JsonIgnore] internal bool flipped, aligned, frozen, hasTimeline;
             [JsonIgnore] internal int selection;
             public Pose()
             {
@@ -37,19 +36,22 @@ namespace TiltBrush
                 scales = new float[a.Count * 3];
                 UpdateSettings(model);
             }
-            public void UpdateSettings(RigModel model)
+            public void UpdateSettings(RigModel model, bool advancing = false)
             {
-                hasTimeline=true;
-                playing = model.Playing;
-                rolling = model.rolling;
-                source=model.libraryMotion;
-                sourceId=model.motionId;
-                time=model.cursor;
+                hasTimeline = true;
+                if (advancing && playback != null)
+                {
+                    playback.Time = model.Playback.Time;
+                    playback.Paused = !model.Running;
+                    // Embedded clips restore by sampling, so they need no per-frame joint copy.
+                    if (!model.Playback.HasRigSource) return;
+                }
+                else playback = model.Playback.GetSaveState();
+                source = model.libraryMotion;
                 flipped=model.mirror;
                 aligned=model.ground;
                 selection=model.part;
                 frozen=model.framePinned;
-                looping = model.loop;
                 for (int i = 0; i < dynamics.Length; i++)
                 {
                     var j = model.joints[i];
@@ -72,17 +74,21 @@ namespace TiltBrush
             }
             public bool SameSettings(RigModel r)
             {
-                if (playing != r.Playing || rolling != r.rolling || source != r.libraryMotion ||
-                    sourceId != r.motionId || selection != r.part || flipped != r.mirror ||
-                    aligned != r.ground || looping != r.loop)
+                // Ignore a clip reaching its end between the last two LateUpdate calls.
+                bool finished = playback != null && !playback.Paused && r.Playback.StoppedNaturally;
+                if (source != r.libraryMotion || selection != r.part || flipped != r.mirror ||
+                    aligned != r.ground || playback?.RigMotion != r.motionId ||
+                    (playback?.Loop ?? false) != r.loop ||
+                    (playback?.PoseOverride ?? false) != r.Playback.PoseOverride ||
+                    (!finished && playback != null && playback.Paused == r.Running))
                     return false;
-                // Playback advances the cursor and samples the skeleton every frame.
-                // Manual seeking pauses the clip, so compare its frame only when paused.
                 if (simulate != r.WindOn || collide != r.Collision || wind[3] != r.Wind || wind[4] != r.Stiffness ||
                     !new Vector3(wind[0], wind[1], wind[2]).Equals(r.Direction))
                     return false;
-                if (r.Running) return true;
-                if (time != r.cursor || frozen != r.framePinned) return false;
+                if (finished || r.Running) return true;
+                if (playback != null && playback.Time != r.Playback.Time) return false;
+                if (!r.Playback.HasRigSource) return true;
+                if (frozen != r.framePinned) return false;
                 for (int i = 0; i < dynamics.Length; i++)
                 {
                     var j = r.joints[i];
@@ -108,8 +114,7 @@ namespace TiltBrush
             public void Apply(RigModel r)
             {
                 Validate(r);
-                if (r.Running)
-                    r.Pause();
+                if (hasTimeline) r.Playback.HoldPose();
                 r.WindOn = simulate;
                 for (int i = 0; i < bones.Length; i++)
                 {
@@ -119,23 +124,18 @@ namespace TiltBrush
                     r.joints[i].dynamic = dynamics[i];
                     r.joints[i].offset = new Vector3(angles[i * 3], angles[i * 3 + 1], angles[i * 3 + 2]);
                 }
-                r.libraryMotion=source;
-                r.motionId=sourceId;
-                r.cursor=time;
                 r.framePinned=frozen;
                 if(hasTimeline){
                     r.mirror=flipped;
                     r.ground=aligned;
                     r.part=selection;
-                    r.loop = looping;
-                }
+                    }
                 r.Collision = collide;
                 r.Direction = new Vector3(wind[0], wind[1], wind[2]).normalized;
                 r.Wind = Mathf.Clamp01(wind[3]);
                 r.Stiffness = Mathf.Clamp01(wind[4]);
                 r.ResetMotion();
-                if (playing) r.Play();
-                else r.rolling = rolling;
+                if (hasTimeline) r.Playback.RestorePosePlayback(playback, source);
             }
         }
         sealed class PoseCommand : BaseCommand
@@ -169,7 +169,7 @@ namespace TiltBrush
 
         void PauseForEdit()
         {
-            if (rig.Running) rig.Pause();
+            rig.Playback.HoldPose();
         }
 
         void StepHistory(bool forward)

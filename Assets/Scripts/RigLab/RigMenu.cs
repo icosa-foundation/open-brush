@@ -356,7 +356,7 @@ namespace TiltBrush
                         Preset(false);
                     if (Button(R(294, 742, 84, 32), rig.Running ? RigText.Get("RIGLAB_PAUSE") : rig.Duration>0 ? RigText.Get("RIGLAB_PLAY_ANIMATION") : RigText.Get("RIGLAB_NO_CLIP"), rig.Running))
                     {
-                        rig.TogglePlayback();
+                        rig.Playback.ToggleRigPlayback();
                     }
                     Label(R(18, 778, 362, 28), (rig.Running ? RigText.Get("RIGLAB_PAUSE_THE_ANIMATION_TO_EDIT") : (rig.HasMetadata ? RigText.Get("RIGLAB_VRM_SPRINGS") : RigText.Get("RIGLAB_AUTO_DETECTED")) + RigText.Get("RIGLAB_COLLIDERS") + rig.ColliderCount + "   /   " + (Eye.transform.InverseTransformDirection(rig.Direction).z > 0 ? RigText.Get("RIGLAB_WIND_IN") : RigText.Get("RIGLAB_WIND_OUT"))), 12, Muted, false, TextAnchor.MiddleCenter);
                     var help = new Rect((window.x - 482) / 2, Screen.height / Scale - 57, 482, 37);

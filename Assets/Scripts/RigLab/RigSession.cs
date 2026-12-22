@@ -37,18 +37,22 @@ namespace TiltBrush
                     rigs.RemoveAt(i);
                     continue;
                 }
-                if (r.Live) {
-                    bool advancing = r.Running;
-                r.Advance(Time.unscaledDeltaTime);
-                // Keep the current playback frame as the baseline, including a natural stop.
-                if (advancing && r == rig && !editingControl && drag == Drag.None && !heldBone)
-                    tracked?.UpdateSettings(r);
-                    r.Step(Time.unscaledDeltaTime, Time.unscaledTime);
-                }
             }
             if (rig != null && !rig.Live)
                 SelectRig(null);
         }
+        internal bool TryGetRig(ModelWidget widget, out RigModel model)
+        {
+            model = rigs.Find(r => r.widget == widget && r.Live);
+            if (model == null && widget && widget.Model != null &&
+                widget.GetComponentsInChildren<SkinnedMeshRenderer>().Any(s => s.bones.Length > 0))
+            {
+                model = new RigModel(widget);
+                if (model.Live) rigs.Add(model);
+            }
+            return model != null && model.Live && model.human?.Valid == true;
+        }
+
         void SelectRig(RigModel r)
         {
             EndDrag();

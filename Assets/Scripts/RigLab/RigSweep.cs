@@ -102,7 +102,6 @@ namespace TiltBrush
             {
                 MakeOrb();
                 waitRelease = true;
-                rig?.Pause();
             }
             else if (SketchControlsScript.m_Instance)
             {
@@ -254,8 +253,6 @@ namespace TiltBrush
                     sweepSeed = seed;
                     if (target != rig)
                         SelectRig(target);
-                    if (target.Running)
-                        target.Pause();
                     SelectJoint(seed);
                 }
                 picked.Add(hit);

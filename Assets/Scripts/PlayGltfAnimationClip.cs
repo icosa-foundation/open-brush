@@ -31,6 +31,7 @@ namespace TiltBrush
         [SerializeField] private bool m_Loop;
         private AnimationClipPlayable m_Playable;
         private bool m_Paused;
+        private bool m_SuspendedForPose;
         [System.NonSerialized] private bool m_HasTransportSnapshot;
         [System.NonSerialized] private double m_LastTime;
         [System.NonSerialized] private bool m_LastPlaying;
@@ -105,10 +106,21 @@ namespace TiltBrush
                 else animationComponent[ClipName].wrapMode = value ? WrapMode.Loop : WrapMode.Once;
             }
         }
+        // A paused legacy Animation still writes its sample every frame. Release the
+        // skeleton until the shared controller selects or seeks the embedded clip again.
+        internal void SuspendForPose()
+        {
+            m_SuspendedForPose = true;
+            if (!Initialized || !HasPlaybackState) return;
+            Playing = false;
+            if (!graphInitialized && animationComponent) animationComponent.enabled = false;
+        }
+
         public void SelectClip(string name)
         {
             var clip = m_Clips?.FirstOrDefault(candidate => candidate.name == name);
             if (clip == null) throw new System.ArgumentException($"Unknown animation clip: {name}", nameof(name));
+            m_SuspendedForPose = false;
             m_SelectedClip = clip;
             if (clip.legacy) PlayLegacyAnimation(clip, m_Loop); else PlayMecanimAnimation(clip, m_Loop);
             m_Paused = false;
@@ -133,7 +145,7 @@ namespace TiltBrush
         private void OnEnable()
         {
             // Serialized clip references survive template cloning; playable graphs do not.
-            if (m_SelectedClip == null) return;
+            if (m_SuspendedForPose || m_SelectedClip == null) return;
             bool restore = m_HasTransportSnapshot;
             double time = m_LastTime; bool playing = m_LastPlaying;
             SelectClip(m_SelectedClip.name);
@@ -220,6 +232,8 @@ namespace TiltBrush
             {
                 animationComponent = gameObject.AddComponent<Animation>();
             }
+
+            animationComponent.enabled = true;
 
             // Clear existing clips
             animationComponent.Stop();

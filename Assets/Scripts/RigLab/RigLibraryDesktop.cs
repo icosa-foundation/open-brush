@@ -75,7 +75,6 @@ namespace TiltBrush
             B(26,189,660,52,"+1");B(21,248,660,130,RigText.Get("RIGLAB_LOOP"),rig.loop);
             B(24,18,706,116,RigText.Get("RIGLAB_CLIP"));B(22,140,706,116,RigText.Get("RIGLAB_RESET"));
             if(Button(R(262,706,116,33),RigText.Get("RIGLAB_BONES"),false,false)){
-                if(rig.Running)rig.Pause();
                 showBones=true;bookOpen=false;
             }
             Label(R(18,753,360,26),RigText.Get("RIGLAB_SET_BODY_REGION_BEFORE_SELECTING_A_POSE"),13,Light);

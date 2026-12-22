@@ -67,15 +67,12 @@ namespace TiltBrush
                 SetGarmentSimulation(value);
             }
         }
-        public bool Collision = true, Playing;
+        public bool Collision = true;
         public float Wind = .55f, Stiffness = .55f;
         public Vector3 Direction = new Vector3(.95f, .16f, -.25f).normalized;
         public int Hits;
         public int ColliderCount => body.Count;
         public bool HasMetadata;
-        readonly Animation[] clips;
-        readonly Animator[] animators;
-        public bool HasAnimation => clips.Length + animators.Length > 0;
         public bool Live => widget && widget.gameObject.activeInHierarchy && joints.Count > 0 && joints[0].bone;
         static readonly string[] DynamicWords = { "hair", "braid", "tail", "ponytail", "skirt", "ribbon", "scarf", "mantle", "cape", "tassel", "cloth", "sleeve", "spring", "jiggle", "sway", "耳飾", "髪", "发辫", "头发", "尾巴", "尻尾", "裙", "飘带", "マント", "スカート", "머리카락", "꼬리" };
         static bool IsChainName(string name)
@@ -92,8 +89,6 @@ namespace TiltBrush
             file = w.Model.GetLocation().AbsolutePath;
             skins = w.GetComponentsInChildren<SkinnedMeshRenderer>(false)
                 .Where(s => s.sharedMesh && s.bones.Length > 0).ToArray();
-            clips = w.GetComponentsInChildren<Animation>(false).Where(c => c.enabled).ToArray();
-            animators = w.GetComponentsInChildren<Animator>(false).Where(c => c.enabled).ToArray();
             var bones = new HashSet<Transform>(skins.SelectMany(s => s.bones).Where(t => t && t.IsChildOf(w.transform)));
             if (bones.Count == 0)
                 return;
@@ -126,10 +121,8 @@ namespace TiltBrush
                 byTransform.Add(t, id);
                 names[clean] = j;
             }
+            Playback.AttachRig(this);
             ConfigureSkirts();
-            Pause();
-            foreach (var s in skins)
-                s.updateWhenOffscreen = true;
             for (int i = 0; i < joints.Count; i++)
             {
                 var j = joints[i];
@@ -163,44 +156,6 @@ namespace TiltBrush
             baseScales = joints.Select(j=>j.bone.localScale).ToArray();
             try { human = new HumanRig(this); } catch(Exception e) { Debug.LogWarning("[RigLab] Mapping "+e.Message); }
             Selected = Mathf.Max(0, joints.FindIndex(j => j.auto && (j.label.ToLowerInvariant().Contains("hair") || j.label.ToLowerInvariant().Contains("tail"))));
-        }
-        public void Pause()
-        {
-            rolling=false;
-            if(Playing) FreezeNative();
-            foreach (var a in clips)
-                if (a)
-                {
-                    a.Stop();
-                    a.enabled = false;
-                }
-            foreach (var a in animators)
-                if (a)
-                    a.enabled = false;
-            Playing = false;
-            UseGarmentBind(WindOn);
-            ResetMotion();
-        }
-        public void Play()
-        {
-            if (!HasAnimation)
-                return;
-            UseGarmentBind(false);
-            foreach (var j in joints)
-                if (j.mount && j.bone)
-                    j.bone.SetLocalPositionAndRotation(j.originalPosition, j.originalRotation);
-            foreach (var a in clips)
-                if (a)
-                {
-                    a.enabled = true;
-                    a.Play();
-                }
-            foreach (var a in animators)
-                if (a)
-                    a.enabled = true;
-            Playing = true;
-            framePinned=true;
-            SampleEmbedded();
         }
         public void ResetMotion()
         {
@@ -347,7 +302,7 @@ namespace TiltBrush
         // Integrate in widget space. Neither resizing the canvas nor moving the widget stretches a bone.
         public void Step(float delta, float time)
         {
-            if (!Live || Playing || Mathf.Abs(widget.transform.lossyScale.x) < 1e-7f)
+            if (!Live || EmbeddedActive || Mathf.Abs(widget.transform.lossyScale.x) < 1e-7f)
                 return;
             var root = widget.transform;
             var inv = root.worldToLocalMatrix;

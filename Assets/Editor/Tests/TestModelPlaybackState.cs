@@ -191,6 +191,26 @@ namespace TiltBrush
             Assert.AreEqual(1, JsonConvert.DeserializeObject<ModelPlaybackState>("{}").Volume);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RigMotionRestoresAtSavedSampleWithoutSharingTransport(bool manualPose)
+        {
+            var saved = new ModelPlaybackState
+            {
+                RigMotion = "user/walk.bvh", Time = 1.25, Loop = false,
+                PoseOverride = manualPose, Paused = manualPose
+            };
+            var restored = JsonConvert.DeserializeObject<ModelPlaybackState>(
+                JsonConvert.SerializeObject(saved)).ForRestore();
+            Assert.AreEqual(saved.RigMotion, restored.RigMotion);
+            Assert.AreEqual(manualPose, restored.PoseOverride);
+            Assert.AreEqual(manualPose, restored.Paused);
+            Assert.AreEqual(false, restored.Loop);
+            Assert.AreEqual(1.25, restored.Time);
+            restored.Time = 0;
+            Assert.AreEqual(1.25, saved.Time);
+        }
+
         [TestCase(true, false, 40.5)]
         [TestCase(false, true, 40.5)]
         [TestCase(false, false, 0)]

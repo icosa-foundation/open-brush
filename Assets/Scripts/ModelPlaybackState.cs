@@ -17,11 +17,14 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string Clip;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? Loop;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public float? SpatialBlend;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string RigMotion;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool PoseOverride;
+
         public ModelPlaybackState Copy() => (ModelPlaybackState)MemberwiseClone();
         public ModelPlaybackState ForRestore(bool restorePlayingPosition = false)
         {
             var state = Copy();
-            if (!Paused && !restorePlayingPosition) { state.Time = 0; state.StopTime = 0; }
+            if (!Paused && !restorePlayingPosition && RigMotion == null) { state.Time = 0; state.StopTime = 0; }
             return state;
         }
         internal static double GetChapterStartTime(long[] lengths, bool hasPlays, int chapter)

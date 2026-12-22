@@ -113,6 +113,30 @@ namespace TiltBrush
             }
         }
 
+        // Resolve saved IDs without opening a panel or changing its category.
+        internal MotionData ResolveMotion(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            var entry = samples.Values.FirstOrDefault(e => e.id == id);
+            if (entry != null) entry.path = Path.Combine(BookDir, entry.SampleFile);
+            else
+            {
+                if (!id.StartsWith("user/", StringComparison.Ordinal)) return null;
+                var name = id.Substring(5);
+                if (name.Length == 0 || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 ||
+                    name != Path.GetFileName(name)) return null;
+                var extension = Path.GetExtension(name).ToLowerInvariant();
+                if (extension is not (".bvh" or ".vrma" or ".vpd" or ".glb" or ".json")) return null;
+                entry = new Entry { id = id, path = Path.Combine(BookDir, name) };
+            }
+            try { return File.Exists(entry.path) ? Decode(entry) : null; }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RigLab] Cannot restore {id}: {ex.Message}");
+                return null;
+            }
+        }
+
         internal void OpenBook()
         {
             try {
@@ -139,15 +163,6 @@ namespace TiltBrush
                     catalog.Add(new Entry{id="user/"+Path.GetFileName(path),group=ext==".json"?7:8,path=path});
                 }
                 ListGroup(category,false);
-                foreach(var r in rigs){
-                    if(r.libraryMotion!=null||!r.Live||r.motionId==null||r.human?.Valid!=true)continue;
-                    var entry=catalog.Find(e=>e.id==r.motionId);
-                    if(entry==null)continue;
-                    try{
-                        r.libraryMotion=Decode(entry);
-                        r.cursor=Mathf.Clamp(r.cursor,0,r.Duration);
-                    }catch(Exception ex){Debug.LogWarning("[RigLab] Clip unavailable "+ex.Message);}
-                }
             }catch(Exception e){BookNotice(e.Message);}
         }
         internal void ListGroup(int index,bool reset=true){
@@ -244,16 +259,13 @@ namespace TiltBrush
             var m=Decode(e);
             if(!Enumerable.Range(0,Anatomy.Count).Any(i=>m.mapped[i]&&Anatomy.Includes(i,rig.part)))
                 throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_ANOTHER_BODY_REGION"));
-            PauseForEdit();
-            rig.libraryMotion=m;rig.motionId=e.id;rig.cursor=0;
-            rig.SampleLibrary();rig.ResetMotion();
-            rig.rolling=m.Length>0;
+            rig.Playback.SelectMotion(rig, e.id, m, play: true);
             revision++;
         }
         void SaveCard()
         {
             RequireHuman();
-            if(rig.Running)rig.Pause();
+            PauseForEdit();
             var data=rig.human.Capture();
             var path=Path.Combine(BookDir,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".json");
             using(var f=new StreamWriter(new FileStream(path,FileMode.CreateNew),new UTF8Encoding(false)))f.Write(RigMotionReader.Save(data));
@@ -303,14 +315,15 @@ namespace TiltBrush
                     case 17:rig.part=(rig.part+1)%4;break;
                     case 18:
                         RequireHuman();
-                        var resume=rig.rolling;
+                        bool resume = rig.libraryMotion != null && rig.Running;
                         PauseForEdit();
                         var snapshot=rig.human.Capture();
                         rig.mirror=!rig.mirror;
                         rig.human.Apply(snapshot,0,rig.part,true,rig.ground);rig.ResetMotion();
-                        rig.rolling=resume;break;
+                        if (resume) rig.Playback.ToggleRigPlayback();
+                        break;
                     case 19:
-                        var playing=rig.rolling;
+                        bool playing = rig.libraryMotion != null && rig.Running;
                         RequireHuman();
                         PauseForEdit();
                         rig.ground=!rig.ground;
@@ -318,20 +331,21 @@ namespace TiltBrush
                             rig.human.Apply(rig.human.Capture(),0,2,false,true);
                             rig.ResetMotion();
                         }
-                        rig.rolling=playing;
+                        if (playing) rig.Playback.ToggleRigPlayback();
                         break;
-                    case 20:rig.TogglePlayback();break;
-                    case 21:rig.loop=!rig.loop;break;
+                    case 20:rig.Playback.ToggleRigPlayback();break;
+                    case 21:rig.Playback.ToggleRigLoop();break;
                     case 22:PauseForEdit();rig.ResetAll();break;
                     case 24:
                         if(!rig.HasAnimation)throw new InvalidDataException(RigText.Get("RIGLAB_NO_EMBEDDED_CLIP"));
-                        PauseForEdit();rig.libraryMotion=null;rig.motionId=null;rig.cursor=0;rig.Play();break;
+                        rig.Playback.PlayEmbedded();
+                        break;
                     case 25:case 26:Seek((rig.cursor+(id==25?-1:1)*(rig.libraryMotion?.dt??1f/30))/Mathf.Max(.001f,rig.Duration));break;
                 }
             }catch(Exception ex){BookNotice(RigText.Get("RIGLAB_POSE_LIBRARY_ERROR_PREFIX")+ex.Message);}
         }
         internal float Progress=>rig!=null&&rig.Duration>0?rig.cursor/rig.Duration:0;
-        internal void Seek(float t){if(rig!=null&&rig.Duration>0)rig.Timeline(t);}
+        internal void Seek(float t){if(rig!=null&&rig.Duration>0)rig.Playback.ScrubRig(t);}
     }
 
 }

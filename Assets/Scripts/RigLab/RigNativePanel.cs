@@ -46,6 +46,7 @@ namespace TiltBrush
                 pendingSim = !IsOn(k);
                 if (rig != null)
                 {
+                    PauseForEdit();
                     rig.WindOn = pendingSim;
                     rig.ResetMotion();
                 }
@@ -55,6 +56,7 @@ namespace TiltBrush
                 pendingCollision = !IsOn(k);
                 if (rig != null)
                 {
+                    PauseForEdit();
                     rig.Collision = pendingCollision;
                     rig.ResetMotion();
                 }

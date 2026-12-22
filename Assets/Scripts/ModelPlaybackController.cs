@@ -19,7 +19,7 @@ namespace TiltBrush
 
     /// <summary>Per-widget playback and deferred restoration, independent of any panel.</summary>
     [DefaultExecutionOrder(110)]
-    public sealed class ModelPlaybackController : MonoBehaviour
+    public sealed partial class ModelPlaybackController : MonoBehaviour
     {
         private const double ImmTicksPerSecond = 12600;
         private NativeImmReference m_Native;
@@ -41,29 +41,38 @@ namespace TiltBrush
         private int m_SelectedViewpointId = -1;
         public string LastError { get; private set; }
         public ImmDocument Document => m_Native != null ? m_Native.Document : null;
-        public bool Initialized => Document != null || m_Gltf != null && m_Gltf.Initialized || m_Audio.Any(source => source != null && source.clip != null);
+        public bool Initialized => HasRigSource || Document != null || m_Gltf != null && m_Gltf.Initialized || m_Audio.Any(source => source != null && source.clip != null);
         public bool Busy => m_Operation != null;
         public bool IsRestoring => Busy || m_InitialState != null && Initialized && !m_RestoreFailed;
         public bool HasAudio => Document != null ? Document.HasAudio() : m_Audio.Length > 0;
         public bool CanSpatializeAudio => Document == null && m_Audio.Any(source => source != null);
         public float SpatialBlend => m_InitialState?.SpatialBlend ?? m_SpatialBlend ??
             (m_Audio.Any(source => source != null && source.spatialBlend > 0) ? 1f : 0f);
-        public bool Playing => Document != null ? Document.GetStateInfo().Playback == ImmDocument.PlaybackState.Playing :
+        public bool Playing => HasRigSource ? !m_Paused && RigMotion != null && RigMotion.Length > 0 :
+            Document != null ? Document.GetStateInfo().Playback == ImmDocument.PlaybackState.Playing :
             (m_Gltf != null && m_Gltf.Initialized && m_Gltf.Playing) ||
             m_Audio.Any(source => source != null && source.isPlaying);
-        public double Time => Document != null ? GetNativeTime().Time :
+        public double Time => HasRigSource ? m_RigTime : Document != null ? GetNativeTime().Time :
             Math.Max(m_Gltf != null && m_Gltf.Initialized ? m_Gltf.Time : 0,
                 m_Audio.Where(source => source != null && source.clip != null)
                     .Select(source => (double)source.time).DefaultIfEmpty().Max());
         public double TargetTime => m_InitialState?.Time ?? Time;
-        public double Length => Document != null ? (Document.TryGetChapterInfo(out var info) ? info.Lengths.Sum() / ImmTicksPerSecond : 0) :
+        public double Length => RigMotion != null ? RigMotion.Length : Document != null ? (Document.TryGetChapterInfo(out var info) ? info.Lengths.Sum() / ImmTicksPerSecond : 0) :
             Math.Max(m_Gltf != null ? m_Gltf.Length : 0, m_Audio.Select(source => source != null && source.clip != null ? (double)source.clip.length : 0).DefaultIfEmpty().Max());
         public int ChapterCount => Document != null ? Document.GetChapterCount() : 0;
         public int Chapter => Document != null ? Document.GetCurrentChapter() : -1;
-        public string[] Clips => m_Gltf != null ? m_Gltf.ClipNames : new string[0];
-        public string ClipName => m_InitialState?.Clip ?? (m_Gltf != null ? m_Gltf.ClipName : null);
-        public bool CanLoop => m_Gltf != null && m_Gltf.Initialized;
-        public bool Loop => CanLoop && m_Gltf.Loop;
+        public string[] Clips
+        {
+            get
+            {
+                var clips = m_Gltf != null ? m_Gltf.ClipNames : Array.Empty<string>();
+                return RigMotionId == null ? clips : clips.Append($"{RigPrefix}{RigMotionId}").ToArray();
+            }
+        }
+        public string ClipName => (m_InitialState?.RigMotion ?? RigMotionId) is string id
+            ? $"{RigPrefix}{id}" : m_InitialState?.Clip ?? EmbeddedClip;
+        public bool CanLoop => RigMotion != null ? RigMotion.Length > 0 : HasEmbeddedClip;
+        public bool Loop => RigMotion != null ? m_RigLoop : HasEmbeddedClip && m_Gltf.Loop;
         public float Volume => m_InitialState?.Volume ?? (Document != null && !m_VolumeSet ? Document.GetVolume() : m_Volume);
 
         public void Bind(Transform root)
@@ -87,6 +96,9 @@ namespace TiltBrush
             state.SpatialBlend = m_SpatialBlend;
             if (Document != null) state.Chapter = Chapter;
             if (m_Gltf != null && m_Gltf.Initialized) { state.Clip = m_Gltf.ClipName; state.Loop = m_Gltf.Loop; }
+            state.RigMotion = RigMotionId;
+            state.PoseOverride = m_PoseOverride;
+            if (RigMotion != null) state.Loop = m_RigLoop;
             return state;
         }
         private ModelPlaybackState GetNativeTime()
@@ -108,9 +120,11 @@ namespace TiltBrush
         }
         private void LateUpdate()
         {
+            CheckPendingPose();
             if (m_PlayingChangePending && (m_Paused ? !Playing : Playing))
                 m_PlayingChangePending = false;
-            if (m_InitialState != null && Initialized && !Busy && !m_RestoreFailed)
+            if (m_InitialState != null && Initialized && !Busy && !m_RestoreFailed &&
+                m_InitialState.RigMotion == null && !m_InitialState.PoseOverride)
             {
                 var state = m_InitialState;
                 if (Document != null) StartNative(document => RestoreNative(document, state));
@@ -125,13 +139,20 @@ namespace TiltBrush
                         SeekInternal(state.Time);
                         SetPlayingInternal(!state.Paused);
                         m_InitialState = null;
+                        if (m_Rig != null && RigLab.Instance) RigLab.Instance.PlaybackChanged(m_Rig);
                     }
                     catch (Exception error) { ReportError(error); }
                 }
             }
+            UpdateRigPlayback();
             for (int i = 0; i < m_Audio.Length; i++)
             {
                 if (m_Audio[i] == null) continue;
+                if (HasRigSource)
+                {
+                    if (m_Audio[i].isPlaying) m_Audio[i].Pause();
+                    continue;
+                }
                 if (m_AudioPendingSeek[i] && m_Audio[i].clip != null && m_InitialState == null)
                 {
                     // A mixed glTF restore can finish before this clip's asynchronous load.
@@ -153,7 +174,7 @@ namespace TiltBrush
         }
         private void OnDisable()
         {
-            if (m_InitialState == null && Initialized) m_InitialState = GetSaveState();
+            if (!HasRigSource && m_InitialState == null && Initialized) m_InitialState = GetSaveState();
             StopAllCoroutines();
             m_Operation = null;
         }
@@ -197,7 +218,7 @@ namespace TiltBrush
         {
             RequireReady();
             // A clone on a hidden layer can have a saved clip before its first OnEnable.
-            if (Document == null && m_Gltf != null && m_Gltf.Initialized && !m_Gltf.HasPlaybackState)
+            if (!HasRigSource && Document == null && m_Gltf != null && m_Gltf.Initialized && !m_Gltf.HasPlaybackState)
             {
                 Debug.LogError($"Cannot {action} this model before its animation is initialized.", this);
                 return false;
@@ -207,6 +228,18 @@ namespace TiltBrush
 
         private void SetPlayingInternal(bool playing)
         {
+            if (RigMotion != null)
+            {
+                m_Paused = !playing || RigMotion.Length <= 0;
+                if (!m_Paused && (m_PoseOverride || m_RigTime >= RigMotion.Length))
+                    SampleRig(m_RigTime >= RigMotion.Length ? 0 : m_RigTime);
+                return;
+            }
+            if (m_PoseOverride)
+            {
+                if (!playing || !HasEmbeddedClip) return;
+                ResumeEmbedded();
+            }
             m_Paused = !playing;
             if (Document != null)
             {
@@ -271,6 +304,8 @@ namespace TiltBrush
         }
         private void SeekInternal(double time)
         {
+            if (RigMotion != null) { SampleRig(time); return; }
+            if (m_PoseOverride && HasEmbeddedClip) ResumeEmbedded();
             m_AudioSeekTime = time;
             if (m_Gltf != null && m_Gltf.Initialized) m_Gltf.Time = Math.Min(time, m_Gltf.Length);
             for (int i = 0; i < m_Audio.Length; i++)
@@ -286,19 +321,40 @@ namespace TiltBrush
         }
         public void SelectClip(string clip)
         {
+            if (clip != null && clip.StartsWith(RigPrefix, StringComparison.Ordinal) &&
+                !((m_Gltf?.ClipNames ?? Array.Empty<string>()).Contains(clip)))
+            {
+                if (Document != null || IsRestoring || !RigLab.Instance)
+                    throw new InvalidOperationException("Rig playback is unavailable");
+                var id = clip.Substring(RigPrefix.Length);
+                var motion = RigLab.Instance.ResolveMotion(id);
+                if (motion == null || !RigLab.Instance.TryGetRig(GetComponent<ModelWidget>(), out var target))
+                    throw new ArgumentException($"Unknown rig motion: {id}", nameof(clip));
+                SelectMotion(target, id, motion, Playing);
+                MarkPlaybackChanged();
+                return;
+            }
             RequireReady();
             if (m_Gltf == null) throw new InvalidOperationException("This model has no animation clips");
             bool playing = Playing;
+            bool switching = HasRigSource;
             m_Gltf.SelectClip(clip);
+            ReleasePose();
+            if (switching) SeekInternal(0);
             SetPlayingInternal(playing);
             MarkPlaybackChanged();
         }
         public void SetLoop(bool loop)
         {
             if (!CanChangeTransport("change looping on")) return;
-            if (m_Gltf == null) throw new InvalidOperationException("Loop control is supported for glTF animation clips");
-            m_Gltf.Loop = loop;
+            SetLoopInternal(loop);
             MarkPlaybackChanged();
+        }
+        private void SetLoopInternal(bool loop)
+        {
+            if (RigMotion != null) m_RigLoop = loop;
+            else if (HasEmbeddedClip) m_Gltf.Loop = loop;
+            else throw new InvalidOperationException("This model has no animation clips");
         }
         public void SetChapter(int chapter)
         {
@@ -312,8 +368,9 @@ namespace TiltBrush
             MarkPlaybackChanged();
         }
 
-        private static void MarkPlaybackChanged()
+        private void MarkPlaybackChanged()
         {
+            if (m_Rig != null && RigLab.Instance) RigLab.Instance.PlaybackChanged(m_Rig);
             SketchMemoryScript.m_Instance.MarkUnrecordedChange();
         }
         public void GetViewpointNavigationState(out int index, out int count)

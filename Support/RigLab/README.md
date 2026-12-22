@@ -29,9 +29,11 @@ New rigs start with simulation off. Enable wind to activate spring motion and th
 
 Each model record can carry a `RigLabPoses` array in the sketch's `metadata.json`. Slots have exactly the same order as `RawTransforms`, even when multiple instances use the same media. A slot can be null. Unedited models can omit the field. This alpha keeps the original Open Brush file extension.
 
-Version 1 stores ordered joint names, parent indices, local positions, bind and sampled rotations, editable angle offsets, dynamic flags, wind and collision settings, and optional spring motion. The loader validates the joint layout and numeric data before applying a pose. A missing field follows the normal Open Brush load path. Changed rigs can be incompatible. The original media is still required.
+A full pose stores ordered joint names, parent indices, local positions, bind and sampled rotations, editable angle offsets, dynamic flags, wind and collision settings, and optional spring motion. The loader validates the joint layout and numeric data before applying a pose. A missing field follows the normal Open Brush load path. Changed rigs can be incompatible. The original media is still required.
 
-Optional fields record scales, a frozen frame, the library item ID, playback time, selected region, mirroring, grounding and looping. Clips are sampled at the time the sketch snapshot is made. On reopening, the resulting transforms remain editable with playback and wind stopped. The original motion file is only needed to resume playback. Other sketches with active wind continue their spring simulation as before.
+Version 2 keeps joint scales, the sampled pose, body region, mirroring and grounding in `RigLabPoses`. The matching `PlaybackStates` slot stores the source, cursor, loop and play state. The Pose panel, model controls and API share the same playback controller for each instance.
+
+Opening Pose leaves embedded animation running. Editing a joint holds the current frame and pauses the model’s audio. A library motion resumes at its saved time if it was playing. If its file is missing, the saved pose remains editable. Version 1 poses still load as held frames.
 
 Native sketch save and autosave share the same capture path. Desktop pose presets are independent files. Pose changes mark the document dirty without adding native undo commands. Use the desktop pose controls for pose undo and redo. Opening and resaving in another edition may lose the additional fields. Keep a backup.
 

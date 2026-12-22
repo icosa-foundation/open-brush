@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using UnityEngine;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace TiltBrush
@@ -17,10 +18,12 @@ namespace TiltBrush
         {
             public int version;
             public bool pinned;
-            public string clipId;
-            public float seconds;
+            // Legacy sketches kept transport here. New sketches use ModelPlaybackState.
+            [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public string clipId;
+            [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float seconds;
+            [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool once;
             public int region;
-            public bool mirrored, freeHeight, once;
+            public bool mirrored, freeHeight;
             public int[] parents;
             public float[] positions, bind, rotations, motion;
             public SketchPose()
@@ -43,31 +46,28 @@ namespace TiltBrush
             static Quaternion Rot(float[] data, int i) => new Quaternion(data[i], data[i + 1], data[i + 2], data[i + 3]);
             public SketchPose(RigModel r) : base(r)
             {
-                version = 1;
+                version = 2;
                 local = null;
                 pinned = r.Running || r.framePinned;
-                clipId=r.motionId;
-                seconds=r.cursor;
                 region=r.part;
                 mirrored=r.mirror;
                 freeHeight=!r.ground;
-                once=!r.loop;
                 int n = r.joints.Count;
                 parents = new int[n];
                 positions = new float[3 * n];
                 bind = new float[4 * n];
                 rotations = new float[4 * n];
-                if (simulate && !r.Playing && r.joints.Any(j => j.primed && j.dynamic))
+                if (simulate && !r.EmbeddedActive && r.joints.Any(j => j.primed && j.dynamic))
                     motion = new float[7 * n];
                 for (int i = 0; i < n; i++)
                 {
                     var j = r.joints[i];
                     parents[i] = j.parent;
                     // Skirt roots use their independent hip frame, not the thigh's frame.
-                    var q = r.Playing || (simulate && j.dynamic && j.primed && !j.held)
+                    var q = r.EmbeddedActive || (simulate && j.dynamic && j.primed && !j.held)
                         ? (j.mount ? Quaternion.Inverse(j.mount.rotation) * j.bone.rotation : j.bone.localRotation)
                         : j.Pose;
-                    var p = j.mount ? (r.Playing ? j.mount.InverseTransformPoint(j.bone.position) : j.mountPosition) : j.bone.localPosition;
+                    var p = j.mount ? (r.EmbeddedActive ? j.mount.InverseTransformPoint(j.bone.position) : j.mountPosition) : j.bone.localPosition;
                     Write(positions, 3 * i, p);
                     Write(bind, 4 * i, j.rest);
                     Write(rotations, 4 * i, q);
@@ -103,7 +103,7 @@ namespace TiltBrush
                 // Older sketches also used hip-relative skirt roots when wind was off.
                 bool MatchesParents(bool mounted) => parents.SequenceEqual(
                     Enumerable.Range(0, n).Select(i => r.PoseParent(i, mounted)));
-                if (version != 1 || parents == null || !(MatchesParents(simulate) || MatchesParents(true)))
+                if ((version != 1 && version != 2) || parents == null || !(MatchesParents(simulate) || MatchesParents(true)))
                     throw new InvalidDataException(RigText.Get("RIGLAB_INCOMPATIBLE_HIERARCHY_OR_VERSION"));
                 for (int i = 0; i < n; i++)
                 {
@@ -116,14 +116,10 @@ namespace TiltBrush
                 // separate from the simulated sample, so the wind is never baked twice.
                 Apply(r);
                 r.framePinned=pinned;
-                r.cursor=seconds>=0&&seconds<100000?seconds:0;
-                r.motionId=clipId;
-                r.libraryMotion=null;
                 r.part=Mathf.Clamp(region,0,3);
                 r.mirror=mirrored;
                 r.ground=!freeHeight;
-                r.loop=!once;
-                if(pinned)r.WindOn=false;
+                if (pinned && version == 1) r.WindOn = false;
                 for (int i = 0; i < n; i++)
                 {
                     var j = r.joints[i];
@@ -189,8 +185,12 @@ namespace TiltBrush
             var model = rigs.Find(x => x.widget == widget && x.joints.Count > 0 && x.joints[0].bone);
             if (model == null || model.joints.Any(j => !j.bone))
                 return null;
-            var token = JObject.FromObject(new SketchPose(model));
-            return token;
+            if (!model.Playback.HasRigSource)
+            {
+                // A region preference alone must not take ownership of an animated skeleton.
+                return model.part == 0 ? null : new JObject { ["version"] = 2, ["region"] = model.part };
+            }
+            return JObject.FromObject(new SketchPose(model));
         }
 
         public static void CopySketchPose(ModelWidget source, ModelWidget clone)
@@ -219,6 +219,8 @@ namespace TiltBrush
             Instance.pendingPoses[widget] = token;
             Instance.TryRestorePose(widget);
         }
+        internal bool HasPendingPose(ModelWidget widget) => widget && pendingPoses.ContainsKey(widget);
+
         void RestorePending()
         {
             if (pendingPoses.Count == 0)
@@ -246,7 +248,14 @@ namespace TiltBrush
                 var r = rigs.Find(a => a.widget == w && a.Live) ?? new RigModel(w);
                 if (!r.Live)
                     throw new InvalidDataException(RigText.Get("RIGLAB_MISSING_SKELETON"));
-                data.RestoreOn(r);
+                if (data.version == 2 && data.parents == null)
+                    r.part = Mathf.Clamp(data.region, 0, 3);
+                else
+                {
+                    data.RestoreOn(r);
+                    r.Playback.RestoreSketchTransport(data.clipId,
+                        data.seconds >= 0 && data.seconds < 100000 ? data.seconds : 0, !data.once);
+                }
                 if (!rigs.Contains(r))
                     rigs.Add(r);
                 if (rig == r)
@@ -280,6 +289,19 @@ namespace TiltBrush
             if (editingControl != control) return;
             editingControl = null;
             CheckPoseEdits();
+        }
+
+        internal void PlaybackChanged(RigModel model)
+        {
+            if (model != rig) return;
+            TrackPose();
+            revision++;
+        }
+
+        internal void SyncPlaybackFrame(RigModel model)
+        {
+            if (model == rig && !editingControl && drag == Drag.None && !heldBone)
+                tracked?.UpdateSettings(model, advancing: true);
         }
 
         void CheckPoseEdits(bool finish = false)

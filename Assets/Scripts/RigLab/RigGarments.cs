@@ -100,7 +100,7 @@ namespace TiltBrush
                     catch (Exception e) { Debug.LogWarning($"[RigLab] Retained imported weights: {e.Message}"); }
                 }
             }
-            UseGarmentBind(enabled && !Playing);
+            UseGarmentBind(enabled && !EmbeddedActive);
         }
         static int Index(BoneWeight w, int n) => n == 0 ? w.boneIndex0 : n == 1 ? w.boneIndex1 : n == 2 ? w.boneIndex2 : w.boneIndex3;
         static float Amount(BoneWeight w, int n) => n == 0 ? w.weight0 : n == 1 ? w.weight1 : n == 2 ? w.weight2 : w.weight3;
@@ -209,7 +209,7 @@ namespace TiltBrush
             skirtMeshes.Add((skin, mesh, copy));
             skin.gameObject.AddComponent<RigGarmentMesh>().owned = copy;
         }
-        void UseGarmentBind(bool edit)
+        internal void UseGarmentBind(bool edit)
         {
             foreach (var m in skirtMeshes)
                 if (m.skin && m.source && m.pose)
