@@ -45,9 +45,9 @@ namespace TiltBrush
         private bool m_OpenedFolderPicker;
         private XRManagerSettings m_StartupXr;
 #endif
-#if UNITY_ANDROID
-        private bool m_FolderPermissionOverride = false;
-        private bool m_WaitingForPermission = false;
+#if UNITY_ANDROID && !OPEN_BRUSH_SCOPED_STORAGE && !OPEN_BRUSH_VIEWER
+        private bool m_WaitingForStorageSettings;
+        private bool m_UseLegacyStorage;
 #endif
 
         private IEnumerator Start()
@@ -89,19 +89,7 @@ namespace TiltBrush
 #if UNITY_ANDROID && !OPEN_BRUSH_SCOPED_STORAGE && !OPEN_BRUSH_VIEWER
             if (Application.platform == RuntimePlatform.Android)
             {
-                if (!UserHasManageExternalStoragePermission())
-                {
-                    m_Overlay.MessageStatus = m_RequestAndroidFolderPermissions.GetLocalizedStringAsync().Result;
-                    m_WaitingForPermission = true;
-                    AskForManageStoragePermission();
-                    while (!UserHasManageExternalStoragePermission())
-                    {
-                        yield return new WaitForEndOfFrame();
-                    }
-
-                    m_WaitingForPermission = false;
-                    m_Overlay.MessageStatus = m_LoadingText.GetLocalizedStringAsync().Result;
-                }
+                yield return WaitForStoragePermission();
             }
 #endif
 
@@ -187,24 +175,52 @@ namespace TiltBrush
             m_Overlay.Progress = m_CurrentLoadingPosition;
         }
 
-#if UNITY_ANDROID
-        private bool UserHasManageExternalStoragePermission()
+#if UNITY_ANDROID && !OPEN_BRUSH_SCOPED_STORAGE && !OPEN_BRUSH_VIEWER
+        private IEnumerator WaitForStoragePermission()
         {
-            bool isExternalStorageManager = false;
-            try
+            using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
             {
-                AndroidJavaClass environmentClass = new AndroidJavaClass("android.os.Environment");
-                isExternalStorageManager = environmentClass.CallStatic<bool>("isExternalStorageManager");
+                m_UseLegacyStorage = version.GetStatic<int>("SDK_INT") < 30;
             }
-            catch (AndroidJavaException e)
+            if (HasStoragePermission()) yield break;
+
+            m_Overlay.MessageStatus = m_RequestAndroidFolderPermissions.GetLocalizedStringAsync().Result;
+            if (m_UseLegacyStorage)
             {
-                Debug.LogError("Java Exception caught and ignored: " + e.Message);
-                Debug.LogError("Assuming this means this device doesn't support isExternalStorageManager.");
+                // Android 10 has no all-files settings screen. Ask for the Storage group first.
+                bool denied = false;
+                var callbacks = new PermissionCallbacks();
+                callbacks.PermissionDenied += _ => denied = true;
+                callbacks.PermissionRequestDismissed += _ => denied = true;
+                Permission.RequestUserPermissions(new[] { Permission.ExternalStorageRead,
+                    Permission.ExternalStorageWrite }, callbacks);
+                while (!denied && !HasStoragePermission()) yield return null;
             }
-            return m_FolderPermissionOverride || isExternalStorageManager;
+
+            // App settings also allow recovery when Android suppresses repeated permission prompts.
+            if (!HasStoragePermission())
+            {
+                m_WaitingForStorageSettings = true;
+                OpenStorageSettings();
+                while (!HasStoragePermission()) yield return null;
+                m_WaitingForStorageSettings = false;
+            }
+            m_Overlay.MessageStatus = m_LoadingText.GetLocalizedStringAsync().Result;
         }
 
-        private void AskForManageStoragePermission()
+        private bool HasStoragePermission()
+        {
+            if (m_UseLegacyStorage)
+            {
+                return Permission.HasUserAuthorizedPermission(Permission.ExternalStorageRead) &&
+                    Permission.HasUserAuthorizedPermission(Permission.ExternalStorageWrite);
+            }
+
+            using var environment = new AndroidJavaClass("android.os.Environment");
+            return environment.CallStatic<bool>("isExternalStorageManager");
+        }
+
+        private void OpenStorageSettings()
         {
             try
             {
@@ -213,25 +229,25 @@ namespace TiltBrush
                 string packageName = currentActivityObject.Call<string>("getPackageName");
                 using var uriClass = new AndroidJavaClass("android.net.Uri");
                 using AndroidJavaObject uriObject = uriClass.CallStatic<AndroidJavaObject>("fromParts", "package", packageName, null);
-                using var intentObject = new AndroidJavaObject("android.content.Intent", "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", uriObject);
+                string action = m_UseLegacyStorage
+                    ? "android.settings.APPLICATION_DETAILS_SETTINGS"
+                    : "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION";
+                using var intentObject = new AndroidJavaObject("android.content.Intent", action, uriObject);
                 intentObject.Call<AndroidJavaObject>("addCategory", "android.intent.category.DEFAULT");
                 currentActivityObject.Call("startActivity", intentObject);
             }
             catch (AndroidJavaException e)
             {
-                // TODO: only skip this if it's of type act=android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
-                m_FolderPermissionOverride = true;
-                Debug.LogError("Java Exception caught and ignored: " + e.Message);
-                Debug.LogError("Assuming this means we don't need android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION (e.g., Android SDK < 30)");
+                Debug.LogError($"[OB-StoragePermission] Could not open storage settings: {e.Message}");
             }
         }
 
         private void OnApplicationFocus(bool hasFocus)
         {
-            if (hasFocus && m_WaitingForPermission && !UserHasManageExternalStoragePermission())
+            if (hasFocus && m_WaitingForStorageSettings && !HasStoragePermission())
             {
                 // User returned to app without granting permission - show dialog again
-                AskForManageStoragePermission();
+                OpenStorageSettings();
             }
         }
 #endif
