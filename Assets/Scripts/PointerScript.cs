@@ -1159,7 +1159,8 @@ namespace TiltBrush
                         m_ControlPoints,
                         CurrentBrush.m_Guid,
                         App.BrushColor.CurrentColor,
-                        PointerManager.m_Instance.MainPointer.BrushSize01
+                        PointerManager.m_Instance.MainPointer.BrushSize01,
+                        m_CurrentBrushSize * m_CurrentLine.StrokeScale
                     );
                 }
                 else
@@ -1177,7 +1178,8 @@ namespace TiltBrush
                         rMemoryObjectForPlayback.m_ControlPoints,
                         rMemoryObjectForPlayback.m_BrushGuid,
                         rMemoryObjectForPlayback.m_Color,
-                        size
+                        size,
+                        rMemoryObjectForPlayback.SizeInLocalSpace
                     );
                 }
             }

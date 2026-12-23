@@ -382,6 +382,16 @@ namespace TiltBrush
         }
 
         [ApiEndpoint(
+            "brush.size.absolute",
+            "Sets the current brush size as a stroke width in Open Brush units, limited to the range allowed by the current brush",
+            "0.5"
+        )]
+        public static void BrushSizeAbsolute(float size)
+        {
+            PointerManager.m_Instance.MainPointer.BrushSizeAbsolute = size;
+        }
+
+        [ApiEndpoint(
             "brush.size.add",
             "Changes the current brush size by the given amount",
             "0.1"

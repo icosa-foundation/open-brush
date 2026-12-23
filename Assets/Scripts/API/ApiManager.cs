@@ -15,6 +15,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -1026,9 +1027,17 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
-        public void HandleStrokeListeners(IEnumerable<PointerManager.ControlPoint> controlPoints, Guid guid, Color color, float size)
+        public void HandleStrokeListeners(IEnumerable<PointerManager.ControlPoint> controlPoints, Guid guid, Color color, float size, float sizeInCanvasSpace)
         {
             if (!HasOutgoingListeners) return;
+            EnqueueOutgoingCommands(BuildStrokeCommands(controlPoints, guid, color, size, sizeInCanvasSpace));
+        }
+
+        /// size is the normalized brush size. It can't represent every stroke width, so
+        /// sizeInCanvasSpace is also sent: the width in the same units as the control points.
+        internal static List<KeyValuePair<string, string>> BuildStrokeCommands(
+            IEnumerable<PointerManager.ControlPoint> controlPoints, Guid guid, Color color, float size, float sizeInCanvasSpace)
+        {
             var pointsAsStrings = new List<string>();
             foreach (var cp in controlPoints)
             {
@@ -1036,15 +1045,15 @@ Success. If you are not automatically redirected, please visit <a href='{success
                 var rot = cp.m_Orient.eulerAngles;
                 pointsAsStrings.Add($"[{pos.x},{pos.y},{pos.z},{rot.x},{rot.y},{rot.z},{cp.m_Pressure}]");
             }
-            EnqueueOutgoingCommands(
-                new List<KeyValuePair<string, string>>
-                {
-                    new ("brush.type", guid.ToString()),
-                    new ("brush.size.set", size.ToString()),
-                    new ("color.set.rgb", $"{color.r},{color.g},{color.b}"),
-                    new ("draw.stroke", string.Join(",", pointsAsStrings))
-                }
-            );
+            return new List<KeyValuePair<string, string>>
+            {
+                new ("brush.type", guid.ToString()),
+                new ("brush.size.set", size.ToString()),
+                // Must follow brush.size.set, which would otherwise override it
+                new ("brush.size.absolute", sizeInCanvasSpace.ToString(CultureInfo.InvariantCulture)),
+                new ("color.set.rgb", $"{color.r},{color.g},{color.b}"),
+                new ("draw.stroke", string.Join(",", pointsAsStrings))
+            };
         }
 
         // Undo currently only affects stroke creation
