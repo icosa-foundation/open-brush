@@ -2114,6 +2114,10 @@ static class BuildTiltBrush
                     }
                 }
 
+                errors.AddRange(
+                    GlTFEditorExporter.FindMissingManifestTextures(manifest.UniqueBrushes())
+                        .Select(s => $"exportManifest.json texture would not ship: {s}"));
+
                 if (errors.Any())
                 {
                     throw new BuildFailedException(

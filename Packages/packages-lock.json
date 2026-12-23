@@ -21,7 +21,7 @@
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "5bcb9f4f8e2216c05bb49f2dd94e70241ab489a2"
+      "hash": "5ba10ef628ea4fe2cc6575bc3cac199c7a1ccf54"
     },
     "com.icosa.unitytinyexr": {
       "version": "https://github.com/icosa-mirror/UnityTinyEXR.git#3db7af04f838179ebcc74fcc2ac01be39090de04",
