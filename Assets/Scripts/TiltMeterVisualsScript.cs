@@ -14,6 +14,7 @@
 
 using UnityEngine;
 using TMPro;
+using UnityEngine.Localization.Settings;
 
 namespace TiltBrush
 {
@@ -25,6 +26,35 @@ namespace TiltBrush
         [SerializeField] private TextMeshPro m_CurrentPerformanceLevel;
         [SerializeField] private float m_UpdateInterval = 1.0f;
         private float m_UpdateTimer;
+        private string m_MeterLabel;
+        private UnityEngine.Localization.Locale m_MeterLocale;
+
+        float UpdateRamMeter(Renderer meter, RamWarningState state)
+        {
+            var sample = App.Instance.RamMonitor.Latest?.Sample;
+            bool fresh = sample != null && MemorySample.Now - sample.Time <= RamWarningState.FreshSeconds;
+            double? fraction = fresh ? sample.BudgetFraction : null;
+            var severity = state.Severity;
+            string key = !fresh || (!fraction.HasValue && sample.System?.LowMemory == null && !state.Active)
+                ? "RAM_METER_UNKNOWN" : fraction.HasValue ? "RAM_METER_USAGE" : "RAM_METER_PRESSURE";
+            if (m_MeterLabel != key || m_MeterLocale != LocalizationSettings.SelectedLocale)
+            {
+                m_MeterLabel = key;
+                m_MeterLocale = LocalizationSettings.SelectedLocale;
+                m_CurrentPerformanceLevel.text = LocalizationSettings.StringDatabase.GetLocalizedString("Strings", key);
+            }
+            Color color = severity switch
+            {
+                MemorySeverity.Critical => Color.red,
+                MemorySeverity.Warning => new Color(1f, 0.35f, 0f),
+                MemorySeverity.Elevated => new Color(1f, 0.75f, 0f),
+                _ => fraction.HasValue ? Color.green : Color.grey
+            };
+            meter.material.color = color;
+            // With no matching budget use the background as a status light, never a percentage.
+            m_MeterBGRenderer.material.color = fraction.HasValue ? Color.grey * 0.5f : color;
+            return Mathf.Clamp01((float)(fraction ?? 0));
+        }
 
         void Update()
         {
@@ -34,7 +64,11 @@ namespace TiltBrush
                 float meterRatio = 0.0f;
                 Renderer meter = m_MeterBarTransform.GetComponent<Renderer>();
 
-                if (App.Config.IsMobileHardware)
+                if (App.Config.IsMobileHardware && App.Instance.RamWarnings != null)
+                {
+                    meterRatio = UpdateRamMeter(meter, App.Instance.RamWarnings);
+                }
+                else if (App.Config.IsMobileHardware)
                 {
                     meterRatio = Mathf.Clamp01(SketchMemoryScript.m_Instance.MemoryExceededRatio);
 

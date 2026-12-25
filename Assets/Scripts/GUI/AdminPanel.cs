@@ -256,9 +256,12 @@ namespace TiltBrush
 
         void OnMemoryExceededChanged()
         {
-            m_MemoryWarning.SetActive(SketchMemoryScript.m_Instance.MemoryExceeded);
-            m_MemoryWarningButton.SetActive(SketchMemoryScript.m_Instance.MemoryExceeded);
-            m_MemoryWarning.GetComponent<Renderer>().material.SetColor("_Color", m_MemoryWarningColor);
+            var ram = App.Instance.RamWarnings;
+            bool active = SketchMemoryScript.m_Instance.MemoryExceeded || ram?.Active == true;
+            m_MemoryWarning.SetActive(active);
+            m_MemoryWarningButton.SetActive(active);
+            m_MemoryWarning.GetComponent<Renderer>().material.SetColor("_Color",
+                ram?.Severity == MemorySeverity.Critical ? Color.red : m_MemoryWarningColor);
         }
 
     }

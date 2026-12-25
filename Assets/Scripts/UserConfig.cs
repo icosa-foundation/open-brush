@@ -178,6 +178,12 @@ namespace TiltBrush
             // Positive values override the device's vertex warning threshold at startup.
             // Zero (the default) uses automatic device selection.
             public int MemoryWarningVertCount;
+            // Unset keeps the existing vertex warning during calibration.
+            public bool? UseRamWarnings;
+            // Additional headroom for saving. Zero until calibrated on a player.
+            public int RamSaveReserveMiB;
+            // Calibration runs can disable sampling independently of the vertex warning and logging.
+            public bool DisableRamSampling;
             public bool DisableAudio;
             public bool DisableAutosave;
             [FormerlySerializedAs("DisablePoly")] public bool DisableIcosa;

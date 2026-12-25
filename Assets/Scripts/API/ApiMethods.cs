@@ -1408,10 +1408,14 @@ namespace TiltBrush
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
         }
 
-        [ApiEndpoint("debug.ram", "Enable/Disable logging of RAM usage to the in-app console (Android only)")]
+        [ApiEndpoint("debug.ram", "Enable or disable the RAM display and memory sample logs")]
         public static void EnableRamLogging(bool active)
         {
             App.Instance.RamLoggingActive = active;
+            if (active && App.UserConfig.Flags.DisableRamSampling)
+            {
+                Debug.Log("[OBRamWarning] Sampling disabled by Flags.DisableRamSampling");
+            }
         }
 
         [ApiEndpoint("passthrough.blendtype",
