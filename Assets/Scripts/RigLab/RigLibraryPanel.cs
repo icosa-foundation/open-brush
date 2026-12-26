@@ -104,10 +104,6 @@ namespace TiltBrush
                     Control.Motions => RigText.Get("RIGLAB_MOTIONS"),
                     Control.Dynamics => RigText.Get("RIGLAB_DYNAMICS"),
                     Control.Settings => RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"),
-                    Control.SkinTab => RigText.Get("RIGLAB_SKIN"),
-                    Control.AudioTab => RigText.Get("RIGLAB_AUDIO"),
-                    Control.PosesTab => RigText.Get("RIGLAB_POSES"),
-                    Control.BonesTab => RigText.Get("RIGLAB_BONES"),
                     Control.Close => RigText.Get("CAMERA_PANEL_CLOSE_BUTTON_DESCRIPTION"),
                     _ => RigText.Get(parts[id - (int)Control.Full])
                 };

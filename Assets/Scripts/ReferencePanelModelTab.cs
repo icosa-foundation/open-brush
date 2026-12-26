@@ -67,7 +67,7 @@ namespace TiltBrush
         [SerializeField] private GameObject m_SkinControls;
 
         internal enum Mode { None, Poses, Bones, Skin, Audio }
-        private RigCardButton[] m_ModeButtons;
+        private RigModeControls m_ModeButtons;
         private bool m_LibraryPending;
         internal Mode CurrentMode { get; private set; }
         private string[] m_ClipIds;
@@ -186,7 +186,6 @@ namespace TiltBrush
                 (playback.Document != null || playback.Length > 0);
             if (m_RigControls)
             {
-                if (rigged) RefreshModeButtons(poses, audio);
                 m_RigControls.SetActive(rigged);
                 m_PoseLibrary.SetActive(rigged && CurrentMode == Mode.Poses);
                 m_BoneControls.SetActive(rigged && CurrentMode == Mode.Bones);
@@ -198,6 +197,11 @@ namespace TiltBrush
             bool brokenApart = m_SelectedModelWidget != null && m_SelectedModelWidget.gameObject.activeInHierarchy &&
                 m_SelectedModelWidget.Model != null && !string.IsNullOrEmpty(m_SelectedModelWidget.Subtree);
             if (m_ModelControls != null) m_ModelControls.SetActive(m_FlyoutActive && (supported || brokenApart || rigged));
+            if (rigged && m_RigControls.activeInHierarchy)
+            {
+                if (!m_ModeButtons) m_ModeButtons = m_RigControls.GetComponent<RigModeControls>();
+                m_ModeButtons.Refresh(CurrentMode, poses, audio);
+            }
             // Hover may select a character before the Media Library is open.
             if (m_LibraryPending && poses && m_PoseLibrary.activeInHierarchy)
             {
@@ -377,34 +381,6 @@ namespace TiltBrush
             return time.TotalHours >= 1
                 ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}.{time.Milliseconds / 100}"
                 : $"{(int)time.TotalMinutes}:{time.Seconds:00}.{time.Milliseconds / 100}";
-        }
-
-        private void RefreshModeButtons(bool poses, bool audio)
-        {
-            if (m_ModeButtons == null)
-            {
-                m_ModeButtons = Array.FindAll(m_RigControls.GetComponentsInChildren<RigCardButton>(true),
-                    button => button.Mode != Mode.None);
-                Array.Sort(m_ModeButtons, (a, b) => a.Mode.CompareTo(b.Mode));
-            }
-
-            // Skinned models always have Bones and Skin.
-            int count = 2 + (poses ? 1 : 0) + (audio ? 1 : 0);
-            int index = 0;
-            foreach (var button in m_ModeButtons)
-            {
-                bool visible = button.Mode == Mode.Bones || button.Mode == Mode.Skin ||
-                    (button.Mode == Mode.Poses && poses) || (button.Mode == Mode.Audio && audio);
-                button.gameObject.SetActive(visible);
-                if (!visible) continue;
-                var position = button.transform.localPosition;
-                float spacing = count == 4 ? .335f : .445f;
-                var scale = button.transform.localScale;
-                scale.x = spacing - .025f;
-                if (button.transform.localScale != scale) button.transform.localScale = scale;
-                float x = spacing * (index++ - (count - 1) * .5f);
-                if (position.x != x) button.transform.localPosition = new Vector3(x, position.y, position.z);
-            }
         }
 
         private void SetRigLayout(bool rigged)

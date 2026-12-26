@@ -15,25 +15,15 @@ namespace TiltBrush
             Import, Refresh = 13, Favorite = 15, Save, Region, Mirror, Ground,
             Play, Loop, Reset, Clip = 24, PreviousFrame, NextFrame,
             Category, Poses, Motions, Dynamics, Settings,
-            Full = 34, Upper, Lower, Hands, Close, AudioTab, PosesTab, BonesTab,
-            SkinTab
+            Full = 34, Upper, Lower, Hands, Close
         }
 
         public Control slot;
         public GameObject popup;
         public GameObject tabContent;
         public Texture2D alternateIcon;
-        ReferencePanelModelTab modelTab;
-        internal ReferencePanelModelTab.Mode Mode => slot switch
-        {
-            Control.PosesTab => ReferencePanelModelTab.Mode.Poses,
-            Control.BonesTab => ReferencePanelModelTab.Mode.Bones,
-            Control.SkinTab => ReferencePanelModelTab.Mode.Skin,
-            Control.AudioTab => ReferencePanelModelTab.Mode.Audio,
-            _ => ReferencePanelModelTab.Mode.None
-        };
         int revision = -1;
-        bool rolling, lastSelected;
+        bool rolling;
         Locale locale;
         TextMeshPro caption;
         Texture2D icon;
@@ -45,18 +35,12 @@ namespace TiltBrush
             if (!icon) m_ButtonTexture = Texture2D.blackTexture;
             m_DescriptionText = RigText.Get("RIGLAB_POSE_LIBRARY");
             base.Awake();
-            if (Mode != ReferencePanelModelTab.Mode.None) modelTab = GetComponentInParent<ReferencePanelModelTab>();
             if (slot == Control.Import && !RigLab.HasNativePicker) gameObject.SetActive(false);
         }
 
         protected override void OnButtonPressed()
         {
             var lab = RigLab.Instance;
-            if (modelTab)
-            {
-                modelTab.SetMode(Mode);
-                return;
-            }
             if (popup)
             {
                 var title = slot == Control.Dynamics ? "RIGLAB_DYNAMICS" : "ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION";
@@ -73,13 +57,11 @@ namespace TiltBrush
         void LateUpdate()
         {
             var lab = RigLab.Instance;
-            if (modelTab && lastSelected != (modelTab.CurrentMode == Mode)) revision = -1;
             if (!lab || (revision == lab.revision && locale == RigText.Locale && rolling == lab.Rolling)) return;
             revision = lab.revision;
             locale = RigText.Locale;
             rolling = lab.Rolling;
             var texture = lab.Face(slot, out var label, out var text, out var selected);
-            if (modelTab) selected = modelTab.CurrentMode == Mode;
             if (slot == Control.Save || slot == Control.Mirror || slot == Control.Ground ||
                 slot == Control.Region)
                 SetButtonAvailable(lab.CanRetarget);
@@ -95,7 +77,6 @@ namespace TiltBrush
             }
             SetButtonTexture(texture);
             SetDescriptionText(label);
-            lastSelected = selected;
             SetButtonSelected(selected);
         }
     }
