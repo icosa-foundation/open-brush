@@ -38,6 +38,10 @@ With **Surface**, each brush vertex takes its bone weights from the nearest poin
 
 ## Simulation
 
+Select one or more joints with the Pose tool, then open **Bones → Dynamics**. **Make dynamic** enables spring motion for each selected joint and its descendants. **Clear chain** removes it from those same chains. **Auto-detect** restores the original dynamic chains for the entire character, including joints outside the selection.
+
+Drag the globe to aim the wind or press **Reverse wind** to flip its direction. **Wind strength** controls the force. **Stiffness** controls how strongly the chains spring back towards their pose.
+
 New rigs start with simulation off. Enable wind to activate spring motion and the temporary garment corrections. The collision toggle controls body collisions while simulation is active. Disabling wind restores the original garment meshes and joint parents.
 
 ## Files and behavior

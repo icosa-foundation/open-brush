@@ -166,15 +166,18 @@ namespace TiltBrush
                     j.ApplyPose();
             }
         }
-        public void Chain(int index, bool enabled)
+        internal void SetDynamicChains(System.Predicate<int> isRoot, bool enabled)
         {
-            for (int i = index; i < joints.Count; i++)
+            // Multiple picked chains can overlap. Apply each joint once and reset
+            // the simulation only after all affected chains have changed.
+            for (int i = 0; i < joints.Count; ++i)
             {
-                int cursor = i;
-                while (cursor > index)
-                    cursor = joints[cursor].parent;
-                if (cursor == index)
+                for (int j = i; j >= 0; j = joints[j].parent)
+                {
+                    if (!isRoot(j)) continue;
                     joints[i].dynamic = enabled;
+                    break;
+                }
             }
             ResetMotion();
         }

@@ -67,14 +67,8 @@ namespace TiltBrush
 
         private void RefreshSelection()
         {
-            int count = m_Lab.SelectedBoneCount;
-            m_ResetSelected.SetButtonAvailable(count > 0);
-            m_SelectionLabel.text = count switch
-            {
-                0 => m_NoSelection.GetLocalizedString(),
-                1 => m_Lab.SelectedBoneName,
-                _ => m_SelectionCount.GetLocalizedString(count)
-            };
+            m_ResetSelected.SetButtonAvailable(m_Lab.SelectedBoneCount > 0);
+            m_SelectionLabel.text = m_Lab.BoneSelectionText(m_NoSelection, m_SelectionCount);
         }
 
         public void ResetSelectedBones() => m_Lab.ResetSelectedBones();

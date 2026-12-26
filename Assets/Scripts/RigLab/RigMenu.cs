@@ -323,7 +323,7 @@ namespace TiltBrush
                     if (Button(R(240, 342, 138, 29), rig.Current.dynamic ? RigText.Get("RIGLAB_CLEAR_CHAIN") : RigText.Get("RIGLAB_MAKE_DYNAMIC"), rig.Current.dynamic))
                     {
                         PauseForEdit();
-                        rig.Chain(rig.Selected, !rig.Current.dynamic);
+                        rig.SetDynamicChains(i => i == rig.Selected, !rig.Current.dynamic);
                         RefreshList();
                     }
                     for (int i = 0; i < 3; i++)
@@ -373,15 +373,11 @@ namespace TiltBrush
                     Label(R(18, 687, 123, 28), RigText.Get("RIGLAB_DRAG_TO_AIM"), 13, Muted, false, TextAnchor.MiddleCenter);
                     if (Button(R(149, 684, 70, 30), RigText.Get("RIGLAB_FLIP")))
                     {
-                        PauseForEdit();
-                        rig.Direction = -rig.Direction;
+                        ReverseWind();
                     }
                     if (Button(R(227, 684, 151, 30), RigText.Get("RIGLAB_AUTO_DETECT")))
                     {
-                        PauseForEdit();
-                        foreach (var j in rig.joints)
-                            j.dynamic = j.auto;
-                        rig.ResetMotion();
+                        AutoDetectChains();
                         RefreshList();
                     }
                     Box(R(18, 728, 360, 1), Raised);

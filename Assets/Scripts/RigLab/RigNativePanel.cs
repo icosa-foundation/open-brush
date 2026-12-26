@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 using UnityEngine;
+using UnityEngine.Localization;
 
 namespace TiltBrush
 {
@@ -19,7 +20,47 @@ namespace TiltBrush
             mat.color = tint;
             return mat;
         }
+        internal string BoneSelectionText(LocalizedString none, LocalizedString multiple) =>
+            SelectedBoneCount switch
+            {
+                0 => none.GetLocalizedString(),
+                1 => SelectedBoneName,
+                _ => multiple.GetLocalizedString(SelectedBoneCount)
+            };
+
         internal float Strength => rig?.Wind ?? pendingPower;
+        internal float Stiffness => rig?.Stiffness ?? .55f;
+
+        internal void SetStiffness(float value)
+        {
+            if (rig != null) rig.Stiffness = Mathf.Clamp01(value);
+        }
+
+        internal void SetSelectedChains(bool enabled)
+        {
+            if (SelectedBoneCount == 0 || GestureActive) return;
+            PauseForEdit();
+            rig.SetDynamicChains(picked.Contains, enabled);
+            CheckPoseEdits();
+        }
+
+        internal void AutoDetectChains()
+        {
+            if (rig == null || !rig.Live) return;
+            PauseForEdit();
+            foreach (var joint in rig.joints) joint.dynamic = joint.auto;
+            rig.ResetMotion();
+            CheckPoseEdits();
+        }
+
+        internal void ReverseWind()
+        {
+            if (rig == null || !rig.Live) return;
+            PauseForEdit();
+            rig.Direction = -rig.Direction;
+            CheckPoseEdits();
+        }
+
         internal Vector3 Breeze => rig?.Direction ?? pendingWind;
         float pendingPower = .55f;
         Vector3 pendingWind = new Vector3(.95f, .16f, -.25f).normalized;

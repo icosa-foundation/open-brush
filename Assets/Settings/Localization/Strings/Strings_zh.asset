@@ -6094,6 +6094,10 @@ MonoBehaviour:
     m_Localized: "已选择 {0} 根骨骼"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800310
+    m_Localized: 反转风向
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
