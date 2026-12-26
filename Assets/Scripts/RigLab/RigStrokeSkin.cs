@@ -11,6 +11,12 @@ namespace TiltBrush
     public sealed partial class RigLab
     {
         internal event Action SkinChanged;
+        internal bool BoneBinding => rig?.strokeSkin?.NextMethod == RigStrokeSkin.Method.Bones;
+        internal float BoneFalloff
+        {
+            get => rig?.strokeSkin?.Falloff ?? .5f;
+            set { if (rig != null) rig.StrokeSkin.Falloff = Mathf.Clamp01(value); }
+        }
         internal bool RigidBinding => rig?.strokeSkin?.NextMethod == RigStrokeSkin.Method.Rigid;
         internal string TargetBone => rig?.Current.label;
         internal int BoundStrokeCount => rig?.strokeSkin?.Count ?? 0;
@@ -64,7 +70,8 @@ namespace TiltBrush
 
     internal sealed class RigStrokeSkin
     {
-        internal enum Method { Surface, Rigid }
+        internal enum Method { Surface, Rigid, Bones }
+        internal float Falloff { get; set; } = .5f;
         internal Method NextMethod { get; set; }
 
         readonly RigModel rig;
@@ -81,6 +88,7 @@ namespace TiltBrush
         {
             public SketchGroupTag id;
             public TrTransform modelFromCanvas;
+            public float? boneFalloff;
             public int joint = -1;
             public Matrix4x4 boneFromModel;
             public Stroke[] strokes;
@@ -192,7 +200,7 @@ namespace TiltBrush
             var strokes = selection.SelectedStrokes.Where(Supported).ToArray();
             if (strokes.Length == 0)
                 throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
-            if (NextMethod == Method.Surface)
+            if (NextMethod != Method.Rigid)
             {
                 var rest = RestTransforms();
                 if (rig.Running || rig.WindOn || rest.Any(pair =>
@@ -247,6 +255,7 @@ namespace TiltBrush
                         modelFromCanvas = TrTransform.FromMatrix4x4(
                             skin.Root.worldToLocalMatrix * group.Key.transform.localToWorldMatrix),
                         joint = joint,
+                        boneFalloff = skin.NextMethod == Method.Bones ? skin.Falloff : (float?)null,
                         boneFromModel = joint < 0 ? Matrix4x4.identity :
                             skin.rig.joints[joint].bone.worldToLocalMatrix * skin.Root.localToWorldMatrix,
                         strokes = group.ToArray()
@@ -273,15 +282,19 @@ namespace TiltBrush
         void Add(Binding[] groups)
         {
             RigSkinSurface surface = null;
+            RigBoneWeights proximity = null;
             try
             {
                 foreach (var group in groups)
                 {
                     if (group.strokes.Any(s => !Supported(s)))
                         throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
-                    if (group.joint < 0) surface ??= new RigSkinSurface(Root, rig.skins);
+                    if (group.boneFalloff.HasValue)
+                        proximity ??= new RigBoneWeights(Root, rig.joints, RestTransforms());
+                    else if (group.joint < 0)
+                        surface ??= new RigSkinSurface(Root, rig.skins);
                     foreach (var source in group.strokes.GroupBy(s => s.m_Object ?? s.m_BatchSubset.m_ParentBatch.gameObject))
-                        BuildBatch(group, source.Key, source, surface);
+                        BuildBatch(group, source.Key, source, surface, proximity);
                 }
             }
             catch
@@ -302,7 +315,8 @@ namespace TiltBrush
             Changed();
         }
 
-        void BuildBatch(Binding group, GameObject source, IEnumerable<Stroke> strokes, RigSkinSurface surface)
+        void BuildBatch(Binding group, GameObject source, IEnumerable<Stroke> strokes,
+            RigSkinSurface surface, RigBoneWeights proximity)
         {
             var pool = GeometryPool.Allocate();
             var first = strokes.First();
@@ -326,6 +340,13 @@ namespace TiltBrush
                     bones = new[] { rig.joints[group.joint].bone };
                     mesh.bindposes = new[] { group.boneFromModel };
                     Array.Fill(weights, new BoneWeight { weight0 = 1 });
+                }
+                else if (group.boneFalloff is float falloff)
+                {
+                    bones = proximity.bones;
+                    mesh.bindposes = proximity.bindposes;
+                    for (int i = 0; i < weights.Length; ++i)
+                        weights[i] = proximity.Sample(pool.m_Vertices[i], falloff);
                 }
                 else
                 {
@@ -401,6 +422,7 @@ namespace TiltBrush
                     item["bone"] = rig.joints[group.joint].bone.name;
                     item["boneFromModel"] = new JArray(Enumerable.Range(0, 16).Select(i => group.boneFromModel[i]));
                 }
+                if (group.boneFalloff is float falloff) item["boneFalloff"] = falloff;
                 list.Add(item);
             }
             return new JObject { ["hidden"] = Hidden, ["bindings"] = list };
@@ -427,6 +449,12 @@ namespace TiltBrush
                         matrix.Any(x => float.IsNaN(x) || float.IsInfinity(x))) continue;
                     group.joint = joint;
                     for (int i = 0; i < 16; ++i) group.boneFromModel[i] = matrix[i];
+                }
+                else if (item["boneFalloff"] != null)
+                {
+                    float falloff = (float)item["boneFalloff"];
+                    if (!(falloff >= 0 && falloff <= 1)) continue;
+                    group.boneFalloff = falloff;
                 }
                 bindings.Add(group);
             }

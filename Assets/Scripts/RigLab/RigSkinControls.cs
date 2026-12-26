@@ -16,6 +16,8 @@ namespace TiltBrush
         [SerializeField] private ActionToggleButton m_ShowCharacter;
         [SerializeField] private LocalizedString m_SurfaceLabel;
         [SerializeField] private LocalizedString m_RigidLabel;
+        [SerializeField] private LocalizedString m_BonesLabel;
+        [SerializeField] private AdvancedSlider m_Falloff;
         [SerializeField] private LocalizedString m_TargetLabel;
         [SerializeField] private LocalizedString m_UnbindLabel;
 
@@ -49,7 +51,10 @@ namespace TiltBrush
         private void Refresh()
         {
             bool rigid = m_Lab.RigidBinding;
-            m_Method.text = (rigid ? m_RigidLabel : m_SurfaceLabel).GetLocalizedString();
+            bool bones = m_Lab.BoneBinding;
+            m_Method.text = (rigid ? m_RigidLabel : bones ? m_BonesLabel : m_SurfaceLabel).GetLocalizedString();
+            m_Falloff.gameObject.SetActive(bones);
+            if (bones) m_Falloff.SetInitialValueAndUpdate(m_Lab.BoneFalloff * 100);
             m_RestPose.gameObject.SetActive(!rigid);
             m_Target.gameObject.SetActive(rigid);
             if (rigid) m_Target.text = $"{m_TargetLabel.GetLocalizedString()}  {m_Lab.TargetBone}";
@@ -59,6 +64,7 @@ namespace TiltBrush
             m_ShowCharacter.ToggleState = m_Lab.CharacterVisible;
         }
 
+        public void SetFalloff(Vector3 value) => m_Lab.BoneFalloff = value.z * .01f;
         public void ChangeBindingMethod(int direction) => m_Lab.ChangeBindingMethod(direction);
         public void RestPose() => m_Lab.UseRestPose();
         public void BindSelectedStrokes() => m_Lab.BindSelectedStrokes();

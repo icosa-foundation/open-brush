@@ -5544,23 +5544,27 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800296
-    m_Key: "RIGLAB_SKIN_SURFACE"
+    m_Key: RIGLAB_SKIN_SURFACE
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800297
-    m_Key: "RIGLAB_SKIN_RIGID"
+    m_Key: RIGLAB_SKIN_RIGID
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800298
-    m_Key: "RIGLAB_SKIN_TARGET"
+    m_Key: RIGLAB_SKIN_TARGET
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800299
-    m_Key: "RIGLAB_SKIN_PREVIOUS_METHOD"
+    m_Key: RIGLAB_SKIN_PREVIOUS_METHOD
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000800300
-    m_Key: "RIGLAB_SKIN_NEXT_METHOD"
+    m_Key: RIGLAB_SKIN_NEXT_METHOD
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800301
+    m_Key: RIGLAB_SKIN_FALLOFF
     m_Metadata:
       m_Items: []
   m_Metadata:

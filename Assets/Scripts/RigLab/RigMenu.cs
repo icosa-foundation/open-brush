@@ -245,7 +245,7 @@ namespace TiltBrush
                     if (skinMenu)
                     {
                         if (Button(R(18, 166, 44, 36), "‹")) ChangeBindingMethod(-1);
-                        Label(R(64, 166, 268, 36), RigText.Get(RigidBinding ? "RIGLAB_SKIN_RIGID" : "RIGLAB_SKIN_SURFACE"), 16, Light, true, TextAnchor.MiddleCenter);
+                        Label(R(64, 166, 268, 36), RigText.Get(RigidBinding ? "RIGLAB_SKIN_RIGID" : BoneBinding ? "RIGLAB_BONES" : "RIGLAB_SKIN_SURFACE"), 16, Light, true, TextAnchor.MiddleCenter);
                         if (Button(R(334, 166, 44, 36), "›")) ChangeBindingMethod(1);
                         if (RigidBinding)
                             Label(R(18, 212, 360, 36), $"{RigText.Get("RIGLAB_SKIN_TARGET")}  {rig.Current.label}", 15, Light, true, TextAnchor.MiddleCenter);
@@ -257,7 +257,12 @@ namespace TiltBrush
                             UnbindStrokes();
                         if (Button(R(18, 350, 360, 36), RigText.Get("RIGLAB_SKIN_SHOW"), rig.strokeSkin?.Hidden != true))
                             SetCharacterVisible(rig.StrokeSkin.Hidden);
-                        Label(R(18, 395, 360, 50), RigText.Get("RIGLAB_SKIN_SELECT"), 14, Muted);
+                        if (BoneBinding)
+                        {
+                            Label(R(18, 396, 145, 32), $"{RigText.Get("RIGLAB_SKIN_FALLOFF")} {BoneFalloff:P0}", 14, Light);
+                            Track(R(170, 396, 208, 32), Drag.Falloff, BoneFalloff, Light);
+                        }
+                        else Label(R(18, 395, 360, 50), RigText.Get("RIGLAB_SKIN_SELECT"), 14, Muted);
                         if (Time.unscaledTime < noticeUntil) Label(R(18, 450, 360, 100), status, 14, Light);
                         return;
                     }

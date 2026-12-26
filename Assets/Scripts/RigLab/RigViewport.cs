@@ -9,7 +9,7 @@ namespace TiltBrush
     {
         enum Drag
         {
-            None, X, Y, Z, Strength, Spring, Sphere, Ring, Orbit, Pan, Scroll
+            None, X, Y, Z, Strength, Spring, Sphere, Ring, Orbit, Pan, Scroll, Falloff
         }
         Drag drag;
         Vector2 last, dragStart;
@@ -55,7 +55,7 @@ namespace TiltBrush
         }
         void BeginDrag(Drag action, Rect area)
         {
-            if (action != Drag.Orbit && action != Drag.Pan && action != Drag.Scroll)
+            if (action != Drag.Orbit && action != Drag.Pan && action != Drag.Scroll && action != Drag.Falloff)
                 PauseForEdit();
             if (action == Drag.Orbit || action == Drag.Pan)
             {
@@ -147,6 +147,9 @@ namespace TiltBrush
                 case Drag.Y:
                 case Drag.Z:
                     rig.Current.offset[(int)drag - 1] = Mathf.Round((f - .5f) * 360);
+                    break;
+                case Drag.Falloff:
+                    BoneFalloff = f;
                     break;
                 case Drag.Strength:
                     rig.Wind = f;
