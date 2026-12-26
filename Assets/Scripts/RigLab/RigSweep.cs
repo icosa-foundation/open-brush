@@ -99,6 +99,7 @@ namespace TiltBrush
             if (poseEnabled == enabled) return;
             StopGesture(true);
             poseEnabled = enabled;
+            if (!enabled) CancelStrokePick();
             BoneSettingsChanged?.Invoke();
             if (enabled)
             {
@@ -355,6 +356,14 @@ namespace TiltBrush
                 waitRelease = false;
             }
             var point = tip.position + tip.forward * forwardOffset;
+            if (PickingStroke)
+            {
+                PlaceOrb(point, tip.rotation, trigger);
+                if (grip || BoundStrokeCount == 0) CancelStrokePick();
+                else if (trigger) PickStroke(new Ray(point, tip.forward), radius);
+                if (grip || trigger) waitRelease = true;
+                return;
+            }
             // Translation comes from the tracked grip, not the forward-offset selection orb.
             Gesture(point, brush.Transform.position, tip.rotation, trigger, grip);
             PlaceOrb(point, tip.rotation, sweeping || heldBone);

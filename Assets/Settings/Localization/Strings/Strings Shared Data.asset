@@ -5567,6 +5567,18 @@ MonoBehaviour:
     m_Key: RIGLAB_SKIN_FALLOFF
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800302
+    m_Key: RIGLAB_SKIN_PICK
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800303
+    m_Key: RIGLAB_SKIN_PICK_HINT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800304
+    m_Key: RIGLAB_SKIN_BIND_SHORT
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

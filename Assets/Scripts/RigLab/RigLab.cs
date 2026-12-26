@@ -35,6 +35,7 @@ namespace TiltBrush
         public void Toggle()
         {
             open = !open;
+            if (!open) CancelStrokePick();
             blockThrough = Time.frameCount + 2;
             if (open)
             {

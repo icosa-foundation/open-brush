@@ -6066,6 +6066,18 @@ MonoBehaviour:
     m_Localized: "衰减"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800302
+    m_Localized: 解除单笔绑定
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800303
+    m_Localized: 选择已绑定的笔触，将其恢复到原来的位置。
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800304
+    m_Localized: 绑定
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

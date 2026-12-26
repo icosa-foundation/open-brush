@@ -5749,6 +5749,18 @@ MonoBehaviour:
     m_Localized: "Falloff"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800302
+    m_Localized: Unbind one
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800303
+    m_Localized: Pick a bound stroke to return it to its original position.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800304
+    m_Localized: Bind
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -103,7 +103,7 @@ namespace TiltBrush
         }
 
         // Closest point expressed as barycentric weights, including edge and vertex regions.
-        static Vector3 Closest(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        internal static Vector3 Closest(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
         {
             var ab = b - a;
             var ac = c - a;

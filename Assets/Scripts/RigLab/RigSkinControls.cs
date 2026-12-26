@@ -11,6 +11,7 @@ namespace TiltBrush
         [SerializeField] private TextMeshPro m_Method;
         [SerializeField] private TextActionButton m_RestPose;
         [SerializeField] private TextMeshPro m_Target;
+        [SerializeField] private TextActionButton m_PickStroke;
         [SerializeField] private TextActionButton m_Unbind;
         [SerializeField] private TextMeshPro m_UnbindCaption;
         [SerializeField] private ActionToggleButton m_ShowCharacter;
@@ -61,6 +62,8 @@ namespace TiltBrush
             int count = m_Lab.BoundStrokeCount;
             m_UnbindCaption.text = $"{m_UnbindLabel.GetLocalizedString()} ({count})";
             m_Unbind.SetButtonAvailable(count > 0);
+            m_PickStroke.SetButtonAvailable(count > 0);
+            m_PickStroke.SetButtonSelected(m_Lab.PickingStroke);
             m_ShowCharacter.ToggleState = m_Lab.CharacterVisible;
         }
 
@@ -68,6 +71,7 @@ namespace TiltBrush
         public void ChangeBindingMethod(int direction) => m_Lab.ChangeBindingMethod(direction);
         public void RestPose() => m_Lab.UseRestPose();
         public void BindSelectedStrokes() => m_Lab.BindSelectedStrokes();
+        public void ToggleStrokePick() => m_Lab.ToggleStrokePick();
         public void UnbindAll() => m_Lab.UnbindStrokes();
         public void HandleCharacterVisibility() => m_Lab.SetCharacterVisible(m_ShowCharacter.ToggleState);
     }

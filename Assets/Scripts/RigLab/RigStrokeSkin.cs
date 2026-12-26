@@ -38,7 +38,11 @@ namespace TiltBrush
 
         internal void UseRestPose() => RunSkinAction(skin => skin.RestPose());
         internal void BindSelectedStrokes() => RunSkinAction(skin => skin.BindSelection());
-        internal void UnbindStrokes() => RunSkinAction(skin => skin.UnbindAll());
+        internal void UnbindStrokes()
+        {
+            CancelStrokePick();
+            RunSkinAction(skin => skin.UnbindAll());
+        }
 
         internal void SetCharacterVisible(bool visible)
         {
@@ -68,7 +72,7 @@ namespace TiltBrush
         internal RigStrokeSkin StrokeSkin => strokeSkin ??= new RigStrokeSkin(this);
     }
 
-    internal sealed class RigStrokeSkin
+    internal sealed partial class RigStrokeSkin
     {
         internal enum Method { Surface, Rigid, Bones }
         internal float Falloff { get; set; } = .5f;
@@ -92,7 +96,7 @@ namespace TiltBrush
             public int joint = -1;
             public Matrix4x4 boneFromModel;
             public Stroke[] strokes;
-            public readonly List<SkinnedMeshRenderer> renderers = new List<SkinnedMeshRenderer>();
+            public readonly List<BoundBatch> batches = new List<BoundBatch>();
         }
 
         internal RigStrokeSkin(RigModel rig) { this.rig = rig; }
@@ -326,11 +330,17 @@ namespace TiltBrush
             go.transform.SetParent(Root, false);
             var renderer = go.AddComponent<SkinnedMeshRenderer>();
             go.AddComponent<RigGarmentMesh>().owned = mesh;
-            group.renderers.Add(renderer);
+            var batch = new BoundBatch(renderer);
+            group.batches.Add(batch);
             try
             {
                 pool.Layout = first.m_BatchSubset?.m_ParentBatch.Geometry.Layout ?? brush.VertexLayout;
-                foreach (var stroke in strokes) pool.Append(stroke);
+                foreach (var stroke in strokes)
+                {
+                    if (!pool.Append(stroke))
+                        throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
+                    batch.ranges.Add((pool.NumTriIndices, stroke));
+                }
                 pool.ApplyTransform(group.modelFromCanvas, 0, pool.NumVerts);
                 pool.CopyToMesh(mesh);
                 var weights = new BoneWeight[pool.m_Vertices.Count];
@@ -372,13 +382,14 @@ namespace TiltBrush
 
         static void ClearMeshes(Binding group)
         {
-            foreach (var renderer in group.renderers)
+            foreach (var batch in group.batches)
             {
+                var renderer = batch.renderer;
                 if (!renderer) continue;
                 renderer.enabled = false;
                 Object.Destroy(renderer.gameObject);
             }
-            group.renderers.Clear();
+            group.batches.Clear();
         }
 
         void Remove(Binding[] groups)

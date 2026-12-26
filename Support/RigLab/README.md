@@ -21,7 +21,8 @@ In **Bones**, enable the posing tool. Select a single wrist or ankle with the tr
 1. Load a skinned model such as HairSample. Open **Skin** in the model flyout or the F8 desktop menu. For **Surface** (the default) or **Bones**, choose **Rest pose**. This stops playback and wind.
 2. Paint close to the surface with any brush that produces mesh geometry. Select the strokes and choose **Bind selected strokes**. Binding ignores selected models, other widgets and unsupported strokes. For a first test, draw a sleeve across an elbow.
 3. Bend the arm or play a motion. Turn off **Show character** to see the strokes on their own. The sketch saves the binding and visibility for this model instance.
-4. Choose **Unbind all** to restore the original editable strokes at their original positions. Binding and unbinding support undo and redo.
+4. Choose **Unbind one**. In VR, touch the stroke with the selection orb and pull the trigger. On desktop, click the stroke. You can pick it in the current pose. The stroke returns to its original editable position, and the other strokes stay attached. Choose **Unbind one** again to cancel, or squeeze the grip in VR.
+5. **Unbind all** restores every stroke attached to this character. Binding and both unbind actions support undo and redo.
 
 Use the arrows above the binding controls to switch to **Rigid** for accessories. Select a joint in **Bones** or the desktop joint list, check **Target bone** in **Skin**, then bind the strokes. A sword attached to a hand follows it as one piece. You can bind in the current pose and mix methods on one character. The selector only affects new bindings.
 

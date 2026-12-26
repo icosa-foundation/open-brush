@@ -205,7 +205,7 @@ namespace TiltBrush
                     DrawImportFiles(window);
                     return;
                 }
-                if(Button(R(188,16,127,32),RigText.Get("RIGLAB_POSE_LIBRARY"),bookOpen)) { skinMenu=false; bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
+                if(Button(R(188,16,127,32),RigText.Get("RIGLAB_POSE_LIBRARY"),bookOpen)) { CancelStrokePick(); skinMenu=false; bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
                 if (Button(R(325, 16, 53, 32), "F8  ×"))
                 {
                     Toggle();
@@ -241,6 +241,7 @@ namespace TiltBrush
                     {
                         bookOpen = false;
                         skinMenu = !skinMenu;
+                        if (!skinMenu) CancelStrokePick();
                     }
                     if (skinMenu)
                     {
@@ -253,11 +254,15 @@ namespace TiltBrush
                             UseRestPose();
                         if (Button(R(18, 258, 360, 36), RigText.Get("RIGLAB_SKIN_BIND")))
                             BindSelectedStrokes();
-                        if (Button(R(18, 304, 360, 36), $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig.strokeSkin?.Count ?? 0})"))
+                        if (Button(R(18, 304, 174, 36), RigText.Get("RIGLAB_SKIN_PICK"), PickingStroke))
+                            ToggleStrokePick();
+                        if (Button(R(204, 304, 174, 36), $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig.strokeSkin?.Count ?? 0})"))
                             UnbindStrokes();
                         if (Button(R(18, 350, 360, 36), RigText.Get("RIGLAB_SKIN_SHOW"), rig.strokeSkin?.Hidden != true))
                             SetCharacterVisible(rig.StrokeSkin.Hidden);
-                        if (BoneBinding)
+                        if (PickingStroke)
+                            Label(R(18, 395, 360, 50), RigText.Get("RIGLAB_SKIN_PICK_HINT"), 14, Light);
+                        else if (BoneBinding)
                         {
                             Label(R(18, 396, 145, 32), $"{RigText.Get("RIGLAB_SKIN_FALLOFF")} {BoneFalloff:P0}", 14, Light);
                             Track(R(170, 396, 208, 32), Drag.Falloff, BoneFalloff, Light);
