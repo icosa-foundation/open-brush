@@ -15,28 +15,35 @@ namespace TiltBrush
         static readonly int[] PoseGroups = { 1, 2, 3, 4, 5, 7, 8, 0 };
         static readonly int[] MotionGroups = { 6, 8, 0 };
 
+        internal event System.Action LibraryChanged;
+        internal bool ShowingMotions => motionsTab;
+
+        internal void ShowLibraryTab(bool motions)
+        {
+            motionsTab = motions;
+            ListGroup(motions ? 6 : lastPoseCategory);
+        }
+
+        internal void ChangeCategory(int step)
+        {
+            var choices = motionsTab ? MotionGroups : PoseGroups;
+            int current = System.Array.IndexOf(choices, category);
+            ListGroup(choices[(current + step + choices.Length) % choices.Length]);
+        }
+
+        internal void ChangePage(int step) => SetLibraryPage((page + step + Pages) % Pages);
+
+        void SetLibraryPage(int index)
+        {
+            page = index;
+            revision++;
+            LibraryChanged?.Invoke();
+        }
+
         internal void PanelAction(Control control)
         {
             switch (control)
             {
-                case Control.Poses:
-                    motionsTab = false;
-                    ListGroup(lastPoseCategory);
-                    break;
-                case Control.Motions:
-                    motionsTab = true;
-                    ListGroup(6);
-                    break;
-                case Control.PreviousCategory:
-                case Control.NextCategory:
-                    var choices = motionsTab ? MotionGroups : PoseGroups;
-                    int current = System.Array.IndexOf(choices, category);
-                    int step = control == Control.PreviousCategory ? -1 : 1;
-                    ListGroup(choices[(current + step + choices.Length) % choices.Length]);
-                    break;
-                case Control.Category:
-                    ListGroup(0);
-                    break;
                 case Control.Full:
                 case Control.Upper:
                 case Control.Lower:
@@ -53,10 +60,6 @@ namespace TiltBrush
 
         static readonly string[] actionKeys =
         {
-                "RIGLAB_PREVIOUS_CATEGORY",
-                "RIGLAB_NEXT_CATEGORY",
-                "RIGLAB_PREVIOUS_PAGE",
-                "RIGLAB_NEXT_PAGE",
                 "RIGLAB_SWITCH_MODEL",
                 "RIGLAB_IMPORT_BVH_VRMA_VPD_GLB",
                 null, // Desktop-only category shortcut.
@@ -92,29 +95,23 @@ namespace TiltBrush
                 chosen = entry.id == rig?.motionId;
                 return Thumb(entry) ?? Texture2D.blackTexture;
             }
-            if (id >= (int)Control.Category)
+            if (id >= (int)Control.Dynamics)
             {
-                chosen = control == Control.Poses && !motionsTab || control == Control.Motions && motionsTab;
                 if (id >= (int)Control.Full && id <= (int)Control.Hands)
                     chosen = rig?.part == id - (int)Control.Full;
                 caption = control switch
                 {
-                    Control.Category => $"{GroupName}   {page + 1}/{Pages}",
-                    Control.Poses => RigText.Get("RIGLAB_POSES"),
-                    Control.Motions => RigText.Get("RIGLAB_MOTIONS"),
                     Control.Dynamics => RigText.Get("RIGLAB_DYNAMICS"),
                     Control.Settings => RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"),
                     Control.Close => RigText.Get("CAMERA_PANEL_CLOSE_BUTTON_DESCRIPTION"),
                     _ => RigText.Get(parts[id - (int)Control.Full])
                 };
-                tip = control == Control.Category ? RigText.Get("RIGLAB_FAVORITES_TOOLTIP") : caption;
+                tip = caption;
                 return Texture2D.blackTexture;
             }
-            tip = RigText.Get(actionKeys[id - 6]);
+            tip = RigText.Get(actionKeys[id - 10]);
             caption = id switch
             {
-                6 or 8 => "‹",
-                7 or 9 => "›",
                 10 => RigText.Get("RIGLAB_MODEL"),
                 11 => RigText.Get("RIGLAB_IMPORT"),
                 13 => RigText.Get("RIGLAB_REFRESH"),
@@ -127,7 +124,6 @@ namespace TiltBrush
                 _ => tip
             };
             if (id == 10 && rig != null) tip += $" · {Path.GetFileNameWithoutExtension(rig.file)}";
-            if (id == 8 || id == 9) tip += $"  {page + 1} / {Pages}";
             if (id == 17) tip += $" · {PartName}";
             chosen = id == 15 && Starred || id == 18 && rig?.mirror == true ||
                      id == 19 && rig?.ground == true || id == 21 && rig?.loop == true;

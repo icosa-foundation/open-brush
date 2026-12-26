@@ -182,8 +182,7 @@ namespace TiltBrush
             entries.AddRange(catalog.Where(e => category == 0
                 ? stars.Contains(e.id) && (!NativePanels || e.group == 8 || (e.group == 6) == motionsTab)
                 : e.group == category));
-            page=reset?0:Mathf.Clamp(page,0,Pages-1);
-            revision++;
+            SetLibraryPage(reset ? 0 : Mathf.Clamp(page, 0, Pages - 1));
         }
         static byte[] ReadLocal(string path){
             using var stream=File.OpenRead(path);
@@ -290,7 +289,8 @@ namespace TiltBrush
             }
             OpenBook();
             var e=catalog.First(x=>string.Equals(x.path,dest,StringComparison.OrdinalIgnoreCase));
-            ListGroup(e.group);page=entries.IndexOf(e)/PageSize;
+            ListGroup(e.group);
+            SetLibraryPage(entries.IndexOf(e) / PageSize);
             if(rig!=null)Choose(e);
         }
         internal void BookAction(int id)
@@ -301,8 +301,8 @@ namespace TiltBrush
                 switch(id){
                     case 6:ListGroup(category-1);return;
                     case 7:ListGroup(category+1);return;
-                    case 8:page=(page+Pages-1)%Pages;return;
-                    case 9:page=(page+1)%Pages;return;
+                    case 8: ChangePage(-1); return;
+                    case 9: ChangePage(1); return;
                     case 10:if(Posing)StopGesture(true);Cycle(1);BookNotice(rig==null?RigText.Get("RIGLAB_NO_RIG"):Path.GetFileNameWithoutExtension(rig.file));return;
                     case 11:PickFile(true);return;
                     case 12:ListGroup(0);return;

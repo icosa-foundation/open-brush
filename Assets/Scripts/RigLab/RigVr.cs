@@ -28,7 +28,7 @@ namespace TiltBrush
         internal void BrowseLibrary(bool motions)
         {
             if (catalog.Count == 0) OpenBook();
-            PanelAction(motions ? RigCardButton.Control.Motions : RigCardButton.Control.Poses);
+            ShowLibraryTab(motions);
         }
 
         void UpdateVr()

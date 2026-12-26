@@ -161,7 +161,6 @@ MonoBehaviour:
   m_AddOverlay: 0
   slot: 3
   popup: {fileID: 0}
-  tabContent: {fileID: 0}
   alternateIcon: {fileID: 0}
   references:
     version: 2
@@ -327,7 +326,6 @@ MonoBehaviour:
   m_AddOverlay: 0
   slot: 4
   popup: {fileID: 0}
-  tabContent: {fileID: 0}
   alternateIcon: {fileID: 0}
   references:
     version: 2
@@ -493,7 +491,6 @@ MonoBehaviour:
   m_AddOverlay: 0
   slot: 2
   popup: {fileID: 0}
-  tabContent: {fileID: 0}
   alternateIcon: {fileID: 0}
   references:
     version: 2
@@ -696,7 +693,6 @@ MonoBehaviour:
   m_AddOverlay: 0
   slot: 0
   popup: {fileID: 0}
-  tabContent: {fileID: 0}
   alternateIcon: {fileID: 0}
   references:
     version: 2
@@ -862,7 +858,6 @@ MonoBehaviour:
   m_AddOverlay: 0
   slot: 5
   popup: {fileID: 0}
-  tabContent: {fileID: 0}
   alternateIcon: {fileID: 0}
   references:
     version: 2
@@ -1028,7 +1023,6 @@ MonoBehaviour:
   m_AddOverlay: 0
   slot: 1
   popup: {fileID: 0}
-  tabContent: {fileID: 0}
   alternateIcon: {fileID: 0}
   references:
     version: 2

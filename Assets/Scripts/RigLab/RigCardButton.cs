@@ -11,16 +11,15 @@ namespace TiltBrush
         public enum Control
         {
             Card1, Card2, Card3, Card4, Card5, Card6,
-            PreviousCategory, NextCategory, PreviousPage, NextPage, NextModel,
+            NextModel = 10,
             Import, Refresh = 13, Favorite = 15, Save, Region, Mirror, Ground,
             Play, Loop, Reset, Clip = 24, PreviousFrame, NextFrame,
-            Category, Poses, Motions, Dynamics, Settings,
+            Dynamics = 30, Settings,
             Full = 34, Upper, Lower, Hands, Close
         }
 
         public Control slot;
         public GameObject popup;
-        public GameObject tabContent;
         public Texture2D alternateIcon;
         int revision = -1;
         bool rolling;
@@ -65,7 +64,6 @@ namespace TiltBrush
             if (slot == Control.Save || slot == Control.Mirror || slot == Control.Ground ||
                 slot == Control.Region)
                 SetButtonAvailable(lab.CanRetarget);
-            if (tabContent) tabContent.SetActive(selected);
             if (icon) texture = rolling && alternateIcon ? alternateIcon : icon;
             else if ((int)slot >= RigLab.PageSize)
             {

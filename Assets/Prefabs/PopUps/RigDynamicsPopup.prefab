@@ -1835,7 +1835,6 @@ MonoBehaviour:
   m_AddOverlay: 0
   slot: 38
   popup: {fileID: 0}
-  tabContent: {fileID: 0}
   alternateIcon: {fileID: 0}
   references:
     version: 2
