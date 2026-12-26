@@ -362,7 +362,6 @@ namespace TiltBrush
                 QualityControls.m_Instance.AppQualityLevels[qualityLevel];
             m_CurrentHdr = QualityControls.m_Instance.SessionHdr;
             m_CurrentFxaa = settings.Fxaa;
-            m_CurrentBloomMode = settings.Bloom;
 
             // A suspended/not-yet-started XR display is still an XR session. Do not
             // turn viewport quality into eye-buffer resizing while it is stopped.
@@ -376,8 +375,14 @@ namespace TiltBrush
                 }
                 m_MsaaPipelineAsset.renderScale = m_PreviousRenderScale * scale;
             }
-            ApplyBloomMode(settings.Bloom);
+            SetRuntimeBloom(settings.Bloom);
             RefreshCameras();
+        }
+
+        internal void SetRuntimeBloom(AppQualitySettingLevels.BloomMode mode)
+        {
+            m_CurrentBloomMode = mode;
+            ApplyBloomMode(mode);
         }
 
         public int? SessionMsaaLevel { get; private set; }

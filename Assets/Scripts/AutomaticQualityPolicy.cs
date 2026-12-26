@@ -23,6 +23,17 @@ namespace TiltBrush
         private double m_NextPromotionTime;
         private double m_RetryDelay;
 
+        // Scale the mobile policy's 65/70 FPS band at 72 Hz to the XR display.
+        // The counter measures whole frames and runtimes may return e.g. 72.00001 Hz.
+        internal static bool TryDesktopThresholds(float hz, out int lower, out int higher)
+        {
+            lower = higher = 0;
+            if (!(hz >= 1 && hz <= 1000)) return false;
+            lower = (int)Math.Round(hz * 65 / 72);
+            higher = (int)Math.Round(hz * 70 / 72);
+            return lower > 0 && higher > lower;
+        }
+
         public void ResetMeasurement(double now)
         {
             // FPS uses a one-second window: wait until samples from the old level expire.

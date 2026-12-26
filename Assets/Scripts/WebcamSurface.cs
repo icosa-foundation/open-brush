@@ -41,15 +41,29 @@ public class WebcamSurface : MonoBehaviour
         UpdateDeviceInCompositor();
     }
 
+    private IEnumerator<Null> m_DeviceUpdate;
+
     private void UpdateDeviceInCompositor()
     {
-        StartCoroutine(
-            OverlayManager.m_Instance.RunInCompositor(
-                OverlayType.LoadGeneric,
-                UpdateDevice,
-                0.25f
-            )
-        );
+        CancelDeviceUpdate();
+        m_DeviceUpdate = OverlayManager.m_Instance.RunInCompositor(
+            OverlayType.LoadGeneric, UpdateDevice, 0.25f);
+        StartCoroutine(m_DeviceUpdate);
+    }
+
+    private void OnDisable()
+    {
+        // The panel can be hidden during startup. Unity stops the coroutine without
+        // disposing it, leaving the compositor scope blocking quality measurements.
+        CancelDeviceUpdate();
+    }
+
+    private void CancelDeviceUpdate()
+    {
+        if (m_DeviceUpdate == null) return;
+        StopCoroutine(m_DeviceUpdate);
+        m_DeviceUpdate.Dispose();
+        m_DeviceUpdate = null;
     }
 
     private void UpdateDevice()

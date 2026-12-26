@@ -585,7 +585,7 @@ namespace TiltBrush
                 ?.GetLoadedSubsystem<UnityEngine.XR.XRDisplaySubsystem>();
             var foveationFeature = UnityEngine.XR.OpenXR.OpenXRSettings.Instance
                 ?.GetFeature<UnityEngine.XR.OpenXR.Features.FoveatedRenderingFeature>();
-            return $"Quality level={quality.QualityLevel} levels={quality.AppQualityLevels.Length} " +
+            return $"Quality level={quality.QualityLevel} levels={quality.AppQualityLevels.Length} renderLevel={quality.RenderLevel} " +
                 $"automatic={quality.AutomaticQualityEnabled} fps={quality.FramesInLastSecond} " +
                 $"viewportRequested={UnityEngine.XR.XRSettings.renderViewportScale} " +
                 $"viewportApplied={UnityEngine.XR.XRSettings.appliedRenderViewportScale} " +
@@ -596,12 +596,12 @@ namespace TiltBrush
                 $"xrCachedMsaa={UnityEngine.Experimental.Rendering.XRSystem.GetDisplayMSAASamples()}.";
         }
 
-        [ApiEndpoint("quality.auto", "Enables or pauses automatic quality on mobile hardware", "false")]
+        [ApiEndpoint("quality.auto", "Enables or pauses automatic quality on mobile hardware or desktop XR", "false")]
         public static string SetAutomaticQuality(bool enabled)
         {
             if (QualityControls.m_Instance == null) return "QualityControls is not available.";
             if (enabled && !QualityControls.m_Instance.SupportsAutomaticQuality)
-                return "error: Automatic quality is only available on mobile hardware.";
+                return "error: Automatic quality is available on mobile hardware or desktop XR.";
             QualityControls.m_Instance.AutomaticQualityEnabled = enabled;
             return GetQualityLevel();
         }
