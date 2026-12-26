@@ -95,13 +95,12 @@ namespace TiltBrush
                 chosen = entry.id == rig?.motionId;
                 return Thumb(entry) ?? Texture2D.blackTexture;
             }
-            if (id >= (int)Control.Dynamics)
+            if (id >= (int)Control.Settings)
             {
                 if (id >= (int)Control.Full && id <= (int)Control.Hands)
                     chosen = rig?.part == id - (int)Control.Full;
                 caption = control switch
                 {
-                    Control.Dynamics => RigText.Get("RIGLAB_DYNAMICS"),
                     Control.Settings => RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"),
                     Control.Close => RigText.Get("CAMERA_PANEL_CLOSE_BUTTON_DESCRIPTION"),
                     _ => RigText.Get(parts[id - (int)Control.Full])
@@ -116,7 +115,6 @@ namespace TiltBrush
                 11 => RigText.Get("RIGLAB_IMPORT"),
                 13 => RigText.Get("RIGLAB_REFRESH"),
                 16 => RigText.Get("RIGLAB_SAVE_FRAME"),
-                17 => PartName,
                 20 => Rolling ? RigText.Get("RIGLAB_PAUSE") : RigText.Get("RIGLAB_PLAY"),
                 24 => RigText.Get("RIGLAB_CLIP"),
                 25 => "-1",
@@ -124,7 +122,6 @@ namespace TiltBrush
                 _ => tip
             };
             if (id == 10 && rig != null) tip += $" · {Path.GetFileNameWithoutExtension(rig.file)}";
-            if (id == 17) tip += $" · {PartName}";
             chosen = id == 15 && Starred || id == 18 && rig?.mirror == true ||
                      id == 19 && rig?.ground == true || id == 21 && rig?.loop == true;
             return Texture2D.blackTexture;

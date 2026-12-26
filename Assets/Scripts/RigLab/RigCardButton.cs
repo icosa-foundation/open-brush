@@ -12,9 +12,9 @@ namespace TiltBrush
         {
             Card1, Card2, Card3, Card4, Card5, Card6,
             NextModel = 10,
-            Import, Refresh = 13, Favorite = 15, Save, Region, Mirror, Ground,
-            Play, Loop, Reset, Clip = 24, PreviousFrame, NextFrame,
-            Dynamics = 30, Settings,
+            Import, Refresh = 13, Favorite = 15, Save, Mirror = 18, Ground,
+            Play, Loop, Clip = 24, PreviousFrame, NextFrame,
+            Settings = 31,
             Full = 34, Upper, Lower, Hands, Close
         }
 
@@ -42,9 +42,8 @@ namespace TiltBrush
             var lab = RigLab.Instance;
             if (popup)
             {
-                var title = slot == Control.Dynamics ? "RIGLAB_DYNAMICS" : "ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION";
                 GetComponentInParent<BasePanel>().CreatePopUp(popup, Vector3.zero, false, true,
-                    sDelayedText: RigText.Get(title));
+                    sDelayedText: RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"));
                 return;
             }
 
@@ -61,8 +60,7 @@ namespace TiltBrush
             locale = RigText.Locale;
             rolling = lab.Rolling;
             var texture = lab.Face(slot, out var label, out var text, out var selected);
-            if (slot == Control.Save || slot == Control.Mirror || slot == Control.Ground ||
-                slot == Control.Region)
+            if (slot == Control.Save || slot == Control.Mirror || slot == Control.Ground)
                 SetButtonAvailable(lab.CanRetarget);
             if (icon) texture = rolling && alternateIcon ? alternateIcon : icon;
             else if ((int)slot >= RigLab.PageSize)

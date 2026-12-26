@@ -293,6 +293,44 @@ namespace TiltBrush
             SetLibraryPage(entries.IndexOf(e) / PageSize);
             if(rig!=null)Choose(e);
         }
+        internal void CycleRegion()
+        {
+            if (CanRetarget) rig.part = (rig.part + 1) % parts.Length;
+        }
+
+        internal void ResetPose()
+        {
+            if (rig == null) return;
+            PauseForEdit();
+            rig.ResetAll();
+        }
+
+        internal void MirrorPose()
+        {
+            RequireHuman();
+            bool resume = rig.libraryMotion != null && rig.Running;
+            PauseForEdit();
+            var snapshot = rig.human.Capture();
+            rig.mirror = !rig.mirror;
+            rig.human.Apply(snapshot, 0, rig.part, true, rig.ground);
+            rig.ResetMotion();
+            if (resume) rig.Playback.ToggleRigPlayback();
+        }
+
+        internal void ToggleGround()
+        {
+            RequireHuman();
+            bool resume = rig.libraryMotion != null && rig.Running;
+            PauseForEdit();
+            rig.ground = !rig.ground;
+            if (rig.ground)
+            {
+                rig.human.Apply(rig.human.Capture(), 0, 2, false, true);
+                rig.ResetMotion();
+            }
+            if (resume) rig.Playback.ToggleRigPlayback();
+        }
+
         internal void BookAction(int id)
         {
             try {
@@ -318,30 +356,12 @@ namespace TiltBrush
                         if(category==0)ListGroup(0,false);
                         break;
                     case 16:SaveCard();break;
-                    case 17:rig.part=(rig.part+1)%4;break;
-                    case 18:
-                        RequireHuman();
-                        bool resume = rig.libraryMotion != null && rig.Running;
-                        PauseForEdit();
-                        var snapshot=rig.human.Capture();
-                        rig.mirror=!rig.mirror;
-                        rig.human.Apply(snapshot,0,rig.part,true,rig.ground);rig.ResetMotion();
-                        if (resume) rig.Playback.ToggleRigPlayback();
-                        break;
-                    case 19:
-                        bool playing = rig.libraryMotion != null && rig.Running;
-                        RequireHuman();
-                        PauseForEdit();
-                        rig.ground=!rig.ground;
-                        if(rig.ground){
-                            rig.human.Apply(rig.human.Capture(),0,2,false,true);
-                            rig.ResetMotion();
-                        }
-                        if (playing) rig.Playback.ToggleRigPlayback();
-                        break;
+                    case 17: CycleRegion(); break;
+                    case 18: MirrorPose(); break;
+                    case 19: ToggleGround(); break;
                     case 20:rig.Playback.ToggleRigPlayback();break;
                     case 21:rig.Playback.ToggleRigLoop();break;
-                    case 22:PauseForEdit();rig.ResetAll();break;
+                    case 22: ResetPose(); break;
                     case 24:
                         if(!rig.HasAnimation)throw new InvalidDataException(RigText.Get("RIGLAB_NO_EMBEDDED_CLIP"));
                         rig.Playback.PlayEmbedded();

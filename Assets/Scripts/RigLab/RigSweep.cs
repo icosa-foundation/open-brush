@@ -99,6 +99,7 @@ namespace TiltBrush
             if (poseEnabled == enabled) return;
             StopGesture(true);
             poseEnabled = enabled;
+            BoneSettingsChanged?.Invoke();
             if (enabled)
             {
                 MakeOrb();

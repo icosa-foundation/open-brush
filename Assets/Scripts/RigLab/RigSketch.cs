@@ -285,6 +285,7 @@ namespace TiltBrush
         void TrackPose()
         {
             tracked = rig != null && rig.Live ? new Pose(rig) : null;
+            BoneSettingsChanged?.Invoke();
         }
 
         internal void BeginControlEdit(Component control)

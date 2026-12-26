@@ -24,42 +24,42 @@ namespace TiltBrush
         float pendingPower = .55f;
         Vector3 pendingWind = new Vector3(.95f, .16f, -.25f).normalized;
         bool pendingCollision = true, pendingSim;
-        internal bool IsOn(int k) => k == 0 ? poseEnabled : k == 1 ? (rig?.WindOn ?? pendingSim) : (rig?.Collision ?? pendingCollision);
-        internal void Change(int k)
+        internal event System.Action BoneSettingsChanged;
+        internal bool PoseToolEnabled => poseEnabled;
+        internal bool WindEnabled => rig?.WindOn ?? pendingSim;
+        internal bool CollisionEnabled => rig?.Collision ?? pendingCollision;
+        internal bool MirrorEnabled => rig?.mirror == true;
+        internal bool GroundEnabled => rig?.ground == true;
+
+        internal void SetPoseTool(bool enabled)
         {
-            if (k == 0)
+            if (rig == null)
             {
-                if (rig == null)
-                {
-                    ControllerConsoleScript.m_Instance.AddNewLine(RigText.Get("RIGLAB_ADD_A_RIGGED_MODEL_FROM_THE_LIBRARY_FIRST"));
-                    return;
-                }
-                if (poseEnabled)
-                    EndPose();
-                else
-                    BeginPose();
+                ControllerConsoleScript.m_Instance.AddNewLine(RigText.Get("RIGLAB_ADD_A_RIGGED_MODEL_FROM_THE_LIBRARY_FIRST"));
+                return;
             }
-            else if (k == 1)
-            {
-                pendingSim = !IsOn(k);
-                if (rig != null)
-                {
-                    PauseForEdit();
-                    rig.WindOn = pendingSim;
-                    rig.ResetMotion();
-                }
-            }
-            else
-            {
-                pendingCollision = !IsOn(k);
-                if (rig != null)
-                {
-                    PauseForEdit();
-                    rig.Collision = pendingCollision;
-                    rig.ResetMotion();
-                }
-            }
+            if (enabled) BeginPose();
+            else EndPose();
         }
+
+        internal void SetWindEnabled(bool enabled)
+        {
+            pendingSim = enabled;
+            if (rig == null) return;
+            PauseForEdit();
+            rig.WindOn = enabled;
+            rig.ResetMotion();
+        }
+
+        internal void SetCollisionEnabled(bool enabled)
+        {
+            pendingCollision = enabled;
+            if (rig == null) return;
+            PauseForEdit();
+            rig.Collision = enabled;
+            rig.ResetMotion();
+        }
+
         internal void SetPower(float strength)
         {
             pendingPower = Mathf.Clamp01(strength);
