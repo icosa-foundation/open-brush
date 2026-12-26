@@ -1,79 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-using TMPro;
 using UnityEngine;
-using UnityEngine.Localization;
 
 namespace TiltBrush
 {
     public sealed class RigCardButton : BaseButton
     {
-        // The first six slots are cards. Actions through NextFrame share the desktop library IDs.
-        public enum Control
-        {
-            Card1, Card2, Card3, Card4, Card5, Card6,
-            NextModel = 10,
-            Import, Refresh = 13, Favorite = 15, Save, Mirror = 18, Ground,
-            Play, Loop, Clip = 24, PreviousFrame, NextFrame,
-            Settings = 31,
-            Full = 34, Upper, Lower, Hands, Close
-        }
-
-        public Control slot;
-        public GameObject popup;
-        public Texture2D alternateIcon;
-        int revision = -1;
-        bool rolling;
-        Locale locale;
-        TextMeshPro caption;
-        Texture2D icon;
+        [SerializeField] private int slot;
 
         protected override void Awake()
         {
-            m_AtlasTexture = false;
-            icon = m_ButtonTexture;
-            if (!icon) m_ButtonTexture = Texture2D.blackTexture;
+            m_ButtonTexture = Texture2D.blackTexture;
             m_DescriptionText = RigText.Get("RIGLAB_POSE_LIBRARY");
             base.Awake();
-            if (slot == Control.Import && !RigLab.HasNativePicker) gameObject.SetActive(false);
         }
 
         protected override void OnButtonPressed()
         {
             var lab = RigLab.Instance;
-            if (popup)
+            lab.RunLibraryAction(() => lab.Choose(lab.Card(slot)));
+        }
+
+        internal void Refresh(RigLab lab)
+        {
+            var entry = lab.Card(slot);
+            if (entry == null)
             {
-                GetComponentInParent<BasePanel>().CreatePopUp(popup, Vector3.zero, false, true,
-                    sDelayedText: RigText.Get("ADMIN_PANEL_SETTINGS_BUTTON_DESCRIPTION"));
+                SetButtonTexture(Texture2D.blackTexture);
+                SetDescriptionText(RigText.Get("RIGLAB_EMPTY"));
+                SetButtonSelected(false);
                 return;
             }
 
-            var window = GetComponentInParent<PopUpWindow>();
-            if (window && slot != Control.Mirror && slot != Control.Ground) window.RequestClose();
-            if (slot != Control.Close) lab.PanelAction(slot);
-        }
-
-        void LateUpdate()
-        {
-            var lab = RigLab.Instance;
-            if (!lab || (revision == lab.revision && locale == RigText.Locale && rolling == lab.Rolling)) return;
-            revision = lab.revision;
-            locale = RigText.Locale;
-            rolling = lab.Rolling;
-            var texture = lab.Face(slot, out var label, out var text, out var selected);
-            if (slot == Control.Save || slot == Control.Mirror || slot == Control.Ground)
-                SetButtonAvailable(lab.CanRetarget);
-            if (icon) texture = rolling && alternateIcon ? alternateIcon : icon;
-            else if ((int)slot >= RigLab.PageSize)
-            {
-                if (!caption) caption = RigLab.CreateCaption(transform);
-                texture = Texture2D.grayTexture;
-                caption.text = slot == Control.Close ? "×" : text;
-                // PanelButton shifts the selected quad forward by 0.2 in local space.
-                caption.transform.localPosition = Vector3.back * (selected ? .26f : .06f);
-            }
-            SetButtonTexture(texture);
-            SetDescriptionText(label);
-            SetButtonSelected(selected);
+            SetButtonTexture(lab.Thumb(entry) ?? Texture2D.blackTexture);
+            SetDescriptionText(lab.CardDescription(entry));
+            SetButtonSelected(lab.IsCurrentCard(entry));
         }
     }
 }

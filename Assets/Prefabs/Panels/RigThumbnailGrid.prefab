@@ -150,7 +150,7 @@ MonoBehaviour:
   m_DescriptionActivateSpeed: 12
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 0}
-  m_AtlasTexture: 1
+  m_AtlasTexture: 0
   m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
@@ -160,8 +160,6 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   slot: 3
-  popup: {fileID: 0}
-  alternateIcon: {fileID: 0}
   references:
     version: 2
     RefIds: []
@@ -315,7 +313,7 @@ MonoBehaviour:
   m_DescriptionActivateSpeed: 12
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 0}
-  m_AtlasTexture: 1
+  m_AtlasTexture: 0
   m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
@@ -325,8 +323,6 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   slot: 4
-  popup: {fileID: 0}
-  alternateIcon: {fileID: 0}
   references:
     version: 2
     RefIds: []
@@ -480,7 +476,7 @@ MonoBehaviour:
   m_DescriptionActivateSpeed: 12
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 0}
-  m_AtlasTexture: 1
+  m_AtlasTexture: 0
   m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
@@ -490,8 +486,6 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   slot: 2
-  popup: {fileID: 0}
-  alternateIcon: {fileID: 0}
   references:
     version: 2
     RefIds: []
@@ -682,7 +676,7 @@ MonoBehaviour:
   m_DescriptionActivateSpeed: 12
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 0}
-  m_AtlasTexture: 1
+  m_AtlasTexture: 0
   m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
@@ -692,8 +686,6 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   slot: 0
-  popup: {fileID: 0}
-  alternateIcon: {fileID: 0}
   references:
     version: 2
     RefIds: []
@@ -847,7 +839,7 @@ MonoBehaviour:
   m_DescriptionActivateSpeed: 12
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 0}
-  m_AtlasTexture: 1
+  m_AtlasTexture: 0
   m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
@@ -857,8 +849,6 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   slot: 5
-  popup: {fileID: 0}
-  alternateIcon: {fileID: 0}
   references:
     version: 2
     RefIds: []
@@ -1012,7 +1002,7 @@ MonoBehaviour:
   m_DescriptionActivateSpeed: 12
   m_DescriptionZScale: 1
   m_ButtonTexture: {fileID: 0}
-  m_AtlasTexture: 1
+  m_AtlasTexture: 0
   m_ToggleButton: 0
   m_LongPressReleaseButton: 0
   m_ButtonHasPressedAudio: 1
@@ -1022,8 +1012,6 @@ MonoBehaviour:
   m_HoverBoxColliderGrow: 0.2
   m_AddOverlay: 0
   slot: 1
-  popup: {fileID: 0}
-  alternateIcon: {fileID: 0}
   references:
     version: 2
     RefIds: []

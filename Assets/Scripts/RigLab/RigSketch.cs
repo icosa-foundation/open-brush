@@ -286,6 +286,7 @@ namespace TiltBrush
         {
             tracked = rig != null && rig.Live ? new Pose(rig) : null;
             BoneSettingsChanged?.Invoke();
+            UpdateCardSelection();
         }
 
         internal void BeginControlEdit(Component control)
@@ -306,7 +307,6 @@ namespace TiltBrush
         {
             if (model != rig) return;
             TrackPose();
-            revision++;
         }
 
         internal void SyncPlaybackFrame(RigModel model)

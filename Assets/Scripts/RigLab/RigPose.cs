@@ -162,7 +162,6 @@ namespace TiltBrush
                 pose.Apply(target);
                 if (lab.rig != target) return;
                 lab.TrackPose();
-                lab.revision++;
                 lab.RefreshList();
             }
         }

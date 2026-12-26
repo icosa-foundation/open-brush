@@ -18,7 +18,6 @@ namespace TiltBrush
 
         internal void NotifySkinChanged()
         {
-            revision++;
             SkinChanged?.Invoke();
         }
 

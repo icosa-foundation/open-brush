@@ -27,7 +27,7 @@ namespace TiltBrush
         }
         bool bookOpen;
         internal const int PageSize=6;
-        internal int category=3,page,revision;
+        internal int category=3,page;
         readonly List<Entry> catalog=new List<Entry>();
         readonly List<Entry> entries=new List<Entry>();
         readonly HashSet<string> stars=new HashSet<string>();
@@ -265,9 +265,9 @@ namespace TiltBrush
             if(!Enumerable.Range(0,Anatomy.Count).Any(i=>m.mapped[i]&&Anatomy.Includes(i,rig.part)))
                 throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_ANOTHER_BODY_REGION"));
             rig.Playback.SelectMotion(rig, e.id, m, play: true);
-            revision++;
+            UpdateCardSelection();
         }
-        void SaveCard()
+        internal void SaveCard()
         {
             RequireHuman();
             PauseForEdit();
@@ -331,10 +331,34 @@ namespace TiltBrush
             if (resume) rig.Playback.ToggleRigPlayback();
         }
 
+        internal void ToggleFavorite()
+        {
+            if (rig?.motionId == null)
+                throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_CARD_FIRST"));
+            if (!stars.Add(rig.motionId)) stars.Remove(rig.motionId);
+            File.WriteAllLines(FavoritesPath, stars);
+            if (category == 0) ListGroup(0, false);
+            else LibraryChanged?.Invoke();
+        }
+
+        internal void RefreshImports()
+        {
+            OpenBook();
+            ListGroup(8);
+        }
+
+        internal void ImportMotion() => PickFile(true);
+
+        internal void StepFrame(int direction)
+        {
+            if (rig == null) return;
+            float interval = rig.libraryMotion?.dt ?? 1f / 30;
+            Seek((rig.cursor + direction * interval) / Mathf.Max(.001f, rig.Duration));
+        }
+
         internal void BookAction(int id)
         {
             try {
-                revision++;
                 if(id>=0&&id<PageSize){Choose(Card(id));return;}
                 switch(id){
                     case 6:ListGroup(category-1);return;
@@ -342,19 +366,14 @@ namespace TiltBrush
                     case 8: ChangePage(-1); return;
                     case 9: ChangePage(1); return;
                     case 10:if(Posing)StopGesture(true);Cycle(1);BookNotice(rig==null?RigText.Get("RIGLAB_NO_RIG"):Path.GetFileNameWithoutExtension(rig.file));return;
-                    case 11:PickFile(true);return;
+                    case 11: ImportMotion(); return;
                     case 12:ListGroup(0);return;
-                    case 13:OpenBook();ListGroup(8);return;
+                    case 13: RefreshImports(); return;
                     case 14:ListGroup(7);return;
                 }
                 if(rig==null){if(!NativePanels)Cycle(1);if(rig==null)throw new InvalidDataException(RigText.Get("RIGLAB_ADD_A_MODEL_FIRST"));}
                 switch(id){
-                    case 15:
-                        if(rig.motionId==null)throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_CARD_FIRST"));
-                        if(!stars.Add(rig.motionId))stars.Remove(rig.motionId);
-                        File.WriteAllLines(FavoritesPath,stars);
-                        if(category==0)ListGroup(0,false);
-                        break;
+                    case 15: ToggleFavorite(); break;
                     case 16:SaveCard();break;
                     case 17: CycleRegion(); break;
                     case 18: MirrorPose(); break;
@@ -366,7 +385,8 @@ namespace TiltBrush
                         if(!rig.HasAnimation)throw new InvalidDataException(RigText.Get("RIGLAB_NO_EMBEDDED_CLIP"));
                         rig.Playback.PlayEmbedded();
                         break;
-                    case 25:case 26:Seek((rig.cursor+(id==25?-1:1)*(rig.libraryMotion?.dt??1f/30))/Mathf.Max(.001f,rig.Duration));break;
+                    case 25: StepFrame(-1); break;
+                    case 26: StepFrame(1); break;
                 }
             }catch(Exception ex){BookNotice(RigText.Get("RIGLAB_POSE_LIBRARY_ERROR_PREFIX")+ex.Message);}
         }
