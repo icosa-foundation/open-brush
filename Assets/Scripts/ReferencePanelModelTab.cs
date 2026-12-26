@@ -397,7 +397,10 @@ namespace TiltBrush
             Position(m_AnimationSelector.transform, 0, -.33f);
             Position(m_Scrubber.transform, 0, -.55f);
             Position(m_PlaybackButtonsRoot.transform, 0, -.78f);
-            Position(m_PlaybackTime.transform, 0, -.14f);
+            // The time label has a top-left pivot. Center it between the frame buttons.
+            var timeRect = m_PlaybackTime.rectTransform;
+            var center = Vector3.Scale(timeRect.rect.center, timeRect.localScale);
+            Position(timeRect, -center.x, -.14f - center.y);
             Position(m_LoopToggle.transform, .55f, -.78f);
             Position(m_VolumeSlider.transform, 0, .15f);
             Position(m_SpatialBlendToggle.transform, 0, .43f);
