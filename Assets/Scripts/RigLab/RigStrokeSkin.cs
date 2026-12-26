@@ -105,7 +105,28 @@ namespace TiltBrush
             };
         }
 
-        internal RigStrokeSkin(RigModel rig) { this.rig = rig; }
+        internal RigStrokeSkin(RigModel rig)
+        {
+            this.rig = rig;
+            rig.widget.BoundPaint = this;
+        }
+
+        internal void MoveToLayer(CanvasScript canvas)
+        {
+            // Selection is temporary. The hidden geometry must not become selected
+            // or receive the selection transform a second time.
+            if (!canvas || canvas == App.Scene.SelectionCanvas || pending) return;
+            foreach (var group in bindings)
+            foreach (var stroke in group.strokes)
+            {
+                if (stroke.Canvas == canvas) continue;
+                // Keep the numeric coordinates used by modelFromCanvas. SetParent
+                // copies batch indices, so make the source readable during the move.
+                HideSource(stroke, false);
+                try { stroke.SetParent(canvas); }
+                finally { HideSource(stroke, true); }
+            }
+        }
 
         void Changed()
         {
@@ -278,6 +299,7 @@ namespace TiltBrush
             readonly RigStrokeSkin skin;
             readonly BaseCommand deselect;
             readonly Stroke[] selection;
+            CanvasScript[] sourceLayers;
             Binding[] groups;
             public override bool NeedsSave => true;
 
@@ -312,6 +334,7 @@ namespace TiltBrush
                             skin.rig.joints[joint].bone.worldToLocalMatrix * skin.Root.localToWorldMatrix,
                         strokes = group.ToArray()
                     }).ToArray();
+                    sourceLayers ??= groups.Select(group => group.strokes[0].Canvas).ToArray();
                     skin.Add(groups);
                 }
                 catch
@@ -325,6 +348,9 @@ namespace TiltBrush
             {
                 if (deselect == null) { skin.Add(groups); return; }
                 skin.Remove(groups);
+                for (int i = 0; i < groups.Length; ++i)
+                foreach (var stroke in groups[i].strokes)
+                    stroke.SetParent(sourceLayers[i]);
                 deselect.Undo();
             }
 
@@ -354,10 +380,15 @@ namespace TiltBrush
                 foreach (var group in groups) ClearMeshes(group);
                 throw;
             }
+            // Preserve the coordinates used by modelFromCanvas. The source travels
+            // on the character's layer even if it was drawn on another layer.
+            var layer = rig.widget.Canvas;
+            if (layer == App.Scene.SelectionCanvas) layer = rig.widget.m_PreviousCanvas;
             foreach (var group in groups)
             {
                 foreach (var stroke in group.strokes)
                 {
+                    if (layer && stroke.Canvas != layer) stroke.SetParent(layer);
                     HideSource(stroke, true);
                     stroke.SkinBinding = group.id;
                     stroke.InvalidateCopy();
@@ -459,6 +490,7 @@ namespace TiltBrush
 
         internal void Detach()
         {
+            if (rig.widget && rig.widget.BoundPaint == this) rig.widget.BoundPaint = null;
             SetHidden(false);
             Remove(bindings.ToArray());
         }

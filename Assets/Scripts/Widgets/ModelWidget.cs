@@ -32,6 +32,13 @@ namespace TiltBrush
         [SerializeField] private float m_MaxBloat;
 
         private Model m_Model;
+        internal RigStrokeSkin BoundPaint { get; set; }
+
+        private void OnTransformParentChanged()
+        {
+            if (BoundPaint != null && transform.parent)
+                BoundPaint.MoveToLayer(transform.parent.GetComponent<CanvasScript>());
+        }
         private ModelPlaybackController m_Playback;
         public ModelPlaybackController Playback => m_Playback != null ? m_Playback :
             (m_Playback = gameObject.AddComponent<ModelPlaybackController>());

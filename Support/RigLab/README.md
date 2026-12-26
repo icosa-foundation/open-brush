@@ -24,6 +24,8 @@ In **Bones**, enable the posing tool. Select a single wrist or ankle with the tr
 4. Choose **Unbind one**. In VR, touch the stroke with the selection orb and pull the trigger. On desktop, click the stroke. You can pick it in the current pose. The stroke returns to its original editable position, and the other strokes stay attached. Choose **Unbind one** again to cancel, or squeeze the grip in VR.
 5. **Unbind all** restores every stroke attached to this character. Binding and both unbind actions support undo and redo.
 
+Duplicating a painted character gives the copy its own strokes. Unbinding or deleting the copy leaves the original intact. Bound paint follows the character between layers. Undoing the original bind returns the selected strokes to their previous layers. Unbinding restores the stored stroke coordinates on the character’s current layer, so moving the character does not bake its current pose into the strokes.
+
 Use the arrows above the binding controls to switch to **Rigid** for accessories. Select a joint in **Bones** or the desktop joint list, check **Target bone** in **Skin**, then bind the strokes. A sword attached to a hand follows it as one piece. You can bind in the current pose and mix methods on one character. The selector only affects new bindings.
 
 Choose **Bones** to bind by distance to the skeleton. Each brush vertex follows up to four nearby bones. Lower **Falloff** towards 0 for a sharper bend or raise it towards 100 for a softer transition across a joint. For example, draw a stripe along the outside of the arm across the elbow, bind it, then bend the elbow. To try another falloff, undo the bend and binding, adjust the slider and bind again.

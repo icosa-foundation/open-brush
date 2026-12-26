@@ -42,7 +42,8 @@ namespace TiltBrush
         private void Init()
         {
             m_OriginalStrokes = SketchMemoryScript.m_Instance.GetMemoryList
-                .Where(x => x.Canvas == m_SquashedLayer).ToArray();
+                // The model moves its bound strokes with their bind coordinates intact.
+                .Where(x => !x.SkinOwner && x.Canvas == m_SquashedLayer).ToArray();
             SquashedLayerWasActive = App.Scene.ActiveCanvas == m_SquashedLayer;
             m_ActiveWidgets = m_SquashedLayer.GetComponentsInChildren<GrabWidget>();
 

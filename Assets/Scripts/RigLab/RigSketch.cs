@@ -216,7 +216,7 @@ namespace TiltBrush
             }
 
             // A character can have bound paint without any pose edits.
-            var skin = Instance.rigs.Find(r => r.widget == source)?.strokeSkin;
+            var skin = source.BoundPaint;
             if (skin == null || !skin.HasState) return;
             skin.RestoreWhenReady();
             var target = Instance.GetOrCreateRig(clone);
