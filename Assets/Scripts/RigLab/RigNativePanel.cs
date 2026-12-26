@@ -72,19 +72,14 @@ namespace TiltBrush
             if (rig != null)
                 rig.Direction = pendingWind;
         }
-        internal void OpenFromLab(Transform from)
+        void OpenPoseLibrary()
         {
-            if (!NativePanels)
-            {
-                Toggle();
-                return;
-            }
             var manager = PanelManager.m_Instance;
             foreach (var entry in manager.GetAllPanels())
             {
                 if (!entry.AvailableInCurrentMode || !(entry.m_Panel is ReferencePanel panel)) continue;
                 if (!manager.IsPanelOpen(panel.Type))
-                    SketchControlsScript.m_Instance.OpenPanelOfType(panel.Type, TrTransform.FromTransform(from));
+                    SketchControlsScript.m_Instance.OpenPanelOfType(panel.Type, TrTransform.FromTransform(Eye.transform));
                 panel.ButtonPressed(ReferenceButton.Type.Models);
                 var tab = panel.GetComponentInChildren<ReferencePanelModelTab>(true);
                 if (tab) tab.ShowPoses(false);

@@ -38,7 +38,7 @@ New rigs start with simulation off. Enable wind to activate spring motion and th
 
 ## Files and behavior
 
-- `Assets/Scripts/RigLab/` contains the new controller and desktop tools, character posing, wind simulation and optional pose presets. Rig Lab uses the existing model library, widgets, scene hierarchy and Labs panel.
+- `Assets/Scripts/RigLab/` contains the new controller and desktop tools, character posing, wind simulation and optional pose presets. Rig Lab uses the existing model library, widgets, scene hierarchy and Media Library panel.
 - `App.cs`, `Model.cs` and `ModelCatalog.cs` connect the feature to startup and local VRM discovery.
 - The input, panel and widget hooks reserve the drawing hand while posing. A swept selection acts on one model at a time. Only the highest selected joint on a chain receives the wrist rotation. Each selected root rotates about its own pivot by the controller’s change in world-space orientation since grip began. For a single mapped hand or foot, translation also bends the limb using two-bone inverse kinematics. The solver writes the resulting rotations into the pose and stops on release.
 - The model adapter temporarily uses a hip reference frame for recognized skirt chains. Some supported garment meshes get a separate copy with corrected weights during posing. The source model remains unchanged.

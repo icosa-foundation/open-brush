@@ -5379,10 +5379,6 @@ MonoBehaviour:
     m_Key: RIGLAB_RIG_LAB_OPEN_A_SKINNED_GLB_VRM
     m_Metadata:
       m_Items: []
-  - m_Id: 569900000000800255
-    m_Key: RIGLAB_RIG_LAB_POSE_AND_WIND
-    m_Metadata:
-      m_Items: []
   - m_Id: 569900000000800256
     m_Key: RIGLAB_SAVED
     m_Metadata:

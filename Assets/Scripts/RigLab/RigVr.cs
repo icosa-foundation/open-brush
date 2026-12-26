@@ -39,7 +39,7 @@ namespace TiltBrush
                 return;
             }
             if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
-                OpenFromLab(Eye.transform);
+                OpenPoseLibrary();
             if (poseEnabled && (rig == null || !rig.Live)) EndPose();
         }
 

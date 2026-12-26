@@ -5878,10 +5878,6 @@ MonoBehaviour:
     m_Localized: "Rig Lab \u00b7 \u9009\u62e9\u5e26\u8499\u76ae\u7684 GLB / VRM"
     m_Metadata:
       m_Items: []
-  - m_Id: 569900000000800255
-    m_Localized: "\u9aa8\u9abc\u4e0e\u98ce\u529b  /  Rig Lab"
-    m_Metadata:
-      m_Items: []
   - m_Id: 569900000000800256
     m_Localized: "\u6211\u7684"
     m_Metadata:

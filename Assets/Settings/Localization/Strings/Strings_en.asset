@@ -5561,10 +5561,6 @@ MonoBehaviour:
     m_Localized: "Rig Lab \u00b7 Open a skinned GLB / VRM"
     m_Metadata:
       m_Items: []
-  - m_Id: 569900000000800255
-    m_Localized: "Rig Lab \u00b7 Pose and wind"
-    m_Metadata:
-      m_Items: []
   - m_Id: 569900000000800256
     m_Localized: "Saved"
     m_Metadata:
