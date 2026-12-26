@@ -70,6 +70,7 @@ namespace TiltBrush
 
         void SelectRig(RigModel r)
         {
+            EndBonePick();
             CancelStrokePick();
             EndDrag();
             CheckPoseEdits(finish: true);

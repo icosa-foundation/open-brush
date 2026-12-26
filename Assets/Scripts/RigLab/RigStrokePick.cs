@@ -14,6 +14,7 @@ namespace TiltBrush
         {
             if (PickingStroke) { CancelStrokePick(); return; }
             if (BoundStrokeCount == 0) return;
+            EndBonePick();
             if (NativePanels)
             {
                 temporaryPoseTool = !poseEnabled;

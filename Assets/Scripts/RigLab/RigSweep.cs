@@ -208,6 +208,21 @@ namespace TiltBrush
                     return true;
             return false;
         }
+        int NearestBone(Vector3 a, Vector3 b, float size)
+        {
+            int seed = -1;
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < rig.joints.Count; i++)
+            {
+                int candidate = HitBone(rig, i, a, b, size, out float dist, true);
+                if (candidate < 0 || dist >= best)
+                    continue;
+                best = dist;
+                seed = candidate;
+            }
+            return seed;
+        }
+
         RigModel Sweep(Vector3 a, Vector3 b, float size, bool commit)
         {
             hovered.Clear();
@@ -215,16 +230,9 @@ namespace TiltBrush
             int seed = target == null ? -1 : sweepSeed;
             if (target == null)
             {
-                float best = float.PositiveInfinity;
-                for (int i = 0; i < rig.joints.Count; i++)
-                {
-                    int candidate = HitBone(rig, i, a, b, size, out float dist, true);
-                    if (candidate < 0 || dist >= best)
-                        continue;
-                    best = dist;
-                    target = rig;
-                    seed = candidate;
-                }
+                seed = NearestBone(a, b, size);
+                if (seed < 0) return null;
+                target = rig;
             }
             if (target == null || !target.Live)
                 return null;

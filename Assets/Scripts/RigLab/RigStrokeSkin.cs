@@ -27,9 +27,48 @@ namespace TiltBrush
             SkinChanged?.Invoke();
         }
 
+        internal bool PickingBone { get; private set; }
+        bool showBindingTarget;
+        int candidateBone = -1;
+
+        internal void ToggleBonePick()
+        {
+            if (PickingBone) { EndBonePick(); return; }
+            if (!RigidBinding || !rig.Live) return;
+            CancelStrokePick();
+            // Reuse the active selection sphere. Disabling SelectionTool ends its selection.
+            var tools = SketchSurfacePanel.m_Instance;
+            tools.EnableSpecificTool(BaseTool.ToolType.SelectionTool);
+            if (tools.ActiveToolType != BaseTool.ToolType.SelectionTool) return;
+            tools.EatToolsInput();
+            PickingBone = true;
+            NotifySkinChanged();
+        }
+
+        internal void UpdateBonePick(Vector3 center, float size, bool confirm)
+        {
+            if (!RigidBinding || !rig.Live) { EndBonePick(); return; }
+            candidateBone = size > 0 ? NearestBone(center, center, size) : -1;
+            if (!confirm || candidateBone < 0) return;
+            int joint = candidateBone;
+            PickingBone = false;
+            candidateBone = -1;
+            showBindingTarget = true;
+            SelectJoint(joint);
+        }
+
+        internal void EndBonePick()
+        {
+            if (!PickingBone && !showBindingTarget) return;
+            PickingBone = showBindingTarget = false;
+            candidateBone = -1;
+            NotifySkinChanged();
+        }
+
         internal void ChangeBindingMethod(int direction)
         {
             if (rig == null || !rig.Live) return;
+            EndBonePick();
             var skin = rig.StrokeSkin;
             int count = Enum.GetValues(typeof(RigStrokeSkin.Method)).Length;
             skin.NextMethod = (RigStrokeSkin.Method)(((int)skin.NextMethod + direction + count) % count);
@@ -37,7 +76,11 @@ namespace TiltBrush
         }
 
         internal void UseRestPose() => RunSkinAction(skin => skin.RestPose());
-        internal void BindSelectedStrokes() => RunSkinAction(skin => skin.BindSelection());
+        internal void BindSelectedStrokes() => RunSkinAction(skin =>
+        {
+            skin.BindSelection();
+            EndBonePick();
+        });
         internal void UnbindStrokes()
         {
             CancelStrokePick();

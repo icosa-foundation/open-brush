@@ -10,7 +10,7 @@ namespace TiltBrush
         RigLines skeleton, chain, selection, contour;
         public static bool Posing => Instance != null && Instance.poseEnabled && Instance.rig != null &&
             Instance.rig.Live;
-        internal bool EditingModel => GestureActive || editingControl || drag != Drag.None;
+        internal bool EditingModel => PickingBone || GestureActive || editingControl || drag != Drag.None;
 
         internal void ActivateModel(ModelWidget widget)
         {
@@ -45,7 +45,8 @@ namespace TiltBrush
 
         void DrawVrBones()
         {
-            if (!Posing)
+            bool binding = (PickingBone || showBindingTarget) && RigidBinding && rig.Live;
+            if (!Posing && !binding)
             {
                 if (skeleton != null && skeleton.obj.activeSelf)
                 {
@@ -65,6 +66,8 @@ namespace TiltBrush
                 selection = new RigLines(transform, "Selected joints", Color.white, true);
                 selection.material.renderQueue = 3973;
             }
+            int target = binding ? (PickingBone ? candidateBone : rig.Selected) : -1;
+            selection.material.color = binding ? Color.cyan : Color.white;
             skeleton.obj.SetActive(true);
             chain.obj.SetActive(true);
             selection.obj.SetActive(true);
@@ -75,15 +78,21 @@ namespace TiltBrush
                 var j = rig.joints[i];
                 if (!j.bone)
                     continue;
-                bool marked = rig == pickedModel && picked.Contains(i);
-                bool hover = rig == hoverModel && hovered.Contains(i);
+                bool marked = binding ? i == target : rig == pickedModel && picked.Contains(i);
+                bool hover = !binding && rig == hoverModel && hovered.Contains(i);
+                // After confirmation keep only the target and its outgoing segments visible.
+                bool targetOnly = binding && !PickingBone;
+                if (targetOnly && !marked && j.parent != target) continue;
                 var lines = marked ? selection : j.dynamic ? chain : skeleton;
                 float dot = radius * (marked ? 1.75f : hover ? 1.25f : 1);
-                contour.Dot(j.bone.position, dot + radius * .5f);
-                lines.Dot(j.bone.position, dot);
-                if (j.parent >= 0 && j.skirt == rig.joints[j.parent].skirt)
+                if (!targetOnly || marked)
                 {
-                    bool lit = rig == pickedModel && picked.Contains(j.parent);
+                    contour.Dot(j.bone.position, dot + radius * .5f);
+                    lines.Dot(j.bone.position, dot);
+                }
+                if (j.parent >= 0 && (!targetOnly || j.parent == target) && j.skirt == rig.joints[j.parent].skirt)
+                {
+                    bool lit = binding ? j.parent == target : rig == pickedModel && picked.Contains(j.parent);
                     var shaft = lit ? selection : j.dynamic ? chain : skeleton;
                     float width = radius * (lit ? .64f : .25f);
                     contour.Tube(rig.joints[j.parent].bone.position, j.bone.position, width + radius * .28f);

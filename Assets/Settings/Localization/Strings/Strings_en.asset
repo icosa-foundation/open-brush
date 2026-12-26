@@ -5757,6 +5757,14 @@ MonoBehaviour:
     m_Localized: Bind
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800305
+    m_Localized: Pick bone
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800306
+    m_Localized: Trigger to pick, grip to cancel
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

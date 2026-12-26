@@ -52,6 +52,7 @@ namespace TiltBrush
             }
             else
             {
+                if (RigLab.Instance) RigLab.Instance.EndBonePick();
                 EndSelection();
 
                 // Make sure the main canvas is visible when we switch out of this tool.
@@ -96,8 +97,37 @@ namespace TiltBrush
             EndSelection();
         }
 
+        private bool PickingBone => RigLab.Instance && RigLab.Instance.PickingBone;
+
+        // Keep the selection alive but bypass stroke intersections and double-tap deselect.
+        public override bool IsHot => !PickingBone && base.IsHot;
+
+        public override bool CanGrabWidget(GrabWidget widget, InputManager.ControllerName hand) =>
+            !(PickingBone && hand == InputManager.ControllerName.Brush) && base.CanGrabWidget(widget, hand);
+
         override public void OnUpdateDetection()
         {
+            if (PickingBone)
+            {
+                m_HighlightMesh.gameObject.SetActive(false);
+                var brush = InputManager.Brush;
+                if (ToolHidden() || !brush.IsTrackedObjectValid)
+                {
+                    RigLab.Instance.UpdateBonePick(m_ToolTransform.position, 0, false);
+                    return;
+                }
+                if (brush.GetVrInput(VrInput.Grip))
+                {
+                    RigLab.Instance.EndBonePick();
+                    EatInput();
+                    return;
+                }
+                bool confirm = base.IsHot;
+                RigLab.Instance.UpdateBonePick(m_ToolTransform.position, GetSize(), confirm);
+                if (confirm) EatInput();
+                return;
+            }
+
             // Check actions if we're not hot.
             if (!m_CurrentlyHot)
             {

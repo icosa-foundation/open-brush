@@ -10,6 +10,8 @@ namespace TiltBrush
     {
         [SerializeField] private TextMeshPro m_Method;
         [SerializeField] private TextActionButton m_RestPose;
+        [SerializeField] private TextActionButton m_Bind;
+        [SerializeField] private TextActionButton m_PickBone;
         [SerializeField] private TextMeshPro m_Target;
         [SerializeField] private TextActionButton m_PickStroke;
         [SerializeField] private TextActionButton m_Unbind;
@@ -19,6 +21,7 @@ namespace TiltBrush
         [SerializeField] private LocalizedString m_RigidLabel;
         [SerializeField] private LocalizedString m_BonesLabel;
         [SerializeField] private AdvancedSlider m_Falloff;
+        [SerializeField] private LocalizedString m_PickHint;
         [SerializeField] private LocalizedString m_TargetLabel;
         [SerializeField] private LocalizedString m_UnbindLabel;
 
@@ -43,7 +46,11 @@ namespace TiltBrush
 
         private void OnDisable()
         {
-            if (m_Lab) m_Lab.SkinChanged -= Refresh;
+            if (m_Lab)
+            {
+                m_Lab.SkinChanged -= Refresh;
+                m_Lab.EndBonePick();
+            }
             LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
         }
 
@@ -57,8 +64,13 @@ namespace TiltBrush
             m_Falloff.gameObject.SetActive(bones);
             if (bones) m_Falloff.SetInitialValueAndUpdate(m_Lab.BoneFalloff * 100);
             m_RestPose.gameObject.SetActive(!rigid);
+            m_PickBone.gameObject.SetActive(rigid);
+            if (rigid) m_PickBone.SetButtonSelected(m_Lab.PickingBone);
             m_Target.gameObject.SetActive(rigid);
-            if (rigid) m_Target.text = $"{m_TargetLabel.GetLocalizedString()}  {m_Lab.TargetBone}";
+            if (rigid)
+                m_Target.text = m_Lab.PickingBone ? m_PickHint.GetLocalizedString() :
+                    $"{m_TargetLabel.GetLocalizedString()}  {m_Lab.TargetBone}";
+            m_Bind.SetButtonAvailable(!m_Lab.PickingBone);
             int count = m_Lab.BoundStrokeCount;
             m_UnbindCaption.text = $"{m_UnbindLabel.GetLocalizedString()} ({count})";
             m_Unbind.SetButtonAvailable(count > 0);
@@ -69,6 +81,7 @@ namespace TiltBrush
 
         public void SetFalloff(Vector3 value) => m_Lab.BoneFalloff = value.z * .01f;
         public void ChangeBindingMethod(int direction) => m_Lab.ChangeBindingMethod(direction);
+        public void ToggleBonePick() => m_Lab.ToggleBonePick();
         public void RestPose() => m_Lab.UseRestPose();
         public void BindSelectedStrokes() => m_Lab.BindSelectedStrokes();
         public void ToggleStrokePick() => m_Lab.ToggleStrokePick();
