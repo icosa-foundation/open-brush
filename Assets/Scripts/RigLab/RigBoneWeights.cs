@@ -10,7 +10,9 @@ namespace TiltBrush
     {
         internal readonly Transform[] bones;
         internal readonly Matrix4x4[] bindposes;
+        const int BlockSize = 4;
         readonly Segment[] segments;
+        readonly Bounds[] blockBounds;
         readonly float minimumRadiusSquared;
 
         readonly struct Segment
@@ -26,6 +28,16 @@ namespace TiltBrush
                 axis = b - a;
                 float lengthSquared = axis.sqrMagnitude;
                 inverseLengthSquared = lengthSquared > 0 ? 1 / lengthSquared : 0;
+            }
+
+            public Bounds Bounds
+            {
+                get
+                {
+                    var bounds = new Bounds(start, Vector3.zero);
+                    bounds.Encapsulate(start + axis);
+                    return bounds;
+                }
             }
 
             public float DistanceSquared(Vector3 point)
@@ -80,6 +92,22 @@ namespace TiltBrush
             bones = palette.ToArray();
             bindposes = matrices.ToArray();
             segments = lines.ToArray();
+
+            // Joints arrive in hierarchy order, so nearby segments often share a limb.
+            // Keep that order to preserve tie breaking at shared endpoints.
+            blockBounds = new Bounds[(segments.Length + BlockSize - 1) / BlockSize];
+            // Pad for rounding when reconstructing endpoints from the center and extents.
+            float padding = 1e-5f * (bounds.center.magnitude + bounds.size.magnitude);
+            for (int block = 0; block < blockBounds.Length; ++block)
+            {
+                int start = block * BlockSize;
+                int end = Mathf.Min(start + BlockSize, segments.Length);
+                var box = segments[start].Bounds;
+                for (int i = start + 1; i < end; ++i) box.Encapsulate(segments[i].Bounds);
+                box.Expand(padding);
+                blockBounds[block] = box;
+            }
+
             // Give points exactly on the skeleton a small, scale-independent blend radius.
             minimumRadiusSquared = Mathf.Max(1e-12f, bounds.size.sqrMagnitude * .005f * .005f);
         }
@@ -90,23 +118,31 @@ namespace TiltBrush
         internal BoneWeight Sample(Vector3 point, float falloff)
         {
             int count = 0;
-            foreach (var segment in segments)
+            for (int block = 0; block < blockBounds.Length; ++block)
             {
-                float distance = segment.DistanceSquared(point);
-                if (count == 4 && distance >= nearest[3].distance) continue;
-
-                // Several segments can start at one bone. Keep only its closest segment.
-                int slot = 0;
-                while (slot < count && nearest[slot].index != segment.bone) ++slot;
-                if (slot < count && distance >= nearest[slot].distance) continue;
-                if (slot == count && count < 4) ++count;
-                if (slot == 4) slot = 3;
-                while (slot > 0 && nearest[slot - 1].distance > distance)
+                // A block farther away than the fourth candidate cannot contribute.
+                if (count == 4 && blockBounds[block].SqrDistance(point) > nearest[3].distance) continue;
+                int start = block * BlockSize;
+                int end = Mathf.Min(start + BlockSize, segments.Length);
+                for (int j = start; j < end; ++j)
                 {
-                    nearest[slot] = nearest[slot - 1];
-                    --slot;
+                    var segment = segments[j];
+                    float distance = segment.DistanceSquared(point);
+                    if (count == 4 && distance >= nearest[3].distance) continue;
+
+                    // Several segments can start at one bone. Keep only its closest segment.
+                    int slot = 0;
+                    while (slot < count && nearest[slot].index != segment.bone) ++slot;
+                    if (slot < count && distance >= nearest[slot].distance) continue;
+                    if (slot == count && count < 4) ++count;
+                    if (slot == 4) slot = 3;
+                    while (slot > 0 && nearest[slot - 1].distance > distance)
+                    {
+                        nearest[slot] = nearest[slot - 1];
+                        --slot;
+                    }
+                    nearest[slot] = new Candidate { index = segment.bone, distance = distance };
                 }
-                nearest[slot] = new Candidate { index = segment.bone, distance = distance };
             }
 
             float best = nearest[0].distance;
