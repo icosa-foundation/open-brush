@@ -146,13 +146,7 @@ namespace TiltBrush
                 before = new[] { group };
                 after = group.strokes.Length == 1 ? System.Array.Empty<Binding>() : new[]
                 {
-                    new Binding
-                    {
-                        id = group.id, modelFromCanvas = group.modelFromCanvas,
-                        joint = group.joint, boneFromModel = group.boneFromModel,
-                        boneFalloff = group.boneFalloff,
-                        strokes = group.strokes.Where(s => s != stroke).ToArray()
-                    }
+                    group.WithStrokes(group.id, group.strokes.Where(s => s != stroke).ToArray())
                 };
             }
 

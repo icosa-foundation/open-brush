@@ -97,6 +97,12 @@ namespace TiltBrush
             public Matrix4x4 boneFromModel;
             public Stroke[] strokes;
             public readonly List<BoundBatch> batches = new List<BoundBatch>();
+
+            public Binding WithStrokes(SketchGroupTag newId, Stroke[] sources) => new Binding
+            {
+                id = newId, strokes = sources, modelFromCanvas = modelFromCanvas,
+                joint = joint, boneFromModel = boneFromModel, boneFalloff = boneFalloff
+            };
         }
 
         internal RigStrokeSkin(RigModel rig) { this.rig = rig; }
@@ -217,6 +223,48 @@ namespace TiltBrush
             var command = new BindCommand(this, strokes, selection.CreateEndSelectionCommand());
             command.Redo();
             SketchMemoryScript.m_Instance.RecordCommand(command);
+        }
+
+        internal void CopyTo(RigStrokeSkin target)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            var copies = new List<Stroke>();
+            var groups = new Dictionary<SketchGroupTag, SketchGroupTag>();
+            Stroke DuplicateSource(Stroke source)
+            {
+                // Disabled batch subsets have zeroed triangle indices. Restore them only
+                // for the synchronous geometry copy, even if duplication throws.
+                HideSource(source, false);
+                Stroke copy;
+                try { copy = memory.DuplicateStroke(source, source.Canvas, null); }
+                finally { HideSource(source, true); }
+                copies.Add(copy);
+                if (source.Group != SketchGroupTag.None)
+                {
+                    if (!groups.TryGetValue(source.Group, out var id))
+                        groups[source.Group] = id = App.GroupManager.NewUnusedGroup();
+                    copy.Group = id;
+                }
+                return copy;
+            }
+
+            try
+            {
+                target.SetHidden(Hidden);
+                var cloned = bindings.Select(group => group.WithStrokes(
+                    App.GroupManager.NewUnusedGroup(), group.strokes.Select(DuplicateSource).ToArray()));
+                target.Add(cloned.ToArray());
+            }
+            catch
+            {
+                foreach (var copy in copies)
+                {
+                    if (copy.Group != SketchGroupTag.None) copy.Group = SketchGroupTag.None;
+                    memory.RemoveMemoryObject(copy);
+                    copy.DestroyStroke();
+                }
+                throw;
+            }
         }
 
         internal void UnbindAll()

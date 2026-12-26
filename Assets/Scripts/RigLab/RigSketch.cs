@@ -203,13 +203,24 @@ namespace TiltBrush
         {
             if (!Instance)
                 return;
+            if (Instance.pendingPoses.ContainsKey(source))
+                Instance.TryRestorePose(source);
             var token = Instance.CapturePose(source);
-            if (token == null)
-                return;
-            var copy = (JObject)token.DeepClone();
-            copy.Remove("skin");
-            Instance.pendingPoses[clone] = copy;
-            Instance.TryRestorePose(clone);
+            if (token != null)
+            {
+                var copy = (JObject)token.DeepClone();
+                // Serialized IDs belong to the original. Copy the geometry separately.
+                copy.Remove("skin");
+                Instance.pendingPoses[clone] = copy;
+                Instance.TryRestorePose(clone);
+            }
+
+            // A character can have bound paint without any pose edits.
+            var skin = Instance.rigs.Find(r => r.widget == source)?.strokeSkin;
+            if (skin == null || !skin.HasState) return;
+            skin.RestoreWhenReady();
+            var target = Instance.GetOrCreateRig(clone);
+            if (target != null) skin.CopyTo(target.StrokeSkin);
         }
 
         public static void StageSketchPoses(TrTransform[] transforms, JToken[] poses)
