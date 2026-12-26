@@ -247,19 +247,23 @@ namespace TiltBrush
         }
         internal Vector3[] basePositions;
         internal Vector3[] baseScales;
+        internal void ResetJoint(int index)
+        {
+            var joint = joints[index];
+            joint.offset = Vector3.zero;
+            if (joint.mount) joint.mountPosition = basePositions[index];
+            else joint.bone.localPosition = basePositions[index];
+            joint.bone.localScale = baseScales[index];
+            joint.primed = false;
+            joint.ApplyPose();
+        }
+
         internal void ResetAll()
         {
             Playback.ResetRig();
             framePinned = false;
             mirror = false;
-            for(int i=0;i<joints.Count;i++){
-                var j=joints[i];
-                j.offset=Vector3.zero;
-                if(j.mount)j.mountPosition=basePositions[i];
-                else j.bone.localPosition=basePositions[i];
-                j.bone.localScale=baseScales[i];
-            }
-            ResetMotion();
+            for (int i = 0; i < joints.Count; ++i) ResetJoint(i);
         }
     }
 }

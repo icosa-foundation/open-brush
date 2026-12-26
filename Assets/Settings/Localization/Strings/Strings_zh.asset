@@ -6082,6 +6082,18 @@ MonoBehaviour:
     m_Localized: 按扳机选择，按握把取消
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800307
+    m_Localized: 重置所选骨骼
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800308
+    m_Localized: 未选择骨骼
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800309
+    m_Localized: "已选择 {0} 根骨骼"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

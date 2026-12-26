@@ -5765,6 +5765,18 @@ MonoBehaviour:
     m_Localized: Trigger to pick, grip to cancel
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800307
+    m_Localized: Reset selected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800308
+    m_Localized: No bones selected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800309
+    m_Localized: "{0} bones selected"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -79,6 +79,22 @@ namespace TiltBrush
             spin = (spin + Time.unscaledDeltaTime * (active ? 650 : 75)) % 360;
             orbSpin.localRotation = Quaternion.AngleAxis(spin, Vector3.forward);
         }
+        internal event Action BoneSelectionChanged;
+        internal int SelectedBoneCount => pickedModel != null && pickedModel == rig && rig.Live
+            ? picked.Count : 0;
+        internal string SelectedBoneName => SelectedBoneCount == 1 ? rig.joints[sweepSeed].label : null;
+
+        internal void ResetSelectedBones()
+        {
+            if (SelectedBoneCount == 0 || GestureActive) return;
+            CheckPoseEdits();
+            PauseForEdit();
+            // Mounted joints use their parent's world frame. Apply parents first.
+            for (int i = 0; i < rig.joints.Count; ++i)
+                if (picked.Contains(i)) rig.ResetJoint(i);
+            CheckPoseEdits();
+        }
+
         internal bool GestureActive => sweeping || heldBone;
         internal float OrbSize => Mathf.InverseLerp(range.x, range.y, radius);
         internal void AdjustOrb(float amount) => radius = Mathf.Lerp(range.x, range.y, OrbSize + amount);
@@ -128,6 +144,7 @@ namespace TiltBrush
             {
                 picked.Clear();
                 pickedModel = null;
+                BoneSelectionChanged?.Invoke();
             }
             if (orbVisual)
                 orbVisual.gameObject.SetActive(false);
@@ -328,7 +345,9 @@ namespace TiltBrush
             {
                 if (previousGrip)
                     FinishTurn();
-                if (trigger && !previousTrigger)
+                bool started = trigger && !previousTrigger;
+                int previousCount = picked.Count;
+                if (started)
                 {
                     picked.Clear();
                     pickedModel = null;
@@ -340,6 +359,7 @@ namespace TiltBrush
                 // Don't connect across lost tracking / teleport discontinuities.
                 var start = sweeping && (tip - previousTip).sqrMagnitude < 16 ? previousTip : tip;
                 hoverModel = Sweep(start, tip, radius, sweeping);
+                if (started || picked.Count != previousCount) BoneSelectionChanged?.Invoke();
             }
             previousGrip = grip;
             previousTrigger = trigger;

@@ -12,6 +12,10 @@ Rig Lab adds character posing to Open Brush. In VR, open Models in the Media Lib
 
 The F8 window and the Media Library model flyout share a humanoid pose library. It reads BVH, VPD, binary VRMA and animated GLB files, provides region and mirror controls, and can capture individual frames. At startup, Open Brush seeds CC0 samples from `Resources/RigLab/Library.bytes` into the Media Library’s `Rig Poses` folder and puts bundled thumbnails in its `Previews` subfolder. The Open Brush Strings table supplies the pose names and interface text, including the TextMeshPro labels in VR. See THIRD_PARTY_NOTICES.md for attribution.
 
+## Selecting and resetting bones in VR
+
+In **Bones**, turn on **Pose tool**. Pull the trigger over a joint or hold it and sweep across several joints. The tab shows the joint name for one selected bone or a count for several. **Reset selected** pauses playback and restores the highlighted joints’ local position, rotation and scale. The selection stays active. Unselected children still follow their parents, so resetting a shoulder can move the hand without changing its own joint angles. The curved arrow resets the entire pose.
+
 ## Dragging hands and feet in VR
 
 In **Bones**, enable the posing tool. Select a single wrist or ankle with the trigger, then hold the grip. Move the controller to bend the arm or leg and rotate it to turn the hand or foot. The shoulder or hip stays fixed. Release the grip to finish the edit. Other joints, multi-joint selections and limbs without a complete mapping keep their rotation controls.
@@ -55,7 +59,7 @@ Version 2 keeps joint scales, the sampled pose, body region, mirroring and groun
 
 Opening Poses leaves embedded animation running. Editing a joint holds the current frame and pauses the model’s audio. A library motion resumes at its saved time if it was playing. If its file is missing, the saved pose remains editable. Version 1 poses still load as held frames.
 
-Native sketch save and autosave share the same capture path. Desktop pose presets are independent files. Pose changes mark the document dirty without adding native undo commands. Use the desktop pose controls for pose undo and redo. Opening and resaving in another edition may lose the additional fields. Keep a backup.
+Native sketch save and autosave share the same capture path. Desktop pose presets are independent files. Pose edits, including **Reset selected**, use Open Brush’s undo and redo history. Opening and resaving in another edition may lose the additional fields. Keep a backup.
 
 ## AI-assisted development
 

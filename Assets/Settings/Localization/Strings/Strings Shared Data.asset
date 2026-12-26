@@ -5583,6 +5583,18 @@ MonoBehaviour:
     m_Key: RIGLAB_SKIN_BONE_HINT
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800307
+    m_Key: RIGLAB_RESET_SELECTED
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800308
+    m_Key: RIGLAB_NO_BONES_SELECTED
+    m_Metadata:
+      m_Items: []
+  - m_Id: 569900000000800309
+    m_Key: RIGLAB_BONES_SELECTED
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -16,6 +16,11 @@ namespace TiltBrush
         [SerializeField] private TextActionButton m_Mirror;
         [SerializeField] private TextActionButton m_Ground;
 
+        [SerializeField] private TextMeshPro m_SelectionLabel;
+        [SerializeField] private TextActionButton m_ResetSelected;
+        [SerializeField] private LocalizedString m_NoSelection;
+        [SerializeField] private LocalizedString m_SelectionCount;
+
         private RigLab m_Lab;
 
         private void Start() => Connect();
@@ -30,13 +35,18 @@ namespace TiltBrush
             m_Lab = RigLab.Instance;
             if (!m_Lab) return;
             m_Lab.BoneSettingsChanged += Refresh;
+            m_Lab.BoneSelectionChanged += RefreshSelection;
             LocalizationSettings.SelectedLocaleChanged += OnLocaleChanged;
             Refresh();
         }
 
         private void OnDisable()
         {
-            if (m_Lab) m_Lab.BoneSettingsChanged -= Refresh;
+            if (m_Lab)
+            {
+                m_Lab.BoneSettingsChanged -= Refresh;
+                m_Lab.BoneSelectionChanged -= RefreshSelection;
+            }
             LocalizationSettings.SelectedLocaleChanged -= OnLocaleChanged;
         }
 
@@ -44,6 +54,7 @@ namespace TiltBrush
 
         private void Refresh()
         {
+            RefreshSelection();
             m_PoseTool.ToggleState = m_Lab.PoseToolEnabled;
             bool human = m_Lab.CanRetarget;
             m_Region.SetButtonAvailable(human);
@@ -53,6 +64,20 @@ namespace TiltBrush
             m_Mirror.SetButtonSelected(human && m_Lab.MirrorEnabled);
             m_Ground.SetButtonSelected(human && m_Lab.GroundEnabled);
         }
+
+        private void RefreshSelection()
+        {
+            int count = m_Lab.SelectedBoneCount;
+            m_ResetSelected.SetButtonAvailable(count > 0);
+            m_SelectionLabel.text = count switch
+            {
+                0 => m_NoSelection.GetLocalizedString(),
+                1 => m_Lab.SelectedBoneName,
+                _ => m_SelectionCount.GetLocalizedString(count)
+            };
+        }
+
+        public void ResetSelectedBones() => m_Lab.ResetSelectedBones();
 
         public void SetPoseTool()
         {
