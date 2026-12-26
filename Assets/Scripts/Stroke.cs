@@ -46,7 +46,7 @@ namespace TiltBrush
         public GameObject m_Object;
         /// Valid only when type == BatchedBrushStroke.
         [NonSerialized] public BatchSubset m_BatchSubset;
-        [NonSerialized] internal bool SkinHidden;
+        [NonSerialized] internal ModelWidget SkinOwner;
 
         /// used by SketchMemoryScript.m_Instance.m_MemoryList (ordered by time)
         [NonSerialized] public LinkedListNode<Stroke> m_NodeByTime;
@@ -236,7 +236,6 @@ namespace TiltBrush
         public Stroke(Stroke existing) : base(existing)
         {
             SkinBinding = SketchGroupTag.None;
-            SkinHidden = false;
             m_ControlPointsToDrop = new bool[existing.m_ControlPointsToDrop.Length];
             Array.Copy(existing.m_ControlPointsToDrop, m_ControlPointsToDrop,
                 existing.m_ControlPointsToDrop.Length);

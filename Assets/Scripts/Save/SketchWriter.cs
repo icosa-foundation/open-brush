@@ -438,8 +438,11 @@ namespace TiltBrush
                     snapshot.adjustedStrokeFlags &= ~StrokeFlags.IsGroupContinue;
                     resetGroupContinue = false;
                 }
-                // Bound strokes keep their editable source geometry hidden until unbound.
-                bool visible = stroke.IsGeometryEnabled || stroke.SkinHidden;
+                // Match the model metadata filter. Undo and delete hide the widget, while
+                // hiding its layer or character mesh should still save the bound paint.
+                bool visible = stroke.SkinOwner
+                    ? stroke.SkinOwner.gameObject.activeSelf
+                    : stroke.IsGeometryEnabled;
                 if (visible && stroke.Canvas == App.Scene.SelectionCanvas)
                 {
                     if (canvasToIndexMap.ContainsKey(stroke.m_PreviousCanvas))

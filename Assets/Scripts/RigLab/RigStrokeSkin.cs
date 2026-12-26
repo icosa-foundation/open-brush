@@ -183,7 +183,7 @@ namespace TiltBrush
                 stroke.m_Object.GetComponent<MeshRenderer>();
         }
 
-        static void HideSource(Stroke stroke, bool hide)
+        void HideSource(Stroke stroke, bool hide)
         {
             var subset = stroke.m_BatchSubset;
             if (subset != null && subset.m_ParentBatch)
@@ -195,7 +195,7 @@ namespace TiltBrush
             {
                 stroke.m_Object.GetComponent<BaseBrushScript>().HideBrush(hide);
             }
-            stroke.SkinHidden = hide;
+            stroke.SkinOwner = hide ? rig.widget : null;
         }
 
         internal void BindSelection()
@@ -400,7 +400,7 @@ namespace TiltBrush
                 if (group.strokes != null)
                     foreach (var stroke in group.strokes)
                     {
-                        if (stroke.SkinHidden) HideSource(stroke, false);
+                        if (stroke.SkinOwner) HideSource(stroke, false);
                         stroke.SkinBinding = SketchGroupTag.None;
                         stroke.InvalidateCopy();
                     }
