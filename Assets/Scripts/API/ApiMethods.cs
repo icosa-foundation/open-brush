@@ -48,7 +48,7 @@ namespace TiltBrush
 
         [ApiEndpoint(
             "listenfor.strokes",
-            "Adds the url of an app that wants to receive the data for a stroke as each one is finished",
+            "Registers a URL for legacy text commands per completed stroke. The brush.size.absolute command gives the width in canvas units.",
             "http://localhost:8000/"
         )]
         public static void AddListener(string url)
@@ -57,7 +57,7 @@ namespace TiltBrush
         }
 
         [ApiEndpoint("listenfor.strokes.binary",
-            "Send completed strokes as OBS1 binary HTTP POSTs instead of text commands to this listener",
+            "Registers a URL for binary POSTs containing one or more completed strokes. Append ,true to enable gzip for bodies of at least 4096 bytes. Check for OBS1 with query.strokes.format.",
             "http://localhost:8000/")]
         public static void AddBinaryListener(string url, bool gzip = false)
         {
@@ -65,7 +65,7 @@ namespace TiltBrush
         }
 
         [ApiEndpoint("listenfor.strokes.json",
-            "Send a JSON POST per stroke to this listener. Optionally enable gzip",
+            "Registers a URL for one JSON POST per completed stroke. Append ,true to enable gzip for bodies of at least 4096 bytes. To draw a stroke, POST the same JSON to /api/v1/strokes.",
             "http://localhost:8000/")]
         public static void AddJsonListener(string url, bool gzip = false)
         {
