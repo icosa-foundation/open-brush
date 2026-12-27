@@ -50,8 +50,15 @@ namespace TiltBrush
                     rows[i] = new object[] { p.m_Pos.x, p.m_Pos.y, p.m_Pos.z,
                         p.m_Orient.x, p.m_Orient.y, p.m_Orient.z, p.m_Orient.w, p.m_Pressure, p.m_TimestampMs };
                 }
-                return Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new {
-                    brush, color = new[] { color.r, color.g, color.b, color.a }, size, scale, seed, sequence, points = rows
+                return Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new
+                {
+                    brush,
+                    color = new[] { color.r, color.g, color.b, color.a },
+                    size,
+                    scale,
+                    seed,
+                    sequence,
+                    points = rows
                 }));
             }
 
@@ -123,7 +130,8 @@ namespace TiltBrush
             long available = r.BaseStream.Length - r.BaseStream.Position;
             if (available < 56 || r.ReadUInt32() != Magic) throw new InvalidDataException("Invalid OBS1 header");
             r.ReadUInt32(); // Sequence is informational. One POST at a time preserves order.
-            var stroke = new StrokePacket {
+            var stroke = new StrokePacket
+            {
                 Brush = new Guid(r.ReadBytes(16)).ToString(),
                 Color = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
                 Size = r.ReadSingle(), Scale = r.ReadSingle(), Seed = r.ReadInt32()
@@ -133,7 +141,8 @@ namespace TiltBrush
             stroke.Points = new Point[count];
             for (int i = 0; i < count; ++i)
             {
-                stroke.Points[i] = new Point {
+                stroke.Points[i] = new Point
+                {
                     m_Pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
                     m_Orient = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
                     m_Pressure = r.ReadSingle(), m_TimestampMs = r.ReadUInt32()
@@ -148,7 +157,8 @@ namespace TiltBrush
                 !(obj["color"] is JArray c) || (c.Count != 3 && c.Count != 4) ||
                 obj["brush"]?.Type != JTokenType.String || obj["size"] == null)
                 throw new InvalidDataException("Expected brush, color, size and points");
-            var stroke = new StrokePacket {
+            var stroke = new StrokePacket
+            {
                 Brush = (string)obj["brush"], Size = (float)obj["size"],
                 Color = new Color((float)c[0], (float)c[1], (float)c[2], c.Count == 4 ? (float)c[3] : 1),
                 Scale = (float?)obj["scale"] ?? 1, Seed = (int?)obj["seed"] ?? 0,
@@ -158,7 +168,8 @@ namespace TiltBrush
             {
                 if (!(points[i] is JArray p) || (p.Count != 3 && p.Count != 4 && p.Count != 7 && p.Count != 8 && p.Count != 9))
                     throw new InvalidDataException("Invalid point");
-                stroke.Points[i] = new Point {
+                stroke.Points[i] = new Point
+                {
                     m_Pos = new Vector3((float)p[0], (float)p[1], (float)p[2]),
                     m_Orient = p.Count >= 7 ? new Quaternion((float)p[3], (float)p[4], (float)p[5], (float)p[6])
                                              : Quaternion.identity,
