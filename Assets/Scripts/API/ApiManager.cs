@@ -47,7 +47,9 @@ namespace TiltBrush
         private Queue m_RequestedCommandQueue = Queue.Synchronized(new Queue());
         private Dictionary<string, string> m_CommandStatuses;
         private Queue m_OutgoingCommandQueue = Queue.Synchronized(new Queue());
-        private List<Uri> m_OutgoingApiListeners;
+        private readonly List<Uri> m_OutgoingApiListeners = new List<Uri>();
+        private readonly Dictionary<Uri, StrokeListener> m_StrokeListeners = new Dictionary<Uri, StrokeListener>();
+        private uint m_StrokeSequence;
         private static ApiManager m_Instance;
         private Dictionary<string, ApiEndpoint> endpoints;
         private byte[] CameraViewPng;
@@ -459,6 +461,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
                     }
                 }
             }
+            // HttpServer dispatches to the first matching prefix.
+            App.HttpServer.AddHttpHandler(ROOT_API_URL + "/strokes", ReceiveStrokes);
             App.HttpServer.AddHttpHandler(ROOT_API_URL, ApiCommandCallback);
         }
 
@@ -681,6 +685,37 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
+        private void ReceiveStrokes(HttpListenerContext context)
+        {
+            var request = context.Request;
+            var type = request.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
+            var encoding = request.Headers["Content-Encoding"]?.Trim().ToLowerInvariant();
+            if (request.HttpMethod != "POST") { context.Response.StatusCode = 405; return; }
+            if ((type != StrokePacket.Binary && type != StrokePacket.Json) ||
+                !(string.IsNullOrEmpty(encoding) || encoding == "gzip" || encoding == "identity"))
+            {
+                context.Response.StatusCode = 415;
+                return;
+            }
+            if (request.ContentLength64 > StrokePacket.MaxBytes) { context.Response.StatusCode = 413; return; }
+            try
+            {
+                var strokes = StrokePacket.Read(request.InputStream, type, encoding == "gzip");
+                // Decode before publishing so a bad trailing record cannot draw a partial batch.
+                lock (m_RequestedCommandQueue.SyncRoot)
+                {
+                    foreach (var stroke in strokes) m_RequestedCommandQueue.Enqueue(stroke);
+                }
+                context.Response.StatusCode = 202;
+            }
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is JsonException ||
+                                      e is ArgumentException || e is FormatException || e is OverflowException ||
+                                      e is InvalidCastException)
+            {
+                context.Response.StatusCode = 400;
+            }
+        }
+
         string ApiCommandCallback(HttpListenerRequest request)
         {
             // GET commands
@@ -734,6 +769,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
             {
                 case "quality.get":
                     return ApiMainThreadObserver.QualityStatus;
+                case "query.strokes.format":
+                    return "OBS1";
                 case "query.queue":
                     return m_OutgoingCommandQueue.Count.ToString();
                 case "query.quill.stats":
@@ -757,7 +794,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
             return "unknown query";
         }
 
-        public bool HasOutgoingListeners => m_OutgoingApiListeners != null && m_OutgoingApiListeners.Count > 0;
+        public bool HasOutgoingListeners => m_OutgoingApiListeners.Count > 0 || m_StrokeListeners.Count > 0;
 
         // TODO Find a better home for this. It won't always be API specific
         public CHRFont TextFont
@@ -795,15 +832,25 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         public void AddOutgoingCommandListener(Uri uri)
         {
-            if (m_OutgoingApiListeners == null) m_OutgoingApiListeners = new List<Uri>();
+            m_StrokeListeners.Remove(uri);
             if (m_OutgoingApiListeners.Contains(uri)) return;
             m_OutgoingApiListeners.Add(uri);
+        }
 
+        public void AddStrokeListener(Uri uri, bool json, bool gzip)
+        {
+            m_OutgoingApiListeners.Remove(uri);
+            if (m_OutgoingApiListeners.Count == 0) m_OutgoingCommandQueue.Clear();
+            if (!m_StrokeListeners.TryGetValue(uri, out var old) || old.Json != json || old.Gzip != gzip)
+            {
+                m_StrokeListeners[uri] = new StrokeListener(uri, json, gzip);
+            }
         }
 
         private void OutgoingApiCommand()
         {
-            if (!HasOutgoingListeners) return;
+            foreach (var listener in m_StrokeListeners.Values) listener.Update(this);
+            if (m_OutgoingCommandQueue.Count == 0) return;
 
             KeyValuePair<string, string> command;
             try
@@ -853,15 +900,22 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         private bool HandleApiCommand()
         {
-            EnqueuedApiCommand command;
+            object item;
             try
             {
-                command = (EnqueuedApiCommand)m_RequestedCommandQueue.Dequeue();
+                item = m_RequestedCommandQueue.Dequeue();
             }
             catch (InvalidOperationException)
             {
                 return false;
             }
+            if (item is StrokePacket packet)
+            {
+                // Resolve brush names and touch the canvas only on the main thread.
+                DrawStrokes.DrawPacket(packet);
+                return true;
+            }
+            var command = (EnqueuedApiCommand)item;
             string result = InvokeEndpointForStatus(() => Instance.InvokeEndpoint(command));
             m_CommandStatuses[command.Handle.ToString()] = result;
             return true;
@@ -1027,10 +1081,25 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
-        public void HandleStrokeListeners(IEnumerable<PointerManager.ControlPoint> controlPoints, Guid guid, Color color, float size, float sizeInCanvasSpace)
+        public void HandleStrokeListeners(IReadOnlyList<PointerManager.ControlPoint> controlPoints,
+            Guid guid, Color color, float size, float sizeInCanvasSpace, float pointerSize, float scale, int seed)
         {
-            if (!HasOutgoingListeners) return;
-            EnqueueOutgoingCommands(BuildStrokeCommands(controlPoints, guid, color, size, sizeInCanvasSpace));
+            if (m_OutgoingApiListeners.Count > 0)
+            {
+                EnqueueOutgoingCommands(BuildStrokeCommands(controlPoints, guid, color, size, sizeInCanvasSpace));
+            }
+            if (m_StrokeListeners.Count > 0 && controlPoints.Count >= 2)
+            {
+                uint sequence = m_StrokeSequence++;
+                byte[] binary = null, json = null;
+                foreach (var listener in m_StrokeListeners.Values)
+                {
+                    if (listener.Json)
+                        listener.Enqueue(json ??= StrokePacket.Encode(controlPoints, guid, color, pointerSize, scale, seed, sequence, true));
+                    else
+                        listener.Enqueue(binary ??= StrokePacket.Encode(controlPoints, guid, color, pointerSize, scale, seed, sequence, false));
+                }
+            }
         }
 
         /// size is the normalized brush size. It can't represent every stroke width, so

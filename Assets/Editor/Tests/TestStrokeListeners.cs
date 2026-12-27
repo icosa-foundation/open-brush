@@ -15,6 +15,8 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.IO;
+using System.Text;
 using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
@@ -28,6 +30,62 @@ namespace TiltBrush
             new PointerManager.ControlPoint { m_Pos = Vector3.zero, m_Orient = Quaternion.identity, m_Pressure = 1 },
             new PointerManager.ControlPoint { m_Pos = Vector3.one, m_Orient = Quaternion.identity, m_Pressure = 0.5f },
         };
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestFullStroke(bool json)
+        {
+            var guid = new Guid("6a1cf9f9-032c-45ec-9b1d-a6680bee30f7");
+            var points = kPoints.ToArray();
+            points[1].m_TimestampMs = 4000000000u;
+            var data = StrokePacket.Encode(points, guid, new Color(1, .25f, 0, .75f), .8f, 10, -42, 37, json);
+            if (json)
+            {
+                // Integer millisecond timestamps must stay integers for typed receivers.
+                StringAssert.Contains(",4000000000]", Encoding.UTF8.GetString(data));
+            }
+            else
+            {
+                Assert.AreEqual(56 + 2 * 36, data.Length);
+                Assert.AreEqual("OBS1", Encoding.ASCII.GetString(data, 0, 4));
+            }
+            var listener = new StrokeListener(new Uri("http://localhost/"), json, true);
+            listener.Enqueue(data);
+            listener.Enqueue(data);
+            var body = StrokeListener.Compress(listener.TakeBatch());
+            var strokes = StrokePacket.Read(new MemoryStream(body), json ? StrokePacket.Json : StrokePacket.Binary, true);
+            Assert.AreEqual(json ? 1 : 2, strokes.Count);
+            var s = strokes[0];
+            Assert.AreEqual(guid.ToString(), s.Brush);
+            Assert.AreEqual(.75f, s.Color.a);
+            Assert.AreEqual(.8f, s.Size);
+            Assert.AreEqual(10, s.Scale);
+            Assert.AreEqual(-42, s.Seed);
+            Assert.AreEqual(4000000000u, s.Points[1].m_TimestampMs);
+            Assert.AreEqual(.5f, s.Points[1].m_Pressure);
+        }
+
+        [Test]
+        public void TestMinimalSender()
+        {
+            var bytes = Encoding.UTF8.GetBytes(
+                @"{""brush"":""Ink"",""color"":[1,0,0],""size"":0.5,""points"":[[0,0,0],[1,0,0],[2,1,0]]}");
+            var s = StrokePacket.Read(new MemoryStream(bytes), StrokePacket.Json, false).Single();
+            Assert.AreEqual("Ink", s.Brush);
+            Assert.AreEqual(1, s.Scale);
+            Assert.AreEqual(1, s.Color.a);
+            Assert.AreEqual(1, s.Points[0].m_Orient.w);
+            Assert.AreEqual(1, s.Points[0].m_Pressure);
+            Assert.AreEqual(32, s.Points[2].m_TimestampMs);
+        }
+
+        [Test]
+        public void TestTruncatedBatchIsRejected()
+        {
+            var data = StrokePacket.Encode(kPoints, Guid.Empty, Color.red, 1, 1, 0, 0, false);
+            var truncated = new MemoryStream(data.Concat(data.Take(70)).ToArray());
+            Assert.Throws<InvalidDataException>(() => StrokePacket.Read(truncated, StrokePacket.Binary, false));
+        }
 
         [Test]
         public void TestAbsoluteSizeFollowsNormalizedSizeAndPrecedesStroke()

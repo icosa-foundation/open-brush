@@ -1160,7 +1160,8 @@ namespace TiltBrush
                         CurrentBrush.m_Guid,
                         App.BrushColor.CurrentColor,
                         PointerManager.m_Instance.MainPointer.BrushSize01,
-                        m_CurrentBrushSize * m_CurrentLine.StrokeScale
+                        m_CurrentBrushSize * m_CurrentLine.StrokeScale,
+                        m_CurrentBrushSize, m_CurrentLine.StrokeScale, m_CurrentLine.RandomSeed
                     );
                 }
                 else
@@ -1179,7 +1180,9 @@ namespace TiltBrush
                         rMemoryObjectForPlayback.m_BrushGuid,
                         rMemoryObjectForPlayback.m_Color,
                         size,
-                        rMemoryObjectForPlayback.SizeInLocalSpace
+                        rMemoryObjectForPlayback.SizeInLocalSpace,
+                        rMemoryObjectForPlayback.m_BrushSize, rMemoryObjectForPlayback.m_BrushScale,
+                        rMemoryObjectForPlayback.m_Seed
                     );
                 }
             }

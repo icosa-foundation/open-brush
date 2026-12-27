@@ -56,6 +56,22 @@ namespace TiltBrush
             ApiManager.Instance.AddOutgoingCommandListener(new Uri(url));
         }
 
+        [ApiEndpoint("listenfor.strokes.binary",
+            "Send completed strokes as OBS1 binary HTTP POSTs instead of text commands to this listener",
+            "http://localhost:8000/")]
+        public static void AddBinaryListener(string url, bool gzip = false)
+        {
+            ApiManager.Instance.AddStrokeListener(new Uri(url), false, gzip);
+        }
+
+        [ApiEndpoint("listenfor.strokes.json",
+            "Send a JSON POST per stroke to this listener. Optionally enable gzip",
+            "http://localhost:8000/")]
+        public static void AddJsonListener(string url, bool gzip = false)
+        {
+            ApiManager.Instance.AddStrokeListener(new Uri(url), true, gzip);
+        }
+
         [ApiEndpoint("showfolder.scripts", "Opens the user's Scripts folder on the desktop")]
         public static void OpenUserScriptsFolder()
         {
