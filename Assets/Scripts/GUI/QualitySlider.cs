@@ -32,7 +32,7 @@ namespace TiltBrush
         {
             base.Awake();
 
-            // Mobile supports dynamic quality. Its first position selects Auto,
+            // Mobile and desktop XR support dynamic quality. Its first position selects Auto,
             // followed by one position per manual level in the active app ladder.
             m_HasAutomaticStep = QualityControls.m_Instance.SupportsAutomaticQuality;
             int iNumQualitySettings = Mathf.Max(QualityControls.m_Instance.AppQualityLevels.Length, 1) +

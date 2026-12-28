@@ -70,7 +70,24 @@ namespace TiltBrush
         private bool m_AutomaticQualityEnabled = true;
         private bool m_ApplicationPaused;
         private bool m_HadMeasurementFocus;
-        public bool SupportsAutomaticQuality => App.Config.IsMobileHardware;
+        private int? m_DesktopRenderLevel;
+        public int RenderLevel => m_DesktopRenderLevel ?? QualityLevel;
+
+        private bool DesktopXr
+        {
+            get
+            {
+#if UNITY_STANDALONE || UNITY_EDITOR
+                return !App.Config.IsMobileHardware && App.Config.m_SdkMode == SdkMode.UnityXR &&
+                    !App.Config.OfflineRender &&
+                    UnityEngine.XR.Management.XRGeneralSettings.Instance?.Manager?.activeLoader != null;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public bool SupportsAutomaticQuality => App.Config.IsMobileHardware || DesktopXr;
 
         // Temporary Steam Frame/Lepton compatibility policy.
         // Frame reproduces corruption only when reduced viewports and foveation
@@ -97,8 +114,9 @@ namespace TiltBrush
             set
             {
                 if (value && !SupportsAutomaticQuality)
-                    throw new InvalidOperationException("Automatic quality is only available on mobile hardware.");
+                    throw new InvalidOperationException("Automatic quality is available on mobile hardware or desktop XR.");
                 m_AutomaticQualityEnabled = value;
+                if (!value) RestoreDesktopRendering();
                 m_AutomaticQualityPolicy.Reset(m_TimeSinceStart);
             }
         }
@@ -271,10 +289,66 @@ namespace TiltBrush
             if (!focused) m_HadMeasurementFocus = false;
         }
 
+        // Desktop keeps Unity's selected tier as the ceiling. Switching the tier itself
+        // would also affect stroke simplification, shader LOD and other scene settings.
+        private void SetDesktopRendering(int level)
+        {
+            var settings = AppQualityLevels[level];
+            m_DesktopRenderLevel = level == QualityLevel ? (int?)null : level;
+            float scale = App.UserConfig.Profiling.ViewportScaling;
+            UnityEngine.XR.XRSettings.renderViewportScale = scale > 0 ? scale : settings.ViewportScale;
+            UrpPostProcessingController.Instance?.SetRuntimeBloom(settings.Bloom);
+        }
+
+        private void RestoreDesktopRendering()
+        {
+            if (m_DesktopRenderLevel.HasValue) SetDesktopRendering(QualityLevel);
+        }
+
+        private double m_NextRefreshCheck;
+        private int m_DesktopLowerFps;
+        private int m_DesktopHigherFps;
+
+        private bool HasDesktopRefreshRate()
+        {
+            var display = UnityEngine.XR.Management.XRGeneralSettings.Instance?.Manager?.activeLoader
+                ?.GetLoadedSubsystem<UnityEngine.XR.XRDisplaySubsystem>();
+            if (display == null || !display.running)
+            {
+                m_NextRefreshCheck = 0;
+                return false;
+            }
+
+            // Avoid querying the native runtime every frame. Recheck after a mode change.
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now >= m_NextRefreshCheck)
+            {
+                m_NextRefreshCheck = now + 1;
+                float hz = display.TryGetDisplayRefreshRate(out float reported) ? reported : 0;
+                int previous = m_DesktopHigherFps;
+                if (!AutomaticQualityPolicy.TryDesktopThresholds(hz,
+                        out m_DesktopLowerFps, out m_DesktopHigherFps))
+                    m_DesktopHigherFps = 0;
+                if (previous != m_DesktopHigherFps) ResetFrameMeasurement();
+            }
+            return m_DesktopHigherFps > 0;
+        }
+
         void Update()
         {
-            if (!App.Config.IsMobileHardware)
+            if (m_FrameTimeStamps == null) return;
+            bool desktop = DesktopXr;
+            if (!desktop && !App.Config.IsMobileHardware)
             {
+                RestoreDesktopRendering();
+                return;
+            }
+            // Startup, sketch loading and capture are not representative of interactive XR.
+            if (desktop && (App.CurrentState != App.AppState.Standard ||
+                            VideoRecorderUtils.IsCapturing || !HasDesktopRefreshRate()))
+            {
+                m_HadMeasurementFocus = false;
+                RestoreDesktopRendering();
                 return;
             }
 
@@ -319,13 +393,28 @@ namespace TiltBrush
             m_AutomaticQualityPolicy.SettlingSeconds = profiling.QualitySettlingSeconds;
             m_AutomaticQualityPolicy.RecoverySeconds = profiling.QualityRecoverySeconds;
             m_AutomaticQualityPolicy.RetrySeconds = profiling.QualityRetrySeconds;
-            int nextLevel = m_AutomaticQualityPolicy.Evaluate(m_TimeSinceStart, QualityLevel,
-                AppQualityLevels.Length - 1, m_FramesInLastSecond,
-                m_RuntimeLowerFps ?? AppQualityLevels.LowerQualityFpsTrigger,
-                m_RuntimeHigherFps ?? AppQualityLevels.HigherQualityFpsTrigger,
+            int current = desktop ? RenderLevel : QualityLevel;
+            int ceiling = desktop ? QualityLevel : AppQualityLevels.Length - 1;
+            float lowerFps = m_RuntimeLowerFps ??
+                (desktop ? m_DesktopLowerFps : AppQualityLevels.LowerQualityFpsTrigger);
+            float higherFps = m_RuntimeHigherFps ??
+                (desktop ? m_DesktopHigherFps : AppQualityLevels.HigherQualityFpsTrigger);
+            int nextLevel = m_AutomaticQualityPolicy.Evaluate(m_TimeSinceStart, current,
+                ceiling, m_FramesInLastSecond, lowerFps, higherFps,
                 m_RuntimeLowerFrames ?? AppQualityLevels.FramesForLowerQuality,
                 m_RuntimeHigherFrames ?? AppQualityLevels.FramesForHigherQuality);
-            if (nextLevel != QualityLevel) QualityLevel = nextLevel;
+            if (nextLevel == current) return;
+            if (!desktop)
+            {
+                QualityLevel = nextLevel;
+                return;
+            }
+
+            SetDesktopRendering(nextLevel);
+            string reason = nextLevel < current ? $"low FPS <= {lowerFps}" : $"recovered FPS >= {higherFps}";
+            Debug.Log($"[Desktop XR] Render level {current} -> {nextLevel} (ceiling {ceiling}), " +
+                $"{m_FramesInLastSecond} FPS, {reason}, bloom {AppQualityLevels[nextLevel].Bloom}, " +
+                $"viewport {UnityEngine.XR.XRSettings.renderViewportScale}");
         }
 
         private static bool SelectionQualityOverrideActive
@@ -359,6 +448,11 @@ namespace TiltBrush
                 settings = settingLevels[value];
             }
 
+            if (DesktopXr)
+            {
+                m_DesktopRenderLevel = null;
+                m_AutomaticQualityPolicy.Reset(m_TimeSinceStart);
+            }
             SetBloomMode(settings.Bloom);
             EnableHDR(SessionHdr);
             EnableFxaa(settings.Fxaa);
@@ -477,7 +571,10 @@ namespace TiltBrush
 
         public void ResetAutoQuality()
         {
-            /* a no-op for now, since we don't do any auto quality scaling */
+            if (!DesktopXr) return;
+            RestoreDesktopRendering();
+            ResetFrameMeasurement();
+            m_AutomaticQualityPolicy.Reset(m_TimeSinceStart);
         }
 
         /// Counts the number of control points in a sketch and estimates a simplification level in an
