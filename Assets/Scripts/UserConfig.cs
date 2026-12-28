@@ -207,10 +207,15 @@ namespace TiltBrush
                 get
                 {
 #if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
-                    return true;
-#else
-                    return (m_DisableXrMode ?? false) || EnableMonoscopicMode;
+                    // Keep normal Mac launches in desktop mode. Let the OpenXR loader
+                    // validate the manifest when a runtime is selected for this process.
+                    var manifest = System.Environment.GetEnvironmentVariable("XR_RUNTIME_JSON");
+                    if (!System.IO.Path.IsPathRooted(manifest) || !System.IO.File.Exists(manifest))
+                    {
+                        return true;
+                    }
 #endif
+                    return (m_DisableXrMode ?? false) || EnableMonoscopicMode;
                 }
                 set { m_DisableXrMode = value; }
             }
