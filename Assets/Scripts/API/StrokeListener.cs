@@ -18,7 +18,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace TiltBrush
 {
@@ -97,19 +96,13 @@ namespace TiltBrush
             try
             {
                 byte[] bytes = TakeBatch();
-                using var request = new UnityWebRequest(m_Url, "POST");
-                if (Gzip && bytes.Length >= 4096)
+                bool compress = Gzip && bytes.Length >= 4096;
+                if (compress) bytes = Compress(bytes);
+                var send = StrokeHttp.Post(m_Url, bytes, Json ? StrokePacket.Json : StrokePacket.Binary, compress);
+                while (!send.IsCompleted) yield return null;
+                if (send.Result != null)
                 {
-                    bytes = Compress(bytes);
-                    request.SetRequestHeader("Content-Encoding", "gzip");
-                }
-                request.uploadHandler = new UploadHandlerRaw(bytes);
-                request.uploadHandler.contentType = Json ? StrokePacket.Json : StrokePacket.Binary;
-                request.timeout = 10;
-                yield return request.SendWebRequest();
-                if (request.result != UnityWebRequest.Result.Success)
-                {
-                    Debug.LogWarning($"Open Brush stroke delivery failed: {request.error}");
+                    Debug.LogWarning($"Open Brush stroke delivery failed: {send.Result}");
                 }
             }
             finally

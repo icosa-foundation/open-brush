@@ -16,6 +16,8 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using NUnit.Framework;
@@ -63,6 +65,30 @@ namespace TiltBrush
             Assert.AreEqual(-42, s.Seed);
             Assert.AreEqual(4000000000u, s.Points[1].m_TimestampMs);
             Assert.AreEqual(.5f, s.Points[1].m_Pressure);
+        }
+
+        [Test]
+        public void TestDeliversToInsecureLocalListener()
+        {
+            var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            var url = new Uri($"http://localhost:{port}/");
+            using var server = new HttpListener();
+            server.Prefixes.Add(url.ToString());
+            server.Start();
+            var incoming = server.GetContextAsync();
+            var send = StrokeHttp.Post(url, new byte[] { 1, 2, 3 }, StrokePacket.Binary);
+            Assert.IsTrue(incoming.Wait(5000), "Nothing arrived");
+            var context = incoming.Result;
+            var body = new MemoryStream();
+            context.Request.InputStream.CopyTo(body);
+            context.Response.Close();
+            Assert.IsTrue(send.Wait(5000), "Send did not finish");
+            Assert.IsNull(send.Result);
+            Assert.AreEqual(StrokePacket.Binary, context.Request.ContentType);
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, body.ToArray());
         }
 
         [Test]

@@ -24,6 +24,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -48,6 +49,7 @@ namespace TiltBrush
         private Dictionary<string, string> m_CommandStatuses;
         private Queue m_OutgoingCommandQueue = Queue.Synchronized(new Queue());
         private readonly List<Uri> m_OutgoingApiListeners = new List<Uri>();
+        private Task m_OutgoingSends = Task.CompletedTask;
         private readonly Dictionary<Uri, StrokeListener> m_StrokeListeners = new Dictionary<Uri, StrokeListener>();
         private uint m_StrokeSequence;
         private static ApiManager m_Instance;
@@ -850,7 +852,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
         private void OutgoingApiCommand()
         {
             foreach (var listener in m_StrokeListeners.Values) listener.Update(this);
-            if (m_OutgoingCommandQueue.Count == 0) return;
+            // A stroke depends on the brush, size and color commands before it, so keep them in order.
+            if (m_OutgoingCommandQueue.Count == 0 || !m_OutgoingSends.IsCompleted) return;
 
             KeyValuePair<string, string> command;
             try
@@ -862,12 +865,13 @@ Success. If you are not automatically redirected, please visit <a href='{success
                 return;
             }
 
+            var sends = new List<Task>();
             foreach (var listenerUrl in m_OutgoingApiListeners)
             {
                 string getUri = $"{listenerUrl}?{command.Key}={command.Value}";
                 if (getUri.Length < 512)  // Actually limit is 2083 but let's be conservative
                 {
-                    StartCoroutine(GetRequest(getUri));
+                    sends.Add(StrokeHttp.Get(new Uri(getUri)));
                 }
                 else
                 {
@@ -875,27 +879,11 @@ Success. If you are not automatically redirected, please visit <a href='{success
                     {
                         {command.Key, command.Value}
                     };
-                    StartCoroutine(PostRequest(listenerUrl.ToString(), formData));
+                    sends.Add(StrokeHttp.Post(listenerUrl, UnityWebRequest.SerializeSimpleForm(formData),
+                        "application/x-www-form-urlencoded"));
                 }
             }
-        }
-
-        IEnumerator GetRequest(string uri)
-        {
-#if  UNITY_EDITOR
-#endif
-            using (UnityWebRequest webRequest = UnityWebRequest.Get(uri))
-            {
-                yield return webRequest.SendWebRequest();
-            }
-        }
-
-        IEnumerator PostRequest(string uri, Dictionary<string, string> formData)
-        {
-            using (UnityWebRequest webRequest = UnityWebRequest.Post(uri, formData))
-            {
-                yield return webRequest.SendWebRequest();
-            }
+            m_OutgoingSends = Task.WhenAll(sends);
         }
 
         private bool HandleApiCommand()
@@ -938,6 +926,11 @@ Success. If you are not automatically redirected, please visit <a href='{success
             {
                 return $"error: {e.InnerException.Message}";
             }
+        }
+
+        private void OnDestroy()
+        {
+            StrokeHttp.CancelAll();
         }
 
         private void Update()
