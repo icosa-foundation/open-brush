@@ -30,6 +30,9 @@ namespace TiltBrush
         public const string Binary = "application/vnd.openbrush.strokes";
         public const string Json = "application/json";
         public const int MaxBytes = 16 * 1024 * 1024;
+        internal const int MaxStrokes = 4096;
+        private const int HeaderBytes = 56;
+        private const int PointBytes = 36;
         private const uint Magic = 0x3153424f; // ASCII OBS1 in little-endian order
         internal string Brush;
         internal Color Color;
@@ -37,6 +40,9 @@ namespace TiltBrush
         internal float Scale;
         internal int Seed;
         internal Point[] Points;
+
+        // Account for decoded control points even when the upload used compact JSON or gzip.
+        internal int QueuedBytes => HeaderBytes + PointBytes * Points.Length + sizeof(char) * Brush.Length;
 
         internal static byte[] Encode(IReadOnlyList<Point> points, Guid brush, Color color,
             float size, float scale, int seed, uint sequence, bool json)
@@ -63,7 +69,7 @@ namespace TiltBrush
             }
 
             // One fixed 56-byte header, followed by 36 bytes per point.
-            byte[] data = new byte[checked(56 + 36 * points.Count)];
+            byte[] data = new byte[checked(HeaderBytes + PointBytes * points.Count)];
             using var writer = new BinaryWriter(new MemoryStream(data));
             writer.Write(Magic);
             writer.Write(sequence);
@@ -116,7 +122,7 @@ namespace TiltBrush
                 using var reader = new BinaryReader(buffer);
                 while (buffer.Position < buffer.Length)
                 {
-                    if (packets.Count >= 4096) throw new InvalidDataException("Too many strokes");
+                    if (packets.Count >= MaxStrokes) throw new InvalidDataException("Too many strokes");
                     packets.Add(ReadBinary(reader));
                 }
             }
@@ -128,7 +134,7 @@ namespace TiltBrush
         private static StrokePacket ReadBinary(BinaryReader r)
         {
             long available = r.BaseStream.Length - r.BaseStream.Position;
-            if (available < 56 || r.ReadUInt32() != Magic) throw new InvalidDataException("Invalid OBS1 header");
+            if (available < HeaderBytes || r.ReadUInt32() != Magic) throw new InvalidDataException("Invalid OBS1 header");
             r.ReadUInt32(); // Sequence is informational. One POST at a time preserves order.
             var stroke = new StrokePacket
             {
@@ -137,7 +143,7 @@ namespace TiltBrush
                 Size = r.ReadSingle(), Scale = r.ReadSingle(), Seed = r.ReadInt32()
             };
             int count = r.ReadInt32();
-            if (count < 2 || count > (available - 56) / 36) throw new InvalidDataException("Invalid point count");
+            if (count < 2 || count > (available - HeaderBytes) / PointBytes) throw new InvalidDataException("Invalid point count");
             stroke.Points = new Point[count];
             for (int i = 0; i < count; ++i)
             {

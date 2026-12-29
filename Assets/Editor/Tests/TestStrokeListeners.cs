@@ -126,6 +126,34 @@ namespace TiltBrush
         }
 
         [Test]
+        public void TestIncomingStrokeCountRejectsWholeBatchAndRecovers()
+        {
+            var queue = new ApiManager.IncomingApiQueue();
+            var stroke = new StrokePacket { Brush = "Ink", Points = kPoints };
+            var backlog = Enumerable.Repeat(stroke, StrokePacket.MaxStrokes - 1).ToArray();
+            Assert.AreEqual(HttpStatusCode.Accepted, queue.EnqueueStrokes(backlog));
+            var batch = new[] { stroke, stroke };
+            Assert.AreEqual(HttpStatusCode.TooManyRequests, queue.EnqueueStrokes(batch));
+            Assert.IsTrue(queue.TryDequeue(out _));
+            Assert.AreEqual(HttpStatusCode.Accepted, queue.EnqueueStrokes(batch));
+            for (int i = 0; i < StrokePacket.MaxStrokes; i++) Assert.IsTrue(queue.TryDequeue(out _));
+            Assert.IsFalse(queue.TryDequeue(out _));
+        }
+
+        [Test]
+        public void TestIncomingStrokeByteBudgetIsReleasedOnDequeue()
+        {
+            var queue = new ApiManager.IncomingApiQueue();
+            var stroke = new StrokePacket { Brush = "Ink", Points = new PointerManager.ControlPoint[1024] };
+            var batch = Enumerable.Repeat(stroke, StrokePacket.MaxBytes / stroke.QueuedBytes).ToArray();
+            Assert.AreEqual(HttpStatusCode.Accepted, queue.EnqueueStrokes(batch));
+            Assert.AreEqual(HttpStatusCode.TooManyRequests, queue.EnqueueStrokes(new[] { stroke }));
+            Assert.IsTrue(queue.TryDequeue(out _));
+            Assert.AreEqual(HttpStatusCode.Accepted, queue.EnqueueStrokes(new[] { stroke }));
+            Assert.AreEqual(HttpStatusCode.RequestEntityTooLarge, queue.EnqueueStrokes(batch.Append(stroke).ToArray()));
+        }
+
+        [Test]
         public void TestFullListenerDropsWholeStrokeWithoutBlockingOthers()
         {
             var slow = new StrokeCommandQueue();

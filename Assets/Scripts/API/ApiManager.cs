@@ -47,7 +47,7 @@ namespace TiltBrush
 
         private FileSystemWatcher m_FileWatcher;
         private string m_UserScriptsPath;
-        private Queue m_RequestedCommandQueue = Queue.Synchronized(new Queue());
+        private readonly IncomingApiQueue m_RequestedCommandQueue = new IncomingApiQueue();
         private Dictionary<string, string> m_CommandStatuses;
         private readonly Dictionary<Uri, HttpCommandListener> m_OutgoingApiListeners =
             new Dictionary<Uri, HttpCommandListener>();
@@ -237,7 +237,58 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
-        private class EnqueuedApiCommand
+        // HTTP uploads and ordinary commands share one FIFO. Reserve a whole batch under the
+        // same lock as publication so other producers cannot interleave commands or overbook it.
+        internal sealed class IncomingApiQueue
+        {
+            private readonly Queue<object> m_Items = new Queue<object>();
+            private int m_StrokeCount;
+            private int m_StrokeBytes;
+
+            internal void Enqueue(EnqueuedApiCommand command)
+            {
+                lock (m_Items) m_Items.Enqueue(command);
+            }
+
+            internal HttpStatusCode EnqueueStrokes(IReadOnlyList<StrokePacket> strokes)
+            {
+                int bytes = 0;
+                foreach (var stroke in strokes) bytes += stroke.QueuedBytes;
+                if (bytes > StrokePacket.MaxBytes || strokes.Count > StrokePacket.MaxStrokes)
+                {
+                    return HttpStatusCode.RequestEntityTooLarge;
+                }
+
+                lock (m_Items)
+                {
+                    if (m_StrokeBytes + bytes > StrokePacket.MaxBytes ||
+                        m_StrokeCount + strokes.Count > StrokePacket.MaxStrokes)
+                    {
+                        return HttpStatusCode.TooManyRequests;
+                    }
+                    foreach (var stroke in strokes) m_Items.Enqueue(stroke);
+                    m_StrokeBytes += bytes;
+                    m_StrokeCount += strokes.Count;
+                    return HttpStatusCode.Accepted;
+                }
+            }
+
+            internal bool TryDequeue(out object item)
+            {
+                lock (m_Items)
+                {
+                    if (!m_Items.TryDequeue(out item)) return false;
+                    if (item is StrokePacket packet)
+                    {
+                        m_StrokeCount--;
+                        m_StrokeBytes -= packet.QueuedBytes;
+                    }
+                    return true;
+                }
+            }
+        }
+
+        internal class EnqueuedApiCommand
         {
             private Guid m_Handle;
             private string m_Command;
@@ -717,12 +768,12 @@ Success. If you are not automatically redirected, please visit <a href='{success
             try
             {
                 var strokes = StrokePacket.Read(request.InputStream, type, encoding == "gzip");
-                // Decode before publishing so a bad trailing record cannot draw a partial batch.
-                lock (m_RequestedCommandQueue.SyncRoot)
+                var status = m_RequestedCommandQueue.EnqueueStrokes(strokes);
+                context.Response.StatusCode = (int)status;
+                if (status == HttpStatusCode.TooManyRequests)
                 {
-                    foreach (var stroke in strokes) m_RequestedCommandQueue.Enqueue(stroke);
+                    context.Response.Headers.Add("Retry-After", "1");
                 }
-                context.Response.StatusCode = 202;
             }
             catch (Exception e) when (e is IOException || e is InvalidDataException || e is JsonException ||
                                       e is ArgumentException || e is FormatException || e is OverflowException ||
@@ -918,15 +969,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         private bool HandleApiCommand()
         {
-            object item;
-            try
-            {
-                item = m_RequestedCommandQueue.Dequeue();
-            }
-            catch (InvalidOperationException)
-            {
-                return false;
-            }
+            if (!m_RequestedCommandQueue.TryDequeue(out var item)) return false;
             if (item is StrokePacket packet)
             {
                 // Resolve brush names and touch the canvas only on the main thread.
