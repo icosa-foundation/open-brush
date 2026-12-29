@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+ï»¿// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -1150,7 +1150,7 @@ namespace TiltBrush
                 Debug.Assert(strokeFlags == SketchMemoryScript.StrokeFlags.None);
             }
 
-            if (ApiManager.Instance.HasOutgoingListeners)
+            if (!bDiscard && ApiManager.Instance.HasOutgoingListeners)
             {
                 if (rMemoryObjectForPlayback == null)
                 {
@@ -1158,8 +1158,8 @@ namespace TiltBrush
                     ApiManager.Instance.HandleStrokeListeners(
                         m_ControlPoints,
                         CurrentBrush.m_Guid,
-                        App.BrushColor.CurrentColor,
-                        PointerManager.m_Instance.MainPointer.BrushSize01,
+                        m_CurrentColor,
+                        BrushSize01,
                         m_CurrentBrushSize * m_CurrentLine.StrokeScale,
                         m_CurrentBrushSize, m_CurrentLine.StrokeScale, m_CurrentLine.RandomSeed
                     );

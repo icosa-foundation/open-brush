@@ -72,6 +72,26 @@ namespace TiltBrush
             ApiManager.Instance.AddStrokeListener(new Uri(url), true, gzip);
         }
 
+        [ApiEndpoint(
+            "listenfor.strokes.poll",
+            "Registers or renews a polling client; poll via GET /api/v1?query.outgoing.poll=<url-encoded-client-id>. Inactivity expires after Flags.PollingStrokeListenerTimeoutSeconds (default 300); re-register after a not-registered response.",
+            "my-client"
+        )]
+        public static bool AddPollingListener(string clientId)
+        {
+            return ApiManager.Instance.AddPollingCommandListener(clientId);
+        }
+
+        [ApiEndpoint(
+            "listenfor.strokes.poll.unregister",
+            "Unregisters a polling stroke listener",
+            "my-client"
+        )]
+        public static bool RemovePollingListener(string clientId)
+        {
+            return ApiManager.Instance.RemovePollingCommandListener(clientId);
+        }
+
         [ApiEndpoint("showfolder.scripts", "Opens the user's Scripts folder on the desktop")]
         public static void OpenUserScriptsFolder()
         {
