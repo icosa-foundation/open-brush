@@ -112,24 +112,44 @@ namespace TiltBrush
                     m_ControlPoints = controlPoints.ToArray(),
                     m_OverrideColors = controlPointColors?[pathIndex]?.ToList()
                 };
-                stroke.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke.m_ControlPoints.Length).ToArray();
                 stroke.Group = groupTag ?? new SketchGroupTag(group);
-                stroke.Recreate(tr, canvas);
-                if (pathIndex != 0) stroke.m_Flags = SketchMemoryScript.StrokeFlags.IsGroupContinue;
-                SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
-                var undoParent = ApiManager.Instance.ActiveUndo;
-                var cmd = new BrushStrokeCommand(
-                    stroke, WidgetManager.m_Instance.ActiveStencil, 123, undoParent
-                );
-                if (undoParent == null)
-                {
-                    // No active undo. So actually perform the command
-                    SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
-                }
+                CommitStroke(stroke, tr, canvas, pathIndex != 0);
                 strokes.Add(stroke);
                 pathIndex++;
             }
             return strokes;
+        }
+
+        // Unlike a path command, this already contains the exact samples. Do
+        // not resample, touch the user's brush settings or replace the seed.
+        internal static void DrawPacket(StrokePacket packet)
+        {
+            var brush = ApiMethods.LookupBrushDescriptor(packet.Brush);
+            if (brush == null) return;
+            var canvas = App.Scene.ActiveCanvas;
+            var stroke = new Stroke
+            {
+                m_Type = Stroke.Type.NotCreated,
+                m_IntendedCanvas = canvas,
+                m_BrushGuid = brush.m_Guid,
+                m_BrushScale = packet.Scale,
+                m_BrushSize = packet.Size,
+                m_Color = packet.Color,
+                m_Seed = packet.Seed,
+                m_ControlPoints = packet.Points
+            };
+            CommitStroke(stroke, TrTransform.identity, canvas, false);
+        }
+
+        private static void CommitStroke(Stroke stroke, TrTransform tr, CanvasScript canvas, bool continuation)
+        {
+            stroke.m_ControlPointsToDrop = new bool[stroke.m_ControlPoints.Length];
+            stroke.Recreate(tr, canvas);
+            if (continuation) stroke.m_Flags = SketchMemoryScript.StrokeFlags.IsGroupContinue;
+            SketchMemoryScript.m_Instance.MemoryListAdd(stroke);
+            var undoParent = ApiManager.Instance.ActiveUndo;
+            var cmd = new BrushStrokeCommand(stroke, WidgetManager.m_Instance.ActiveStencil, 123, undoParent);
+            if (undoParent == null) SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
         }
 
         public static List<List<TrTransform>> SvgPathStringToApiPaths(string svgPathString)

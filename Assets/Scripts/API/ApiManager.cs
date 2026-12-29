@@ -24,8 +24,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Threading.Tasks;
-using NativeWebSocket;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -37,22 +35,29 @@ namespace TiltBrush
     {
         public static string WebRequestUserAgent =>
             $"OpenBrush/{Application.version} (https://openbrush.app/)";
+        internal const int DEFAULT_POLLING_LISTENER_TIMEOUT_SECONDS = 300;
         private const string ROOT_API_URL = "/api/v1";
         private const string BASE_USER_SCRIPTS_URL = "/scripts";
         private const string BASE_EXAMPLE_SCRIPTS_URL = "/examplescripts";
+        internal const string POLLING_LISTENER_NOT_REGISTERED_ERROR =
+            "error: polling listener not registered";
         private const string BASE_HTML = @"<!doctype html><html lang='en'>
 <head><meta charset='UTF-8'></head>
 <body>{0}</body></html>";
 
         private FileSystemWatcher m_FileWatcher;
         private string m_UserScriptsPath;
-        private Queue m_RequestedCommandQueue = Queue.Synchronized(new Queue());
+        private readonly IncomingApiQueue m_RequestedCommandQueue = new IncomingApiQueue();
         private Dictionary<string, string> m_CommandStatuses;
-        private Queue m_OutgoingCommandQueue = Queue.Synchronized(new Queue());
-        private List<Uri> m_OutgoingHttpListeners;
-        private Dictionary<Uri, WebSocket> m_OutgoingWebsocketListeners;
-        private Dictionary<Uri, Queue<string>> m_PendingOutgoingWebsocketCommands;
-        private bool m_StoppingOutgoingWebsocketListeners;
+        private readonly Dictionary<Uri, StrokeCommandListener> m_OutgoingApiListeners =
+            new Dictionary<Uri, StrokeCommandListener>();
+        // The HTTP thread can query the longest legacy backlog without enumerating main-thread queues.
+        private volatile int m_OutgoingQueueDepth;
+        private readonly Dictionary<Uri, StrokeListener> m_StrokeListeners = new Dictionary<Uri, StrokeListener>();
+        private readonly Dictionary<Uri, StrokeWebSocket> m_StrokeSockets = new Dictionary<Uri, StrokeWebSocket>();
+        private uint m_StrokeSequence;
+        private PollingListenerRegistry m_PollingListeners;
+        private float m_NextPollingListenerCleanupTime;
         private static ApiManager m_Instance;
         private Dictionary<string, ApiEndpoint> endpoints;
         private byte[] CameraViewPng;
@@ -123,6 +128,8 @@ namespace TiltBrush
 
         void Awake()
         {
+            m_PollingListeners = new PollingListenerRegistry(
+                App.UserConfig.Flags.PollingStrokeListenerTimeoutSeconds);
             m_Instance = this;
             m_UserScriptsPath = Path.Combine(App.UserPath(), "Scripts");
             App.HttpServer.AddHttpHandler($"/help", InfoCallback);
@@ -207,44 +214,6 @@ Success. If you are not automatically redirected, please visit <a href='{success
             m_BrushesJson = JsonConvert.SerializeObject(brushNameList, Formatting.Indented);
         }
 
-        private void OnDestroy()
-        {
-            StopOutgoingWebsocketListeners();
-        }
-
-        private void OnApplicationQuit()
-        {
-            StopOutgoingWebsocketListeners();
-        }
-
-        private void StopOutgoingWebsocketListeners()
-        {
-            m_StoppingOutgoingWebsocketListeners = true;
-            if (m_OutgoingWebsocketListeners == null) return;
-
-            foreach (var listener in m_OutgoingWebsocketListeners)
-            {
-                try
-                {
-#if !UNITY_WEBGL || UNITY_EDITOR
-                    // Cancellation also terminates a connection that has not opened yet.
-                    listener.Value.CancelConnection();
-#else
-                    _ = ObserveOutgoingWebsocketOperation(
-                        listener.Key, () => listener.Value.Close(), "close");
-#endif
-                }
-                catch (Exception exception)
-                {
-                    Debug.LogWarning(
-                        $"[OB_WS_LISTENERS] Unable to close {listener.Key}: {exception.Message}");
-                }
-            }
-
-            m_OutgoingWebsocketListeners.Clear();
-            m_PendingOutgoingWebsocketCommands?.Clear();
-        }
-
         public void ResetBrushTransform()
         {
             // Resets the "turtle" transform back to it's original values
@@ -269,7 +238,58 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
-        private class EnqueuedApiCommand
+        // HTTP uploads and ordinary commands share one FIFO. Reserve a whole batch under the
+        // same lock as publication so other producers cannot interleave commands or overbook it.
+        internal sealed class IncomingApiQueue
+        {
+            private readonly Queue<object> m_Items = new Queue<object>();
+            private int m_StrokeCount;
+            private int m_StrokeBytes;
+
+            internal void Enqueue(EnqueuedApiCommand command)
+            {
+                lock (m_Items) m_Items.Enqueue(command);
+            }
+
+            internal HttpStatusCode EnqueueStrokes(IReadOnlyList<StrokePacket> strokes)
+            {
+                int bytes = 0;
+                foreach (var stroke in strokes) bytes += stroke.QueuedBytes;
+                if (bytes > StrokePacket.MaxBytes || strokes.Count > StrokePacket.MaxStrokes)
+                {
+                    return HttpStatusCode.RequestEntityTooLarge;
+                }
+
+                lock (m_Items)
+                {
+                    if (m_StrokeBytes + bytes > StrokePacket.MaxBytes ||
+                        m_StrokeCount + strokes.Count > StrokePacket.MaxStrokes)
+                    {
+                        return HttpStatusCode.TooManyRequests;
+                    }
+                    foreach (var stroke in strokes) m_Items.Enqueue(stroke);
+                    m_StrokeBytes += bytes;
+                    m_StrokeCount += strokes.Count;
+                    return HttpStatusCode.Accepted;
+                }
+            }
+
+            internal bool TryDequeue(out object item)
+            {
+                lock (m_Items)
+                {
+                    if (!m_Items.TryDequeue(out item)) return false;
+                    if (item is StrokePacket packet)
+                    {
+                        m_StrokeCount--;
+                        m_StrokeBytes -= packet.QueuedBytes;
+                    }
+                    return true;
+                }
+            }
+        }
+
+        internal class EnqueuedApiCommand
         {
             private Guid m_Handle;
             private string m_Command;
@@ -502,6 +522,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
                     }
                 }
             }
+            // HttpServer dispatches to the first matching prefix.
+            App.HttpServer.AddHttpHandler(ROOT_API_URL + "/strokes", ReceiveStrokes);
             App.HttpServer.AddHttpHandler(ROOT_API_URL, ApiCommandCallback);
         }
 
@@ -724,6 +746,44 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
+        private void ReceiveStrokes(HttpListenerContext context)
+        {
+            var request = context.Request;
+            if (request.HttpMethod == "OPTIONS" && App.UserConfig.Flags.EnableApiCorsHeaders)
+            {
+                context.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Content-Encoding");
+                context.Response.StatusCode = (int)HttpStatusCode.NoContent;
+                return;
+            }
+
+            if (request.HttpMethod != "POST") { context.Response.StatusCode = 405; return; }
+            var type = request.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
+            var encoding = request.Headers["Content-Encoding"]?.Trim().ToLowerInvariant();
+            if ((type != StrokePacket.Binary && type != StrokePacket.Json) ||
+                !(string.IsNullOrEmpty(encoding) || encoding == "gzip" || encoding == "identity"))
+            {
+                context.Response.StatusCode = 415;
+                return;
+            }
+            if (request.ContentLength64 > StrokePacket.MaxBytes) { context.Response.StatusCode = 413; return; }
+            try
+            {
+                var strokes = StrokePacket.Read(request.InputStream, type, encoding == "gzip");
+                var status = m_RequestedCommandQueue.EnqueueStrokes(strokes);
+                context.Response.StatusCode = (int)status;
+                if (status == HttpStatusCode.TooManyRequests)
+                {
+                    context.Response.Headers.Add("Retry-After", "1");
+                }
+            }
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is JsonException ||
+                                      e is ArgumentException || e is FormatException || e is OverflowException ||
+                                      e is InvalidCastException)
+            {
+                context.Response.StatusCode = 400;
+            }
+        }
+
         string ApiCommandCallback(HttpListenerRequest request)
         {
             // GET commands
@@ -736,11 +796,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
                 {
                     using (var reader = new StreamReader(body, request.ContentEncoding))
                     {
-                        var formdata = Uri.UnescapeDataString(reader.ReadToEnd());
-                        var formdataCommands = formdata.Replace("+", " ")
-                            .Split('&')
-                            .Where(s => s.Trim().Length > 0)
-                            .ToList();
+                        var formdataCommands = ParseFormCommands(reader.ReadToEnd());
 
                         // TODO also accept JSON
                         commandStrings.AddRange(formdataCommands);
@@ -766,19 +822,31 @@ Success. If you are not automatically redirected, please visit <a href='{success
             return String.Join("\n", responses);
         }
 
+        internal static List<string> ParseFormCommands(string formdata)
+        {
+            return formdata.Split('&')
+                // Keep escapes intact until EnqueueCommand or HandleApiQuery decodes the value.
+                .Select(command => command.Replace("+", "%20"))
+                .Where(command => command.Trim().Length > 0)
+                .ToList();
+        }
+
         private string HandleApiQuery(string commandString)
         {
 
             // API queries are distinct from commands in that they return immediate results and never change the scene
 
             string[] commandPair = commandString.Split(new[] { '=' }, 2);
+            // Debug.Log($"HandleApiQuery: {commandString}");
             if (commandPair.Length < 1) return null;
             switch (commandPair[0])
             {
                 case "quality.get":
                     return ApiMainThreadObserver.QualityStatus;
+                case "query.strokes.format":
+                    return "OBS1";
                 case "query.queue":
-                    return m_OutgoingCommandQueue.Count.ToString();
+                    return m_OutgoingQueueDepth.ToString();
                 case "query.quill.stats":
                     return JsonConvert.SerializeObject(Quill.QuillDiagnostics.LastLoad, Formatting.Indented);
                 case "query.command":
@@ -796,12 +864,32 @@ Success. If you are not automatically redirected, please visit <a href='{success
                     return ApiMainThreadObserver.Instance.SpectatorCamRotation.eulerAngles.ToString();
                 case "query.spectator.target":
                     return ApiMainThreadObserver.Instance.SpectatorCamTargetPosition.ToString();
+                case "query.outgoing.poll":
+                    if (commandPair.Length < 2 || string.IsNullOrEmpty(commandPair[1]))
+                    {
+                        return POLLING_LISTENER_NOT_REGISTERED_ERROR;
+                    }
+                    string clientId = UnityWebRequest.UnEscapeURL(commandPair[1]);
+                    if (string.IsNullOrWhiteSpace(clientId))
+                    {
+                        return POLLING_LISTENER_NOT_REGISTERED_ERROR;
+                    }
+                    List<KeyValuePair<string, string>> commands =
+                        m_PollingListeners.Drain(clientId);
+                    return FormatPollingResponse(commands);
             }
             return "unknown query";
         }
 
-        public bool HasOutgoingListeners =>
-            m_OutgoingHttpListeners is { Count: > 0 } || m_OutgoingWebsocketListeners is { Count: > 0 };
+        internal static string FormatPollingResponse(
+            List<KeyValuePair<string, string>> commands)
+        {
+            if (commands == null) return POLLING_LISTENER_NOT_REGISTERED_ERROR;
+            return string.Join("\n", commands.Select(c => $"{c.Key}={c.Value}"));
+        }
+
+        public bool HasOutgoingListeners => m_OutgoingApiListeners.Count > 0 || m_StrokeListeners.Count > 0 ||
+            m_PollingListeners.HasListeners;
 
         // TODO Find a better home for this. It won't always be API specific
         public CHRFont TextFont
@@ -830,185 +918,107 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         public void EnqueueOutgoingCommands(List<KeyValuePair<string, string>> commands)
         {
-            if (!HasOutgoingListeners) return;
-            foreach (var command in commands)
+            m_PollingListeners.Enqueue(commands);
+            foreach (var listener in m_OutgoingApiListeners.Values)
             {
-                m_OutgoingCommandQueue.Enqueue(command);
-            }
-        }
-
-        public void AddOutgoingHttpListener(Uri uri)
-        {
-            if (m_OutgoingHttpListeners == null) m_OutgoingHttpListeners = new List<Uri>();
-            if (m_OutgoingHttpListeners.Contains(uri)) return;
-            m_OutgoingHttpListeners.Add(uri);
-        }
-
-        public void AddOutgoingWebsocketListener(Uri uri)
-        {
-            if (m_OutgoingWebsocketListeners == null) m_OutgoingWebsocketListeners = new Dictionary<Uri, WebSocket>();
-            if (m_PendingOutgoingWebsocketCommands == null)
-            {
-                m_PendingOutgoingWebsocketCommands = new Dictionary<Uri, Queue<string>>();
-            }
-            if (!m_PendingOutgoingWebsocketCommands.ContainsKey(uri))
-            {
-                m_PendingOutgoingWebsocketCommands[uri] = new Queue<string>();
-            }
-            if (m_OutgoingWebsocketListeners.TryGetValue(uri, out var existing) &&
-                existing.State != WebSocketState.Closed)
-            {
-                return;
-            }
-            var ws = new WebSocket(uri.ToString());
-            // The package reports some connection failures through OnError without faulting Connect.
-            ws.OnError += error =>
-            {
-                if (!m_StoppingOutgoingWebsocketListeners)
+                if (!listener.Commands.TryEnqueue(commands))
                 {
-                    ReportOutgoingWebsocketError(uri, "transport", error);
+                    Debug.LogWarning("Open Brush command listener is falling behind. Dropping a stroke.");
                 }
-            };
-            m_OutgoingWebsocketListeners[uri] = ws;
-            _ = ObserveOutgoingWebsocketOperation(uri, () => ws.Connect(), "connect");
-        }
-
-        private async Task ObserveOutgoingWebsocketOperation(
-            Uri uri, Func<Task> operation, string action)
-        {
-            try
-            {
-                // Invoke inside the try so synchronous and asynchronous failures are observed.
-                await operation();
-            }
-            catch (OperationCanceledException) when (m_StoppingOutgoingWebsocketListeners)
-            {
-                // Native connections are canceled when their owning manager shuts down.
-            }
-            catch (Exception exception)
-            {
-                ReportOutgoingWebsocketError(uri, action, exception.Message);
             }
         }
 
-        private static void ReportOutgoingWebsocketError(Uri uri, string action, string message)
+        public void AddOutgoingCommandListener(Uri uri)
         {
-            Debug.LogWarning($"[OB_WS_OUTCOME] Outgoing listener {uri} failed to {action}: {message}");
+            if (m_OutgoingApiListeners.ContainsKey(uri) && !SocketClosed(uri)) return;
+            var socket = ReplaceStrokeSocket(uri);
+            m_StrokeListeners.Remove(uri);
+            m_OutgoingApiListeners[uri] = new StrokeCommandListener(uri, socket);
+        }
+
+        public void AddStrokeListener(Uri uri, bool json, bool gzip)
+        {
+            // WebSocket message types carry plain JSON text or OBS1 bytes. Gzip is an HTTP encoding.
+            if (StrokeWebSocket.Supports(uri)) gzip = false;
+            if (m_StrokeListeners.TryGetValue(uri, out var old) && old.Json == json &&
+                old.Gzip == gzip && !SocketClosed(uri)) return;
+
+            var socket = ReplaceStrokeSocket(uri);
+            m_OutgoingApiListeners.Remove(uri);
+            m_StrokeListeners[uri] = new StrokeListener(uri, json, gzip, socket);
+        }
+
+        private bool SocketClosed(Uri uri)
+        {
+            return m_StrokeSockets.TryGetValue(uri, out var socket) && socket.Closed;
+        }
+
+        private StrokeWebSocket ReplaceStrokeSocket(Uri uri)
+        {
+            if (!StrokeWebSocket.Supports(uri))
+            {
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                {
+                    throw new ArgumentException("Stroke listeners require http, https, ws or wss.", nameof(uri));
+                }
+                return null;
+            }
+
+            if (m_StrokeSockets.TryGetValue(uri, out var old)) old.Stop();
+            var socket = new StrokeWebSocket(uri);
+            m_StrokeSockets[uri] = socket;
+            return socket;
+        }
+
+        public bool AddPollingCommandListener(string clientId)
+        {
+            return m_PollingListeners.Register(clientId);
+        }
+
+        public bool RemovePollingCommandListener(string clientId)
+        {
+            return m_PollingListeners.Unregister(clientId);
         }
 
         private void OutgoingApiCommand()
         {
-            if (!HasOutgoingListeners) return;
-
-            FlushPendingOutgoingWebsocketCommands();
-
-            KeyValuePair<string, string> command;
-            try
+            List<Uri> closed = null;
+            foreach (var pair in m_StrokeSockets)
             {
-                command = (KeyValuePair<string, string>)m_OutgoingCommandQueue.Dequeue();
+                pair.Value.Update();
+                if (pair.Value.Closed) (closed ??= new List<Uri>()).Add(pair.Key);
             }
-            catch (InvalidOperationException)
+            if (closed != null)
             {
-                return;
-            }
-
-            string cmd = $"{command.Key}={command.Value}";
-            foreach (var httpListenerUrl in m_OutgoingHttpListeners ?? Enumerable.Empty<Uri>())
-            {
-                string uri = $"{httpListenerUrl}?{cmd}";
-                IEnumerator request;
-                if (uri.Length < 512)  // Actually limit is 2083 but let's be conservative
+                foreach (var uri in closed)
                 {
-                    request = GetRequest(uri);
-                }
-                else
-                {
-                    var formData = new Dictionary<string, string>
-                    {
-                        {command.Key, command.Value}
-                    };
-                    request = PostRequest(httpListenerUrl.ToString(), formData);
-                }
-                StartCoroutine(request);
-            }
-
-            foreach (var listener in m_OutgoingWebsocketListeners ??
-                Enumerable.Empty<KeyValuePair<Uri, WebSocket>>())
-            {
-                if (listener.Value.State == WebSocketState.Open)
-                {
-                    _ = ObserveOutgoingWebsocketOperation(
-                        listener.Key, () => listener.Value.SendText(cmd), "send");
-                }
-                else if (listener.Value.State == WebSocketState.Connecting)
-                {
-                    // Bound the startup backlog even if the connection never completes.
-                    Queue<string> pending = m_PendingOutgoingWebsocketCommands[listener.Key];
-                    if (pending.Count >= 256) pending.Dequeue();
-                    pending.Enqueue(cmd);
+                    m_StrokeSockets[uri].Stop();
+                    m_StrokeSockets.Remove(uri);
+                    m_OutgoingApiListeners.Remove(uri);
+                    m_StrokeListeners.Remove(uri);
                 }
             }
-        }
 
-        private void FlushPendingOutgoingWebsocketCommands()
-        {
-            // Snapshot the listeners so failed/disconnected sockets can be removed.
-            foreach (var listener in m_OutgoingWebsocketListeners?.ToArray() ??
-                Array.Empty<KeyValuePair<Uri, WebSocket>>())
+            foreach (var listener in m_StrokeListeners.Values) listener.Update(Time.realtimeSinceStartupAsDouble);
+            int longestQueue = 0;
+            foreach (var listener in m_OutgoingApiListeners.Values)
             {
-#if !UNITY_WEBGL || UNITY_EDITOR
-                // NativeWebSocket buffers incoming frames even without an OnMessage handler.
-                listener.Value.DispatchMessageQueue();
-#endif
-                if (listener.Value.State == WebSocketState.Closed ||
-                    listener.Value.State == WebSocketState.Closing)
-                {
-                    m_PendingOutgoingWebsocketCommands.Remove(listener.Key);
-                    m_OutgoingWebsocketListeners.Remove(listener.Key);
-                    Debug.LogWarning($"[OB_REVIEW_WEBSOCKET] Removed disconnected listener {listener.Key}");
-                    continue;
-                }
-                if (listener.Value.State != WebSocketState.Open) continue;
-
-                Queue<string> pendingCommands = m_PendingOutgoingWebsocketCommands[listener.Key];
-                while (pendingCommands.Count > 0)
-                {
-                    string pendingCommand = pendingCommands.Dequeue();
-                    _ = ObserveOutgoingWebsocketOperation(
-                        listener.Key, () => listener.Value.SendText(pendingCommand), "send");
-                }
+                listener.Update();
+                longestQueue = Math.Max(longestQueue, listener.Commands.Count);
             }
-        }
-
-        IEnumerator GetRequest(string uri)
-        {
-#if  UNITY_EDITOR
-#endif
-            using (UnityWebRequest webRequest = UnityWebRequest.Get(uri))
-            {
-                yield return webRequest.SendWebRequest();
-            }
-        }
-
-        IEnumerator PostRequest(string uri, Dictionary<string, string> formData)
-        {
-            using (UnityWebRequest webRequest = UnityWebRequest.Post(uri, formData))
-            {
-                yield return webRequest.SendWebRequest();
-            }
+            m_OutgoingQueueDepth = longestQueue;
         }
 
         private bool HandleApiCommand()
         {
-            EnqueuedApiCommand command;
-            try
+            if (!m_RequestedCommandQueue.TryDequeue(out var item)) return false;
+            if (item is StrokePacket packet)
             {
-                command = (EnqueuedApiCommand)m_RequestedCommandQueue.Dequeue();
+                // Resolve brush names and touch the canvas only on the main thread.
+                DrawStrokes.DrawPacket(packet);
+                return true;
             }
-            catch (InvalidOperationException)
-            {
-                return false;
-            }
+            var command = (EnqueuedApiCommand)item;
             string result = InvokeEndpointForStatus(() => Instance.InvokeEndpoint(command));
             m_CommandStatuses[command.Handle.ToString()] = result;
             return true;
@@ -1033,8 +1043,30 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
+        private void OnDestroy()
+        {
+            StrokeHttp.CancelAll();
+            StopStrokeSockets();
+        }
+
+        private void OnApplicationQuit()
+        {
+            StopStrokeSockets();
+        }
+
+        private void StopStrokeSockets()
+        {
+            foreach (var socket in m_StrokeSockets.Values) socket.Stop();
+            m_StrokeSockets.Clear();
+        }
+
         private void Update()
         {
+            if (Time.realtimeSinceStartup >= m_NextPollingListenerCleanupTime)
+            {
+                m_PollingListeners.RemoveExpiredListeners();
+                m_NextPollingListenerCleanupTime = Time.realtimeSinceStartup + 1f;
+            }
             HandleApiCommand();
             OutgoingApiCommand();
             UpdateCameraView();
@@ -1174,25 +1206,180 @@ Success. If you are not automatically redirected, please visit <a href='{success
             }
         }
 
-        public void HandleStrokeListeners(IEnumerable<PointerManager.ControlPoint> controlPoints, Guid guid, Color color, float size)
+        public void HandleStrokeListeners(IReadOnlyList<PointerManager.ControlPoint> controlPoints,
+            Guid guid, Color color, float size, float sizeInCanvasSpace, float pointerSize, float scale, int seed)
         {
-            if (!HasOutgoingListeners) return;
+            if (m_OutgoingApiListeners.Count > 0 || m_PollingListeners.HasListeners)
+            {
+                EnqueueOutgoingCommands(BuildStrokeCommands(controlPoints, guid, color, size, sizeInCanvasSpace));
+            }
+            if (m_StrokeListeners.Count > 0 && controlPoints.Count >= 2)
+            {
+                uint sequence = m_StrokeSequence++;
+                byte[] binary = null, json = null;
+                foreach (var listener in m_StrokeListeners.Values)
+                {
+                    if (listener.Json)
+                        listener.Enqueue(json ??= StrokePacket.Encode(controlPoints, guid, color, pointerSize, scale, seed, sequence, true));
+                    else
+                        listener.Enqueue(binary ??= StrokePacket.Encode(controlPoints, guid, color, pointerSize, scale, seed, sequence, false));
+                }
+            }
+        }
+
+        /// size is the normalized brush size. It can't represent every stroke width, so
+        /// sizeInCanvasSpace is also sent: the width in the same units as the control points.
+        internal static List<KeyValuePair<string, string>> BuildStrokeCommands(
+            IEnumerable<PointerManager.ControlPoint> controlPoints, Guid guid, Color color, float size, float sizeInCanvasSpace)
+        {
             var pointsAsStrings = new List<string>();
             foreach (var cp in controlPoints)
             {
                 var pos = cp.m_Pos;
                 var rot = cp.m_Orient.eulerAngles;
-                pointsAsStrings.Add(FormattableString.Invariant($"[{pos.x},{pos.y},{pos.z},{rot.x},{rot.y},{rot.z},{cp.m_Pressure}]"));
+                pointsAsStrings.Add(FormattableString.Invariant(
+                    $"[{pos.x},{pos.y},{pos.z},{rot.x},{rot.y},{rot.z},{cp.m_Pressure}]"));
             }
-            EnqueueOutgoingCommands(
-                new List<KeyValuePair<string, string>>
+            return new List<KeyValuePair<string, string>>
+            {
+                new ("brush.type", guid.ToString()),
+                new ("brush.size.set", size.ToString(CultureInfo.InvariantCulture)),
+                // Must follow brush.size.set, which would otherwise override it
+                new ("brush.size.absolute", sizeInCanvasSpace.ToString(CultureInfo.InvariantCulture)),
+                new ("color.set.rgb", FormattableString.Invariant($"{color.r},{color.g},{color.b}")),
+                new ("draw.stroke", string.Join(",", pointsAsStrings))
+            };
+        }
+
+        internal sealed class PollingListenerRegistry
+        {
+            private sealed class Listener
+            {
+                internal readonly StrokeCommandQueue Commands = new StrokeCommandQueue();
+                internal double LastActivitySeconds;
+            }
+
+            private readonly Dictionary<string, Listener> m_Listeners =
+                new Dictionary<string, Listener>();
+            private readonly object m_Lock = new object();
+            private readonly int m_InactivityTimeoutSeconds;
+            private readonly Func<double> m_GetTimeSeconds;
+
+            internal PollingListenerRegistry(
+                int inactivityTimeoutSeconds = DEFAULT_POLLING_LISTENER_TIMEOUT_SECONDS,
+                Func<double> getTimeSeconds = null)
+            {
+                if (inactivityTimeoutSeconds <= 0)
                 {
-                    new ("brush.type", guid.ToString()),
-                    new ("brush.size.set", size.ToString(CultureInfo.InvariantCulture)),
-                    new ("color.set.rgb", FormattableString.Invariant($"{color.r},{color.g},{color.b}")),
-                    new ("draw.stroke", string.Join(",", pointsAsStrings))
+                    throw new ArgumentOutOfRangeException(nameof(inactivityTimeoutSeconds));
                 }
-            );
+                m_InactivityTimeoutSeconds = inactivityTimeoutSeconds;
+                m_GetTimeSeconds = getTimeSeconds ?? ReadMonotonicSeconds;
+            }
+
+            private static double ReadMonotonicSeconds()
+            {
+                return System.Diagnostics.Stopwatch.GetTimestamp() /
+                    (double)System.Diagnostics.Stopwatch.Frequency;
+            }
+
+            internal bool HasListeners
+            {
+                get
+                {
+                    lock (m_Lock)
+                    {
+                        RemoveExpiredListeners(m_GetTimeSeconds());
+                        return m_Listeners.Count > 0;
+                    }
+                }
+            }
+
+            internal bool Register(string clientId)
+            {
+                if (string.IsNullOrWhiteSpace(clientId)) return false;
+                lock (m_Lock)
+                {
+                    double now = m_GetTimeSeconds();
+                    RemoveExpiredListeners(now);
+                    if (!m_Listeners.TryGetValue(clientId, out Listener listener))
+                    {
+                        listener = new Listener();
+                        m_Listeners.Add(clientId, listener);
+                    }
+                    listener.LastActivitySeconds = now;
+                    return true;
+                }
+            }
+
+            internal bool Unregister(string clientId)
+            {
+                if (string.IsNullOrWhiteSpace(clientId)) return false;
+                lock (m_Lock)
+                {
+                    RemoveExpiredListeners(m_GetTimeSeconds());
+                    return m_Listeners.Remove(clientId);
+                }
+            }
+
+            internal List<KeyValuePair<string, string>> Drain(string clientId)
+            {
+                lock (m_Lock)
+                {
+                    double now = m_GetTimeSeconds();
+                    RemoveExpiredListeners(now);
+                    if (!m_Listeners.TryGetValue(clientId, out Listener listener))
+                    {
+                        return null;
+                    }
+                    listener.LastActivitySeconds = now;
+                    var commands = new List<KeyValuePair<string, string>>(listener.Commands.Count);
+                    while (listener.Commands.Count > 0) commands.Add(listener.Commands.Dequeue());
+                    return commands;
+                }
+            }
+
+            internal void Enqueue(IReadOnlyList<KeyValuePair<string, string>> commands)
+            {
+                lock (m_Lock)
+                {
+                    RemoveExpiredListeners(m_GetTimeSeconds());
+                    foreach (Listener listener in m_Listeners.Values)
+                    {
+                        if (!listener.Commands.TryEnqueue(commands))
+                        {
+                            Debug.LogWarning("Open Brush polling listener is falling behind. Dropping a stroke.");
+                        }
+                    }
+                }
+            }
+
+            internal int RemoveExpiredListeners()
+            {
+                lock (m_Lock)
+                {
+                    return RemoveExpiredListeners(m_GetTimeSeconds());
+                }
+            }
+
+            private int RemoveExpiredListeners(double now)
+            {
+                List<string> expiredIds = null;
+                foreach (var pair in m_Listeners)
+                {
+                    if (now - pair.Value.LastActivitySeconds >= m_InactivityTimeoutSeconds)
+                    {
+                        if (expiredIds == null) expiredIds = new List<string>();
+                        expiredIds.Add(pair.Key);
+                    }
+                }
+                if (expiredIds == null) return 0;
+                foreach (string clientId in expiredIds)
+                {
+                    m_Listeners.Remove(clientId);
+                }
+                return expiredIds.Count;
+            }
         }
 
         // Undo currently only affects stroke creation
