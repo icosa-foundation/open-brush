@@ -13,7 +13,6 @@
 // limitations under the License.
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -103,7 +102,11 @@ namespace TiltBrush
         private readonly Queue<byte[]> m_Pending = new Queue<byte[]>();
         private readonly Uri m_Url;
         private int m_QueuedBytes;
-        private bool m_Sending;
+        private Task<StrokeHttp.Failure> m_Send;
+        private byte[] m_Batch;
+        private int m_BatchBytes;
+        private bool m_Compressed;
+        private double m_RetryAt;
         private const int kMaxQueuedBytes = StrokePacket.MaxBytes;
 
         internal readonly bool Json;
@@ -127,18 +130,46 @@ namespace TiltBrush
             m_QueuedBytes += record.Length;
         }
 
-        internal void Update(MonoBehaviour owner)
+        internal void Update(double now)
         {
-            if (!m_Sending && m_Pending.Count > 0)
+            if (m_Send != null)
             {
-                owner.StartCoroutine(Send());
+                if (!m_Send.IsCompleted) return;
+                var failure = m_Send.Result;
+                m_Send = null;
+                if (failure?.RetryAfter is TimeSpan delay)
+                {
+                    // Only an explicit rejection is safe to retry. Keep the same bytes ahead
+                    // of later strokes and charge their uncompressed size until delivery ends.
+                    m_RetryAt = now + delay.TotalSeconds;
+                }
+                else
+                {
+                    if (failure != null) Debug.LogWarning($"Open Brush stroke delivery failed: {failure.Message}");
+                    m_QueuedBytes -= m_BatchBytes;
+                    m_Batch = null;
+                }
             }
+
+            if (m_Batch == null)
+            {
+                if (m_Pending.Count == 0) return;
+                m_Batch = TakeBatch();
+                m_BatchBytes = m_Batch.Length;
+                m_Compressed = Gzip && m_BatchBytes >= 4096;
+                if (m_Compressed) m_Batch = Compress(m_Batch);
+            }
+            else if (now < m_RetryAt)
+            {
+                return;
+            }
+
+            m_Send = StrokeHttp.Post(m_Url, m_Batch, Json ? StrokePacket.Json : StrokePacket.Binary, m_Compressed);
         }
 
         internal byte[] TakeBatch()
         {
             var first = m_Pending.Dequeue();
-            m_QueuedBytes -= first.Length;
             const int limit = 256 * 1024;
             if (Json || m_Pending.Count == 0 || first.Length + m_Pending.Peek().Length > limit)
             {
@@ -150,30 +181,8 @@ namespace TiltBrush
             {
                 var next = m_Pending.Dequeue();
                 buffer.Write(next, 0, next.Length);
-                m_QueuedBytes -= next.Length;
             }
             return buffer.ToArray();
-        }
-
-        private IEnumerator Send()
-        {
-            m_Sending = true;
-            try
-            {
-                byte[] bytes = TakeBatch();
-                bool compress = Gzip && bytes.Length >= 4096;
-                if (compress) bytes = Compress(bytes);
-                var send = StrokeHttp.Post(m_Url, bytes, Json ? StrokePacket.Json : StrokePacket.Binary, compress);
-                while (!send.IsCompleted) yield return null;
-                if (send.Result != null)
-                {
-                    Debug.LogWarning($"Open Brush stroke delivery failed: {send.Result}");
-                }
-            }
-            finally
-            {
-                m_Sending = false;
-            }
         }
     }
 }

@@ -957,7 +957,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         private void OutgoingApiCommand()
         {
-            foreach (var listener in m_StrokeListeners.Values) listener.Update(this);
+            foreach (var listener in m_StrokeListeners.Values) listener.Update(Time.realtimeSinceStartupAsDouble);
             int longestQueue = 0;
             foreach (var listener in m_OutgoingApiListeners.Values)
             {
