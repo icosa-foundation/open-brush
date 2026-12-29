@@ -690,9 +690,16 @@ Success. If you are not automatically redirected, please visit <a href='{success
         private void ReceiveStrokes(HttpListenerContext context)
         {
             var request = context.Request;
+            if (request.HttpMethod == "OPTIONS" && App.UserConfig.Flags.EnableApiCorsHeaders)
+            {
+                context.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Content-Encoding");
+                context.Response.StatusCode = (int)HttpStatusCode.NoContent;
+                return;
+            }
+
+            if (request.HttpMethod != "POST") { context.Response.StatusCode = 405; return; }
             var type = request.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
             var encoding = request.Headers["Content-Encoding"]?.Trim().ToLowerInvariant();
-            if (request.HttpMethod != "POST") { context.Response.StatusCode = 405; return; }
             if ((type != StrokePacket.Binary && type != StrokePacket.Json) ||
                 !(string.IsNullOrEmpty(encoding) || encoding == "gzip" || encoding == "identity"))
             {
