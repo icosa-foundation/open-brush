@@ -1,4 +1,4 @@
-﻿// Copyright 2021 The Open Brush Authors
+ï»¿// Copyright 2021 The Open Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,6 +15,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
@@ -103,7 +104,7 @@ namespace TiltBrush
                 }
                 else if (paramType.ParameterType == typeof(float))
                 {
-                    paramValue = float.Parse(tokens[tokenIndex++]);
+                    paramValue = float.Parse(tokens[tokenIndex++], CultureInfo.InvariantCulture);
                 }
                 else if (paramType.ParameterType == typeof(int))
                 {
@@ -112,9 +113,9 @@ namespace TiltBrush
                 else if (paramType.ParameterType == typeof(Vector3))
                 {
                     paramValue = new Vector3(
-                        float.Parse(tokens[tokenIndex++]),
-                        float.Parse(tokens[tokenIndex++]),
-                        float.Parse(tokens[tokenIndex++])
+                        float.Parse(tokens[tokenIndex++], CultureInfo.InvariantCulture),
+                        float.Parse(tokens[tokenIndex++], CultureInfo.InvariantCulture),
+                        float.Parse(tokens[tokenIndex++], CultureInfo.InvariantCulture)
                     );
                 }
                 else if (paramType.ParameterType == typeof(bool))

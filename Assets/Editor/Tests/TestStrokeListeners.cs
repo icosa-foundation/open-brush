@@ -132,7 +132,13 @@ namespace TiltBrush
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
                 var commands = ApiManager.BuildStrokeCommands(kPoints, Guid.Empty, Color.red, 1, 2.5f);
-                Assert.AreEqual("2.5", commands.Single(c => c.Key == "brush.size.absolute").Value);
+                var width = commands.Single(c => c.Key == "brush.size.absolute");
+                Assert.AreEqual("2.5", width.Value);
+                var endpoint = new ApiEndpoint(width.Key, "")
+                {
+                    parameterInfo = typeof(ApiMethods).GetMethod(nameof(ApiMethods.BrushSizeAbsolute)).GetParameters()
+                };
+                Assert.AreEqual(2.5f, endpoint.DecodeParams(width.Value).Single());
             }
             finally
             {
