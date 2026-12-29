@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.IO;
@@ -122,6 +123,27 @@ namespace TiltBrush
                 commands.Select(c => c.Key));
             Assert.AreEqual("0.5", commands[1].Value);
             Assert.AreEqual("2.5", commands[2].Value);
+        }
+
+        [Test]
+        public void TestFullListenerDropsWholeStrokeWithoutBlockingOthers()
+        {
+            var slow = new StrokeCommandQueue();
+            var fast = new StrokeCommandQueue();
+            var full = new KeyValuePair<string, string>("a", new string('x', StrokePacket.MaxBytes / 2 - 3));
+            Assert.IsTrue(slow.TryEnqueue(new[] { full }));
+            var stroke = new[]
+            {
+                new KeyValuePair<string, string>("brush.size.absolute", "2.5"),
+                new KeyValuePair<string, string>("draw.stroke", "[0,0,0],[1,1,1]")
+            };
+
+            Assert.IsFalse(slow.TryEnqueue(stroke));
+            Assert.IsTrue(fast.TryEnqueue(stroke));
+            foreach (var command in stroke) Assert.AreEqual(command, fast.Dequeue());
+            Assert.AreEqual(1, slow.Count);
+            Assert.AreEqual(full, slow.Dequeue());
+            Assert.IsTrue(slow.TryEnqueue(stroke));
         }
 
         [Test]

@@ -24,7 +24,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Threading.Tasks;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -50,9 +49,10 @@ namespace TiltBrush
         private string m_UserScriptsPath;
         private Queue m_RequestedCommandQueue = Queue.Synchronized(new Queue());
         private Dictionary<string, string> m_CommandStatuses;
-        private Queue m_OutgoingCommandQueue = Queue.Synchronized(new Queue());
-        private readonly List<Uri> m_OutgoingApiListeners = new List<Uri>();
-        private Task m_OutgoingSends = Task.CompletedTask;
+        private readonly Dictionary<Uri, HttpCommandListener> m_OutgoingApiListeners =
+            new Dictionary<Uri, HttpCommandListener>();
+        // The HTTP thread can query the longest legacy backlog without enumerating main-thread queues.
+        private volatile int m_OutgoingQueueDepth;
         private readonly Dictionary<Uri, StrokeListener> m_StrokeListeners = new Dictionary<Uri, StrokeListener>();
         private uint m_StrokeSequence;
         private PollingListenerRegistry m_PollingListeners;
@@ -794,7 +794,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
                 case "query.strokes.format":
                     return "OBS1";
                 case "query.queue":
-                    return m_OutgoingCommandQueue.Count.ToString();
+                    return m_OutgoingQueueDepth.ToString();
                 case "query.quill.stats":
                     return JsonConvert.SerializeObject(Quill.QuillDiagnostics.LastLoad, Formatting.Indented);
                 case "query.command":
@@ -866,27 +866,28 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         public void EnqueueOutgoingCommands(List<KeyValuePair<string, string>> commands)
         {
-            bool hasOutgoingListeners = m_OutgoingApiListeners.Count > 0;
-            bool hasPollingListeners = m_PollingListeners.HasListeners;
-            if (!hasOutgoingListeners && !hasPollingListeners) return;
-            foreach (var command in commands)
+            m_PollingListeners.Enqueue(commands);
+            foreach (var listener in m_OutgoingApiListeners.Values)
             {
-                if (hasPollingListeners) m_PollingListeners.Enqueue(command);
-                if (hasOutgoingListeners) m_OutgoingCommandQueue.Enqueue(command);
+                if (!listener.Commands.TryEnqueue(commands))
+                {
+                    Debug.LogWarning("Open Brush HTTP command listener is falling behind. Dropping a stroke.");
+                }
             }
         }
 
         public void AddOutgoingCommandListener(Uri uri)
         {
             m_StrokeListeners.Remove(uri);
-            if (m_OutgoingApiListeners.Contains(uri)) return;
-            m_OutgoingApiListeners.Add(uri);
+            if (!m_OutgoingApiListeners.ContainsKey(uri))
+            {
+                m_OutgoingApiListeners.Add(uri, new HttpCommandListener(uri));
+            }
         }
 
         public void AddStrokeListener(Uri uri, bool json, bool gzip)
         {
             m_OutgoingApiListeners.Remove(uri);
-            if (m_OutgoingApiListeners.Count == 0) m_OutgoingCommandQueue.Clear();
             if (!m_StrokeListeners.TryGetValue(uri, out var old) || old.Json != json || old.Gzip != gzip)
             {
                 m_StrokeListeners[uri] = new StrokeListener(uri, json, gzip);
@@ -906,38 +907,13 @@ Success. If you are not automatically redirected, please visit <a href='{success
         private void OutgoingApiCommand()
         {
             foreach (var listener in m_StrokeListeners.Values) listener.Update(this);
-            // A stroke depends on the brush, size and color commands before it, so keep them in order.
-            if (m_OutgoingCommandQueue.Count == 0 || !m_OutgoingSends.IsCompleted) return;
-
-            KeyValuePair<string, string> command;
-            try
+            int longestQueue = 0;
+            foreach (var listener in m_OutgoingApiListeners.Values)
             {
-                command = (KeyValuePair<string, string>)m_OutgoingCommandQueue.Dequeue();
+                listener.Update();
+                longestQueue = Math.Max(longestQueue, listener.Commands.Count);
             }
-            catch (InvalidOperationException)
-            {
-                return;
-            }
-
-            var sends = new List<Task>();
-            foreach (var listenerUrl in m_OutgoingApiListeners)
-            {
-                string getUri = $"{listenerUrl}?{command.Key}={command.Value}";
-                if (getUri.Length < 512)  // Actually limit is 2083 but let's be conservative
-                {
-                    sends.Add(StrokeHttp.Get(new Uri(getUri)));
-                }
-                else
-                {
-                    var formData = new Dictionary<string, string>
-                    {
-                        {command.Key, command.Value}
-                    };
-                    sends.Add(StrokeHttp.Post(listenerUrl, UnityWebRequest.SerializeSimpleForm(formData),
-                        "application/x-www-form-urlencoded"));
-                }
-            }
-            m_OutgoingSends = Task.WhenAll(sends);
+            m_OutgoingQueueDepth = longestQueue;
         }
 
         private bool HandleApiCommand()
@@ -1182,8 +1158,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
         {
             private sealed class Listener
             {
-                internal readonly Queue<KeyValuePair<string, string>> Commands =
-                    new Queue<KeyValuePair<string, string>>();
+                internal readonly StrokeCommandQueue Commands = new StrokeCommandQueue();
                 internal double LastActivitySeconds;
             }
 
@@ -1261,21 +1236,23 @@ Success. If you are not automatically redirected, please visit <a href='{success
                         return null;
                     }
                     listener.LastActivitySeconds = now;
-                    var commands =
-                        new List<KeyValuePair<string, string>>(listener.Commands);
-                    listener.Commands.Clear();
+                    var commands = new List<KeyValuePair<string, string>>(listener.Commands.Count);
+                    while (listener.Commands.Count > 0) commands.Add(listener.Commands.Dequeue());
                     return commands;
                 }
             }
 
-            internal void Enqueue(KeyValuePair<string, string> command)
+            internal void Enqueue(IReadOnlyList<KeyValuePair<string, string>> commands)
             {
                 lock (m_Lock)
                 {
                     RemoveExpiredListeners(m_GetTimeSeconds());
                     foreach (Listener listener in m_Listeners.Values)
                     {
-                        listener.Commands.Enqueue(command);
+                        if (!listener.Commands.TryEnqueue(commands))
+                        {
+                            Debug.LogWarning("Open Brush polling listener is falling behind. Dropping a stroke.");
+                        }
                     }
                 }
             }

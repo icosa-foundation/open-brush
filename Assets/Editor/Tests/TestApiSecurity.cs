@@ -528,7 +528,7 @@ namespace TiltBrush
             double now = 0;
             var listeners = new ApiManager.PollingListenerRegistry(10, () => now);
             listeners.Register("client");
-            listeners.Enqueue(new KeyValuePair<string, string>("old", "command"));
+            listeners.Enqueue(new[] { new KeyValuePair<string, string>("old", "command") });
 
             now = 10;
             Assert.AreEqual(1, listeners.RemoveExpiredListeners());
@@ -548,7 +548,7 @@ namespace TiltBrush
 
             now = 9;
             Assert.IsEmpty(listeners.Drain("active"));
-            listeners.Enqueue(new KeyValuePair<string, string>("new", "command"));
+            listeners.Enqueue(new[] { new KeyValuePair<string, string>("new", "command") });
             now = 10;
             Assert.AreEqual(1, listeners.RemoveExpiredListeners());
             Assert.IsNull(listeners.Drain("abandoned"));
@@ -561,7 +561,7 @@ namespace TiltBrush
             double now = 0;
             var listeners = new ApiManager.PollingListenerRegistry(10, () => now);
             listeners.Register("client");
-            listeners.Enqueue(new KeyValuePair<string, string>("retained", "command"));
+            listeners.Enqueue(new[] { new KeyValuePair<string, string>("retained", "command") });
 
             now = 9;
             Assert.IsTrue(listeners.Register("client"));
@@ -603,13 +603,13 @@ namespace TiltBrush
         {
             var listeners = new ApiManager.PollingListenerRegistry();
             Assert.IsTrue(listeners.Register("first-client"));
-            listeners.Enqueue(new KeyValuePair<string, string>("old", "command"));
+            listeners.Enqueue(new[] { new KeyValuePair<string, string>("old", "command") });
             Assert.IsTrue(listeners.Unregister("first-client"));
 
             Assert.IsTrue(listeners.Register("second-client"));
             Assert.IsEmpty(listeners.Drain("second-client"));
 
-            listeners.Enqueue(new KeyValuePair<string, string>("new", "command"));
+            listeners.Enqueue(new[] { new KeyValuePair<string, string>("new", "command") });
             var commands = listeners.Drain("second-client");
             Assert.AreEqual(1, commands.Count);
             Assert.AreEqual("new", commands[0].Key);

@@ -17,10 +17,75 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace TiltBrush
 {
+    // Admit a complete stroke at once so a full queue never splits its settings from draw.stroke.
+    internal sealed class StrokeCommandQueue
+    {
+        private readonly Queue<KeyValuePair<string, string>> m_Commands = new Queue<KeyValuePair<string, string>>();
+        private long m_QueuedBytes;
+
+        internal int Count => m_Commands.Count;
+
+        private static long Size(KeyValuePair<string, string> command)
+        {
+            // Budget the UTF-16 command text, including '=' and a line separator.
+            return (command.Key.Length + (long)command.Value.Length + 2) * sizeof(char);
+        }
+
+        internal bool TryEnqueue(IReadOnlyList<KeyValuePair<string, string>> commands)
+        {
+            long bytes = m_QueuedBytes;
+            foreach (var command in commands) bytes += Size(command);
+            if (bytes > StrokePacket.MaxBytes) return false;
+
+            foreach (var command in commands) m_Commands.Enqueue(command);
+            m_QueuedBytes = bytes;
+            return true;
+        }
+
+        internal KeyValuePair<string, string> Dequeue()
+        {
+            var command = m_Commands.Dequeue();
+            m_QueuedBytes -= Size(command);
+            return command;
+        }
+    }
+
+    internal sealed class HttpCommandListener
+    {
+        private readonly Uri m_Url;
+        private Task m_Send = Task.CompletedTask;
+        internal readonly StrokeCommandQueue Commands = new StrokeCommandQueue();
+
+        internal HttpCommandListener(Uri url)
+        {
+            m_Url = url;
+        }
+
+        internal void Update()
+        {
+            if (Commands.Count == 0 || !m_Send.IsCompleted) return;
+
+            var command = Commands.Dequeue();
+            string getUri = $"{m_Url}?{command.Key}={command.Value}";
+            if (getUri.Length < 512)
+            {
+                m_Send = StrokeHttp.Get(new Uri(getUri));
+            }
+            else
+            {
+                var formData = new Dictionary<string, string> { { command.Key, command.Value } };
+                m_Send = StrokeHttp.Post(m_Url, UnityWebRequest.SerializeSimpleForm(formData),
+                    "application/x-www-form-urlencoded");
+            }
+        }
+    }
+
     internal sealed class StrokeListener
     {
         internal static byte[] Compress(byte[] bytes)

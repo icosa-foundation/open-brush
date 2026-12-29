@@ -3,7 +3,10 @@
 Register a listener with `listenfor.strokes.poll=<client-id>`, then retrieve its
 completed-stroke commands with
 `GET /api/v1?query.outgoing.poll=<url-encoded-client-id>`. Encode the client ID as
-one URL parameter value. Each listener has its own queue; polling drains that queue.
+one URL parameter value. Each listener has its own queue. Polling drains that queue.
+Each stroke includes `brush.size.absolute` after `brush.size.set`, giving its canvas-space width.
+Each queue holds up to 16 MiB of UTF-16 command text. When a complete new stroke
+would exceed this limit, Open Brush drops that stroke for that listener and logs a warning.
 
 Registrations expire after **300 seconds without a successful poll or
 registration request**. Empty successful polls also renew the lease. Generating
