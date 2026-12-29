@@ -1,4 +1,4 @@
-ï»¿// Copyright 2020 The Tilt Brush Authors
+Ã¯Â»Â¿// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -151,6 +151,11 @@ namespace TiltBrush
 
         public event Action<TiltBrush.BrushDescriptor> OnBrushChange = delegate { };
 
+        private float NormalizeBrushSize(float size, Vector2 range)
+        {
+            return Mathf.InverseLerp(_FromRadius(range.x), _FromRadius(range.y), _FromRadius(size));
+        }
+
         float _FromRadius(float x)
         {
             switch (DevOptions.I.BrushLerp)
@@ -181,12 +186,7 @@ namespace TiltBrush
         /// On set, values outside of the range [0,1] are clamped.
         public float BrushSize01
         {
-            get
-            {
-                float min = _FromRadius(m_BrushSizeRange.x);
-                float max = _FromRadius(m_BrushSizeRange.y);
-                return Mathf.InverseLerp(min, max, _FromRadius(BrushSizeAbsolute));
-            }
+            get => NormalizeBrushSize(BrushSizeAbsolute, m_BrushSizeRange);
             set
             {
                 float min = _FromRadius(m_BrushSizeRange.x);
@@ -1055,7 +1055,8 @@ namespace TiltBrush
         /// Pass a Canvas parent, and a transform in that canvas's space.
         /// If overrideDesc passed, use that for the visuals -- m_CurrentBrush does not change.
         public void CreateNewLine(CanvasScript canvas, TrTransform xf_CS,
-                                  ParametricStrokeCreator creator, BrushDescriptor overrideDesc = null)
+                                  ParametricStrokeCreator creator, BrushDescriptor overrideDesc = null,
+                                  bool applySizeJitter = true)
         {
             // If straightedge is enabled, we may have a minimum size requirement.
             // Initialize parametric stroke creator for our type of straightedge.
@@ -1074,7 +1075,7 @@ namespace TiltBrush
             m_LineLength_CS = 0.0f;
 
             float jitteredBrushSize = m_CurrentBrushSize;
-            if (PointerManager.m_Instance.JitterEnabled)
+            if (applySizeJitter && PointerManager.m_Instance.JitterEnabled)
             {
                 jitteredBrushSize = PointerManager.m_Instance.GenerateJitteredSize(desc, m_CurrentBrushSize);
             }
@@ -1159,9 +1160,9 @@ namespace TiltBrush
                         m_ControlPoints,
                         CurrentBrush.m_Guid,
                         m_CurrentColor,
-                        BrushSize01,
-                        m_CurrentBrushSize * m_CurrentLine.StrokeScale,
-                        m_CurrentBrushSize, m_CurrentLine.StrokeScale, m_CurrentLine.RandomSeed
+                        NormalizeBrushSize(m_CurrentLine.BaseSize_PS, m_BrushSizeRange),
+                        m_CurrentLine.BaseSize_LS,
+                        m_CurrentLine.BaseSize_PS, m_CurrentLine.StrokeScale, m_CurrentLine.RandomSeed
                     );
                 }
                 else
@@ -1169,11 +1170,8 @@ namespace TiltBrush
                     // Playback
                     var brush = BrushCatalog.m_Instance.GetBrush(rMemoryObjectForPlayback.m_BrushGuid);
 
-                    var size = Mathf.InverseLerp(
-                        _FromRadius(brush.m_BrushSizeRange.x),
-                        _FromRadius(brush.m_BrushSizeRange.y),
-                        _FromRadius(rMemoryObjectForPlayback.m_BrushSize)
-                    ) * rMemoryObjectForPlayback.m_BrushScale;
+                    var size = NormalizeBrushSize(rMemoryObjectForPlayback.m_BrushSize,
+                        brush.m_BrushSizeRange) * rMemoryObjectForPlayback.m_BrushScale;
 
                     ApiManager.Instance.HandleStrokeListeners(
                         rMemoryObjectForPlayback.m_ControlPoints,
@@ -1212,7 +1210,7 @@ namespace TiltBrush
                     SketchMemoryScript.m_Instance.MemorizeBatchedBrushStroke(
                         subset, m_CurrentColor,
                         m_CurrentBrush.m_Guid,
-                        m_CurrentBrushSize,
+                        m_CurrentLine.BaseSize_PS,
                         m_CurrentLine.StrokeScale,
                         m_ControlPoints, strokeFlags,
                         WidgetManager.m_Instance.ActiveStencil,
@@ -1257,7 +1255,7 @@ namespace TiltBrush
                     SketchMemoryScript.m_Instance.MemorizeBrushStroke(
                         m_CurrentLine, m_CurrentColor,
                         m_CurrentBrush.m_Guid,
-                        m_CurrentBrushSize,
+                        m_CurrentLine.BaseSize_PS,
                         m_CurrentLine.StrokeScale,
                         m_ControlPoints, strokeFlags,
                         WidgetManager.m_Instance.ActiveStencil, m_LineLength_CS,
@@ -1337,7 +1335,8 @@ namespace TiltBrush
             m_CurrentBrushSize = stroke.m_BrushSize;
             m_CurrentPressure = cp0.m_Pressure;
             m_CurrentColor = stroke.m_Color;
-            CreateNewLine(canvas, xf_CS, null);
+            // Saved sizes already include any jitter applied when the stroke was painted.
+            CreateNewLine(canvas, xf_CS, null, applySizeJitter: false);
             m_CurrentLine.SetIsLoading();
             m_CurrentLine.RandomSeed = stroke.m_Seed;
             m_CurrentLine.SetStrokeData(stroke);
