@@ -74,8 +74,8 @@ namespace TiltBrush
         private string m_ListedMotion;
         private bool m_BrowseMotions;
         private UnityEngine.Localization.Locale m_ClipLocale;
-        private bool m_RigLayout;
-        private readonly Dictionary<Transform, Vector3> m_DefaultPositions = new Dictionary<Transform, Vector3>();
+        private (bool rigged, bool path) m_RigLayout;
+        private readonly Dictionary<Transform, (Vector3 position, Vector3 scale)> m_DefaultLayout = new();
         private bool m_ConvertingImm;
         private bool? m_PlaybackIconShowingPause;
         private ModelPlaybackController SelectedPlayback => m_SelectedModelWidget != null &&
@@ -191,11 +191,11 @@ namespace TiltBrush
                 m_BoneControls.SetActive(rigged && CurrentMode == Mode.Bones);
                 m_SkinControls.SetActive(rigged && CurrentMode == Mode.Skin);
                 m_FrameSteps.SetActive(rigged && supported);
-                SetRigLayout(rigged);
             }
             bool available = supported && !playback.IsRestoring;
             bool brokenApart = m_SelectedModelWidget != null && m_SelectedModelWidget.gameObject.activeInHierarchy &&
                 m_SelectedModelWidget.Model != null && !string.IsNullOrEmpty(m_SelectedModelWidget.Subtree);
+            if (m_RigControls) SetRigLayout(rigged, rigged && brokenApart);
             if (m_ModelControls != null) m_ModelControls.SetActive(m_FlyoutActive && (supported || brokenApart || rigged));
             if (rigged && m_RigControls.activeInHierarchy)
             {
@@ -383,27 +383,33 @@ namespace TiltBrush
                 : $"{(int)time.TotalMinutes}:{time.Seconds:00}.{time.Milliseconds / 100}";
         }
 
-        private void SetRigLayout(bool rigged)
+        private void SetRigLayout(bool rigged, bool path)
         {
-            if (m_RigLayout == rigged) return;
-            m_RigLayout = rigged;
-            void Position(Transform target, float x, float y)
+            if (m_RigLayout == (rigged, path)) return;
+            m_RigLayout = (rigged, path);
+            void Place(Transform target, float x, float y, float scale = 1)
             {
                 if (!target) return;
-                if (!m_DefaultPositions.ContainsKey(target)) m_DefaultPositions.Add(target, target.localPosition);
-                var original = m_DefaultPositions[target];
-                target.localPosition = rigged ? new Vector3(x, y, original.z) : original;
+                if (!m_DefaultLayout.TryGetValue(target, out var original))
+                {
+                    original = (target.localPosition, target.localScale);
+                    m_DefaultLayout.Add(target, original);
+                }
+                target.localPosition = rigged ? new Vector3(x, y, original.position.z) : original.position;
+                target.localScale = original.scale * (rigged ? scale : 1);
             }
-            Position(m_AnimationSelector.transform, 0, -.33f);
-            Position(m_Scrubber.transform, 0, -.55f);
-            Position(m_PlaybackButtonsRoot.transform, 0, -.78f);
-            // The time label has a top-left pivot. Center it between the frame buttons.
-            var timeRect = m_PlaybackTime.rectTransform;
-            var center = Vector3.Scale(timeRect.rect.center, timeRect.localScale);
-            Position(timeRect, -center.x, -.14f - center.y);
-            Position(m_LoopToggle.transform, .55f, -.78f);
-            Position(m_VolumeSlider.transform, 0, .15f);
-            Position(m_SpatialBlendToggle.transform, 0, .43f);
+
+            // Leave a header for the path of a separated model part. Scale the whole
+            // rig group uniformly so its captions, buttons and hit areas stay aligned.
+            Place(m_RigControls.transform, 0, path ? -.084f : 0, path ? .9f : 1);
+            Place(m_PlaybackTime.transform, 0, path ? -.21f : -.157f);
+            Place(m_AnimationSelector.transform, 0, path ? -.388f : -.34f);
+            Place(m_Scrubber.transform, 0, path ? -.577f : -.55f);
+            // The transport shares its row with Save on the left and Loop on the right.
+            Place(m_PlaybackButtonsRoot.transform, -.05f, -.79f, .83f);
+            Place(m_LoopToggle.transform, .36f, -.79f);
+            Place(m_VolumeSlider.transform, 0, .15f);
+            Place(m_SpatialBlendToggle.transform, -.18f, .43f);
         }
 
         private void RefreshAnimationSelector(ModelPlaybackController playback, bool supported, bool browse)
