@@ -155,7 +155,7 @@ namespace TiltBrush
                         Location = elem.Key.location,
                         ImmSketch = NativeImmImport.IsSketchLocation(elem.Key.location),
                         AssetFormat = elem.Key.assetFormat,
-                    LegacyFbx = elem.Key.legacyFbx,
+                        LegacyFbx = elem.Key.legacyFbx,
                         SplitMeshPaths = modelSplitsMap[elem.Key].m_SplitMeshPaths?.ToList(),
                         NotSplittableMeshPaths = modelSplitsMap[elem.Key].m_NotSplittableMeshPaths?.ToList(),
                     };
