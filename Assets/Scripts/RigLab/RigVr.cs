@@ -43,20 +43,42 @@ namespace TiltBrush
             if (poseEnabled && (rig == null || !rig.Live)) EndPose();
         }
 
-        void DrawVrBones()
+        void DrawSkeletons()
         {
-            bool binding = (PickingBone || showBindingTarget) && RigidBinding && rig.Live;
-            if (!Posing && !binding)
+            bool any = false;
+            // The open desktop editor already draws its own interactive skeleton.
+            if (App.CurrentState == App.AppState.Standard && (NativePanels || !open))
             {
-                if (skeleton != null && skeleton.obj.activeSelf)
+                bool binding = (PickingBone || showBindingTarget) && RigidBinding;
+                foreach (var model in rigs)
                 {
-                    skeleton.obj.SetActive(false);
-                    chain.obj.SetActive(false);
-                    selection.obj.SetActive(false);
-                    contour.obj.SetActive(false);
+                    bool posing = model == rig && Posing;
+                    bool picking = model == rig && binding;
+                    if ((!model.ShowBones && !posing && !picking) || !model.Live) continue;
+                    if (!any) BeginSkeletons(binding);
+                    any = true;
+                    DrawSkeleton(model, posing, picking);
                 }
-                return;
             }
+
+            if (any)
+            {
+                contour.Flush();
+                skeleton.Flush();
+                chain.Flush();
+                selection.Flush();
+            }
+            else if (skeleton != null && skeleton.obj.activeSelf)
+            {
+                skeleton.obj.SetActive(false);
+                chain.obj.SetActive(false);
+                selection.obj.SetActive(false);
+                contour.obj.SetActive(false);
+            }
+        }
+
+        void BeginSkeletons(bool binding)
+        {
             if (skeleton == null)
             {
                 contour = new RigLines(transform, "Rig outline", new Color(0, 0, 0, .92f), true);
@@ -66,22 +88,26 @@ namespace TiltBrush
                 selection = new RigLines(transform, "Selected joints", Color.white, true);
                 selection.material.renderQueue = 3973;
             }
-            int target = binding ? (PickingBone ? candidateBone : rig.Selected) : -1;
             selection.material.color = binding ? Color.cyan : Color.white;
             skeleton.obj.SetActive(true);
             chain.obj.SetActive(true);
             selection.obj.SetActive(true);
             contour.obj.SetActive(true);
-            float radius = Mathf.Clamp((Eye.transform.position - rig.widget.transform.position).magnitude * .0047f, .012f, .07f);
-            for (int i = 0; i < rig.joints.Count; i++)
+        }
+
+        void DrawSkeleton(RigModel model, bool posing, bool binding)
+        {
+            int target = binding ? (PickingBone ? candidateBone : model.Selected) : -1;
+            float radius = Mathf.Clamp((Eye.transform.position - model.widget.transform.position).magnitude * .0047f, .012f, .07f);
+            for (int i = 0; i < model.joints.Count; i++)
             {
-                var j = rig.joints[i];
+                var j = model.joints[i];
                 if (!j.bone)
                     continue;
-                bool marked = binding ? i == target : rig == pickedModel && picked.Contains(i);
-                bool hover = !binding && rig == hoverModel && hovered.Contains(i);
-                // After confirmation keep only the target and its outgoing segments visible.
-                bool targetOnly = binding && !PickingBone;
+                bool marked = binding ? i == target : posing && model == pickedModel && picked.Contains(i);
+                bool hover = !binding && posing && model == hoverModel && hovered.Contains(i);
+                // Keep the full guide visible if requested, even after confirming a rigid target.
+                bool targetOnly = binding && !PickingBone && !model.ShowBones;
                 if (targetOnly && !marked && j.parent != target) continue;
                 var lines = marked ? selection : j.dynamic ? chain : skeleton;
                 float dot = radius * (marked ? 1.75f : hover ? 1.25f : 1);
@@ -90,13 +116,13 @@ namespace TiltBrush
                     contour.Dot(j.bone.position, dot + radius * .5f);
                     lines.Dot(j.bone.position, dot);
                 }
-                if (j.parent >= 0 && (!targetOnly || j.parent == target) && j.skirt == rig.joints[j.parent].skirt)
+                if (j.parent >= 0 && (!targetOnly || j.parent == target) && j.skirt == model.joints[j.parent].skirt)
                 {
-                    bool lit = binding ? j.parent == target : rig == pickedModel && picked.Contains(j.parent);
+                    bool lit = binding ? j.parent == target : posing && model == pickedModel && picked.Contains(j.parent);
                     var shaft = lit ? selection : j.dynamic ? chain : skeleton;
                     float width = radius * (lit ? .64f : .25f);
-                    contour.Tube(rig.joints[j.parent].bone.position, j.bone.position, width + radius * .28f);
-                    shaft.Tube(rig.joints[j.parent].bone.position, j.bone.position, width);
+                    contour.Tube(model.joints[j.parent].bone.position, j.bone.position, width + radius * .28f);
+                    shaft.Tube(model.joints[j.parent].bone.position, j.bone.position, width);
                 }
                 if (marked || hover)
                 {
@@ -106,10 +132,6 @@ namespace TiltBrush
                     selection.Ring(j.bone.position, eye.right, eye.up, ring, radius * .25f);
                 }
             }
-            contour.Flush();
-            skeleton.Flush();
-            chain.Flush();
-            selection.Flush();
         }
     }
 }

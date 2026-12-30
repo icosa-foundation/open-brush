@@ -4952,6 +4952,10 @@ MonoBehaviour:
     m_Localized: "Eingebettet"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800313
+    m_Localized: "Knochen anzeigen"
+    m_Metadata:
+      m_Items: []
   - m_Id: 569900000000700002
     m_Localized: "Wenn ausgeschaltet, ber\u00fchre Daumen und Zeigefinger, um ein hervorgehobenes Objekt zu greifen oder im freien Raum zu malen."
     m_Metadata:

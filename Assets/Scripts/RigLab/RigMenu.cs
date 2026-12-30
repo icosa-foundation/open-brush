@@ -258,8 +258,10 @@ namespace TiltBrush
                             ToggleStrokePick();
                         if (Button(R(204, 304, 174, 36), $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig.strokeSkin?.Count ?? 0})"))
                             UnbindStrokes();
-                        if (Button(R(18, 350, 360, 36), RigText.Get("RIGLAB_SKIN_SHOW"), rig.strokeSkin?.Hidden != true))
-                            SetCharacterVisible(rig.StrokeSkin.Hidden);
+                        if (Button(R(18, 350, 174, 36), RigText.Get("RIGLAB_SKIN_SHOW"), CharacterVisible))
+                            SetCharacterVisible(!CharacterVisible);
+                        if (Button(R(204, 350, 174, 36), RigText.Get("RIGLAB_SHOW_BONES"), BonesVisible))
+                            SetBonesVisible(!BonesVisible);
                         if (PickingStroke)
                             Label(R(18, 395, 360, 50), RigText.Get("RIGLAB_SKIN_PICK_HINT"), 14, Light);
                         else if (BoneBinding)

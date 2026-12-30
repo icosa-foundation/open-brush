@@ -6102,6 +6102,10 @@ MonoBehaviour:
     m_Localized: "\u5185\u5d4c"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800313
+    m_Localized: "\u663e\u793a\u9aa8\u9abc"
+    m_Metadata:
+      m_Items: []
   - m_Id: 569900000000800310
     m_Localized: 反转风向
     m_Metadata:

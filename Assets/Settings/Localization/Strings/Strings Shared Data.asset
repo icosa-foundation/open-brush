@@ -5603,6 +5603,10 @@ MonoBehaviour:
     m_Key: RIGLAB_EMBEDDED
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800313
+    m_Key: RIGLAB_SHOW_BONES
+    m_Metadata:
+      m_Items: []
   - m_Id: 569900000000800310
     m_Key: RIGLAB_REVERSE_WIND
     m_Metadata:

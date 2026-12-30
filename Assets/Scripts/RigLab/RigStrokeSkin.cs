@@ -21,6 +21,14 @@ namespace TiltBrush
         internal string TargetBone => rig?.Current.label;
         internal int BoundStrokeCount => rig?.strokeSkin?.Count ?? 0;
         internal bool CharacterVisible => rig?.strokeSkin?.Hidden != true;
+        internal bool BonesVisible => rig?.ShowBones == true;
+
+        internal void SetBonesVisible(bool visible)
+        {
+            if (rig == null || rig.ShowBones == visible) return;
+            rig.ShowBones = visible;
+            NotifySkinChanged();
+        }
 
         internal void NotifySkinChanged()
         {

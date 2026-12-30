@@ -18,6 +18,7 @@ namespace TiltBrush
         float azimuth, elevation;
         Rect control;
         bool showBones = true;
+        bool DesktopBonesVisible => skinMenu ? BonesVisible : showBones;
         static readonly Color[] Axis = { Color.white, Hex(0xc8c8c8), Hex(0x969696) };
         Vector2 Pointer
         {
@@ -97,7 +98,10 @@ namespace TiltBrush
                     if (k.fKey.wasPressedThisFrame)
                         FaceView();
                     if (k.bKey.wasPressedThisFrame)
-                        showBones = !showBones;
+                    {
+                        if (skinMenu) SetBonesVisible(!BonesVisible);
+                        else showBones = !showBones;
+                    }
                 }
             }
             var mouse = Mouse.current;
@@ -130,7 +134,7 @@ namespace TiltBrush
                     BeginDrag(Drag.Pan, default);
                 else if (mouse.leftButton.wasPressedThisFrame && PickingStroke)
                     PickStroke(Eye.ScreenPointToRay(mouse.position.ReadValue()));
-                else if (mouse.leftButton.wasPressedThisFrame && showBones && !bookOpen)
+                else if (mouse.leftButton.wasPressedThisFrame && DesktopBonesVisible && !bookOpen)
                     PickBone(p);
             }
             if (drag == Drag.None)
@@ -284,7 +288,7 @@ namespace TiltBrush
         }
         void DrawBones()
         {
-            if (Event.current.type != EventType.Repaint || !showBones || !rig.Live)
+            if (Event.current.type != EventType.Repaint || !DesktopBonesVisible || !rig.Live)
                 return;
             foreach (var j in rig.joints)
             {

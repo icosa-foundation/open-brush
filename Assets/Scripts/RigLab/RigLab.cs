@@ -85,8 +85,7 @@ namespace TiltBrush
             if (open)
                 Cursor.visible = true;
             Tick();
-            if (NativePanels)
-                DrawVrBones();
+            DrawSkeletons();
         }
         void OnGUI()
         {

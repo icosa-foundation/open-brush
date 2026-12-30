@@ -4896,6 +4896,10 @@ MonoBehaviour:
     m_Localized: "Int\u00e9gr\u00e9s"
     m_Metadata:
       m_Items: []
+  - m_Id: 569900000000800313
+    m_Localized: "Afficher les os"
+    m_Metadata:
+      m_Items: []
   - m_Id: 569900000000700002
     m_Localized: "Si cette option est d\u00e9sactiv\u00e9e, pincez un objet en surbrillance pour le saisir ou pincez dans le vide pour peindre."
     m_Metadata:

@@ -72,6 +72,8 @@ namespace TiltBrush
         public Vector3 Direction = new Vector3(.95f, .16f, -.25f).normalized;
         public int Hits;
         public int ColliderCount => body.Count;
+        // A per-instance painting guide, independent of pose editing and sketch data.
+        internal bool ShowBones;
         public bool HasMetadata;
         public bool Live => widget && widget.gameObject.activeInHierarchy && joints.Count > 0 && joints[0].bone;
         static readonly string[] DynamicWords = { "hair", "braid", "tail", "ponytail", "skirt", "ribbon", "scarf", "mantle", "cape", "tassel", "cloth", "sleeve", "spring", "jiggle", "sway", "耳飾", "髪", "发辫", "头发", "尾巴", "尻尾", "裙", "飘带", "マント", "スカート", "머리카락", "꼬리" };

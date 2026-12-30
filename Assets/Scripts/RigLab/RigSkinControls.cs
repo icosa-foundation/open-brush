@@ -17,6 +17,7 @@ namespace TiltBrush
         [SerializeField] private TextActionButton m_Unbind;
         [SerializeField] private TextMeshPro m_UnbindCaption;
         [SerializeField] private ActionToggleButton m_ShowCharacter;
+        [SerializeField] private ActionToggleButton m_ShowBones;
         [SerializeField] private LocalizedString m_SurfaceLabel;
         [SerializeField] private LocalizedString m_RigidLabel;
         [SerializeField] private LocalizedString m_BonesLabel;
@@ -77,6 +78,7 @@ namespace TiltBrush
             m_PickStroke.SetButtonAvailable(count > 0);
             m_PickStroke.SetButtonSelected(m_Lab.PickingStroke);
             m_ShowCharacter.ToggleState = m_Lab.CharacterVisible;
+            m_ShowBones.ToggleState = m_Lab.BonesVisible;
         }
 
         public void SetFalloff(Vector3 value) => m_Lab.BoneFalloff = value.z * .01f;
@@ -86,6 +88,7 @@ namespace TiltBrush
         public void BindSelectedStrokes() => m_Lab.BindSelectedStrokes();
         public void ToggleStrokePick() => m_Lab.ToggleStrokePick();
         public void UnbindAll() => m_Lab.UnbindStrokes();
+        public void HandleBoneVisibility() => m_Lab.SetBonesVisible(m_ShowBones.ToggleState);
         public void HandleCharacterVisibility() => m_Lab.SetCharacterVisible(m_ShowCharacter.ToggleState);
     }
 }
