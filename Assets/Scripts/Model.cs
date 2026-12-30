@@ -1077,7 +1077,7 @@ namespace TiltBrush
 
             if (m_Location.GetLocationType() == Location.Type.IcosaAssetId)
             {
-                if (m_Location.Extension is ".gltf" or ".gltf2" or ".glb" or ".vrm")
+                if (m_Location.Extension is ".gltf" or ".gltf2" or ".glb" or ".vrm" or ".vrma")
                 {
                     m_builder = new GltfModelBuilder(m_Location, useThreadedImageLoad);
                 }
@@ -1199,7 +1199,7 @@ namespace TiltBrush
                 bool isLocal = m_Location.GetLocationType() == Location.Type.LocalFile;
 
                 string ext = m_Location.Extension;
-                if (isLocal && ext == ".usd")
+                if (isLocal && ext is ".usd" or ".usda" or ".usdc")
                 {
                     // Experimental usd loading.
                     go = LoadUsd(warnings);
@@ -1211,7 +1211,7 @@ namespace TiltBrush
                     if (!await NativeImmReference.LoadModelAsync(this))
                         m_LoadError = new LoadError("Could not load IMM reference", m_Location.AbsolutePath);
                 }
-                else if (ext is ".gltf" or ".gltf2" or ".glb" or ".vrm")
+                else if (ext is ".gltf" or ".gltf2" or ".glb" or ".vrm" or ".vrma")
                 {
                     Task t = LoadGltf(warnings);
                     await t;
@@ -1229,6 +1229,19 @@ namespace TiltBrush
                     go = await LoadObj();
                     CalcBoundsNonGltf(go);
                     EndCreatePrefab(go, warnings);
+                }
+                else if (ext == ".bvh")
+                {
+                    try
+                    {
+                        go = RigMotionReader.ImportBvh(m_Location.AbsolutePath);
+                        CalcBoundsNonGltf(go);
+                        EndCreatePrefab(go, warnings);
+                    }
+                    catch (Exception e)
+                    {
+                        m_LoadError = new LoadError("Invalid BVH", e.Message);
+                    }
                 }
                 else if (ext == ".fbx" || ext == ".obj" || ext == ".3ds" || ext == ".stl")
                 {
@@ -1277,6 +1290,11 @@ namespace TiltBrush
 
         public void CalcBoundsGltf(GameObject go)
         {
+            if (go.TryGetComponent<StandaloneRig>(out var rig))
+            {
+                m_MeshBounds = rig.Bounds;
+                return;
+            }
             Bounds b = new Bounds();
             bool first = true;
             var boundsList = go.GetComponentsInChildren<MeshRenderer>().Select(x => x.bounds).ToList();
@@ -1304,6 +1322,12 @@ namespace TiltBrush
 
         private void CalcBoundsNonGltf(GameObject go)
         {
+            if (!go) return;
+            if (go.TryGetComponent<StandaloneRig>(out var rig))
+            {
+                m_MeshBounds = rig.Bounds;
+                return;
+            }
             // TODO: this list of colliders is assumed to match the modelScript.m_MeshChildren array
             // This should be enforced.
 

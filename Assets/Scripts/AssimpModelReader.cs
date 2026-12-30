@@ -32,7 +32,8 @@ namespace TiltBrush
                 using (var scene = new AssimpImportScene(m_Path, animated))
                 {
                     scene.Counts(out int meshCount, out int materialCount, out int nodeCount);
-                    if (meshCount == 0) throw new InvalidDataException("The model contains no supported triangle meshes");
+                    bool standalone = meshCount == 0 && animated;
+                    if (meshCount == 0 && !standalone) throw new InvalidDataException("The model contains no supported triangle meshes");
                     var settings = scene.GetSettings();
                     Matrix4x4 basis = ImportBasis(settings, m_FbxBrushMetadata);
                     float units = settings.UnitMeters * App.METERS_TO_UNITS;
@@ -126,13 +127,16 @@ namespace TiltBrush
                     }
                     // Model bounds and instances require an identity root. Preserve file-root
                     // transforms (including the 3DS axis/master-scale conversion) underneath it.
-                    if (root != null && ((animated && scene.AnimationCount > 0) || Coords.AsGlobal[root.transform] != TrTransform.identity))
+                    if (root != null && (standalone || (animated && scene.AnimationCount > 0) || Coords.AsGlobal[root.transform] != TrTransform.identity))
                     {
                         var modelRoot = new GameObject("ImportedAssimpRoot");
                         m_Created.Add(modelRoot);
                         root.transform.SetParent(modelRoot.transform, false);
                         root = modelRoot;
                     }
+                    // Assimp adds a scene root above the file's top-level FBX nodes.
+                    if (standalone && !StandaloneRig.Attach(root, nodes.Skip(1).Select(node => node.transform)))
+                        throw new InvalidDataException("The model contains no usable skeleton");
                     if (animated)
                     {
                         // EndCreatePrefab applies this same rule. Finalize paths

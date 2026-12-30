@@ -77,7 +77,8 @@ namespace TiltBrush
             m_Unbind.SetButtonAvailable(count > 0);
             m_PickStroke.SetButtonAvailable(count > 0);
             m_PickStroke.SetButtonSelected(m_Lab.PickingStroke);
-            m_ShowCharacter.ToggleState = m_Lab.CharacterVisible;
+            m_ShowCharacter.SetButtonAvailable(m_Lab.HasSkinSurface);
+            m_ShowCharacter.ToggleState = m_Lab.HasSkinSurface && m_Lab.CharacterVisible;
             m_ShowBones.ToggleState = m_Lab.BonesVisible;
         }
 

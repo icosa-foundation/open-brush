@@ -351,12 +351,19 @@ namespace TiltBrush
             }
         }
 
+        internal static string[] RigExtensions()
+        {
+            var supported = ModelExtensions();
+            return new[] { ".glb", ".gltf", ".gltf2", ".vrm", ".vrma", ".bvh", ".fbx",
+                           ".usd", ".usda", ".usdc" }.Where(supported.Contains).ToArray();
+        }
+
         private static HashSet<string> ModelExtensions()
         {
             // Models we download from Poly are called ".gltf2", but ".gltf" is more standard
             var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                ".gltf2", ".gltf", ".glb", ".vrm", ".imm", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox"
+                ".gltf2", ".gltf", ".glb", ".vrm", ".vrma", ".bvh", ".imm", ".ply", ".spz", ".sog", ".svg", ".obj", ".vox"
             };
 
 #if USD_SUPPORTED

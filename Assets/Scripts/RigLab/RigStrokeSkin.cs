@@ -11,7 +11,9 @@ namespace TiltBrush
     public sealed partial class RigLab
     {
         internal event Action SkinChanged;
-        internal bool BoneBinding => rig?.strokeSkin?.NextMethod == RigStrokeSkin.Method.Bones;
+        internal bool HasSkinSurface => rig != null && !rig.standalone;
+        internal bool BoneBinding => rig != null && (rig.strokeSkin != null
+            ? rig.strokeSkin.NextMethod == RigStrokeSkin.Method.Bones : rig.standalone != null);
         internal float BoneFalloff
         {
             get => rig?.strokeSkin?.Falloff ?? .5f;
@@ -79,7 +81,10 @@ namespace TiltBrush
             EndBonePick();
             var skin = rig.StrokeSkin;
             int count = Enum.GetValues(typeof(RigStrokeSkin.Method)).Length;
-            skin.NextMethod = (RigStrokeSkin.Method)(((int)skin.NextMethod + direction + count) % count);
+            do
+            {
+                skin.NextMethod = (RigStrokeSkin.Method)(((int)skin.NextMethod + direction + count) % count);
+            } while (!HasSkinSurface && skin.NextMethod == RigStrokeSkin.Method.Surface);
             NotifySkinChanged();
         }
 
@@ -160,6 +165,7 @@ namespace TiltBrush
         internal RigStrokeSkin(RigModel rig)
         {
             this.rig = rig;
+            if (rig.standalone) NextMethod = Method.Bones;
             rig.widget.BoundPaint = this;
         }
 
@@ -245,6 +251,11 @@ namespace TiltBrush
         Dictionary<Transform, Matrix4x4> RestTransforms()
         {
             var rest = new Dictionary<Transform, Matrix4x4>();
+            if (rig.standalone)
+            {
+                rig.standalone.GetRestTransforms(rest);
+                return rest;
+            }
             foreach (var skin in rig.skins)
             {
                 if (!skin || !skin.sharedMesh || !skin.sharedMesh.isReadable) continue;
@@ -442,7 +453,7 @@ namespace TiltBrush
                         throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
                     if (group.boneFalloff.HasValue)
                     {
-                        deformingBones ??= FindDeformingBones(rig.skins);
+                        if (!rig.standalone) deformingBones ??= FindDeformingBones(rig.skins);
                         proximity ??= new RigBoneWeights(Root, rig.joints, RestTransforms(), deformingBones);
                     }
                     else if (group.joint < 0)

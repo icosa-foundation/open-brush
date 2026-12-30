@@ -131,6 +131,18 @@ namespace TiltBrush
                 await gltf.LoadSceneAsync();
                 GameObject go = gltf.CreatedObject;
 
+                // A standalone glTF armature may have an unreferenced skin or just
+                // connected transform nodes (including VRMA humanoid nodes).
+                if (go && !go.GetComponentInChildren<Renderer>(true) && gltf.NodeCache != null)
+                {
+                    var nodes = gltf.NodeCache;
+                    var joints = gltf.Root.Skins?.SelectMany(skin => skin.Joints)
+                        .Select(joint => nodes[joint.Id]).Where(node => node).ToArray();
+                    var source = joints != null && joints.Length > 0 ? joints : nodes;
+                    StandaloneRig.Attach(go, source.Where(node => node && !node.GetComponent<Camera>() &&
+                        !node.GetComponent<Light>() && !node.GetComponent<AudioSource>()).Select(node => node.transform));
+                }
+
                 var clips = gltf.CreatedAnimationClips;
                 if (clips != null && clips.Length > 0)
                 {

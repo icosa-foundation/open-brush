@@ -68,6 +68,7 @@ namespace TiltBrush
         public event Action ScaleChanged;
 
         private Transform m_ModelInstance;
+        private StandaloneRig m_StandaloneRig;
         private ObjModelScript m_ObjModelScript;
         private bool m_KeepMobileHighlight;
         private GsplatRenderer m_GsplatRenderer;
@@ -460,6 +461,7 @@ namespace TiltBrush
             }
 
             m_ModelInstance = Instantiate(m_Model.m_ModelParent);
+            m_StandaloneRig = m_ModelInstance.GetComponent<StandaloneRig>();
             m_ModelInstance.parent = this.transform;
             m_ModelInstance.gameObject.SetActive(true);
             // Animation can write materials and property blocks between camera renders.
@@ -544,7 +546,8 @@ namespace TiltBrush
                 SyncHierarchyToSubtree();
                 m_SyncHierarchyPending = false;
             }
-            if (m_ObjModelScript.NumMeshes == 0 && !m_Model.IsGsplatModel && !m_Model.IsNativeImmModel)
+            if (m_ObjModelScript.NumMeshes == 0 && !m_Model.IsGsplatModel && !m_Model.IsNativeImmModel &&
+                !m_StandaloneRig)
             {
                 OutputWindowScript.Error("No usable geometry in model");
             }
@@ -849,9 +852,9 @@ namespace TiltBrush
 
         public void RecalculateColliderBounds()
         {
-            if (m_EditableVoxDocument != null)
+            if (m_StandaloneRig || m_EditableVoxDocument != null)
             {
-                m_MeshBounds = GetEditableVoxModelBounds();
+                m_MeshBounds = m_StandaloneRig ? m_StandaloneRig.Bounds : GetEditableVoxModelBounds();
                 m_BoxCollider.transform.localPosition = m_MeshBounds.center;
                 m_BoxCollider.size = m_MeshBounds.size + m_ContainerBloat;
                 return;
@@ -1063,6 +1066,11 @@ namespace TiltBrush
 
             Bounds bounds = MeshBounds;
             Matrix4x4 worldToWidget = transform.worldToLocalMatrix;
+            if (m_StandaloneRig)
+            {
+                foreach (var joint in m_StandaloneRig.Joints)
+                    bounds.Encapsulate(worldToWidget.MultiplyPoint3x4(joint.position));
+            }
             foreach (var filter in m_ObjModelScript.m_MeshChildren)
             {
                 if (filter == null || filter.sharedMesh == null) continue;

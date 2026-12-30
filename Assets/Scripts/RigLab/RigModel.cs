@@ -74,6 +74,7 @@ namespace TiltBrush
         public int ColliderCount => body.Count;
         // A per-instance painting guide, independent of pose editing and sketch data.
         internal bool ShowBones;
+        internal readonly StandaloneRig standalone;
         public bool HasMetadata;
         public bool Live => widget && widget.gameObject.activeInHierarchy && joints.Count > 0 && joints[0].bone;
         static readonly string[] DynamicWords = { "hair", "braid", "tail", "ponytail", "skirt", "ribbon", "scarf", "mantle", "cape", "tassel", "cloth", "sleeve", "spring", "jiggle", "sway", "耳飾", "髪", "发辫", "头发", "尾巴", "尻尾", "裙", "飘带", "マント", "スカート", "머리카락", "꼬리" };
@@ -91,7 +92,10 @@ namespace TiltBrush
             file = w.Model.GetLocation().AbsolutePath;
             skins = w.GetComponentsInChildren<SkinnedMeshRenderer>(false)
                 .Where(s => s.sharedMesh && s.bones.Length > 0).ToArray();
-            var bones = new HashSet<Transform>(skins.SelectMany(s => s.bones).Where(t => t && t.IsChildOf(w.transform)));
+            standalone = w.ExportModelRoot ? w.ExportModelRoot.GetComponent<StandaloneRig>() : null;
+            ShowBones = standalone != null;
+            var bones = standalone ? new HashSet<Transform>(standalone.Joints) :
+                new HashSet<Transform>(skins.SelectMany(s => s.bones).Where(t => t && t.IsChildOf(w.transform)));
             if (bones.Count == 0)
                 return;
             var byTransform = new Dictionary<Transform, int>();

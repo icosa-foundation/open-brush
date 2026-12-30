@@ -58,6 +58,8 @@ namespace TiltBrush
 
             // Build the actual preview.
             m_ModelPreview = Instantiate(m_Model.m_ModelParent);
+            if (m_ModelPreview.TryGetComponent<StandaloneRig>(out var rig))
+                rig.CreatePreview();
             foreach (var gsplatRenderer in
                      m_ModelPreview.GetComponentsInChildren<GsplatRenderer>(includeInactive: true))
             {

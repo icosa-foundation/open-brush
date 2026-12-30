@@ -57,6 +57,8 @@ namespace TiltBrush
             m_Extension = Path.GetExtension(path).ToLowerInvariant();
             using (var context = new AssimpContext())
             {
+                // Import the real hierarchy, not Assimp's generated skeleton visualization mesh.
+                context.SetConfig(new BooleanPropertyConfig("IMPORT_NO_SKELETON_MESHES", true));
                 context.SetConfig(new BooleanPropertyConfig("IMPORT_FBX_PRESERVE_PIVOTS", true));
                 context.SetConfig(new BooleanPropertyConfig("AI_CONFIG_IMPORT_FBX_IGNORE_UP_DIRECTION", true));
                 foreach (string key in new[] { "IMPORT_FBX_READ_ANIMATIONS", "IMPORT_FBX_REQUIRE_LINEAR_ANIMATION", "IMPORT_FBX_REQUIRE_SUPPORTED_DEFORMATION" })

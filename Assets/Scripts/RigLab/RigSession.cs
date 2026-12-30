@@ -43,11 +43,15 @@ namespace TiltBrush
             if (rig != null && !rig.Live)
                 SelectRig(null);
         }
+        static bool HasSkeleton(Transform root) => root &&
+            (root.GetComponent<StandaloneRig>() ||
+             root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(s => s.bones.Length > 0));
+
         internal RigModel GetOrCreateRig(ModelWidget widget)
         {
             var model = rigs.Find(r => r.widget == widget && r.Live);
             if (model == null && widget && widget.Model != null &&
-                widget.GetComponentsInChildren<SkinnedMeshRenderer>().Any(s => s.bones.Length > 0))
+                HasSkeleton(widget.ExportModelRoot))
             {
                 model = new RigModel(widget);
                 if (model.Live)
@@ -82,7 +86,7 @@ namespace TiltBrush
         void Cycle(int delta)
         {
             var choices = Object.FindObjectsByType<ModelWidget>()
-                .Where(w => w.Model != null && w.GetComponentsInChildren<SkinnedMeshRenderer>().Any(s => s.bones.Length > 0))
+                .Where(w => w.Model != null && HasSkeleton(w.ExportModelRoot))
                 .OrderBy(w => w.GetEntityId().ToString()).ToList();
             if (choices.Count == 0)
             {
@@ -135,7 +139,8 @@ namespace TiltBrush
             var root = Path.Combine(App.ModelLibraryPath(), "RigLab");
             Directory.CreateDirectory(root);
             string stem = Path.GetFileNameWithoutExtension(source);
-            string file = Path.Combine(root, stem + ".glb");
+            string extension = Path.GetExtension(source);
+            string file = Path.Combine(root, $"{stem}{extension}");
             // Preserve an existing asset if two files have the same name.
             int n = 1;
             while (File.Exists(file))
@@ -150,7 +155,7 @@ namespace TiltBrush
                         if (hash.ComputeHash(a).SequenceEqual(hash.ComputeHash(b)))
                             break;
                 }
-                file = Path.Combine(root, stem + "-" + (++n) + ".glb");
+                file = Path.Combine(root, $"{stem}-{++n}{extension}");
             }
             if (!File.Exists(file))
                 File.Copy(source, file);
@@ -166,6 +171,7 @@ namespace TiltBrush
             Model model = null;
             try
             {
+                if (Path.GetExtension(source).ToLowerInvariant() is ".glb" or ".vrm" or ".vrma")
                 using (var f = new BinaryReader(File.OpenRead(source)))
                     if (f.ReadUInt32() != 0x46546C67 || f.ReadUInt32() != 2 || f.ReadUInt32() != f.BaseStream.Length)
                         throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_COMPLETE_GLB_2_0_OR_VRM_FILE"));
@@ -188,7 +194,7 @@ namespace TiltBrush
             }
             try
             {
-                if (!model.m_ModelParent.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(s => s.bones.Length > 0))
+                if (!HasSkeleton(model.m_ModelParent))
                     throw new InvalidDataException(RigText.Get("RIGLAB_NO_SKIN_JOINTS_CHECK_EXPORT_SETTINGS"));
                 var cam = Eye;
                 var spawn = TrTransform.TRS(cam.transform.position + cam.transform.forward * 8, cam.transform.rotation, 1);
@@ -294,9 +300,12 @@ namespace TiltBrush
             {
                 dlg.file = Marshal.AllocHGlobal(dlg.fileMax * 2);
                 Marshal.WriteInt16(dlg.file, 0);
-                dlg.filter = Marshal.StringToHGlobalUni(motion?"Motion (*.bvh;*.vrma;*.vpd;*.glb;*.json)\0*.bvh;*.vrma;*.vpd;*.glb;*.json\0\0":"Rigged models (*.glb;*.vrm)\0*.glb;*.vrm\0\0");
+                string patterns = string.Join(";", ModelCatalog.RigExtensions().Select(ext => $"*{ext}"));
+                dlg.filter = Marshal.StringToHGlobalUni(motion
+                    ? "Motion (*.bvh;*.vrma;*.vpd;*.glb;*.json)\0*.bvh;*.vrma;*.vpd;*.glb;*.json\0\0"
+                    : $"Rigged models ({patterns})\0{patterns}\0\0");
                 dlg.initialDir = Marshal.StringToHGlobalUni(motion?BookDir:App.ModelLibraryPath());
-                dlg.title = Marshal.StringToHGlobalUni(motion?RigText.Get("RIGLAB_IMPORT_MOTION_DIALOG"):RigText.Get("RIGLAB_RIG_LAB_OPEN_A_SKINNED_GLB_VRM"));
+                dlg.title = Marshal.StringToHGlobalUni(motion?RigText.Get("RIGLAB_IMPORT_MOTION_DIALOG"):RigText.Get("RIGLAB_IMPORT_MODEL"));
                 if (GetOpenFileNameW(ref dlg))
                 {
                     var file=Marshal.PtrToStringUni(dlg.file);
@@ -322,7 +331,7 @@ namespace TiltBrush
             if (busy) return;
             string root = motion ? BookDir : App.ModelLibraryPath();
             var extensions = motion ? new[] { ".bvh", ".vrma", ".vpd", ".glb", ".json" }
-                                    : new[] { ".glb", ".vrm" };
+                                    : ModelCatalog.RigExtensions();
             try
             {
                 Directory.CreateDirectory(root);

@@ -108,7 +108,7 @@ namespace TiltBrush
                 clip.travel[index]=inv*(pos[ids[0]]-initial)/Mathf.Max(.001f,height);
             }
         }
-        static MotionData Bvh(string text)
+        static MotionData Bvh(string text, GameObject rigRoot = null)
         {
             int start=text.IndexOf("MOTION",StringComparison.Ordinal);
             if(start<0||start>2000000)throw new InvalidDataException("Missing BVH motion");
@@ -117,6 +117,7 @@ namespace TiltBrush
             void Expect(string value){if(Next()!=value)throw new InvalidDataException("BVH expected "+value);}
             Expect("HIERARCHY");
             var names=new List<string>();var parents=new List<int>();var offsets=new List<Vector3>();var channels=new List<string[]>();
+            var tips = new Dictionary<int, Vector3>();
             void Parse(int p,int depth){
                 if(depth>128||names.Count>=2048)throw new InvalidDataException("BVH depth");
                 int id=names.Count;names.Add(Next());parents.Add(p);
@@ -128,18 +129,31 @@ namespace TiltBrush
                 while(true){
                     var tag=Next();if(tag=="}")break;
                     if(tag=="JOINT")Parse(id,depth+1);
-                    else if(tag=="End"){Expect("Site");Expect("{");Expect("OFFSET");Next();Next();Next();Expect("}");}
+                    else if(tag=="End")
+                {
+                    Expect("Site");Expect("{");Expect("OFFSET");
+                    tips[id] = new Vector3(Num(Next()), Num(Next()), Num(Next()));
+                    Expect("}");
+                }
                     else throw new InvalidDataException("BVH joint");
                 }
             }
             Expect("ROOT");Parse(-1,0);
-            var s=new Source(names.Count){parent=parents.ToArray(),offset=offsets.ToArray(),ids=Anatomy.Map(names.ToArray())};
-            if(s.ids[0]<0)s.ids[0]=0;
+            Source s = null;
+            if (!rigRoot)
+            {
+                s = new Source(names.Count) { parent = parents.ToArray(), offset = offsets.ToArray(), ids = Anatomy.Map(names.ToArray()) };
+                if (s.ids[0] < 0) s.ids[0] = 0;
+            }
             var stream=new StringReader(text.Substring(start+6).Trim());
             var size=int.Parse(stream.ReadLine().Split(':').Last().Trim());
             var dt=Num(stream.ReadLine().Split(':').Last().Trim());
             if(dt<=0)throw new InvalidDataException("Invalid frame time");
-            s.Prepare(size,dt);
+            BvhSkeleton skeleton = null;
+            if (rigRoot)
+                skeleton = new BvhSkeleton(rigRoot, names, parents, offsets, channels, tips, size, dt);
+            else
+                s.Prepare(size,dt);
             var separators=new[]{' ','\t'};
             for(int k=0;k<size;k++){
                 string line;
@@ -147,19 +161,23 @@ namespace TiltBrush
                 var parts=line.Split(separators,StringSplitOptions.RemoveEmptyEntries);int cursor=0;
                 for(int i=0;i<names.Count;i++){
                     var q=Quaternion.identity;
+                    var translation = Vector3.zero;
                     foreach(var ch in channels[i]){
                         float value=Num(parts[cursor++]);
                         int axis="XYZ".IndexOf(ch[0]);if(axis<0)throw new InvalidDataException("BVH axis");
                         if(ch.EndsWith("rotation",StringComparison.OrdinalIgnoreCase))
                             q*=Quaternion.AngleAxis(value,axis==0?Vector3.right:axis==1?Vector3.up:Vector3.forward);
+                        else if (skeleton != null) translation[axis] = value;
                         else if(i==0)s.offset[0][axis]=value;
                     }
-                    s.local[i]=q;
+                    if (skeleton != null) skeleton.Sample(i, k, offsets[i] + translation, q);
+                    else s.local[i]=q;
                 }
                 if(cursor!=parts.Length)throw new InvalidDataException("BVH row size");
-                s.Frame(k);
+                s?.Frame(k);
             }
-            return s.clip;
+            skeleton?.Finish();
+            return s?.clip;
         }
         static MotionData Vpd(byte[] bytes)
         {

@@ -219,7 +219,7 @@ namespace TiltBrush
                     StartLoad(Demo(false));
                 if (rig == null)
                 {
-                    Label(R(20, 111, 355, 34), RigText.Get("RIGLAB_OPEN_A_SKINNED_GLB_OR_VRM"), 16, Light, true);
+                    Label(R(20, 111, 355, 34), RigText.Get("RIGLAB_IMPORT_MODEL"), 16, Light, true);
                     Label(R(20, 145, 358, 26), RigText.Get("RIGLAB_OR_ADD_A_GLTF_FROM_THE_LIBRARY_AND_PRESS_F8"), 14, Muted);
                     if (Button(R(18, 184, 360, 34), RigText.Get("RIGLAB_FIND_RIGS_IN_THE_SCENE")))
                     {
@@ -258,7 +258,7 @@ namespace TiltBrush
                             ToggleStrokePick();
                         if (Button(R(204, 304, 174, 36), $"{RigText.Get("RIGLAB_SKIN_UNBIND")} ({rig.strokeSkin?.Count ?? 0})"))
                             UnbindStrokes();
-                        if (Button(R(18, 350, 174, 36), RigText.Get("RIGLAB_SKIN_SHOW"), CharacterVisible))
+                        if (HasSkinSurface && Button(R(18, 350, 174, 36), RigText.Get("RIGLAB_SKIN_SHOW"), CharacterVisible))
                             SetCharacterVisible(!CharacterVisible);
                         if (Button(R(204, 350, 174, 36), RigText.Get("RIGLAB_SHOW_BONES"), BonesVisible))
                             SetBonesVisible(!BonesVisible);
