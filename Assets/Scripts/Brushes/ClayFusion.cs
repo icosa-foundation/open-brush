@@ -20,10 +20,9 @@ namespace TiltBrush
         // edits clear all surfaces, so an unchanged first index and count prove reuse.
         sealed class Surface
         {
-            internal int count, last;
+            internal int count;
             internal MeshRenderer renderer;
             internal Mesh mesh;
-            internal ClayField.TileCache cache;
 
             internal void Release()
             {
@@ -107,11 +106,10 @@ namespace TiltBrush
             else { DestroyImmediate(mesh); }
         }
 
-        async Task<Surface> BuildSurface(ClayMass mass, Surface old, ComputeShader shader,
+        async Task<Surface> BuildSurface(ClayMass mass, ComputeShader shader,
             CancellationToken token)
         {
             Mesh mesh = null;
-            ClayField.TileCache cache = null;
             try
             {
                 // Retry a dense mass at a lower resolution. A local budget overflow
@@ -121,29 +119,7 @@ namespace TiltBrush
                     token.ThrowIfCancellationRequested();
                     try
                     {
-                        if (shader)
-                        {
-                            try
-                            {
-                                mesh = await ClayField.BakeGpuAsync(mass, shader, token);
-                            }
-                            catch (Exception e) when (!token.IsCancellationRequested &&
-                                (!(e is ClayField.GridLimit) || attempt >= 2))
-                            {
-                                Debug.LogWarning($"[ClayFusion] Retrying mass {mass.First} on CPU. {e.Message}");
-                            }
-                        }
-                        if (!mesh)
-                        {
-                            // Merging can interleave old stroke indices. Only copy cached
-                            // tiles if the previous strokes are still the exact prefix.
-                            bool prefix = old != null && mass.indices[old.count - 1] == old.last;
-                            cache = new ClayField.TileCache(prefix ? old.cache : null);
-                            var g = await Task.Run(() => BakeCpu(mass, token, cache), token);
-                            token.ThrowIfCancellationRequested();
-                            if (g.NumVerts == 0) { throw new InvalidOperationException("Empty clay surface."); }
-                            mesh = ClayField.Upload(g, ClayField.Surface.Fused);
-                        }
+                        mesh = await ClayField.BakeGpuAsync(mass, shader, token);
                         break;
                     }
                     catch (ClayField.GridLimit) when (attempt < 2)
@@ -154,8 +130,6 @@ namespace TiltBrush
                 token.ThrowIfCancellationRequested();
                 var surface = CreateSurface(mesh, "Clay mass");
                 surface.count = mass.strokes.Count;
-                surface.last = mass.Last;
-                surface.cache = cache;
                 mesh = null;
                 return surface;
             }
@@ -180,12 +154,16 @@ namespace TiltBrush
             CancellationToken token)
         {
             var timer = Stopwatch.StartNew();
+            var shader = ClayField.SupportsGpu ? Resources.Load<ComputeShader>("X/Brushes/Clay/ClaySurface") : null;
+            if (!shader)
+            {
+                throw new NotSupportedException("Clay requires compute shaders, 32-bit indices and async GPU readback.");
+            }
             var masses = await Task.Run(() => ClayMass.Split(strokes, token), token);
             token.ThrowIfCancellationRequested();
-            var shader = ClayField.SupportsGpu ? Resources.Load<ComputeShader>("X/Brushes/Clay/ClaySurface") : null;
             var next = new Dictionary<int, Surface>();
             var pending = new List<Surface>();
-            int gpu = 0, vertices = 0;
+            int vertices = 0;
             int cursor = 0;
             // Both continuations run on Unity's main thread. Only the worker-side
             // indexing and GPU requests overlap. Never queue the entire drawing.
@@ -200,7 +178,7 @@ namespace TiltBrush
                     {
                         try
                         {
-                            surface = await BuildSurface(mass, surface, shader, token);
+                            surface = await BuildSurface(mass, shader, token);
                         }
                         catch
                         {
@@ -209,7 +187,6 @@ namespace TiltBrush
                         }
                         pending.Add(surface);
                         token.ThrowIfCancellationRequested();
-                        if (surface.cache == null) { gpu++; }
                     }
                     vertices += surface.mesh.vertexCount;
                     next.Add(mass.First, surface);
@@ -219,7 +196,7 @@ namespace TiltBrush
             try
             {
                 var first = BuildMasses();
-                if (shader && cursor < masses.Count)
+                if (cursor < masses.Count)
                 {
                     // Drain both workers before releasing pending meshes on failure or cancellation.
                     await Task.WhenAll(first, BuildMasses());
@@ -255,7 +232,7 @@ namespace TiltBrush
                 m_Published = next;
                 foreach (var surface in pending) { surface.renderer.enabled = m_Visible; }
                 pending.Clear();
-                string work = $"{gpu} GPU, {rebuilt - gpu} CPU, {masses.Count - rebuilt} reused";
+                string work = $"{rebuilt} GPU, {masses.Count - rebuilt} reused";
                 string size = $"{strokes.Count} strokes, {masses.Count} masses, {vertices} vertices";
                 Debug.Log($"[ClayFusion] {size}, {work}, submitted after {timer.Elapsed.TotalMilliseconds:F1} ms");
             }
@@ -351,11 +328,8 @@ namespace TiltBrush
                 radii: radii, pointColors: colors);
         }
 
-        static GeometryPool BakeCpu(ClayMass mass, CancellationToken token, ClayField.TileCache cache)
-            => ClayField.BuildGeometry(mass.strokes, mass.Blend, mass.Reach, ClayField.Surface.Fused,
-                mass.Step, token, cache);
-
-        // Editor comparisons expect a single aggregate geometry pool.
+#if UNITY_EDITOR
+        // Explicit CPU reference for Editor comparisons only. Drawing never calls this.
         public static Task<GeometryPool> BakeAsync(List<ClayField.Stroke> strokes, CancellationToken token)
         {
             return Task.Run(() =>
@@ -363,12 +337,15 @@ namespace TiltBrush
                 var result = new GeometryPool { Layout = ClayBrush.Layout };
                 foreach (var mass in ClayMass.Split(strokes, token))
                 {
-                    var g = BakeCpu(mass, token, null);
+                    var g = ClayField.BuildGeometry(mass.strokes, mass.Blend, mass.Reach,
+                        ClayField.Surface.Fused, mass.Step, token);
                     result.Append(g, 0, g.NumVerts, 0, g.NumTriIndices);
                 }
                 return result;
             }, token);
         }
+
+#endif
 
         internal void Shutdown()
         {
