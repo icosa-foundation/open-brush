@@ -53,8 +53,12 @@ float _PressRate;
 int3 _AoOrigin, _AoSize;
 float _AoBucketSize;
 StructuredBuffer<Segment> _Segments;
-RWStructuredBuffer<float> _Samples;
-RWStructuredBuffer<uint2> _Offsets;
+// Bind each intermediate as a write target only in its producing kernel.
+// The consuming dispatches read the same buffers through read-only views.
+RWStructuredBuffer<float> _SamplesOut;
+StructuredBuffer<float> _Samples;
+RWStructuredBuffer<uint2> _OffsetsOut;
+StructuredBuffer<uint2> _Offsets;
 RWStructuredBuffer<uint> _Counts;
 RWByteAddressBuffer _Vertices;
 RWByteAddressBuffer _Indices;
@@ -269,7 +273,7 @@ void SampleGrid(uint3 id : SV_DispatchThreadID)
     float3 unused = 0;
     // Enclose the full deformation even when the grid is finer than the marks.
     [branch] if (abs(d) < max(2 * _Step, .66 * _Blend)) { d = ShapeField(p, d, unused); }
-    _Samples[id.y * GRID_COUNT + id.x] = d;
+    _SamplesOut[id.y * GRID_COUNT + id.x] = d;
 }
 
 uint3 Corner(uint i)
@@ -311,7 +315,7 @@ void AllocateCells(uint3 id : SV_DispatchThreadID)
             if (Crosses(mask, axis)) count += 6;
         if (count != 0) InterlockedAdd(_Counts[1], count, index);
     }
-    _Offsets[id.y * CELL_COUNT + id.x] = uint2(v, index);
+    _OffsetsOut[id.y * CELL_COUNT + id.x] = uint2(v, index);
 }
 
 [numthreads(64,1,1)]

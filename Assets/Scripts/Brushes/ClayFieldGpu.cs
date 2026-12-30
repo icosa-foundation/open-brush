@@ -181,6 +181,22 @@ namespace TiltBrush
             }, token);
             token.ThrowIfCancellationRequested();
 
+            var result = await DispatchGpuAsync(input, shader, sample, allocate, emit, token);
+            if (result) { return result; }
+
+            // Reuse the immutable stroke index, but release the failed dispatch's
+            // buffers and scratch reservation before retrying at the same resolution.
+            Debug.LogWarning($"[ClayFusion] Invalid GPU triangle for mass {mass.First}. Retrying with fresh buffers.");
+            await Task.Yield();
+            token.ThrowIfCancellationRequested();
+            result = await DispatchGpuAsync(input, shader, sample, allocate, emit, token);
+            if (!result) { throw new InvalidOperationException("Invalid Clay GPU triangle after retry."); }
+            return result;
+        }
+
+        static async Task<Mesh> DispatchGpuAsync(GpuInput input, ComputeShader shader,
+            int sample, int allocate, int emit, CancellationToken token)
+        {
             int count = input.tiles.Count - 1; // The final range boundary is never dispatched.
             if (count <= 0) { throw new InvalidOperationException("No clay tiles."); }
             const int grid = TileCells + 2, cells = TileCells + 1;
@@ -221,14 +237,14 @@ namespace TiltBrush
                 shader.SetFloat("_Reach", input.reach);
                 shader.SetBuffer(kernel, "_Tiles", tiles);
                 shader.SetBuffer(kernel, "_Segments", segments);
-                shader.SetBuffer(kernel, "_Samples", samples);
             }
 
             BindField(sample);
+            shader.SetBuffer(sample, "_SamplesOut", samples);
             shader.Dispatch(sample, (grid * grid * grid + 63) / 64, count, 1);
             int groups = (cells * cells * cells + 63) / 64;
             shader.SetBuffer(allocate, "_Samples", samples);
-            shader.SetBuffer(allocate, "_Offsets", offsets);
+            shader.SetBuffer(allocate, "_OffsetsOut", offsets);
             shader.SetBuffer(allocate, "_Counts", counts);
             shader.Dispatch(allocate, groups, count, 1);
 
@@ -267,6 +283,7 @@ namespace TiltBrush
                 using var vb = mesh.GetVertexBuffer(0);
                 using var ib = mesh.GetIndexBuffer();
                 BindField(emit);
+                shader.SetBuffer(emit, "_Samples", samples);
                 shader.SetBuffer(emit, "_Occluders", occluders);
                 shader.SetFloat("_AoBucketSize", input.aoBucketSize);
                 shader.SetInts("_AoOrigin", input.aoOrigin.x, input.aoOrigin.y, input.aoOrigin.z);
@@ -276,12 +293,19 @@ namespace TiltBrush
                 shader.SetBuffer(emit, "_Indices", ib);
                 shader.Dispatch(emit, groups, count, 1);
 
-                // Dispatch only submits the work. Keep the input buffers, mesh and
-                // budget reservation alive until the final GPU write has completed,
-                // even if a new stroke cancels this bake. Never block the main thread.
-                var completion = await AsyncGPUReadback.RequestAsync(vb, sizeof(float), 0);
+                // Use the completion readback to check the first triangle before
+                // hiding source strokes. Allocation counts can be correct even if
+                // every cell emitted to offset zero. Each face uses distinct cells.
+                var completion = await AsyncGPUReadback.RequestAsync(ib, 3 * sizeof(uint), 0);
                 token.ThrowIfCancellationRequested();
                 if (completion.hasError) { throw new InvalidOperationException("Clay mesh write failed."); }
+                var tri = completion.GetData<uint>();
+                if (tri[0] >= vertices || tri[1] >= vertices || tri[2] >= vertices ||
+                    tri[0] == tri[1] || tri[1] == tri[2] || tri[2] == tri[0])
+                {
+                    ClayFusion.ReleaseMesh(mesh);
+                    return null;
+                }
                 return mesh;
             }
             catch
