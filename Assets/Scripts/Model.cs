@@ -344,6 +344,9 @@ namespace TiltBrush
             return m_ImportMaterialCollector.GetExportableMaterial(material);
         }
 
+        // Local FBX path references depend on the hierarchy produced by the importer.
+        internal bool? LegacyFbx { get; set; }
+
         // Constructor for local models i.e. Media Library assets
         public Model(string relativePath)
         {
@@ -984,10 +987,17 @@ namespace TiltBrush
             {
                 (GameObject gameObject, List<string> warnings, ImportMaterialCollector collector) result;
                 string extension = Path.GetExtension(m_Location.AbsolutePath).ToLowerInvariant();
-                if (AssimpImportScene.SupportsExtension(extension))
+                if (LegacyFbx != true && AssimpImportScene.SupportsExtension(extension))
+                {
                     result = new AssimpModelReader(m_Location.AbsolutePath).Import();
+                    if (extension == ".fbx") LegacyFbx = false;
+                }
 #if FBX_SUPPORTED
-                else if (extension == ".fbx" || extension == ".obj") result = new FbxReader(m_Location.AbsolutePath).Import();
+                else if (extension == ".fbx" || extension == ".obj")
+                {
+                    result = new FbxReader(m_Location.AbsolutePath).Import();
+                    if (extension == ".fbx") LegacyFbx = true;
+                }
 #endif
                 else
                 {

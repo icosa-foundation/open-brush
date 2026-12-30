@@ -94,8 +94,11 @@ namespace TiltBrush
         }
         internal Transform ExportModelRoot => m_ModelInstance;
 
-        // Export the actual VOX materials, not selection/highlight clones or catalog originals.
-        internal Material[] GetEditableVoxExportMaterials(Renderer renderer)
+        internal SkinnedMeshRenderer[] GetSkinnedMeshes()
+            => m_ObjModelScript?.m_SkinnedMeshChildren ?? Array.Empty<SkinnedMeshRenderer>();
+
+        // Selection and highlighting can temporarily replace the imported materials.
+        internal Material[] GetExportMaterials(Renderer renderer)
             => m_InitialMaterials != null && m_InitialMaterials.TryGetValue(renderer, out var materials)
                 ? materials : renderer.sharedMaterials;
 
@@ -1301,7 +1304,7 @@ namespace TiltBrush
                     modelDatas.LayerIds,
                     modelDatas.SplitMeshPaths,
                     modelDatas.NotSplittableMeshPaths,
-                    modelDatas.PlaybackStates, modelDatas.WidgetLinks
+                    modelDatas.PlaybackStates, modelDatas.WidgetLinks, modelDatas.LegacyFbx
                 );
                 ok = await okTask;
 
@@ -1417,7 +1420,7 @@ namespace TiltBrush
         public static async Task<bool> CreateModelsFromRelativePath(
             string relativePath, string[] subtrees, TrTransform[] xfs, TrTransform[] rawXfs,
             bool[] pinStates, uint[] groupIds, int[] layerIds, List<string> splitMeshPaths, List<string> noSplitMeshPaths,
-            ModelPlaybackState[] playbackStates = null, WidgetLink[] widgetLinks = null)
+            ModelPlaybackState[] playbackStates = null, WidgetLink[] widgetLinks = null, bool? legacyFbx = null)
         {
             // Verify model is loaded.  Or, at least, has been tried to be loaded.
             Model model = NativeImmImport.IsSketchReference(relativePath)
@@ -1425,48 +1428,71 @@ namespace TiltBrush
                 : ModelCatalog.m_Instance.GetModel(relativePath);
             if (model == null) { return false; }
 
-            if (!model.m_Valid)
+#if FBX_SUPPORTED
+            // Before the importer was recorded, local FBX parts used the SDK hierarchy.
+            // Keep this template separate from the catalog so new imports still use Assimp.
+            if (relativePath.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) &&
+                (legacyFbx ?? (subtrees?.Any(path => !string.IsNullOrEmpty(path)) == true ||
+                    splitMeshPaths?.Count > 0 || noSplitMeshPaths?.Count > 0)))
             {
-                // Reload the model if it's not valid or if we're loading a subtree.
-                Task t = model.LoadModelAsync();
-                await t;
-            }
-            if (!model.m_Valid)
-            {
-                return false;
-            }
-
-            // Use SetMeshSplitData to properly clear m_AppliedMeshSplits before applying splits
-            model.SetMeshSplitData(splitMeshPaths, noSplitMeshPaths);
-            model.InitMeshSplits();
-
-            if (xfs != null)
-            {
-                // Pre M13 format
-                for (int i = 0; i < xfs.Length; ++i)
+                model = new Model(model.RelativePath) { LegacyFbx = true };
+                try
                 {
-                    bool pin = (pinStates != null && i < pinStates.Length) ? pinStates[i] : true;
-                    uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
-                    CreateModel(model, subtrees[i], xfs[i], pin, isNonRawTransform: true, groupId, 0,
-                        playbackState: playbackStates != null && i < playbackStates.Length ? playbackStates[i] : null,
-                        widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
+                    return await RestoreWidgets();
+                }
+                finally
+                {
+                    model.ReleaseFromCatalog();
                 }
             }
-            if (rawXfs != null)
+#endif
+            return await RestoreWidgets();
+
+            async Task<bool> RestoreWidgets()
             {
-                // Post M13 format
-                for (int i = 0; i < rawXfs.Length; ++i)
+                if (!model.m_Valid)
                 {
-                    bool pin = (pinStates != null && i < pinStates.Length) ? pinStates[i] : true;
-                    uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
-                    int layerId = (layerIds != null && i < layerIds.Length) ? layerIds[i] : 0;
-                    var widget = CreateModel(model, subtrees[i], rawXfs[i], pin, isNonRawTransform: false, groupId, layerId,
-                        playbackState: playbackStates != null && i < playbackStates.Length ? playbackStates[i] : null,
-                        widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
-                    RigLab.RestoreSketchPose(widget, rawXfs, i);
+                    // Reload the model if it's not valid or if we're loading a subtree.
+                    Task t = model.LoadModelAsync();
+                    await t;
                 }
+                if (!model.m_Valid)
+                {
+                    return false;
+                }
+
+                // Use SetMeshSplitData to properly clear m_AppliedMeshSplits before applying splits
+                model.SetMeshSplitData(splitMeshPaths, noSplitMeshPaths);
+                model.InitMeshSplits();
+
+                if (xfs != null)
+                {
+                    // Pre M13 format
+                    for (int i = 0; i < xfs.Length; ++i)
+                    {
+                        bool pin = (pinStates != null && i < pinStates.Length) ? pinStates[i] : true;
+                        uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
+                        CreateModel(model, subtrees[i], xfs[i], pin, isNonRawTransform: true, groupId, 0,
+                            playbackState: playbackStates != null && i < playbackStates.Length ? playbackStates[i] : null,
+                            widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
+                    }
+                }
+                if (rawXfs != null)
+                {
+                    // Post M13 format
+                    for (int i = 0; i < rawXfs.Length; ++i)
+                    {
+                        bool pin = (pinStates != null && i < pinStates.Length) ? pinStates[i] : true;
+                        uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
+                        int layerId = (layerIds != null && i < layerIds.Length) ? layerIds[i] : 0;
+                        var widget = CreateModel(model, subtrees[i], rawXfs[i], pin, isNonRawTransform: false, groupId, layerId,
+                            playbackState: playbackStates != null && i < playbackStates.Length ? playbackStates[i] : null,
+                            widgetLink: widgetLinks != null && i < widgetLinks.Length ? widgetLinks[i] : null);
+                        RigLab.RestoreSketchPose(widget, rawXfs, i);
+                    }
+                }
+                return true;
             }
-            return true;
         }
 
         /// isNonRawTransform - true if the transform uses the pre-M13 meaning of transform.scale.

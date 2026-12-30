@@ -118,8 +118,8 @@ namespace TiltBrush
 
             // Pending gallery models have no file path, so neither location alone nor asset ID alone
             // can distinguish their saved representations.
-            var modelLocationMap = new Dictionary<(Model.Location location, string assetId, string assetFormat), List<WidgetMetadata>>();
-            var modelSplitsMap = new Dictionary<(Model.Location location, string assetId, string assetFormat),
+            var modelLocationMap = new Dictionary<(Model.Location location, string assetId, string assetFormat, bool? legacyFbx), List<WidgetMetadata>>();
+            var modelSplitsMap = new Dictionary<(Model.Location location, string assetId, string assetFormat, bool? legacyFbx),
                 (List<string> m_SplitMeshPaths, List<string> m_NotSplittableMeshPaths)>();
             foreach (var model in widgetModels)
             {
@@ -155,6 +155,7 @@ namespace TiltBrush
                         Location = elem.Key.location,
                         ImmSketch = NativeImmImport.IsSketchLocation(elem.Key.location),
                         AssetFormat = elem.Key.assetFormat,
+                    LegacyFbx = elem.Key.legacyFbx,
                         SplitMeshPaths = modelSplitsMap[elem.Key].m_SplitMeshPaths?.ToList(),
                         NotSplittableMeshPaths = modelSplitsMap[elem.Key].m_NotSplittableMeshPaths?.ToList(),
                     };
@@ -207,12 +208,12 @@ namespace TiltBrush
                 .OrderBy(ByModelLocation).ThenBy(model => model.AssetFormat).ToArray();
         }
 
-        private static (Model.Location location, string assetId, string assetFormat) GetModelSaveKey(Model model)
+        private static (Model.Location location, string assetId, string assetFormat, bool? legacyFbx) GetModelSaveKey(Model model)
         {
             var location = model.GetLocation();
             return location.GetLocationType() == Model.Location.Type.IcosaAssetId
-                ? (Model.Location.IcosaAsset(model.AssetId, null), model.AssetId, model.AssetFormat)
-                : (location, null, null);
+                ? (Model.Location.IcosaAsset(model.AssetId, null), model.AssetId, model.AssetFormat, null)
+                : (location, null, null, model.LegacyFbx);
         }
 
         public static TiltText[] GetTiltText(GroupIdMapping groupIdMapping, WidgetLinkSaveContext links = null)
