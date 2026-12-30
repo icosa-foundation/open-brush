@@ -567,6 +567,7 @@ MonoBehaviour:
   m_SelectionHueSpeed: 0.5
   m_SelectionHueStereoOffset: 0.2
   m_NoiseSparkleSpeed: 0.5
+  m_MobileHighlightShader: {fileID: 4800000, guid: bee0c4d600a6466ea620f9a3f636c497, type: 3}
 --- !u!124 &124000014121364414
 Behaviour:
   m_ObjectHideFlags: 0

@@ -3,6 +3,9 @@
   },
   "Brushes": {
   },
+  "Handtracking": {
+    "UseExplicitGrab": false
+  },
   "PostProcessingFx": {
   },
   "Splats": {

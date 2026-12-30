@@ -431,6 +431,11 @@ public sealed class GlTF_ScriptableExporter : IDisposable {
       if (ExportFileReference.IsHttp(textureUri)) {
         // Typically this happens for textures used by BrushDescriptor materials
         fileRef = CreateExportFileReferenceFromHttp(textureUri);
+        if (fileRef == null) {
+          Debug.LogWarning($"glTF export: leaving out texture {textureName} of brush " +
+                           $"{exportableMaterial.DurableName}; no local file for {textureUri}");
+          continue;
+        }
       } else {
         fileRef = ExportFileReference.GetOrCreateSafeLocal(
             G.m_disambiguationContext, textureUri, exportableMaterial.UriBase,
@@ -443,16 +448,15 @@ public sealed class GlTF_ScriptableExporter : IDisposable {
 
   /// Returns an ExportFileReference given an absolute http:// uri.
   /// Depending on settings, this may become a relative reference in the gltf.
+  /// Returns null if http references are not allowed and there is no local copy of the file.
   private ExportFileReference CreateExportFileReferenceFromHttp(string httpUri) {
     if (!AllowHttpUri) {
       string localPath = HostedUriToLocalFilename(httpUri);
-      if (localPath != null) {
-        return ExportFileReference.GetOrCreateSafeLocal(
-            G.m_disambiguationContext,
-            Path.GetFileName(localPath), Path.GetDirectoryName(localPath),
-            "Brush_" + Path.GetFileName(localPath));
-      }
-      Debug.LogWarning($"Cannot convert {httpUri} to local");
+      if (localPath == null) { return null; }
+      return ExportFileReference.GetOrCreateSafeLocal(
+          G.m_disambiguationContext,
+          Path.GetFileName(localPath), Path.GetDirectoryName(localPath),
+          "Brush_" + Path.GetFileName(localPath));
     }
     return ExportFileReference.CreateHttp(httpUri);
   }
@@ -480,6 +484,10 @@ public sealed class GlTF_ScriptableExporter : IDisposable {
     string local = new Regex(@"^https?://[^/]+")
         .Replace(httpUri, App.SupportPath())
         .Replace("\\", "/");
+    if (!File.Exists(local)) {
+      Debug.LogWarning($"Missing data for {httpUri}\nShould be in {local}.");
+      return null;
+    }
     return local;
 #endif
   }

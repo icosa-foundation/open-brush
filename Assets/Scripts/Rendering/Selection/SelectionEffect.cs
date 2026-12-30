@@ -76,6 +76,7 @@ namespace TiltBrush
         // ReSharper disable NotAccessedField.Local
 #pragma warning disable 0414
         [Header("Mobile Selection Shader Settings")]
+        [SerializeField] private Shader m_MobileHighlightShader;
         [SerializeField] private float m_NoiseSparkleSpeed = 2f;
 #pragma warning restore 0414
         // ReSharper restore NotAccessedField.Local
@@ -105,11 +106,16 @@ namespace TiltBrush
             public bool OriginalForceRenderingOff;
             public int RegisteredFrame;
             public bool Applied;
+            public bool KeepApplied;
+            public bool IsModel;
+            public bool HasVertexColors;
         }
 
         private Dictionary<Renderer, MobileHighlightState> m_MobileHighlightStates;
         private Material m_MobileHighlightMaterial;
-        private Shader m_MobileHighlightShader;
+        private readonly Dictionary<(Material source, bool vertexColors), (Material material, int frame)>
+            m_ModelHighlights = new();
+        private int m_HighlightedModelRenderers;
 #endif
 
         void Start()
@@ -126,6 +132,7 @@ namespace TiltBrush
             InputManager.m_Instance.ControllerPosesApplied += OnPosesApplied;
             Shader.SetGlobalColor("_LeftEyeSelectionColor", Color.white);
             Shader.SetGlobalColor("_RightEyeSelectionColor", Color.white);
+            Shader.SetGlobalColor("_MobileHighlightColor", Color.white);
         }
 
         void LateUpdate()
@@ -199,14 +206,14 @@ namespace TiltBrush
         // Public API for FEATURE_CUSTOM_MESH_RENDER
 
         /// Causes selection effect to be rendered for the passed mesh, this frame only
-        public void RegisterMesh(MeshFilter meshFilter)
+        public void RegisterMesh(MeshFilter meshFilter, bool keepMobileHighlight = false, bool isModel = false)
         {
 #if FEATURE_CUSTOM_MESH_RENDER
             if (UseMobileMaterialHighlights)
             {
                 RegisterMobileHighlight(meshFilter != null
                     ? meshFilter.GetComponent<Renderer>()
-                    : null);
+                    : null, keepMobileHighlight, isModel);
                 return;
             }
 
@@ -228,12 +235,12 @@ namespace TiltBrush
 #endif
         }
 
-        public void RegisterMesh(SkinnedMeshRenderer renderer)
+        public void RegisterMesh(SkinnedMeshRenderer renderer, bool isModel = false)
         {
 #if FEATURE_CUSTOM_MESH_RENDER
             if (UseMobileMaterialHighlights)
             {
-                RegisterMobileHighlight(renderer);
+                RegisterMobileHighlight(renderer, isModel: isModel);
                 return;
             }
 
@@ -284,11 +291,11 @@ namespace TiltBrush
         }
 
 #if FEATURE_CUSTOM_MESH_RENDER
-        private bool UseMobileMaterialHighlights =>
+        internal bool UseMobileMaterialHighlights =>
             Application.isMobilePlatform &&
             GraphicsSettings.currentRenderPipeline != null;
 
-        private void RegisterMobileHighlight(Renderer renderer)
+        private void RegisterMobileHighlight(Renderer renderer, bool keepApplied = false, bool isModel = false)
         {
             if (renderer == null || !renderer.gameObject.activeInHierarchy || DisableSelectionEffects)
             {
@@ -302,9 +309,19 @@ namespace TiltBrush
                 return;
             }
 
+            Mesh mesh = null;
+            if (isModel)
+            {
+                mesh = renderer is SkinnedMeshRenderer skinned
+                    ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>().sharedMesh;
+                ++m_HighlightedModelRenderers;
+            }
             m_MobileHighlightStates.Add(renderer, new MobileHighlightState
             {
-                RegisteredFrame = Time.frameCount
+                IsModel = isModel,
+                HasVertexColors = mesh != null && mesh.HasVertexAttribute(VertexAttribute.Color),
+                RegisteredFrame = Time.frameCount,
+                KeepApplied = keepApplied && renderer.enabled && !renderer.forceRenderingOff
             });
         }
 
@@ -314,10 +331,9 @@ namespace TiltBrush
             {
                 return true;
             }
-            m_MobileHighlightShader ??= Shader.Find("Universal Render Pipeline/Lit");
             if (m_MobileHighlightShader == null)
             {
-                Debug.LogError("The URP Lit shader is unavailable for mobile selection highlighting.");
+                Debug.LogError("[MobileHighlight] Missing selection shader on the XR rig.");
                 return false;
             }
 
@@ -326,33 +342,21 @@ namespace TiltBrush
                 name = "Mobile Selection Highlight",
                 hideFlags = HideFlags.HideAndDontSave
             };
-            m_MobileHighlightMaterial.SetFloat("_Metallic", 0.0f);
-            m_MobileHighlightMaterial.SetFloat("_Smoothness", 0.3f);
-            m_MobileHighlightMaterial.SetFloat("_Cull", 0.0f);
-            m_MobileHighlightMaterial.SetFloat("_Surface", 0.0f);
-            m_MobileHighlightMaterial.SetFloat("_ZWrite", 1.0f);
-            m_MobileHighlightMaterial.SetColor("_BaseColor", new Color(0.55f, 0.55f, 0.55f, 1.0f));
-            m_MobileHighlightMaterial.EnableKeyword("_EMISSION");
-            m_MobileHighlightMaterial.SetColor(
-                "_EmissionColor",
-                Shader.GetGlobalColor("_LeftEyeSelectionColor") * 0.55f);
-            m_MobileHighlightMaterial.renderQueue = (int)RenderQueue.Geometry;
             return true;
         }
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            if (!UseMobileMaterialHighlights)
+            if (m_MobileHighlightStates == null || m_MobileHighlightStates.Count == 0)
             {
                 return;
             }
 
-            RestoreAppliedMobileHighlights();
             Camera vrCamera = App.VrSdk != null ? App.VrSdk.GetVrCamera() : null;
-            if (DisableSelectionEffects || camera == null || camera != vrCamera ||
-                m_MobileHighlightStates == null || m_MobileHighlightStates.Count == 0 ||
-                !EnsureMobileHighlightMaterial())
+            if (!isActiveAndEnabled || !UseMobileMaterialHighlights || DisableSelectionEffects ||
+                camera == null || camera != vrCamera || !EnsureMobileHighlightMaterial())
             {
+                RestoreAppliedMobileHighlights();
                 return;
             }
 
@@ -364,12 +368,22 @@ namespace TiltBrush
 
         private void OnEndCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            RestoreAppliedMobileHighlights(keepStaticModels: true);
+        }
+
+        private void OnDisable()
+        {
             RestoreAppliedMobileHighlights();
         }
 
         private void ApplyMobileHighlight(Renderer renderer, MobileHighlightState state)
         {
-            if (renderer == null || state.Applied || !renderer.gameObject.activeInHierarchy)
+            if (renderer == null || !renderer.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+
+            if (state.Applied && renderer.sharedMaterial == state.HighlightMaterials[0])
             {
                 return;
             }
@@ -378,6 +392,21 @@ namespace TiltBrush
             int originalMaterialCount = state.OriginalMaterials.Length;
             int highlightMaterialCount = Mathf.Max(1, originalMaterialCount);
             EnsureMobileHighlightStateCapacity(state, highlightMaterialCount);
+            for (int i = 0; i < highlightMaterialCount; ++i)
+            {
+                state.HighlightMaterials[i] = state.IsModel && i < originalMaterialCount
+                    ? GetModelHighlight(state.OriginalMaterials[i], state.HasVertexColors, state.KeepApplied)
+                    : m_MobileHighlightMaterial;
+            }
+
+            // Static models retain their batch ID and other property blocks. Only the
+            // materials change, and an external replacement becomes the new original.
+            if (state.KeepApplied)
+            {
+                renderer.sharedMaterials = state.HighlightMaterials;
+                state.Applied = true;
+                return;
+            }
 
             state.OriginalEnabled = renderer.enabled;
             state.OriginalForceRenderingOff = renderer.forceRenderingOff;
@@ -388,8 +417,6 @@ namespace TiltBrush
                 !state.OriginalRendererPropertyBlock.isEmpty;
             for (int i = 0; i < highlightMaterialCount; ++i)
             {
-                state.HighlightMaterials[i] = m_MobileHighlightMaterial;
-
                 if (i < originalMaterialCount)
                 {
                     MaterialPropertyBlock originalProperties = state.OriginalPropertyBlocks[i];
@@ -410,6 +437,59 @@ namespace TiltBrush
             state.Applied = true;
         }
 
+        private Material GetModelHighlight(Material source, bool vertexColors, bool keepApplied)
+        {
+            if (source == null)
+            {
+                return m_MobileHighlightMaterial;
+            }
+
+            var key = (source, vertexColors);
+            // Animated models can change material inputs. Refresh once per source, not per submesh.
+            if (m_ModelHighlights.TryGetValue(key, out var entry) &&
+                (keepApplied || entry.frame == Time.frameCount))
+            {
+                return entry.material;
+            }
+
+            Material highlight = entry.material;
+            if (highlight == null)
+            {
+                highlight = new Material(m_MobileHighlightMaterial) { hideFlags = HideFlags.HideAndDontSave };
+                highlight.SetFloat("_HighlightModel", 1f);
+                highlight.SetFloat("_HighlightVertexColors", vertexColors ? 1f : 0f);
+            }
+            m_ModelHighlights[key] = (highlight, Time.frameCount);
+
+            // Unknown shaders retain the two-sided highlight.
+            float cull = source.HasFloat("_Cull") ? source.GetFloat("_Cull") :
+                source.HasFloat("_CullMode") ? source.GetFloat("_CullMode") : (float)CullMode.Off;
+            highlight.SetFloat("_HighlightCull", cull);
+
+            // UnityGLTF, Toolkit OBJ, URP and legacy/FBX use different base inputs.
+            string texture = source.HasTexture("baseColorTexture") ? "baseColorTexture" :
+                source.HasTexture("_BaseColorTex") ? "_BaseColorTex" :
+                source.HasTexture("_BaseMap") ? "_BaseMap" : "_MainTex";
+            string tint = source.HasColor("baseColorFactor") ? "baseColorFactor" :
+                source.HasColor("_BaseColorFactor") ? "_BaseColorFactor" :
+                source.HasColor("_BaseColor") ? "_BaseColor" : "_Color";
+            highlight.SetColor("_HighlightTint", source.HasColor(tint) ? source.GetColor(tint) : Color.white);
+            if (source.HasTexture(texture))
+            {
+                highlight.SetTexture("_HighlightTex", source.GetTexture(texture));
+                highlight.SetTextureScale("_HighlightTex", source.GetTextureScale(texture));
+                highlight.SetTextureOffset("_HighlightTex", source.GetTextureOffset(texture));
+            }
+            if (texture == "baseColorTexture" && source.HasFloat("baseColorTextureRotation") &&
+                source.HasFloat("baseColorTextureTexCoord"))
+            {
+                float angle = source.GetFloat("baseColorTextureRotation");
+                highlight.SetVector("_HighlightUV", new Vector4(Mathf.Cos(angle), Mathf.Sin(angle),
+                    source.GetFloat("baseColorTextureTexCoord"), 0f));
+            }
+            return highlight;
+        }
+
         private static void EnsureMobileHighlightStateCapacity(
             MobileHighlightState state, int materialCount)
         {
@@ -419,6 +499,11 @@ namespace TiltBrush
             }
 
             state.HighlightMaterials = new Material[materialCount];
+            if (state.KeepApplied)
+            {
+                return;
+            }
+
             state.OriginalPropertyBlocks = new MaterialPropertyBlock[materialCount];
             state.HadOriginalPropertyBlocks = new bool[materialCount];
             for (int i = 0; i < materialCount; ++i)
@@ -436,10 +521,8 @@ namespace TiltBrush
                 return;
             }
 
-            float pulse = 0.45f + 0.2f * Mathf.Sin(Time.realtimeSinceStartup * 5.0f);
-            m_MobileHighlightMaterial.SetColor(
-                "_BaseColor", Color.Lerp(new Color(0.55f, 0.55f, 0.55f), color, 0.2f));
-            m_MobileHighlightMaterial.SetColor("_EmissionColor", color * pulse);
+            float pulse = 0.8f + 0.2f * Mathf.Sin(Time.realtimeSinceStartup * 5.0f);
+            Shader.SetGlobalColor("_MobileHighlightColor", color * pulse);
         }
 
         private void RestoreStaleMobileHighlights()
@@ -469,7 +552,23 @@ namespace TiltBrush
             }
         }
 
-        private void RestoreAppliedMobileHighlights()
+        internal void RestorePersistentHighlightsForMaterialCache(Renderer[] renderers)
+        {
+            if (m_MobileHighlightStates == null || m_MobileHighlightStates.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var renderer in renderers)
+            {
+                if (m_MobileHighlightStates.TryGetValue(renderer, out var state) && state.KeepApplied)
+                {
+                    RestoreAppliedMobileHighlight(renderer, state);
+                }
+            }
+        }
+
+        private void RestoreAppliedMobileHighlights(bool keepStaticModels = false)
         {
             if (m_MobileHighlightStates == null)
             {
@@ -477,11 +576,14 @@ namespace TiltBrush
             }
             foreach (var pair in m_MobileHighlightStates)
             {
-                RestoreAppliedMobileHighlight(pair.Key, pair.Value);
+                if (!keepStaticModels || !pair.Value.KeepApplied)
+                {
+                    RestoreAppliedMobileHighlight(pair.Key, pair.Value);
+                }
             }
         }
 
-        private static void RestoreAppliedMobileHighlight(
+        private void RestoreAppliedMobileHighlight(
             Renderer renderer, MobileHighlightState state)
         {
             if (!state.Applied)
@@ -492,6 +594,16 @@ namespace TiltBrush
             state.Applied = false;
             if (renderer == null)
             {
+                state.OriginalMaterials = null;
+                return;
+            }
+
+            if (state.KeepApplied)
+            {
+                if (renderer.sharedMaterial == state.HighlightMaterials[0])
+                {
+                    renderer.sharedMaterials = state.OriginalMaterials;
+                }
                 state.OriginalMaterials = null;
                 return;
             }
@@ -527,6 +639,18 @@ namespace TiltBrush
 
             RestoreAppliedMobileHighlight(renderer, state);
             m_MobileHighlightStates.Remove(renderer);
+            if (state.IsModel)
+            {
+                --m_HighlightedModelRenderers;
+                if (m_HighlightedModelRenderers == 0)
+                {
+                    foreach (var entry in m_ModelHighlights.Values)
+                    {
+                        Destroy(entry.material);
+                    }
+                    m_ModelHighlights.Clear();
+                }
+            }
         }
 
         private void OnDestroy()

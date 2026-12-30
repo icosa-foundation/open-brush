@@ -25,6 +25,16 @@ internal static class AndroidStoreManifest
         var app = root.SelectSingleNode("application") as XmlElement
             ?? throw new InvalidOperationException("Missing Android application element.");
 
+        // Android 10 headsets need runtime storage permissions for the shared Open Brush folder.
+        if (!scopedStorage && !androidXr && !handheldViewer)
+        {
+            foreach (string permission in new[] { "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE" })
+            {
+                var node = GetOrCreate(doc, root, "uses-permission", $"android.permission.{permission}");
+                SetAndroid(node, "maxSdkVersion", "29");
+            }
+        }
+
         if (scopedStorage)
         {
             SetAndroid(app, "requestLegacyExternalStorage", "false");

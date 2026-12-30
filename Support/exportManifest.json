@@ -1089,12 +1089,8 @@
       "fragmentShader": "LightWire-4391aaaa-df81-4396-9e33-31e4e4930b27-v10.0-fragment.glsl",
       "blendMode": 0,
       "enableCull": true,
-      "textures": {
-        "MainTex": "LightWire-4391aaaa-df81-4396-9e33-31e4e4930b27-v10.0-MainTex.png"
-      },
-      "textureSizes": {
-        "MainTex": [ 512.0, 128.0 ]
-      },
+      "textures": {},
+      "textureSizes": {},
       "floatParams": {
         "Shininess": 0.81
       },
@@ -1746,7 +1742,7 @@
       "enableCull": true,
       "textures": {
         "MainTex": "DryBrush-725f4c6a-6427-6524-29ab-da371924adab-v10.0-MainTex.png",
-        "BumpMap": "DryBrush-725f4c6a-6427-6524-29ab-da371924adab-v10.0-BumpMap.jpg"
+        "BumpMap": "DryBrush-725f4c6a-6427-6524-29ab-da371924adab-v10.0-BumpMap.png"
       },
       "textureSizes": {
         "MainTex": [ 512.0, 512.0 ],
