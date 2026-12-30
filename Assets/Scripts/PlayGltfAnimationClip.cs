@@ -39,6 +39,9 @@ namespace TiltBrush
         public bool Initialized => m_SelectedClip != null;
         internal bool HasPlaybackState => graphInitialized ? graph.IsValid() && m_Playable.IsValid() :
             animationComponent != null && animationComponent[ClipName] != null;
+        internal int ClipCount => m_Clips?.Length ?? 0;
+        internal AnimationClip ClipAt(int index) => m_Clips[index];
+        internal AnimationClip SelectedClip => m_SelectedClip;
         public string[] ClipNames => m_Clips?.Select(clip => clip.name).ToArray() ?? new string[0];
         public string ClipName => m_SelectedClip != null ? m_SelectedClip.name : null;
         public double Length => m_SelectedClip != null ? m_SelectedClip.length : 0;

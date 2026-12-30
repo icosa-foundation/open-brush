@@ -60,11 +60,6 @@ namespace TiltBrush
         internal string GroupName=>RigText.Get(groups[category]);
         internal string PartName=>RigText.Get(parts[rig?.part??0]);
         internal bool Starred=>rig?.motionId!=null&&stars.Contains(rig.motionId);
-        internal string MotionLabel(string id)
-        {
-            var sample = samples.Values.FirstOrDefault(entry => entry.id == id);
-            return sample?.Name ?? Path.GetFileNameWithoutExtension(id);
-        }
 
         internal string CurrentTitle=>catalog.Find(e=>e.id==rig?.motionId)?.Name??(rig?.HasAnimation==true?RigText.Get("RIGLAB_MODEL_CLIP"):RigText.Get("RIGLAB_CHOOSE_A_POSE"));
         internal void BookNotice(string msg){

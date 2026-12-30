@@ -40,7 +40,6 @@ namespace TiltBrush
         [SerializeField] private ModelPositionSlider m_Scrubber;
         [SerializeField] private ActionToggleButton m_LoopToggle;
         [SerializeField] private ActionToggleButton m_SpatialBlendToggle;
-        [SerializeField] private OpenListPickerPopupButton m_AnimationSelector;
         [SerializeField] private TextMeshPro m_PlaybackTime;
         [SerializeField] private GameObject m_ChapterControls;
         [SerializeField] private TextMeshPro m_ChapterLabel;
@@ -66,14 +65,10 @@ namespace TiltBrush
         [SerializeField] private GameObject m_FrameSteps;
         [SerializeField] private GameObject m_SkinControls;
 
-        internal enum Mode { None, Poses, Bones, Skin, Audio }
+        internal enum Mode { None, Library, Bones, Skin, Audio }
         private RigModeControls m_ModeButtons;
-        private bool m_LibraryPending;
+        private RigPoseControls m_Library;
         internal Mode CurrentMode { get; private set; }
-        private string[] m_ClipIds;
-        private string m_ListedMotion;
-        private bool m_BrowseMotions;
-        private UnityEngine.Localization.Locale m_ClipLocale;
         private (bool rigged, bool path) m_RigLayout;
         private readonly Dictionary<Transform, (Vector3 position, Vector3 scale)> m_DefaultLayout = new();
         private bool m_ConvertingImm;
@@ -111,8 +106,7 @@ namespace TiltBrush
             base.InitTab();
             if (m_ModelControls != null)
                 m_PlaybackButtons = Array.FindAll(m_ModelControls.GetComponentsInChildren<BaseButton>(true),
-                    button => button != m_AnimationSelector &&
-                        (!m_RigControls || !button.transform.IsChildOf(m_RigControls.transform)));
+                    button => !m_RigControls || !button.transform.IsChildOf(m_RigControls.transform));
             HideFlyout();
         }
 
@@ -126,24 +120,20 @@ namespace TiltBrush
             if (!returning) CurrentMode = Mode.None;
             m_SelectedModelWidget = widget;
             m_PendingVolume = null;
-            m_ClipIds = null;
             if (m_Scrubber != null) m_Scrubber.ModelWidget = widget;
             RefreshModelControls();
         }
 
-        internal void ShowPoses(bool motions)
+        internal void ShowPoses()
         {
-            if (!RigLab.Instance || !RigLab.Instance.IsActiveRig(m_SelectedModelWidget) ||
-                !RigLab.Instance.CanRetarget) return;
-            CurrentMode = Mode.Poses;
-            m_LibraryPending = false;
-            RigLab.Instance.BrowseLibrary(motions);
-            RefreshModelControls();
+            var lab = RigLab.Instance;
+            if (!lab || !lab.IsActiveRig(m_SelectedModelWidget) || !lab.CanRetarget) return;
+            SetMode(Mode.Library);
+            if (m_Library && m_Library.isActiveAndEnabled) m_Library.ShowPoses();
         }
 
         internal void SetMode(Mode mode)
         {
-            if (mode == Mode.Poses) { ShowPoses(false); return; }
             CurrentMode = mode;
             RefreshModelControls();
         }
@@ -175,38 +165,38 @@ namespace TiltBrush
             var lab = RigLab.Instance;
             bool rigged = m_RigControls && lab && lab.IsActiveRig(m_SelectedModelWidget);
             bool poses = rigged && lab.CanRetarget;
+            bool library = poses || (m_RigControls && playback != null && playback.EmbeddedClipCount > 0);
+            bool hasTabs = rigged || library;
             bool audio = playback != null && playback.HasAudio;
-            if (CurrentMode == Mode.None || (CurrentMode == Mode.Poses && !poses) ||
+            if (CurrentMode == Mode.None || (CurrentMode == Mode.Library && !library) ||
                 ((CurrentMode == Mode.Bones || CurrentMode == Mode.Skin) && !rigged) || (CurrentMode == Mode.Audio && !audio))
             {
-                CurrentMode = poses ? Mode.Poses : rigged ? Mode.Bones : audio ? Mode.Audio : Mode.None;
-                m_LibraryPending = CurrentMode == Mode.Poses;
+                CurrentMode = library ? Mode.Library : rigged ? Mode.Bones : audio ? Mode.Audio : Mode.None;
             }
             bool supported = playback != null && playback.Initialized &&
                 (playback.Document != null || playback.Length > 0);
             if (m_RigControls)
             {
-                m_RigControls.SetActive(rigged);
-                m_PoseLibrary.SetActive(rigged && CurrentMode == Mode.Poses);
+                m_RigControls.SetActive(hasTabs);
+                m_PoseLibrary.SetActive(library && CurrentMode == Mode.Library);
                 m_BoneControls.SetActive(rigged && CurrentMode == Mode.Bones);
                 m_SkinControls.SetActive(rigged && CurrentMode == Mode.Skin);
-                m_FrameSteps.SetActive(rigged && supported);
+                m_FrameSteps.SetActive(hasTabs && supported);
             }
             bool available = supported && !playback.IsRestoring;
             bool brokenApart = m_SelectedModelWidget != null && m_SelectedModelWidget.gameObject.activeInHierarchy &&
                 m_SelectedModelWidget.Model != null && !string.IsNullOrEmpty(m_SelectedModelWidget.Subtree);
-            if (m_RigControls) SetRigLayout(rigged, rigged && brokenApart);
-            if (m_ModelControls != null) m_ModelControls.SetActive(m_FlyoutActive && (supported || brokenApart || rigged));
-            if (rigged && m_RigControls.activeInHierarchy)
+            if (m_RigControls) SetRigLayout(hasTabs, hasTabs && brokenApart);
+            if (m_ModelControls != null) m_ModelControls.SetActive(m_FlyoutActive && (supported || brokenApart || hasTabs));
+            if (hasTabs && m_RigControls.activeInHierarchy)
             {
                 if (!m_ModeButtons) m_ModeButtons = m_RigControls.GetComponent<RigModeControls>();
-                m_ModeButtons.Refresh(CurrentMode, poses, audio);
-            }
-            // Hover may select a character before the Media Library is open.
-            if (m_LibraryPending && poses && m_PoseLibrary.activeInHierarchy)
-            {
-                m_LibraryPending = false;
-                lab.BrowseLibrary(false);
+                m_ModeButtons.Refresh(CurrentMode, library, rigged, audio);
+                if (m_PoseLibrary.activeInHierarchy)
+                {
+                    if (!m_Library) m_Library = m_PoseLibrary.GetComponent<RigPoseControls>();
+                    m_Library.Bind(playback, poses);
+                }
             }
             if (m_Scrubber != null) m_Scrubber.gameObject.SetActive(supported);
             if (m_PlaybackButtonsRoot != null) m_PlaybackButtonsRoot.SetActive(supported);
@@ -227,7 +217,6 @@ namespace TiltBrush
             foreach (var button in m_PlaybackButtons)
                 if (button != null) button.SetButtonAvailable(available);
             RefreshImmNavigation(playback, supported, available);
-            RefreshAnimationSelector(playback, supported || rigged, poses);
             RefreshPlaybackTime(playback, supported);
             bool showAudio = CurrentMode == Mode.Audio && audio && playback.Initialized;
             if (m_VolumeSlider != null) m_VolumeSlider.gameObject.SetActive(showAudio);
@@ -402,65 +391,13 @@ namespace TiltBrush
             // Leave a header for the path of a separated model part. Scale the whole
             // rig group uniformly so its captions, buttons and hit areas stay aligned.
             Place(m_RigControls.transform, 0, path ? -.084f : 0, path ? .9f : 1);
-            Place(m_PlaybackTime.transform, 0, path ? -.21f : -.157f);
-            Place(m_AnimationSelector.transform, 0, path ? -.388f : -.34f);
-            Place(m_Scrubber.transform, 0, path ? -.577f : -.55f);
+            Place(m_PlaybackTime.transform, 0, path ? -.335f : -.3f);
+            Place(m_Scrubber.transform, 0, -.522f);
             // The transport shares its row with Save on the left and Loop on the right.
             Place(m_PlaybackButtonsRoot.transform, -.05f, -.79f, .83f);
             Place(m_LoopToggle.transform, .36f, -.79f);
             Place(m_VolumeSlider.transform, 0, .15f);
             Place(m_SpatialBlendToggle.transform, -.18f, .43f);
-        }
-
-        private void RefreshAnimationSelector(ModelPlaybackController playback, bool supported, bool browse)
-        {
-            if (!m_AnimationSelector) return;
-            if (!supported)
-            {
-                m_ClipIds = null;
-                m_AnimationSelector.gameObject.SetActive(false);
-                return;
-            }
-            if (m_ClipIds == null || m_ListedMotion != playback.RigMotionId || m_BrowseMotions != browse ||
-                (browse && m_ClipLocale != RigText.Locale))
-            {
-                if (browse) m_ClipLocale = RigText.Locale;
-                m_ListedMotion = playback.RigMotionId;
-                m_BrowseMotions = browse;
-                m_ClipIds = playback.Clips;
-                // The controller appends the active library item after embedded clips.
-                // Keep static poses in the pose browser.
-                bool external = m_ListedMotion != null && playback.RigMotion?.Length > 0;
-                if (m_ListedMotion != null && !external)
-                    Array.Resize(ref m_ClipIds, m_ClipIds.Length - 1);
-                var labels = new List<string>(m_ClipIds);
-                if (external && RigLab.Instance)
-                    labels[labels.Count - 1] = RigLab.Instance.MotionLabel(m_ListedMotion);
-                if (browse) labels.Add($"{RigText.Get("RIGLAB_MOTIONS")}…");
-                m_AnimationSelector.m_Items = labels;
-            }
-            bool visible = browse || m_ClipIds.Length > 1 || (m_ListedMotion != null && m_ClipIds.Length > 0);
-            m_AnimationSelector.gameObject.SetActive(visible);
-            if (!visible) return;
-            m_AnimationSelector.SetButtonAvailable(!playback.IsRestoring);
-            int index = Array.IndexOf(m_ClipIds, playback.ClipName);
-            m_AnimationSelector.ItemIndex = index;
-            var label = index < 0 ? RigText.Get("RIGLAB_MOTIONS") : m_AnimationSelector.m_Items[index];
-            if (m_AnimationSelector.ButtonLabel != label) m_AnimationSelector.ButtonLabel = label;
-        }
-
-        public void HandleAnimationSelected(OpenListPickerPopupButton button)
-        {
-            var playback = SelectedPlayback;
-            if (playback == null || playback.IsRestoring || m_ClipIds == null || button.ItemIndex < 0) return;
-            if (m_BrowseMotions && button.ItemIndex == m_ClipIds.Length)
-            {
-                ShowPoses(true);
-                return;
-            }
-            if (button.ItemIndex >= m_ClipIds.Length) return;
-            playback.SelectClip(m_ClipIds[button.ItemIndex]);
-            RefreshModelControls();
         }
 
         public override bool RaycastAgainstMeshCollider(Ray ray, out RaycastHit hitInfo, float dist)

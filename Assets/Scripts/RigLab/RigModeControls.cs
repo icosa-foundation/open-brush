@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-using TMPro;
 using UnityEngine;
 using Mode = TiltBrush.ReferencePanelModelTab.Mode;
 
@@ -7,57 +6,56 @@ namespace TiltBrush
 {
     public sealed class RigModeControls : MonoBehaviour
     {
-        [SerializeField] private TextActionButton m_Poses;
+        [SerializeField] private TextActionButton m_Library;
         [SerializeField] private TextActionButton m_Bones;
         [SerializeField] private TextActionButton m_Skin;
         [SerializeField] private TextActionButton m_Audio;
 
         private Mode m_Selected;
-        private bool m_HasPoses;
+        private bool m_HasLibrary;
         private bool m_HasAudio;
+        private bool m_Rigged;
 
-        public void ShowPoses() => GetComponentInParent<ReferencePanelModelTab>().SetMode(Mode.Poses);
+        public void ShowLibrary() => GetComponentInParent<ReferencePanelModelTab>().SetMode(Mode.Library);
         public void ShowBones() => GetComponentInParent<ReferencePanelModelTab>().SetMode(Mode.Bones);
         public void ShowSkin() => GetComponentInParent<ReferencePanelModelTab>().SetMode(Mode.Skin);
         public void ShowAudio() => GetComponentInParent<ReferencePanelModelTab>().SetMode(Mode.Audio);
 
         private void OnDisable() => m_Selected = Mode.None;
 
-        internal void Refresh(Mode selected, bool poses, bool audio)
+        internal void Refresh(Mode selected, bool library, bool rigged, bool audio)
         {
-            if (m_Selected == selected && m_HasPoses == poses && m_HasAudio == audio) return;
+            if (m_Selected == selected && m_HasLibrary == library && m_HasAudio == audio && m_Rigged == rigged) return;
             m_Selected = selected;
-            m_HasPoses = poses;
+            m_HasLibrary = library;
             m_HasAudio = audio;
+            m_Rigged = rigged;
+            m_Bones.gameObject.SetActive(rigged);
+            m_Skin.gameObject.SetActive(rigged);
 
-            m_Poses.gameObject.SetActive(poses);
+            m_Library.gameObject.SetActive(library);
             m_Audio.gameObject.SetActive(audio);
-            int count = 2 + (poses ? 1 : 0) + (audio ? 1 : 0);
+            int count = (rigged ? 2 : 0) + (library ? 1 : 0) + (audio ? 1 : 0);
             float spacing = count == 4 ? .335f : .445f;
             int index = 0;
-            if (poses) Place(m_Poses, Mode.Poses);
-            Place(m_Bones, Mode.Bones);
-            Place(m_Skin, Mode.Skin);
+            if (library) Place(m_Library, Mode.Library);
+            if (rigged) Place(m_Bones, Mode.Bones);
+            if (rigged) Place(m_Skin, Mode.Skin);
             if (audio) Place(m_Audio, Mode.Audio);
 
             void Place(TextActionButton button, Mode mode)
             {
-                var position = button.transform.localPosition;
-                position.x = spacing * (index++ - (count - 1) * .5f);
-                button.transform.localPosition = position;
-
-                // Keep the glyphs square when widening the three- and two-tab layouts.
-                var caption = button.GetComponentInChildren<TextMeshPro>(true).rectTransform;
-                var scale = button.transform.localScale;
-                float width = spacing - .025f;
-                scale.x = width / button.GetComponent<BoxCollider>().size.x;
-                button.transform.localScale = scale;
-                var textScale = caption.localScale;
-                textScale.x = textScale.y * scale.y / scale.x;
-                caption.localScale = textScale;
-                caption.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, (width - .025f) / textScale.y / scale.y);
+                PlaceTab(button, spacing * (index++ - (count - 1) * .5f), spacing - .025f);
                 button.SetButtonSelected(mode == selected);
             }
+        }
+
+        internal static void PlaceTab(TextActionButton button, float x, float width)
+        {
+            var p = button.transform.localPosition;
+            p.x = x;
+            button.transform.localPosition = p;
+            button.SetWidth(width);
         }
     }
 }

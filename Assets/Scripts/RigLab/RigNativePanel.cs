@@ -123,7 +123,7 @@ namespace TiltBrush
                     SketchControlsScript.m_Instance.OpenPanelOfType(panel.Type, TrTransform.FromTransform(Eye.transform));
                 panel.ButtonPressed(ReferenceButton.Type.Models);
                 var tab = panel.GetComponentInChildren<ReferencePanelModelTab>(true);
-                if (tab) tab.ShowPoses(false);
+                if (tab) tab.ShowPoses();
                 return;
             }
         }

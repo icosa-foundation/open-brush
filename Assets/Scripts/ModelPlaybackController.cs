@@ -61,6 +61,10 @@ namespace TiltBrush
             Math.Max(m_Gltf != null ? m_Gltf.Length : 0, m_Audio.Select(source => source != null && source.clip != null ? (double)source.clip.length : 0).DefaultIfEmpty().Max());
         public int ChapterCount => Document != null ? Document.GetChapterCount() : 0;
         public int Chapter => Document != null ? Document.GetCurrentChapter() : -1;
+        internal int EmbeddedClipCount => m_Gltf != null && m_Gltf.Initialized ? m_Gltf.ClipCount : 0;
+        internal AnimationClip EmbeddedClipAt(int index) => m_Gltf.ClipAt(index);
+        internal AnimationClip ActiveEmbeddedClip => HasEmbeddedClip && !HasRigSource ? m_Gltf.SelectedClip : null;
+
         public string[] Clips
         {
             get
