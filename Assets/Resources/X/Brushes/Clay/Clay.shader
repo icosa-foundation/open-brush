@@ -12,6 +12,20 @@ Shader "Open Brush/Experimental/Clay"
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+            float _Scale, _Detail, _Prints, _Wax, _Studio, _ClayBakedVertices;
+        CBUFFER_END
+
+        // Published strokes remain available to the intersection override shader.
+        // Hide them in both visible and shadow passes, leaving new strokes live.
+        float4 VisiblePosition(float4 positionCS, uint vertexID)
+        {
+            return vertexID < (uint)_ClayBakedVertices ? float4(0, 0, 0, 1) : positionCS;
+        }
+        ENDHLSL
+
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
@@ -21,12 +35,9 @@ Shader "Open Brush/Experimental/Clay"
             #pragma target 3.5
             #pragma multi_compile_instancing
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                float _Scale, _Detail, _Prints, _Wax, _Studio, _ClayBakedVertices;
-            CBUFFER_END
 
             struct Inputs
             {
@@ -68,10 +79,7 @@ Shader "Open Brush/Experimental/Clay"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.world = TransformObjectToWorld(v.vertex.xyz);
-                o.pos = TransformWorldToHClip(o.world);
-                // Preserve source geometry for the intersection override shader.
-                // New strokes appended after publication still draw immediately.
-                if (v.vertexID < (uint)_ClayBakedVertices) { o.pos = float4(0, 0, 0, 1); }
+                o.pos = VisiblePosition(TransformWorldToHClip(o.world), v.vertexID);
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.clay = v.clay;
                 o.tint = ClayPigment(v.color.rgb);
@@ -89,6 +97,32 @@ Shader "Open Brush/Experimental/Clay"
                 diffuse += energy * (.66 * saturate((nl + wrap) / (1 + wrap)));
                 float nh = saturate(dot(n, SafeNormalize(view + l)));
                 gloss += energy * (.09 * pow(nh, glossPower) * saturate(4 * nl));
+            }
+
+            half ClayShadow(float3 world)
+            {
+                #if !defined(MAIN_LIGHT_CALCULATE_SHADOWS)
+                    return 1;
+                #else
+                    float4 coord = TransformWorldToShadowCoord(world);
+                    #if !defined(SHADER_API_MOBILE) && !defined(_MAIN_LIGHT_SHADOWS_SCREEN) && !defined(_SHADOWS_SOFT) && !defined(_SHADOWS_SOFT_LOW) && !defined(_SHADOWS_SOFT_MEDIUM) && !defined(_SHADOWS_SOFT_HIGH)
+                        // Open Brush sets the environment key to Hard. Soften only
+                        // the Clay receiver. URP omits tap offsets on hard profiles.
+                        if (BEYOND_SHADOW_FAR(coord)) { return 1; }
+                        uint width, height;
+                        _MainLightShadowmapTexture.GetDimensions(width, height);
+                        float2 tap = .5 / float2(width, height);
+                        ShadowSamplingData data = GetMainLightShadowSamplingData();
+                        data.shadowOffset0 = float4(-tap.x, -tap.y, tap.x, -tap.y);
+                        data.shadowOffset1 = float4(-tap.x, tap.y, tap.x, tap.y);
+                        half visibility = SampleShadowmapFilteredLowQuality(
+                            TEXTURE2D_SHADOW_ARGS(_MainLightShadowmapTexture, sampler_LinearClampCompare), coord, data);
+                        half shadow = LerpWhiteTo(visibility, GetMainLightShadowParams().x);
+                    #else
+                        half shadow = MainLightRealtimeShadow(coord);
+                    #endif
+                    return lerp(shadow, 1, GetMainLightShadowFade(world));
+                #endif
             }
 
             half4 Frag(Varyings i) : SV_Target
@@ -118,7 +152,8 @@ Shader "Open Brush/Experimental/Clay"
                 else
                 {
                     Light main = GetMainLight();
-                    IlluminateClay(n, view, main.direction, main.color * main.distanceAttenuation,
+                    half3 key = main.color * (main.distanceAttenuation * ClayShadow(i.world));
+                    IlluminateClay(n, view, main.direction, key,
                                    wrap, glossPower, diffuse, gloss);
                     #if defined(_ADDITIONAL_LIGHTS)
                     // The second environment light is the artist's fill light.
@@ -142,6 +177,47 @@ Shader "Open Brush/Experimental/Clay"
                 half3 occlusion = lerp(half3(1, 1, 1), half3(.60, .57, .55), cavity);
                 return half4(pigment * (ambient + diffuse) * occlusion + sheen, 1);
             }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex ShadowVert
+            #pragma fragment ShadowFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection, _LightPosition;
+            struct ShadowInput
+            {
+                float3 vertex : POSITION;
+                float3 normal : NORMAL;
+                uint vertexID : SV_VertexID;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            float4 ShadowVert(ShadowInput v) : SV_POSITION
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                float3 world = TransformObjectToWorld(v.vertex);
+                float3 normal = TransformObjectToWorldNormal(v.normal);
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                    float3 light = normalize(_LightPosition - world);
+                #else
+                    float3 light = _LightDirection;
+                #endif
+                float4 clip = TransformWorldToHClip(ApplyShadowBias(world, normal, light));
+                return VisiblePosition(ApplyShadowClamping(clip), v.vertexID);
+            }
+
+            half4 ShadowFrag() : SV_Target { return 0; }
             ENDHLSL
         }
     }
