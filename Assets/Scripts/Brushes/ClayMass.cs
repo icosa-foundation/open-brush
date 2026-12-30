@@ -1,0 +1,143 @@
+// Copyright 2026 The Open Brush Authors
+// Licensed under the Apache License, Version 2.0.
+
+using System.Collections.Generic;
+using System.Threading;
+using UnityEngine;
+
+namespace TiltBrush
+{
+    // A mass shares a modelling grid. Colour and group membership still decide which
+    // surfaces fuse inside that grid, and AO can see the other colours on the object.
+    internal sealed class ClayMass
+    {
+        const int Cells = 128;
+        internal readonly List<ClayField.Stroke> strokes = new();
+        internal readonly List<int> indices = new();
+        internal int First => indices[0];
+        internal int Last => indices[indices.Count - 1];
+        internal float Step { get; private set; }
+        internal float Blend => 3 * Step;
+        internal float Reach => 1.4f * Step;
+        Bounds m_Bounds;
+
+        internal void Coarsen() => Step *= 2;
+
+        static float Radius(ClayField.Stroke stroke, int point) => stroke.radii?[point] ?? stroke.radius;
+
+        static Bounds Extent(ClayField.Stroke stroke)
+        {
+            var box = new Bounds(stroke.points[0], Vector3.zero);
+            for (int i = 0; i < stroke.points.Length; i++)
+            {
+                Vector3 r = Vector3.one * Radius(stroke, i);
+                box.Encapsulate(stroke.points[i] - r);
+                box.Encapsulate(stroke.points[i] + r);
+            }
+            return box;
+        }
+
+        static float Spacing(Bounds bounds)
+        {
+            // Eight size bands per octave leave a little space for growth. The grid
+            // stays anchored in canvas space, so small edits don't move every sample.
+            Vector3 size = bounds.size;
+            float step = Mathf.Max(size.x, Mathf.Max(size.y, size.z)) / Cells;
+            return Mathf.Pow(2, Mathf.Ceil(8 * Mathf.Log(Mathf.Max(.000025f, step), 2)) / 8);
+        }
+
+        internal static List<ClayMass> Split(List<ClayField.Stroke> strokes, CancellationToken token)
+        {
+            int count = strokes.Count;
+            var parents = new int[count];
+            var boxes = new Bounds[count];
+            var margins = new float[count];
+            int Root(int id)
+            {
+                while (parents[id] != id)
+                {
+                    parents[id] = parents[parents[id]];
+                    id = parents[id];
+                }
+                return id;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                parents[i] = i;
+                boxes[i] = Extent(strokes[i]);
+                // At equal distances the smooth union subtracts blend/4. Two surfaces
+                // up to blend/2 apart can therefore form a neck without intersecting.
+                margins[i] = 1.5f * Spacing(boxes[i]);
+                for (int j = 0; j < i; j++)
+                {
+                    if (strokes[i].canvas != strokes[j].canvas || Root(i) == Root(j)) { continue; }
+                    float gap = Mathf.Max(margins[i], margins[j]);
+                    var query = boxes[i];
+                    query.Expand(2 * gap);
+                    if (query.Intersects(boxes[j]) && Touch(strokes[i], strokes[j], gap, token))
+                    {
+                        parents[Root(i)] = Root(j);
+                    }
+                }
+            }
+
+            var result = new List<ClayMass>();
+            var byRoot = new Dictionary<int, ClayMass>();
+            for (int i = 0; i < count; i++)
+            {
+                int root = Root(i);
+                if (!byRoot.TryGetValue(root, out var mass))
+                {
+                    mass = new ClayMass { m_Bounds = boxes[i] };
+                    byRoot.Add(root, mass);
+                    result.Add(mass);
+                }
+                mass.m_Bounds.Encapsulate(boxes[i]);
+                mass.strokes.Add(strokes[i]);
+                mass.indices.Add(i);
+            }
+            foreach (var mass in result) { mass.Step = Spacing(mass.m_Bounds); }
+            return result;
+        }
+
+        static bool Touch(ClayField.Stroke a, ClayField.Stroke b, float gap, CancellationToken token)
+        {
+            for (int i = 1; i < a.points.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                Vector3 p = a.points[i - 1], u = a.points[i] - p;
+                float ra = Radius(a, i - 1), du = Radius(a, i) - ra;
+                for (int j = 1; j < b.points.Length; j++)
+                {
+                    Vector3 q = b.points[j - 1], v = b.points[j] - q;
+                    float rb = Radius(b, j - 1), dv = Radius(b, j) - rb;
+                    if (Overlap(p - q, u, -v, ra + rb + gap, du, dv)) { return true; }
+                }
+            }
+            return false;
+        }
+
+        // Two pressure-varying segments touch if the squared centre distance minus
+        // squared combined radius reaches zero for some (s,t) in the unit square.
+        // Check each edge and the interior minimum of that quadratic.
+        static bool Overlap(Vector3 w, Vector3 u, Vector3 v, float r, float du, float dv)
+        {
+            float a = u.sqrMagnitude - du * du, b = v.sqrMagnitude - dv * dv;
+            float c = Vector3.Dot(u, v) - du * dv;
+            float d = Vector3.Dot(w, u) - r * du, e = Vector3.Dot(w, v) - r * dv;
+            float f = w.sqrMagnitude - r * r;
+
+            static bool Edge(float a, float d, float f) =>
+                f <= 0 || f + 2 * d + a <= 0 || (d < 0 && -d < a && a * f <= d * d);
+
+            if (Edge(a, d, f) || Edge(b, e, f) ||
+                Edge(a, d + c, f + b + 2 * e) || Edge(b, e + c, f + a + 2 * d)) { return true; }
+            float determinant = a * b - c * c;
+            if (a <= 0 || determinant <= 0) { return false; }
+            float s = (c * e - b * d) / determinant, t = (c * d - a * e) / determinant;
+            return s > 0 && s < 1 && t > 0 && t < 1 && f + d * s + e * t <= 0;
+        }
+    }
+}

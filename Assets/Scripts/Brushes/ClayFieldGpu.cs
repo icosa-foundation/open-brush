@@ -66,7 +66,7 @@ namespace TiltBrush
                 // Bound the duplicated input and avoid dispatching unbounded work on dense sketches.
                 if (segments.Count + bucket.Count > 262144)
                 {
-                    throw new InvalidOperationException("Clay GPU candidate budget exceeded.");
+                    throw new GridLimit("Clay GPU candidate budget exceeded.");
                 }
                 foreach (var cap in bucket)
                 {
@@ -89,15 +89,14 @@ namespace TiltBrush
             SystemInfo.supports32bitsIndexBuffer;
 
         // Start on the main thread. Only the immutable snapshot and spatial index go to the worker.
-        internal static async Task<Mesh> BakeGpuAsync(List<Stroke> strokes, ComputeShader shader,
+        internal static async Task<Mesh> BakeGpuAsync(ClayMass mass, ComputeShader shader,
             CancellationToken token)
         {
             var input = await Task.Run(() =>
             {
-                var (step, blend, reach) = ClayFusion.Settings(strokes, token);
-                var data = new GpuInput { step = step, blend = blend, reach = reach };
+                var data = new GpuInput { step = mass.Step, blend = mass.Blend, reach = mass.Reach };
                 // GPU probes keep using the tile's list even outside its boundary.
-                foreach (var canvas in Index(strokes, blend, reach, step, token, null, reach))
+                foreach (var canvas in Index(mass.strokes, mass.Blend, mass.Reach, mass.Step, token, null, mass.Reach))
                 {
                     canvas.Pack(data);
                 }
@@ -150,8 +149,11 @@ namespace TiltBrush
             token.ThrowIfCancellationRequested();
             if (request.hasError) { throw new InvalidOperationException("Clay count readback failed."); }
             int vertices = request.GetData<int>()[0], indices = request.GetData<int>()[1];
-            if (vertices <= 0 || indices <= 0 || indices % 6 != 0 ||
-                vertices * 44L + indices * 4L > 128 * 1024 * 1024)
+            if (vertices * 44L + indices * 4L > 128 * 1024 * 1024)
+            {
+                throw new GridLimit("Clay GPU output exceeds the mesh budget.");
+            }
+            if (vertices <= 0 || indices <= 0 || indices % 6 != 0)
             {
                 throw new InvalidOperationException($"Invalid Clay GPU output size ({vertices}, {indices}).");
             }

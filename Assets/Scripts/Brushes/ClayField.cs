@@ -44,7 +44,12 @@ namespace TiltBrush
         }
 
         const int TileCells = 12;
-        // The cache belongs to one canvas. BatchManager only appends to the last
+        internal sealed class GridLimit : System.InvalidOperationException
+        {
+            internal GridLimit(string message) : base(message) { }
+        }
+
+        // The cache belongs to one mass. BatchManager only appends to the last
         // batch. All other mutations discard the previous cache in ClayFusion.
         internal sealed class TileCache
         {
@@ -160,7 +165,7 @@ namespace TiltBrush
                     Vector3Int lo = Key(box.min), hi = Key(box.max);
                     if ((double)(hi.x - lo.x + 1) * (hi.y - lo.y + 1) * (hi.z - lo.z + 1) > 8192)
                     {
-                        throw new System.InvalidOperationException("Clay segment exceeds the prototype grid budget.");
+                        throw new GridLimit("Clay segment exceeds the prototype grid budget.");
                     }
                     for (int z = lo.z; z <= hi.z; ++z)
                     for (int y = lo.y; y <= hi.y; ++y)
@@ -388,7 +393,7 @@ namespace TiltBrush
                 tiles += field.m_Tiles.Count;
                 if (tiles > 4096)
                 {
-                    throw new System.InvalidOperationException("Clay surface exceeds the prototype grid budget.");
+                    throw new GridLimit("Clay surface exceeds the prototype grid budget.");
                 }
                 canvas.Add(field);
             }

@@ -10,21 +10,39 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace TiltBrush
 {
-    // One display mesh per clay batch pool (and therefore per canvas). The batches
+    // One display mesh per connected mass within this clay batch pool. The batches
     // remain authoritative for picking, save, undo, transforms and playback.
     public sealed class ClayFusion : MonoBehaviour
     {
         static readonly int BakedVertices = Shader.PropertyToID("_ClayBakedVertices");
         BatchPool m_Pool;
-        MeshFilter m_Filter;
-        MeshRenderer m_Renderer;
+        // An append can grow or join existing masses but cannot split one. Other
+        // edits clear all surfaces, so an unchanged first index and count prove reuse.
+        sealed class Surface
+        {
+            internal int count, last;
+            internal MeshRenderer renderer;
+            internal Mesh mesh;
+            internal ClayField.TileCache cache;
+
+            internal void Release()
+            {
+                ReleaseMesh(mesh);
+                if (!renderer) { return; }
+                renderer.enabled = false;
+                if (Application.isPlaying) { Destroy(renderer.gameObject); }
+                else { DestroyImmediate(renderer.gameObject); }
+            }
+        }
+
+        Dictionary<int, Surface> m_Published = new();
+        Material m_Material;
+        bool m_Visible = true;
         MaterialPropertyBlock m_Properties;
         float m_MinPressure, m_BakeAfter;
         bool m_Dirty;
         CancellationTokenSource m_Cancel;
         Task m_Bake;
-        ClayField.TileCache m_Published;
-        bool m_GpuFailed;
 
         internal static ClayFusion Create(BatchPool pool, BrushDescriptor descriptor)
         {
@@ -34,15 +52,17 @@ namespace TiltBrush
             var fusion = root.AddComponent<ClayFusion>();
             fusion.m_Pool = pool;
             fusion.m_MinPressure = descriptor.PressureSizeMin(false);
-            fusion.m_Filter = root.AddComponent<MeshFilter>();
-            fusion.m_Renderer = root.AddComponent<MeshRenderer>();
-            fusion.m_Renderer.sharedMaterial = descriptor.Material;
+            fusion.m_Material = descriptor.Material;
             fusion.m_Properties = new MaterialPropertyBlock();
             fusion.enabled = false;
             return fusion;
         }
 
-        internal void SetVisibility(bool visible) => m_Renderer.enabled = visible;
+        internal void SetVisibility(bool visible)
+        {
+            m_Visible = visible;
+            foreach (var surface in m_Published.Values) { surface.renderer.enabled = visible; }
+        }
 
         internal void Invalidate(bool append = false)
         {
@@ -75,11 +95,10 @@ namespace TiltBrush
 
         void RestoreSources()
         {
-            m_Published = null;
-            if (!m_Filter.sharedMesh) { return; }
+            if (m_Published.Count == 0) { return; }
             SetSourceMask(false);
-            ReleaseMesh(m_Filter.sharedMesh);
-            m_Filter.sharedMesh = null;
+            foreach (var surface in m_Published.Values) { surface.Release(); }
+            m_Published.Clear();
         }
 
         internal static void ReleaseMesh(Mesh mesh)
@@ -88,51 +107,116 @@ namespace TiltBrush
             else { DestroyImmediate(mesh); }
         }
 
-        async Task BakeAndPublish(List<ClayField.Stroke> strokes, CancellationToken token)
+        async Task<Surface> BuildSurface(ClayMass mass, Surface old, ComputeShader shader,
+            CancellationToken token)
         {
-            var timer = Stopwatch.StartNew();
-            Mesh next = null;
+            Mesh mesh = null;
+            ClayField.TileCache cache = null;
             try
             {
-                if (!m_GpuFailed && ClayField.SupportsGpu)
+                // Retry a dense mass at a lower resolution. A local budget overflow
+                // must not permanently disable the GPU for this or any other mass.
+                for (int attempt = 0; ; attempt++)
                 {
+                    token.ThrowIfCancellationRequested();
                     try
                     {
-                        var shader = Resources.Load<ComputeShader>("X/Brushes/Clay/ClaySurface");
-                        if (!shader) { throw new InvalidOperationException("Missing Clay compute shader."); }
-                        next = await ClayField.BakeGpuAsync(strokes, shader, token);
+                        if (shader)
+                        {
+                            try
+                            {
+                                mesh = await ClayField.BakeGpuAsync(mass, shader, token);
+                            }
+                            catch (Exception e) when (!token.IsCancellationRequested &&
+                                (!(e is ClayField.GridLimit) || attempt >= 2))
+                            {
+                                Debug.LogWarning($"[ClayFusion] Retrying mass {mass.First} on CPU. {e.Message}");
+                            }
+                        }
+                        if (!mesh)
+                        {
+                            // Merging can interleave old stroke indices. Only copy cached
+                            // tiles if the previous strokes are still the exact prefix.
+                            bool prefix = old != null && mass.indices[old.count - 1] == old.last;
+                            cache = new ClayField.TileCache(prefix ? old.cache : null);
+                            var g = await Task.Run(() => BakeCpu(mass, token, cache), token);
+                            token.ThrowIfCancellationRequested();
+                            if (g.NumVerts == 0) { throw new InvalidOperationException("Empty clay surface."); }
+                            mesh = ClayField.Upload(g, ClayField.Surface.Fused);
+                        }
+                        break;
                     }
-                    catch (Exception e) when (!token.IsCancellationRequested)
+                    catch (ClayField.GridLimit) when (attempt < 2)
                     {
-                        m_GpuFailed = true;
-                        Debug.LogWarning($"[ClayFusion] Switching this canvas to CPU. {e.Message}");
+                        mass.Coarsen();
                     }
                 }
-
                 token.ThrowIfCancellationRequested();
-                ClayField.TileCache pending = null;
-                if (!next)
+                var child = new GameObject("Clay mass") { layer = gameObject.layer };
+                child.transform.SetParent(transform, false);
+                child.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = child.AddComponent<MeshRenderer>();
+                renderer.enabled = false;
+                renderer.sharedMaterial = m_Material;
+                var surface = new Surface
                 {
-                    pending = new ClayField.TileCache(m_Published);
-                    GeometryPool g = await BakeAsync(strokes, token, pending);
-                    token.ThrowIfCancellationRequested();
-                    if (g.NumVerts == 0) { RestoreSources(); return; }
-                    next = ClayField.Upload(g, ClayField.Surface.Fused);
-                }
-
-                Mesh previous = m_Filter.sharedMesh;
-                m_Filter.sharedMesh = next;
-                next = null;
-                SetSourceMask(true);
-                m_Published = pending;
-                if (previous) { ReleaseMesh(previous); }
-                string backend = pending == null ? "GPU" : $"CPU, reused {pending.Reused}/{pending.Count} tiles";
-                Debug.Log($"[ClayFusion] {backend}, {m_Filter.sharedMesh.vertexCount} vertices, submitted after {timer.Elapsed.TotalMilliseconds:F1} ms");
+                    count = mass.strokes.Count, last = mass.Last, mesh = mesh, renderer = renderer, cache = cache
+                };
+                mesh = null;
+                return surface;
             }
             finally
             {
-                // Invalidation can arrive between GPU completion and the main thread continuation.
-                if (next) { ReleaseMesh(next); }
+                if (mesh) { ReleaseMesh(mesh); }
+            }
+        }
+
+        async Task BakeAndPublish(List<ClayField.Stroke> strokes, CancellationToken token)
+        {
+            var timer = Stopwatch.StartNew();
+            var masses = await Task.Run(() => ClayMass.Split(strokes, token), token);
+            token.ThrowIfCancellationRequested();
+            var shader = ClayField.SupportsGpu ? Resources.Load<ComputeShader>("X/Brushes/Clay/ClaySurface") : null;
+            var next = new Dictionary<int, Surface>();
+            var pending = new List<Surface>();
+            int gpu = 0, vertices = 0;
+            try
+            {
+                foreach (var mass in masses)
+                {
+                    m_Published.TryGetValue(mass.First, out var surface);
+                    if (surface == null || surface.count != mass.strokes.Count)
+                    {
+                        surface = await BuildSurface(mass, surface, shader, token);
+                        pending.Add(surface);
+                        token.ThrowIfCancellationRequested();
+                        if (surface.cache == null) { gpu++; }
+                    }
+                    vertices += surface.mesh.vertexCount;
+                    next.Add(mass.First, surface);
+                }
+
+                // Swap the complete set together so a cancelled bridge never hides
+                // either half of a sculpture or masks a stroke still being drawn.
+                SetSourceMask(true);
+                foreach (var pair in m_Published)
+                {
+                    if (!next.TryGetValue(pair.Key, out var kept) || kept != pair.Value)
+                    {
+                        pair.Value.Release();
+                    }
+                }
+                m_Published = next;
+                foreach (var surface in pending) { surface.renderer.enabled = m_Visible; }
+                int rebuilt = pending.Count;
+                pending.Clear();
+                string work = $"{gpu} GPU, {rebuilt - gpu} CPU, {masses.Count - rebuilt} reused";
+                string size = $"{strokes.Count} strokes, {masses.Count} masses, {vertices} vertices";
+                Debug.Log($"[ClayFusion] {size}, {work}, submitted after {timer.Elapsed.TotalMilliseconds:F1} ms");
+            }
+            finally
+            {
+                foreach (var surface in pending) { surface.Release(); }
             }
         }
 
@@ -170,7 +254,7 @@ namespace TiltBrush
                 if (stroke.points.Length < 2) { RestoreSources(); return; }
                 strokes.Add(stroke);
             }
-            if (strokes.Count < 2) { RestoreSources(); return; }
+            if (strokes.Count == 0) { RestoreSources(); return; }
             m_Cancel = new CancellationTokenSource();
             m_Bake = BakeAndPublish(strokes, m_Cancel.Token);
         }
@@ -215,37 +299,23 @@ namespace TiltBrush
             return new ClayField.Stroke(points, radius, source.m_Color, group: source.Group, radii: radii);
         }
 
-        public static Task<GeometryPool> BakeAsync(List<ClayField.Stroke> strokes, CancellationToken token)
-            => BakeAsync(strokes, token, null);
+        static GeometryPool BakeCpu(ClayMass mass, CancellationToken token, ClayField.TileCache cache)
+            => ClayField.BuildGeometry(mass.strokes, mass.Blend, mass.Reach, ClayField.Surface.Fused,
+                mass.Step, token, cache);
 
-        static Task<GeometryPool> BakeAsync(List<ClayField.Stroke> strokes, CancellationToken token,
-            ClayField.TileCache cache)
+        // Editor comparisons expect a single aggregate geometry pool.
+        public static Task<GeometryPool> BakeAsync(List<ClayField.Stroke> strokes, CancellationToken token)
         {
             return Task.Run(() =>
             {
-                var (step, blend, reach) = Settings(strokes, token);
-                return ClayField.BuildGeometry(strokes, blend, reach,
-                    ClayField.Surface.Fused, step, token, cache);
-            }, token);
-        }
-
-        internal static (float step, float blend, float reach) Settings(List<ClayField.Stroke> strokes, CancellationToken token)
-        {
-            float smallest = float.MaxValue;
-            foreach (var stroke in strokes)
-            {
-                token.ThrowIfCancellationRequested();
-                if (stroke.radii == null) { smallest = Mathf.Min(smallest, stroke.radius); }
-                else
+                var result = new GeometryPool { Layout = ClayBrush.Layout };
+                foreach (var mass in ClayMass.Split(strokes, token))
                 {
-                    foreach (float radius in stroke.radii) { smallest = Mathf.Min(smallest, radius); }
+                    var g = BakeCpu(mass, token, null);
+                    result.Append(g, 0, g.NumVerts, 0, g.NumTriIndices);
                 }
-            }
-            // Fixed physical spacing for this bake, independent of the distance
-            // between objects. Preserve thin strokes at the smallest pressure.
-            float step = Mathf.Max(.000025f, smallest * .40f);
-            float blend = smallest * 1.2f;
-            return (step, blend, smallest * .56f);
+                return result;
+            }, token);
         }
 
         internal void Shutdown()
@@ -261,7 +331,7 @@ namespace TiltBrush
         {
             m_Cancel?.Cancel();
             m_Cancel?.Dispose();
-            if (m_Filter && m_Filter.sharedMesh) { ReleaseMesh(m_Filter.sharedMesh); }
+            foreach (var surface in m_Published.Values) { ReleaseMesh(surface.mesh); }
         }
     }
 }
