@@ -12,13 +12,11 @@ namespace TiltBrush
 {
     public sealed partial class ClayField
     {
-        // Sequential layouts shared with ClaySurface.compute. Each tile has one range
-        // for its own surface, followed by other colours/groups for occlusion only.
+        // Sequential layouts shared with ClaySurface.compute.
         struct GpuTile
         {
             public Vector3Int origin;
-            public int first, ownEnd, end;
-            public Vector2Int padding;
+            public int first, end;
         }
 
         struct GpuSegment
@@ -39,19 +37,18 @@ namespace TiltBrush
             public Bounds bounds;
             public float step, blend, reach;
 
-            public void AddTile(ClayField field, Vector3Int key, List<ClayField> neighbours)
+            public Vector2Int[] occluders;
+            public Vector3Int aoOrigin, aoSize;
+            public float aoBucketSize;
+
+            public void AddTile(ClayField field, Vector3Int key)
             {
                 var tile = new GpuTile
                 {
                     origin = key * TileCells - Vector3Int.one,
                     first = segments.Count
                 };
-                Append(field, key, 0);
-                tile.ownEnd = segments.Count;
-                for (int i = 0; i < neighbours.Count; i++)
-                {
-                    if (neighbours[i] != field) { Append(neighbours[i], key, i + 1); }
-                }
+                Append(field, field.m_Index[key], 0);
                 tile.end = segments.Count;
                 tiles.Add(tile);
                 Vector3 min = (Vector3)tile.origin * step;
@@ -61,9 +58,38 @@ namespace TiltBrush
                 bounds.Encapsulate(min + Vector3.one * ((TileCells + 2) * step));
             }
 
-            void Append(ClayField field, Vector3Int key, int partition)
+            // One coarse grid per connected mass, shared by all its colours.
+            // Only the (first, end) table is dense. Empty buckets cost 8 bytes.
+            public void PackOccluders(Dictionary<Vector3Int, List<ClayField>> nearby, float bucketSize)
             {
-                var bucket = field.m_Index[key];
+                aoBucketSize = bucketSize;
+                aoOrigin = new Vector3Int(int.MaxValue, int.MaxValue, int.MaxValue);
+                var max = new Vector3Int(int.MinValue, int.MinValue, int.MinValue);
+                foreach (var key in nearby.Keys)
+                {
+                    aoOrigin = Vector3Int.Min(aoOrigin, key);
+                    max = Vector3Int.Max(max, key);
+                }
+                aoSize = max - aoOrigin + Vector3Int.one;
+                int count = aoSize.x * aoSize.y * aoSize.z;
+                if (count <= 0 || count > 8192) { throw new GridLimit("Clay AO grid exceeds budget."); }
+                occluders = new Vector2Int[count];
+                foreach (var pair in nearby)
+                {
+                    int first = segments.Count;
+                    for (int i = 0; i < pair.Value.Count; i++)
+                    {
+                        var field = pair.Value[i];
+                        field.m_Cancel.ThrowIfCancellationRequested();
+                        Append(field, field.m_Occluders[pair.Key], i);
+                    }
+                    Vector3Int p = pair.Key - aoOrigin;
+                    occluders[p.x + aoSize.x * (p.y + aoSize.y * p.z)] = new Vector2Int(first, segments.Count);
+                }
+            }
+
+            void Append(ClayField field, List<Capsule> bucket, int partition)
+            {
                 // Bound the duplicated input and avoid dispatching unbounded work on dense sketches.
                 if (segments.Count + bucket.Count > 262144)
                 {
@@ -96,8 +122,7 @@ namespace TiltBrush
             var input = await Task.Run(() =>
             {
                 var data = new GpuInput { step = mass.Step, blend = mass.Blend, reach = mass.Reach };
-                // GPU probes keep using the tile's list even outside its boundary.
-                foreach (var canvas in Index(mass.strokes, mass.Blend, mass.Reach, mass.Step, token, null, mass.Reach))
+                foreach (var canvas in Index(mass.strokes, mass.Blend, mass.Reach, mass.Step, token, null))
                 {
                     canvas.Pack(data);
                 }
@@ -109,12 +134,14 @@ namespace TiltBrush
             if (count == 0) { throw new InvalidOperationException("No clay tiles."); }
             const int grid = TileCells + 2, cells = TileCells + 1;
             const GraphicsBuffer.Target target = GraphicsBuffer.Target.Structured;
-            using var tiles = new GraphicsBuffer(target, count, 32);
+            using var tiles = new GraphicsBuffer(target, count, 20);
+            using var occluders = new GraphicsBuffer(target, input.occluders.Length, 8);
             using var segments = new GraphicsBuffer(target, input.segments.Count, 48);
             using var samples = new GraphicsBuffer(target, count * grid * grid * grid, 4);
             using var offsets = new GraphicsBuffer(target, count * cells * cells * cells, 8);
             using var counts = new GraphicsBuffer(target, 2, 4);
             tiles.SetData(input.tiles);
+            occluders.SetData(input.occluders);
             segments.SetData(input.segments);
             counts.SetData(new uint[2]);
 
@@ -181,6 +208,10 @@ namespace TiltBrush
                 using var vb = mesh.GetVertexBuffer(0);
                 using var ib = mesh.GetIndexBuffer();
                 BindField(emit);
+                shader.SetBuffer(emit, "_Occluders", occluders);
+                shader.SetFloat("_AoBucketSize", input.aoBucketSize);
+                shader.SetInts("_AoOrigin", input.aoOrigin.x, input.aoOrigin.y, input.aoOrigin.z);
+                shader.SetInts("_AoSize", input.aoSize.x, input.aoSize.y, input.aoSize.z);
                 shader.SetBuffer(emit, "_Offsets", offsets);
                 shader.SetBuffer(emit, "_Vertices", vb);
                 shader.SetBuffer(emit, "_Indices", ib);

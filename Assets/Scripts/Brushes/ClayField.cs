@@ -59,7 +59,7 @@ namespace TiltBrush
             TileCache m_Previous;
             GeometryPool m_Geometry;
             int m_Count;
-            float m_Step;
+            float m_Step, m_Reach;
 
             public int Reused { get; private set; }
             public int Count => m_Ranges.Count;
@@ -71,14 +71,16 @@ namespace TiltBrush
                 m_Geometry = geometry;
                 m_Count = strokes.Count;
                 m_Step = step;
-                if (m_Previous == null || step != m_Previous.m_Step || strokes.Count <= m_Previous.m_Count)
+                m_Reach = reach;
+                if (m_Previous == null || step != m_Previous.m_Step || reach != m_Previous.m_Reach ||
+                    strokes.Count <= m_Previous.m_Count)
                 {
                     m_Previous = null;
                     return;
                 }
                 // AO probes can see a different colour or group. Expand the source
                 // bounds by the entire field influence, probe reach and tile halo.
-                float margin = blend + Mathf.Max(reach, Mathf.Max(blend, 2 * step)) + reach + 2 * step;
+                float margin = blend + Mathf.Max(reach + step, Mathf.Max(blend, 2 * step)) + reach + 2 * step;
                 for (int i = m_Previous.m_Count; i < strokes.Count; ++i)
                 {
                     Stroke s = strokes[i];
@@ -128,20 +130,23 @@ namespace TiltBrush
         readonly float m_BucketSize;
         readonly Dictionary<Vector3Int, List<Capsule>> m_Index = new Dictionary<Vector3Int, List<Capsule>>();
         readonly IList<Stroke> m_Strokes;
-        readonly float m_Blend, m_Reach, m_Limit;
+        readonly Dictionary<Vector3Int, List<Capsule>> m_Occluders = new();
+        readonly float m_Blend, m_Reach, m_Limit, m_AoBucketSize, m_AoLimit;
 
 
         Vector3Int Key(Vector3 p) => Vector3Int.FloorToInt(p / m_BucketSize);
 
         ClayField(IList<Stroke> strokes, float blend, float reach, float step, CancellationToken cancel,
-            TileCache cache, float probeMargin)
+            TileCache cache)
         {
             m_Cache = cache;
             m_Strokes = strokes;
             m_Blend = blend;
             m_Reach = reach;
-            m_Limit = Mathf.Max(reach, Mathf.Max(blend, 2 * step));
+            m_Limit = Mathf.Max(blend, 2 * step);
+            m_AoLimit = reach + step;
             m_BucketSize = step * TileCells;
+            m_AoBucketSize = Mathf.Max(m_BucketSize, reach);
             m_Cancel = cancel;
             for (int i = 0; i < strokes.Count; ++i)
             {
@@ -158,10 +163,13 @@ namespace TiltBrush
                     Bounds box = new Bounds(a, Vector3.zero);
                     box.Encapsulate(b);
                     // The surface needs one neighbour cell at tile boundaries.
-                    // Distance and AO lookups also need the wider influence region.
                     box.Expand(2 * (Mathf.Max(ra, rb) + blend + step));
                     Vector3Int min = Key(box.min), max = Key(box.max);
-                    box.Expand(2 * (m_Limit + probeMargin));
+                    // Keep long AO rays out of the expensive surface grid. Both
+                    // paths look up the bucket at the probe, not at the vertex.
+                    Bounds ao = box;
+                    ao.Expand(2 * reach);
+                    box.Expand(2 * m_Limit);
                     Vector3Int lo = Key(box.min), hi = Key(box.max);
                     if ((double)(hi.x - lo.x + 1) * (hi.y - lo.y + 1) * (hi.z - lo.z + 1) > 8192)
                     {
@@ -182,6 +190,20 @@ namespace TiltBrush
                         }
                         list.Add(cap);
                     }
+                    if (reach <= 0) { continue; }
+                    lo = Vector3Int.FloorToInt(ao.min / m_AoBucketSize);
+                    hi = Vector3Int.FloorToInt(ao.max / m_AoBucketSize);
+                    for (int z = lo.z; z <= hi.z; ++z)
+                    for (int y = lo.y; y <= hi.y; ++y)
+                    for (int x = lo.x; x <= hi.x; ++x)
+                    {
+                        var key = new Vector3Int(x, y, z);
+                        if (!m_Occluders.TryGetValue(key, out var list))
+                        {
+                            m_Occluders.Add(key, list = new List<Capsule>());
+                        }
+                        list.Add(cap);
+                    }
                 }
             }
         }
@@ -192,7 +214,13 @@ namespace TiltBrush
         {
             color = Color.black;
             if (!m_Index.TryGetValue(Key(p), out var list)) { return m_Limit; }
-            float d = m_Limit;
+            return Distance(p, smooth, list, m_Limit, out color, needColor);
+        }
+
+        float Distance(Vector3 p, bool smooth, List<Capsule> list, float limit, out Color color, bool needColor)
+        {
+            color = Color.black;
+            float d = limit;
             bool found = false;
             int j = 0;
             while (j < list.Count)
@@ -214,7 +242,7 @@ namespace TiltBrush
                     if (distance < other) { other = distance; }
                 }
                 while (j < list.Count && list[j].stroke == id);
-                if (other >= m_Limit + m_Blend) { continue; }
+                if (other >= limit + m_Blend) { continue; }
                 if (found && smooth && m_Blend > 0)
                 {
                     float t = Mathf.Clamp01(.5f + .5f * (d - other) / m_Blend);
@@ -228,7 +256,7 @@ namespace TiltBrush
                 }
                 found = true;
             }
-            return Mathf.Min(d, m_Limit);
+            return Mathf.Min(d, limit);
         }
 
         float Sample(Vector3 p) => Distance(p, true, out _);
@@ -250,7 +278,7 @@ namespace TiltBrush
             public void Add(ClayField field)
             {
                 m_Fields.Add(field);
-                foreach (Vector3Int key in field.m_Index.Keys)
+                foreach (Vector3Int key in field.m_Occluders.Keys)
                 {
                     if (!m_Nearby.TryGetValue(key, out var fields))
                     {
@@ -274,35 +302,36 @@ namespace TiltBrush
                 foreach (var key in field.m_Tiles)
                 {
                     field.m_Cancel.ThrowIfCancellationRequested();
-                    input.AddTile(field, key, m_Nearby[key]);
+                    input.AddTile(field, key);
                 }
+                input.PackOccluders(m_Nearby, m_Fields[0].m_AoBucketSize);
             }
 
             public float DistanceAt(Vector3 p, bool smooth, float limit)
             {
-                if (m_Nearby.TryGetValue(m_Fields[0].Key(p), out var fields))
+                var key = Vector3Int.FloorToInt(p / m_Fields[0].m_AoBucketSize);
+                if (m_Nearby.TryGetValue(key, out var fields))
                 {
                     foreach (var field in fields)
                     {
-                        limit = Mathf.Min(limit, field.Distance(p, smooth, out _));
+                        limit = Mathf.Min(limit, field.Distance(p, smooth, field.m_Occluders[key],
+                            field.m_AoLimit, out _, false));
                     }
                 }
                 return limit;
             }
         }
 
-        float Occlusion(Vector3 p, Vector3 n, CanvasField canvas, bool smooth,
-            float offset = 0, float slope = 0)
+        float Occlusion(Vector3 p, Vector3 n, CanvasField canvas, bool smooth, ClayShape shape = default)
         {
             if (m_Reach <= 0) { return 1; }
             float sum = 0, weight = 1;
             for (int i = 1; i <= 5; ++i)
             {
                 float h = i * m_Reach / 5;
-                // The five probes span just 1.4 cells. Extrapolate the local
-                // deformation along the normal instead of sampling noise five times.
-                float change = offset + slope * h;
-                float d = canvas.DistanceAt(p + n * h, smooth, h - change) + change;
+                Vector3 probe = p + n * h;
+                float change = shape.Offset(probe, out _, needGradient: false);
+                float d = canvas.DistanceAt(probe, smooth, h - change) + change;
                 sum += weight * Mathf.Max(0, h - d) / m_Reach;
                 weight *= .62f;
             }
@@ -363,7 +392,7 @@ namespace TiltBrush
         {
             var g = new GeometryPool { Layout = ClayBrush.Layout };
             cache?.Begin(strokes, g, step, blend, reach);
-            foreach (var canvas in Index(strokes, blend, reach, step, cancel, cache, 0))
+            foreach (var canvas in Index(strokes, blend, reach, step, cancel, cache))
             {
                 canvas.Append(g, mode, step);
             }
@@ -372,7 +401,7 @@ namespace TiltBrush
         }
 
         static IEnumerable<CanvasField> Index(IList<Stroke> strokes, float blend, float reach,
-            float step, CancellationToken cancel, TileCache cache, float probeMargin)
+            float step, CancellationToken cancel, TileCache cache)
         {
             var partitions = new Dictionary<(int canvas, SketchGroupTag group, int rgb), List<Stroke>>();
             foreach (Stroke stroke in strokes)
@@ -393,7 +422,7 @@ namespace TiltBrush
                 {
                     canvases.Add(id, canvas = new CanvasField());
                 }
-                var field = new ClayField(pair.Value, blend, reach, step, cancel, cache, probeMargin);
+                var field = new ClayField(pair.Value, blend, reach, step, cancel, cache);
                 tiles += field.m_Tiles.Count;
                 if (tiles > 4096)
                 {
@@ -424,20 +453,18 @@ namespace TiltBrush
 
         // Four tetrahedral probes estimate both the distance and the gradient.
         // Project the edge mean back to the perturbed surface, as in claykit.
-        Vector3 Project(ref Vector3 p, Vector3 fraction, float step, ClayShape shape,
-            out float offset, out float slope)
+        Vector3 Project(ref Vector3 p, Vector3 fraction, float step, ClayShape shape)
         {
             float e = step * .25f;
             float d0 = Sample(p + new Vector3(e, -e, -e));
             float d1 = Sample(p + new Vector3(-e, -e, e));
             float d2 = Sample(p + new Vector3(-e, e, -e));
             float d3 = Sample(p + new Vector3(e, e, e));
-            offset = shape.Offset(p, out Vector3 gradient);
+            float offset = shape.Offset(p, out Vector3 gradient);
             var g = new Vector3(d0 - d1 - d2 + d3, d2 + d3 - d0 - d1, d1 + d3 - d0 - d2);
             g = g / step + gradient;
             float strength = g.magnitude;
             Vector3 n = strength > 1e-5f ? g / strength : Vector3.zero;
-            slope = Vector3.Dot(n, gradient);
             float d = (d0 + d1 + d2 + d3) * .25f + offset;
             if (Mathf.Abs(d) < step)
             {
@@ -454,7 +481,6 @@ namespace TiltBrush
                 }
                 d *= limit;
                 p -= n * d;
-                offset -= slope * d;
             }
             return n;
         }
@@ -523,9 +549,9 @@ namespace TiltBrush
                     }
                     Vector3 fraction = sum / count;
                     Vector3 p = step * (origin + new Vector3(x,y,z) + fraction);
-                    Vector3 n = Project(ref p, fraction, step, shape, out float offset, out float slope);
+                    Vector3 n = Project(ref p, fraction, step, shape);
                     Distance(p, true, out Color color, needColor: true);
-                    float ao = Occlusion(p, n, canvas, true, offset, slope);
+                    float ao = Occlusion(p, n, canvas, true, shape);
                     indices[id] = g.NumVerts;
                     g.m_Vertices.Add(p);
                     g.m_Colors.Add(color);

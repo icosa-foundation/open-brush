@@ -16,8 +16,7 @@
 struct Tile
 {
     int3 origin;
-    uint first, ownEnd, end;
-    uint2 padding;
+    uint first, end;
 };
 
 struct Segment
@@ -31,6 +30,9 @@ struct Segment
 };
 
 StructuredBuffer<Tile> _Tiles;
+StructuredBuffer<uint2> _Occluders;
+int3 _AoOrigin, _AoSize;
+float _AoBucketSize;
 StructuredBuffer<Segment> _Segments;
 RWStructuredBuffer<float> _Samples;
 RWStructuredBuffer<uint2> _Offsets;
@@ -46,16 +48,14 @@ float4 Unpack(uint c)
 
 // Minimise over segments of each stroke before applying the smooth union.
 // AO also sees adjacent partitions, but their distances never blend together.
-float Field(float3 p, Tile tile, bool scene, out float4 color)
+float Field(float3 p, uint first, uint end, float limit, out float4 color)
 {
-    float limit = max(_Blend, max(_Reach, 2 * _Step));
     float nearest = limit;
     precise float d = limit;
     bool found = false;
     uint group = 0;
     color = 0;
-    uint end = scene ? tile.end : tile.ownEnd;
-    uint i = tile.first;
+    uint i = first;
     [loop] while (i < end)
     {
         Segment s = _Segments[i];
@@ -103,7 +103,7 @@ float Field(float3 p, Tile tile, bool scene, out float4 color)
 float Distance(float3 p, Tile tile)
 {
     float4 unused;
-    return Field(p, tile, false, unused);
+    return Field(p, tile.first, tile.end, max(_Blend, 2 * _Step), unused);
 }
 
 // Match ClayShape.cs, including operation order near zero crossings. Coordinates
@@ -145,9 +145,8 @@ float ShapeOffset(float3 p, out float3 gradient)
     return value;
 }
 
-// Reuse the four gradient probes to project the vertex to the surface. Linearise
-// the broad displacement once for the normal and the short occlusion probes.
-float3 ProjectSurface(inout float3 p, float3 fraction, Tile tile, out float offset, out float slope)
+// Reuse the four gradient probes to project the vertex to the surface.
+float3 ProjectSurface(inout float3 p, float3 fraction, Tile tile)
 {
     float e = .25 * _Step;
     float d0 = Distance(p + float3(e,-e,-e), tile);
@@ -155,11 +154,10 @@ float3 ProjectSurface(inout float3 p, float3 fraction, Tile tile, out float offs
     float d2 = Distance(p + float3(-e,e,-e), tile);
     float d3 = Distance(p + float3(e,e,e), tile);
     float3 gradient;
-    offset = ShapeOffset(p, gradient);
+    float offset = ShapeOffset(p, gradient);
     float3 g = float3(d0-d1-d2+d3, d2+d3-d0-d1, d1+d3-d0-d2) / _Step + gradient;
     float strength = length(g);
     float3 n = strength > 1e-5 ? g / strength : 0;
-    slope = dot(n, gradient);
     float d = (d0 + d1 + d2 + d3) * .25 + offset;
     if (abs(d) < _Step)
     {
@@ -170,20 +168,26 @@ float3 ProjectSurface(inout float3 p, float3 fraction, Tile tile, out float offs
         float3 limit = .75 * _Step * room / max(abs(move), 1e-12);
         d *= saturate(min(limit.x, min(limit.y, limit.z)));
         p -= n * d;
-        offset -= slope * d;
     }
     return n;
 }
 
-float Occlusion(float3 p, float3 n, Tile tile, float offset, float slope)
+float Occlusion(float3 p, float3 n)
 {
     float sum = 0, weight = 1;
     [loop] for (int i = 1; i <= 5; ++i)
     {
         float h = i * _Reach / 5;
-        float4 unused;
-        float d = Field(p + n * h, tile, true, unused) + (offset + slope * h);
-        sum += weight * max(0, h - d) / _Reach;
+        float3 probe = p + n * h;
+        int3 key = (int3)floor(probe / _AoBucketSize) - _AoOrigin;
+        if (all(key >= 0) && all(key < _AoSize))
+        {
+            uint2 range = _Occluders[key.x + _AoSize.x * (key.y + _AoSize.y * key.z)];
+            float4 unused;
+            float3 gradient;
+            float d = Field(probe, range.x, range.y, _Reach + _Step, unused) + ShapeOffset(probe, gradient);
+            sum += weight * max(0, h - d) / _Reach;
+        }
         weight *= .62;
     }
     return max(.25, 1 - 1.35 * sum);
@@ -271,11 +275,10 @@ void EmitSurface(uint3 id : SV_DispatchThreadID)
     Tile tile = _Tiles[id.y];
     float3 fraction = sum / count;
     float3 p = _Step * (float3(tile.origin + int3(xyz)) + fraction);
-    float offset, slope;
-    float3 n = ProjectSurface(p, fraction, tile, offset, slope);
+    float3 n = ProjectSurface(p, fraction, tile);
     float4 color;
-    Field(p, tile, false, color);
-    float ao = Occlusion(p, n, tile, offset, slope);
+    Field(p, tile.first, tile.end, max(_Blend, 2 * _Step), color);
+    float ao = Occlusion(p, n);
     uint cell = id.y * CELL_COUNT + id.x;
     uint2 offsets = _Offsets[cell];
     uint start = offsets.x * 44;

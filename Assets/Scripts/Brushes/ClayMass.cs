@@ -18,7 +18,16 @@ namespace TiltBrush
         internal int Last => indices[indices.Count - 1];
         internal float Step { get; private set; }
         internal float Blend => 3 * Step;
-        internal float Reach => 1.4f * Step;
+        // Claykit probes 28% of the shortest piece dimension. Its absolute
+        // minimum assumes a fixed scene scale, so use a small cell floor here.
+        internal float Reach
+        {
+            get
+            {
+                Vector3 size = m_Bounds.size;
+                return Mathf.Max(1.4f * Step, .28f * Mathf.Min(size.x, Mathf.Min(size.y, size.z)));
+            }
+        }
         Bounds m_Bounds;
 
         internal void Coarsen() => Step *= 2;
