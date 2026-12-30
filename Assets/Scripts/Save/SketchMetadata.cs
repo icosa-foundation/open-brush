@@ -399,6 +399,9 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public ModelPlaybackState[] PlaybackStates { get; set; }
 
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? LegacyFbx { get; set; }
+
         /// This local IMM supplies the sketch backdrop and authored chapter/viewpoint behavior.
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool ImmSketch { get; set; }
