@@ -16,11 +16,22 @@ namespace TiltBrush
     {
         static readonly int BakedVertices = Shader.PropertyToID("_ClayBakedVertices");
         BatchPool m_Pool;
-        // An append can grow or join existing masses but cannot split one. Other
-        // edits clear all surfaces, so an unchanged first index and count prove reuse.
+        // A stroke may move to another batch, and erasing an earlier stroke shifts
+        // every subsequent index. Only keep a mesh for the same ordered inputs.
         sealed class Surface
         {
-            internal int count;
+            internal Stroke[] members;
+
+            internal bool Matches(ClayMass mass, List<Stroke> order)
+            {
+                if (members.Length != mass.indices.Count) { return false; }
+                for (int i = 0; i < members.Length; ++i)
+                {
+                    if (members[i] != order[mass.indices[i]]) { return false; }
+                }
+                return true;
+            }
+
             internal MeshRenderer renderer;
             internal Mesh mesh;
 
@@ -34,7 +45,14 @@ namespace TiltBrush
             }
         }
 
-        Dictionary<int, Surface> m_Published = new();
+        Dictionary<Stroke, Surface> m_Published = new();
+        Dictionary<Stroke, ClayField.Stroke> m_Inputs = new();
+        List<Stroke> m_Order = new();
+        bool m_Resnapshot, m_Queued;
+        (int added, int edited, int removed) m_LastChange;
+        readonly HashSet<Stroke> m_Hidden = new();
+        readonly Dictionary<Batch, Texture2D> m_Masks = new();
+        static readonly int SourceMask = Shader.PropertyToID("_ClaySourceMask");
         Material m_Material;
         bool m_Visible = true;
         MaterialPropertyBlock m_Properties;
@@ -66,38 +84,119 @@ namespace TiltBrush
         internal void Invalidate(bool append = false)
         {
             if (m_Pool == null) { return; }
-            // Several batches can change in a single command. Snapshot only once
-            // after their Stroke references and control points have been assigned.
-            m_Cancel?.Cancel();
+            // A command may invalidate several batches before assigning final stroke
+            // references. Compare once in LateUpdate, before cancelling any work.
             m_Dirty = true;
-            m_BakeAfter = Time.unscaledTime + .06f;
-            if (!append) { RestoreSources(); }
+            m_Resnapshot |= !append;
             enabled = true;
         }
 
-        void SetSourceMask(bool baked)
+        void RefreshInputs()
         {
-            foreach (Batch batch in m_Pool.m_Batches)
+            m_Dirty = false;
+            var inputs = new Dictionary<Stroke, ClayField.Stroke>(m_Inputs.Count);
+            var order = new List<Stroke>(m_Order.Count);
+            var changed = new HashSet<Stroke>();
+            int added = 0;
+            bool reordered = false;
+            foreach (var batch in m_Pool.m_Batches)
+            foreach (var subset in batch.m_Groups)
             {
+                var source = subset.m_Stroke;
+                if (!subset.m_Active || subset.m_VertLength == 0 || source?.m_ControlPoints == null) { continue; }
+                bool known = m_Inputs.TryGetValue(source, out var previous);
+                var data = known && !m_Resnapshot ? previous : Snapshot(source, m_MinPressure);
+                if (data.points.Length < 2) { continue; }
+                if (!known) { ++added; }
+                else if (m_Resnapshot && !previous.SameInput(data)) { changed.Add(source); }
+                if (order.Count >= m_Order.Count || m_Order[order.Count] != source) { reordered = true; }
+                order.Add(source);
+                inputs.Add(source, data);
+            }
+            m_Resnapshot = false;
+
+            // Keep the other masses rendered, even during the debounce interval.
+            // A new stroke may later bridge two of them. Swap those only on success.
+            var retired = new List<Stroke>();
+            foreach (var pair in m_Published)
+            foreach (var member in pair.Value.members)
+            {
+                if (inputs.ContainsKey(member) && !changed.Contains(member)) { continue; }
+                pair.Value.Release();
+                retired.Add(pair.Key);
+                break;
+            }
+            foreach (var key in retired) { m_Published.Remove(key); }
+            UpdateSourceMasks();
+            // Even an empty GPU result should wait for a real edit before retrying.
+            if (!reordered && order.Count == m_Order.Count && changed.Count == 0) { return; }
+
+            m_Cancel?.Cancel();
+            m_LastChange = (added, changed.Count, m_Order.Count + added - order.Count);
+            m_Order = order;
+            m_Inputs = inputs;
+            m_Queued = order.Count > 0;
+            m_BakeAfter = Time.unscaledTime + .06f;
+        }
+
+        void UpdateSourceMasks()
+        {
+            m_Hidden.Clear();
+            foreach (var surface in m_Published.Values) { m_Hidden.UnionWith(surface.members); }
+            foreach (var batch in m_Pool.m_Batches)
+            {
+                int end = 0;
+                bool visible = false, mixed = false;
+                foreach (var subset in batch.m_Groups)
+                {
+                    if (!subset.m_Active || subset.m_VertLength == 0) { continue; }
+                    if (!m_Hidden.Contains(subset.m_Stroke)) { visible = true; continue; }
+                    end = subset.m_StartVertIndex + subset.m_VertLength;
+                    mixed |= visible;
+                }
+
+                // Normally the baked vertices form a prefix and the shader only
+                // needs a count. Use a byte mask for interleaved masses during edits.
                 var renderer = batch.GetComponent<MeshRenderer>();
                 renderer.GetPropertyBlock(m_Properties);
-                int count = 0;
-                if (baked && batch.m_Groups.Count > 0)
+                if (mixed)
                 {
-                    BatchSubset last = batch.m_Groups[batch.m_Groups.Count - 1];
-                    count = last.m_StartVertIndex + last.m_VertLength;
+                    if (!m_Masks.TryGetValue(batch, out var mask) || mask.width * mask.height < end)
+                    {
+                        if (mask) { ReleaseMask(mask); }
+                        mask = new Texture2D(256, (end + 255) / 256, TextureFormat.R8, false, true)
+                        {
+                            name = "Clay source visibility", hideFlags = HideFlags.HideAndDontSave
+                        };
+                        m_Masks[batch] = mask;
+                    }
+                    var pixels = mask.GetRawTextureData<byte>();
+                    foreach (var subset in batch.m_Groups)
+                    {
+                        if (!subset.m_Active || subset.m_StartVertIndex >= end) { continue; }
+                        byte hide = m_Hidden.Contains(subset.m_Stroke) ? byte.MaxValue : (byte)0;
+                        for (int i = 0; i < subset.m_VertLength; ++i)
+                        {
+                            pixels[subset.m_StartVertIndex + i] = hide;
+                        }
+                    }
+                    mask.Apply(false, false);
+                    m_Properties.SetTexture(SourceMask, mask);
                 }
-                m_Properties.SetFloat(BakedVertices, count);
+                m_Properties.SetFloat(BakedVertices, mixed ? -end : end);
                 renderer.SetPropertyBlock(m_Properties);
             }
         }
 
-        void RestoreSources()
+        internal void ForgetBatch(Batch batch)
         {
-            if (m_Published.Count == 0) { return; }
-            SetSourceMask(false);
-            foreach (var surface in m_Published.Values) { surface.Release(); }
-            m_Published.Clear();
+            if (m_Masks.Remove(batch, out var mask)) { ReleaseMask(mask); }
+        }
+
+        static void ReleaseMask(Texture2D mask)
+        {
+            if (Application.isPlaying) { Destroy(mask); }
+            else { DestroyImmediate(mask); }
         }
 
         internal static void ReleaseMesh(Mesh mesh)
@@ -128,8 +227,7 @@ namespace TiltBrush
                     }
                 }
                 token.ThrowIfCancellationRequested();
-                var surface = CreateSurface(mesh, "Clay mass");
-                surface.count = mass.strokes.Count;
+                var surface = CreateSurface(mesh);
                 mesh = null;
                 return surface;
             }
@@ -139,9 +237,9 @@ namespace TiltBrush
             }
         }
 
-        Surface CreateSurface(Mesh mesh, string name)
+        Surface CreateSurface(Mesh mesh)
         {
-            var child = new GameObject(name) { layer = gameObject.layer };
+            var child = new GameObject("Clay mass") { layer = gameObject.layer };
             child.transform.SetParent(transform, false);
             child.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = child.AddComponent<MeshRenderer>();
@@ -150,9 +248,10 @@ namespace TiltBrush
             return new Surface { mesh = mesh, renderer = renderer };
         }
 
-        async Task BakeAndPublish(List<ClayField.Stroke> strokes, List<BatchSubset> unfused,
-            CancellationToken token)
+        async Task BakeAndPublish(List<Stroke> order, CancellationToken token)
         {
+            var strokes = new List<ClayField.Stroke>(order.Count);
+            foreach (var source in order) { strokes.Add(m_Inputs[source]); }
             var timer = Stopwatch.StartNew();
             var shader = ClayField.SupportsGpu ? Resources.Load<ComputeShader>("X/Brushes/Clay/ClaySurface") : null;
             if (!shader)
@@ -161,9 +260,9 @@ namespace TiltBrush
             }
             var masses = await Task.Run(() => ClayMass.Split(strokes, token), token);
             token.ThrowIfCancellationRequested();
-            var next = new Dictionary<int, Surface>();
+            var next = new Dictionary<Stroke, Surface>();
             var pending = new List<Surface>();
-            int vertices = 0;
+            int vertices = 0, failed = 0;
             int cursor = 0;
             // Both continuations run on Unity's main thread. Only the worker-side
             // indexing and GPU requests overlap. Never queue the entire drawing.
@@ -173,23 +272,30 @@ namespace TiltBrush
                 {
                     token.ThrowIfCancellationRequested();
                     var mass = masses[cursor++];
-                    m_Published.TryGetValue(mass.First, out var surface);
-                    if (surface == null || surface.count != mass.strokes.Count)
+                    var key = order[mass.First];
+                    if (!m_Published.TryGetValue(key, out var surface) || !surface.Matches(mass, order))
                     {
                         try
                         {
                             surface = await BuildSurface(mass, shader, token);
                         }
-                        catch
+                        catch (Exception e) when (!token.IsCancellationRequested)
                         {
-                            cursor = masses.Count; // Stop the other worker picking up new work.
-                            throw;
+                            // A failed dispatch must not discard other successful meshes.
+                            ++failed;
+                            Debug.LogWarning($"[ClayFusion] GPU mass {mass.First} using source strokes. {e.Message}");
+                            continue;
                         }
                         pending.Add(surface);
                         token.ThrowIfCancellationRequested();
+                        surface.members = new Stroke[mass.indices.Count];
+                        for (int i = 0; i < surface.members.Length; ++i)
+                        {
+                            surface.members[i] = order[mass.indices[i]];
+                        }
                     }
                     vertices += surface.mesh.vertexCount;
-                    next.Add(mass.First, surface);
+                    next.Add(key, surface);
                 }
             }
 
@@ -207,21 +313,9 @@ namespace TiltBrush
                 }
                 token.ThrowIfCancellationRequested();
 
-                // The mask hides a whole batch prefix. Keep just the exceptional
-                // subsets visible with their original geometry, even between fused strokes.
                 int rebuilt = pending.Count;
-                if (unfused != null)
-                {
-                    var geometry = new GeometryPool { Layout = ClayBrush.Layout };
-                    foreach (var subset in unfused) { geometry.Append(subset); }
-                    var source = CreateSurface(ClayField.Upload(geometry, ClayField.Surface.Separate), "Clay source");
-                    pending.Add(source);
-                    next.Add(-1, source); // Mass keys are nonnegative stroke indices.
-                }
-
-                // Swap the complete set together so a cancelled bridge never hides
-                // either half of a sculpture or masks a stroke still being drawn.
-                SetSourceMask(true);
+                // Only swap complete results. A cancelled bridge must never hide
+                // either half of the original sculpture.
                 foreach (var pair in m_Published)
                 {
                     if (!next.TryGetValue(pair.Key, out var kept) || kept != pair.Value)
@@ -230,11 +324,14 @@ namespace TiltBrush
                     }
                 }
                 m_Published = next;
+                UpdateSourceMasks();
                 foreach (var surface in pending) { surface.renderer.enabled = m_Visible; }
                 pending.Clear();
-                string work = $"{rebuilt} GPU, {masses.Count - rebuilt} reused";
+                string work = $"{rebuilt} GPU, {next.Count - rebuilt} reused, {failed} failed";
                 string size = $"{strokes.Count} strokes, {masses.Count} masses, {vertices} vertices";
-                Debug.Log($"[ClayFusion] {size}, {work}, submitted after {timer.Elapsed.TotalMilliseconds:F1} ms");
+                var change = m_LastChange;
+                Debug.Log($"[ClayFusion] {size}, {work}, submitted after {timer.Elapsed.TotalMilliseconds:F1} ms " +
+                    $"(last update: {change.added} added, {change.edited} edited, {change.removed} removed)");
             }
             finally
             {
@@ -244,42 +341,23 @@ namespace TiltBrush
 
         void LateUpdate()
         {
+            if (m_Dirty) { RefreshInputs(); }
             if (m_Bake != null)
             {
                 if (!m_Bake.IsCompleted) { return; }
                 if (m_Bake.IsFaulted && !m_Cancel.IsCancellationRequested)
                 {
-                    RestoreSources();
-                    Debug.LogWarning($"[ClayFusion] Using source strokes. {m_Bake.Exception.GetBaseException()}");
+                    Debug.LogWarning($"[ClayFusion] Keeping unchanged masses. {m_Bake.Exception.GetBaseException()}");
                 }
                 m_Bake = null;
                 m_Cancel.Dispose();
                 m_Cancel = null;
             }
-            if (!m_Dirty) { enabled = false; return; }
+            if (!m_Queued) { enabled = false; return; }
             if (Time.unscaledTime < m_BakeAfter) { return; }
-            m_Dirty = false;
-            var strokes = new List<ClayField.Stroke>();
-            List<BatchSubset> unfused = null;
-            foreach (Batch batch in m_Pool.m_Batches)
-            foreach (BatchSubset subset in batch.m_Groups)
-            {
-                if (!subset.m_Active || subset.m_VertLength == 0) { continue; }
-                Stroke source = subset.m_Stroke;
-                if (source?.m_ControlPoints != null)
-                {
-                    var stroke = Snapshot(source, m_MinPressure);
-                    if (stroke.points.Length >= 2)
-                    {
-                        strokes.Add(stroke);
-                        continue;
-                    }
-                }
-                (unfused ??= new List<BatchSubset>()).Add(subset);
-            }
-            if (strokes.Count == 0) { RestoreSources(); return; }
+            m_Queued = false;
             m_Cancel = new CancellationTokenSource();
-            m_Bake = BakeAndPublish(strokes, unfused, m_Cancel.Token);
+            m_Bake = BakeAndPublish(m_Order, m_Cancel.Token);
         }
 
         // Mirror GeometryBrush position/pressure smoothing without retaining live
@@ -361,6 +439,7 @@ namespace TiltBrush
             m_Cancel?.Cancel();
             m_Cancel?.Dispose();
             foreach (var surface in m_Published.Values) { ReleaseMesh(surface.mesh); }
+            foreach (var mask in m_Masks.Values) { ReleaseMask(mask); }
         }
     }
 }

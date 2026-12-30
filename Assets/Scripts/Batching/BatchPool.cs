@@ -57,6 +57,7 @@ namespace TiltBrush
                 // Batch is still in use.
                 if (batch.m_Groups.Count > 0) { continue; }
 
+                if (Clay != null) { Clay.ForgetBatch(batch); }
                 m_Batches.RemoveAt(batchIdx);
                 batchIdx -= 1;
 

@@ -8,6 +8,7 @@ Shader "Open Brush/Experimental/Clay"
         _Wax ("Wax", Range(0, 2)) = 1
         [HideInInspector] _Studio ("Preview", Float) = 0
         [HideInInspector] _ClayBakedVertices ("Baked vertices", Float) = 0
+        [HideInInspector] _ClaySourceMask ("Hidden source vertices", 2D) = "black" {}
     }
     SubShader
     {
@@ -18,11 +19,21 @@ Shader "Open Brush/Experimental/Clay"
             float _Scale, _Detail, _Prints, _Wax, _Studio, _ClayBakedVertices;
         CBUFFER_END
 
+        TEXTURE2D(_ClaySourceMask);
+
         // Published strokes remain available to the intersection override shader.
         // Hide them in both visible and shadow passes, leaving new strokes live.
         float4 VisiblePosition(float4 positionCS, uint vertexID)
         {
-            return vertexID < (uint)_ClayBakedVertices ? float4(0, 0, 0, 1) : positionCS;
+            // A negative count selects a mixed batch. Bound the load so a stroke
+            // appended since the last mask update always remains visible.
+            if (vertexID >= (uint)abs(_ClayBakedVertices)) return positionCS;
+            [branch] if (_ClayBakedVertices < 0)
+            {
+                uint2 texel = uint2(vertexID & 255u, vertexID >> 8);
+                if (LOAD_TEXTURE2D(_ClaySourceMask, texel).r < .5) return positionCS;
+            }
+            return float4(0, 0, 0, 1);
         }
         ENDHLSL
 

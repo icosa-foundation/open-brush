@@ -15,7 +15,6 @@ namespace TiltBrush
         internal readonly List<ClayField.Stroke> strokes = new();
         internal readonly List<int> indices = new();
         internal int First => indices[0];
-        internal int Last => indices[indices.Count - 1];
         internal float Step { get; private set; }
         internal float Blend => 3 * Step;
         // Claykit probes 28% of the shortest piece dimension. Its absolute

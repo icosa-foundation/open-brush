@@ -22,6 +22,20 @@ namespace TiltBrush
             readonly Color32[] m_PointColors;
 
             public Color32 ColorAt(int index) => m_PointColors?[index] ?? color;
+
+            internal bool SameInput(Stroke other)
+            {
+                if (canvas != other.canvas || group != other.group || !color.Equals(other.color) || radius != other.radius ||
+                    points.Length != other.points.Length) { return false; }
+                bool tinted = m_PointColors != null || other.m_PointColors != null;
+                for (int i = 0; i < points.Length; ++i)
+                {
+                    if (!points[i].Equals(other.points[i]) ||
+                        (radii?[i] ?? radius) != (other.radii?[i] ?? other.radius) ||
+                        (tinted && !ColorAt(i).Equals(other.ColorAt(i)))) { return false; }
+                }
+                return true;
+            }
             // The fixtures use local canvas IDs. They represent canvas identity, not layer order.
             public readonly int canvas;
             public readonly SketchGroupTag group;
