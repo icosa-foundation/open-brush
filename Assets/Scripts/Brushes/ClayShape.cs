@@ -43,11 +43,11 @@ namespace TiltBrush
         static Vector3Int Cell(Vector3 p)
             => Vector3Int.FloorToInt(p * CellRate + .5f * Vector3.one);
 
-        internal ClayShape(float step, Bounds bounds, System.Func<Vector3, Vector4> tangent)
+        internal ClayShape(float step, float blend, Bounds bounds, System.Func<Vector3, Vector4> tangent)
         {
-            // Limit displacement on tiny masses; fade out wavelengths which no
-            // longer have at least two samples on a coarse grid.
-            float amount = Mathf.Min(.014f, .75f * step);
+            // Amplitude follows the physical blend width. Retain the sampling
+            // cutoff for wavelengths too short for a coarse grid to resolve.
+            float amount = Mathf.Min(.014f, .25f * blend);
             float Weight(float freq) => Mathf.Clamp01(2 - 4 * step * freq);
             parameters = new Vector4(Frequency, FineFrequency,
                 amount * .75f * Weight(Frequency), amount * .25f * Weight(FineFrequency));
@@ -60,7 +60,7 @@ namespace TiltBrush
             size = Cell(center + extent) - origin + Vector3Int.one;
             // Bound the table for sparse comparison scenes. At coarse resolutions
             // fade the marks away before their soft edges become undersampled.
-            if (step >= .08f || (double)size.x * size.y * size.z > 32768)
+            if (amount <= 0 || step >= .08f || (double)size.x * size.y * size.z > 32768)
             {
                 size = Vector3Int.zero;
                 presses = new Press[1];

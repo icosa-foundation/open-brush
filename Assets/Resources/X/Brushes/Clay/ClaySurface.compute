@@ -267,7 +267,8 @@ void SampleGrid(uint3 id : SV_DispatchThreadID)
     precise float3 p = _Step * (tile.origin + int3(Coords(id.x, GRID)));
     precise float d = Distance(p, tile);
     float3 unused = 0;
-    [branch] if (abs(d) < 2 * _Step) { d = ShapeField(p, d, unused); }
+    // Enclose the full deformation even when the grid is finer than the marks.
+    [branch] if (abs(d) < max(2 * _Step, .66 * _Blend)) { d = ShapeField(p, d, unused); }
     _Samples[id.y * GRID_COUNT + id.x] = d;
 }
 

@@ -16,15 +16,19 @@ namespace TiltBrush
         internal readonly List<int> indices = new();
         internal int First => indices[0];
         internal float Step { get; private set; }
-        internal float Blend => 3 * Step;
-        // Claykit probes 28% of the shortest piece dimension. Its absolute
-        // minimum assumes a fixed scene scale, so use a small cell floor here.
+        // The original bunny and coil both used ~0.056 canvas units. Limit
+        // that width on thin strokes without tying it to the longest axis.
+        const float BlendWidth = .056f;
+        internal float Blend { get; private set; }
+
+        // Claykit probes 28% of the shortest piece dimension. A longer stroke
+        // or lower resolution alone should not increase the probe distance.
         internal float Reach
         {
             get
             {
                 Vector3 size = m_Bounds.size;
-                return Mathf.Max(1.4f * Step, .28f * Mathf.Min(size.x, Mathf.Min(size.y, size.z)));
+                return .28f * Mathf.Min(size.x, Mathf.Min(size.y, size.z));
             }
         }
         Bounds m_Bounds;
@@ -33,15 +37,19 @@ namespace TiltBrush
 
         static float Radius(ClayField.Stroke stroke, int point) => stroke.radii?[point] ?? stroke.radius;
 
-        static Bounds Extent(ClayField.Stroke stroke)
+        static Bounds Extent(ClayField.Stroke stroke, out float blend)
         {
             var box = new Bounds(stroke.points[0], Vector3.zero);
+            float maxRadius = 0;
             for (int i = 0; i < stroke.points.Length; i++)
             {
-                Vector3 r = Vector3.one * Radius(stroke, i);
+                float radius = Radius(stroke, i);
+                maxRadius = Mathf.Max(maxRadius, radius);
+                Vector3 r = Vector3.one * radius;
                 box.Encapsulate(stroke.points[i] - r);
                 box.Encapsulate(stroke.points[i] + r);
             }
+            blend = Mathf.Min(BlendWidth, .35f * maxRadius);
             return box;
         }
 
@@ -59,7 +67,7 @@ namespace TiltBrush
             int count = strokes.Count;
             var parents = new int[count];
             var boxes = new Bounds[count];
-            var margins = new float[count];
+            var widths = new float[count];
             int Root(int id)
             {
                 while (parents[id] != id)
@@ -74,14 +82,13 @@ namespace TiltBrush
             {
                 token.ThrowIfCancellationRequested();
                 parents[i] = i;
-                boxes[i] = Extent(strokes[i]);
+                boxes[i] = Extent(strokes[i], out widths[i]);
                 // At equal distances the smooth union subtracts blend/4. Two surfaces
                 // up to blend/2 apart can therefore form a neck without intersecting.
-                margins[i] = 1.5f * Spacing(boxes[i]);
                 for (int j = 0; j < i; j++)
                 {
                     if (strokes[i].canvas != strokes[j].canvas || Root(i) == Root(j)) { continue; }
-                    float gap = Mathf.Max(margins[i], margins[j]);
+                    float gap = .5f * Mathf.Max(widths[i], widths[j]);
                     var query = boxes[i];
                     query.Expand(2 * gap);
                     if (query.Intersects(boxes[j]) && Touch(strokes[i], strokes[j], gap, token))
@@ -103,6 +110,7 @@ namespace TiltBrush
                     result.Add(mass);
                 }
                 mass.m_Bounds.Encapsulate(boxes[i]);
+                mass.Blend = Mathf.Max(mass.Blend, widths[i]);
                 mass.strokes.Add(strokes[i]);
                 mass.indices.Add(i);
             }

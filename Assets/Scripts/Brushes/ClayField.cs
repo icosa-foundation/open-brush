@@ -318,7 +318,7 @@ namespace TiltBrush
                 float width = step * TileCells;
                 Bounds bounds = default;
                 bounds.SetMinMax((Vector3)min * width, (Vector3)(max + Vector3Int.one) * width);
-                return new ClayShape(step, bounds, Tangent);
+                return new ClayShape(step, m_Fields[0].m_Blend, bounds, Tangent);
             }
 
             Vector4 Tangent(Vector3 p)
@@ -587,7 +587,9 @@ namespace TiltBrush
                     int id = x + y * strides[1] + z * strides[2];
                     Vector3 point = step * (origin + new Vector3(x,y,z));
                     float d = Sample(point);
-                    samples[id] = Mathf.Abs(d) < 2 * step ? shape.Sample(point, d) : d;
+                    // Noise plus a press displaces at most 2.6 times the noise
+                    // amplitude, which is capped at one quarter of the blend width.
+                    samples[id] = Mathf.Abs(d) < Mathf.Max(2 * step, .66f * m_Blend) ? shape.Sample(point, d) : d;
                 }
 
                 for (int z = 0; z < dim.z - 1; ++z)
