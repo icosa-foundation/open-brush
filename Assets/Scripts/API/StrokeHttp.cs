@@ -20,23 +20,23 @@ using System.Threading.Tasks;
 
 namespace TiltBrush
 {
+    internal sealed class StrokeSendFailure
+    {
+        internal readonly string Message;
+        internal readonly TimeSpan? RetryAfter;
+
+        internal StrokeSendFailure(string message, TimeSpan? retryAfter = null)
+        {
+            Message = message;
+            RetryAfter = retryAfter;
+        }
+    }
+
     // Sends strokes to registered listeners. These are usually plain http:// servers on
     // this computer or the local network, which UnityWebRequest refuses while the player
     // setting for insecure connections is off. HttpClient avoids allowing http:// app-wide.
     internal static class StrokeHttp
     {
-        internal sealed class Failure
-        {
-            internal readonly string Message;
-            internal readonly TimeSpan? RetryAfter;
-
-            internal Failure(string message, TimeSpan? retryAfter = null)
-            {
-                Message = message;
-                RetryAfter = retryAfter;
-            }
-        }
-
         private static readonly HttpClient m_Client = CreateClient();
 
         private static HttpClient CreateClient()
@@ -47,9 +47,9 @@ namespace TiltBrush
             return client;
         }
 
-        internal static Task<Failure> Get(Uri url) => Send(url, u => new HttpRequestMessage(HttpMethod.Get, u));
+        internal static Task<StrokeSendFailure> Get(Uri url) => Send(url, u => new HttpRequestMessage(HttpMethod.Get, u));
 
-        internal static Task<Failure> Post(Uri url, byte[] body, string contentType, bool gzipped = false) =>
+        internal static Task<StrokeSendFailure> Post(Uri url, byte[] body, string contentType, bool gzipped = false) =>
             Send(url, u =>
             {
                 var content = new ByteArrayContent(body);
@@ -61,7 +61,7 @@ namespace TiltBrush
         internal static void CancelAll() => m_Client.CancelPendingRequests();
 
         // Return null on success. Task.Run keeps name lookup off the main thread.
-        private static Task<Failure> Send(Uri url, Func<Uri, HttpRequestMessage> create) => Task.Run(async () =>
+        private static Task<StrokeSendFailure> Send(Uri url, Func<Uri, HttpRequestMessage> create) => Task.Run(async () =>
         {
             try
             {
@@ -85,15 +85,15 @@ namespace TiltBrush
             }
             catch (OperationCanceledException)
             {
-                return new Failure("Timed out or cancelled");
+                return new StrokeSendFailure("Timed out or cancelled");
             }
             catch (Exception e)
             {
-                return new Failure(e.GetBaseException().Message);
+                return new StrokeSendFailure(e.GetBaseException().Message);
             }
         });
 
-        private static async Task<Failure> SendOnce(HttpRequestMessage request, string host)
+        private static async Task<StrokeSendFailure> SendOnce(HttpRequestMessage request, string host)
         {
             using (request)
             {
@@ -102,11 +102,11 @@ namespace TiltBrush
                 if (response.IsSuccessStatusCode) return null;
 
                 string message = $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}";
-                if (response.StatusCode != System.Net.HttpStatusCode.TooManyRequests) return new Failure(message);
+                if (response.StatusCode != System.Net.HttpStatusCode.TooManyRequests) return new StrokeSendFailure(message);
 
                 var retry = response.Headers.RetryAfter;
                 var delay = retry?.Delta ?? (retry?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.FromSeconds(1);
-                return new Failure(message, delay);
+                return new StrokeSendFailure(message, delay);
             }
         }
     }

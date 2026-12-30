@@ -49,11 +49,12 @@ namespace TiltBrush
         private string m_UserScriptsPath;
         private readonly IncomingApiQueue m_RequestedCommandQueue = new IncomingApiQueue();
         private Dictionary<string, string> m_CommandStatuses;
-        private readonly Dictionary<Uri, HttpCommandListener> m_OutgoingApiListeners =
-            new Dictionary<Uri, HttpCommandListener>();
+        private readonly Dictionary<Uri, StrokeCommandListener> m_OutgoingApiListeners =
+            new Dictionary<Uri, StrokeCommandListener>();
         // The HTTP thread can query the longest legacy backlog without enumerating main-thread queues.
         private volatile int m_OutgoingQueueDepth;
         private readonly Dictionary<Uri, StrokeListener> m_StrokeListeners = new Dictionary<Uri, StrokeListener>();
+        private readonly Dictionary<Uri, StrokeWebSocket> m_StrokeSockets = new Dictionary<Uri, StrokeWebSocket>();
         private uint m_StrokeSequence;
         private PollingListenerRegistry m_PollingListeners;
         private float m_NextPollingListenerCleanupTime;
@@ -922,27 +923,51 @@ Success. If you are not automatically redirected, please visit <a href='{success
             {
                 if (!listener.Commands.TryEnqueue(commands))
                 {
-                    Debug.LogWarning("Open Brush HTTP command listener is falling behind. Dropping a stroke.");
+                    Debug.LogWarning("Open Brush command listener is falling behind. Dropping a stroke.");
                 }
             }
         }
 
         public void AddOutgoingCommandListener(Uri uri)
         {
+            if (m_OutgoingApiListeners.ContainsKey(uri) && !SocketClosed(uri)) return;
+            var socket = ReplaceStrokeSocket(uri);
             m_StrokeListeners.Remove(uri);
-            if (!m_OutgoingApiListeners.ContainsKey(uri))
-            {
-                m_OutgoingApiListeners.Add(uri, new HttpCommandListener(uri));
-            }
+            m_OutgoingApiListeners[uri] = new StrokeCommandListener(uri, socket);
         }
 
         public void AddStrokeListener(Uri uri, bool json, bool gzip)
         {
+            // WebSocket message types carry plain JSON text or OBS1 bytes. Gzip is an HTTP encoding.
+            if (StrokeWebSocket.Supports(uri)) gzip = false;
+            if (m_StrokeListeners.TryGetValue(uri, out var old) && old.Json == json &&
+                old.Gzip == gzip && !SocketClosed(uri)) return;
+
+            var socket = ReplaceStrokeSocket(uri);
             m_OutgoingApiListeners.Remove(uri);
-            if (!m_StrokeListeners.TryGetValue(uri, out var old) || old.Json != json || old.Gzip != gzip)
+            m_StrokeListeners[uri] = new StrokeListener(uri, json, gzip, socket);
+        }
+
+        private bool SocketClosed(Uri uri)
+        {
+            return m_StrokeSockets.TryGetValue(uri, out var socket) && socket.Closed;
+        }
+
+        private StrokeWebSocket ReplaceStrokeSocket(Uri uri)
+        {
+            if (!StrokeWebSocket.Supports(uri))
             {
-                m_StrokeListeners[uri] = new StrokeListener(uri, json, gzip);
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                {
+                    throw new ArgumentException("Stroke listeners require http, https, ws or wss.", nameof(uri));
+                }
+                return null;
             }
+
+            if (m_StrokeSockets.TryGetValue(uri, out var old)) old.Stop();
+            var socket = new StrokeWebSocket(uri);
+            m_StrokeSockets[uri] = socket;
+            return socket;
         }
 
         public bool AddPollingCommandListener(string clientId)
@@ -957,6 +982,23 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
         private void OutgoingApiCommand()
         {
+            List<Uri> closed = null;
+            foreach (var pair in m_StrokeSockets)
+            {
+                pair.Value.Update();
+                if (pair.Value.Closed) (closed ??= new List<Uri>()).Add(pair.Key);
+            }
+            if (closed != null)
+            {
+                foreach (var uri in closed)
+                {
+                    m_StrokeSockets[uri].Stop();
+                    m_StrokeSockets.Remove(uri);
+                    m_OutgoingApiListeners.Remove(uri);
+                    m_StrokeListeners.Remove(uri);
+                }
+            }
+
             foreach (var listener in m_StrokeListeners.Values) listener.Update(Time.realtimeSinceStartupAsDouble);
             int longestQueue = 0;
             foreach (var listener in m_OutgoingApiListeners.Values)
@@ -1004,6 +1046,18 @@ Success. If you are not automatically redirected, please visit <a href='{success
         private void OnDestroy()
         {
             StrokeHttp.CancelAll();
+            StopStrokeSockets();
+        }
+
+        private void OnApplicationQuit()
+        {
+            StopStrokeSockets();
+        }
+
+        private void StopStrokeSockets()
+        {
+            foreach (var socket in m_StrokeSockets.Values) socket.Stop();
+            m_StrokeSockets.Clear();
         }
 
         private void Update()

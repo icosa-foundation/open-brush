@@ -55,23 +55,33 @@ namespace TiltBrush
         }
     }
 
-    internal sealed class HttpCommandListener
+    internal sealed class StrokeCommandListener
     {
         private readonly Uri m_Url;
+        private readonly StrokeWebSocket m_Socket;
         private Task m_Send = Task.CompletedTask;
         internal readonly StrokeCommandQueue Commands = new StrokeCommandQueue();
 
-        internal HttpCommandListener(Uri url)
+        internal StrokeCommandListener(Uri url, StrokeWebSocket socket)
         {
             m_Url = url;
+            m_Socket = socket;
         }
 
         internal void Update()
         {
             if (Commands.Count == 0 || !m_Send.IsCompleted) return;
 
+            if (m_Socket != null && !m_Socket.Ready) return;
             var command = Commands.Dequeue();
-            string getUri = $"{m_Url}?{command.Key}={command.Value}";
+            string text = $"{command.Key}={command.Value}";
+            if (m_Socket != null)
+            {
+                m_Send = m_Socket.SendText(text);
+                return;
+            }
+
+            string getUri = $"{m_Url}?{text}";
             if (getUri.Length < 512)
             {
                 m_Send = StrokeHttp.Get(new Uri(getUri));
@@ -101,8 +111,9 @@ namespace TiltBrush
         // during playback without making a single brush wait for a batch.
         private readonly Queue<byte[]> m_Pending = new Queue<byte[]>();
         private readonly Uri m_Url;
+        private readonly StrokeWebSocket m_Socket;
         private int m_QueuedBytes;
-        private Task<StrokeHttp.Failure> m_Send;
+        private Task<StrokeSendFailure> m_Send;
         private byte[] m_Batch;
         private int m_BatchBytes;
         private bool m_Compressed;
@@ -112,9 +123,10 @@ namespace TiltBrush
         internal readonly bool Json;
         internal readonly bool Gzip;
 
-        internal StrokeListener(Uri url, bool json, bool gzip)
+        internal StrokeListener(Uri url, bool json, bool gzip, StrokeWebSocket socket = null)
         {
             m_Url = url;
+            m_Socket = socket;
             Json = json;
             Gzip = gzip;
         }
@@ -153,7 +165,7 @@ namespace TiltBrush
 
             if (m_Batch == null)
             {
-                if (m_Pending.Count == 0) return;
+                if (m_Pending.Count == 0 || (m_Socket != null && !m_Socket.Ready)) return;
                 m_Batch = TakeBatch();
                 m_BatchBytes = m_Batch.Length;
                 m_Compressed = Gzip && m_BatchBytes >= 4096;
@@ -164,7 +176,9 @@ namespace TiltBrush
                 return;
             }
 
-            m_Send = StrokeHttp.Post(m_Url, m_Batch, Json ? StrokePacket.Json : StrokePacket.Binary, m_Compressed);
+            m_Send = m_Socket != null
+                ? m_Socket.SendPacket(m_Batch, Json)
+                : StrokeHttp.Post(m_Url, m_Batch, Json ? StrokePacket.Json : StrokePacket.Binary, m_Compressed);
         }
 
         internal byte[] TakeBatch()

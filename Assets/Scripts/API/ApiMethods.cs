@@ -48,7 +48,7 @@ namespace TiltBrush
 
         [ApiEndpoint(
             "listenfor.strokes",
-            "Registers a URL for legacy text commands per completed stroke. The brush.size.absolute command gives the width in canvas units.",
+            "Registers an HTTP or WebSocket URL for legacy text commands per completed stroke. The brush.size.absolute command gives the width in canvas units.",
             "http://localhost:8000/"
         )]
         public static void AddListener(string url)
@@ -57,7 +57,7 @@ namespace TiltBrush
         }
 
         [ApiEndpoint("listenfor.strokes.binary",
-            "Registers a URL for binary POSTs containing one or more completed strokes. Append ,true to enable gzip for bodies of at least 4096 bytes. Check for OBS1 with query.strokes.format.",
+            "Sends OBS1 batches by HTTP POST or binary WebSocket message. For HTTP, append ,true to gzip bodies of at least 4096 bytes. Check for OBS1 with query.strokes.format.",
             "http://localhost:8000/")]
         public static void AddBinaryListener(string url, bool gzip = false)
         {
@@ -65,7 +65,7 @@ namespace TiltBrush
         }
 
         [ApiEndpoint("listenfor.strokes.json",
-            "Registers a URL for one JSON POST per completed stroke. Append ,true to enable gzip for bodies of at least 4096 bytes. To draw a stroke, POST the same JSON to /api/v1/strokes.",
+            "Sends one JSON stroke per HTTP POST or WebSocket text message. For HTTP, append ,true to gzip bodies of at least 4096 bytes. To draw a stroke, POST the same JSON to /api/v1/strokes.",
             "http://localhost:8000/")]
         public static void AddJsonListener(string url, bool gzip = false)
         {
