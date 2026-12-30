@@ -1,0 +1,230 @@
+// Copyright 2026 The Open Brush Authors
+// Licensed under the Apache License, Version 2.0.
+
+#pragma kernel SampleGrid
+#pragma kernel AllocateCells
+#pragma kernel EmitSurface
+#pragma only_renderers d3d11
+
+// 12 owned cells, one preceding cell for quads shared with the previous tile,
+// and one more grid sample to close the last cell. See ClayField.SurfaceNets.
+#define GRID 14u
+#define CELLS 13u
+#define GRID_COUNT (GRID * GRID * GRID)
+#define CELL_COUNT (CELLS * CELLS * CELLS)
+
+struct Tile
+{
+    int3 origin;
+    uint first, ownEnd, end;
+    uint2 padding;
+};
+
+struct Segment
+{
+    float3 a;
+    float radius;
+    float3 axis;
+    float deltaRadius;
+    float inverseLengthSquared;
+    uint stroke, partition, color;
+};
+
+StructuredBuffer<Tile> _Tiles;
+StructuredBuffer<Segment> _Segments;
+RWStructuredBuffer<float> _Samples;
+RWStructuredBuffer<uint2> _Offsets;
+RWStructuredBuffer<uint> _Counts;
+RWByteAddressBuffer _Vertices;
+RWByteAddressBuffer _Indices;
+float _Step, _Blend, _Reach;
+
+float4 Unpack(uint c)
+{
+    return float4(c & 255, (c >> 8) & 255, (c >> 16) & 255, c >> 24) / 255.0;
+}
+
+// Minimise over segments of each stroke before applying the smooth union.
+// AO also sees adjacent partitions, but their distances never blend together.
+float Field(float3 p, Tile tile, bool scene, out float4 color)
+{
+    float limit = max(_Blend, max(_Reach, 2 * _Step));
+    float nearest = limit, d = limit;
+    bool found = false;
+    uint group = 0;
+    color = 0;
+    uint end = scene ? tile.end : tile.ownEnd;
+    uint i = tile.first;
+    [loop] while (i < end)
+    {
+        Segment s = _Segments[i];
+        if (group != s.partition)
+        {
+            nearest = min(nearest, d);
+            group = s.partition;
+            d = limit;
+            found = false;
+        }
+        uint stroke = s.stroke;
+        float other = limit + _Blend;
+        float4 pigment = Unpack(s.color);
+        [loop] while (true)
+        {
+            float3 q = p - s.a;
+            float t = saturate(dot(q, s.axis) * s.inverseLengthSquared);
+            other = min(other, length(q - t * s.axis) - s.radius - t * s.deltaRadius);
+            if (++i == end) break;
+            s = _Segments[i];
+            if (s.stroke != stroke || s.partition != group) break;
+        }
+        if (other >= limit + _Blend) continue;
+        if (found)
+        {
+            float t = saturate(.5 + .5 * (d - other) / _Blend);
+            d = lerp(d, other, t) - _Blend * t * (1 - t);
+            color = lerp(color, pigment, t);
+        }
+        else
+        {
+            found = true;
+            d = other;
+            color = pigment;
+        }
+    }
+    return min(nearest, d);
+}
+
+float Distance(float3 p, Tile tile)
+{
+    float4 unused;
+    return Field(p, tile, false, unused);
+}
+
+float3 Normal(float3 p, Tile tile)
+{
+    float3 e = float3(_Step * 12 * .004, 0, 0);
+    float3 n = float3(Distance(p + e.xyz, tile) - Distance(p - e.xyz, tile),
+                      Distance(p + e.yxz, tile) - Distance(p - e.yxz, tile),
+                      Distance(p + e.yzx, tile) - Distance(p - e.yzx, tile));
+    return n * rsqrt(max(dot(n,n), 1e-20));
+}
+
+float Occlusion(float3 p, float3 n, Tile tile)
+{
+    float sum = 0, weight = 1;
+    [loop] for (int i = 1; i <= 5; ++i)
+    {
+        float h = i * _Reach / 5;
+        float4 unused;
+        float d = Field(p + n * h, tile, true, unused);
+        sum += weight * max(0, h - d) / _Reach;
+        weight *= .62;
+    }
+    return max(.25, 1 - 1.35 * sum);
+}
+
+uint3 Coords(uint id, uint size)
+{
+    return uint3(id % size, (id / size) % size, id / (size * size));
+}
+
+[numthreads(64,1,1)]
+void SampleGrid(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= GRID_COUNT) return;
+    Tile tile = _Tiles[id.y];
+    float3 p = _Step * (tile.origin + int3(Coords(id.x, GRID)));
+    _Samples[id.y * GRID_COUNT + id.x] = Distance(p, tile);
+}
+
+uint3 Corner(uint i)
+{
+    return uint3(i & 1, (i >> 1) & 1, i >> 2);
+}
+
+uint LoadCell(uint tile, uint3 xyz, out float values[8])
+{
+    uint base = tile * GRID_COUNT + xyz.x + GRID * (xyz.y + GRID * xyz.z);
+    uint mask = 0;
+    [unroll] for (uint i = 0; i < 8; ++i)
+    {
+        uint3 c = Corner(i);
+        values[i] = _Samples[base + c.x + GRID * (c.y + GRID * c.z)];
+        if (values[i] < 0) mask |= 1u << i;
+    }
+    return mask;
+}
+
+bool Crosses(uint mask, uint axis)
+{
+    return (mask & 1) != ((mask >> (1u << axis)) & 1);
+}
+
+[numthreads(64,1,1)]
+void AllocateCells(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= CELL_COUNT) return;
+    uint3 xyz = Coords(id.x, CELLS);
+    float values[8];
+    uint mask = LoadCell(id.y, xyz, values);
+    if (mask == 0 || mask == 255) return;
+    uint v, index = 0, count = 0;
+    InterlockedAdd(_Counts[0], 1, v);
+    if (all(xyz > 0))
+    {
+        [unroll] for (uint axis = 0; axis < 3; ++axis)
+            if (Crosses(mask, axis)) count += 6;
+        if (count != 0) InterlockedAdd(_Counts[1], count, index);
+    }
+    _Offsets[id.y * CELL_COUNT + id.x] = uint2(v, index);
+}
+
+[numthreads(64,1,1)]
+void EmitSurface(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= CELL_COUNT) return;
+    uint3 xyz = Coords(id.x, CELLS);
+    float values[8];
+    uint mask = LoadCell(id.y, xyz, values);
+    if (mask == 0 || mask == 255) return;
+
+    float3 sum = 0;
+    uint count = 0;
+    [unroll] for (uint axis = 0; axis < 3; ++axis)
+    [unroll] for (uint i = 0; i < 8; ++i)
+    {
+        uint j = i | (1u << axis);
+        if (i == j || ((mask >> i) & 1) == ((mask >> j) & 1)) continue;
+        float t = values[i] / (values[i] - values[j]);
+        sum += lerp(float3(Corner(i)), float3(Corner(j)), t);
+        count++;
+    }
+    Tile tile = _Tiles[id.y];
+    float3 p = _Step * (float3(tile.origin + int3(xyz)) + sum / count);
+    float4 color;
+    Field(p, tile, false, color);
+    float3 n = Normal(p, tile);
+    float ao = Occlusion(p, n, tile);
+    uint cell = id.y * CELL_COUNT + id.x;
+    uint2 offsets = _Offsets[cell];
+    uint start = offsets.x * 44;
+    uint4 c = (uint4)round(saturate(color) * 255);
+    _Vertices.Store3(start, asuint(p));
+    _Vertices.Store3(start + 12, asuint(n));
+    _Vertices.Store(start + 24, c.x | (c.y << 8) | (c.z << 16) | (c.w << 24));
+    _Vertices.Store4(start + 28, asuint(float4(p, ao)));
+
+    if (any(xyz == 0)) return;
+    uint3 strides = uint3(1, CELLS, CELLS * CELLS);
+    uint index = offsets.y;
+    [unroll] for (uint face = 0; face < 3; ++face)
+    {
+        if (!Crosses(mask, face)) continue;
+        uint u = strides[(face + 1) % 3], v = strides[(face + 2) % 3];
+        if ((mask & 1) == 0) { uint swap = u; u = v; v = swap; }
+        uint b = _Offsets[cell-u].x, opposite = _Offsets[cell-u-v].x, d = _Offsets[cell-v].x;
+        _Indices.Store3(index * 4, uint3(offsets.x, b, opposite));
+        _Indices.Store3(index * 4 + 12, uint3(offsets.x, opposite, d));
+        index += 6;
+    }
+}

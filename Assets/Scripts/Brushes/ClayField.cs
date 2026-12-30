@@ -8,8 +8,8 @@ using UnityEngine.Rendering;
 
 namespace TiltBrush
 {
-    // BuildGeometry operates on immutable snapshots. Only Upload touches Unity mesh objects.
-    public sealed class ClayField
+    // Both backends build the same spatial index from immutable stroke snapshots.
+    public sealed partial class ClayField
     {
         public enum Surface { Separate, BlendedNormals, Fused }
 
@@ -129,7 +129,7 @@ namespace TiltBrush
         Vector3Int Key(Vector3 p) => Vector3Int.FloorToInt(p / m_BucketSize);
 
         ClayField(IList<Stroke> strokes, float blend, float reach, float step, CancellationToken cancel,
-            TileCache cache)
+            TileCache cache, float probeMargin)
         {
             m_Cache = cache;
             m_Strokes = strokes;
@@ -156,7 +156,7 @@ namespace TiltBrush
                     // Distance and AO lookups also need the wider influence region.
                     box.Expand(2 * (Mathf.Max(ra, rb) + blend + step));
                     Vector3Int min = Key(box.min), max = Key(box.max);
-                    box.Expand(2 * m_Limit);
+                    box.Expand(2 * (m_Limit + probeMargin));
                     Vector3Int lo = Key(box.min), hi = Key(box.max);
                     if ((double)(hi.x - lo.x + 1) * (hi.y - lo.y + 1) * (hi.z - lo.z + 1) > 8192)
                     {
@@ -263,6 +263,16 @@ namespace TiltBrush
                 }
             }
 
+            public void Pack(GpuInput input)
+            {
+                foreach (var field in m_Fields)
+                foreach (var key in field.m_Tiles)
+                {
+                    field.m_Cancel.ThrowIfCancellationRequested();
+                    input.AddTile(field, key, m_Nearby[key]);
+                }
+            }
+
             public float DistanceAt(Vector3 p, bool smooth, float limit)
             {
                 if (m_Nearby.TryGetValue(m_Fields[0].Key(p), out var fields))
@@ -344,6 +354,17 @@ namespace TiltBrush
         {
             var g = new GeometryPool { Layout = ClayBrush.Layout };
             cache?.Begin(strokes, g, step, blend, reach);
+            foreach (var canvas in Index(strokes, blend, reach, step, cancel, cache, 0))
+            {
+                canvas.Append(g, mode, step);
+            }
+            cache?.Finish();
+            return g;
+        }
+
+        static IEnumerable<CanvasField> Index(IList<Stroke> strokes, float blend, float reach,
+            float step, CancellationToken cancel, TileCache cache, float probeMargin)
+        {
             var partitions = new Dictionary<(int canvas, SketchGroupTag group, int rgb), List<Stroke>>();
             foreach (Stroke stroke in strokes)
             {
@@ -363,7 +384,7 @@ namespace TiltBrush
                 {
                     canvases.Add(id, canvas = new CanvasField());
                 }
-                var field = new ClayField(pair.Value, blend, reach, step, cancel, cache);
+                var field = new ClayField(pair.Value, blend, reach, step, cancel, cache, probeMargin);
                 tiles += field.m_Tiles.Count;
                 if (tiles > 4096)
                 {
@@ -371,9 +392,7 @@ namespace TiltBrush
                 }
                 canvas.Add(field);
             }
-            foreach (var canvas in canvases.Values) { canvas.Append(g, mode, step); }
-            cache?.Finish();
-            return g;
+            return canvases.Values;
         }
 
         public static Mesh Build(IList<Stroke> strokes, float blend, float reach, Surface mode, float step)
