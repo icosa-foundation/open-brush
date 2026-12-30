@@ -20,6 +20,7 @@ Shader "Open Brush/Experimental/Clay"
             #pragma fragment Frag
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -79,33 +80,67 @@ Shader "Open Brush/Experimental/Clay"
 
             #include "ClayRelief.hlsl"
 
+            // The gamma-space pigment approximates linear reflectance when squared.
+            // Dark channels scatter less light around a curved surface.
+            void IlluminateClay(float3 n, float3 view, float3 l, half3 energy, half3 wrap,
+                                float glossPower, inout half3 diffuse, inout half3 gloss)
+            {
+                float nl = dot(n, l);
+                diffuse += energy * (.66 * saturate((nl + wrap) / (1 + wrap)));
+                float nh = saturate(dot(n, SafeNormalize(view + l)));
+                gloss += energy * (.09 * pow(nh, glossPower) * saturate(4 * nl));
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 view = GetWorldSpaceNormalizeViewDir(i.world);
                 if (_Studio > .5) { view = float3(0, 0, -1); }
                 float3 n = ClayBump(i.clay.xyz, i.world, normalize(i.normal), view);
-                Light main = GetMainLight();
-                float3 l = main.direction;
-                half3 energy = main.color;
+
+                // Handled areas vary in both pigment and roughness. Keep these
+                // variations independent of the small ridges in the normal.
+                float3 p = i.clay.xyz * _Scale;
+                float mottling = .65 * ClayNoise(p * .6 + 4) + .35 * ClayNoise(p * 1.23 + 11);
+                float worked = ClayNoise(p * .7 + 1.3);
+                float smear = smoothstep(.3, .85, worked) * smoothstep(.0, .6, mottling);
+                half3 pigment = lerp(i.tint * (1 + .04 * mottling), half3(.97, .95, .90), .08 * smear);
+                float glossPower = 14 + 7 * worked;
+                half3 wrap = .05 + .3 * pigment * pigment;
                 half3 ambient = max(.12, SampleSH(n));
+                half3 diffuse = 0, gloss = 0;
                 if (_Studio > .5)
                 {
-                    l = normalize(float3(-.5,.78,-.53));
-                    energy = half3(1,.94,.86);
                     ambient = lerp(half3(.29,.21,.18), half3(.63,.67,.76), n.y * .5 + .5);
+                    IlluminateClay(n, view, normalize(float3(-.5,.78,-.53)), half3(1,.94,.86),
+                                   wrap, glossPower, diffuse, gloss);
                 }
-                float nl = dot(n,l);
-                float wrap = saturate((nl + .32) / 1.32);
-                float edge = pow(1 - saturate(dot(view,n)), 3);
-                float gloss = pow(saturate(dot(n, normalize(view + l))), 16);
-                half3 pigment = i.tint;
-                half3 diffuse = ambient + energy * (wrap * .63 + half3(.11,.035,.012) * (1-abs(nl)));
-                half3 sheen = _Wax * (.095 * gloss * energy + .14 * edge * ambient);
+                else
+                {
+                    Light main = GetMainLight();
+                    IlluminateClay(n, view, main.direction, main.color * main.distanceAttenuation,
+                                   wrap, glossPower, diffuse, gloss);
+                    #if defined(_ADDITIONAL_LIGHTS)
+                    // The second environment light is the artist's fill light.
+                    uint lightCount = GetAdditionalLightsCount();
+                    LIGHT_LOOP_BEGIN(lightCount)
+                        Light light = GetAdditionalLight(lightIndex, i.world);
+                        IlluminateClay(n, view, light.direction, light.color * light.distanceAttenuation,
+                                       wrap, glossPower, diffuse, gloss);
+                    LIGHT_LOOP_END
+                    #endif
+                }
+
+                float facing = saturate(dot(view, n));
+                float edge = (1 - facing) * (1 - facing);
+                half3 sheenTint = lerp(pigment, 1, .55);
+                half3 sheen = _Wax * (gloss * smoothstep(0, .3, facing) +
+                    edge * ambient * (.12 * sheenTint + .075 * pigment * pigment));
+
                 // ClayField stores AO in [0.25, 1]. Soften it in gamma space and keep the wax highlights.
                 half cavity = saturate((1 - i.clay.w) / .75);
                 half3 occlusion = lerp(half3(1, 1, 1), half3(.60, .57, .55), cavity);
-                return half4(pigment * diffuse * occlusion + sheen, 1);
+                return half4(pigment * (ambient + diffuse) * occlusion + sheen, 1);
             }
             ENDHLSL
         }
