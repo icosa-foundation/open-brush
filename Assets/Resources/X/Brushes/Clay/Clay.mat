@@ -19,7 +19,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Scale: 3.2
+    - _Scale: 4
     - _Detail: 1
     - _Prints: 0.8
     - _Wax: 1

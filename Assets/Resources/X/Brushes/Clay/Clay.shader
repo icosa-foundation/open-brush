@@ -2,7 +2,7 @@ Shader "Open Brush/Experimental/Clay"
 {
     Properties
     {
-        _Scale ("Impression scale", Range(0.25, 12)) = 3.2
+        _Scale ("Impression density", Range(0.25, 12)) = 4
         _Detail ("Thumb pressure", Range(0, 2)) = 1
         _Prints ("Fingerprint ridges", Range(0, 2)) = 0.8
         _Wax ("Wax sheen", Range(0, 2)) = 1
@@ -77,67 +77,21 @@ Shader "Open Brush/Experimental/Clay"
                 return o;
             }
 
-            float3 Hash(float3 p)
-            {
-                p = frac(p * float3(.1031, .11369, .13787));
-                p += dot(p, p.yzx + 19.19);
-                return frac((p.xxy + p.yzz) * p.zyx);
-            }
-
-            // Overlapping shallow impressions. Compact support makes cell boundaries
-            // continuous. Each stamp carries a warped, partial loop of skin ridges.
-            float Relief(float3 p, float footprint, out float3 gradient)
-            {
-                float3 cell = floor(p - .5);
-                float height = 0;
-                gradient = 0;
-                float fade = 1 - smoothstep(.009, .035, footprint);
-                [unroll] for (int i = 0; i < 8; i++)
-                {
-                    float3 id = cell + float3(i & 1, (i >> 1) & 1, i >> 2);
-                    float3 rnd = Hash(id);
-                    float3 q = p - (id + .5 + (rnd - .5) * .46);
-                    float w = saturate(1 - dot(q,q) * 1.72);
-                    float3 axis = normalize(rnd - .5 + .001);
-                    float3 d = q + .65 * axis * dot(axis,q);
-                    float warp = 12 * q.x + 5 * q.z;
-                    float ridge = length(d) + .028 * sin(warp);
-                    float3 dr = (d + .65 * axis * dot(axis,d)) / max(length(d), .0001)
-                              + .028 * cos(warp) * float3(12,0,5);
-                    float ink = smoothstep(.48,.82,rnd.x) * fade * _Prints;
-                    float angle = 94 * ridge;
-                    float depth = -.047 + ink * .002 * sin(angle);
-                    height += w*w * depth;
-                    gradient += -6.88 * w * q * depth + w*w * ink * .188 * cos(angle) * dr;
-                }
-                return height;
-            }
+            #include "ClayRelief.hlsl"
 
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                float3 n = normalize(i.normal);
-                float3 p = i.clay.xyz * _Scale;
-                float3 dx = ddx(i.world), dy = ddy(i.world);
-                float3 px = ddx(p), py = ddy(p);
-                float stepSize = max(length(px), length(py));
-                float3 gradient;
-                float h = Relief(p, stepSize, gradient);
-                // Screen derivatives give a seam-free surface gradient even on the caps.
-                float3 r1 = cross(dy,n), r2 = cross(n,dx);
-                float det = dot(dx,r1);
-                float toWorld = length(dx) / max(length(px), 1e-7);
-                float3 slope = (dot(gradient,px)*r1 + dot(gradient,py)*r2) * sign(det) * toWorld;
-                n = normalize(n - _Detail * slope / max(abs(det), 1e-12));
+                float3 view = GetWorldSpaceNormalizeViewDir(i.world);
+                if (_Studio > .5) { view = float3(0, 0, -1); }
+                float3 n = ClayBump(i.clay.xyz, i.world, normalize(i.normal), view);
                 Light main = GetMainLight();
                 float3 l = main.direction;
                 half3 energy = main.color;
-                float3 view = GetWorldSpaceNormalizeViewDir(i.world);
                 half3 ambient = max(.12, SampleSH(n));
                 if (_Studio > .5)
                 {
                     l = normalize(float3(-.5,.78,-.53));
-                    view = float3(0,0,-1);
                     energy = half3(1,.94,.86);
                     ambient = lerp(half3(.29,.21,.18), half3(.63,.67,.76), n.y * .5 + .5);
                 }
@@ -145,7 +99,7 @@ Shader "Open Brush/Experimental/Clay"
                 float wrap = saturate((nl + .32) / 1.32);
                 float edge = pow(1 - saturate(dot(view,n)), 3);
                 float gloss = pow(saturate(dot(n, normalize(view + l))), 16);
-                half3 pigment = i.tint * (1 + h * .95);
+                half3 pigment = i.tint;
                 half3 diffuse = ambient + energy * (wrap * .63 + half3(.11,.035,.012) * (1-abs(nl)));
                 half3 sheen = _Wax * (.095 * gloss * energy + .14 * edge * ambient);
                 // ClayField stores AO in [0.25, 1]. Soften it in gamma space and keep the wax highlights.
