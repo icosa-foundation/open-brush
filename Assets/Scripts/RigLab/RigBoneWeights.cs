@@ -48,7 +48,7 @@ namespace TiltBrush
             }
         }
 
-        internal RigBoneWeights(Transform root, List<RigModel.Joint> joints,
+        internal RigBoneWeights(List<RigModel.Joint> joints,
             Dictionary<Transform, Matrix4x4> rest, HashSet<Transform> deformingBones = null)
         {
             var palette = new List<Transform>();
@@ -56,14 +56,12 @@ namespace TiltBrush
             var lines = new List<Segment>();
             var hasChild = new bool[joints.Count];
             var indices = new int[joints.Count];
-            var local = root.worldToLocalMatrix;
             var bounds = new Bounds();
             for (int i = 0; i < joints.Count; ++i)
             {
                 var joint = joints[i];
                 indices[i] = -1;
-                if (!rest.TryGetValue(joint.bone, out var bind)) continue;
-                var modelFromBone = local * bind;
+                if (!rest.TryGetValue(joint.bone, out var modelFromBone)) continue;
                 var start = (Vector3)modelFromBone.GetColumn(3);
                 if (deformingBones == null || deformingBones.Contains(joint.bone))
                 {
@@ -78,7 +76,7 @@ namespace TiltBrush
                 // segment. Never bridge over an unused parent to a distant ancestor.
                 int parent = joint.parent;
                 if (parent < 0 || indices[parent] < 0) continue;
-                var previous = local.MultiplyPoint3x4(rest[joints[parent].bone].GetColumn(3));
+                var previous = (Vector3)rest[joints[parent].bone].GetColumn(3);
                 if ((start - previous).sqrMagnitude < 1e-12f) continue;
                 bounds.Encapsulate(start);
                 lines.Add(new Segment(indices[parent], previous, start));
@@ -89,7 +87,7 @@ namespace TiltBrush
             {
                 if (hasChild[i] || indices[i] < 0) continue;
                 var joint = joints[i];
-                var bind = local * rest[joint.bone];
+                var bind = rest[joint.bone];
                 Vector3 tip = bind.MultiplyPoint3x4(joint.localTail);
                 lines.Add(new Segment(indices[i], bind.GetColumn(3), tip));
                 bounds.Encapsulate(tip);

@@ -28,6 +28,15 @@ namespace TiltBrush
         internal readonly Transform[] bones;
         internal readonly Matrix4x4[] bindposes;
 
+        // UnityGLTF keeps glTF inverse bind matrices in scene space. The skinned
+        // mesh node's transform (often a scaled armature) must not be applied again.
+        internal static Matrix4x4 ModelFromMesh(Transform root, SkinnedMeshRenderer skin)
+        {
+            return root.TryGetComponent<UnityGLTF.InstantiatedGLTFObject>(out _)
+                ? Matrix4x4.identity
+                : root.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+        }
+
         internal RigSkinSurface(Transform root, IEnumerable<SkinnedMeshRenderer> skins)
         {
             var palette = new List<Transform>();
@@ -41,7 +50,7 @@ namespace TiltBrush
                 var sourceBones = skin.bones;
                 var bind = mesh.bindposes;
                 if (sourceWeights.Length != mesh.vertexCount || bind.Length != sourceBones.Length) continue;
-                var local = root.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                var local = ModelFromMesh(root, skin);
                 int vertexBase = vertices.Count, boneBase = palette.Count;
                 foreach (var vertex in mesh.vertices) vertices.Add(local.MultiplyPoint3x4(vertex));
                 var inverse = local.inverse;

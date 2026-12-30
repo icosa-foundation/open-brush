@@ -41,9 +41,8 @@ namespace TiltBrush
 
         internal void GetRestTransforms(Dictionary<Transform, Matrix4x4> result)
         {
-            var world = transform.localToWorldMatrix;
             for (int i = 0; i < m_Joints.Length; i++)
-                result.Add(m_Joints[i], world * m_Rest[i]);
+                result.Add(m_Joints[i], m_Rest[i]);
         }
 
         // A skeleton has no visible renderer to prompt the first hover.

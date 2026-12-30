@@ -248,6 +248,8 @@ namespace TiltBrush
             return result;
         }
 
+        // Keep the bind pose in model space. Extracting rotations from world
+        // matrices loses the distinction between a mirrored widget and a rotated bone.
         Dictionary<Transform, Matrix4x4> RestTransforms()
         {
             var rest = new Dictionary<Transform, Matrix4x4>();
@@ -261,8 +263,9 @@ namespace TiltBrush
                 if (!skin || !skin.sharedMesh || !skin.sharedMesh.isReadable) continue;
                 var bones = skin.bones;
                 var bind = skin.sharedMesh.bindposes;
+                var modelFromMesh = RigSkinSurface.ModelFromMesh(Root, skin);
                 for (int i = 0; i < Mathf.Min(bones.Length, bind.Length); ++i)
-                    if (bones[i]) rest.TryAdd(bones[i], skin.transform.localToWorldMatrix * bind[i].inverse);
+                    if (bones[i]) rest.TryAdd(bones[i], modelFromMesh * bind[i].inverse);
             }
             if (rest.Count == 0) throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_NO_SURFACE"));
             return rest;
@@ -276,7 +279,8 @@ namespace TiltBrush
             rig.ResetAll();
             foreach (var joint in rig.joints)
                 if (rest.TryGetValue(joint.bone, out var matrix))
-                    joint.bone.SetPositionAndRotation(matrix.GetColumn(3), matrix.rotation);
+                    joint.bone.SetPositionAndRotation(Root.TransformPoint(matrix.GetColumn(3)),
+                        Root.rotation * matrix.rotation);
             rig.FreezeNative();
             rig.ResetMotion();
             Changed();
@@ -319,8 +323,8 @@ namespace TiltBrush
             {
                 var rest = RestTransforms();
                 if (rig.Running || rig.WindOn || rest.Any(pair =>
-                    (Root.InverseTransformVector(pair.Key.position - (Vector3)pair.Value.GetColumn(3))).sqrMagnitude > 1e-6f ||
-                    Quaternion.Angle(pair.Key.rotation, pair.Value.rotation) > .25f))
+                    (Root.InverseTransformPoint(pair.Key.position) - (Vector3)pair.Value.GetColumn(3)).sqrMagnitude > 1e-6f ||
+                    Quaternion.Angle(pair.Key.rotation, Root.rotation * pair.Value.rotation) > .25f))
                     throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_REST_FIRST"));
             }
 
@@ -454,7 +458,7 @@ namespace TiltBrush
                     if (group.boneFalloff.HasValue)
                     {
                         if (!rig.standalone) deformingBones ??= FindDeformingBones(rig.skins);
-                        proximity ??= new RigBoneWeights(Root, rig.joints, RestTransforms(), deformingBones);
+                        proximity ??= new RigBoneWeights(rig.joints, RestTransforms(), deformingBones);
                     }
                     else if (group.joint < 0)
                         surface ??= new RigSkinSurface(Root, rig.skins);
