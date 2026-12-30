@@ -1355,3 +1355,5 @@ namespace TiltBrush
             yield return SendCommand("spectator.hide", "usertools");
             Assert.AreEqual(0, cam.cullingMask & (1 << LayerMask.NameToLayer("UserTools")));
         }
+    }
+}
