@@ -295,6 +295,35 @@ namespace TiltBrush
             return name.TrimStart("_".ToCharArray());
         }
 
+        // The URP brush shaders renamed their texture properties, but exportManifest.json, the glTF
+        // shaders and downstream viewers still use the original names. Exported texture filenames
+        // are derived from these, so they must match the manifest or exports fail in builds.
+        private static readonly Dictionary<string, string> kLegacyTextureNames =
+            new Dictionary<string, string>
+            {
+                { "_Albedo", "_MainTex" },
+                { "_MainTexture", "_MainTex" },
+                { "_Main_Texture", "_MainTex" },
+                { "_Base_RGB_TransGloss_A", "_MainTex" },
+                { "_Alpha_Mask", "_MainTex" },
+                { "_Diffuse_Texture", "_SecondaryTex" },
+                { "_Bump", "_BumpMap" },
+                { "_Specular_Texture", "_SpecTex" },
+                { "_Specular_RGB_TransGloss_A", "_SpecTex" },
+            };
+
+        private static string GetExportTextureName(
+            Material material, string internalName, ExportGlTF.ExportedBrush exp)
+        {
+            if (kLegacyTextureNames.TryGetValue(internalName, out string legacyName)
+                && !material.HasProperty(legacyName)
+                && !exp.textures.ContainsKey(SanitizeName(legacyName)))
+            {
+                return SanitizeName(legacyName);
+            }
+            return SanitizeName(internalName);
+        }
+
         /// Returns exit code
         private static int RunCommand(string command, params string[] commandArgs)
         {
@@ -562,7 +591,8 @@ namespace TiltBrush
                             if (material.HasProperty(internalName) && material.GetTexture(propId) is Texture2D)
                             {
                                 AddExportTextureRequest(
-                                    exp, exportRequests, material.GetTexture(propId), propName, exportRoot);
+                                    exp, exportRequests, material.GetTexture(propId),
+                                    GetExportTextureName(material, internalName, exp), exportRoot);
                             }
                             break;
                         case ShaderUtil.ShaderPropertyType.Color:
@@ -616,6 +646,44 @@ namespace TiltBrush
             }
 
             return exp;
+        }
+
+        /// Returns a description of each texture that exportManifest.json lists for the given brushes
+        /// but that a build would not ship. Exports from a build silently lose these textures.
+        public static List<string> FindMissingManifestTextures(IEnumerable<BrushDescriptor> brushes)
+        {
+            string projectPath = Path.GetDirectoryName(Application.dataPath);
+            string manifestPath = Path.Combine(projectPath, "Support/exportManifest.json");
+            var serializer = new JsonSerializer();
+            serializer.ContractResolver = new CustomJsonContractResolver();
+            ExportGlTF.ExportManifest manifest;
+            using (var reader = new JsonTextReader(new StreamReader(manifestPath)))
+            {
+                manifest = serializer.Deserialize<ExportGlTF.ExportManifest>(reader);
+            }
+
+            var missing = new List<string>();
+            foreach (BrushDescriptor desc in brushes)
+            {
+                if (!manifest.brushes.TryGetValue(desc.m_Guid, out var expected)
+                    || expected.textures.Count == 0)
+                {
+                    continue;
+                }
+
+                var requests = new ExportRequests();
+                if (desc.Material != null)
+                {
+                    ExportBrush(requests, desc, ExportUtils.kProjectRelativeSupportBrushTexturesRoot);
+                }
+                var shipped = new HashSet<string>(
+                    requests.exports.Where(r => File.Exists(r.source))
+                        .Select(r => Path.GetFileName(r.destination)));
+                missing.AddRange(expected.textures
+                    .Where(kvp => !shipped.Contains(kvp.Value))
+                    .Select(kvp => $"{desc.name}: {kvp.Key} ({kvp.Value})"));
+            }
+            return missing;
         }
 
         // Exports all brushes (production and experimental) along with their material parameters

@@ -163,14 +163,9 @@ namespace TiltBrush
             }
         }
 
-        RenderTextureFormat CameraFormat()
-        {
-            return CaptureColorUtils.GetFormat(m_Camera);
-        }
-
         void CreateDisplayRenderTextures()
         {
-            RenderTextureFormat format = CameraFormat();
+            RenderTextureFormat format = CaptureColorUtils.PreviewFormat(m_Camera);
             CreateDisplayRenderTexture(m_CameraInfo, format, "L");
         }
 
@@ -179,7 +174,9 @@ namespace TiltBrush
             int width, height;
             width = m_DisplayWidth;
             height = m_DisplayHeight;
+            var descriptor = CaptureColorUtils.PreviewDescriptor(width, height, format);
             if (info.renderTexture != null
+                && info.renderTexture.antiAliasing == descriptor.msaaSamples
                 && info.renderTexture.format == format
                 && info.renderTexture.width == width
                 && info.renderTexture.height == height)
@@ -191,7 +188,7 @@ namespace TiltBrush
             info.camera.targetTexture = null;
             Destroy(info.renderTexture);
 
-            info.renderTexture = CreatePreviewRenderTexture(width, height, format);
+            info.renderTexture = new RenderTexture(descriptor);
             info.renderTexture.name = "SshotTex" + tag;
             Debug.Assert(info.renderer != null);
             Debug.Assert(info.renderer.material != null);
@@ -199,13 +196,8 @@ namespace TiltBrush
             (material = info.renderer.material).SetTexture("_MainTex", info.renderTexture);
             material.name = "SshotMat" + tag;
             info.camera.targetTexture = info.renderTexture;
+            UrpPostProcessingController.Instance?.SetMobilePreview(info.camera, true);
         }
 
-        private static RenderTexture CreatePreviewRenderTexture(
-            int width, int height, RenderTextureFormat format)
-        {
-            var descriptor = CaptureColorUtils.CreateDescriptor(width, height, format);
-            return new RenderTexture(descriptor);
-        }
     }
 } // namespace TiltBrush

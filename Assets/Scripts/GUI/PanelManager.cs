@@ -570,6 +570,12 @@ namespace TiltBrush
                     continue;
                 }
 
+                var prefab = m_PanelMap[i].m_PanelPrefab;
+                if (prefab != null && prefab.TryGetComponent<WhatsNewPanel>(out var whatsNew))
+                {
+                    StartCoroutine(WhatsNewVideo.CacheMissingPlaceholders(whatsNew));
+                }
+
                 if (!App.Instance.StartupError && m_PanelMap[i].IsValidForSdkMode(App.Config.m_SdkMode))
                 {
                     // Only create one of our unique panels

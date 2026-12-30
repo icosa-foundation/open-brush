@@ -168,6 +168,7 @@ namespace TiltBrush
             m_BimanualGuideIntersectRenderer.enabled = true;
             m_BimanualGuideIntersectOutlineRenderer.enabled = true;
             m_BimanualGuideIntersectVisible = true;
+            m_LazyInputSpeed = 0f;
             m_lazyInputRate = 0;
         }
         private void EndBimanualIntersect()

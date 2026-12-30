@@ -217,7 +217,6 @@ namespace OpenBrush.Multiplayer
 
             bool successVoice = false;
             if (m_VoiceManager != null) successVoice = await m_VoiceManager.JoinRoom(RoomData);
-            m_VoiceManager?.StartSpeaking();
 
             if (!successData)
             {
@@ -229,7 +228,11 @@ namespace OpenBrush.Multiplayer
                 State = ConnectionState.ERROR;
                 LastError = m_VoiceManager.LastError;
             }
-            else State = ConnectionState.IN_ROOM;
+            else
+            {
+                State = ConnectionState.IN_ROOM;
+                m_VoiceManager?.StartSpeaking();
+            }
 
             //asing the room name to the current room name
             RoomCreateData CurrentRoomData = RoomData;
