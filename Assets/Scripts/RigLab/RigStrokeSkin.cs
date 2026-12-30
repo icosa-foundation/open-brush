@@ -122,6 +122,7 @@ namespace TiltBrush
         internal Method NextMethod { get; set; }
 
         readonly RigModel rig;
+        HashSet<Transform> deformingBones;
         Transform Root => rig.widget.ExportModelRoot;
         readonly List<Binding> bindings = new List<Binding>();
         readonly List<Renderer> hiddenRenderers = new List<Renderer>();
@@ -212,6 +213,27 @@ namespace TiltBrush
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(new VisibilityCommand(this));
 
         // Reconstruct the authored rest transforms even when discovery happened mid-animation.
+        // A renderer can list the entire skeleton, including helpers that never deform
+        // a vertex. Bone indices are local to each renderer, so combine by transform.
+        static HashSet<Transform> FindDeformingBones(SkinnedMeshRenderer[] skins)
+        {
+            var result = new HashSet<Transform>();
+            foreach (var skin in skins)
+            {
+                if (!skin || !skin.sharedMesh || !skin.sharedMesh.isReadable) continue;
+                var palette = skin.bones;
+                var used = new bool[palette.Length];
+                foreach (var weight in skin.sharedMesh.GetAllBoneWeights())
+                {
+                    if (weight.weight > 0 && (uint)weight.boneIndex < (uint)used.Length)
+                        used[weight.boneIndex] = true;
+                }
+                for (int i = 0; i < used.Length; ++i)
+                    if (used[i] && palette[i]) result.Add(palette[i]);
+            }
+            return result;
+        }
+
         Dictionary<Transform, Matrix4x4> RestTransforms()
         {
             var rest = new Dictionary<Transform, Matrix4x4>();
@@ -411,7 +433,10 @@ namespace TiltBrush
                     if (group.strokes.Any(s => !Supported(s)))
                         throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_SELECT"));
                     if (group.boneFalloff.HasValue)
-                        proximity ??= new RigBoneWeights(Root, rig.joints, RestTransforms());
+                    {
+                        deformingBones ??= FindDeformingBones(rig.skins);
+                        proximity ??= new RigBoneWeights(Root, rig.joints, RestTransforms(), deformingBones);
+                    }
                     else if (group.joint < 0)
                         surface ??= new RigSkinSurface(Root, rig.skins);
                     foreach (var source in group.strokes.GroupBy(s => s.m_Object ?? s.m_BatchSubset.m_ParentBatch.gameObject))

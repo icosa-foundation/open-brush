@@ -49,7 +49,7 @@ namespace TiltBrush
         }
 
         internal RigBoneWeights(Transform root, List<RigModel.Joint> joints,
-            Dictionary<Transform, Matrix4x4> rest)
+            Dictionary<Transform, Matrix4x4> rest, HashSet<Transform> deformingBones = null)
         {
             var palette = new List<Transform>();
             var matrices = new List<Matrix4x4>();
@@ -65,15 +65,22 @@ namespace TiltBrush
                 if (!rest.TryGetValue(joint.bone, out var bind)) continue;
                 var modelFromBone = local * bind;
                 var start = (Vector3)modelFromBone.GetColumn(3);
-                if (palette.Count == 0) bounds = new Bounds(start, Vector3.zero);
-                else bounds.Encapsulate(start);
-                indices[i] = palette.Count;
-                palette.Add(joint.bone);
-                matrices.Add(modelFromBone.inverse);
+                if (deformingBones == null || deformingBones.Contains(joint.bone))
+                {
+                    if (palette.Count == 0) bounds = new Bounds(start, Vector3.zero);
+                    else bounds.Encapsulate(start);
+                    indices[i] = palette.Count;
+                    palette.Add(joint.bone);
+                    matrices.Add(modelFromBone.inverse);
+                }
+
+                // An unused child can still be the endpoint of a deforming parent's
+                // segment. Never bridge over an unused parent to a distant ancestor.
                 int parent = joint.parent;
                 if (parent < 0 || indices[parent] < 0) continue;
                 var previous = local.MultiplyPoint3x4(rest[joints[parent].bone].GetColumn(3));
                 if ((start - previous).sqrMagnitude < 1e-12f) continue;
+                bounds.Encapsulate(start);
                 lines.Add(new Segment(indices[parent], previous, start));
                 hasChild[parent] = true;
             }
