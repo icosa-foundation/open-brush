@@ -115,6 +115,43 @@ namespace TiltBrush
             SystemInfo.supportsComputeShaders && SystemInfo.supportsAsyncGPUReadback &&
             SystemInfo.supports32bitsIndexBuffer;
 
+        // All canvases share the same GPU. Reserve on Unity's main thread only,
+        // after indexing tells us the exact scratch buffer sizes. A single large
+        // mass can still use its existing resolution, but must run alone.
+        internal const int MaxConcurrentBakes = 2;
+        readonly struct ScratchLease : IDisposable
+        {
+            static long s_Bytes;
+            static int s_Active;
+            static TaskCompletionSource<bool> s_Released;
+            readonly long m_Bytes;
+
+            ScratchLease(long bytes) { m_Bytes = bytes; }
+
+            public static async Task<ScratchLease> Acquire(long bytes, CancellationToken token)
+            {
+                long budget = (Application.isMobilePlatform ? 48L : 128L) * 1024 * 1024;
+                while (s_Active >= MaxConcurrentBakes || (s_Active > 0 && s_Bytes + bytes > budget))
+                {
+                    s_Released ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    await s_Released.Task;
+                    token.ThrowIfCancellationRequested();
+                }
+                s_Bytes += bytes;
+                ++s_Active;
+                return new ScratchLease(bytes);
+            }
+
+            public void Dispose()
+            {
+                s_Bytes -= m_Bytes;
+                --s_Active;
+                var released = s_Released;
+                s_Released = null;
+                released?.SetResult(true);
+            }
+        }
+
         // Start on the main thread. Only the immutable snapshot and spatial index go to the worker.
         internal static async Task<Mesh> BakeGpuAsync(ClayMass mass, ComputeShader shader,
             CancellationToken token)
@@ -142,13 +179,21 @@ namespace TiltBrush
             int count = input.tiles.Count - 1; // The final range boundary is never dispatched.
             if (count <= 0) { throw new InvalidOperationException("No clay tiles."); }
             const int grid = TileCells + 2, cells = TileCells + 1;
+            int sampleCount = count * grid * grid * grid;
+            int cellCount = count * cells * cells * cells;
+            const int tileStride = 16, rangeStride = 8, segmentStride = 48;
+            long scratch = (long)input.tiles.Count * tileStride + (long)input.occluders.Length * rangeStride +
+                (long)input.segments.Count * segmentStride + sampleCount * sizeof(float) +
+                cellCount * rangeStride + 2 * sizeof(uint);
+            // Dispose the buffers before returning their reservation, even on a failed readback.
+            using var lease = await ScratchLease.Acquire(scratch, token);
             const GraphicsBuffer.Target target = GraphicsBuffer.Target.Structured;
-            using var tiles = new GraphicsBuffer(target, input.tiles.Count, 16);
-            using var occluders = new GraphicsBuffer(target, input.occluders.Length, 8);
-            using var segments = new GraphicsBuffer(target, input.segments.Count, 48);
-            using var samples = new GraphicsBuffer(target, count * grid * grid * grid, 4);
-            using var offsets = new GraphicsBuffer(target, count * cells * cells * cells, 8);
-            using var counts = new GraphicsBuffer(target, 2, 4);
+            using var tiles = new GraphicsBuffer(target, input.tiles.Count, tileStride);
+            using var occluders = new GraphicsBuffer(target, input.occluders.Length, rangeStride);
+            using var segments = new GraphicsBuffer(target, input.segments.Count, segmentStride);
+            using var samples = new GraphicsBuffer(target, sampleCount, sizeof(float));
+            using var offsets = new GraphicsBuffer(target, cellCount, rangeStride);
+            using var counts = new GraphicsBuffer(target, 2, sizeof(uint));
             tiles.SetData(input.tiles);
             occluders.SetData(input.occluders);
             segments.SetData(input.segments);
@@ -175,7 +220,7 @@ namespace TiltBrush
             shader.SetBuffer(allocate, "_Counts", counts);
             shader.Dispatch(allocate, groups, count, 1);
 
-            // Read just the two sizes. Positions, normals, colours, AO and indices stay on the GPU.
+            // Only the two sizes are needed to allocate the output mesh.
             var request = await AsyncGPUReadback.RequestAsync(counts);
             token.ThrowIfCancellationRequested();
             if (request.hasError) { throw new InvalidOperationException("Clay count readback failed."); }
@@ -218,6 +263,13 @@ namespace TiltBrush
                 shader.SetBuffer(emit, "_Vertices", vb);
                 shader.SetBuffer(emit, "_Indices", ib);
                 shader.Dispatch(emit, groups, count, 1);
+
+                // Dispatch only submits the work. Keep the input buffers, mesh and
+                // budget reservation alive until the final GPU write has completed,
+                // even if a new stroke cancels this bake. Never block the main thread.
+                var completion = await AsyncGPUReadback.RequestAsync(vb, sizeof(float), 0);
+                token.ThrowIfCancellationRequested();
+                if (completion.hasError) { throw new InvalidOperationException("Clay mesh write failed."); }
                 return mesh;
             }
             catch

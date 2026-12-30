@@ -180,14 +180,27 @@ namespace TiltBrush
             var next = new Dictionary<int, Surface>();
             var pending = new List<Surface>();
             int gpu = 0, vertices = 0;
-            try
+            int cursor = 0;
+            // Both continuations run on Unity's main thread. Only the worker-side
+            // indexing and GPU requests overlap. Never queue the entire drawing.
+            async Task BuildMasses()
             {
-                foreach (var mass in masses)
+                while (cursor < masses.Count)
                 {
+                    token.ThrowIfCancellationRequested();
+                    var mass = masses[cursor++];
                     m_Published.TryGetValue(mass.First, out var surface);
                     if (surface == null || surface.count != mass.strokes.Count)
                     {
-                        surface = await BuildSurface(mass, surface, shader, token);
+                        try
+                        {
+                            surface = await BuildSurface(mass, surface, shader, token);
+                        }
+                        catch
+                        {
+                            cursor = masses.Count; // Stop the other worker picking up new work.
+                            throw;
+                        }
                         pending.Add(surface);
                         token.ThrowIfCancellationRequested();
                         if (surface.cache == null) { gpu++; }
@@ -195,6 +208,21 @@ namespace TiltBrush
                     vertices += surface.mesh.vertexCount;
                     next.Add(mass.First, surface);
                 }
+            }
+
+            try
+            {
+                var first = BuildMasses();
+                if (shader && cursor < masses.Count)
+                {
+                    // Drain both workers before releasing pending meshes on failure or cancellation.
+                    await Task.WhenAll(first, BuildMasses());
+                }
+                else
+                {
+                    await first;
+                }
+                token.ThrowIfCancellationRequested();
 
                 // Swap the complete set together so a cancelled bridge never hides
                 // either half of a sculpture or masks a stroke still being drawn.
