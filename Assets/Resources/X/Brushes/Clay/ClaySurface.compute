@@ -106,23 +106,83 @@ float Distance(float3 p, Tile tile)
     return Field(p, tile, false, unused);
 }
 
-float3 Normal(float3 p, Tile tile)
+// Match ClayShape.cs, including operation order near zero crossings. Coordinates
+// are canvas-local, so every tile (including its halo) sees the same deformation.
+float4 _Shape; // two frequencies followed by their displacement amplitudes
+
+float4 ShapeHash(uint4 key)
 {
-    float3 e = float3(_Step * 12 * .004, 0, 0);
-    float3 n = float3(Distance(p + e.xyz, tile) - Distance(p - e.xyz, tile),
-                      Distance(p + e.yxz, tile) - Distance(p - e.yxz, tile),
-                      Distance(p + e.yzx, tile) - Distance(p - e.yzx, tile));
-    return n * rsqrt(max(dot(n,n), 1e-20));
+    uint4 h = (key ^ (key >> 13)) * 1274126177u;
+    return float4((h ^ (h >> 16)) >> 8) * (2.0 / 16777216.0) - 1;
 }
 
-float Occlusion(float3 p, float3 n, Tile tile)
+float ShapeNoise(float3 p, uint seed, out float3 gradient)
+{
+    const uint X = 374761393u, Y = 668265263u, Z = 2147483647u;
+    uint3 cell = asuint(int3(floor(p)));
+    uint k = cell.x * X + cell.y * Y + cell.z * Z + seed * 1442695041u;
+    uint4 keys = k + uint4(0, Y, Z, Z + Y);
+    precise float3 t = frac(p);
+    precise float3 s = t * t * (3 - 2 * t);
+    precise float4 h = ShapeHash(keys);
+    precise float4 diff = ShapeHash(keys + X) - h;
+    precise float4 l = h + s.x * diff;
+    precise float2 rows = l.xz + s.y * (l.yw - l.xz);
+    float2 dx = diff.xz + s.y * (diff.yw - diff.xz);
+    float2 dy = l.yw - l.xz;
+    gradient = 6 * t * (1 - t) * float3(lerp(dx.x, dx.y, s.z), lerp(dy.x, dy.y, s.z), rows.y - rows.x);
+    precise float value = rows.x + s.z * (rows.y - rows.x);
+    return value;
+}
+
+float ShapeOffset(float3 p, out float3 gradient)
+{
+    float3 da, db;
+    precise float a = ShapeNoise(p * _Shape.x, 1, da);
+    precise float b = ShapeNoise(p * _Shape.y, 10, db);
+    gradient = da * (_Shape.x * _Shape.z) + db * (_Shape.y * _Shape.w);
+    precise float value = a * _Shape.z + b * _Shape.w;
+    return value;
+}
+
+// Reuse the four gradient probes to project the vertex to the surface. Linearise
+// the broad displacement once for the normal and the short occlusion probes.
+float3 ProjectSurface(inout float3 p, float3 fraction, Tile tile, out float offset, out float slope)
+{
+    float e = .25 * _Step;
+    float d0 = Distance(p + float3(e,-e,-e), tile);
+    float d1 = Distance(p + float3(-e,-e,e), tile);
+    float d2 = Distance(p + float3(-e,e,-e), tile);
+    float d3 = Distance(p + float3(e,e,e), tile);
+    float3 gradient;
+    offset = ShapeOffset(p, gradient);
+    float3 g = float3(d0-d1-d2+d3, d2+d3-d0-d1, d1+d3-d0-d2) / _Step + gradient;
+    float strength = length(g);
+    float3 n = strength > 1e-5 ? g / strength : 0;
+    slope = dot(n, gradient);
+    float d = (d0 + d1 + d2 + d3) * .25 + offset;
+    if (abs(d) < _Step)
+    {
+        // Preserve cell ownership through tight folds. See ClayField.Project.
+        d *= saturate((strength - .5) / .45);
+        float3 move = -n * d;
+        float3 room = lerp(fraction, 1 - fraction, step(0, move));
+        float3 limit = .75 * _Step * room / max(abs(move), 1e-12);
+        d *= saturate(min(limit.x, min(limit.y, limit.z)));
+        p -= n * d;
+        offset -= slope * d;
+    }
+    return n;
+}
+
+float Occlusion(float3 p, float3 n, Tile tile, float offset, float slope)
 {
     float sum = 0, weight = 1;
     [loop] for (int i = 1; i <= 5; ++i)
     {
         float h = i * _Reach / 5;
         float4 unused;
-        float d = Field(p + n * h, tile, true, unused);
+        float d = Field(p + n * h, tile, true, unused) + (offset + slope * h);
         sum += weight * max(0, h - d) / _Reach;
         weight *= .62;
     }
@@ -139,8 +199,11 @@ void SampleGrid(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= GRID_COUNT) return;
     Tile tile = _Tiles[id.y];
-    float3 p = _Step * (tile.origin + int3(Coords(id.x, GRID)));
-    _Samples[id.y * GRID_COUNT + id.x] = Distance(p, tile);
+    precise float3 p = _Step * (tile.origin + int3(Coords(id.x, GRID)));
+    precise float d = Distance(p, tile);
+    float3 unused;
+    [branch] if (abs(d) < 2 * _Step) { d += ShapeOffset(p, unused); }
+    _Samples[id.y * GRID_COUNT + id.x] = d;
 }
 
 uint3 Corner(uint i)
@@ -206,11 +269,13 @@ void EmitSurface(uint3 id : SV_DispatchThreadID)
         count++;
     }
     Tile tile = _Tiles[id.y];
-    float3 p = _Step * (float3(tile.origin + int3(xyz)) + sum / count);
+    float3 fraction = sum / count;
+    float3 p = _Step * (float3(tile.origin + int3(xyz)) + fraction);
+    float offset, slope;
+    float3 n = ProjectSurface(p, fraction, tile, offset, slope);
     float4 color;
     Field(p, tile, false, color);
-    float3 n = Normal(p, tile);
-    float ao = Occlusion(p, n, tile);
+    float ao = Occlusion(p, n, tile, offset, slope);
     uint cell = id.y * CELL_COUNT + id.x;
     uint2 offsets = _Offsets[cell];
     uint start = offsets.x * 44;

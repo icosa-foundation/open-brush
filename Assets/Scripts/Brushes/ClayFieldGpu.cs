@@ -56,8 +56,9 @@ namespace TiltBrush
                 tiles.Add(tile);
                 Vector3 min = (Vector3)tile.origin * step;
                 if (tiles.Count == 1) { bounds = new Bounds(min, Vector3.zero); }
-                bounds.Encapsulate(min);
-                bounds.Encapsulate(min + Vector3.one * ((TileCells + 1) * step));
+                // Projection can move a vertex up to one cell past its starting tile.
+                bounds.Encapsulate(min - Vector3.one * step);
+                bounds.Encapsulate(min + Vector3.one * ((TileCells + 2) * step));
             }
 
             void Append(ClayField field, Vector3Int key, int partition)
@@ -129,6 +130,7 @@ namespace TiltBrush
             void BindField(int kernel)
             {
                 shader.SetFloat("_Step", input.step);
+                shader.SetVector("_Shape", new ClayShape(input.step).parameters);
                 shader.SetFloat("_Blend", input.blend);
                 shader.SetFloat("_Reach", input.reach);
                 shader.SetBuffer(kernel, "_Tiles", tiles);

@@ -291,14 +291,18 @@ namespace TiltBrush
             }
         }
 
-        float Occlusion(Vector3 p, Vector3 n, CanvasField canvas, bool smooth)
+        float Occlusion(Vector3 p, Vector3 n, CanvasField canvas, bool smooth,
+            float offset = 0, float slope = 0)
         {
             if (m_Reach <= 0) { return 1; }
             float sum = 0, weight = 1;
             for (int i = 1; i <= 5; ++i)
             {
                 float h = i * m_Reach / 5;
-                float d = canvas.DistanceAt(p + n * h, smooth, h);
+                // The five probes span just 1.4 cells. Extrapolate the local
+                // deformation along the normal instead of sampling noise five times.
+                float change = offset + slope * h;
+                float d = canvas.DistanceAt(p + n * h, smooth, h - change) + change;
                 sum += weight * Mathf.Max(0, h - d) / m_Reach;
                 weight *= .62f;
             }
@@ -418,10 +422,48 @@ namespace TiltBrush
             return mesh;
         }
 
-        // One vertex per crossing cell at the mean of its edge intersections.
+        // Four tetrahedral probes estimate both the distance and the gradient.
+        // Project the edge mean back to the perturbed surface, as in claykit.
+        Vector3 Project(ref Vector3 p, Vector3 fraction, float step, ClayShape shape,
+            out float offset, out float slope)
+        {
+            float e = step * .25f;
+            float d0 = Sample(p + new Vector3(e, -e, -e));
+            float d1 = Sample(p + new Vector3(-e, -e, e));
+            float d2 = Sample(p + new Vector3(-e, e, -e));
+            float d3 = Sample(p + new Vector3(e, e, e));
+            offset = shape.Offset(p, out Vector3 gradient);
+            var g = new Vector3(d0 - d1 - d2 + d3, d2 + d3 - d0 - d1, d1 + d3 - d0 - d2);
+            g = g / step + gradient;
+            float strength = g.magnitude;
+            Vector3 n = strength > 1e-5f ? g / strength : Vector3.zero;
+            slope = Vector3.Dot(n, gradient);
+            float d = (d0 + d1 + d2 + d3) * .25f + offset;
+            if (Mathf.Abs(d) < step)
+            {
+                // At a tight fold the two sides can give conflicting gradients.
+                // Fade the correction there and leave room before each cell face
+                // so a projected vertex cannot cross a neighbouring one.
+                d *= Mathf.Clamp01((strength - .5f) / .45f);
+                Vector3 move = -n * d;
+                float limit = 1;
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    float room = move[axis] > 0 ? 1 - fraction[axis] : fraction[axis];
+                    limit = Mathf.Min(limit, .75f * step * room / Mathf.Max(Mathf.Abs(move[axis]), 1e-12f));
+                }
+                d *= limit;
+                p -= n * d;
+                offset -= slope * d;
+            }
+            return n;
+        }
+
+        // One vertex per crossing cell, starting at the mean of its edge intersections.
         // Adjacent tiles use the same lattice so their boundary vertices coincide.
         void SurfaceNets(GeometryPool g, float step, CanvasField canvas)
         {
+            var shape = new ClayShape(step);
             // A one-cell halo supplies the three preceding neighbours of each quad.
             // Every edge is emitted by exactly one tile, using integer lattice positions.
             Vector3Int dim = Vector3Int.one * (TileCells + 2);
@@ -452,7 +494,9 @@ namespace TiltBrush
                 for (int x = 0; x < dim.x; ++x)
                 {
                     int id = x + y * strides[1] + z * strides[2];
-                    samples[id] = Sample(step * (origin + new Vector3(x,y,z)));
+                    Vector3 point = step * (origin + new Vector3(x,y,z));
+                    float d = Sample(point);
+                    samples[id] = Mathf.Abs(d) < 2 * step ? d + shape.Offset(point, out _, false) : d;
                 }
 
                 for (int z = 0; z < dim.z - 1; ++z)
@@ -477,14 +521,16 @@ namespace TiltBrush
                         sum += Vector3.Lerp(offsets[i], offsets[j], a / (a - b));
                         ++count;
                     }
-                    Vector3 p = step * (origin + new Vector3(x,y,z) + sum / count);
+                    Vector3 fraction = sum / count;
+                    Vector3 p = step * (origin + new Vector3(x,y,z) + fraction);
+                    Vector3 n = Project(ref p, fraction, step, shape, out float offset, out float slope);
                     Distance(p, true, out Color color, needColor: true);
-                    Vector3 n = Gradient(p);
+                    float ao = Occlusion(p, n, canvas, true, offset, slope);
                     indices[id] = g.NumVerts;
                     g.m_Vertices.Add(p);
                     g.m_Colors.Add(color);
                     g.m_Normals.Add(n);
-                    g.m_Texcoord0.v4.Add(default);
+                    g.m_Texcoord0.v4.Add(new Vector4(p.x, p.y, p.z, ao));
                     if (x == 0 || y == 0 || z == 0) { continue; }
                     for (int axis = 0; axis < 3; ++axis)
                     {
@@ -497,7 +543,6 @@ namespace TiltBrush
                         g.m_Tris.Add(a); g.m_Tris.Add(c); g.m_Tris.Add(d);
                     }
                 }
-                Shade(g, first, Surface.Fused, canvas);
                 m_Cache?.Record(key, tile, first, firstIndex);
             }
         }
