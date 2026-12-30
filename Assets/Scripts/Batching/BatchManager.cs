@@ -123,11 +123,10 @@ namespace TiltBrush
                 sm_BatchMap.Add(b.BatchId, b);
                 m_Pools.Add(rNewPool);
                 m_BrushToPool[rNewPool.m_BrushGuid] = rNewPool;
-                // Selected strokes temporarily share a canvas, even across layers.
-                // Keep their original editable meshes until they return to a layer.
+                // The selection has its own pool and local coordinates, so selected
+                // clay fuses independently and follows the selection's rigid motion.
                 if (b.Brush.m_BrushPrefab != null &&
-                    b.Brush.m_BrushPrefab.TryGetComponent<ClayBrush>(out _) &&
-                    m_owner != App.Scene.SelectionCanvas)
+                    b.Brush.m_BrushPrefab.TryGetComponent<ClayBrush>(out _))
                 {
                     rNewPool.Clay = ClayFusion.Create(rNewPool, b.Brush);
                 }
