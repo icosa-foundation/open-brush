@@ -64,6 +64,7 @@ namespace TiltBrush
             {
                 var oldGroup = m_Group;
                 m_Group = value;
+                if (oldGroup != value) { m_BatchSubset?.m_ParentBatch?.ParentPool?.Clay?.Invalidate(); }
 
                 SelectionManager.m_Instance.OnStrokeRemovedFromGroup(this, oldGroup);
                 SelectionManager.m_Instance.OnStrokeAddedToGroup(this);

@@ -1855,6 +1855,10 @@ MonoBehaviour:
     m_Key: BRUSH_WIRELIT
     m_Metadata:
       m_Items: []
+  - m_Id: 84512133847547904
+    m_Key: BRUSH_CLAY
+    m_Metadata:
+      m_Items: []
   - m_Id: 81205898521403392
     m_Key: BRUSH_LOFTED
     m_Metadata:

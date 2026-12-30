@@ -123,6 +123,14 @@ namespace TiltBrush
                 sm_BatchMap.Add(b.BatchId, b);
                 m_Pools.Add(rNewPool);
                 m_BrushToPool[rNewPool.m_BrushGuid] = rNewPool;
+                // Selected strokes temporarily share a canvas, even across layers.
+                // Keep their original editable meshes until they return to a layer.
+                if (b.Brush.m_BrushPrefab != null &&
+                    b.Brush.m_BrushPrefab.TryGetComponent<ClayBrush>(out _) &&
+                    m_owner != App.Scene.SelectionCanvas)
+                {
+                    rNewPool.Clay = ClayFusion.Create(rNewPool, b.Brush);
+                }
                 foreach (string keyword in m_MaterialKeywords)
                 {
                     b.InstantiatedMaterial.EnableKeyword(keyword);
@@ -214,6 +222,7 @@ namespace TiltBrush
         {
             foreach (BatchPool pool in m_Pools)
             {
+                if (pool.Clay != null) { pool.Clay.SetVisibility(visibility); }
                 foreach (Batch batch in pool.m_Batches)
                 {
                     batch.GetComponent<Renderer>().enabled = visibility;
