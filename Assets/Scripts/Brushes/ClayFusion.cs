@@ -152,16 +152,10 @@ namespace TiltBrush
                     }
                 }
                 token.ThrowIfCancellationRequested();
-                var child = new GameObject("Clay mass") { layer = gameObject.layer };
-                child.transform.SetParent(transform, false);
-                child.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = child.AddComponent<MeshRenderer>();
-                renderer.enabled = false;
-                renderer.sharedMaterial = m_Material;
-                var surface = new Surface
-                {
-                    count = mass.strokes.Count, last = mass.Last, mesh = mesh, renderer = renderer, cache = cache
-                };
+                var surface = CreateSurface(mesh, "Clay mass");
+                surface.count = mass.strokes.Count;
+                surface.last = mass.Last;
+                surface.cache = cache;
                 mesh = null;
                 return surface;
             }
@@ -171,7 +165,19 @@ namespace TiltBrush
             }
         }
 
-        async Task BakeAndPublish(List<ClayField.Stroke> strokes, CancellationToken token)
+        Surface CreateSurface(Mesh mesh, string name)
+        {
+            var child = new GameObject(name) { layer = gameObject.layer };
+            child.transform.SetParent(transform, false);
+            child.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = child.AddComponent<MeshRenderer>();
+            renderer.enabled = false;
+            renderer.sharedMaterial = m_Material;
+            return new Surface { mesh = mesh, renderer = renderer };
+        }
+
+        async Task BakeAndPublish(List<ClayField.Stroke> strokes, List<BatchSubset> unfused,
+            CancellationToken token)
         {
             var timer = Stopwatch.StartNew();
             var masses = await Task.Run(() => ClayMass.Split(strokes, token), token);
@@ -224,6 +230,18 @@ namespace TiltBrush
                 }
                 token.ThrowIfCancellationRequested();
 
+                // The mask hides a whole batch prefix. Keep just the exceptional
+                // subsets visible with their original geometry, even between fused strokes.
+                int rebuilt = pending.Count;
+                if (unfused != null)
+                {
+                    var geometry = new GeometryPool { Layout = ClayBrush.Layout };
+                    foreach (var subset in unfused) { geometry.Append(subset); }
+                    var source = CreateSurface(ClayField.Upload(geometry, ClayField.Surface.Separate), "Clay source");
+                    pending.Add(source);
+                    next.Add(-1, source); // Mass keys are nonnegative stroke indices.
+                }
+
                 // Swap the complete set together so a cancelled bridge never hides
                 // either half of a sculpture or masks a stroke still being drawn.
                 SetSourceMask(true);
@@ -236,7 +254,6 @@ namespace TiltBrush
                 }
                 m_Published = next;
                 foreach (var surface in pending) { surface.renderer.enabled = m_Visible; }
-                int rebuilt = pending.Count;
                 pending.Clear();
                 string work = $"{gpu} GPU, {rebuilt - gpu} CPU, {masses.Count - rebuilt} reused";
                 string size = $"{strokes.Count} strokes, {masses.Count} masses, {vertices} vertices";
@@ -266,24 +283,26 @@ namespace TiltBrush
             if (Time.unscaledTime < m_BakeAfter) { return; }
             m_Dirty = false;
             var strokes = new List<ClayField.Stroke>();
+            List<BatchSubset> unfused = null;
             foreach (Batch batch in m_Pool.m_Batches)
             foreach (BatchSubset subset in batch.m_Groups)
             {
                 if (!subset.m_Active || subset.m_VertLength == 0) { continue; }
                 Stroke source = subset.m_Stroke;
-                // Don't mask a batch that we cannot reproduce faithfully.
-                if (source == null || source.m_ControlPoints == null)
+                if (source?.m_ControlPoints != null)
                 {
-                    RestoreSources();
-                    return;
+                    var stroke = Snapshot(source, m_MinPressure);
+                    if (stroke.points.Length >= 2)
+                    {
+                        strokes.Add(stroke);
+                        continue;
+                    }
                 }
-                var stroke = Snapshot(source, m_MinPressure);
-                if (stroke.points.Length < 2) { RestoreSources(); return; }
-                strokes.Add(stroke);
+                (unfused ??= new List<BatchSubset>()).Add(subset);
             }
             if (strokes.Count == 0) { RestoreSources(); return; }
             m_Cancel = new CancellationTokenSource();
-            m_Bake = BakeAndPublish(strokes, m_Cancel.Token);
+            m_Bake = BakeAndPublish(strokes, unfused, m_Cancel.Token);
         }
 
         // Mirror GeometryBrush position/pressure smoothing without retaining live
