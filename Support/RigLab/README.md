@@ -6,7 +6,7 @@ Rig Lab adds character posing to Open Brush. In VR, open Models in the Media Lib
 
 1. Add skinned GLB or VRM models to the Open Brush model library. In VR, use **Poses** on compatible humanoids to browse poses and motions. **Bones** provides the controller posing tool and simulation settings. **Audio** appears for models with sound. If only one view applies, its controls appear without tabs. On desktop, use **Import** to choose a model. Windows also supports browsing outside the library.
 2. Opening the pose library for the first time adds the bundled poses and clips to `Media Library/Rig Poses`. Open Brush remembers which samples it has installed, so deleting a sample removes it from the library. Place BVH, VRMA, VPD or animated GLB files in the `Rig Poses` folder under the media library. Open the pose library and choose Imports to refresh the list. If Shift-JIS is unavailable, convert VPD files to UTF-8 first.
-3. Open Brush adds Fox and HairSample to the model library alongside the other sample models.
+3. Open Brush adds Fox and Dummy to the model library alongside the other sample models.
 
 ## Pose library
 
@@ -22,7 +22,7 @@ In **Bones**, enable the posing tool. Select a single wrist or ankle with the tr
 
 ## Painting on a character
 
-1. Load a skinned model such as HairSample. Open **Skin** in the model flyout or the F8 desktop menu. For **Surface** (the default) or **Bones**, choose **Rest pose**. This stops playback and wind.
+1. Load a skinned model such as Dummy. Open **Skin** in the model flyout or the F8 desktop menu. For **Surface** (the default) or **Bones**, choose **Rest pose**. This stops playback and wind.
 2. Paint close to the surface with any brush that produces mesh geometry. Select the strokes and choose **Bind selected strokes**. Binding ignores selected models, other widgets and unsupported strokes. For a first test, draw a sleeve across an elbow.
 3. Bend the arm or play a motion. Turn off **Show character** to see the strokes on their own. The sketch saves the binding and visibility for this model instance.
 4. Choose **Unbind one**. In VR, touch the stroke with the selection orb and pull the trigger. On desktop, click the stroke. You can pick it in the current pose. The stroke returns to its original editable position, and the other strokes stay attached. Choose **Unbind one** again to cancel, or squeeze the grip in VR.

@@ -6,7 +6,7 @@ This register covers the models, pose thumbnails and motion clips added by Rig L
 
 | Shipped file | Creator and source | Terms and edits |
 |---|---|---|
-| HairSample.glb | pixiv · [VRoid Studio beta HairSample_Female](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Female.vrm) | [CC0](https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use) · VRM container renamed, alpha test adjusted |
+| Dummy.glb | Bald Monkey · [Low Poly Dummy](https://baldmonkeygames.itch.io/dummy) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · Flat shading, matte material, normalised skin weights, no animation clips |
 | Fox.glb | PixelMannen (mesh), tomkranis (rig and animation), @AsoboStudio and @scurest (conversion) · [Khronos sample](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) | [CC0 mesh](https://creativecommons.org/publicdomain/zero/1.0/) · [CC BY 4.0 rig, motion and conversion](https://creativecommons.org/licenses/by/4.0/) · unchanged |
 
 ## Library.bytes · 姿势与动作

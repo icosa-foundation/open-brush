@@ -120,7 +120,7 @@ namespace TiltBrush
             EndDrag();
             EndControlEdit(this);
         }
-        static string Demo(bool human) => Path.Combine(App.ModelLibraryPath(), human ? "HairSample.glb" : "Fox.glb");
+        static string Demo(bool human) => Path.Combine(App.ModelLibraryPath(), human ? "Dummy.glb" : "Fox.glb");
         void StartLoad(string path)
         {
             if (busy || string.IsNullOrEmpty(path))

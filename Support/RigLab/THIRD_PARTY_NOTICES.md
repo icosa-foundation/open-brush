@@ -12,13 +12,13 @@ Unity and other separately licensed components retain their own terms. See the [
 
 ## Sample avatar
 
-**HairSample_Female** by pixiv, from VRoid Studio (beta). [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). See the [VRoid sample license list](https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use) and [source VRM](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Female.vrm).
+**[Low Poly Dummy](https://baldmonkeygames.itch.io/dummy)** by Bald Monkey. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The distributed file is named `HairSample.glb`. Its binary glTF container retains the VRM data. Certain unlit transparent materials use alpha testing with a 0.34 cutoff for this renderer. Rig Lab can adjust skirt skin weights on an in-memory mesh instance during posing. The avatar was created by a third party.
+The distributed file is named `Dummy.glb`. It uses flat shading and a matte ivory material. The export retains the 20-bone armature, normalises skin weights with up to four influences per vertex and omits the source animation clips.
 
 SHA-256 of the distributed GLB
 
-`3b26e5fbb1cd201e1a681c32b7896fcc16b50fe7b7437f50df7ca9548b6125a2`
+`e8a570c556d2f12a9ea9e94b62649b0312bec4d95450b03ad36d6d0b1adbdfd2`
 
 ## Sample fox
 
