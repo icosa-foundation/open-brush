@@ -12,7 +12,7 @@ namespace TiltBrush
 {
     // One display mesh per connected mass within this clay batch pool. The batches
     // remain authoritative for picking, save, undo, transforms and playback.
-    public sealed class ClayFusion : MonoBehaviour
+    public sealed partial class ClayFusion : MonoBehaviour
     {
         static readonly int BakedVertices = Shader.PropertyToID("_ClayBakedVertices");
         BatchPool m_Pool;
@@ -39,7 +39,7 @@ namespace TiltBrush
             {
                 ReleaseMesh(mesh);
                 if (!renderer) { return; }
-                renderer.enabled = false;
+                renderer.gameObject.SetActive(false);
                 if (Application.isPlaying) { Destroy(renderer.gameObject); }
                 else { DestroyImmediate(renderer.gameObject); }
             }

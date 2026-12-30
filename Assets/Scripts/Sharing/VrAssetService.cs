@@ -756,7 +756,7 @@ namespace TiltBrush
             if (App.UserConfig.Sharing.UseNewGlb || !publishLegacyGltf)
             {
                 string newGlbPath = Path.Combine(tempUploadDir, $"{uploadName}.glb");
-                int glbTriangleCount = Export.ExportNewGlb(tempUploadDir, uploadName, App.UserConfig.Export.ExportEnvironment);
+                int glbTriangleCount = await Export.ExportNewGlbAsync(tempUploadDir, uploadName, App.UserConfig.Export.ExportEnvironment);
                 // Always use the new GLB count since it includes all content (brush strokes + models + widgets)
                 // whereas legacy export only includes brush strokes
                 faceCount = glbTriangleCount;
@@ -946,7 +946,7 @@ namespace TiltBrush
                 // NewGLB format
                 await OverlayManager.m_Instance.RunInCompositorAsync(
                     OverlayType.Export, fadeDuration: 0.5f,
-                    action: () => Export.ExportNewGlb(assetsDir, "scene", App.UserConfig.Export.ExportEnvironment));
+                    taskCreator: _ => Export.ExportNewGlbAsync(assetsDir, "scene", App.UserConfig.Export.ExportEnvironment));
             }
 
             SetUploadProgress(UploadStep.CreateTilt, 0);

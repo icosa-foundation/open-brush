@@ -4319,13 +4319,15 @@ namespace TiltBrush
 
         IEnumerator<Null> ExportCoroutine()
         {
+            IEnumerator<Null> WriteScene()
+            {
+                SelectionManager.m_Instance.ClearActiveSelection();
+                // Returning a selection to its layer can queue new Clay meshes.
+                while (Export.ClayPending()) { yield return null; }
+                Export.ExportScene();
+            }
             return OverlayManager.m_Instance.RunInCompositor(
-                OverlayType.Export, () =>
-                {
-                    // Sort of a kludge: put stuff back into the main canvas
-                    SelectionManager.m_Instance.ClearActiveSelection();
-                    Export.ExportScene();
-                }, 0.25f, false, true);
+                OverlayType.Export, WriteScene(), 0.25f, false, true);
         }
 
         IEnumerator LoadQuillCoroutine(string path, int chapterIndex = -1)

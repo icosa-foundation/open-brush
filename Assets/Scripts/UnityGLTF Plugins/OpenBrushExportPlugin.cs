@@ -236,6 +236,8 @@ namespace TiltBrush
                 App.Config.m_UseBatchedBrushes = false;
                 foreach (var batch in canvas.BatchManager.AllBatches())
                 {
+                    // Clay already supplies the fused meshes and any uncovered subsets.
+                    if (batch.ParentPool.Clay?.Exporting == true) { continue; }
                     var subsets = batch.m_Groups.ToArray();
                     for (var i = 0; i < subsets.Length; i++)
                     {
@@ -272,6 +274,7 @@ namespace TiltBrush
             {
                 foreach (var batch in canvas.BatchManager.AllBatches())
                 {
+                    if (batch.ParentPool.Clay?.Exporting == true) { continue; }
                     var brush = batch.Brush;
                     var mf = batch.gameObject.GetComponent<MeshFilter>();
                     Mesh mesh = new Mesh();
@@ -299,8 +302,9 @@ namespace TiltBrush
 
         public override bool ShouldNodeExport(GLTFSceneExporter exporter, GLTFRoot gltfRoot, Transform transform)
         {
-            if (transform.GetComponent<Batch>() != null)
+            if (transform.TryGetComponent<Batch>(out var batch))
             {
+                if (batch.ParentPool?.Clay?.Exporting == true) { return false; }
                 var mf = transform.GetComponent<MeshFilter>();
                 if (mf == null) return false;
                 var mesh = mf.sharedMesh;
