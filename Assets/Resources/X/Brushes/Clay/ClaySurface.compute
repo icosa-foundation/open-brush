@@ -49,7 +49,8 @@ float4 Unpack(uint c)
 float Field(float3 p, Tile tile, bool scene, out float4 color)
 {
     float limit = max(_Blend, max(_Reach, 2 * _Step));
-    float nearest = limit, d = limit;
+    float nearest = limit;
+    precise float d = limit;
     bool found = false;
     uint group = 0;
     color = 0;
@@ -66,13 +67,18 @@ float Field(float3 p, Tile tile, bool scene, out float4 color)
             found = false;
         }
         uint stroke = s.stroke;
-        float other = limit + _Blend;
+        // Match the CPU's operation order. A fused multiply-add can move a
+        // lattice sample across zero and change which cells own triangles.
+        precise float other = limit + _Blend;
         float4 pigment = Unpack(s.color);
         [loop] while (true)
         {
-            float3 q = p - s.a;
-            float t = saturate(dot(q, s.axis) * s.inverseLengthSquared);
-            other = min(other, length(q - t * s.axis) - s.radius - t * s.deltaRadius);
+            precise float3 q = p - s.a;
+            precise float projection = q.x * s.axis.x + q.y * s.axis.y + q.z * s.axis.z;
+            precise float t = saturate(projection * s.inverseLengthSquared);
+            precise float3 v = q - t * s.axis;
+            precise float radius = sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            other = min(other, radius - s.radius - t * s.deltaRadius);
             if (++i == end) break;
             s = _Segments[i];
             if (s.stroke != stroke || s.partition != group) break;
@@ -81,7 +87,7 @@ float Field(float3 p, Tile tile, bool scene, out float4 color)
         if (found)
         {
             float t = saturate(.5 + .5 * (d - other) / _Blend);
-            d = lerp(d, other, t) - _Blend * t * (1 - t);
+            d = d + (other - d) * t - _Blend * t * (1 - t);
             color = lerp(color, pigment, t);
         }
         else
