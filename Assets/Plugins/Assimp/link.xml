@@ -1,0 +1,4 @@
+<linker>
+  <!-- Dynamic C API delegates and scene marshalling are reached through reflection. -->
+  <assembly fullname="AssimpNetter" preserve="all" />
+</linker>
