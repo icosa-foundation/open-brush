@@ -1,6 +1,32 @@
 // Copyright 2026 The Open Brush Authors
 // Licensed under the Apache License, Version 2.0.
 
+/*
+Hand-modelled relief adapted from claymation's claykit.js.
+
+MIT License
+
+Copyright (c) 2026 Narinthon Yangngam
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
 #ifndef OPEN_BRUSH_CLAY_RELIEF
 #define OPEN_BRUSH_CLAY_RELIEF
 
@@ -27,7 +53,7 @@ float ClayNoise(float3 p)
 
 // Overlapping cups meet in soft ridges. Only the closest impression can
 // leave a print. Fade its fine detail before the nearest cell changes.
-float3 ClayDabs(float3 p, out float2 fineSlope)
+float3 ClayDabs(float3 p, float footprint, out float2 fineSlope)
 {
     float3 origin = floor(p - .5);
     float3 slope = 0, nearest = 0, id = 0;
@@ -87,7 +113,9 @@ float3 ClayDabs(float3 p, out float2 fineSlope)
             float2 q = float2(uv.x, uv.y * .55 + .35);
             float radius = length(q);
             float2 rate = (q.x * du + q.y * .55 * dv) / max(radius, 1e-5) + warpRate;
-            float cycles = length(rate) * (95 / TWO_PI);
+            // The noise warp can locally cancel the phase gradient. Avoid
+            // isolated bright pixels once the whole print is too small.
+            float cycles = max(length(rate), .5 * footprint) * (95 / TWO_PI);
             float fade = (1 - smoothstep(.12, .42, cycles)) * (1 - smoothstep(.08, .2, best));
             float mask = smoothstep(-.1, .5, ClayNoise(p * 2.3 + 8));
             // Differentiate the sinusoid analytically. Differencing the filtered
@@ -105,14 +133,15 @@ float3 ClayBump(float3 pos, float3 world, float3 n, float3 view)
     // Use a fixed seed so merging or splitting a mass never slides its impressions.
     const float3x3 turn = float3x3(.73, -.61, .31, .42, .75, .51, -.54, -.24, .8);
     float3 p = mul(turn, (pos + 1.37) * _Scale);
+    float footprint = max(length(ddx(p)), length(ddy(p)));
     float3 noisePos = p * .8;
     p += .34 * float3(ClayNoise(noisePos), ClayNoise(noisePos + 9), ClayNoise(noisePos + 21));
     float worked = smoothstep(-.55, .5, ClayNoise(p * .55 + 71));
     float big = lerp(.25, 1, worked), small = lerp(.22, .066, worked);
     float3 squash = float3(1.3, .85, 1.15);
     float2 f1, f2;
-    float3 s1 = ClayDabs(p * squash, f1);
-    float3 s2 = ClayDabs(p * 2.7 + 5, f2);
+    float3 s1 = ClayDabs(p * squash, footprint, f1);
+    float3 s2 = ClayDabs(p * 2.7 + 5, footprint * 2.7, f2);
     float3 slope = mul(big * squash * s1 + small * 2.7 * s2, turn) * _Scale;
     float2 fineSlope = big * f1 + small * f2;
 
