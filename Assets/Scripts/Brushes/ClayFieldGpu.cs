@@ -36,6 +36,7 @@ namespace TiltBrush
             public readonly List<GpuSegment> segments = new();
             public Bounds bounds;
             public float step, blend, reach;
+            public ClayShape shape;
 
             public Vector2Int[] occluders;
             public Vector3Int aoOrigin, aoSize;
@@ -181,20 +182,23 @@ namespace TiltBrush
             const int grid = TileCells + 2, cells = TileCells + 1;
             int sampleCount = count * grid * grid * grid;
             int cellCount = count * cells * cells * cells;
-            const int tileStride = 16, rangeStride = 8, segmentStride = 48;
+            const int tileStride = 16, rangeStride = 8, segmentStride = 48, pressStride = 32;
+            var shape = input.shape;
             long scratch = (long)input.tiles.Count * tileStride + (long)input.occluders.Length * rangeStride +
                 (long)input.segments.Count * segmentStride + sampleCount * sizeof(float) +
-                cellCount * rangeStride + 2 * sizeof(uint);
+                cellCount * rangeStride + 2 * sizeof(uint) + shape.presses.Length * pressStride;
             // Dispose the buffers before returning their reservation, even on a failed readback.
             using var lease = await ScratchLease.Acquire(scratch, token);
             const GraphicsBuffer.Target target = GraphicsBuffer.Target.Structured;
             using var tiles = new GraphicsBuffer(target, input.tiles.Count, tileStride);
+            using var presses = new GraphicsBuffer(target, shape.presses.Length, pressStride);
             using var occluders = new GraphicsBuffer(target, input.occluders.Length, rangeStride);
             using var segments = new GraphicsBuffer(target, input.segments.Count, segmentStride);
             using var samples = new GraphicsBuffer(target, sampleCount, sizeof(float));
             using var offsets = new GraphicsBuffer(target, cellCount, rangeStride);
             using var counts = new GraphicsBuffer(target, 2, sizeof(uint));
             tiles.SetData(input.tiles);
+            presses.SetData(shape.presses);
             occluders.SetData(input.occluders);
             segments.SetData(input.segments);
             counts.SetData(new uint[2]);
@@ -204,7 +208,11 @@ namespace TiltBrush
             void BindField(int kernel)
             {
                 shader.SetFloat("_Step", input.step);
-                shader.SetVector("_Shape", new ClayShape(input.step).parameters);
+                shader.SetVector("_Shape", shape.parameters);
+                shader.SetBuffer(kernel, "_Presses", presses);
+                shader.SetFloat("_PressRate", ClayShape.CellRate);
+                shader.SetInts("_PressOrigin", shape.origin.x, shape.origin.y, shape.origin.z);
+                shader.SetInts("_PressSize", shape.size.x, shape.size.y, shape.size.z);
                 shader.SetFloat("_Blend", input.blend);
                 shader.SetFloat("_Reach", input.reach);
                 shader.SetBuffer(kernel, "_Tiles", tiles);

@@ -81,6 +81,8 @@ namespace TiltBrush
                 // AO probes can see a different colour or group. Expand the source
                 // bounds by the entire field influence, probe reach and tile halo.
                 float margin = blend + Mathf.Max(reach + step, Mathf.Max(blend, 2 * step)) + reach + 2 * step;
+                // A new stroke can also change the tangent of a nearby thumb press.
+                margin += ClayShape.MaxRadius;
                 for (int i = m_Previous.m_Count; i < strokes.Count; ++i)
                 {
                     Stroke s = strokes[i];
@@ -275,6 +277,41 @@ namespace TiltBrush
         {
             readonly Dictionary<Vector3Int, List<ClayField>> m_Nearby = new();
             readonly List<ClayField> m_Fields = new();
+            public ClayShape Shape { get; private set; }
+
+            ClayShape MakeShape(float step)
+            {
+                var min = new Vector3Int(int.MaxValue, int.MaxValue, int.MaxValue);
+                var max = new Vector3Int(int.MinValue, int.MinValue, int.MinValue);
+                foreach (var field in m_Fields)
+                foreach (var key in field.m_Tiles)
+                {
+                    min = Vector3Int.Min(min, key);
+                    max = Vector3Int.Max(max, key);
+                }
+                float width = step * TileCells;
+                Bounds bounds = default;
+                bounds.SetMinMax((Vector3)min * width, (Vector3)(max + Vector3Int.one) * width);
+                return new ClayShape(step, bounds, Tangent);
+            }
+
+            Vector4 Tangent(Vector3 p)
+            {
+                ClayField nearest = null;
+                float distance = float.PositiveInfinity;
+                foreach (var field in m_Fields)
+                {
+                    field.m_Cancel.ThrowIfCancellationRequested();
+                    float d = field.Sample(p);
+                    if (Mathf.Abs(d) >= field.m_Limit || Mathf.Abs(d) >= Mathf.Abs(distance)) { continue; }
+                    nearest = field;
+                    distance = d;
+                }
+                if (nearest == null) { return default; }
+                Vector3 n = nearest.Gradient(p);
+                return new Vector4(n.x, n.y, n.z, distance);
+            }
+
             public void Add(ClayField field)
             {
                 m_Fields.Add(field);
@@ -290,6 +327,7 @@ namespace TiltBrush
 
             public void Append(GeometryPool g, Surface mode, float step)
             {
+                if (mode == Surface.Fused) { Shape = MakeShape(step); }
                 foreach (var field in m_Fields)
                 {
                     field.Append(g, mode, step, this);
@@ -298,6 +336,7 @@ namespace TiltBrush
 
             public void Pack(GpuInput input)
             {
+                input.shape = MakeShape(input.step);
                 foreach (var field in m_Fields)
                 foreach (var key in field.m_Tiles)
                 {
@@ -322,7 +361,7 @@ namespace TiltBrush
             }
         }
 
-        float Occlusion(Vector3 p, Vector3 n, CanvasField canvas, bool smooth, ClayShape shape = default)
+        float Occlusion(Vector3 p, Vector3 n, CanvasField canvas, bool smooth)
         {
             if (m_Reach <= 0) { return 1; }
             float sum = 0, weight = 1;
@@ -330,8 +369,8 @@ namespace TiltBrush
             {
                 float h = i * m_Reach / 5;
                 Vector3 probe = p + n * h;
-                float change = shape.Offset(probe, out _, needGradient: false);
-                float d = canvas.DistanceAt(probe, smooth, h - change) + change;
+                float d = canvas.DistanceAt(probe, smooth, m_AoLimit);
+                if (canvas.Shape != null) { d = canvas.Shape.Sample(probe, d); }
                 sum += weight * Mathf.Max(0, h - d) / m_Reach;
                 weight *= .62f;
             }
@@ -460,12 +499,11 @@ namespace TiltBrush
             float d1 = Sample(p + new Vector3(-e, -e, e));
             float d2 = Sample(p + new Vector3(-e, e, -e));
             float d3 = Sample(p + new Vector3(e, e, e));
-            float offset = shape.Offset(p, out Vector3 gradient);
             var g = new Vector3(d0 - d1 - d2 + d3, d2 + d3 - d0 - d1, d1 + d3 - d0 - d2);
-            g = g / step + gradient;
+            g /= step;
+            float d = shape.Apply(p, (d0 + d1 + d2 + d3) * .25f, ref g);
             float strength = g.magnitude;
             Vector3 n = strength > 1e-5f ? g / strength : Vector3.zero;
-            float d = (d0 + d1 + d2 + d3) * .25f + offset;
             if (Mathf.Abs(d) < step)
             {
                 // At a tight fold the two sides can give conflicting gradients.
@@ -489,7 +527,7 @@ namespace TiltBrush
         // Adjacent tiles use the same lattice so their boundary vertices coincide.
         void SurfaceNets(GeometryPool g, float step, CanvasField canvas)
         {
-            var shape = new ClayShape(step);
+            var shape = canvas.Shape;
             // A one-cell halo supplies the three preceding neighbours of each quad.
             // Every edge is emitted by exactly one tile, using integer lattice positions.
             Vector3Int dim = Vector3Int.one * (TileCells + 2);
@@ -522,7 +560,7 @@ namespace TiltBrush
                     int id = x + y * strides[1] + z * strides[2];
                     Vector3 point = step * (origin + new Vector3(x,y,z));
                     float d = Sample(point);
-                    samples[id] = Mathf.Abs(d) < 2 * step ? d + shape.Offset(point, out _, false) : d;
+                    samples[id] = Mathf.Abs(d) < 2 * step ? shape.Sample(point, d) : d;
                 }
 
                 for (int z = 0; z < dim.z - 1; ++z)
@@ -551,7 +589,7 @@ namespace TiltBrush
                     Vector3 p = step * (origin + new Vector3(x,y,z) + fraction);
                     Vector3 n = Project(ref p, fraction, step, shape);
                     Distance(p, true, out Color color, needColor: true);
-                    float ao = Occlusion(p, n, canvas, true, shape);
+                    float ao = Occlusion(p, n, canvas, true);
                     indices[id] = g.NumVerts;
                     g.m_Vertices.Add(p);
                     g.m_Colors.Add(color);
