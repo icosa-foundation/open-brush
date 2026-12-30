@@ -25,9 +25,12 @@ namespace TiltBrush
 
         public static string GetBlocksStoreUrl()
         {
-            // CI's USE_QUEST_PACKAGE_NAME preserves the Meta store's registered identifier.
-            bool isQuestBuild = Application.platform == RuntimePlatform.Android &&
-                Application.identifier == "com.Icosa.OpenBrush";
+            // Local and PR builds can suffix their identifier while retaining the Quest flavor.
+#if USE_QUEST_PACKAGE_NAME
+            bool isQuestBuild = Application.platform == RuntimePlatform.Android;
+#else
+            bool isQuestBuild = false;
+#endif
             if (isQuestBuild)
             {
                 // Quest builds use the Meta store link.

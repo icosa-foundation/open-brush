@@ -446,9 +446,21 @@ namespace TiltBrush
             }
         }
 
+        // VideoRecorder reads the live target directly. Still captures use separate targets.
+        private bool m_Recording;
+
+        internal void SetRecordingTarget(bool recording)
+        {
+            m_Recording = recording;
+            if (m_LeftInfo?.renderTexture != null && m_LeftInfo.camera != null)
+            {
+                CreateDisplayRenderTextures();
+            }
+        }
+
         void CreateDisplayRenderTextures()
         {
-            RenderTextureFormat format = CameraFormat();
+            RenderTextureFormat format = CaptureColorUtils.PreviewFormat(m_LeftInfo.camera, m_Recording);
             CreateDisplayRenderTexture(m_LeftInfo, format, "L");
             if (m_RightInfo != null)
             {
@@ -458,10 +470,13 @@ namespace TiltBrush
 
         void CreateDisplayRenderTexture(CameraInfo info, RenderTextureFormat format, string tag)
         {
+            UrpPostProcessingController.Instance?.SetMobilePreview(info.camera, !m_Recording);
             int width, height;
             width = IsPortrait ? m_DisplayHeight : m_DisplayWidth;
             height = IsPortrait ? m_DisplayWidth : m_DisplayHeight;
+            var descriptor = CaptureColorUtils.PreviewDescriptor(width, height, format, m_Recording);
             if (info.renderTexture != null
+                && info.renderTexture.antiAliasing == descriptor.msaaSamples
                 && info.renderTexture.format == format
                 && info.renderTexture.width == width
                 && info.renderTexture.height == height)
@@ -473,20 +488,13 @@ namespace TiltBrush
             info.camera.targetTexture = null;
             Destroy(info.renderTexture);
 
-            info.renderTexture = CreatePreviewRenderTexture(width, height, format);
+            info.renderTexture = new RenderTexture(descriptor);
             info.renderTexture.name = "SshotTex" + tag;
             Debug.Assert(info.renderer != null);
             Debug.Assert(info.renderer.material != null);
             info.renderer.material.SetTexture("_MainTex", info.renderTexture);
             info.renderer.material.name = "SshotMat" + tag;
             info.camera.targetTexture = info.renderTexture;
-        }
-
-        private static RenderTexture CreatePreviewRenderTexture(
-            int width, int height, RenderTextureFormat format)
-        {
-            var descriptor = CaptureColorUtils.CreateDescriptor(width, height, format);
-            return new RenderTexture(descriptor);
         }
 
         /// Creates an ARGB32 save target. May transpose width and height if camera
