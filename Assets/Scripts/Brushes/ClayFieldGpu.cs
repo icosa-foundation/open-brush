@@ -26,8 +26,7 @@ namespace TiltBrush
             public Vector3 axis;
             public float deltaRadius;
             public float inverseLengthSquared;
-            public int stroke, partition;
-            public uint color;
+            public uint starts, colorA, colorB;
         }
 
         sealed class GpuInput
@@ -49,7 +48,7 @@ namespace TiltBrush
                     origin = key * TileCells - Vector3Int.one,
                     first = segments.Count
                 };
-                Append(field, field.m_Index[key], 0);
+                Append(field.m_Index[key]);
                 tiles.Add(tile);
                 Vector3 min = (Vector3)tile.origin * step;
                 if (tiles.Count == 1) { bounds = new Bounds(min, Vector3.zero); }
@@ -84,30 +83,35 @@ namespace TiltBrush
                     {
                         var field = pair.Value[i];
                         field.m_Cancel.ThrowIfCancellationRequested();
-                        Append(field, field.m_Occluders[pair.Key], i);
+                        Append(field.m_Occluders[pair.Key]);
                     }
                     Vector3Int p = pair.Key - aoOrigin;
                     occluders[p.x + aoSize.x * (p.y + aoSize.y * p.z)] = new Vector2Int(first, segments.Count);
                 }
             }
 
-            void Append(ClayField field, List<Capsule> bucket, int partition)
+            static uint Pack(Color32 c) => (uint)(c.r | c.g << 8 | c.b << 16 | c.a << 24);
+
+            void Append(List<Capsule> bucket)
             {
                 // Bound the duplicated input and avoid dispatching unbounded work on dense sketches.
                 if (segments.Count + bucket.Count > 262144)
                 {
                     throw new GridLimit("Clay GPU candidate budget exceeded.");
                 }
+                // Each bucket is one partition in stroke order. Only the boundaries
+                // matter, leaving room for two endpoint colours in the same 48 bytes.
+                int previous = -1;
                 foreach (var cap in bucket)
                 {
-                    Color32 c = field.m_Strokes[cap.stroke].color;
                     segments.Add(new GpuSegment
                     {
                         a = cap.a, radius = cap.radius, axis = cap.axis, deltaRadius = cap.deltaRadius,
                         inverseLengthSquared = cap.inverseLengthSquared,
-                        stroke = cap.stroke, partition = partition,
-                        color = (uint)(c.r | c.g << 8 | c.b << 16 | c.a << 24)
+                        starts = previous < 0 ? 3u : previous != cap.stroke ? 1u : 0u,
+                        colorA = Pack(cap.colorA), colorB = Pack(cap.colorB)
                     });
+                    previous = cap.stroke;
                 }
             }
         }

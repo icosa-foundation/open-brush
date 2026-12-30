@@ -272,8 +272,7 @@ namespace TiltBrush
                 if (!subset.m_Active || subset.m_VertLength == 0) { continue; }
                 Stroke source = subset.m_Stroke;
                 // Don't mask a batch that we cannot reproduce faithfully.
-                if (source == null || source.m_ControlPoints == null ||
-                    source.m_ColorOverrideMode != ColorOverrideMode.None)
+                if (source == null || source.m_ControlPoints == null)
                 {
                     RestoreSources();
                     return;
@@ -292,6 +291,9 @@ namespace TiltBrush
         public static ClayField.Stroke Snapshot(Stroke source, float minimumPressure)
         {
             var controls = source.m_ControlPoints;
+            // Resolve overrides on the main thread, aligned with retained control points.
+            var colors = source.m_ColorOverrideMode != ColorOverrideMode.None && source.m_OverrideColors != null
+                ? new Color32[controls.Length] : null;
             var points = new Vector3[controls.Length];
             var radii = new float[controls.Length];
             float radius = .5f * Mathf.Abs(source.SizeInLocalSpace);
@@ -311,6 +313,7 @@ namespace TiltBrush
                     pressure = Mathf.Lerp(controls[i].m_Pressure, pressure, k);
                 }
                 points[n] = p;
+                if (colors != null) { colors[n] = source.GetColor(i); }
                 radii[n] = Mathf.Max(.0001f, radius * Mathf.Lerp(minimumPressure, 1, pressure));
                 if (n == 1) { radii[0] = radii[1]; }
                 ++n;
@@ -324,7 +327,9 @@ namespace TiltBrush
             }
             Array.Resize(ref points, n);
             Array.Resize(ref radii, n);
-            return new ClayField.Stroke(points, radius, source.m_Color, group: source.Group, radii: radii);
+            if (colors != null) { Array.Resize(ref colors, n); }
+            return new ClayField.Stroke(points, radius, source.m_Color, group: source.Group,
+                radii: radii, pointColors: colors);
         }
 
         static GeometryPool BakeCpu(ClayMass mass, CancellationToken token, ClayField.TileCache cache)

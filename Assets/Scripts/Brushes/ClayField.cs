@@ -19,17 +19,22 @@ namespace TiltBrush
             public readonly float radius;
             public readonly float[] radii;
             public readonly Color32 color;
+            readonly Color32[] m_PointColors;
+
+            public Color32 ColorAt(int index) => m_PointColors?[index] ?? color;
             // The fixtures use local canvas IDs. They represent canvas identity, not layer order.
             public readonly int canvas;
             public readonly SketchGroupTag group;
 
             public Stroke(Vector3[] points, float radius, Color32 color,
-                int canvas = 0, SketchGroupTag group = default, float[] radii = null)
+                int canvas = 0, SketchGroupTag group = default, float[] radii = null,
+                Color32[] pointColors = null)
             {
                 this.points = points;
                 this.radius = radius;
                 this.radii = radii;
                 this.color = color;
+                m_PointColors = pointColors;
                 this.canvas = canvas;
                 this.group = group;
             }
@@ -39,6 +44,7 @@ namespace TiltBrush
         sealed class Capsule
         {
             public int stroke;
+            public Color32 colorA, colorB;
             public Vector3 a, axis;
             public float inverseLengthSquared, radius, deltaRadius;
         }
@@ -161,6 +167,7 @@ namespace TiltBrush
                     Vector3 a = s.points[j - 1], b = s.points[j];
                     Vector3 axis = b - a;
                     var cap = new Capsule { stroke = i, a = a, axis = axis, radius = ra, deltaRadius = rb - ra,
+                        colorA = s.ColorAt(j - 1), colorB = s.ColorAt(j),
                         inverseLengthSquared = 1 / Mathf.Max(axis.sqrMagnitude, 1e-10f) };
                     Bounds box = new Bounds(a, Vector3.zero);
                     box.Encapsulate(b);
@@ -229,6 +236,7 @@ namespace TiltBrush
             {
                 int id = list[j].stroke;
                 float other = float.MaxValue;
+                Color pigment = default;
                 do
                 {
                     Capsule cap = list[j++];
@@ -241,7 +249,11 @@ namespace TiltBrush
                     y -= t * cap.axis.y;
                     z -= t * cap.axis.z;
                     float distance = Mathf.Sqrt(x * x + y * y + z * z) - cap.radius - t * cap.deltaRadius;
-                    if (distance < other) { other = distance; }
+                    if (distance < other)
+                    {
+                        other = distance;
+                        if (needColor) { pigment = Color.Lerp(cap.colorA, cap.colorB, t); }
+                    }
                 }
                 while (j < list.Count && list[j].stroke == id);
                 if (other >= limit + m_Blend) { continue; }
@@ -249,12 +261,12 @@ namespace TiltBrush
                 {
                     float t = Mathf.Clamp01(.5f + .5f * (d - other) / m_Blend);
                     d = Mathf.Lerp(d, other, t) - m_Blend * t * (1 - t);
-                    if (needColor) { color = Color.Lerp(color, m_Strokes[id].color, t); }
+                    if (needColor) { color = Color.Lerp(color, pigment, t); }
                 }
                 else if (!found || other < d)
                 {
                     d = other;
-                    if (needColor) { color = m_Strokes[id].color; }
+                    if (needColor) { color = pigment; }
                 }
                 found = true;
             }
@@ -394,7 +406,7 @@ namespace TiltBrush
                     {
                         Vector3 next = j + 1 == s.points.Length ? Vector3.zero : s.points[j + 1] - s.points[j];
                         frame = ClayBrush.AppendSegment(g, s.points[j - 1], s.points[j],
-                            s.radius, s.radius, s.color, s.color, frame, next);
+                            s.radius, s.radius, s.ColorAt(j - 1), s.ColorAt(j), frame, next);
                     }
                 }
             }
@@ -420,6 +432,7 @@ namespace TiltBrush
 
         static (int canvas, SketchGroupTag group, int rgb) Partition(Stroke stroke)
         {
+            // Tinting part of a stroke changes its pigment, never its fusion membership.
             Color32 c = stroke.color;
             int rgb = (c.r << 16) | (c.g << 8) | c.b;
             // A group replaces colour membership, but never crosses canvas boundaries.

@@ -23,7 +23,8 @@ struct Segment
     float4 startRadius;
     float4 axisDelta;
     float inverseLengthSquared;
-    uint stroke, partition, color;
+    uint starts; // Bit 0 starts a stroke, bit 1 starts a new fusion partition.
+    uint colorA, colorB;
 };
 
 // Keep the buffer stride identical across graphics APIs. The next start
@@ -71,24 +72,21 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
     float nearest = limit;
     precise float d = limit;
     bool found = false;
-    uint group = 0;
     color = 0;
     uint i = first;
     [loop] while (i < end)
     {
         Segment s = _Segments[i];
-        if (group != s.partition)
+        if ((s.starts & 2u) != 0)
         {
             nearest = min(nearest, d);
-            group = s.partition;
             d = limit;
             found = false;
         }
-        uint stroke = s.stroke;
         // Match the CPU's operation order. A fused multiply-add can move a
         // lattice sample across zero and change which cells own triangles.
         precise float other = limit + _Blend;
-        float4 pigment = Unpack(s.color);
+        float4 pigment = 0;
         [loop] while (true)
         {
             precise float3 q = p - s.startRadius.xyz;
@@ -96,10 +94,15 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
             precise float t = saturate(projection * s.inverseLengthSquared);
             precise float3 v = q - t * s.axisDelta.xyz;
             precise float radius = sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-            other = min(other, radius - s.startRadius.w - t * s.axisDelta.w);
+            precise float distanceToSegment = radius - s.startRadius.w - t * s.axisDelta.w;
+            if (distanceToSegment < other)
+            {
+                other = distanceToSegment;
+                pigment = lerp(Unpack(s.colorA), Unpack(s.colorB), t);
+            }
             if (++i == end) break;
             s = _Segments[i];
-            if (s.stroke != stroke || s.partition != group) break;
+            if ((s.starts & 1u) != 0) break;
         }
         if (other >= limit + _Blend) continue;
         if (found)
