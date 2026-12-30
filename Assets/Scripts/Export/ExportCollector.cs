@@ -483,6 +483,26 @@ namespace TiltBrush
                     // Acts like our AsScene[], AsCanvas[] accessors
                     var AsWidget = new TransformExtensions.RelativeAccessor(widget.transform);
 
+                    // Posed geometry belongs to the instance. Bake in renderer-local space
+                    // so the same transforms used for static meshes apply exactly once.
+                    int meshIndex = prefabObjs.Count;
+                    foreach (var renderer in widget.GetSkinnedMeshes())
+                    {
+                        if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy || !renderer.sharedMesh) continue;
+                        var baked = new Mesh();
+                        try
+                        {
+                            renderer.BakeMesh(baked);
+                            var geometry = GetPrefabGameObjMeshes(baked, widget.GetExportMaterials(renderer),
+                                payload, prefab, meshIndex++);
+                            AddMeshes(renderer.gameObject, geometry);
+                        }
+                        finally
+                        {
+                            UnityEngine.Object.Destroy(baked);
+                        }
+                    }
+
                     // Verify that it's okay to parallel-iterate over the prefab and instance gameObjs.
                     // It should be, unless one or the other has mucked with their m_MeshChildren.
                     MeshFilter[] instanceObjs = widget.GetMeshes();
@@ -497,8 +517,11 @@ namespace TiltBrush
                     // "prefab" and xforms, unique ids, etc from the "instance".
                     for (int objIndex = 0; objIndex < prefabObjs.Count; ++objIndex)
                     {
-                        PrefabGeometry[] prefabSubMeshes = prefabObjs[objIndex];
-                        GameObject instanceObj = instanceObjs[objIndex].gameObject;
+                        AddMeshes(instanceObjs[objIndex].gameObject, prefabObjs[objIndex]);
+                    }
+
+                    void AddMeshes(GameObject instanceObj, IEnumerable<PrefabGeometry> prefabSubMeshes)
+                    {
                         Matrix4x4 localXform = ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
 
                         int objId = payload.idGenerator.GetIdFromInstanceId(instanceObj);

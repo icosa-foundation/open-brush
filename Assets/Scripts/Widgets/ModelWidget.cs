@@ -87,8 +87,11 @@ namespace TiltBrush
         }
         internal Transform ExportModelRoot => m_ModelInstance;
 
-        // Export the actual VOX materials, not selection/highlight clones or catalog originals.
-        internal Material[] GetEditableVoxExportMaterials(Renderer renderer)
+        internal SkinnedMeshRenderer[] GetSkinnedMeshes()
+            => m_ObjModelScript?.m_SkinnedMeshChildren ?? Array.Empty<SkinnedMeshRenderer>();
+
+        // Selection and highlighting can temporarily replace the imported materials.
+        internal Material[] GetExportMaterials(Renderer renderer)
             => m_InitialMaterials != null && m_InitialMaterials.TryGetValue(renderer, out var materials)
                 ? materials : renderer.sharedMaterials;
 
