@@ -4714,6 +4714,22 @@ MonoBehaviour:
     m_Localized: "\u5173\u95ed\u65f6\uff0c\u634f\u5408\u624b\u6307\u53ef\u6293\u53d6\u9ad8\u4eae\u7269\u4f53\uff0c\u5728\u7a7a\u767d\u5904\u634f\u5408\u5219\u53ef\u7ed8\u753b\u3002"
     m_Metadata:
       m_Items: []
+  - m_Id: 241026419819896832
+    m_Localized: "纹理绘制"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 241060493515120640
+    m_Localized: "设为可绘制"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 241074401919459328
+    m_Localized: "UV 映射"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 241075235319275520
+    m_Localized: "笔刷设置"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

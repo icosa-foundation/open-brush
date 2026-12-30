@@ -4744,6 +4744,22 @@ MonoBehaviour:
     m_Localized: "Si cette option est d\u00e9sactiv\u00e9e, pincez un objet en surbrillance pour le saisir ou pincez dans le vide pour peindre."
     m_Metadata:
       m_Items: []
+  - m_Id: 241026419819896832
+    m_Localized: "Peinture de texture"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 241060493515120640
+    m_Localized: "Rendre peignable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 241074401919459328
+    m_Localized: "Placage UV"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 241075235319275520
+    m_Localized: "Paramètres du pinceau"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
