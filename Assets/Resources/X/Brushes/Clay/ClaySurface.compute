@@ -4,7 +4,6 @@
 #pragma kernel SampleGrid
 #pragma kernel AllocateCells
 #pragma kernel EmitSurface
-#pragma only_renderers d3d11
 
 // 12 owned cells, one preceding cell for quads shared with the previous tile,
 // and one more grid sample to close the last cell. See ClayField.SurfaceNets.
@@ -21,15 +20,26 @@ struct Tile
 
 struct Segment
 {
-    float3 a;
-    float radius;
-    float3 axis;
-    float deltaRadius;
+    float4 startRadius;
+    float4 axisDelta;
     float inverseLengthSquared;
     uint stroke, partition, color;
 };
 
-StructuredBuffer<Tile> _Tiles;
+// Keep the buffer stride identical across graphics APIs. The next start
+// closes each contiguous segment range, including the final sentinel.
+StructuredBuffer<int4> _Tiles;
+
+Tile LoadTile(uint id)
+{
+    int4 data = _Tiles[id];
+    Tile tile;
+    tile.origin = data.xyz;
+    tile.first = (uint)data.w;
+    tile.end = (uint)_Tiles[id + 1].w;
+    return tile;
+}
+
 StructuredBuffer<uint2> _Occluders;
 int3 _AoOrigin, _AoSize;
 float _AoBucketSize;
@@ -73,12 +83,12 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
         float4 pigment = Unpack(s.color);
         [loop] while (true)
         {
-            precise float3 q = p - s.a;
-            precise float projection = q.x * s.axis.x + q.y * s.axis.y + q.z * s.axis.z;
+            precise float3 q = p - s.startRadius.xyz;
+            precise float projection = q.x * s.axisDelta.x + q.y * s.axisDelta.y + q.z * s.axisDelta.z;
             precise float t = saturate(projection * s.inverseLengthSquared);
-            precise float3 v = q - t * s.axis;
+            precise float3 v = q - t * s.axisDelta.xyz;
             precise float radius = sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-            other = min(other, radius - s.radius - t * s.deltaRadius);
+            other = min(other, radius - s.startRadius.w - t * s.axisDelta.w);
             if (++i == end) break;
             s = _Segments[i];
             if (s.stroke != stroke || s.partition != group) break;
@@ -202,7 +212,7 @@ uint3 Coords(uint id, uint size)
 void SampleGrid(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= GRID_COUNT) return;
-    Tile tile = _Tiles[id.y];
+    Tile tile = LoadTile(id.y);
     precise float3 p = _Step * (tile.origin + int3(Coords(id.x, GRID)));
     precise float d = Distance(p, tile);
     float3 unused;
@@ -272,7 +282,7 @@ void EmitSurface(uint3 id : SV_DispatchThreadID)
         sum += lerp(float3(Corner(i)), float3(Corner(j)), t);
         count++;
     }
-    Tile tile = _Tiles[id.y];
+    Tile tile = LoadTile(id.y);
     float3 fraction = sum / count;
     float3 p = _Step * (float3(tile.origin + int3(xyz)) + fraction);
     float3 n = ProjectSurface(p, fraction, tile);

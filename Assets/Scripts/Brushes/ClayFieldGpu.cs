@@ -16,7 +16,7 @@ namespace TiltBrush
         struct GpuTile
         {
             public Vector3Int origin;
-            public int first, end;
+            public int first;
         }
 
         struct GpuSegment
@@ -49,7 +49,6 @@ namespace TiltBrush
                     first = segments.Count
                 };
                 Append(field, field.m_Index[key], 0);
-                tile.end = segments.Count;
                 tiles.Add(tile);
                 Vector3 min = (Vector3)tile.origin * step;
                 if (tiles.Count == 1) { bounds = new Bounds(min, Vector3.zero); }
@@ -62,6 +61,9 @@ namespace TiltBrush
             // Only the (first, end) table is dense. Empty buckets cost 8 bytes.
             public void PackOccluders(Dictionary<Vector3Int, List<ClayField>> nearby, float bucketSize)
             {
+                // A mass belongs to one canvas. Close its last surface range
+                // before appending AO segments, keeping each tile one int4.
+                tiles.Add(new GpuTile { first = segments.Count });
                 aoBucketSize = bucketSize;
                 aoOrigin = new Vector3Int(int.MaxValue, int.MaxValue, int.MaxValue);
                 var max = new Vector3Int(int.MinValue, int.MinValue, int.MinValue);
@@ -110,8 +112,6 @@ namespace TiltBrush
         }
 
         internal static bool SupportsGpu =>
-            (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11 ||
-             SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12) &&
             SystemInfo.supportsComputeShaders && SystemInfo.supportsAsyncGPUReadback &&
             SystemInfo.supports32bitsIndexBuffer;
 
@@ -119,6 +119,15 @@ namespace TiltBrush
         internal static async Task<Mesh> BakeGpuAsync(ClayMass mass, ComputeShader shader,
             CancellationToken token)
         {
+            // Reject unsupported kernels before building an index or allocating scratch buffers.
+            int sample = shader.FindKernel("SampleGrid");
+            int allocate = shader.FindKernel("AllocateCells");
+            int emit = shader.FindKernel("EmitSurface");
+            if (!shader.IsSupported(sample) || !shader.IsSupported(allocate) || !shader.IsSupported(emit))
+            {
+                throw new NotSupportedException("Unsupported Clay compute kernel.");
+            }
+
             var input = await Task.Run(() =>
             {
                 var data = new GpuInput { step = mass.Step, blend = mass.Blend, reach = mass.Reach };
@@ -130,11 +139,11 @@ namespace TiltBrush
             }, token);
             token.ThrowIfCancellationRequested();
 
-            int count = input.tiles.Count;
-            if (count == 0) { throw new InvalidOperationException("No clay tiles."); }
+            int count = input.tiles.Count - 1; // The final range boundary is never dispatched.
+            if (count <= 0) { throw new InvalidOperationException("No clay tiles."); }
             const int grid = TileCells + 2, cells = TileCells + 1;
             const GraphicsBuffer.Target target = GraphicsBuffer.Target.Structured;
-            using var tiles = new GraphicsBuffer(target, count, 20);
+            using var tiles = new GraphicsBuffer(target, input.tiles.Count, 16);
             using var occluders = new GraphicsBuffer(target, input.occluders.Length, 8);
             using var segments = new GraphicsBuffer(target, input.segments.Count, 48);
             using var samples = new GraphicsBuffer(target, count * grid * grid * grid, 4);
@@ -145,13 +154,6 @@ namespace TiltBrush
             segments.SetData(input.segments);
             counts.SetData(new uint[2]);
 
-            int sample = shader.FindKernel("SampleGrid");
-            int allocate = shader.FindKernel("AllocateCells");
-            int emit = shader.FindKernel("EmitSurface");
-            if (!shader.IsSupported(sample) || !shader.IsSupported(allocate) || !shader.IsSupported(emit))
-            {
-                throw new NotSupportedException("Unsupported Clay compute kernel.");
-            }
             // Each canvas can be waiting on a different readback. Bind all shared shader
             // state again before emitting, including the physical spacing of this bake.
             void BindField(int kernel)
