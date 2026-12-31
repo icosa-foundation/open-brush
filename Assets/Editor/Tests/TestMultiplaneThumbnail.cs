@@ -2,6 +2,7 @@
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEditor;
 
 namespace TiltBrush
 {
@@ -66,6 +67,26 @@ namespace TiltBrush
             // An additive red stroke transmits the whole green and blue background.
             Assert.AreEqual(0, MultiplaneThumbnail.Opacity(
                 new Color32(160, 0, 0, 255), new Color32(255, 255, 255, 0)));
+        }
+
+        [Test]
+        public void GalleryMaterialCanSwitchBackToFlatPreview()
+        {
+            var shader = Shader.Find("Custom/GalleryIcon");
+            Assert.IsNotNull(shader);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(shader));
+            var material = new Material(shader);
+            try
+            {
+                Assert.IsTrue(material.HasProperty("_MpiLayers"));
+                Assert.IsTrue(material.HasProperty("_MainTex"));
+                Assert.IsFalse(material.IsKeywordEnabled("_MPI_THUMBNAIL"));
+                material.EnableKeyword("_MPI_THUMBNAIL");
+                Assert.IsTrue(material.IsKeywordEnabled("_MPI_THUMBNAIL"));
+                material.DisableKeyword("_MPI_THUMBNAIL");
+                Assert.IsFalse(material.IsKeywordEnabled("_MPI_THUMBNAIL"));
+            }
+            finally { Object.DestroyImmediate(material); }
         }
     }
 }
