@@ -55,6 +55,7 @@ namespace TiltBrush
         {
             private DiskSceneFileInfo m_FileInfo;
             private Texture2D m_Icon;
+            public Texture2DArray Multiplane { get; private set; }
             private string[] m_Authors;
             private bool m_bMetadataValid;
             private IEnumerator m_coroutine = null;
@@ -109,6 +110,12 @@ namespace TiltBrush
                     }
                     m_Icon.LoadImage(data);
                     m_Icon.Apply();
+                    if (!m_FileInfo.Embedded && MultiplaneThumbnail.Enabled)
+                    {
+                        var future = new Future<byte[]>(() => MultiplaneThumbnail.Read(m_FileInfo));
+                        while (!future.TryGetResult(out data)) { yield return null; }
+                        Multiplane = MultiplaneThumbnail.Upload(data);
+                    }
                 }
                 else
                 {
@@ -191,6 +198,8 @@ namespace TiltBrush
                 AbortPendingRequest();
                 UnityEngine.Object.Destroy(m_Icon);
                 m_Icon = null;
+                UnityEngine.Object.Destroy(Multiplane);
+                Multiplane = null;
                 m_bMetadataValid = false;
             }
 
@@ -322,6 +331,11 @@ namespace TiltBrush
             icon = m_Sketches[iSketchIndex].Icon;
             authors = m_Sketches[iSketchIndex].Authors;
             return true;
+        }
+
+        public Texture2DArray GetMultiplaneThumbnail(int index)
+        {
+            return IsSketchIndexValid(index) ? m_Sketches[index].Multiplane : null;
         }
 
         public SceneFileInfo GetSketchSceneFileInfo(int iSketchIndex)
@@ -654,6 +668,7 @@ namespace TiltBrush
             int index = m_Sketches.FindIndex(sketch => sketch.SceneFileInfo.FullPath == path);
             if (index != -1)
             {
+                m_Sketches[index].UnloadIcon();
                 m_Sketches.RemoveAt(index);
                 return true;
             }
