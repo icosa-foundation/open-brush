@@ -51,7 +51,7 @@ MonoBehaviour:
   m_TextureAtlasV: 1
   m_TileRate: 0.2
   m_UseBloomSwatchOnColorPicker: 0
-  m_BrushSizeRange: {x: 0.02, y: 0.5}
+  m_BrushSizeRange: {x: 0.02, y: 1}
   m_PressureSizeRange: {x: 0.18, y: 1}
   m_SizeVariance: 0
   m_PreviewPressureSizeMin: 0.001
