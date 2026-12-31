@@ -208,8 +208,7 @@ namespace TiltBrush
         // longer auto-preloaded/previewed (it still loads on explicit selection). This catches heavy
         // models whose API triangle-count metadata under-reports their true cost.
         private const long kOversizedModelByteThreshold = 256L * 1024 * 1024;
-        // Limit simultaneous models. Each can fetch several files, so WebRequest separately
-        // serializes legacy Poly downloads from web.archive.org to avoid HTTP 429 responses.
+        // Each model can fetch multiple files. AssetDownloadLimiter also limits files per host.
         private const int kMaxConcurrentDownloads = 4;
         private const string kAssetCacheVersion = "2.28.11";
 
@@ -448,7 +447,7 @@ namespace TiltBrush
                 {
                     await m_Owner.m_thumbnailFetchLimiter.WaitAsync();
                     WebRequest www = new WebRequest(thumbnailUrl);
-                    await www.SendAsync();
+                    await www.SendAssetAsync();
 
                     while (m_Owner.m_thumbnailReadLimiter.IsBlocked())
                     {

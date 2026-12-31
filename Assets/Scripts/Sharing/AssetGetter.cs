@@ -186,7 +186,7 @@ namespace TiltBrush
             var resourceRequests = new List<(IcosaRawAsset.ElementInfo element, WebRequest request)>();
 
             // Start root download
-            var rootEnumerator = rootRequest.SendAsync().AsIeNull();
+            var rootEnumerator = rootRequest.SendAssetAsync().AsIeNull();
 
             // Start all resource downloads
             foreach (var e in m_Asset.ResourceElements)
@@ -195,7 +195,7 @@ namespace TiltBrush
                 resourceRequests.Add((e, resourceRequest));
             }
 
-            var resourceEnumerators = resourceRequests.Select(r => r.request.SendAsync().AsIeNull()).ToList();
+            var resourceEnumerators = resourceRequests.Select(r => r.request.SendAssetAsync().AsIeNull()).ToList();
 
             // Wait for all downloads to complete
             while (!rootRequest.Done || resourceRequests.Any(r => !r.request.Done))
