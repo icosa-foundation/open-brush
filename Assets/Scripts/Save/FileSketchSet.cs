@@ -367,8 +367,19 @@ namespace TiltBrush
             }
 
             SceneFileInfo sceneFileInfo = m_Sketches[toDelete].SceneFileInfo;
-            // Notify our file watcher to make sure it got the memo this sketch was deleted.
-            m_FileWatcher.NotifyDelete(sceneFileInfo.FullPath);
+            sceneFileInfo.Delete();
+            // DiskSceneFileInfo logs I/O failures without throwing. Keep the entry if deletion failed.
+            if (sceneFileInfo.Exists) return;
+
+            // A watcher can miss our own deletion. A later duplicate removal is harmless.
+            if (m_Type == SketchSetType.User)
+            {
+                m_ToDelete.Enqueue(sceneFileInfo.FullPath);
+            }
+            else
+            {
+                m_FileWatcher.NotifyDelete(sceneFileInfo.FullPath);
+            }
 
             // Notify the drive sketchset as the deleted file may now be visible there.
             var driveSet = SketchCatalog.m_Instance.GetSet(SketchSetType.Drive);
@@ -376,8 +387,6 @@ namespace TiltBrush
             {
                 driveSet.NotifySketchChanged(sceneFileInfo.FullPath);
             }
-
-            sceneFileInfo.Delete();
         }
 
         public virtual void RenameSketch(int toRename, string newName)
@@ -572,6 +581,8 @@ namespace TiltBrush
             }
             if (changedEvent)
             {
+                // The panel requests the new page indices in response to OnChanged.
+                m_RequestedLoads.Clear();
                 OnChanged();
             }
 
