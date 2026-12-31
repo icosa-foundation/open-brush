@@ -29,7 +29,7 @@ namespace TiltBrush
             using var writer = new BinaryWriter(result);
             writer.Write(Magic);
             writer.Write(0);
-            using (var gzip = new GZipStream(result, CompressionLevel.Fastest, true))
+            using (var gzip = new GZipStream(result, System.IO.Compression.CompressionLevel.Fastest, true))
                 gzip.Write(pixels, 0, pixels.Length);
             result.Position = 4;
             writer.Write(checked((int)result.Length - 8));
