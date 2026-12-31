@@ -13,88 +13,81 @@
 // limitations under the License.
 
 using UnityEngine;
+
 namespace TiltBrush
 {
-    // Shows the current tab's directory tree with collapsible folders and the current
-    // directory highlighted. Each row is a DirectoryChooserButton.
-    class PopUpWindow_DirectoryChooser : PagingPopUpWindow
+    class PopUpWindow_DirectoryChooser : PopUpWindow
     {
-        private ReferencePanel m_ParentReferencePanel;
+        [SerializeField] private DirectoryChooserButton m_RowPrefab;
+        [SerializeField] private ScrollBar m_ScrollBar;
+        [SerializeField] private int m_VisibleRows;
+        [SerializeField] private float m_RowSpacing;
+
+        private ReferencePanel m_Panel;
         private ReferenceDirectoryTree m_Tree;
-
-        // m_DataCount can get called early, so we need to init m_ParentReferencePanel ourselves
-        private ReferencePanel GetParentReferencePanel()
-        {
-            if (m_ParentReferencePanel == null)
-            {
-                m_ParentReferencePanel = GetComponentInParent<ReferencePanel>();
-            }
-            return m_ParentReferencePanel;
-        }
-
-        private ReferenceDirectoryTree GetTree()
-        {
-            if (m_Tree == null)
-            {
-                // First access happens while the popup opens: expand down to the current directory.
-                m_Tree = GetParentReferencePanel()?.GetDirectoryTree(revealCurrent: true);
-            }
-            return m_Tree;
-        }
-
-        protected override int m_DataCount => GetTree()?.Nodes.Count ?? 0;
+        private DirectoryChooserButton[] m_Rows;
 
         public override void Init(GameObject rParent, string sText)
         {
-            m_Tree = null;
-            base.Init(rParent, sText);
-
-            // Open on the page that contains the current directory.
-            var tree = GetTree();
-            if (tree != null && tree.CurrentIndex >= 0 && m_DataCount > m_IconCountFullPage)
+            m_Panel = rParent.GetComponent<ReferencePanel>();
+            if (m_CurrentState == State.Uninitialized)
             {
-                SetPageImmediate(tree.CurrentIndex / m_IconCountNavPage);
-                RefreshPage();
+                m_Rows = new DirectoryChooserButton[m_VisibleRows];
+                for (int i = 0; i < m_Rows.Length; ++i)
+                {
+                    var row = Instantiate(m_RowPrefab);
+                    row.transform.SetParent(transform, false);
+                    row.transform.localPosition = m_BaseButtonOffset + Vector3.down * (i * m_RowSpacing);
+                    // BaseButton captures the resting depth when it registers.
+                    row.RegisterComponent();
+                    row.m_Popup = this;
+                    row.m_Panel = m_Panel;
+                    m_Rows[i] = row;
+                }
+                m_ScrollBar.OffsetChanged += RefreshRows;
             }
+
+            base.Init(rParent, sText);
+            m_Tree = m_Panel.GetDirectoryTree(revealCurrent: true);
+            SetView(m_Tree.CurrentIndex - m_Rows.Length / 2);
         }
 
         public void ToggleExpanded(string path)
         {
-            var tree = GetTree();
-            if (tree == null)
+            m_Tree.ToggleExpanded(path);
+            m_Tree = m_Panel.GetDirectoryTree(revealCurrent: false);
+            // Keep the toggled row under the pointer unless the last screen needs filling.
+            SetView(m_ScrollBar.Offset);
+        }
+
+        private void SetView(int offset)
+        {
+            m_ScrollBar.SetRange(m_Tree.Nodes.Count, m_Rows.Length, offset);
+            RefreshRows(m_ScrollBar.Offset);
+        }
+
+        private void RefreshRows(int offset)
+        {
+            for (int i = 0; i < m_Rows.Length; ++i)
             {
-                return;
+                var row = m_Rows[i];
+                bool visible = offset + i < m_Tree.Nodes.Count;
+                row.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    row.SetNode(m_Tree.Nodes[offset + i]);
+                }
             }
-            tree.ToggleExpanded(path);
-            m_Tree = GetParentReferencePanel().GetDirectoryTree(revealCurrent: false);
-
-            // Rows above the toggled one are unchanged, so staying on this page keeps it in view.
-            CalcNumPages();
-            SetPageImmediate(Mathf.Clamp(m_PageIndex, 0, m_NumPages - 1));
-            RefreshPage();
         }
 
-        private void SetPageImmediate(int page)
+        public override void UpdateUIComponents(Ray ray, bool inputValid, Collider parentCollider)
         {
-            m_PageIndex = page;
-            m_RequestedPageIndex = page;
-            m_BaseIndex = page * m_IconCountNavPage;
-        }
-
-        // Misleadingly named:
-        // ImageIcon actually refers to a button gameobject and button script
-        protected override void RefreshIcon(ImageIcon icon, int iCatalog)
-        {
-            var btn = icon.m_IconScript as DirectoryChooserButton;
-            var parent = GetParentReferencePanel();
-            btn.m_Popup = this;
-            btn.m_Panel = parent;
-            btn.SetNode(GetTree().Nodes[iCatalog]);
-        }
-
-        protected override void InitIcon(ImageIcon icon)
-        {
-            icon.m_Valid = true;
+            base.UpdateUIComponents(ray, inputValid, parentCollider);
+            if (m_CurrentState == State.Standard && !inputValid &&
+                BasePanel.DoesRayHitCollider(ray, GetCollider()))
+            {
+                m_ScrollBar.UpdateStick(InputManager.Brush.GetThumbStickValue().y);
+            }
         }
     }
 }
