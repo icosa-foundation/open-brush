@@ -37,7 +37,8 @@ namespace TiltBrush
         [SerializeField] private TiltBrushManifest[] m_brushManifests;
         [SerializeField] private Texture2D m_Atlas;
 #pragma warning disable 414
-        [SerializeField] private int m_AtlasSize = 2048;
+        [SerializeField] private Vector2Int m_AtlasSize = new Vector2Int(2048, 2048);
+        [SerializeField] private int m_IconSize = 96;
         [Tooltip("Set <= 0 to disable.")]
         [SerializeField] private int m_VerifyTextureSize = 128;
 #pragma warning restore 414
@@ -63,6 +64,7 @@ namespace TiltBrush
                 query = "t:" + typeof(T).Name;
             }
             string[] guids;
+            if (folders != null && folders.Length == 0) { return Enumerable.Empty<T>(); }
             if (folders == null)
             {
                 guids = AssetDatabase.FindAssets(query);
@@ -120,14 +122,14 @@ namespace TiltBrush
                 Progress("Reading Textures", 0.5f);
 
                 Texture2D[] textures = new Texture2D[0];
-                foreach (var group in IterAssets<Texture2D>(folders: m_paths)
+                foreach (var group in IterAssets<Texture2D>(folders: m_paths ?? System.Array.Empty<string>())
                     .Concat(IterTextures(m_brushManifests))
                     .Distinct()
                     .GroupBy(TextureIsReadable))
                 {
                     if (group.Key)
                     {
-                        textures = group.OrderBy(AssetDatabase.GetAssetPath).ToArray();
+                        textures = group.OrderBy(AssetDatabase.GetAssetPath, System.StringComparer.Ordinal).ToArray();
                     }
                     else
                     {
@@ -167,45 +169,72 @@ namespace TiltBrush
                     }
                 }
 
-                Progress(string.Format("Packing {0} Textures", textures.Length), 0.75f);
-                StringBuilder errors = new StringBuilder();
-                Texture2D atlas = new Texture2D(m_AtlasSize, m_AtlasSize);
-                Rect[] rects = atlas.PackTextures(textures.ToArray(), m_padding, m_AtlasSize);
-                m_entries = new TextureEntry[textures.Length];
-                int textureIndex = 0;
-                for (int i = 0; i < textures.Length; i++)
+                Progress($"Packing {textures.Length} textures", 0.75f);
+                // The active-button shader uses the same stride for every icon.
+                // PackTextures can silently change that stride when a sheet fills up.
+                int stride = m_IconSize + m_padding;
+                int width = m_AtlasSize.x, height = m_AtlasSize.y;
+                int columns = (width + m_padding) / stride;
+                int rows = (height + m_padding) / stride;
+                if (textures.Length == 0 || textures.Length > columns * rows)
                 {
-                    if (rects[i].width != 0)
-                    {
-                        m_entries[textureIndex] = new TextureEntry();
-                        m_entries[textureIndex].m_texture = textures[i];
-                        m_entries[textureIndex].m_rect = rects[i];
-                        textureIndex++;
-                    }
-                    else
-                    {
-                        errors.AppendLine(textures[i].name);
-                    }
+                    Debug.LogError($"[IconAtlas] {name} has {textures.Length} icons for {columns * rows} slots. " +
+                        "Leaving the existing atlas unchanged.", this);
+                    return;
                 }
 
-                if (errors.Length != 0)
+                var entries = new TextureEntry[textures.Length];
+                var atlas = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                try
                 {
-                    Debug.LogWarningFormat("The following textures could not be packed:\n{0}", errors);
+                    var pixels = new Color32[width * height];
+                    for (int i = 0; i < textures.Length; ++i)
+                    {
+                        int left = (i % columns) * stride, bottom = (i / columns) * stride;
+                        CopyIcon(textures[i], pixels, left, bottom);
+                        entries[i] = new TextureEntry
+                        {
+                            m_texture = textures[i],
+                            m_rect = new Rect((float)left / width, (float)bottom / height,
+                                (float)m_IconSize / width, (float)m_IconSize / height)
+                        };
+                    }
+                    atlas.SetPixels32(pixels);
+                    Progress("Saving Atlas", 0.85f);
+                    System.IO.File.WriteAllBytes(atlasPath, atlas.EncodeToPNG());
+                }
+                finally
+                {
+                    DestroyImmediate(atlas);
                 }
 
-                Progress("Saving Atlas", 0.85f);
-                System.IO.File.WriteAllBytes(atlasPath, atlas.EncodeToPNG());
                 AssetDatabase.ImportAsset(atlasPath);
-                if (m_Atlas == null)
-                {
-                    m_Atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath);
-                }
+                m_Atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath);
+                m_entries = entries;
                 EditorUtility.SetDirty(this);
-                AssetDatabase.SaveAssets();
+                AssetDatabase.SaveAssetIfDirty(this);
+                Debug.Log($"[IconAtlas] {name}: {entries.Length}/{columns * rows} slots, {width}x{height}, {m_IconSize}px icons.", this);
             }
             finally
             {
                 EditorUtility.ClearProgressBar();
+            }
+        }
+
+        void CopyIcon(Texture2D source, Color32[] pixels, int left, int bottom)
+        {
+            // Extend edge pixels halfway into the gap for bilinear and mip filtering.
+            int pad = m_padding / 2;
+            int right = Mathf.Min(left + m_IconSize + pad, m_AtlasSize.x);
+            int top = Mathf.Min(bottom + m_IconSize + pad, m_AtlasSize.y);
+            for (int y = Mathf.Max(0, bottom - pad); y < top; ++y)
+            {
+                float v = (Mathf.Clamp(y - bottom, 0, m_IconSize - 1) + .5f) / m_IconSize;
+                for (int x = Mathf.Max(0, left - pad); x < right; ++x)
+                {
+                    float u = (Mathf.Clamp(x - left, 0, m_IconSize - 1) + .5f) / m_IconSize;
+                    pixels[y * m_AtlasSize.x + x] = source.GetPixelBilinear(u, v);
+                }
             }
         }
 

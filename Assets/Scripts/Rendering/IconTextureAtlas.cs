@@ -20,101 +20,95 @@ namespace TiltBrush
 
     public class IconTextureAtlas : MonoBehaviour
     {
-        const int m_AtlasSize = 2048;
-        const int m_TextureSize = 128;
-
         [SerializeField] private Material m_BaseMaterial;
         [SerializeField] private Material m_ActiveMaterial;
         [SerializeField] private float m_ActiveMaterialBorderPercent = 0.115f;
-        private const string kCatalogPath = "AtlasCatalog";
-        private IconTextureAtlasCatalog m_Catalog;
 
-        private Material m_AtlasMaterial_Base;
-        private Material m_AtlasMaterial_Active;
-        private Material m_AtlasMaterial_Base_NoFocus;
-        private Material m_AtlasMaterial_Active_NoFocus;
-        private Dictionary<int, Rect> m_TextureDictionary;
+        // Each atlas needs its own texture and border dimensions in all four button states.
+        sealed class Atlas
+        {
+            public Material normal, active, normalNoFocus, activeNoFocus;
+            public readonly Dictionary<Texture2D, Rect> rects = new();
+
+            public void Release()
+            {
+                Destroy(normal);
+                Destroy(active);
+                Destroy(normalNoFocus);
+                Destroy(activeNoFocus);
+            }
+        }
+
+        Atlas m_UI, m_Brushes;
 
         public void Init()
         {
-            AtlasIconTextures();
+            if (m_UI != null) { return; }
+            m_UI = LoadAtlas("AtlasCatalog");
+            m_Brushes = LoadAtlas("BrushAtlasCatalog");
         }
 
-        public Material GetAppropriateMaterial(bool activated, bool focus)
+        void OnDestroy()
         {
-            if (activated)
-            {
-                return focus ? m_AtlasMaterial_Active : m_AtlasMaterial_Active_NoFocus;
-            }
-            else
-            {
-                return focus ? m_AtlasMaterial_Base : m_AtlasMaterial_Base_NoFocus;
-            }
+            m_UI?.Release();
+            m_Brushes?.Release();
         }
 
-        void AtlasIconTextures()
+        public Material GetAppropriateMaterial(bool activated, bool focus, Texture2D texture = null)
         {
-            // The project uses one atlas for both standard and experimental brushes.
-            string catalogPath = kCatalogPath;
-            m_Catalog = Resources.Load<IconTextureAtlasCatalog>(catalogPath);
-            Debug.Assert(m_Catalog != null);
+            // Brush buttons can switch to a UI preview background and back.
+            var atlas = texture != null && m_Brushes.rects.ContainsKey(texture) ? m_Brushes : m_UI;
+            if (activated) { return focus ? atlas.active : atlas.activeNoFocus; }
+            return focus ? atlas.normal : atlas.normalNoFocus;
+        }
 
-            // Create new material and assign base texture to material.
-            m_AtlasMaterial_Base = new Material(m_BaseMaterial);
-            m_AtlasMaterial_Base.mainTexture = m_Catalog.Atlas;
+        Atlas LoadAtlas(string catalogPath)
+        {
+            var catalog = Resources.Load<IconTextureAtlasCatalog>(catalogPath);
+            var atlas = new Atlas();
+            var texture = catalog.Atlas;
+            var dims = new Vector2(texture.width, texture.height);
+            var tint = new Color(UIComponent.kUnavailableTintAmount, UIComponent.kUnavailableTintAmount,
+                UIComponent.kUnavailableTintAmount);
 
-            // Create no focus base version.
-            m_AtlasMaterial_Base_NoFocus = new Material(m_AtlasMaterial_Base);
-            m_AtlasMaterial_Base_NoFocus.color = new Color(UIComponent.kUnavailableTintAmount,
-                UIComponent.kUnavailableTintAmount, UIComponent.kUnavailableTintAmount);
+            atlas.normal = new Material(m_BaseMaterial) { mainTexture = texture };
+            atlas.normalNoFocus = new Material(atlas.normal) { color = tint };
 
-            // Create active material.
-            m_AtlasMaterial_Active = new Material(m_ActiveMaterial);
-            m_AtlasMaterial_Active.mainTexture = m_Catalog.Atlas;
-            Vector2 dims = new Vector2(m_Catalog.Atlas.width, m_Catalog.Atlas.height);
-            Vector2 textureDim = m_Catalog[0].m_rect.size * m_AtlasSize;
-            m_AtlasMaterial_Active.SetVector("_Dimensions", dims);
-            m_AtlasMaterial_Active.SetVector("_TextureDim", textureDim);
-            m_AtlasMaterial_Active.SetFloat("_Padding", m_Catalog.Padding);
-            m_AtlasMaterial_Active.SetFloat("_BorderPercent", m_ActiveMaterialBorderPercent);
-
-            // No focus active material.
-            m_AtlasMaterial_Active_NoFocus = new Material(m_AtlasMaterial_Active);
-            m_AtlasMaterial_Active_NoFocus.SetVector("_Dimensions", dims);
-            m_AtlasMaterial_Active_NoFocus.SetVector("_TextureDim", textureDim);
-            m_AtlasMaterial_Active_NoFocus.SetFloat("_Padding", m_Catalog.Padding);
-            m_AtlasMaterial_Active_NoFocus.SetFloat("_BorderPercent", m_ActiveMaterialBorderPercent);
-            m_AtlasMaterial_Active_NoFocus.color = new Color(UIComponent.kUnavailableTintAmount,
-                UIComponent.kUnavailableTintAmount, UIComponent.kUnavailableTintAmount);
-
-            // Populate our dictionary.
-            m_TextureDictionary = new Dictionary<int, Rect>();
-            for (int i = 0; i < m_Catalog.Length; ++i)
+            // These uniforms aren't serialized shader properties. A material
+            // clone doesn't inherit them, so configure both active states.
+            Material CreateActive()
             {
-                if (m_Catalog[i] != null && m_Catalog[i].m_texture != null)
+                var material = new Material(m_ActiveMaterial) { mainTexture = texture };
+                material.SetVector("_Dimensions", dims);
+                material.SetVector("_TextureDim", Vector2.Scale(catalog[0].m_rect.size, dims));
+                material.SetFloat("_Padding", catalog.Padding);
+                material.SetFloat("_BorderPercent", m_ActiveMaterialBorderPercent);
+                return material;
+            }
+            atlas.active = CreateActive();
+            atlas.activeNoFocus = CreateActive();
+            atlas.activeNoFocus.color = tint;
+
+            for (int i = 0; i < catalog.Length; ++i)
+            {
+                var entry = catalog[i];
+                if (entry?.m_texture != null)
                 {
-                    m_TextureDictionary.Add(m_Catalog[i].m_texture.GetHashCode(), m_Catalog[i].m_rect);
+                    atlas.rects.Add(entry.m_texture, entry.m_rect);
                 }
                 else
                 {
-                    Debug.LogWarningFormat(
-                        "A texture is missing from the catalog. Do you need to re-pack {0}?", catalogPath);
+                    Debug.LogWarning($"A texture is missing from {catalogPath}. Repack its atlas.");
                 }
             }
+            return atlas;
         }
 
         public bool GetTextureUVs(Texture2D texture, out Rect uvs)
         {
-            if (texture != null &&
-                m_TextureDictionary != null &&
-                m_TextureDictionary.ContainsKey(texture.GetHashCode()))
-            {
-                uvs = m_TextureDictionary[texture.GetHashCode()];
-                return true;
-            }
-
-            uvs = new Rect();
-            return false;
+            uvs = default;
+            return texture != null && m_UI != null &&
+                (m_Brushes.rects.TryGetValue(texture, out uvs) || m_UI.rects.TryGetValue(texture, out uvs));
         }
 
         static public List<Vector2> ScaleUvsWithAtlasRect(Rect r, List<Vector2> inUvs)

@@ -1,0 +1,668 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0947941b9e28d754da77e1bef5fd5392, type: 3}
+  m_Name: BrushAtlasCatalog
+  m_EditorClassIdentifier: 
+  m_brushManifests:
+  - {fileID: 11400000, guid: 0be87170c871bfc4f91119634daa9c79, type: 2}
+  - {fileID: 11400000, guid: 1121701af0c4d7145af70356f0ac2a83, type: 2}
+  m_Atlas: {fileID: 2800000, guid: 09e492b0c3123504c80eb6605a9dcc8d, type: 3}
+  m_AtlasSize: {x: 2048, y: 1024}
+  m_IconSize: 96
+  m_VerifyTextureSize: 128
+  m_paths: []
+  m_entries:
+  - m_texture: {fileID: 2800000, guid: a59fca343a215574999d575e84cf4769, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 790f53d255df3e94fa92a897e7d998e4, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.05078125
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: f27bc47b4f0005e49ad1f9e57952a294, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.1015625
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 845c3308efec6274f979c40fd5232709, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.15234375
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: dec2b8d1ad427d84db576791a6608dfc, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.203125
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: b54f6c68561104a4a94d4830df924aa5, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.25390625
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: f3d935b42c8fc0b4c83b41ef446002fa, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.3046875
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d6681ae7742bb62499aacdcbeb246bd9, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.35546875
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: ba67a15cfc16d48ebb74222824471569, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 908e6cb2410cac845b4401855e9e0e28, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.45703125
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 56970a2bf45d3e2409eb173126801e05, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.5078125
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: c0474dfa491aaf14b8b201edb16d75c4, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.55859375
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: f4b62478e1061ef4387d29ff8bc81781, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.609375
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 987b425505fd9904c864627f4de6b625, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.66015625
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 4c5312dd65489c04e821db0e7f6e50cf, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.7109375
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: f73a16644bc3f564fa5f3e0b87b6c435, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.76171875
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 3d58509c6afad4668a3365c30f7562f1, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.8125
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 0d0b8a5b978c94841905671944dac51e, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.86328125
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: de0f4d89c1f1e8643a83ccc3ec66c965, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.9140625
+      y: 0
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 17d833e2715afa6469d4db1c72ddc186, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 1a6ba8e7f34c0b34faa2114158186eb8, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.05078125
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: c7bcf44fbc077c449b28a2b962a3b826, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.1015625
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 1065c78a66f33084fb787c19582d7866, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.15234375
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: bf436fffd0b90734b94ac4d97b08a070, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.203125
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d2c1795cbad88974887818098c0f59a5, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.25390625
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 842678e3e8f0299499a9366773e7e9b6, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.3046875
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 8b28da7f79506cc49979958cc7ae0312, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.35546875
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 732f88e7ff2937648862f06fe759e44f, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 6e665ea69b3463c47ae0660d94d50b93, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.45703125
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 025172f4d657ed7429a4292d5b1885db, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.5078125
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 5d389e49c32371c4aaf832d61e52302e, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.55859375
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 9fc22eeaa38b9dd42b4ffa44cac359a5, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.609375
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 1fb6bccc613df8f48b3b35f266b29d3a, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.66015625
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 34010fe6ad9c1cc4e89e11bdc5227251, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.7109375
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 63602c4cd80896844945e18da56b62e4, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.76171875
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 83bca5dfe7d7a45488f52d9363e8b97a, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.8125
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: c23d417008975d249ac66a67f7841d56, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.86328125
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 3aebc1f61692f694fafe1c4e6f8d0940, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.9140625
+      y: 0.1015625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 4f9ba9c27f3d67c4cbde2cf76973669c, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: cb6b7ca16015bea4296953a3a21293e0, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.05078125
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: f22b8b31df5ec524baf9042a3a2c2041, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.1015625
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 116a614da008237419f10b7272c715f0, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.15234375
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 4242ebaeed2cfe04e86dd996d79f52c0, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.203125
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 6faf16ac3f9509645829d9a8ab5a51f6, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.25390625
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d07e3cd96d6dccb4587edbd30ca846ac, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.3046875
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 2874bc75bee3f4846a2ed9a07dd9c468, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.35546875
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: cf51bd35732fc5d4d88f33fafc0e246f, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: ea30e3f95aa84414ea4b0f0ce0868f21, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.45703125
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 9519037349fb540ae9a61d5de51d6ae9, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.5078125
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 7fa00186b65877f42987094d2ff7bb99, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.55859375
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 2fff5dc14badf3c44af955ee4d4a64c9, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.609375
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 61a36c571f9c5ad48aab443947f5bb98, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.66015625
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 3e063230f3451664a8ce497d5fce1da9, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.7109375
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 5abc544b4038f1e41b67c9c840d90968, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.76171875
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: c657d2f02f04e854c9e2055802705ed7, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.8125
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d6be492160ab10341bf92b5ecdb68319, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.86328125
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: a6785d12f113845459233c510a470475, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.9140625
+      y: 0.203125
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 6909e1c1eaf104f4b98a16be1fb85cf3, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: ff1c726402b236f4789dc6c15ac97d8a, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.05078125
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 240cf3d732acb9943acbf4e12f05ba6e, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.1015625
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 6532dc715f2019e44b3d0c0d93a24459, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.15234375
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: a33b199a2946408fb40c2fc867990c53, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.203125
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 2ca8cca95fb444e58dfbdf32aa1a8410, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.25390625
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 04a4694365cc40c79934104141bcfb5b, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.3046875
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 709f52eb26deeb94b867b61047112280, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.35546875
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: bec8e839345ebc14491345f54075efd5, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: edb56af8fe2a7754bbcd0a7af6ec144c, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.45703125
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: fe5db8c7d4297c845a80702f35a58917, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.5078125
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 62f28dced354b8146b4761f2747c851e, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.55859375
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 67e4ca18156c26a4099aa6a9da05058a, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.609375
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d242d268c0d3f1b44846a4788383cbf6, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.66015625
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 0332b1e0e429b254e91afa3aabd217b2, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.7109375
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: eae76e74cb666d3449b99d9b9d67c6ec, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.76171875
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: b71683355d97c714c9c4b01e8a4e9926, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.8125
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: b710dd2eb85657b48bf77efa28b4ecba, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.86328125
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 99541d4e474bcb8449e92a310a2222c0, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.9140625
+      y: 0.3046875
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 23d54c8635d7fc44ab5ddf2c8308967a, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 64a577df0bc64edea8d8c3034b3c27e6, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.05078125
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d04627fc75e14893b7ef33551d206706, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.1015625
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d7b643ff8f1551f428569912d0b050a2, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.15234375
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 7f8c0c4185444d4aba6beca9f225e29a, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.203125
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d9ee3417ce39dbf4987796573f7e64be, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.25390625
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: ec5aa3b66c18d6e498a2773ddaf7d321, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.3046875
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 5d2f4e6465047e04e8d74a65b4f9f727, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.35546875
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 115a7c360b3c57b47a96894ec2891899, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 5a7ad96d7c4bef24290e4bb162fb7f44, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.45703125
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 3206c9396267b1b4784c2c545300582c, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.5078125
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: ca2dd7c3b5b9b1a47b573fd4af1a3ed3, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.55859375
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: c42d561cda371124ea3592af7991514e, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.609375
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 9b3fedde26760b648a123465770d4ec3, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.66015625
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: d103b60decb58764196c8c0c831c4db9, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.7109375
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  - m_texture: {fileID: 2800000, guid: 401076370b90d2a48963c332e578c26e, type: 3}
+    m_rect:
+      serializedVersion: 2
+      x: 0.76171875
+      y: 0.40625
+      width: 0.046875
+      height: 0.09375
+  m_padding: 8
