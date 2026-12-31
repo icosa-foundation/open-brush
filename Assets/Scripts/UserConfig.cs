@@ -180,8 +180,6 @@ namespace TiltBrush
             public int MemoryWarningVertCount;
             public bool DisableAudio;
             public bool DisableAutosave;
-            // Experimental depth-layer previews for full sketch saves and the local Sketchbook.
-            public bool MultiplaneThumbnails;
             [FormerlySerializedAs("DisablePoly")] public bool DisableIcosa;
             public bool UnlockScale;
             public bool GuideToggleVisiblityOnly;

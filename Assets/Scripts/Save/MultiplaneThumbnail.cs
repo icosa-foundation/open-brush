@@ -17,8 +17,7 @@ namespace TiltBrush
         private const int Magic = 0x3149504d;
         private const int MaxCompressed = ByteCount + 4096;
 
-        public static bool Enabled => App.UserConfig.Flags.MultiplaneThumbnails &&
-            SystemInfo.supports2DArrayTextures;
+        public static bool IsSupported => SystemInfo.supports2DArrayTextures;
 
         // Only the managed codec and the archive reader run on worker threads.
         public static byte[] Encode(byte[] pixels)

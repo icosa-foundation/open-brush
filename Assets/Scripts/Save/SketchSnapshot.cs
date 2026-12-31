@@ -240,7 +240,7 @@ namespace TiltBrush
             tool.CurrentCameraRigState = prevXform;
 
             m_MultiplanePixels = null;
-            if (!m_SelectedOnly && MultiplaneThumbnail.Enabled)
+            if (!m_SelectedOnly && MultiplaneThumbnail.IsSupported)
             {
                 using var capture = new MultiplaneThumbnail.Capture();
                 for (int i = 0; i < MultiplaneThumbnail.Layers; ++i)

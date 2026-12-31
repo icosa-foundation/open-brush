@@ -110,7 +110,7 @@ namespace TiltBrush
                     }
                     m_Icon.LoadImage(data);
                     m_Icon.Apply();
-                    if (!m_FileInfo.Embedded && MultiplaneThumbnail.Enabled)
+                    if (!m_FileInfo.Embedded && MultiplaneThumbnail.IsSupported)
                     {
                         var future = new Future<byte[]>(() => MultiplaneThumbnail.Read(m_FileInfo));
                         while (!future.TryGetResult(out data)) { yield return null; }
