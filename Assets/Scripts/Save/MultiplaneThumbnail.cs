@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    // MPI1: 16 near-to-far 128x128 layers, bottom row first, premultiplied RGBA8.
+    // 16 near-to-far layers, bottom row first, premultiplied RGBA8.
     // RGB includes emission and can exceed alpha. No file-controlled allocation sizes.
     public static class MultiplaneThumbnail
     {
@@ -72,12 +72,59 @@ namespace TiltBrush
             try
             {
                 using var stream = info.GetReadStream(TiltFile.FN_MULTIPLANE);
-                return Decode(stream);
+                var pixels = Decode(stream);
+                if (pixels != null) ExtendSurfaceEdges(pixels);
+                return pixels;
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"Skipping optional thumbnail: {ex.Message}");
                 return null;
+            }
+        }
+
+        // A continuous surface can split across two slices. At an angle the shader
+        // pulls them apart. Extend matching colours underneath the opaque side of
+        // the split before mip generation, leaving the straight-on composite intact.
+        static void ExtendSurfaceEdges(byte[] pixels)
+        {
+            int size = pixels.Length == ByteCount ? Size : LegacySize;
+            int row = size * 4;
+            int layer = size * row;
+            // GalleryIcon clamps the total UV displacement to +/-0.069.
+            // Include a texel for bilinear filtering at the maximum adjacent shift.
+            int padding = 1 + (int)Math.Ceiling(0.138 * size / (Layers - 1));
+
+            // Process far to near so padding never propagates into another slice.
+            for (int slice = Layers - 2; slice >= 0; --slice)
+            {
+                int p = slice * layer;
+                for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x, p += 4)
+                {
+                    if (pixels[p + 3] != 255) continue;
+                    if (x > 0 && pixels[p - 4 + 3] == 0) Extend(p, 4, size - x);
+                    if (x + 1 < size && pixels[p + 4 + 3] == 0) Extend(p, -4, x + 1);
+                    if (y > 0 && pixels[p - row + 3] == 0) Extend(p, row, size - y);
+                    if (y + 1 < size && pixels[p + row + 3] == 0) Extend(p, -row, y + 1);
+                }
+            }
+
+            void Extend(int p, int step, int available)
+            {
+                int adjacent = p - step + layer;
+                if (pixels[adjacent + 3] != 255) return;
+                // Avoid bridging unrelated silhouettes or painting over transparency.
+                const int tolerance = 24;
+                int count = Math.Min(padding, available);
+                for (int j = 0; j < count; ++j, p += step)
+                {
+                    if (pixels[p + 3] != 255 ||
+                        Math.Abs(pixels[p] - pixels[adjacent]) > tolerance ||
+                        Math.Abs(pixels[p + 1] - pixels[adjacent + 1]) > tolerance ||
+                        Math.Abs(pixels[p + 2] - pixels[adjacent + 2]) > tolerance) break;
+                    Buffer.BlockCopy(pixels, p, pixels, p + layer, 4);
+                }
             }
         }
 
