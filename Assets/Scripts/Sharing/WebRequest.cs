@@ -16,6 +16,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -76,6 +77,9 @@ namespace TiltBrush
         private static readonly string[] kInterestingRequestHeaders =
             { "Authorization", "Content-Type", "Content-Encoding" };
         const int kNumRetries = 3;
+        // Each legacy Poly model can start several file requests in parallel.
+        // Keep the archive slot through retries so other models respect its cooldown.
+        static readonly SemaphoreSlim sm_ArchiveDownloads = new SemaphoreSlim(1, 1);
         const int kDebugRequestLogLength = 2000;
         static int sm_DebugRequestNextId = 0;
         static Encoding sm_StrictAscii = Encoding.GetEncoding(
@@ -427,9 +431,26 @@ namespace TiltBrush
             CancellationToken? token = null,
             int? debugId = null)
         {
-            int debugId_ = debugId ?? RequestDebugGetNewId();
-            // Avoids having to use ?. and ?? all over the place
-            CancellationToken realToken = token ?? new CancellationToken();
+            bool archiveDownload = m_Method == UnityWebRequest.kHttpVerbGET &&
+                Uri.TryCreate(m_Uri, UriKind.Absolute, out var uri) &&
+                uri.Host.Equals("web.archive.org", StringComparison.OrdinalIgnoreCase);
+            var realToken = token ?? CancellationToken.None;
+            if (archiveDownload) await sm_ArchiveDownloads.WaitAsync(realToken);
+            try
+            {
+                return await SendWithRetriesAsync(payloadCreator, contentType, isCompressed,
+                    realToken, debugId ?? RequestDebugGetNewId(), archiveDownload);
+            }
+            finally
+            {
+                if (archiveDownload) sm_ArchiveDownloads.Release();
+            }
+        }
+
+        private async Task<Reply> SendWithRetriesAsync(Func<UploadHandler> payloadCreator,
+            string contentType, bool isCompressed, CancellationToken realToken, int debugId_,
+            bool archiveDownload)
+        {
             // TODO: Consider having an outer controller managing the retry logic because
             // in-lining the checks may be error prone.
             int retries = kNumRetries;
@@ -601,6 +622,14 @@ namespace TiltBrush
 #endif
                         + $"Body: {www.downloadHandler?.text ?? "<null>"}";
 
+                    if (archiveDownload && www.responseCode == 429 && retries > 0)
+                    {
+                        float delay = ArchiveRetrySeconds(www.GetResponseHeader("Retry-After"), retries);
+                        Debug.LogWarning($"[IcosaArchive] HTTP 429, retrying in {delay:F1}s ({retries} retries left)");
+                        await Awaiters.SecondsRealtime(delay);
+                        retries--;
+                        continue;
+                    }
                     if (retries > 0 && IsTransientServerError(www.responseCode))
                     {
                         Debug.LogFormat("{0}\n({1} retries remaining)", errorMessage, retries);
@@ -613,6 +642,17 @@ namespace TiltBrush
                         $"{m_Method} failed" + extra, errorMessage);
                 }
             }
+        }
+
+        private static float ArchiveRetrySeconds(string header, int retries)
+        {
+            float delay = 5f * BackoffSeconds(retries);
+            if (RetryConditionHeaderValue.TryParse(header, out var retryAfter))
+            {
+                var wait = retryAfter.Delta ?? (retryAfter.Date.Value - DateTimeOffset.UtcNow);
+                delay = Math.Max(delay, (float)wait.TotalSeconds);
+            }
+            return delay;
         }
 
         private static string GetResponseHeadersAsString(UnityWebRequest www)
