@@ -36,6 +36,7 @@ namespace TiltBrush
             public Bounds bounds;
             public float step, blend, reach;
             public ClayShape shape;
+            public bool hasCuts;
 
             public Vector2Int[] occluders;
             public Vector3Int aoOrigin, aoSize;
@@ -99,8 +100,8 @@ namespace TiltBrush
                 {
                     throw new GridLimit("Clay GPU candidate budget exceeded.");
                 }
-                // Each bucket is one partition in stroke order. Only the boundaries
-                // matter, leaving room for two endpoint colours in the same 48 bytes.
+                // Bits 0 and 1 mark stroke and partition boundaries. Bit 2 marks
+                // subtraction without widening the 48-byte segment.
                 int previous = -1;
                 foreach (var cap in bucket)
                 {
@@ -108,7 +109,7 @@ namespace TiltBrush
                     {
                         a = cap.a, radius = cap.radius, axis = cap.axis, deltaRadius = cap.deltaRadius,
                         inverseLengthSquared = cap.inverseLengthSquared,
-                        starts = previous < 0 ? 3u : previous != cap.stroke ? 1u : 0u,
+                        starts = (previous < 0 ? 3u : previous != cap.stroke ? 1u : 0u) | (cap.carve ? 4u : 0u),
                         colorA = Pack(cap.colorA), colorB = Pack(cap.colorB)
                     });
                     previous = cap.stroke;
@@ -173,6 +174,7 @@ namespace TiltBrush
             var input = await Task.Run(() =>
             {
                 var data = new GpuInput { step = mass.Step, blend = mass.Blend, reach = mass.Reach };
+                data.hasCuts = mass.strokes[mass.strokes.Count - 1].carve;
                 foreach (var canvas in Index(mass.strokes, mass.Blend, mass.Reach, mass.Step, token, null))
                 {
                     canvas.Pack(data);
@@ -253,6 +255,11 @@ namespace TiltBrush
             token.ThrowIfCancellationRequested();
             if (request.hasError) { throw new InvalidOperationException("Clay count readback failed."); }
             int vertices = request.GetData<int>()[0], indices = request.GetData<int>()[1];
+            // A fully removed solid still needs a published result to hide its sources.
+            if (vertices == 0 && indices == 0 && input.hasCuts)
+            {
+                return new Mesh { name = "Carved away", hideFlags = HideFlags.HideAndDontSave };
+            }
             if (vertices * 44L + indices * 4L > 128 * 1024 * 1024)
             {
                 throw new GridLimit("Clay GPU output exceeds the mesh budget.");

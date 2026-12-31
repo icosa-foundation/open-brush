@@ -19,13 +19,15 @@ namespace TiltBrush
             public readonly float radius;
             public readonly float[] radii;
             public readonly Color32 color;
+            public readonly bool carve;
             readonly Color32[] m_PointColors;
 
             public Color32 ColorAt(int index) => m_PointColors?[index] ?? color;
 
             internal bool SameInput(Stroke other)
             {
-                if (canvas != other.canvas || group != other.group || !color.Equals(other.color) || radius != other.radius ||
+                if (carve != other.carve || canvas != other.canvas || group != other.group ||
+                    !color.Equals(other.color) || radius != other.radius ||
                     points.Length != other.points.Length) { return false; }
                 bool tinted = m_PointColors != null || other.m_PointColors != null;
                 for (int i = 0; i < points.Length; ++i)
@@ -42,7 +44,7 @@ namespace TiltBrush
 
             public Stroke(Vector3[] points, float radius, Color32 color,
                 ulong canvas = 0, SketchGroupTag group = default, float[] radii = null,
-                Color32[] pointColors = null)
+                Color32[] pointColors = null, bool carve = false)
             {
                 this.points = points;
                 this.radius = radius;
@@ -51,6 +53,7 @@ namespace TiltBrush
                 m_PointColors = pointColors;
                 this.canvas = canvas;
                 this.group = group;
+                this.carve = carve;
             }
         }
 
@@ -58,6 +61,7 @@ namespace TiltBrush
         sealed class Capsule
         {
             public int stroke;
+            public bool carve;
             public Color32 colorA, colorB;
             public Vector3 a, axis;
             public float inverseLengthSquared, radius, deltaRadius;
@@ -158,6 +162,31 @@ namespace TiltBrush
 
         Vector3Int Key(Vector3 p) => Vector3Int.FloorToInt(p / m_BucketSize);
 
+        // Cuts only remove material. A long cutter crossing a small object
+        // should never allocate surface tiles or AO buckets in empty space.
+        static void AddCut(Dictionary<Vector3Int, List<Capsule>> buckets, Bounds box,
+            float width, Capsule cap)
+        {
+            var lo = Vector3Int.FloorToInt(box.min / width);
+            var hi = Vector3Int.FloorToInt(box.max / width);
+            if ((double)(hi.x - lo.x + 1) * (hi.y - lo.y + 1) * (hi.z - lo.z + 1) > buckets.Count)
+            {
+                foreach (var pair in buckets)
+                {
+                    var k = pair.Key;
+                    if (k.x >= lo.x && k.x <= hi.x && k.y >= lo.y && k.y <= hi.y &&
+                        k.z >= lo.z && k.z <= hi.z) { pair.Value.Add(cap); }
+                }
+                return;
+            }
+            for (int z = lo.z; z <= hi.z; ++z)
+            for (int y = lo.y; y <= hi.y; ++y)
+            for (int x = lo.x; x <= hi.x; ++x)
+            {
+                if (buckets.TryGetValue(new Vector3Int(x, y, z), out var list)) { list.Add(cap); }
+            }
+        }
+
         ClayField(IList<Stroke> strokes, float blend, float reach, float step, CancellationToken cancel,
             TileCache cache)
         {
@@ -180,7 +209,7 @@ namespace TiltBrush
                     float rb = s.radii?[j] ?? s.radius;
                     Vector3 a = s.points[j - 1], b = s.points[j];
                     Vector3 axis = b - a;
-                    var cap = new Capsule { stroke = i, a = a, axis = axis, radius = ra, deltaRadius = rb - ra,
+                    var cap = new Capsule { stroke = i, carve = s.carve, a = a, axis = axis, radius = ra, deltaRadius = rb - ra,
                         colorA = s.ColorAt(j - 1), colorB = s.ColorAt(j),
                         inverseLengthSquared = 1 / Mathf.Max(axis.sqrMagnitude, 1e-10f) };
                     Bounds box = new Bounds(a, Vector3.zero);
@@ -193,6 +222,12 @@ namespace TiltBrush
                     Bounds ao = box;
                     ao.Expand(2 * reach);
                     box.Expand(2 * m_Limit);
+                    if (s.carve)
+                    {
+                        AddCut(m_Index, box, m_BucketSize, cap);
+                        if (reach > 0) { AddCut(m_Occluders, ao, m_AoBucketSize, cap); }
+                        continue;
+                    }
                     Vector3Int lo = Key(box.min), hi = Key(box.max);
                     if ((double)(hi.x - lo.x + 1) * (hi.y - lo.y + 1) * (hi.z - lo.z + 1) > 8192)
                     {
@@ -271,6 +306,12 @@ namespace TiltBrush
                 }
                 while (j < list.Count && list[j].stroke == id);
                 if (other >= limit + m_Blend) { continue; }
+                if (m_Strokes[id].carve)
+                {
+                    // Signed difference preserves the solid's pigment on the cut wall.
+                    d = Mathf.Max(d, -other);
+                    continue;
+                }
                 if (found && smooth && m_Blend > 0)
                 {
                     float t = Mathf.Clamp01(.5f + .5f * (d - other) / m_Blend);
@@ -415,6 +456,7 @@ namespace TiltBrush
             {
                 foreach (Stroke s in m_Strokes)
                 {
+                    if (s.carve) { continue; }
                     Quaternion? frame = null;
                     for (int j = 1; j < s.points.Length; ++j)
                     {
@@ -470,8 +512,17 @@ namespace TiltBrush
             float step, CancellationToken cancel, TileCache cache)
         {
             var partitions = new Dictionary<(ulong canvas, SketchGroupTag group, int rgb), List<Stroke>>();
+            Dictionary<(ulong, SketchGroupTag), List<Stroke>> cutters = null;
             foreach (Stroke stroke in strokes)
             {
+                if (stroke.carve)
+                {
+                    cutters ??= new Dictionary<(ulong, SketchGroupTag), List<Stroke>>();
+                    var scope = (stroke.canvas, stroke.group);
+                    if (!cutters.TryGetValue(scope, out var cuts)) { cutters.Add(scope, cuts = new List<Stroke>()); }
+                    cuts.Add(stroke);
+                    continue;
+                }
                 var key = Partition(stroke);
                 if (!partitions.TryGetValue(key, out var list))
                 {
@@ -487,6 +538,11 @@ namespace TiltBrush
                 if (!canvases.TryGetValue(id, out var canvas))
                 {
                     canvases.Add(id, canvas = new CanvasField());
+                }
+                // Subtract after the union even when a cutter was drawn first.
+                if (cutters != null && cutters.TryGetValue((id, pair.Key.group), out var cuts))
+                {
+                    pair.Value.AddRange(cuts);
                 }
                 var field = new ClayField(pair.Value, blend, reach, step, cancel, cache);
                 tiles += field.m_Tiles.Count;

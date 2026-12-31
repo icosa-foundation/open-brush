@@ -57,6 +57,7 @@ namespace TiltBrush
                 Exporting = true;
                 foreach (var surface in m_Published.Values)
                 {
+                    if (surface.mesh.vertexCount == 0) { continue; }
                     scope.Replace(surface.renderer.GetComponent<MeshFilter>(), ReadSurface(surface.mesh));
                 }
                 // Keep the source MeshFilters intact. Keep Strokes flushes and

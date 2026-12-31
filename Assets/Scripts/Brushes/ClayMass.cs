@@ -68,6 +68,7 @@ namespace TiltBrush
             var parents = new int[count];
             var boxes = new Bounds[count];
             var widths = new float[count];
+            List<int> cutters = null;
             int Root(int id)
             {
                 while (parents[id] != id)
@@ -83,11 +84,16 @@ namespace TiltBrush
                 token.ThrowIfCancellationRequested();
                 parents[i] = i;
                 boxes[i] = Extent(strokes[i], out widths[i]);
+                if (strokes[i].carve)
+                {
+                    (cutters ??= new List<int>()).Add(i);
+                    continue;
+                }
                 // At equal distances the smooth union subtracts blend/4. Two surfaces
                 // up to blend/2 apart can therefore form a neck without intersecting.
                 for (int j = 0; j < i; j++)
                 {
-                    if (strokes[i].canvas != strokes[j].canvas || Root(i) == Root(j)) { continue; }
+                    if (strokes[j].carve || strokes[i].canvas != strokes[j].canvas || Root(i) == Root(j)) { continue; }
                     float gap = .5f * Mathf.Max(widths[i], widths[j]);
                     var query = boxes[i];
                     query.Expand(2 * gap);
@@ -102,6 +108,7 @@ namespace TiltBrush
             var byRoot = new Dictionary<int, ClayMass>();
             for (int i = 0; i < count; i++)
             {
+                if (strokes[i].carve) { continue; }
                 int root = Root(i);
                 if (!byRoot.TryGetValue(root, out var mass))
                 {
@@ -114,7 +121,30 @@ namespace TiltBrush
                 mass.strokes.Add(strokes[i]);
                 mass.indices.Add(i);
             }
-            foreach (var mass in result) { mass.Step = Spacing(mass.m_Bounds); }
+            // A cutter can affect several solids without bridging them, changing
+            // their resolution, or owning a surface. Track it for cache invalidation.
+            foreach (var mass in result)
+            {
+                mass.Step = Spacing(mass.m_Bounds);
+                if (cutters == null) { continue; }
+                int solids = mass.indices.Count;
+                foreach (int i in cutters)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var cut = strokes[i];
+                    if (cut.canvas != mass.strokes[0].canvas) { continue; }
+                    var bounds = boxes[i];
+                    bounds.Expand(2 * mass.Blend);
+                    if (!bounds.Intersects(mass.m_Bounds)) { continue; }
+                    for (int j = 0; j < solids; ++j)
+                    {
+                        if (mass.strokes[j].group != cut.group || !bounds.Intersects(boxes[mass.indices[j]])) { continue; }
+                        mass.strokes.Add(cut);
+                        mass.indices.Add(i);
+                        break;
+                    }
+                }
+            }
             return result;
         }
 

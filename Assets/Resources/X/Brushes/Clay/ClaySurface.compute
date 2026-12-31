@@ -81,6 +81,7 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
     [loop] while (i < end)
     {
         Segment s = _Segments[i];
+        bool carve = (s.starts & 4u) != 0;
         if ((s.starts & 2u) != 0)
         {
             nearest = min(nearest, d);
@@ -109,6 +110,13 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
             if ((s.starts & 1u) != 0) break;
         }
         if (other >= limit + _Blend) continue;
+        // Cuts follow the positive strokes in each partition. The new wall
+        // keeps the underlying pigment. AO samples use the same difference.
+        if (carve)
+        {
+            d = max(d, -other);
+            continue;
+        }
         if (found)
         {
             float t = saturate(.5 + .5 * (d - other) / _Blend);
