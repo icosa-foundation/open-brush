@@ -10,12 +10,14 @@ namespace TiltBrush
     // RGB includes emission and can exceed alpha. No file-controlled allocation sizes.
     public static class MultiplaneThumbnail
     {
-        public const int Size = 128;
+        // The gallery uses the central 86%, leaving 275 pixels across the large tile.
+        public const int Size = 320;
+        private const int LegacySize = 128;
         public const int Layers = 16;
         private const int LayerBytes = Size * Size * 4;
         public const int ByteCount = LayerBytes * Layers;
-        private const int Magic = 0x3149504d;
-        private const int MaxCompressed = ByteCount + 4096;
+        private const int LegacyMagic = 0x3149504d; // MPI1, fixed at 128
+        private const int Magic = 0x3249504d; // MPI2, includes layer width
 
         public static bool IsSupported => SystemInfo.supports2DArrayTextures;
 
@@ -28,10 +30,11 @@ namespace TiltBrush
             using var writer = new BinaryWriter(result);
             writer.Write(Magic);
             writer.Write(0);
+            writer.Write(Size);
             using (var gzip = new GZipStream(result, System.IO.Compression.CompressionLevel.Fastest, true))
                 gzip.Write(pixels, 0, pixels.Length);
             result.Position = 4;
-            writer.Write(checked((int)result.Length - 8));
+            writer.Write(checked((int)result.Length - 12));
             return result.ToArray();
         }
 
@@ -41,13 +44,17 @@ namespace TiltBrush
             try
             {
                 using var reader = new BinaryReader(source, System.Text.Encoding.UTF8, true);
-                if (reader.ReadInt32() != Magic) return null;
+                int magic = reader.ReadInt32();
+                if (magic != Magic && magic != LegacyMagic) return null;
                 int length = reader.ReadInt32();
-                if (length < 18 || length > MaxCompressed) return null;
+                int size = magic == LegacyMagic ? LegacySize : reader.ReadInt32();
+                if (size != LegacySize && size != Size) return null;
+                int byteCount = size * size * 4 * Layers;
+                if (length < 18 || length > byteCount + 4096) return null;
                 var compressed = reader.ReadBytes(length);
                 if (compressed.Length != length || source.ReadByte() != -1) return null;
                 using var gzip = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
-                var pixels = new byte[ByteCount];
+                var pixels = new byte[byteCount];
                 for (int offset = 0; offset < pixels.Length;)
                 {
                     int read = gzip.Read(pixels, offset, pixels.Length - offset);
@@ -80,13 +87,15 @@ namespace TiltBrush
             Texture2DArray texture = null;
             try
             {
-                texture = new Texture2DArray(Size, Size, Layers, TextureFormat.RGBA32, true, true)
+                int size = pixels.Length == ByteCount ? Size : LegacySize;
+                int layerBytes = size * size * 4;
+                texture = new Texture2DArray(size, size, Layers, TextureFormat.RGBA32, true, true)
                 {
                     wrapMode = TextureWrapMode.Clamp,
                     filterMode = FilterMode.Bilinear
                 };
                 for (int i = 0; i < Layers; ++i)
-                    texture.SetPixelData(pixels, 0, i, i * LayerBytes);
+                    texture.SetPixelData(pixels, 0, i, i * layerBytes);
                 texture.Apply(true, true);
                 return texture;
             }
