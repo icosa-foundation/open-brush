@@ -1859,6 +1859,10 @@ MonoBehaviour:
     m_Key: BRUSH_CLAY
     m_Metadata:
       m_Items: []
+  - m_Id: 84512133847547905
+    m_Key: BRUSH_CLAY_CARVE
+    m_Metadata:
+      m_Items: []
   - m_Id: 81205898521403392
     m_Key: BRUSH_LOFTED
     m_Metadata:
