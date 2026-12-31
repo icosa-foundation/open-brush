@@ -402,7 +402,16 @@ namespace TiltBrush
             Array.Resize(ref points, n);
             Array.Resize(ref radii, n);
             if (colors != null) { Array.Resize(ref colors, n); }
-            return new ClayField.Stroke(points, radius, source.m_Color, group: source.Group,
+            // Selection temporarily puts strokes from multiple layers into one batch pool.
+            // Ignore stale previous canvases once the stroke is back on a normal layer.
+            var canvas = source.Canvas;
+            if (source.m_PreviousCanvas != null && App.Instance != null && App.Scene != null &&
+                canvas == App.Scene.SelectionCanvas)
+            {
+                canvas = source.m_PreviousCanvas;
+            }
+            return new ClayField.Stroke(points, radius, source.m_Color,
+                canvas: canvas ? EntityId.ToULong(canvas.GetEntityId()) : 0, group: source.Group,
                 radii: radii, pointColors: colors);
         }
 

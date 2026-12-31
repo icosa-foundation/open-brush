@@ -36,12 +36,12 @@ namespace TiltBrush
                 }
                 return true;
             }
-            // The fixtures use local canvas IDs. They represent canvas identity, not layer order.
-            public readonly int canvas;
+            // Runtime snapshots use the canvas entity ID. Fixtures use local IDs.
+            public readonly ulong canvas;
             public readonly SketchGroupTag group;
 
             public Stroke(Vector3[] points, float radius, Color32 color,
-                int canvas = 0, SketchGroupTag group = default, float[] radii = null,
+                ulong canvas = 0, SketchGroupTag group = default, float[] radii = null,
                 Color32[] pointColors = null)
             {
                 this.points = points;
@@ -73,7 +73,7 @@ namespace TiltBrush
         // batch. All other mutations discard the previous cache in ClayFusion.
         internal sealed class TileCache
         {
-            readonly Dictionary<((int, SketchGroupTag, int), Vector3Int),
+            readonly Dictionary<((ulong, SketchGroupTag, int), Vector3Int),
                 (int vertex, int vertices, int index, int indices)> m_Ranges = new();
             readonly List<Bounds> m_Changed = new();
             TileCache m_Previous;
@@ -113,7 +113,7 @@ namespace TiltBrush
                 }
             }
 
-            internal bool TryReuse((int, SketchGroupTag, int) key, Vector3Int tile)
+            internal bool TryReuse((ulong, SketchGroupTag, int) key, Vector3Int tile)
             {
                 if (m_Previous == null || !m_Previous.m_Ranges.TryGetValue((key, tile), out var span))
                 {
@@ -133,7 +133,7 @@ namespace TiltBrush
                 return true;
             }
 
-            internal void Record((int, SketchGroupTag, int) key, Vector3Int tile, int vertex, int index)
+            internal void Record((ulong, SketchGroupTag, int) key, Vector3Int tile, int vertex, int index)
             {
                 m_Ranges.Add((key, tile), (vertex, m_Geometry.NumVerts - vertex,
                     index, m_Geometry.m_Tris.Count - index));
@@ -444,7 +444,7 @@ namespace TiltBrush
             }
         }
 
-        static (int canvas, SketchGroupTag group, int rgb) Partition(Stroke stroke)
+        static (ulong canvas, SketchGroupTag group, int rgb) Partition(Stroke stroke)
         {
             // Tinting part of a stroke changes its pigment, never its fusion membership.
             Color32 c = stroke.color;
@@ -469,7 +469,7 @@ namespace TiltBrush
         static IEnumerable<CanvasField> Index(IList<Stroke> strokes, float blend, float reach,
             float step, CancellationToken cancel, TileCache cache)
         {
-            var partitions = new Dictionary<(int canvas, SketchGroupTag group, int rgb), List<Stroke>>();
+            var partitions = new Dictionary<(ulong canvas, SketchGroupTag group, int rgb), List<Stroke>>();
             foreach (Stroke stroke in strokes)
             {
                 var key = Partition(stroke);
@@ -479,11 +479,11 @@ namespace TiltBrush
                 }
                 list.Add(stroke);
             }
-            var canvases = new Dictionary<int, CanvasField>();
+            var canvases = new Dictionary<ulong, CanvasField>();
             int tiles = 0;
             foreach (var pair in partitions)
             {
-                int id = pair.Key.canvas;
+                ulong id = pair.Key.canvas;
                 if (!canvases.TryGetValue(id, out var canvas))
                 {
                     canvases.Add(id, canvas = new CanvasField());

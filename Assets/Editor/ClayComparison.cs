@@ -41,7 +41,7 @@ namespace TiltBrush
         }
 
         static LabStroke Curve(Func<float, Vector3> point, int count, float radius, Color32 color,
-            int canvas = 0, SketchGroupTag group = default)
+            ulong canvas = 0, SketchGroupTag group = default)
         {
             var points = new Vector3[count + 1];
             for (int i = 0; i <= count; ++i) { points[i] = point((float)i / count); }
@@ -64,7 +64,7 @@ namespace TiltBrush
                 strokes.Add(Curve(t => new Vector3(1.94f*t - .97f, -.31f + .25f*Mathf.Cos(5*t), 0),
                     32, .29f, coral, group: group));
                 strokes.Add(Curve(t => new Vector3(-.63f + .42f*t, .77f - 1.18f*t, -.06f),
-                    18, .235f, coral, split ? 1 : 0, example == Fixture.PartialGroup ? SketchGroupTag.None : group));
+                    18, .235f, coral, split ? 1UL : 0UL, example == Fixture.PartialGroup ? SketchGroupTag.None : group));
                 strokes.Add(Curve(t => new Vector3(.88f - .96f*t, .84f - 1.42f*t, -.26f),
                     24, .21f, ochre, group: group));
             }
