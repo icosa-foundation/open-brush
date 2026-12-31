@@ -9,6 +9,9 @@ namespace TiltBrush
     // uses the same rings and material to evaluate alternative ways of joining strokes.
     public sealed class ClayBrush : GeometryBrush
     {
+        [SerializeField] bool m_Carve;
+        internal bool Carve => m_Carve;
+
         const int Sides = 24;
         const int CapRings = 6;
 

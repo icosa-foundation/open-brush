@@ -112,7 +112,7 @@ namespace TiltBrush
         /// The pool is no longer usable after this.
         public void Destroy()
         {
-            if (Clay != null) { Clay.Shutdown(); }
+            Clay = null;
             m_owner = null;
 
             foreach (var batch in m_Batches)

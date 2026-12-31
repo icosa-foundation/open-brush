@@ -55,6 +55,7 @@ namespace TiltBrush
             try
             {
                 Exporting = true;
+                if (m_Pool == null) { return scope; }
                 foreach (var surface in m_Published.Values)
                 {
                     if (surface.mesh.vertexCount == 0) { continue; }

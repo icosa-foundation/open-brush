@@ -10,12 +10,12 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace TiltBrush
 {
-    // One display mesh per connected mass within this clay batch pool. The batches
+    // One display mesh per connected mass on this canvas. The batches
     // remain authoritative for picking, save, undo, transforms and playback.
     public sealed partial class ClayFusion : MonoBehaviour
     {
         static readonly int BakedVertices = Shader.PropertyToID("_ClayBakedVertices");
-        BatchPool m_Pool;
+        BatchPool m_Pool, m_CarvePool;
         // A stroke may move to another batch, and erasing an earlier stroke shifts
         // every subsequent index. Only keep a mesh for the same ordered inputs.
         sealed class Surface
@@ -56,23 +56,35 @@ namespace TiltBrush
         Material m_Material;
         bool m_Visible = true;
         MaterialPropertyBlock m_Properties;
-        float m_MinPressure, m_BakeAfter;
+        float m_MinPressure, m_CarveMinPressure, m_BakeAfter;
         bool m_Dirty;
         CancellationTokenSource m_Cancel;
         Task m_Bake;
 
-        internal static ClayFusion Create(BatchPool pool, BrushDescriptor descriptor)
+        internal static ClayFusion Create(BatchManager manager)
         {
-            var owner = pool.Owner.Canvas;
+            var owner = manager.Canvas;
             var root = new GameObject("Clay surface") { layer = owner.gameObject.layer };
             root.transform.SetParent(owner.transform, false);
             var fusion = root.AddComponent<ClayFusion>();
-            fusion.m_Pool = pool;
-            fusion.m_MinPressure = descriptor.PressureSizeMin(false);
-            fusion.m_Material = descriptor.Material;
             fusion.m_Properties = new MaterialPropertyBlock();
             fusion.enabled = false;
             return fusion;
+        }
+
+        internal void Attach(BatchPool pool, BrushDescriptor descriptor, bool carve)
+        {
+            if (carve)
+            {
+                m_CarvePool = pool;
+                m_CarveMinPressure = descriptor.PressureSizeMin(false);
+            }
+            else
+            {
+                m_Pool = pool;
+                m_MinPressure = descriptor.PressureSizeMin(false);
+                m_Material = descriptor.Material;
+            }
         }
 
         internal void SetVisibility(bool visible)
@@ -83,7 +95,7 @@ namespace TiltBrush
 
         internal void Invalidate(bool append = false)
         {
-            if (m_Pool == null) { return; }
+            if (m_Pool == null && m_CarvePool == null) { return; }
             // A command may invalidate several batches before assigning final stroke
             // references. Compare once in LateUpdate, before cancelling any work.
             m_Dirty = true;
@@ -99,20 +111,27 @@ namespace TiltBrush
             var changed = new HashSet<Stroke>();
             int added = 0;
             bool reordered = false;
-            foreach (var batch in m_Pool.m_Batches)
-            foreach (var subset in batch.m_Groups)
+            void Collect(BatchPool pool, float pressure, bool carve)
             {
-                var source = subset.m_Stroke;
-                if (!subset.m_Active || subset.m_VertLength == 0 || source?.m_ControlPoints == null) { continue; }
-                bool known = m_Inputs.TryGetValue(source, out var previous);
-                var data = known && !m_Resnapshot ? previous : Snapshot(source, m_MinPressure);
-                if (data.points.Length < 2) { continue; }
-                if (!known) { ++added; }
-                else if (m_Resnapshot && !previous.SameInput(data)) { changed.Add(source); }
-                if (order.Count >= m_Order.Count || m_Order[order.Count] != source) { reordered = true; }
-                order.Add(source);
-                inputs.Add(source, data);
+                if (pool == null) { return; }
+                foreach (var batch in pool.m_Batches)
+                foreach (var subset in batch.m_Groups)
+                {
+                    var source = subset.m_Stroke;
+                    if (!subset.m_Active || subset.m_VertLength == 0 || source?.m_ControlPoints == null) { continue; }
+                    bool known = m_Inputs.TryGetValue(source, out var previous);
+                    var data = known && !m_Resnapshot ? previous : Snapshot(source, pressure, carve);
+                    if (data.points.Length < 2) { continue; }
+                    if (!known) { ++added; }
+                    else if (m_Resnapshot && !previous.SameInput(data)) { changed.Add(source); }
+                    if (order.Count >= m_Order.Count || m_Order[order.Count] != source) { reordered = true; }
+                    order.Add(source);
+                    inputs.Add(source, data);
+                }
             }
+            Collect(m_Pool, m_MinPressure, false);
+            int solids = order.Count;
+            Collect(m_CarvePool, m_CarveMinPressure, true);
             m_Resnapshot = false;
 
             // Keep the other masses rendered, even during the debounce interval.
@@ -135,7 +154,7 @@ namespace TiltBrush
             m_LastChange = (added, changed.Count, m_Order.Count + added - order.Count);
             m_Order = order;
             m_Inputs = inputs;
-            m_Queued = order.Count > 0;
+            m_Queued = solids > 0;
             m_BakeAfter = Time.unscaledTime + .06f;
         }
 
@@ -143,6 +162,19 @@ namespace TiltBrush
         {
             m_Hidden.Clear();
             foreach (var surface in m_Published.Values) { m_Hidden.UnionWith(surface.members); }
+            // Keep the cutter's source geometry for picking, undo and persistence.
+            // The live stroke remains visible until it enters the batch.
+            if (m_CarvePool != null)
+            {
+                foreach (var batch in m_CarvePool.m_Batches)
+                {
+                    var renderer = batch.GetComponent<MeshRenderer>();
+                    renderer.GetPropertyBlock(m_Properties);
+                    m_Properties.SetFloat(BakedVertices, batch.Geometry.NumVerts);
+                    renderer.SetPropertyBlock(m_Properties);
+                }
+            }
+            if (m_Pool == null) { return; }
             foreach (var batch in m_Pool.m_Batches)
             {
                 int end = 0;
@@ -362,7 +394,7 @@ namespace TiltBrush
 
         // Mirror GeometryBrush position/pressure smoothing without retaining live
         // Stroke references on the worker. Use the stroke's canvas-local scale.
-        public static ClayField.Stroke Snapshot(Stroke source, float minimumPressure)
+        public static ClayField.Stroke Snapshot(Stroke source, float minimumPressure, bool carve = false)
         {
             var controls = source.m_ControlPoints;
             // Resolve overrides on the main thread, aligned with retained control points.
@@ -412,7 +444,7 @@ namespace TiltBrush
             }
             return new ClayField.Stroke(points, radius, source.m_Color,
                 canvas: canvas ? EntityId.ToULong(canvas.GetEntityId()) : 0, group: source.Group,
-                radii: radii, pointColors: colors);
+                radii: radii, pointColors: colors, carve: carve);
         }
 
 #if UNITY_EDITOR
@@ -438,6 +470,7 @@ namespace TiltBrush
         {
             m_Cancel?.Cancel();
             m_Pool = null;
+            m_CarvePool = null;
             enabled = false;
             gameObject.SetActive(false);
             Destroy(gameObject);
