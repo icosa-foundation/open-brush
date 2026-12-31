@@ -70,8 +70,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: dcc9d62f427ef0542bbce4040a9c05a0, type: 2}
   - {fileID: 11400000, guid: b9dcba9d92e64758a17907d97cb8a003, type: 2}
   - {fileID: 11400000, guid: 353f537ffc194835805260abd0953c13, type: 2}
-  - {fileID: 11400000, guid: f4ebf2c33cfb49af93f3f8deb302b6dd, type: 2}
   - {fileID: 11400000, guid: 9acc3b17b2114b158463a8c0850ad056, type: 2}
+  - {fileID: 11400000, guid: 71ef51e9b3904716af79ad79393d1785, type: 2}
   Environments: []
   Locales: []
-  CompatibilityBrushes: []
+  CompatibilityBrushes:
+  - {fileID: 11400000, guid: f4ebf2c33cfb49af93f3f8deb302b6dd, type: 2}
