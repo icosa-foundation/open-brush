@@ -9,8 +9,8 @@ namespace TiltBrush
     // uses the same rings and material to evaluate alternative ways of joining strokes.
     public sealed class ClayBrush : GeometryBrush
     {
-        [SerializeField] bool m_Carve;
-        internal bool Carve => m_Carve;
+        [SerializeField] ClayField.Operation m_Operation;
+        internal ClayField.Operation Operation => m_Operation;
 
         const int Sides = 24;
         const int CapRings = 6;
@@ -63,7 +63,7 @@ namespace TiltBrush
                     // One band per local diameter. Resume from the retained ring so
                     // pressure changes and smoothing never slide the preceding bands.
                     float phase = 1, nextPhase = 1;
-                    if (m_Carve)
+                    if (m_Operation != ClayField.Operation.Add)
                     {
                         phase = previous.HasGeometry ? m_geometry.m_Texcoord0.v4[k.iVert - 1].w : 0;
                         nextPhase = phase + k.length / (r0 + r1);

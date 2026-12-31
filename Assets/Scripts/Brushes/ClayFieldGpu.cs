@@ -100,8 +100,8 @@ namespace TiltBrush
                 {
                     throw new GridLimit("Clay GPU candidate budget exceeded.");
                 }
-                // Bits 0 and 1 mark stroke and partition boundaries. Bit 2 marks
-                // subtraction without widening the 48-byte segment.
+                // Bits 0 and 1 mark stroke and partition boundaries. High bits
+                // carry the operation without widening the 48-byte segment.
                 int previous = -1;
                 foreach (var cap in bucket)
                 {
@@ -109,7 +109,7 @@ namespace TiltBrush
                     {
                         a = cap.a, radius = cap.radius, axis = cap.axis, deltaRadius = cap.deltaRadius,
                         inverseLengthSquared = cap.inverseLengthSquared,
-                        starts = (previous < 0 ? 3u : previous != cap.stroke ? 1u : 0u) | (cap.carve ? 4u : 0u),
+                        starts = (previous < 0 ? 3u : previous != cap.stroke ? 1u : 0u) | ((uint)cap.operation << 2),
                         colorA = Pack(cap.colorA), colorB = Pack(cap.colorB)
                     });
                     previous = cap.stroke;

@@ -81,7 +81,7 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
     [loop] while (i < end)
     {
         Segment s = _Segments[i];
-        bool carve = (s.starts & 4u) != 0;
+        uint operation = s.starts >> 2; // ClayField.Operation
         if ((s.starts & 2u) != 0)
         {
             nearest = min(nearest, d);
@@ -91,6 +91,7 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
         // Match the CPU's operation order. A fused multiply-add can move a
         // lattice sample across zero and change which cells own triangles.
         precise float other = limit + _Blend;
+        precise float cutRadius = 0;
         float4 pigment = 0;
         [loop] while (true)
         {
@@ -103,6 +104,7 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
             if (distanceToSegment < other)
             {
                 other = distanceToSegment;
+                cutRadius = s.startRadius.w + t * s.axisDelta.w;
                 pigment = lerp(Unpack(s.colorA), Unpack(s.colorB), t);
             }
             if (++i == end) break;
@@ -112,9 +114,18 @@ float Field(float3 p, uint first, uint end, float limit, out float4 color)
         if (other >= limit + _Blend) continue;
         // Cuts follow the positive strokes in each partition. The new wall
         // keeps the underlying pigment. AO samples use the same difference.
-        if (carve)
+        if (operation != 0u)
         {
-            d = max(d, -other);
+            precise float cut = max(d, -other);
+            if (operation == 2u)
+            {
+                // Smooth maximum rounds the intersection only. Limit the
+                // rounding by the cutter radius at the closest pressure sample.
+                precise float width = min(_Blend, cutRadius);
+                precise float overlap = max(0, width - abs(d + other));
+                cut += .25 * overlap * overlap / max(width, 1e-8);
+            }
+            d = cut;
             continue;
         }
         if (found)

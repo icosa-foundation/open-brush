@@ -132,7 +132,7 @@ namespace TiltBrush
                     // Separate brush IDs for picking and persistence, one field for both operations.
                     if (m_Clay == null) { m_Clay = ClayFusion.Create(this); }
                     rNewPool.Clay = m_Clay;
-                    m_Clay.Attach(rNewPool, b.Brush, clay.Carve);
+                    m_Clay.Attach(rNewPool, b.Brush, clay.Operation);
                 }
                 foreach (string keyword in m_MaterialKeywords)
                 {

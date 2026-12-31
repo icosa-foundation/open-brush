@@ -12,6 +12,8 @@ namespace TiltBrush
     public sealed partial class ClayField
     {
         public enum Surface { Separate, BlendedNormals, Fused }
+        // Serialized on brush prefabs and packed into the GPU segment flags.
+        public enum Operation { Add = 0, Carve = 1, CarveSoft = 2 }
 
         public readonly struct Stroke
         {
@@ -19,14 +21,15 @@ namespace TiltBrush
             public readonly float radius;
             public readonly float[] radii;
             public readonly Color32 color;
-            public readonly bool carve;
+            public readonly Operation operation;
+            public bool carve => operation != Operation.Add;
             readonly Color32[] m_PointColors;
 
             public Color32 ColorAt(int index) => m_PointColors?[index] ?? color;
 
             internal bool SameInput(Stroke other)
             {
-                if (carve != other.carve || canvas != other.canvas || group != other.group ||
+                if (operation != other.operation || canvas != other.canvas || group != other.group ||
                     !color.Equals(other.color) || radius != other.radius ||
                     points.Length != other.points.Length) { return false; }
                 bool tinted = m_PointColors != null || other.m_PointColors != null;
@@ -44,7 +47,7 @@ namespace TiltBrush
 
             public Stroke(Vector3[] points, float radius, Color32 color,
                 ulong canvas = 0, SketchGroupTag group = default, float[] radii = null,
-                Color32[] pointColors = null, bool carve = false)
+                Color32[] pointColors = null, Operation operation = Operation.Add)
             {
                 this.points = points;
                 this.radius = radius;
@@ -53,7 +56,7 @@ namespace TiltBrush
                 m_PointColors = pointColors;
                 this.canvas = canvas;
                 this.group = group;
-                this.carve = carve;
+                this.operation = operation;
             }
         }
 
@@ -61,7 +64,7 @@ namespace TiltBrush
         sealed class Capsule
         {
             public int stroke;
-            public bool carve;
+            public Operation operation;
             public Color32 colorA, colorB;
             public Vector3 a, axis;
             public float inverseLengthSquared, radius, deltaRadius;
@@ -209,7 +212,7 @@ namespace TiltBrush
                     float rb = s.radii?[j] ?? s.radius;
                     Vector3 a = s.points[j - 1], b = s.points[j];
                     Vector3 axis = b - a;
-                    var cap = new Capsule { stroke = i, carve = s.carve, a = a, axis = axis, radius = ra, deltaRadius = rb - ra,
+                    var cap = new Capsule { stroke = i, operation = s.operation, a = a, axis = axis, radius = ra, deltaRadius = rb - ra,
                         colorA = s.ColorAt(j - 1), colorB = s.ColorAt(j),
                         inverseLengthSquared = 1 / Mathf.Max(axis.sqrMagnitude, 1e-10f) };
                     Bounds box = new Bounds(a, Vector3.zero);
@@ -284,6 +287,7 @@ namespace TiltBrush
             while (j < list.Count)
             {
                 int id = list[j].stroke;
+                float cutRadius = 0;
                 float other = float.MaxValue;
                 Color pigment = default;
                 do
@@ -301,15 +305,27 @@ namespace TiltBrush
                     if (distance < other)
                     {
                         other = distance;
+                        cutRadius = cap.radius + t * cap.deltaRadius;
                         if (needColor) { pigment = Color.Lerp(cap.colorA, cap.colorB, t); }
                     }
                 }
                 while (j < list.Count && list[j].stroke == id);
                 if (other >= limit + m_Blend) { continue; }
-                if (m_Strokes[id].carve)
+                var operation = m_Strokes[id].operation;
+                if (operation != Operation.Add)
                 {
                     // Signed difference preserves the solid's pigment on the cut wall.
-                    d = Mathf.Max(d, -other);
+                    float cut = Mathf.Max(d, -other);
+                    if (operation == Operation.CarveSoft)
+                    {
+                        float width = Mathf.Min(m_Blend, cutRadius);
+                        if (width > 0)
+                        {
+                            float overlap = Mathf.Max(0, width - Mathf.Abs(d + other));
+                            cut += .25f * overlap * overlap / width;
+                        }
+                    }
+                    d = cut;
                     continue;
                 }
                 if (found && smooth && m_Blend > 0)
