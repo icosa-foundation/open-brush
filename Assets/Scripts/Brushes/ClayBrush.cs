@@ -21,7 +21,7 @@ namespace TiltBrush
         {
             bUseColors = true,
             bUseNormals = true,
-            // xyz = material coordinates at creation, w = baked occlusion multiplier.
+            // xyz = material coordinates, w = occlusion on clay or band phase on a cutter.
             texcoord0 = new GeometryPool.TexcoordInfo { size = 4, semantic = GeometryPool.Semantic.Unspecified }
         };
 
@@ -60,8 +60,16 @@ namespace TiltBrush
                 {
                     float r0 = Mathf.Max(.0001f, PressuredSize(previous.smoothedPressure) * .5f);
                     float r1 = Mathf.Max(.0001f, PressuredSize(k.smoothedPressure) * .5f);
+                    // One band per local diameter. Resume from the retained ring so
+                    // pressure changes and smoothing never slide the preceding bands.
+                    float phase = 1, nextPhase = 1;
+                    if (m_Carve)
+                    {
+                        phase = previous.HasGeometry ? m_geometry.m_Texcoord0.v4[k.iVert - 1].w : 0;
+                        nextPhase = phase + k.length / (r0 + r1);
+                    }
                     k.qFrame = AppendSegment(m_geometry, previous.smoothedPos, k.smoothedPos,
-                        r0, r1, previous.color, k.color, previous.Frame, next);
+                        r0, r1, previous.color, k.color, previous.Frame, next, phase, nextPhase);
                 }
                 k.nVert = (ushort)(m_geometry.NumVerts - k.iVert);
                 k.nTri = (ushort)(m_geometry.m_Tris.Count / 3 - k.iTri);
@@ -70,14 +78,15 @@ namespace TiltBrush
         }
 
         public static Quaternion AppendSegment(GeometryPool g, Vector3 a, Vector3 b,
-            float ra, float rb, Color32 ca, Color32 cb, Quaternion? previous, Vector3 next)
+            float ra, float rb, Color32 ca, Color32 cb, Quaternion? previous, Vector3 next,
+            float phase = 1, float nextPhase = 1)
         {
             Vector3 direction = (b - a).normalized;
             Quaternion frame;
             if (!previous.HasValue)
             {
                 frame = Quaternion.FromToRotation(Vector3.forward, direction);
-                Cap(g, a, ra, ca, frame, -1);
+                Cap(g, a, ra, ca, frame, -1, phase);
             }
             else
             {
@@ -86,21 +95,21 @@ namespace TiltBrush
             Vector3 tangent = direction + next.normalized;
             if (tangent.sqrMagnitude < .001f) { tangent = direction; }
             frame = Quaternion.FromToRotation(frame * Vector3.forward, tangent) * frame;
-            Ring(g, b, rb, cb, frame, 0);
-            if (next.sqrMagnitude < 1e-10f) { Cap(g, b, rb, cb, frame, 1); }
+            Ring(g, b, rb, cb, frame, 0, nextPhase);
+            if (next.sqrMagnitude < 1e-10f) { Cap(g, b, rb, cb, frame, 1, nextPhase); }
             return frame;
         }
 
         static void Cap(GeometryPool g, Vector3 centre, float radius, Color32 color,
-            Quaternion frame, int sign)
+            Quaternion frame, int sign, float phase)
         {
             Vector3 axis = frame * Vector3.forward * sign;
             if (sign < 0)
             {
-                Vertex(g, centre, axis, radius, color);
+                Vertex(g, centre, axis, radius, color, phase);
                 for (int j = CapRings - 1; j >= 0; --j)
                 {
-                    Ring(g, centre, radius, color, frame, -j * Mathf.PI / (2 * CapRings),
+                    Ring(g, centre, radius, color, frame, -j * Mathf.PI / (2 * CapRings), phase,
                         j == CapRings - 1);
                 }
             }
@@ -108,10 +117,10 @@ namespace TiltBrush
             {
                 for (int j = 1; j < CapRings; ++j)
                 {
-                    Ring(g, centre, radius, color, frame, j * Mathf.PI / (2 * CapRings));
+                    Ring(g, centre, radius, color, frame, j * Mathf.PI / (2 * CapRings), phase);
                 }
                 int pole = g.NumVerts;
-                Vertex(g, centre, axis, radius, color);
+                Vertex(g, centre, axis, radius, color, phase);
                 for (int i = 0; i < Sides; ++i)
                 {
                     Triangle(g, pole, pole - Sides + i, pole - Sides + (i + 1) % Sides);
@@ -120,7 +129,7 @@ namespace TiltBrush
         }
 
         static void Ring(GeometryPool g, Vector3 centre, float radius, Color32 color,
-            Quaternion frame, float latitude, bool first = false)
+            Quaternion frame, float latitude, float phase, bool first = false)
         {
             int start = g.NumVerts;
             for (int i = 0; i < Sides; ++i)
@@ -129,7 +138,7 @@ namespace TiltBrush
                 float r = Mathf.Cos(latitude);
                 Vector3 n = frame * new Vector3(r * Mathf.Cos(theta), r * Mathf.Sin(theta),
                     Mathf.Sin(latitude));
-                Vertex(g, centre, n, radius, color);
+                Vertex(g, centre, n, radius, color, phase);
                 int a = start + i, b = start + (i + 1) % Sides;
                 if (first) { Triangle(g, start - 1, b, a); }
                 else
@@ -147,7 +156,7 @@ namespace TiltBrush
             g.m_Tris.Add(c);
         }
 
-        static void Vertex(GeometryPool g, Vector3 centre, Vector3 normal, float radius, Color32 color)
+        static void Vertex(GeometryPool g, Vector3 centre, Vector3 normal, float radius, Color32 color, float phase)
         {
             Vector3 p = centre + radius * normal;
             // Broad, deterministic unevenness follows the surface through the end caps.
@@ -156,7 +165,7 @@ namespace TiltBrush
             g.m_Vertices.Add(p);
             g.m_Normals.Add(normal);
             g.m_Colors.Add(color);
-            g.m_Texcoord0.v4.Add(new Vector4(p.x, p.y, p.z, 1));
+            g.m_Texcoord0.v4.Add(new Vector4(p.x, p.y, p.z, phase));
         }
     }
 }

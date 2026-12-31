@@ -45,7 +45,7 @@ MonoBehaviour:
   m_VolumeVelocityRangeMultiplier: 2
   m_AudioReactive: 0
   m_ButtonAudio: {fileID: 0}
-  m_Material: {fileID: 2100000, guid: 01ffd6fc121a4a4e8c77d7e0f98e8649, type: 2}
+  m_Material: {fileID: 2100000, guid: 68128c3eb21941dab3c565adbe9cf5bc, type: 2}
   m_TestingMaterial: {fileID: 0}
   m_OverlayMaterial: {fileID: 0}
   m_TextureAtlasV: 1
