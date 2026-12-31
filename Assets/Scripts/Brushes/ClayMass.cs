@@ -134,7 +134,7 @@ namespace TiltBrush
                     var cut = strokes[i];
                     if (cut.canvas != mass.strokes[0].canvas) { continue; }
                     var bounds = boxes[i];
-                    bounds.Expand(2 * mass.Blend);
+                    bounds.Expand(2 * cut.BlendScale * mass.Blend);
                     if (!bounds.Intersects(mass.m_Bounds)) { continue; }
                     for (int j = 0; j < solids; ++j)
                     {

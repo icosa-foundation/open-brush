@@ -12,8 +12,9 @@ namespace TiltBrush
     public sealed partial class ClayField
     {
         public enum Surface { Separate, BlendedNormals, Fused }
-        // Serialized on brush prefabs and packed into the GPU segment flags.
-        public enum Operation { Add = 0, Carve = 1, CarveSoft = 2 }
+        // Keep existing brush operations stable for saved sketches. The palette
+        // exposes the 1x and 3x cuts, while the original sharp cut is loadable.
+        public enum Operation { Add = 0, Carve = 1, CarveSoft = 2, CarveExtraSoft = 3 }
 
         public readonly struct Stroke
         {
@@ -23,6 +24,8 @@ namespace TiltBrush
             public readonly Color32 color;
             public readonly Operation operation;
             public bool carve => operation != Operation.Add;
+            // Match the multiplier in ClaySurface.compute, including the radius cap.
+            internal float BlendScale => operation == Operation.CarveExtraSoft ? 3f : 1f;
             readonly Color32[] m_PointColors;
 
             public Color32 ColorAt(int index) => m_PointColors?[index] ?? color;
@@ -115,7 +118,7 @@ namespace TiltBrush
                     Stroke s = strokes[i];
                     var bounds = new Bounds(s.points[0], Vector3.zero);
                     foreach (Vector3 point in s.points) { bounds.Encapsulate(point); }
-                    bounds.Expand(2 * (s.radius + margin));
+                    bounds.Expand(2 * (s.radius + margin + (s.BlendScale - 1) * blend));
                     m_Changed.Add(bounds);
                 }
             }
@@ -218,7 +221,8 @@ namespace TiltBrush
                     Bounds box = new Bounds(a, Vector3.zero);
                     box.Encapsulate(b);
                     // The surface needs one neighbour cell at tile boundaries.
-                    box.Expand(2 * (Mathf.Max(ra, rb) + blend + step));
+                    // Include the full rounding region in both surface and AO buckets.
+                    box.Expand(2 * (Mathf.Max(ra, rb) + s.BlendScale * blend + step));
                     Vector3Int min = Key(box.min), max = Key(box.max);
                     // Keep long AO rays out of the expensive surface grid. Both
                     // paths look up the bucket at the probe, not at the vertex.
@@ -310,15 +314,16 @@ namespace TiltBrush
                     }
                 }
                 while (j < list.Count && list[j].stroke == id);
-                if (other >= limit + m_Blend) { continue; }
+                float scale = m_Strokes[id].BlendScale;
+                if (other >= limit + scale * m_Blend) { continue; }
                 var operation = m_Strokes[id].operation;
                 if (operation != Operation.Add)
                 {
                     // Signed difference preserves the solid's pigment on the cut wall.
                     float cut = Mathf.Max(d, -other);
-                    if (operation == Operation.CarveSoft)
+                    if (operation == Operation.CarveSoft || operation == Operation.CarveExtraSoft)
                     {
-                        float width = Mathf.Min(m_Blend, cutRadius);
+                        float width = scale * Mathf.Min(m_Blend, cutRadius);
                         if (width > 0)
                         {
                             float overlap = Mathf.Max(0, width - Mathf.Abs(d + other));
