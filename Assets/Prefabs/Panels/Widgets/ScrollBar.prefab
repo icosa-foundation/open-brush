@@ -438,7 +438,7 @@ MonoBehaviour:
   m_ZAdjustHover: -0.02
   m_ZAdjustClick: 0.05
   m_HoverScale: 1.1
-  m_HoverBoxColliderGrow: 0.2
+  m_HoverBoxColliderGrow: 0.05
   m_AddOverlay: 0
   m_SelectionTexture: {fileID: 0}
   m_ScrollBar: {fileID: 410003}
@@ -603,7 +603,7 @@ MonoBehaviour:
   m_ZAdjustHover: -0.02
   m_ZAdjustClick: 0.05
   m_HoverScale: 1.1
-  m_HoverBoxColliderGrow: 0.2
+  m_HoverBoxColliderGrow: 0.05
   m_AddOverlay: 0
   m_SelectionTexture: {fileID: 0}
   m_ScrollBar: {fileID: 410003}
