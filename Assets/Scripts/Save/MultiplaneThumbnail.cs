@@ -1,0 +1,270 @@
+// Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
+using System;
+using System.IO;
+using System.IO.Compression;
+using UnityEngine;
+
+namespace TiltBrush
+{
+    // MPI1: 16 near-to-far 128x128 layers, bottom row first, premultiplied RGBA8.
+    // RGB includes emission and can exceed alpha. No file-controlled allocation sizes.
+    public static class MultiplaneThumbnail
+    {
+        public const int Size = 128;
+        public const int Layers = 16;
+        private const int LayerBytes = Size * Size * 4;
+        public const int ByteCount = LayerBytes * Layers;
+        private const int Magic = 0x3149504d;
+        private const int MaxCompressed = ByteCount + 4096;
+
+        public static bool Enabled => App.UserConfig.Flags.MultiplaneThumbnails &&
+            SystemInfo.supports2DArrayTextures;
+
+        // Only the managed codec and the archive reader run on worker threads.
+        public static byte[] Encode(byte[] pixels)
+        {
+            if (pixels == null || pixels.Length != ByteCount)
+                throw new ArgumentException(nameof(pixels));
+            using var result = new MemoryStream();
+            using var writer = new BinaryWriter(result);
+            writer.Write(Magic);
+            writer.Write(0);
+            using (var gzip = new GZipStream(result, CompressionLevel.Fastest, true))
+                gzip.Write(pixels, 0, pixels.Length);
+            result.Position = 4;
+            writer.Write(checked((int)result.Length - 8));
+            return result.ToArray();
+        }
+
+        public static byte[] Decode(Stream source)
+        {
+            if (source == null) return null;
+            try
+            {
+                using var reader = new BinaryReader(source, System.Text.Encoding.UTF8, true);
+                if (reader.ReadInt32() != Magic) return null;
+                int length = reader.ReadInt32();
+                if (length < 18 || length > MaxCompressed) return null;
+                var compressed = reader.ReadBytes(length);
+                if (compressed.Length != length || source.ReadByte() != -1) return null;
+                using var gzip = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
+                var pixels = new byte[ByteCount];
+                for (int offset = 0; offset < pixels.Length;)
+                {
+                    int read = gzip.Read(pixels, offset, pixels.Length - offset);
+                    if (read == 0) return null;
+                    offset += read;
+                }
+                return gzip.ReadByte() == -1 ? pixels : null;
+            }
+            catch (InvalidDataException) { return null; }
+            catch (IOException) { return null; }
+        }
+
+        internal static byte[] Read(DiskSceneFileInfo info)
+        {
+            try
+            {
+                using var stream = info.GetReadStream(TiltFile.FN_MULTIPLANE);
+                return Decode(stream);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Skipping optional thumbnail: {ex.Message}");
+                return null;
+            }
+        }
+
+        internal static Texture2DArray Upload(byte[] pixels)
+        {
+            if (pixels == null) return null;
+            Texture2DArray texture = null;
+            try
+            {
+                texture = new Texture2DArray(Size, Size, Layers, TextureFormat.RGBA32, true, true)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                for (int i = 0; i < Layers; ++i)
+                    texture.SetPixelData(pixels, 0, i, i * LayerBytes);
+                texture.Apply(true, true);
+                return texture;
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Object.Destroy(texture);
+                Debug.LogWarning($"Skipping optional thumbnail: {ex.Message}");
+                return null;
+            }
+        }
+
+        // Keep equal steps in disparity across the artwork. The two end slices
+        // also collect everything between the artwork and the camera clip planes.
+        public static float[] ClipPlanes(float near, float far, float first, float last)
+        {
+            float[] clips = new float[Layers + 1];
+            clips[0] = near;
+            clips[Layers] = far;
+            last = Mathf.Clamp(last, near, far);
+            first = Mathf.Clamp(first, Mathf.Max(near, last / 8f), last);
+            if (!(last > first * 1.001f)) return null;
+            for (int i = 1; i < Layers; ++i)
+                clips[i] = 1f / Mathf.Lerp(1f / first, 1f / last, (float)i / Layers);
+            return clips;
+        }
+
+        static float[] FindPlanes(Camera camera)
+        {
+            var frustum = GeometryUtility.CalculateFrustumPlanes(camera);
+            var forward = camera.transform.forward;
+            var extentAxis = new Vector3(Mathf.Abs(forward.x), Mathf.Abs(forward.y), Mathf.Abs(forward.z));
+            float first = camera.farClipPlane, last = camera.nearClipPlane;
+            foreach (var canvas in App.Scene.LayerCanvases)
+            {
+                if (canvas == null || !canvas.gameObject.activeInHierarchy) continue;
+                foreach (var renderer in canvas.GetComponentsInChildren<Renderer>())
+                {
+                    if (!renderer.enabled || (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0)
+                        continue;
+                    var bounds = renderer.bounds;
+                    if (!GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
+                    float centre = Vector3.Dot(forward, bounds.center - camera.transform.position);
+                    float radius = Vector3.Dot(extentAxis, bounds.extents);
+                    first = Mathf.Min(first, centre - radius);
+                    last = Mathf.Max(last, centre + radius);
+                }
+            }
+            return ClipPlanes(camera.nearClipPlane, camera.farClipPlane, first, last);
+        }
+
+        // The brush shaders don't all write meaningful alpha. Rendering against
+        // black gives premultiplied colour. White minus black gives transmission.
+        // Use the least clipped channel when an additive brush saturates a channel.
+        public static byte Opacity(Color32 black, Color32 white)
+        {
+            int transmission = Math.Max(white.r - black.r, Math.Max(white.g - black.g, white.b - black.b));
+            return (byte)(255 - Math.Max(0, transmission));
+        }
+
+        public sealed class Capture : IDisposable
+        {
+            readonly byte[] m_Pixels = new byte[ByteCount];
+            float[] m_Clips;
+            Texture2D m_Readback;
+            public byte[] Pixels { get; private set; }
+
+            public void Dispose()
+            {
+                if (m_Readback != null) UnityEngine.Object.Destroy(m_Readback);
+            }
+
+            // Restore all shared state before yielding, including on render failure.
+            public bool TrySlice(SaveIconTool tool, SaveIconTool.CameraRigState pose, int index)
+            {
+                try
+                {
+                    var previousPose = tool.CurrentCameraRigState;
+                    var rig = tool.CameraRig.gameObject;
+                    bool active = rig.activeSelf;
+                    bool selection = SelectionEffect.DisableSelectionEffects;
+                    var previousTarget = RenderTexture.active;
+                    try
+                    {
+                        rig.SetActive(true);
+                        tool.CurrentCameraRigState = pose;
+                        SelectionEffect.DisableSelectionEffects = true;
+                        return RenderSlice(tool.ScreenshotManager, index);
+                    }
+                    finally
+                    {
+                        RenderTexture.active = previousTarget;
+                        SelectionEffect.DisableSelectionEffects = selection;
+                        tool.CurrentCameraRigState = previousPose;
+                        rig.SetActive(active);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"Keeping flat thumbnail: {ex.Message}");
+                    return false;
+                }
+            }
+
+            bool RenderSlice(ScreenshotManager manager, int index)
+            {
+                var camera = manager.LeftEye;
+                if (index == 0)
+                {
+                    m_Clips = FindPlanes(camera);
+                    if (camera.orthographic || m_Clips == null) return false;
+                    m_Readback = new Texture2D(Size, Size, TextureFormat.RGBA32, false, true);
+                }
+                var near = camera.nearClipPlane;
+                var far = camera.farClipPlane;
+                var fov = camera.fieldOfView;
+                var clear = camera.clearFlags;
+                var background = camera.backgroundColor;
+                var target = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGB32,
+                    RenderTextureReadWrite.Linear);
+                try
+                {
+                    // Match GalleryIcon's central 86% crop and leave room to look around edges.
+                    float halfAngle = fov * Mathf.Deg2Rad * 0.5f;
+                    camera.fieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(halfAngle) / 0.86f);
+                    camera.nearClipPlane = m_Clips[index];
+                    camera.farClipPlane = m_Clips[index + 1];
+                    bool backdrop = index == Layers - 1;
+                    if (!backdrop)
+                    {
+                        camera.clearFlags = CameraClearFlags.SolidColor;
+                        camera.backgroundColor = Color.black;
+                    }
+                    var black = Render(manager, target);
+                    Color32[] white = null;
+                    if (!backdrop)
+                    {
+                        camera.backgroundColor = Color.white;
+                        white = Render(manager, target);
+                    }
+                    int offset = index * LayerBytes;
+                    for (int i = 0; i < black.Length; ++i)
+                    {
+                        var c = black[i];
+                        m_Pixels[offset++] = c.r;
+                        m_Pixels[offset++] = c.g;
+                        m_Pixels[offset++] = c.b;
+                        m_Pixels[offset++] = backdrop ? (byte)255 : Opacity(c, white[i]);
+                    }
+                    if (backdrop) Pixels = m_Pixels;
+                    return true;
+                }
+                finally
+                {
+                    camera.fieldOfView = fov;
+                    camera.nearClipPlane = near;
+                    camera.farClipPlane = far;
+                    camera.clearFlags = clear;
+                    camera.backgroundColor = background;
+                    RenderTexture.ReleaseTemporary(target);
+                }
+            }
+
+            Color32[] Render(ScreenshotManager manager, RenderTexture target)
+            {
+                var previous = RenderTexture.active;
+                try
+                {
+                    manager.RenderToTexture(target, includePostProcessing: false);
+                    RenderTexture.active = target;
+                    m_Readback.ReadPixels(new Rect(0, 0, Size, Size), 0, 0, false);
+                    return m_Readback.GetPixels32();
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                }
+            }
+        }
+    }
+}
