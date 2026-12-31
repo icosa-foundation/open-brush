@@ -254,7 +254,9 @@ namespace TiltBrush
                 var previous = RenderTexture.active;
                 try
                 {
-                    manager.RenderToTexture(target, includePostProcessing: false);
+                    // Resolve each ray in just one depth slice. Resolving MSAA separately
+                    // makes complementary half-covered slices composite to only 75% opacity.
+                    manager.RenderToTexture(target, includePostProcessing: false, requestedSamples: 1);
                     RenderTexture.active = target;
                     m_Readback.ReadPixels(new Rect(0, 0, Size, Size), 0, 0, false);
                     return m_Readback.GetPixels32();
