@@ -72,3 +72,18 @@ adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUN
 ```
 
 This tests two predefined entry points. Reopening a single entry reuses its player. Both processes share app storage, so this experiment does not establish safe concurrent writes.
+
+## Two volumes sharing one Unity player
+
+1. Use the same Viewer project and add `-SharedPlayer` to the `TwoPlayers.ps1` command. Install the resulting private diagnostic APK. It has a separate package ID from the two-player control.
+2. Launch A first. Wait for `OBVolumes: source=` in logcat, then launch B. The second Activity binds a distinct PICO scene root to a second volume on Unity's main thread. The child shares the first viewer's mesh and material, at 62% scale.
+3. Check that both tasks are visible, both `AppFormBridge: bindEntity` lines have the same PID and distinct UUIDs, and no `ECS VALIDATION ERROR` appears. Move the two windows independently.
+
+```text
+adb shell am start -W -n com.openbrush.spatialvolumes/com.unity3d.player.SpatialAdapterPlayerActivity --ef ob_y 0.10
+adb shell am start -W -n com.openbrush.spatialvolumes/com.unity3d.player.SecondVolumeActivity
+```
+
+This uses the private 6.3 adapter ABI. The second root is prepared during A's first mesh submission and retained for the test process lifetime. B requires A. Test separate files and closing A before relying on this approach for a viewer.
+
+For comparable measurements launch both variants with the above offset on A, one variant at a time, after stopping the previous diagnostic. Record device time immediately before each launch and compare with that window's `AppFormBridge: bindEntity` timestamp. This excludes time to first visible frame. Sum TOTAL PSS from `adb shell dumpsys meminfo <pid>` once per distinct player PID while both windows are awake and visible.

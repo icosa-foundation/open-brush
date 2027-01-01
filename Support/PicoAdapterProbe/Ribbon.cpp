@@ -77,14 +77,82 @@ struct ModelComponent {
     MeshResource getMesh();
     void setMesh(const MeshResource&);
 };
+#ifdef OB_TWO_VOLUMES
+struct Scene;
+struct Vector3f { float x, y, z; };
+struct TransformComponent {
+    uintptr_t data[2];
+    void setScale(const Vector3f&);
+};
+struct AppForm {
+    static void bindEntity(void*, unsigned long);
+    static void unbindEntity(void*);
+};
+#endif
 struct SceneEntity {
+#ifdef OB_TWO_VOLUMES
+    Scene* getScene() const;
+    unsigned long getEntityUUID() const;
+    SceneEntity createChild();
+    void setName(const char*);
+    void setEnabled(bool);
+    TransformComponent getOrAddTransformComponent();
+#endif
     uintptr_t data[3];
     bool isValid() const;
     ModelComponent getOrAddModelComponent();
 };
+#ifdef OB_TWO_VOLUMES
+struct Scene { SceneEntity createEntity(); };
+#endif
 }
 
 using namespace spatialpack;
+#ifdef OB_TWO_VOLUMES
+#include <jni.h>
+// Create a second scene root on the adapter thread. The Android activity only
+// needs its UUID and does not construct another Unity player.
+static unsigned long secondRoot;
+static void prepareVolume(SceneEntity& source, ModelComponent& model) {
+    if (__atomic_load_n(&secondRoot, __ATOMIC_ACQUIRE)) return;
+    auto scene = source.getScene();
+    if (!scene || model.getMaterialCount() < 1) return;
+    auto root = scene->createEntity();
+    if (!root.isValid()) return;
+    root.setName("OB second volume");
+    root.getOrAddTransformComponent();
+    auto child = root.createChild();
+    if (!child.isValid()) return;
+    child.setName("OB smaller sketch");
+    auto transform = child.getOrAddTransformComponent();
+    transform.setScale({.62f, .62f, .62f});
+    auto target = child.getOrAddModelComponent();
+    target.setMesh(model.getMesh());
+    target.setMaterial(model.getMaterial(0), 0);
+    child.setEnabled(true);
+    root.setEnabled(true);
+    auto id = root.getEntityUUID();
+    __android_log_print(ANDROID_LOG_INFO, "OBVolumes", "source=%lu root=%lu child=%lu mesh=%d materials=%d",
+        source.getEntityUUID(), id, child.getEntityUUID(), target.getMesh().isValid(), target.getMaterialCount());
+    __atomic_store_n(&secondRoot, id, __ATOMIC_RELEASE);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_unity3d_player_SecondVolumeActivity_bindVolume(JNIEnv*, jobject activity) {
+    auto id = __atomic_load_n(&secondRoot, __ATOMIC_ACQUIRE);
+    if (!id) return JNI_FALSE;
+    AppForm::bindEntity(activity, id);
+    __android_log_print(ANDROID_LOG_INFO, "OBVolumes", "bound root=%lu", id);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_unity3d_player_SecondVolumeActivity_unbindVolume(JNIEnv*, jobject activity) {
+    AppForm::unbindEntity(activity);
+    __android_log_print(ANDROID_LOG_INFO, "OBVolumes", "unbound");
+}
+#endif
+
 struct SceneGraphProxy {
     struct UidManager { SceneEntity getSceneEntity(int) const; };
 };
@@ -242,5 +310,8 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     data.wrotePositions = false;
     if (!attached.updateRawMeshVertexBuffer(0, writePositions, &data) || !data.wrotePositions) return -12;
     __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "Verified attached buffer uid=%d vertices=%u indices=%u", uid, vertices, indices);
+#ifdef OB_TWO_VOLUMES
+    prepareVolume(entity, model);
+#endif
     return 0;
 }
