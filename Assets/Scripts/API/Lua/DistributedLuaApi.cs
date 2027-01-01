@@ -344,8 +344,11 @@ namespace TiltBrush
         {
             string op = name switch
             {
-                "__mul" => "op_Multiply", "__div" => "op_Division",
-                "__add" => "op_Addition", "__sub" => "op_Subtraction", _ => null
+                "__mul" => "op_Multiply",
+                "__div" => "op_Division",
+                "__add" => "op_Addition",
+                "__sub" => "op_Subtraction",
+                _ => null
             };
             return op != null && m_Methods.TryGetValue(op, out var methods) ? Bind(null, methods) : null;
         }
