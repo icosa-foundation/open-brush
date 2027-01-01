@@ -165,6 +165,7 @@ namespace TiltBrush
 
         private void Refresh()
         {
+            m_SolidParameter = null;
             m_DisplayedRecipe = m_Target != null ? m_Target.m_PolyRecipe : null;
             m_Parameters = m_DisplayedRecipe != null
                 ? ProceduralShapes.GetParameters(m_DisplayedRecipe, EllipseEnabled) : new List<ProceduralShapes.Parameter>();
