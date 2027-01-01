@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -95,8 +95,15 @@ namespace TiltBrush
         }
 #endif
 
-        // Used for UnityGLTF imports
-        // Can be removed once we stop using EnsureCollectorExists
+        // Associates a runtime-imported material with its export description.
+        public void Add(Material unityMaterial, IExportableMaterial exportableMaterial)
+        {
+            if (unityMaterial == null) throw new ArgumentNullException(nameof(unityMaterial));
+            if (exportableMaterial == null) throw new ArgumentNullException(nameof(exportableMaterial));
+            m_MaterialToIem.Add(unityMaterial, exportableMaterial);
+        }
+
+        // Used for UnityGLTF imports; removable with EnsureCollectorExists.
         public void Add(Material unityMaterial)
         {
             TbtSettings.PbrMaterialInfo pbrInfo = TbtSettings.Instance.m_PbrOpaqueSingleSided;

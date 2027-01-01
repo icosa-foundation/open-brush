@@ -32,6 +32,13 @@ namespace TiltBrush
         // TODO: Non-metallic materials should generally use 0.02-0.05
         const float kRefimageMetallicFactor = 0;
 
+        private static bool IsModelContentExportable(ModelWidget widget, bool includeLocalMediaContent)
+        {
+            if (!widget.Model.AllowExport) return false;
+            return widget.Model.GetLocation().GetLocationType() != Model.Location.Type.LocalFile ||
+                (includeLocalMediaContent && App.Config.m_EnableReferenceModelExport);
+        }
+
         // -------------------------------------------------------------------------------------------- //
         // Public API
         // -------------------------------------------------------------------------------------------- //
@@ -54,23 +61,11 @@ namespace TiltBrush
             UnityEngine.Profiling.Profiler.EndSample();
 
             {
-                bool IsModelExportable(ModelWidget w)
-                {
-                    if (!w.Model.AllowExport) { return false; }
-                    if (w.Model.GetLocation().GetLocationType() == Model.Location.Type.LocalFile)
-                    {
-                        return includeLocalMediaContent && App.Config.m_EnableReferenceModelExport;
-                    }
-                    else
-                    {
-                        return true;
-                    }
-                }
                 UnityEngine.Profiling.Profiler.BeginSample("BuildModelMeshes");
                 // TODO: inactive ModelWidgets should be fixed in WidgetManager.
                 var (exportable, notExportable) = WidgetManager.m_Instance.ModelWidgets
                     .Where(w => w.Model != null && w.isActiveAndEnabled)
-                    .Partition(IsModelExportable);
+                    .Partition(w => IsModelContentExportable(w, includeLocalMediaContent));
                 BuildModelsAsModelMeshes(payload, exportable);
                 BuildEmptyXforms(payload, notExportable);
                 UnityEngine.Profiling.Profiler.EndSample();
@@ -488,6 +483,27 @@ namespace TiltBrush
                     // Acts like our AsScene[], AsCanvas[] accessors
                     var AsWidget = new TransformExtensions.RelativeAccessor(widget.transform);
 
+                    // Posed geometry belongs to the instance. Bake in renderer-local space
+                    // so the same transforms used for static meshes apply exactly once.
+                    int meshIndex = prefabObjs.Count;
+                    foreach (var renderer in widget.GetSkinnedMeshes())
+                    {
+                        if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy || !renderer.sharedMesh) continue;
+                        var baked = new Mesh();
+                        try
+                        {
+                            renderer.BakeMesh(baked);
+                            var brush = renderer.GetComponent<RigGarmentMesh>()?.brush;
+                            var geometry = GetPrefabGameObjMeshes(baked, widget.GetExportMaterials(renderer),
+                                payload, prefab, meshIndex++, brush: brush);
+                            AddMeshes(renderer.gameObject, geometry);
+                        }
+                        finally
+                        {
+                            UnityEngine.Object.Destroy(baked);
+                        }
+                    }
+
                     // Verify that it's okay to parallel-iterate over the prefab and instance gameObjs.
                     // It should be, unless one or the other has mucked with their m_MeshChildren.
                     MeshFilter[] instanceObjs = widget.GetMeshes();
@@ -502,8 +518,11 @@ namespace TiltBrush
                     // "prefab" and xforms, unique ids, etc from the "instance".
                     for (int objIndex = 0; objIndex < prefabObjs.Count; ++objIndex)
                     {
-                        PrefabGeometry[] prefabSubMeshes = prefabObjs[objIndex];
-                        GameObject instanceObj = instanceObjs[objIndex].gameObject;
+                        AddMeshes(instanceObjs[objIndex].gameObject, prefabObjs[objIndex]);
+                    }
+
+                    void AddMeshes(GameObject instanceObj, IEnumerable<PrefabGeometry> prefabSubMeshes)
+                    {
                         Matrix4x4 localXform = ExportUtils.ChangeBasis(AsWidget[instanceObj.transform], payload);
 
                         int objId = payload.idGenerator.GetIdFromInstanceId(instanceObj);
@@ -613,7 +632,8 @@ namespace TiltBrush
         //   meshIndex - the index of this Mesh within its owner "prefab"
         static IEnumerable<PrefabGeometry> GetPrefabGameObjMeshes(
             Mesh mesh, Material[] meshMaterials,
-            SceneStatePayload payload, Model prefab, int meshIndex, ImportMaterialCollector collector = null)
+            SceneStatePayload payload, Model prefab, int meshIndex, ImportMaterialCollector collector = null,
+            BrushDescriptor brush = null)
         {
             if (meshMaterials.Length != mesh.subMeshCount)
             {
@@ -621,8 +641,10 @@ namespace TiltBrush
             }
             string exportName = prefab.GetExportName();
 
-            IExportableMaterial[] exportableMaterials = meshMaterials.Select(
-                mat => collector != null ? collector.GetExportableMaterial(mat) : prefab.GetExportableMaterial(mat)).ToArray();
+            // Bound strokes use a brush material that was never part of the imported model.
+            IExportableMaterial[] exportableMaterials = meshMaterials.Select(mat =>
+                brush != null ? (IExportableMaterial)brush :
+                collector != null ? collector.GetExportableMaterial(mat) : prefab.GetExportableMaterial(mat)).ToArray();
             VertexLayout?[] layouts = exportableMaterials.Select(iem => iem?.VertexLayout).ToArray();
             // TODO(b/142396408)
             // Is it better to write color/texcoord that we don't need, just to satisfy the layout?

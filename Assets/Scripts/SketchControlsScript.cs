@@ -1953,7 +1953,7 @@ namespace TiltBrush
                 GrabWidget brushTarget = pinchBrushTarget != null && IsWidgetEligibleForGrab(pinchBrushTarget)
                     ? pinchBrushTarget
                     : panelOnBrush ? touchedRightHandPanel : m_BackupBrushGrabData?.m_WidgetScript;
-                if (brushTarget != null)
+                if (brushTarget != null && m_SketchSurfacePanel.ActiveTool.CanGrabWidget(brushTarget, InputManager.ControllerName.Brush))
                 {
                     m_PotentialGrabWidgetBrush = brushTarget;
 
@@ -2011,7 +2011,7 @@ namespace TiltBrush
                 GrabWidget wandTarget = pinchWandTarget != null && IsWidgetEligibleForGrab(pinchWandTarget)
                     ? pinchWandTarget
                     : panelOnWand ? touchedRightHandPanel : m_BackupWandGrabData?.m_WidgetScript;
-                if (wandTarget != null)
+                if (wandTarget != null && m_SketchSurfacePanel.ActiveTool.CanGrabWidget(wandTarget, InputManager.ControllerName.Wand))
                 {
                     m_PotentialGrabWidgetWand = wandTarget;
                     // Allow wand widget grab if brush grab failed.
@@ -4363,6 +4363,25 @@ namespace TiltBrush
             }
         }
 
+        IEnumerator LoadNativeImmCoroutine(string path, int chapterIndex)
+        {
+            NewSketch(fade: false);
+            SaveLoadScript.m_Instance.SetPreferredNewSketchFilenameFromPath(path);
+            NativeImmImport.Load(path, chapterIndex);
+            float loadStarted = Time.realtimeSinceStartup;
+            while (NativeImmImport.IsLoading)
+            {
+                if (Time.realtimeSinceStartup - loadStarted > 120f)
+                {
+                    Debug.LogError($"[OB_IMM_REVIEW_20261021] Native IMM load timed out: {path}");
+                    OutputWindowScript.m_Instance.AddNewLine(NativeImmStrings.Get("LOAD_TIMEOUT", "Native IMM load timed out."));
+                    NativeImmImport.Unload();
+                    yield break;
+                }
+                yield return null;
+            }
+        }
+
         private void SaveModel()
         {
 #if USD_SUPPORTED
@@ -5353,9 +5372,17 @@ namespace TiltBrush
                         Quill.PendingLoadOptions = null;
                         if (options != null && !string.IsNullOrEmpty(options.Path))
                         {
-                            NewSketch(fade: false);
-                            SaveLoadScript.m_Instance.SetPreferredNewSketchFilenameFromPath(options.Path);
-                            StartCoroutine(LoadQuillCoroutine(options.Path, options.ChapterIndex));
+                            if (options.NativeImm && !NativeImmImport.CanLoad(options.Path)) break;
+                            if (options.NativeImm)
+                                StartCoroutine(OverlayManager.m_Instance.RunInCompositor(
+                                    OverlayType.LoadSketch,
+                                    LoadNativeImmCoroutine(options.Path, options.ChapterIndex), 0.25f));
+                            else
+                            {
+                                NewSketch(fade: false);
+                                SaveLoadScript.m_Instance.SetPreferredNewSketchFilenameFromPath(options.Path);
+                                StartCoroutine(LoadQuillCoroutine(options.Path, options.ChapterIndex));
+                            }
                         }
                     }
                     break;
@@ -5650,8 +5677,12 @@ namespace TiltBrush
             return false;
         }
 
+        public int SketchGeneration { get; private set; }
+
         public void NewSketch(bool fade)
         {
+            ++SketchGeneration;
+            NativeImmImport.Unload();
             bool keepSceneTransform = m_DisableWorldGrabbing;
             LightsControlScript.m_Instance.DiscoMode = false;
             m_WidgetManager.FollowingPath = false;

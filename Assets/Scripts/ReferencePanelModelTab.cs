@@ -13,6 +13,8 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 namespace TiltBrush
@@ -31,6 +33,405 @@ namespace TiltBrush
                 var model = ModelCatalog.m_Instance.GetModelAtIndex(iCatalog);
                 ModelButton.SetPreset(model, iCatalog);
             }
+        }
+
+        [SerializeField] private GameObject m_ModelControls;
+        [SerializeField] private BoxCollider m_ModelControlsCollider;
+        [SerializeField] private ModelPositionSlider m_Scrubber;
+        [SerializeField] private ActionToggleButton m_LoopToggle;
+        [SerializeField] private ActionToggleButton m_SpatialBlendToggle;
+        [SerializeField] private TextMeshPro m_PlaybackTime;
+        [SerializeField] private GameObject m_ChapterControls;
+        [SerializeField] private TextMeshPro m_ChapterLabel;
+        [SerializeField] private GameObject m_ViewpointControls;
+        [SerializeField] private TextMeshPro m_ViewpointLabel;
+        [SerializeField] private ActionButton m_ConvertToEditable;
+        [SerializeField] private ActionButton m_ImportSkydome;
+        [SerializeField] private ModelPathLabel m_ModelPath;
+        [SerializeField] private GameObject m_PlaybackButtonsRoot;
+        [SerializeField] private BaseButton m_PlayPauseButton;
+        [SerializeField] private Texture2D m_PlayTexture;
+        [SerializeField] private Texture2D m_PauseTexture;
+        [SerializeField] private FloatPropertySlider m_VolumeSlider;
+        [SerializeField] private float m_ModelSkipTime = 10f;
+
+        private ModelWidget m_SelectedModelWidget;
+        private bool m_FlyoutActive;
+        private BaseButton[] m_PlaybackButtons = new BaseButton[0];
+        private float? m_PendingVolume;
+        [SerializeField] private GameObject m_RigControls;
+        [SerializeField] private GameObject m_PoseLibrary;
+        [SerializeField] private GameObject m_BoneControls;
+        [SerializeField] private GameObject m_FrameSteps;
+        [SerializeField] private GameObject m_SkinControls;
+
+        internal enum Mode { None, Library, Bones, Skin, Audio }
+        private RigModeControls m_ModeButtons;
+        private RigPoseControls m_Library;
+        internal Mode CurrentMode { get; private set; }
+        private (bool rigged, bool path) m_RigLayout;
+        private readonly Dictionary<Transform, (Vector3 position, Vector3 scale)> m_DefaultLayout = new();
+        private bool m_ConvertingImm;
+        private bool? m_PlaybackIconShowingPause;
+        private ModelPlaybackController SelectedPlayback => m_SelectedModelWidget != null &&
+            m_SelectedModelWidget.gameObject.activeInHierarchy ? m_SelectedModelWidget.Playback : null;
+
+        [System.Reflection.Obfuscation(Exclude = true)]
+        public bool SelectedModelIsPlaying
+        {
+            get => SelectedPlayback != null && SelectedPlayback.Playing;
+            set
+            {
+                var playback = SelectedPlayback;
+                if (playback == null || !playback.Initialized || playback.IsRestoring) return;
+                if (value) playback.Play(); else playback.Pause();
+            }
+        }
+
+        [System.Reflection.Obfuscation(Exclude = true)]
+        public float SelectedModelVolume
+        {
+            get => m_PendingVolume ?? SelectedPlayback?.Volume ?? 0;
+            set
+            {
+                var playback = SelectedPlayback;
+                if (playback == null || !playback.Initialized || !playback.HasAudio) return;
+                m_PendingVolume = Mathf.Clamp01(value);
+                ApplyPendingVolume();
+            }
+        }
+
+        public override void InitTab()
+        {
+            base.InitTab();
+            if (m_ModelControls != null)
+                m_PlaybackButtons = Array.FindAll(m_ModelControls.GetComponentsInChildren<BaseButton>(true),
+                    button => !m_RigControls || !button.transform.IsChildOf(m_RigControls.transform));
+            HideFlyout();
+        }
+
+        public void OnModelWidgetActivated(ModelWidget widget)
+        {
+            var lab = RigLab.Instance;
+            bool returning = m_SelectedModelWidget == widget;
+            if (returning && m_FlyoutActive) return;
+            m_FlyoutActive = true;
+            if (lab) lab.ActivateModel(widget);
+            if (!returning) CurrentMode = Mode.None;
+            m_SelectedModelWidget = widget;
+            m_PendingVolume = null;
+            if (m_Scrubber != null) m_Scrubber.ModelWidget = widget;
+            RefreshModelControls();
+        }
+
+        internal void ShowPoses()
+        {
+            var lab = RigLab.Instance;
+            if (!lab || !lab.IsActiveRig(m_SelectedModelWidget) || !lab.CanRetarget) return;
+            SetMode(Mode.Library);
+            if (m_Library && m_Library.isActiveAndEnabled) m_Library.ShowPoses();
+        }
+
+        internal void SetMode(Mode mode)
+        {
+            CurrentMode = mode;
+            RefreshModelControls();
+        }
+
+        internal override void HideFlyout()
+        {
+            m_FlyoutActive = false;
+            if (m_ModelControls) m_ModelControls.SetActive(false);
+        }
+
+        internal override void UpdateFlyout()
+        {
+            ApplyPendingVolume();
+            RefreshModelControls();
+        }
+
+        private void ApplyPendingVolume()
+        {
+            var playback = SelectedPlayback;
+            if (!m_PendingVolume.HasValue || playback == null || !playback.Initialized || playback.IsRestoring) return;
+            float volume = m_PendingVolume.Value;
+            m_PendingVolume = null;
+            playback.SetVolume(volume);
+        }
+
+        private void RefreshModelControls()
+        {
+            var playback = SelectedPlayback;
+            var lab = RigLab.Instance;
+            bool rigged = m_RigControls && lab && lab.IsActiveRig(m_SelectedModelWidget);
+            bool poses = rigged && lab.CanRetarget;
+            bool library = poses || (m_RigControls && playback != null && playback.EmbeddedClipCount > 0);
+            bool hasTabs = rigged || library;
+            bool audio = playback != null && playback.HasAudio;
+            if (CurrentMode == Mode.None || (CurrentMode == Mode.Library && !library) ||
+                ((CurrentMode == Mode.Bones || CurrentMode == Mode.Skin) && !rigged) || (CurrentMode == Mode.Audio && !audio))
+            {
+                CurrentMode = library ? Mode.Library : rigged ? Mode.Bones : audio ? Mode.Audio : Mode.None;
+            }
+            bool supported = playback != null && playback.Initialized &&
+                (playback.Document != null || playback.Length > 0);
+            if (m_RigControls)
+            {
+                m_RigControls.SetActive(hasTabs);
+                m_PoseLibrary.SetActive(library && CurrentMode == Mode.Library);
+                m_BoneControls.SetActive(rigged && CurrentMode == Mode.Bones);
+                m_SkinControls.SetActive(rigged && CurrentMode == Mode.Skin);
+                m_FrameSteps.SetActive(hasTabs && supported);
+            }
+            bool available = supported && !playback.IsRestoring;
+            bool brokenApart = m_SelectedModelWidget != null && m_SelectedModelWidget.gameObject.activeInHierarchy &&
+                m_SelectedModelWidget.Model != null && !string.IsNullOrEmpty(m_SelectedModelWidget.Subtree);
+            if (m_RigControls) SetRigLayout(hasTabs, hasTabs && brokenApart);
+            if (m_ModelControls != null) m_ModelControls.SetActive(m_FlyoutActive && (supported || brokenApart || hasTabs));
+            if (hasTabs && m_RigControls.activeInHierarchy)
+            {
+                if (!m_ModeButtons) m_ModeButtons = m_RigControls.GetComponent<RigModeControls>();
+                m_ModeButtons.Refresh(CurrentMode, library, rigged, audio);
+                if (m_PoseLibrary.activeInHierarchy)
+                {
+                    if (!m_Library) m_Library = m_PoseLibrary.GetComponent<RigPoseControls>();
+                    m_Library.Bind(playback, poses);
+                }
+            }
+            if (m_Scrubber != null) m_Scrubber.gameObject.SetActive(supported);
+            if (m_PlaybackButtonsRoot != null) m_PlaybackButtonsRoot.SetActive(supported);
+            if (m_PlayPauseButton != null && m_PlayPauseButton.gameObject.activeInHierarchy)
+            {
+                bool playing = supported && playback.Playing;
+                if (m_PlaybackIconShowingPause != playing)
+                {
+                    m_PlayPauseButton.SetButtonTexture(playing ? m_PauseTexture : m_PlayTexture);
+                    m_PlaybackIconShowingPause = playing;
+                }
+            }
+            if (m_ModelPath != null)
+            {
+                m_ModelPath.gameObject.SetActive(brokenApart);
+                if (brokenApart) m_ModelPath.SetModel(m_SelectedModelWidget.Model, m_SelectedModelWidget.Subtree);
+            }
+            foreach (var button in m_PlaybackButtons)
+                if (button != null) button.SetButtonAvailable(available);
+            RefreshImmNavigation(playback, supported, available);
+            RefreshPlaybackTime(playback, supported);
+            bool showAudio = CurrentMode == Mode.Audio && audio && playback.Initialized;
+            if (m_VolumeSlider != null) m_VolumeSlider.gameObject.SetActive(showAudio);
+            if (m_SpatialBlendToggle != null)
+            {
+                m_SpatialBlendToggle.gameObject.SetActive(showAudio && playback.CanSpatializeAudio);
+                if (showAudio && playback.CanSpatializeAudio &&
+                    m_SpatialBlendToggle.ToggleState != (playback.SpatialBlend > 0))
+                    m_SpatialBlendToggle.ToggleState = playback.SpatialBlend > 0;
+            }
+            if (m_LoopToggle != null)
+            {
+                m_LoopToggle.gameObject.SetActive(supported && playback.CanLoop);
+                if (supported && playback.CanLoop && m_LoopToggle.ToggleState != playback.Loop)
+                    m_LoopToggle.ToggleState = playback.Loop;
+            }
+        }
+
+        private void RefreshImmNavigation(ModelPlaybackController playback, bool supported, bool available)
+        {
+            bool native = supported && playback.Document != null;
+            if (m_ConvertToEditable != null)
+            {
+                m_ConvertToEditable.gameObject.SetActive(native);
+                m_ConvertToEditable.SetButtonAvailable(native && available && !m_ConvertingImm);
+            }
+            if (m_ImportSkydome != null)
+            {
+                m_ImportSkydome.gameObject.SetActive(native);
+                m_ImportSkydome.SetButtonAvailable(native && available);
+            }
+            if (m_ChapterControls != null) m_ChapterControls.SetActive(native && playback.ChapterCount > 1);
+            if (native && m_ChapterLabel != null)
+            {
+                string label = NativeImmStrings.Chapter(playback.Chapter + 1, playback.ChapterCount);
+                if (m_ChapterLabel.text != label) m_ChapterLabel.text = label;
+            }
+            int index = -1;
+            int count = 0;
+            if (native) playback.GetViewpointNavigationState(out index, out count);
+            if (m_ViewpointControls != null) m_ViewpointControls.SetActive(native && count > 0);
+            if (native && m_ViewpointLabel != null)
+            {
+                string label = NativeImmStrings.Viewpoint(index, count);
+                if (m_ViewpointLabel.text != label) m_ViewpointLabel.text = label;
+            }
+            foreach (var button in m_PlaybackButtons)
+                if (button is ModelImmNavigationButton navigation && navigation.IsViewpoint)
+                    button.SetButtonAvailable(available && count > 0 && (!navigation.MovesToViewpoint || index >= 0));
+        }
+
+        public void CycleChapter(int direction)
+        {
+            var playback = SelectedPlayback;
+            if (playback == null || !playback.Initialized || playback.IsRestoring || playback.ChapterCount < 2) return;
+            playback.SetChapter((playback.Chapter + direction + playback.ChapterCount) % playback.ChapterCount);
+        }
+
+        public void CycleViewpoint(int direction)
+        {
+            var playback = SelectedPlayback;
+            if (playback == null || !playback.Initialized || playback.IsRestoring || playback.Document == null) return;
+            playback.CycleViewpoint(direction);
+            RefreshModelControls();
+        }
+
+        public void MoveToSelectedViewpoint()
+        {
+            var playback = SelectedPlayback;
+            if (playback == null || !playback.Initialized || playback.IsRestoring || playback.Document == null) return;
+            playback.GetViewpointNavigationState(out int index, out _);
+            if (index < 0) return;
+            try { playback.NavigateToSelectedViewpoint(); }
+            catch (InvalidOperationException error) { OutputWindowScript.Error(error.Message); }
+            RefreshModelControls();
+        }
+
+        public void ConvertSelectedImmToEditable()
+        {
+            var playback = SelectedPlayback;
+            if (m_ConvertingImm || playback == null || playback.Document == null || playback.IsRestoring) return;
+            var widget = m_SelectedModelWidget;
+            var native = widget.GetComponentInChildren<NativeImmReference>();
+            if (native == null) return;
+            m_ConvertingImm = true;
+            if (m_ConvertToEditable != null) m_ConvertToEditable.SetButtonAvailable(false);
+            // The overlay owns the coroutine so closing the media panel cannot
+            // interrupt its fade or leave the conversion's busy state behind.
+            OverlayManager.m_Instance.StartCoroutine(ConvertImmInCompositor(widget, native.SourcePath));
+        }
+
+        private System.Collections.IEnumerator ConvertImmInCompositor(ModelWidget widget, string sourcePath)
+        {
+            try
+            {
+                yield return OverlayManager.m_Instance.RunInCompositor(
+                    OverlayType.LoadGeneric, () =>
+                    {
+                        // The selection can change during the fade; convert only
+                        // the model whose button was pressed, if it is still ready.
+                        if (widget == null || !widget.gameObject.activeInHierarchy ||
+                            widget.Playback.Document == null || widget.Playback.IsRestoring) return;
+                        try
+                        {
+                            Quill.Load(sourcePath, replaceNativeWidget: widget);
+                        }
+                        catch (Exception error)
+                        {
+                            Debug.LogError($"[OB_IMM_EDITABLE_COMPOSITOR_20261113] Conversion failed: {error}");
+                            OutputWindowScript.Error(NativeImmStrings.Get("CONVERT_FAILED", "Could not convert the current IMM frame to editable strokes."));
+                        }
+                    }, fadeDuration: 0.25f);
+            }
+            finally
+            {
+                m_ConvertingImm = false;
+                if (this != null) RefreshModelControls();
+            }
+        }
+
+        public void ImportSelectedImmSkydome()
+        {
+            var playback = SelectedPlayback;
+            if (playback == null || playback.Document == null || playback.IsRestoring) return;
+            try
+            {
+                if (!Quill.ImportNativeImmSkydome(m_SelectedModelWidget))
+                    OutputWindowScript.m_Instance.AddNewLine(NativeImmStrings.Get("NO_SKYDOME", "No visible skydome at the current IMM frame."));
+            }
+            catch (Exception error)
+            {
+                Debug.LogError($"[OB_IMM_SKYDOME_20261111] Import failed: {error}");
+                OutputWindowScript.Error(NativeImmStrings.Get("SKYDOME_FAILED", "Could not import the IMM skydome."));
+            }
+        }
+
+        private void RefreshPlaybackTime(ModelPlaybackController playback, bool supported)
+        {
+            if (m_PlaybackTime == null) return;
+            m_PlaybackTime.gameObject.SetActive(supported);
+            if (!supported) return;
+            double length = playback.Length;
+            double time = Math.Max(0, Math.Min(m_Scrubber != null ? m_Scrubber.TargetTime : playback.TargetTime, length));
+            string label = $"{FormatPlaybackTime(time)} / {FormatPlaybackTime(length)}";
+            if (m_PlaybackTime.text != label) m_PlaybackTime.text = label;
+        }
+
+        private static string FormatPlaybackTime(double seconds)
+        {
+            var time = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            return time.TotalHours >= 1
+                ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}.{time.Milliseconds / 100}"
+                : $"{(int)time.TotalMinutes}:{time.Seconds:00}.{time.Milliseconds / 100}";
+        }
+
+        private void SetRigLayout(bool rigged, bool path)
+        {
+            if (m_RigLayout == (rigged, path)) return;
+            m_RigLayout = (rigged, path);
+            void Place(Transform target, float x, float y, float scale = 1)
+            {
+                if (!target) return;
+                if (!m_DefaultLayout.TryGetValue(target, out var original))
+                {
+                    original = (target.localPosition, target.localScale);
+                    m_DefaultLayout.Add(target, original);
+                }
+                target.localPosition = rigged ? new Vector3(x, y, original.position.z) : original.position;
+                target.localScale = original.scale * (rigged ? scale : 1);
+            }
+
+            // Leave a header for the path of a separated model part. Scale the whole
+            // rig group uniformly so its captions, buttons and hit areas stay aligned.
+            Place(m_RigControls.transform, 0, path ? -.084f : 0, path ? .9f : 1);
+            Place(m_PlaybackTime.transform, 0, path ? -.335f : -.3f);
+            Place(m_Scrubber.transform, 0, -.522f);
+            // The transport shares its row with Save on the left and Loop on the right.
+            Place(m_PlaybackButtonsRoot.transform, -.05f, -.79f, .83f);
+            Place(m_LoopToggle.transform, .36f, -.79f);
+            Place(m_VolumeSlider.transform, 0, .15f);
+            Place(m_SpatialBlendToggle.transform, -.18f, .43f);
+        }
+
+        public override bool RaycastAgainstMeshCollider(Ray ray, out RaycastHit hitInfo, float dist)
+        {
+            if (base.RaycastAgainstMeshCollider(ray, out hitInfo, dist)) return true;
+            return m_ModelControls != null && m_ModelControls.activeInHierarchy &&
+                m_ModelControlsCollider != null && m_ModelControlsCollider.Raycast(ray, out hitInfo, dist);
+        }
+
+        [System.Reflection.Obfuscation(Exclude = true)]
+        public void SkipBack() => Skip(-m_ModelSkipTime);
+
+        [System.Reflection.Obfuscation(Exclude = true)]
+        public void SkipForward() => Skip(m_ModelSkipTime);
+
+        private void Skip(float seconds)
+        {
+            var playback = SelectedPlayback;
+            if (playback == null || !playback.Initialized || playback.IsRestoring || m_Scrubber == null) return;
+            m_Scrubber.RequestSeek(m_Scrubber.TargetTime + seconds);
+        }
+
+        public void HandleLoopToggle(ActionToggleButton button)
+        {
+            var playback = SelectedPlayback;
+            if (playback != null && playback.Initialized && playback.CanLoop && !playback.IsRestoring)
+                playback.SetLoop(button.ToggleState);
+        }
+
+        public void HandleSpatialBlendToggle(ActionToggleButton button)
+        {
+            var playback = SelectedPlayback;
+            if (playback != null && playback.Initialized && playback.CanSpatializeAudio && !playback.IsRestoring)
+                playback.SetSpatialBlend(button.ToggleState ? 1f : 0f);
         }
 
         private int m_LastPageIndexForLoad = -1;

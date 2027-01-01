@@ -36,6 +36,8 @@ namespace TiltBrush
         [SerializeField] private TextMeshPro m_InfoText;
         [SerializeField] private GameObject m_AddMediaButton;
         private ReferencePanelTab m_CurrentTab;
+        private ReferencePanelTab m_FlyoutTab;
+        private BaseSlider[] m_Sliders;
         private int m_EnabledCount = 0;
         private string[] m_CurrentSubdirectories;
         private bool m_FolderNavButtonsNeedUpdate;
@@ -116,6 +118,7 @@ namespace TiltBrush
             RefreshCatalogIfRequested();
 
             m_CurrentTab.UpdateTab();
+            m_FlyoutTab?.UpdateFlyout();
             if (m_RefreshingSpinner != null)
             {
                 m_RefreshingSpinner.SetActive(m_CurrentTab != null && m_CurrentTab.Catalog.IsScanning);
@@ -172,6 +175,11 @@ namespace TiltBrush
         {
             base.Awake();
             AndroidDirectStorage.Refreshed += OnStorageRefreshed;
+            m_Sliders = GetComponentsInChildren<BaseSlider>(true);
+            App.Switchboard.ImageWidgetActivated += OnMediaActivated;
+            App.Switchboard.VideoWidgetActivated += OnMediaActivated;
+            App.Switchboard.SoundClipWidgetActivated += OnMediaActivated;
+            App.Switchboard.ModelWidgetActivated += OnMediaActivated;
             foreach (var tab in m_Tabs)
             {
                 tab.InitTab();
@@ -186,9 +194,43 @@ namespace TiltBrush
         protected void OnDestroy()
         {
             AndroidDirectStorage.Refreshed -= OnStorageRefreshed;
+            if (App.Switchboard != null)
+            {
+                App.Switchboard.ImageWidgetActivated -= OnMediaActivated;
+                App.Switchboard.VideoWidgetActivated -= OnMediaActivated;
+                App.Switchboard.SoundClipWidgetActivated -= OnMediaActivated;
+                App.Switchboard.ModelWidgetActivated -= OnMediaActivated;
+            }
             foreach (var tab in m_Tabs)
             {
                 tab.Catalog.CatalogChanged -= OnCatalogChanged;
+            }
+        }
+
+        private void OnMediaActivated(MediaWidget widget)
+        {
+            if (RigLab.Instance && RigLab.Instance.EditingModel) return;
+            foreach (var slider in m_Sliders)
+                if (slider && slider.IsDragging) return;
+
+            ReferencePanelTab target = widget switch
+            {
+                ModelWidget => System.Array.Find(m_Tabs, tab => tab is ReferencePanelModelTab),
+                VideoWidget => System.Array.Find(m_Tabs, tab => tab is ReferencePanelVideoTab),
+                SoundClipWidget => System.Array.Find(m_Tabs, tab => tab is ReferencePanelSoundClipTab),
+                _ => null // Images have no playback controls.
+            };
+            if (target != m_FlyoutTab)
+            {
+                m_FlyoutTab?.HideFlyout();
+                m_FlyoutTab = target;
+            }
+
+            switch (target)
+            {
+                case ReferencePanelModelTab models: models.OnModelWidgetActivated((ModelWidget)widget); break;
+                case ReferencePanelVideoTab videos: videos.OnVideoWidgetActivated((VideoWidget)widget); break;
+                case ReferencePanelSoundClipTab sounds: sounds.OnSoundClipWidgetActivated((SoundClipWidget)widget); break;
             }
         }
 
@@ -290,6 +332,10 @@ namespace TiltBrush
                 {
                     displayPath = "Open Blocks";
                 }
+                else if (currentDir.Equals(App.QuillMediaLibraryPath(), System.StringComparison.OrdinalIgnoreCase))
+                {
+                    displayPath = "Quill";
+                }
                 else if (currentDir.StartsWith(App.MediaLibraryPath()))
                 {
                     displayPath = currentDir.Substring(App.MediaLibraryPath().Length);
@@ -319,7 +365,7 @@ namespace TiltBrush
                     bool isBlocksRoot = !string.IsNullOrEmpty(blocksPath) &&
                                        currentDir.Equals(blocksPath, System.StringComparison.OrdinalIgnoreCase);
 
-                    // At main root: show real subdirectories + Open Blocks as virtual subdirectory
+                    // At main root: show real subdirectories and the other model libraries
                     if (isMainRoot)
                     {
                         var subdirList = new System.Collections.Generic.List<string>(m_CurrentSubdirectories);
@@ -328,6 +374,12 @@ namespace TiltBrush
                         if (!string.IsNullOrEmpty(blocksPath) && Directory.Exists(blocksPath))
                         {
                             subdirList.Add(blocksPath);
+                        }
+
+                        var quillPath = App.QuillMediaLibraryPath();
+                        if (Directory.Exists(quillPath))
+                        {
+                            subdirList.Add(quillPath);
                         }
 
                         m_CurrentSubdirectories = subdirList.ToArray();
@@ -422,10 +474,8 @@ namespace TiltBrush
             {
                 return true;
             }
-            // Gaze raycasts reach us before the panel is first enabled, and m_CurrentTab
-            // is only assigned in OnEnablePanel.
-            return m_CurrentTab != null &&
-                m_CurrentTab.RaycastAgainstMeshCollider(ray, out hitInfo, dist);
+            return m_FlyoutTab != null &&
+                m_FlyoutTab.RaycastAgainstMeshCollider(ray, out hitInfo, dist);
         }
 
         public void ChangeDirectoryForCurrentTab(string path)
@@ -460,30 +510,13 @@ namespace TiltBrush
             if (m_CurrentTab.Catalog.IsSubDirectoryOfHome() && !m_CurrentTab.Catalog.IsHomeDirectory())
             {
                 var currentDir = new DirectoryInfo(m_CurrentTab.Catalog.GetCurrentDirectory());
-                var currentPath = m_CurrentTab.Catalog.GetCurrentDirectory();
                 var parentPath = currentDir.Parent?.FullName;
 
                 if (m_CurrentTab.ReferenceButtonType == ReferenceButton.Type.Models && parentPath != null)
                 {
                     var homeDir = m_CurrentTab.Catalog.HomeDirectory;
-                    var blocksRoot = App.BlocksModelLibraryPath();
-
-                    // If we're at the Blocks root, go back to home
-                    if (!string.IsNullOrEmpty(blocksRoot) &&
-                        currentPath.Equals(blocksRoot, System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        ChangeDirectoryForCurrentTab(homeDir);
-                    }
-                    // If parent is within home directory, navigate to it
-                    else if (parentPath.StartsWith(homeDir, System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        ChangeDirectoryForCurrentTab(parentPath);
-                    }
-                    // Otherwise go to home
-                    else
-                    {
-                        ChangeDirectoryForCurrentTab(homeDir);
-                    }
+                    var catalog = (ModelCatalog)m_CurrentTab.Catalog;
+                    ChangeDirectoryForCurrentTab(catalog.IsLibraryDirectory(parentPath) ? parentPath : homeDir);
                 }
                 else if (parentPath != null)
                 {

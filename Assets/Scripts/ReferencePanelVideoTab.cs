@@ -57,6 +57,7 @@ namespace TiltBrush
         [SerializeField] private BoxCollider m_VideoControlsCollider;
         [SerializeField] private GameObject m_Preview;
         [SerializeField] private VideoPositionSlider m_Scrubber;
+        [SerializeField] private ActionToggleButton m_LoopToggle;
         [SerializeField] private float m_VideoSkipTime = 10f;
         [SerializeField] private Texture2D m_ErrorTexture;
         [SerializeField] private Texture2D m_LoadingTexture;
@@ -64,8 +65,9 @@ namespace TiltBrush
         private bool m_AllIconTexturesAssigned;
         private VideoWidget m_SelectedVideoWidget;
         private Material m_PreviewMaterial;
-        private bool m_TabActive;
 
+        // Track authored edits at the UI boundary. Controller setters also serve loading,
+        // duplication and undo, which must not create additional unsaved changes.
         [System.Reflection.Obfuscation(Exclude = true)]
         public bool SelectedVideoIsPlaying
         {
@@ -79,7 +81,7 @@ namespace TiltBrush
             {
                 if (SelectedVideo != null)
                 {
-                    WidgetPropertyCommand.Set(m_SelectedVideoWidget, "VideoPlaying", !SelectedVideo.Playing,
+                    WidgetPropertyCommand.Set(m_SelectedVideoWidget, "VideoPlaying", value,
                         w => w.VideoController.Playing, (w, v) => { if (w.VideoController.Playing != v) { w.VideoController.Playing = v; } });
                 }
             }
@@ -101,6 +103,15 @@ namespace TiltBrush
                     WidgetPropertyCommand.Set(m_SelectedVideoWidget, "VideoVolume", value,
                         w => w.VideoController.Volume, (w, v) => w.VideoController.Volume = v);
                 }
+            }
+        }
+
+        public void HandleLoopToggle(ActionToggleButton button)
+        {
+            if (SelectedVideo != null && SelectedVideo.Loop != button.ToggleState)
+            {
+                SelectedVideo.Loop = button.ToggleState;
+                SketchMemoryScript.m_Instance.MarkUnrecordedChange();
             }
         }
 
@@ -126,26 +137,9 @@ namespace TiltBrush
             get { return m_SelectedVideoWidget != null ? m_SelectedVideoWidget.VideoController : null; }
         }
 
-        void RefreshVideoControlsVisibility()
+        internal override void HideFlyout()
         {
-            if (m_VideoControls != null)
-            {
-                bool widgetActive = WidgetManager.m_Instance != null &&
-                    WidgetManager.m_Instance.AnyVideoWidgetActive;
-                m_VideoControls.SetActive(m_TabActive && widgetActive);
-            }
-        }
-
-        public override void OnTabEnable()
-        {
-            m_TabActive = true;
-            RefreshVideoControlsVisibility();
-        }
-
-        public override void OnTabDisable()
-        {
-            m_TabActive = false;
-            RefreshVideoControlsVisibility();
+            if (m_VideoControls) m_VideoControls.SetActive(false);
         }
 
         public override void RefreshTab(bool selected)
@@ -155,8 +149,6 @@ namespace TiltBrush
             {
                 m_AllIconTexturesAssigned = false;
             }
-            m_TabActive = selected;
-            RefreshVideoControlsVisibility();
         }
 
         public override void InitTab()
@@ -166,22 +158,54 @@ namespace TiltBrush
             {
                 (icon as VideoIcon).Parent = GetComponentInParent<ReferencePanel>();
             }
-            OnTabDisable();
-            App.Switchboard.VideoWidgetActivated += OnVideoWidgetActivated;
+            HideFlyout();
             m_PreviewMaterial = m_Preview.GetComponent<Renderer>().material;
             m_PreviewMaterial.mainTexture = Texture2D.blackTexture;
         }
 
         public void OnVideoWidgetActivated(VideoWidget widget)
         {
+            if (m_SelectedVideoWidget == widget && m_VideoControls.activeSelf) return;
             m_SelectedVideoWidget = widget;
-            if (widget.VideoController != null)
-            {
-                m_PreviewMaterial.mainTexture = widget.VideoController.VideoTexture;
-            }
-            m_Preview.transform.localScale = new Vector3(widget.Video.Aspect, 1f, 1f);
+            m_VideoControls.SetActive(true);
+            RefreshPlaybackPreview();
             m_Scrubber.VideoWidget = widget;
-            RefreshVideoControlsVisibility();
+            m_LoopToggle.ToggleState = widget.VideoController is { Loop: true };
+        }
+
+        private void RefreshPlaybackPreview()
+        {
+            var controller = SelectedVideo;
+            float aspect = 1f;
+            if (controller?.Error != null)
+            {
+                m_PreviewMaterial.mainTexture = m_ErrorTexture;
+                controller.ReportErrorToUser();
+            }
+            else if (controller is { IsLoading: true })
+            {
+                m_PreviewMaterial.mainTexture = m_LoadingTexture;
+            }
+            else
+            {
+                m_PreviewMaterial.mainTexture = controller?.VideoTexture ?? Texture2D.blackTexture;
+                if (controller?.VideoTexture != null && m_SelectedVideoWidget.Video.Aspect > 0f)
+                    aspect = m_SelectedVideoWidget.Video.Aspect;
+            }
+            // Source dimensions may be unknown on failure or during preparation. Keep status
+            // icons square and visible, then restore the video's aspect when a frame is ready.
+            m_Preview.transform.localScale = new Vector3(aspect, 1f, 1f);
+        }
+
+        internal override void UpdateFlyout()
+        {
+            bool active = m_SelectedVideoWidget && m_SelectedVideoWidget.gameObject.activeInHierarchy;
+            m_VideoControls.SetActive(active);
+            if (!active) return;
+            m_LoopToggle.SetButtonAvailable(SelectedVideo != null);
+            m_LoopToggle.ToggleState = SelectedVideo is { Loop: true };
+            // Preparation and hide/undo can replace the selected controller asynchronously.
+            RefreshPlaybackPreview();
         }
 
         public override void UpdateTab()
@@ -263,7 +287,7 @@ namespace TiltBrush
             {
                 return true;
             }
-            if (m_VideoControlsCollider == null)
+            if (!m_VideoControls.activeInHierarchy || m_VideoControlsCollider == null)
             {
                 return false;
             }
@@ -277,7 +301,10 @@ namespace TiltBrush
             {
                 return;
             }
-            SelectedVideo.Time = Mathf.Clamp(SelectedVideo.Time - m_VideoSkipTime, 0, SelectedVideo.Length);
+            float time = Mathf.Clamp(SelectedVideo.Time - m_VideoSkipTime, 0, SelectedVideo.Length);
+            if (time == SelectedVideo.Time) return;
+            SelectedVideo.Time = time;
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
         }
 
         [System.Reflection.Obfuscation(Exclude = true)]
@@ -287,7 +314,10 @@ namespace TiltBrush
             {
                 return;
             }
-            SelectedVideo.Time = Mathf.Clamp(SelectedVideo.Time + m_VideoSkipTime, 0, SelectedVideo.Length);
+            float time = Mathf.Clamp(SelectedVideo.Time + m_VideoSkipTime, 0, SelectedVideo.Length);
+            if (time == SelectedVideo.Time) return;
+            SelectedVideo.Time = time;
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
         }
     }
 } // namespace TiltBrush

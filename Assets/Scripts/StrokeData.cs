@@ -54,6 +54,9 @@ namespace TiltBrush
         // -1 when unknown, which is also the case for strokes with no symmetry group.
         public int m_SymmetryPointerIndex = -1;
 
+        // Separate from stroke grouping. Uses the same per-sketch ID mapping.
+        [NonSerialized] internal SketchGroupTag SkinBinding;
+
         // Reference the BrushStrokeCommand that created this stroke with a WeakReference.
         // This allows the garbage collector to collect the BrushStrokeCommand if it's no
         // longer in use elsewhere.
@@ -94,6 +97,7 @@ namespace TiltBrush
 
                 this.m_SymmetryGroup = existing.m_SymmetryGroup;
                 this.m_SymmetryPointerIndex = existing.m_SymmetryPointerIndex;
+                SkinBinding = existing.SkinBinding;
             }
         }
 
