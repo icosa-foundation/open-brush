@@ -1,0 +1,23 @@
+--- a/AssimpNet/Unmanaged/UnmanagedLibrary.cs
++++ b/AssimpNet/Unmanaged/UnmanagedLibrary.cs
+@@ -97,11 +97,20 @@
+         }
+ 
+         /// <summary>
++        /// Optional platform selection for hosts whose RuntimeInformation does not
++        /// identify their OS. Set before creating any unmanaged library instance.
++        /// </summary>
++        public static Platform? PlatformOverride { get; set; }
++
++        /// <summary>
+         /// Gets an enum representing the current OS that is application is executing on.
+         /// </summary>
+         /// <returns>Platform enumeration.</returns>
+         public static Platform GetPlatform()
+         {
++            if(PlatformOverride.HasValue)
++                return PlatformOverride.Value;
++
+             if(RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                 return Platform.Windows;
+ 

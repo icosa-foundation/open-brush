@@ -23,6 +23,10 @@ namespace TiltBrush
     public class ToggleStrokeModificationTool : StrokeModificationTool
     {
         [SerializeField] protected Material m_ToolHotOffMaterial;
+        internal Renderer ActiveMesh => m_OnMesh;
+        internal Renderer RotationMesh => m_OnRotationMesh;
+        internal float PointerOffset => m_PointerForwardOffset;
+
         [SerializeField] protected Renderer m_OnMesh;
         [SerializeField] protected Renderer m_OffMesh;
         [SerializeField] protected Renderer m_HighlightMesh;

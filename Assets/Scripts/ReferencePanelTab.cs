@@ -103,6 +103,10 @@ namespace TiltBrush
 
         public virtual void UpdateTab() { }
 
+        // The browser and the controls for the last hovered widget can show different media.
+        internal virtual void UpdateFlyout() { }
+        internal virtual void HideFlyout() { }
+
         public virtual void OnTabEnable()
         {
             if (!App.PlatformConfig.UseFileSystemWatcher)

@@ -38,6 +38,19 @@ namespace TiltBrush
             GetComponentInChildren<TextMeshPro>().text = m_ButtonLabel;
         }
 
+        internal void SetWidth(float width)
+        {
+            // Hover and reset use the base scale cached when the button was registered.
+            var scale = ScaleBase == Vector3.zero ? transform.localScale : ScaleBase;
+            scale.x = width / (m_BoxColliderSizeBase ?? GetComponent<BoxCollider>().size).x;
+            transform.localScale = m_ScaleBase = scale;
+            var caption = GetComponentInChildren<TextMeshPro>(true).rectTransform;
+            var textScale = caption.localScale;
+            textScale.x = textScale.y * scale.y / scale.x;
+            caption.localScale = textScale;
+            caption.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, (width - .025f) / textScale.y / scale.y);
+        }
+
         public override void SetButtonSelected(bool bSelected)
         {
             base.SetButtonSelected(bSelected);

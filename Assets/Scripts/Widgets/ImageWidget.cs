@@ -106,6 +106,12 @@ namespace TiltBrush
             ReleaseTexture();
         }
 
+        public override void Activate(bool active)
+        {
+            base.Activate(active);
+            if (active) App.Switchboard.TriggerImageWidgetActivated(this);
+        }
+
         public override GrabWidget Clone()
         {
             return Clone(transform.position, transform.rotation, m_Size);

@@ -577,9 +577,26 @@ namespace TiltBrush
             }
         }
 
+        static readonly System.Collections.Generic.List<Func<bool>> desktopCaptures = new();
+
+        internal static void RegisterDesktopCapture(Func<bool> capture) => desktopCaptures.Add(capture);
+        internal static void UnregisterDesktopCapture(Func<bool> capture) => desktopCaptures.Remove(capture);
+
+        static bool DesktopCaptured
+        {
+            get
+            {
+                foreach (var capture in desktopCaptures)
+                    if (capture()) return true;
+                return false;
+            }
+        }
+
+        static bool IgnoreMouse => App.Config.IsMobileHardware || DesktopCaptured;
+
         public bool GetKeyboardShortcut(KeyboardShortcut shortcut)
         {
-            if (m_DisableKeyboardShortcuts) return false;
+            if (m_DisableKeyboardShortcuts || DesktopCaptured) return false;
             if (!ActiveKeyMap.TryGetValue((int)shortcut, out Key[] codes))
             {
                 return false;
@@ -596,7 +613,7 @@ namespace TiltBrush
 
         public bool GetKeyboardShortcutDown(KeyboardShortcut shortcut)
         {
-            if (m_DisableKeyboardShortcuts) return false;
+            if (m_DisableKeyboardShortcuts || DesktopCaptured) return false;
             if (!ActiveKeyMap.TryGetValue((int)shortcut, out Key[] codes))
             {
                 return false;
@@ -823,7 +840,7 @@ namespace TiltBrush
 
         public Vector2 GetMouseMoveDelta()
         {
-            if (App.Config.IsMobileHardware)
+            if (IgnoreMouse)
             {
                 return Vector2.zero;
             }
@@ -835,7 +852,7 @@ namespace TiltBrush
 
         public float GetMouseWheel()
         {
-            if (App.Config.IsMobileHardware)
+            if (IgnoreMouse)
             {
                 return 0.0f;
             }
@@ -847,7 +864,7 @@ namespace TiltBrush
         /// presses when you fiddle with the joystick.
         public bool GetMouseButton(int button)
         {
-            if (App.Config.IsMobileHardware)
+            if (IgnoreMouse)
             {
                 return false;
             }
@@ -867,7 +884,7 @@ namespace TiltBrush
         /// presses when you fiddle with the joystick.
         public bool GetMouseButtonDown(int button)
         {
-            if (App.Config.IsMobileHardware)
+            if (IgnoreMouse)
             {
                 return false;
             }

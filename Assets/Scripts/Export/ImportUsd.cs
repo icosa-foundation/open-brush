@@ -19,6 +19,7 @@ using JetBrains.Annotations;
 using pxr;
 using UnityEngine;
 using Unity.Formats.USD;
+using USD.NET.Unity;
 
 namespace TiltBrush
 {
@@ -210,6 +211,7 @@ namespace TiltBrush
             scene.Time = 1;
 
             var rootObj = Import(scene, go, objectMap, UpdateMask.All, out warnings);
+            if (rootObj && objectMap.Count == 0) ImportSkeletons(scene, rootObj);
 
             //
             // We cannot set any non-serialized attributes on the generated game object here
@@ -217,6 +219,52 @@ namespace TiltBrush
             //
 
             return rootObj;
+        }
+
+        // UsdSkel stores joint paths and matrices on each Skeleton prim.
+        static void ImportSkeletons(USD.NET.Scene scene, GameObject root)
+        {
+            var skeletons = scene.Find<SkeletonSample>();
+            if (skeletons.Length == 0) return;
+            var bones = new List<Transform>();
+            using var meters = new VtValue();
+            float units = scene.Stage.GetMetadata(UsdGeomTokens.metersPerUnit, meters) ? (float)(double)meters : .01f;
+            var basis = Matrix4x4.Scale(Vector3.one * (units * App.METERS_TO_UNITS));
+            if (scene.UpAxis == USD.NET.Scene.UpAxes.Z)
+                basis *= Matrix4x4.Rotate(Quaternion.AngleAxis(90, Vector3.right));
+            using var cache = new UsdGeomXformCache();
+            foreach (var path in skeletons)
+            {
+                var sample = new SkeletonSample();
+                scene.Read(path, sample);
+                int count = sample.joints?.Length ?? 0;
+                bool local = sample.restTransforms?.Length == count;
+                if (count == 0 || (!local && sample.bindTransforms?.Length != count)) continue;
+                var world = UnityTypeConverter.FromMatrix(cache.GetLocalToWorldTransform(scene.GetPrimAtPath(path)));
+                var joints = new Dictionary<string, (Transform bone, int index)>();
+                for (int i = 0; i < count; i++)
+                {
+                    string name = sample.joints[i];
+                    (Transform bone, int index) parent = default;
+                    for (int slash = name.LastIndexOf('/'); slash > 0; slash = name.LastIndexOf('/', slash - 1))
+                        if (joints.TryGetValue(name.Substring(0, slash), out parent)) break;
+
+                    var matrix = local ? sample.restTransforms[i] : sample.bindTransforms[i];
+                    if (!local && parent.bone) matrix = sample.bindTransforms[parent.index].inverse * matrix;
+                    if (!parent.bone) matrix = world * matrix;
+                    matrix = UnityTypeConverter.ChangeBasis(matrix);
+                    if (!parent.bone) matrix = basis * matrix;
+                    if (!UnityTypeConverter.Decompose(matrix, out var position, out var rotation, out var scale))
+                        throw new InvalidOperationException($"Invalid USD joint transform for {name}");
+                    var joint = new GameObject(name.Substring(name.LastIndexOf('/') + 1)).transform;
+                    joint.SetParent(parent.bone ? parent.bone : root.transform, false);
+                    joint.SetLocalPositionAndRotation(position, rotation);
+                    joint.localScale = scale;
+                    joints.Add(name, (joint, i));
+                    bones.Add(joint);
+                }
+            }
+            StandaloneRig.Attach(root, bones);
         }
 
         public static GameObject ImportWithAnim(string rootFilePath)
