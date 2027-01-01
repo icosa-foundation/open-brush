@@ -190,6 +190,7 @@ namespace TiltBrush
                 metadata.TextWidgets = MetadataUtils.GetTiltText(m_GroupIdMapping, m_WidgetLinks);
                 metadata.SoundClips = MetadataUtils.GetTiltSoundClip(m_GroupIdMapping, m_WidgetLinks);
                 metadata.Portals = MetadataUtils.GetTiltPortals(m_GroupIdMapping, m_WidgetLinks);
+                metadata.PreserveEmbeddedScripts();
                 metadata.GaussianCaptures = MetadataUtils.GetTiltGaussianCaptures(m_GroupIdMapping, m_WidgetLinks);
                 metadata.Mirror = PointerManager.m_Instance.SymmetryWidgetToMirror();
                 metadata.GuideIndex = MetadataUtils.GetGuideIndex(m_GroupIdMapping, m_WidgetLinks);

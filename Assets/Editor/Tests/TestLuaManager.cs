@@ -125,6 +125,37 @@ namespace TiltBrush
         }
 
         [Test]
+        public void LocalSavePreservesMixedTriggerBindingsWithTheSameName()
+        {
+            const string source = "function OnTrigger() end";
+            var embedded = TriggerScriptBinding.Embedded("A", source);
+            TiltTriggerActionEntry Action(TriggerScriptBinding script) => new TiltTriggerActionEntry
+            {
+                Action = TriggerAction.RunScript, ScriptName = script.Name, Script = script
+            };
+            var portal = new TiltPortal
+            {
+                Action = TriggerAction.RunScript, ScriptName = embedded.Name, Script = embedded,
+                AdditionalActions = new[] { Action(TriggerScriptBinding.Local("A")), Action(embedded),
+                    Action(TriggerScriptBinding.Embedded("Missing", null)) }
+            };
+            var metadata = new SketchMetadata { Portals = new[] { portal } };
+            metadata.PreserveEmbeddedScripts();
+            var serializer = new Newtonsoft.Json.JsonSerializer { ContractResolver = new CustomJsonContractResolver() };
+            var text = new System.IO.StringWriter();
+            using (var writer = new CustomJsonWriter(text)) { serializer.Serialize(writer, metadata); }
+            using var reader = new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(text.ToString()));
+            var loaded = serializer.Deserialize<SketchMetadata>(reader);
+            loaded.BindTriggerScripts();
+            var result = loaded.Portals[0];
+            Assert.AreEqual(source, result.Script.Source);
+            Assert.IsTrue(result.AdditionalActions[0].Script.IsLocal);
+            Assert.AreSame(result.Script, result.AdditionalActions[1].Script);
+            Assert.IsFalse(result.AdditionalActions[2].Script.IsLocal);
+            Assert.IsNull(result.AdditionalActions[2].Script.Source);
+        }
+
+        [Test]
         public void PublishedActionsShareOneScriptAndNeverResolveMissingSourceLocally()
         {
             const string source = "function OnTrigger() end";
