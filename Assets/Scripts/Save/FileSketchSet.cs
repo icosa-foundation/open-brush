@@ -367,8 +367,19 @@ namespace TiltBrush
             }
 
             SceneFileInfo sceneFileInfo = m_Sketches[toDelete].SceneFileInfo;
-            // Notify our file watcher to make sure it got the memo this sketch was deleted.
-            m_FileWatcher.NotifyDelete(sceneFileInfo.FullPath);
+            sceneFileInfo.Delete();
+            // DiskSceneFileInfo logs I/O failures without throwing. Keep the entry if deletion failed.
+            if (sceneFileInfo.Exists) return;
+
+            // A watcher can miss our own deletion. A later duplicate removal is harmless.
+            if (m_Type == SketchSetType.User)
+            {
+                m_ToDelete.Enqueue(sceneFileInfo.FullPath);
+            }
+            else
+            {
+                m_FileWatcher.NotifyDelete(sceneFileInfo.FullPath);
+            }
 
             // Notify the drive sketchset as the deleted file may now be visible there.
             var driveSet = SketchCatalog.m_Instance.GetSet(SketchSetType.Drive);
@@ -376,8 +387,6 @@ namespace TiltBrush
             {
                 driveSet.NotifySketchChanged(sceneFileInfo.FullPath);
             }
-
-            sceneFileInfo.Delete();
         }
 
         public virtual void RenameSketch(int toRename, string newName)
@@ -506,6 +515,12 @@ namespace TiltBrush
         public void NotifySketchCreated(string fullpath)
         {
             if (m_EmbeddedSketches != null) return;
+            // A completed save can be a rename from a temporary file that the watcher missed.
+            if (m_Type == SketchSetType.User)
+            {
+                m_ToAdd.Enqueue(fullpath);
+                return;
+            }
             m_FileWatcher.NotifyCreated(fullpath);
         }
 
@@ -554,10 +569,11 @@ namespace TiltBrush
             {
                 string path = (string)m_ToAdd.Dequeue();
                 var fileInfo = new DiskSceneFileInfo(path, readOnly: m_ReadOnly);
-                // Temporary: superseded by the FileSketchSet replace-or-add fix; remove this condition with it.
-                if ((!AndroidDirectStorage.IsActive || !m_Sketches.Any(sketch => sketch.SceneFileInfo.FullPath == path)) &&
-                    fileInfo.IsHeaderValid())
+                if (fileInfo.IsHeaderValid())
                 {
+                    // Save notifications and watcher events can refer to the same file.
+                    // Discard any old preview before inserting the saved version.
+                    RemoveSketchByPath(fileInfo.FullPath);
                     AddSketchToSet(fileInfo);
                     m_Sketches.Sort();
                     changedEvent = true;
@@ -565,6 +581,8 @@ namespace TiltBrush
             }
             if (changedEvent)
             {
+                // The panel requests the new page indices in response to OnChanged.
+                m_RequestedLoads.Clear();
                 OnChanged();
             }
 
