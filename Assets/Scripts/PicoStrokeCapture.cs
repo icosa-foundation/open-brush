@@ -43,7 +43,8 @@ namespace TiltBrush
         {
             CheckEditor();
             Directory.CreateDirectory("Builds");
-            using var file = File.Create($"Builds/{BrushName}.obmesh");
+            var name = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("OB_SPATIAL_SKETCH")) ? BrushName : "Viewer";
+            using var file = File.Create($"Builds/{name}.obmesh");
             Capture(file, false);
         }
 
@@ -92,6 +93,12 @@ namespace TiltBrush
                 if (!previous) DevOptions.I = root.AddComponent<DevOptions>();
                 using var output = new BinaryWriter(stream, System.Text.Encoding.UTF8, true);
                 output.Write(BrushName != "Flat" ? 0x334D424F : 0x324D424F); // OBM3 or OBM2
+                var sketch = System.Environment.GetEnvironmentVariable("OB_SPATIAL_SKETCH");
+                if (!string.IsNullOrEmpty(sketch))
+                {
+                    CaptureSketch(sketch, desc, root.transform, output);
+                    return;
+                }
                 var brush = BaseBrushScript.Create(root.transform, Pose(0), desc,
                     new Color32(255, 135, 40, 255), .32f);
                 if (!(brush is QuadStripBrush || brush is TubeBrush)) throw new InvalidDataException($"Unexpected {BrushName} geometry");
@@ -117,6 +124,53 @@ namespace TiltBrush
                 UnityEngine.Object.DestroyImmediate(root);
             }
         }
+
+        // Exercise the real .tilt reader and brush tessellation before sending a complete
+        // single-brush sketch to the isolated adapter. Never modify the saved scene pose.
+        private static void CaptureSketch(string path, BrushDescriptor desc, Transform parent, BinaryWriter output)
+        {
+            if (BrushName != "Wire") throw new InvalidDataException("This fixture requires Wire");
+            var file = new TiltFile(Path.GetFullPath(path));
+            using var json = new StreamReader(file.GetReadStream(TiltFile.FN_METADATA));
+            var metadata = Newtonsoft.Json.Linq.JObject.Parse(json.ReadToEnd());
+            var brushes = metadata["BrushIndex"].ToObject<Guid[]>();
+            using var data = file.GetReadStream(TiltFile.FN_SKETCH);
+            var strokes = SketchWriter.GetStrokes(data, brushes, false, -1, 0);
+            var parts = new System.Collections.Generic.List<CombineInstance>();
+            var combined = new Mesh();
+            try
+            {
+                foreach (var stroke in strokes)
+                {
+                    if (stroke.m_BrushGuid != desc.UniqueName || stroke.m_ControlPoints.Length < 2)
+                        throw new InvalidDataException($"Unexpected stroke {parts.Count}");
+                    TrTransform Pose(PointerManager.ControlPoint cp) =>
+                        TrTransform.TRS(cp.m_Pos, cp.m_Orient, stroke.m_BrushScale);
+                    var points = stroke.m_ControlPoints;
+                    var brush = BaseBrushScript.Create(parent, Pose(points[0]), desc, stroke.m_Color, stroke.m_BrushSize);
+                    brush.SetStrokeData(stroke);
+                    for (int i = 1; i < points.Length; ++i)
+                        brush.UpdatePosition_LS(Pose(points[i]), points[i].m_Pressure);
+                    brush.ApplyChangesToVisuals();
+                    brush.FinalizeSolitaryBrush();
+                    var mesh = brush.GetComponent<MeshFilter>().sharedMesh;
+                    if (mesh && mesh.vertexCount > 0)
+                        parts.Add(new CombineInstance { mesh = mesh, transform = brush.transform.localToWorldMatrix });
+                }
+                combined.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                combined.CombineMeshes(parts.ToArray());
+                combined.RecalculateBounds();
+                if (combined.vertexCount > ushort.MaxValue || !WriteFrame(output, combined, false))
+                    throw new InvalidDataException("Sketch does not fit a single probe mesh");
+                output.Write(0);
+                Debug.Log($"[OBVolumeViewer] strokes={strokes.Count} parts={parts.Count} vertices={combined.vertexCount} bounds={combined.bounds}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(combined);
+            }
+        }
+
 
         private static TrTransform Pose(int i)
         {
