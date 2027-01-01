@@ -21,6 +21,138 @@ namespace TiltBrush
     internal class TestLuaManager
     {
         [Test]
+        public void TriggerScriptsExposeOnlyApprovedMembersAndNoHostModules()
+        {
+            var script = TriggerScriptBinding.Compile(@"
+                assert(not io and not os and not debug and not package and not require)
+                assert(not load and not loadfile and not dofile and not loadstring)
+                assert(not App and not WebRequest and not Timer)
+                assert(not Sketch) -- no scene access during initialization
+                function OnTrigger()
+                    assert(Timer and not pcall(function() Timer:After(0, Timer.After) end))
+                    local v = Vector3:New(1, 2, 3)
+                    assert((v + v).x == 2)
+                    assert(not pcall(function() return Sketch.Save end))
+                    assert(not pcall(function() return Sketch.Open end))
+                    assert(not pcall(function() return v.GetType end))
+                    assert(not pcall(function() return v._Vector3 end))
+                    v.magnitude = 5
+                    assert(math.abs(v.magnitude - 5) < 0.001)
+                    assert(not WebRequest)
+                    assert(not pcall(function() return App.ReadFile end))
+                    assert(not pcall(function() return App.clipboardText end))
+                    assert(not pcall(function() App.physics = false end))
+                    assert(not pcall(function() return App.AddListener end))
+                    assert(not pcall(function() return Stroke.MergeFrom end))
+                    assert(not pcall(function() return CameraPath.RecordActivePath end))
+                    assert(not pcall(function() return Image.Import end))
+                    assert(not pcall(function() return App.TakeSnapshot end))
+                    assert(not pcall(function() return Sketch.ImportSkybox end))
+                    local path = Path:New({Vector3.zero, Vector3.up})
+                    assert(path.count == 2 and path[1].position.y == 1)
+                    path[0] = Transform:New(Vector3.right)
+                    assert(path[0].position.x == 1)
+                    assert(not pcall(function() return path[0]._TrTransform end))
+                    assert(not pcall(function() return path[0].GetType end))
+                    assert(Math:Max(1, 3, 2) == 3)
+                    assert(not pcall(function() return Parameters.tint._Color end))
+                end
+                Parameters = { tint = { type = 'color', default = Color.red } }
+            ", out var configs);
+            LuaManager.InvokeTrigger(script, configs, new Dictionary<string, string> { ["tint"] = "#00FF00" }, null);
+        }
+
+        [Test]
+        public void TriggerTimersKeepEachActionsParameters()
+        {
+            var script = TriggerScriptBinding.Compile(@"
+                Parameters = { n = { type = 'int', min = 1, max = 10, default = 1 } }
+                total = 0
+                function later() total = total + Parameters.n end
+                function OnTrigger() Timer:After(0.5, later) end
+            ", out var configs);
+            try
+            {
+                var original = script.Globals.Get("Parameters");
+                foreach (var n in new[] { "3", "7" })
+                {
+                    LuaManager.InvokeTrigger(script, configs, new Dictionary<string, string> { ["n"] = n }, null);
+                }
+                var now = Time.time;
+                LuaManager.UpdateTimers(now);
+                Assert.AreEqual(0, script.Globals.Get("total").Number);
+                LuaManager.UpdateTimers(now + 1);
+                LuaManager.UpdateTimers(now + 2);
+                Assert.AreEqual(10, script.Globals.Get("total").Number);
+                Assert.AreSame(original, script.Globals.Get("Parameters"));
+            }
+            finally { LuaManager.UnsetAllTimers(script); }
+        }
+
+        [Test]
+        public void TriggerTimersCanCancelAndScheduleDuringCallbacks()
+        {
+            var script = TriggerScriptBinding.Compile(@"
+                total = 0
+                function tick()
+                    total = total + 1
+                    Timer:Unset(tick)
+                    Timer:After(0, function() total = total + 10 end)
+                end
+                function OnTrigger() Timer:Set(tick, 0) end
+            ", out var configs);
+            var plugin = new MoonSharp.Interpreter.Script();
+            try
+            {
+                LuaManager.InvokeTrigger(script, configs, null, null);
+                var now = Time.time;
+                LuaManager.UpdateTimers(now);
+                Assert.AreEqual(1, script.Globals.Get("total").Number);
+                LuaManager.UpdateTimers(now);
+                Assert.AreEqual(11, script.Globals.Get("total").Number);
+                LuaManager.InvokeTrigger(script, configs, null, null);
+                LuaManager.SetTimer(plugin.DoString("return function() ran = true end").Function, 0, 0, 1);
+                LuaManager.CancelTriggerTimers();
+                LuaManager.UpdateTimers(now + 1);
+                Assert.AreEqual(11, script.Globals.Get("total").Number);
+                Assert.IsTrue(plugin.Globals.Get("ran").Boolean);
+            }
+            finally
+            {
+                LuaManager.UnsetAllTimers(script);
+                LuaManager.UnsetAllTimers(plugin);
+            }
+        }
+
+        [Test]
+        public void PublishedActionsShareOneScriptAndNeverResolveMissingSourceLocally()
+        {
+            const string source = "function OnTrigger() end";
+            var second = new TiltTriggerActionEntry { Action = TriggerAction.RunScript, ScriptName = "A" };
+            var missing = new TiltTriggerActionEntry { Action = TriggerAction.RunScript, ScriptName = "Hello" };
+            var portal = new TiltPortal
+            {
+                Action = TriggerAction.RunScript, ScriptName = "A", AdditionalActions = new[] { second, missing }
+            };
+            var metadata = new SketchMetadata
+            {
+                Portals = new[] { portal },
+                TriggerScripts = new Dictionary<string, string> { ["A"] = source }
+            };
+            metadata.BindTriggerScripts();
+            Assert.AreSame(portal.Script, second.Script);
+            Assert.IsFalse(missing.Script.IsLocal);
+            Assert.IsNull(missing.Script.Source);
+            Assert.Throws<System.InvalidOperationException>(() => metadata.ForIcosaUpload());
+            portal.AdditionalActions = new[] { second };
+            metadata.TriggerScripts = null;
+            var upload = metadata.ForIcosaUpload();
+            Assert.IsNull(metadata.TriggerScripts);
+            Assert.AreEqual(1, upload.TriggerScripts.Count);
+            Assert.AreEqual(source, upload.TriggerScripts["A"]);
+        }
+
+        [Test]
         public void VoxelCrossStamp_PaintsSevenCellsOncePerTriggerAndSkipsPreview()
         {
             var script = new MoonSharp.Interpreter.Script();

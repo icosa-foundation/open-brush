@@ -34,7 +34,7 @@ namespace TiltBrush
             ActiveWidgets.Select(w => w.SymmetryPeerGroup)
                 .Where(g => g != null && ReferenceEquals(g.Mirror, mirror)).Distinct();
 
-        internal static bool CanLink(GrabWidget widget) => widget is MediaWidget || widget is PortalWidgetBase || widget is GaussianCaptureWidgetBase;
+        internal static bool CanLink(GrabWidget widget) => widget is MediaWidget || widget is TriggerWidgetBase || widget is GaussianCaptureWidgetBase;
 
         internal static bool HasLinkedUsers(Model model) => model != null && ActiveWidgets
             .OfType<ModelWidget>().Any(w => w.Model == model && w.SymmetryPeerGroup != null);

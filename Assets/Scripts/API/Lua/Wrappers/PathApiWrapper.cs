@@ -64,18 +64,22 @@ namespace TiltBrush
 
         [LuaDocsDescription("Creates a new empty Path")]
         [LuaDocsExample("myPath = Path:New()")]
+        [LuaSafe]
         public static PathApiWrapper New() => new();
 
         [LuaDocsDescription("Creates a path from a list of Transforms")]
         [LuaDocsExample("myPath = Path:New({transform1, transform2, transform3})")]
         [LuaDocsParameter("transformList", "The list of transforms")]
+        [LuaSafe]
         public static PathApiWrapper New(List<TrTransform> transformList) => new(transformList);
 
         [LuaDocsDescription("Creates a path from a list of Vector3 positions")]
         [LuaDocsExample("myPath = Path:New({position1, position2, position3})")]
         [LuaDocsParameter("positionList", "The list of positions")]
+        [LuaSafe]
         public static PathApiWrapper New(List<Vector3> positionList) => new(positionList);
 
+        [LuaSafe]
         public override string ToString()
         {
             return _Path == null ? "Empty Path" : $"Path with {count} points)";
@@ -115,6 +119,7 @@ namespace TiltBrush
         [LuaDocsDescription("Returns a vector representing the direction of the path at the given point")]
         [LuaDocsExample("myPath:GetDirection(3)")]
         [LuaDocsParameter("index", "Index of control point to use")]
+        [LuaSafe]
         public Vector3 GetDirection(int index)
         {
             if (_DirectionVectors == null) _CalculateVectors();
@@ -124,6 +129,7 @@ namespace TiltBrush
         [LuaDocsDescription("Returns a vector representing the normal of the path at the given point")]
         [LuaDocsExample("myPath:GetNormal(3)")]
         [LuaDocsParameter("index", "Index of control point to use")]
+        [LuaSafe]
         public Vector3 GetNormal(int index)
         {
             if (_Normals == null) _CalculateVectors();
@@ -133,6 +139,7 @@ namespace TiltBrush
         [LuaDocsDescription("Returns a vector representing the tangent of the path at the given point")]
         [LuaDocsExample("myPath:GetTangent(3)")]
         [LuaDocsParameter("index", "Index of control point to use")]
+        [LuaSafe]
         public Vector3 GetTangent(int index)
         {
             if (_Normals == null) _CalculateVectors();
@@ -142,7 +149,14 @@ namespace TiltBrush
         [LuaDocsDescription("Draws this path as a brush stroke using current settings")]
         [LuaDocsExample("myPath:Draw()")]
         [LuaDocsReturnValue("The strokes that were created")]
+        [LuaSafe]
         public StrokeListApiWrapper Draw() => LuaApiMethods.DrawPath(this);
+
+        [LuaDocsDescription("Draw until Reset or exit without saving a stroke. Coordinates are local to the chosen layer.")]
+        [LuaSafe]
+        public void DrawPreview(string brush, float size, ColorApiWrapper color, LayerApiWrapper layer = null) =>
+            SketchControlsScript.m_Instance.StrokePreview.Draw(_Path, brush, size, color._Color,
+                layer?._CanvasScript ?? App.Scene.ActiveCanvas);
 
         [LuaDocsDescription("Draws this path as a brush stroke with explicit draw settings")]
         [LuaDocsExample(@"myStrokes = myPath:DrawWithBrush(""Ink"", 0.05, Color.red, 0.1)")]
@@ -153,6 +167,7 @@ namespace TiltBrush
         [LuaDocsParameter("layer", "The layer to draw on. Defaults to the active layer")]
         [LuaDocsParameter("group", "The group to assign the new strokes to")]
         [LuaDocsReturnValue("The strokes that were created")]
+        [LuaSafe]
         public StrokeListApiWrapper DrawWithBrush(
             string brushType, float brushSize, ColorApiWrapper color, float smoothing = 0,
             LayerApiWrapper layer = null, GroupApiWrapper group = null)
@@ -161,19 +176,24 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the number of points in this path")]
+        [LuaSafe]
         public int count => _Path?.Count ?? 0;
 
         [LuaDocsDescription("Returns the point at the specified index")]
+        [LuaSafe]
         public TransformApiWrapper this[int index]
         {
             get => new(Utils.WrappedIndexerGet(() => _Path[index]));
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() => _Path[index] = value._TrTransform);
         }
 
         [LuaDocsDescription("Returns the last point in this path")]
+        [LuaSafe]
         public TransformApiWrapper last => new(_Path[^1]);
 
         [LuaDocsDescription("The axis-aligned bounds that contain this path")]
+        [LuaSafe]
         public BoundsApiWrapper bounds => new(BoundsApiWrapper.Calculate(
             (_Path ?? Enumerable.Empty<TrTransform>()).Select(t => t.translation)
         ));
@@ -181,17 +201,20 @@ namespace TiltBrush
         [LuaDocsDescription("Inserts a new point at the end of the path")]
         [LuaDocsExample("myPath:Insert(myTransform")]
         [LuaDocsParameter("transform", "The transform to be inserted at the end of the path")]
+        [LuaSafe]
         public void Insert(TrTransform transform) => _Path.Add(transform);
 
         [LuaDocsDescription("Inserts a new point at the specified index")]
         [LuaDocsExample("myPath:Insert(transform, index)")]
         [LuaDocsParameter("transform", "The transform to be inserted")]
         [LuaDocsParameter("index", "The index at which to insert the transform")]
+        [LuaSafe]
         public void Insert(TrTransform transform, int index) => _Path.Insert(index, transform);
 
         [LuaDocsDescription("Transforms all points in the path by the specific amount")]
         [LuaDocsExample("myPath:TransformBy(transform)")]
         [LuaDocsParameter("transform", "The transform to be applied to all points in the path")]
+        [LuaSafe]
         public void TransformBy(TrTransform transform)
         {
             LuaApiMethods.TransformPath(this, transform);
@@ -200,16 +223,19 @@ namespace TiltBrush
         [LuaDocsDescription("Changes the position of all points in the path by a given amount")]
         [LuaDocsExample("myPath:TranslateBy(Vector3:up)")]
         [LuaDocsParameter("amount", "The distance to move the points")]
+        [LuaSafe]
         public void TranslateBy(Vector3 amount) => TransformBy(TrTransform.T(amount));
 
         [LuaDocsDescription("Rotates all points in the path around the origin by a given amount")]
         [LuaDocsExample("myPath:RotateBy(Rotation.New(45, 0, 0)")]
         [LuaDocsParameter("amount", "The amount by which to rotate the path")]
+        [LuaSafe]
         public void RotateBy(Quaternion amount) => TransformBy(TrTransform.R(amount));
 
         [LuaDocsDescription("Scales the path")]
         [LuaDocsExample("myPath:ScaleBy(Vector3:New(2, 1, 1)")]
         [LuaDocsParameter("scale", "The scaling factor to apply to the path")]
+        [LuaSafe]
         public void ScaleBy(Vector3 scale)
         {
             // Supports non-uniform scaling
@@ -223,6 +249,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Moves all points on the path so that their common center is the origin")]
         [LuaDocsExample("myPath:Center()")]
+        [LuaSafe]
         public void Center()
         {
             (Vector3 center, float _) = _CalculateCenterAndScale(_Path);
@@ -239,6 +266,7 @@ namespace TiltBrush
         [LuaDocsDescription("Reorders the points so that point at the given index is shifted to be the first point")]
         [LuaDocsExample("myPath:StartingFrom(3)")]
         [LuaDocsParameter(@"index", "The index of the point to make the new first point")]
+        [LuaSafe]
         public void StartingFrom(int index)
         {
             if (_Path == null) return;
@@ -248,6 +276,7 @@ namespace TiltBrush
         [LuaDocsDescription("Returns the index of the point closest to the given position")]
         [LuaDocsExample("myPath:FindClosest(Vector3:New(10, 2, 4)")]
         [LuaDocsParameter("point", "The 3D position that we are seeking the closest to")]
+        [LuaSafe]
         public int FindClosest(Vector3 point)
         {
             if (_Path == null) return 0;
@@ -258,26 +287,32 @@ namespace TiltBrush
 
         [LuaDocsDescription("Returns the index of the point with the smallest X value")]
         [LuaDocsExample("myPath:FindMinimumX()")]
+        [LuaSafe]
         public int FindMinimumX() => _FindMinimum(Axis.X);
 
         [LuaDocsDescription("Returns the index of the point with the smallest Y value")]
         [LuaDocsExample("myPath:FindMinimumY()")]
+        [LuaSafe]
         public int FindMinimumY() => _FindMinimum(Axis.Y);
 
         [LuaDocsDescription("Returns the index of the point with the smallest Z value")]
         [LuaDocsExample("myPath:FindMinimumZ()")]
+        [LuaSafe]
         public int FindMinimumZ() => _FindMinimum(Axis.Z);
 
         [LuaDocsDescription("Returns the index of the point with the biggest X value")]
         [LuaDocsExample("myPath:FindMaximumX()")]
+        [LuaSafe]
         public int FindMaximumX() => _FindMaximum(Axis.X);
 
         [LuaDocsDescription("Returns the index of the point with the biggest Y value")]
         [LuaDocsExample("myPath:FindMaximumY()")]
+        [LuaSafe]
         public int FindMaximumY() => _FindMaximum(Axis.Y);
 
         [LuaDocsDescription("Returns the index of the point with the biggest Z value")]
         [LuaDocsExample("myPath:FindMaximumZ()")]
+        [LuaSafe]
         public int FindMaximumZ() => _FindMaximum(Axis.Z);
 
         [MoonSharpHidden]
@@ -302,6 +337,7 @@ namespace TiltBrush
         [LuaDocsDescription("Scales and shifts all points so that they fit in a cube of the given size at the origin")]
         [LuaDocsExample("myPath:Normalize(size)")]
         [LuaDocsParameter("size", "The size of the cube to fit the path into")]
+        [LuaSafe]
         public void Normalize(float size = 1)
         {
             if (_Path == null) return;
@@ -321,6 +357,7 @@ namespace TiltBrush
         [LuaDocsExample("myPath:FitInside(bounds, true)")]
         [LuaDocsParameter("targetBounds", "The bounds to fit inside")]
         [LuaDocsParameter("keepAspect", "If true, scale uniformly so the path keeps its proportions")]
+        [LuaSafe]
         public void FitInside(BoundsApiWrapper targetBounds, bool keepAspect = true)
         {
             if (_Path == null || _Path.Count == 0) return;
@@ -339,6 +376,7 @@ namespace TiltBrush
         [LuaDocsExample("myPath:FitInsideSphere(center, radius)")]
         [LuaDocsParameter("center", "The sphere center")]
         [LuaDocsParameter("radius", "The sphere radius")]
+        [LuaSafe]
         public void FitInsideSphere(Vector3 center, float radius)
         {
             if (_Path == null || _Path.Count == 0) return;
@@ -529,6 +567,7 @@ namespace TiltBrush
         [LuaDocsExample(@"myPath:SampleByDistance(spacing)")]
         [LuaDocsParameter(@"spacing", "The space between points in the new path")]
         [LuaDocsReturnValue(@"The new path")]
+        [LuaSafe]
         public void SampleByDistance(float spacing)
         {
             _Path = _SampleByDistance(_Path, spacing);
@@ -538,6 +577,7 @@ namespace TiltBrush
         [LuaDocsExample(@"myPath:SampleByCount(count)")]
         [LuaDocsParameter(@"count", "The number of points in the new path")]
         [LuaDocsReturnValue(@"The new path")]
+        [LuaSafe]
         public void SampleByCount(int count)
         {
             _Path = _SampleByCount(_Path, count);
@@ -547,6 +587,7 @@ namespace TiltBrush
         [LuaDocsExample(@"myPath:SubdivideSegments(parts)")]
         [LuaDocsParameter(@"parts", "Number of parts to subdivide into")]
         [LuaDocsReturnValue(@"The new path")]
+        [LuaSafe]
         public void SubdivideSegments(int parts)
         {
             _Path = _SubdivideSegments(_Path, parts);
@@ -561,6 +602,7 @@ namespace TiltBrush
         [LuaDocsParameter(@"resolution", "Resolution of the spline")]
         [LuaDocsParameter(@"tangentStrength", "Strength of the tangent")]
         [LuaDocsReturnValue(@"A new Path")]
+        [LuaSafe]
         public static PathApiWrapper Hermite(TrTransform startTransform, TrTransform endTransform, Vector3 startTangent, Vector3 endTangent, int resolution, float tangentStrength = 1f)
         {
 

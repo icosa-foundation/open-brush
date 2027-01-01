@@ -113,6 +113,7 @@ namespace TiltBrush
             QuillLibrary = 11600,
             TransformPanel = 12000,
             LayersPanel = 15000,
+            Interactions = 15001,
             StencilSettings = 20200,
             WhatsNewPanel = 20300,
             BlocksPromoPanel = 20301,

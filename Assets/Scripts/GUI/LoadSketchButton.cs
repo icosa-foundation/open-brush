@@ -162,6 +162,11 @@ namespace TiltBrush
                 return;
             }
 
+            if (!m_IsMergeStrokesButton && Layers.TriggerControls.TryAssignSketch(sceneFileInfo))
+            {
+                ResetState();
+                return;
+            }
             if (!sceneFileInfo.Available)
             {
                 // The sketch is not ready to load. Does this sketch set support 

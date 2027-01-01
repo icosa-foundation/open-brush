@@ -19,22 +19,23 @@ namespace TiltBrush
     public class DeleteLayerCommand : BaseCommand
     {
         private CanvasScript m_Layer;
+        private readonly bool m_WasVisible;
 
-        public DeleteLayerCommand(int layerIndex, BaseCommand parent = null) : base(parent)
-        {
-            m_Layer = App.Scene.GetCanvasByLayerIndex(layerIndex);
-        }
+        public DeleteLayerCommand(int layerIndex, BaseCommand parent = null)
+            : this(App.Scene.GetCanvasByLayerIndex(layerIndex), parent) { }
 
         public DeleteLayerCommand(CanvasScript layer, BaseCommand parent = null) : base(parent)
         {
             m_Layer = layer;
+            m_WasVisible = layer.gameObject.activeSelf;
+            EditTriggerCommand.ClearReferences(layer, this);
         }
 
         public override bool NeedsSave { get { return true; } }
 
         protected override void OnRedo()
         {
-            if (m_Layer.gameObject.activeSelf)
+            if (m_Layer != App.Scene.MainCanvas)
             {
                 m_Layer.gameObject.SetActive(false);
                 App.Scene.MarkLayerAsDeleted(m_Layer);
@@ -50,7 +51,7 @@ namespace TiltBrush
         {
             if (!m_Layer.gameObject.activeSelf)
             {
-                m_Layer.gameObject.SetActive(true);
+                m_Layer.gameObject.SetActive(m_WasVisible);
                 App.Scene.MarkLayerAsNotDeleted(m_Layer);
             }
         }

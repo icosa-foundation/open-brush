@@ -22,24 +22,31 @@ namespace TiltBrush
     public static class RandomApiWrapper
     {
         [LuaDocsDescription("Returns a random 2d point inside a circle of radius 1")]
+        [LuaSafe]
         public static Vector2 insideUnitCircle => Random.insideUnitCircle;
 
         [LuaDocsDescription("Returns a random 3d point inside a sphere of radius 1")]
+        [LuaSafe]
         public static Vector3 insideUnitSphere => Random.insideUnitSphere;
 
         [LuaDocsDescription("Returns a random 3d point on the surface of a sphere of radius 1")]
+        [LuaSafe]
         public static Vector3 onUnitSphere => Random.onUnitSphere;
 
         [LuaDocsDescription("Returns a random rotation")]
+        [LuaSafe]
         public static Quaternion rotation => Random.rotation;
 
         [LuaDocsDescription("Returns a random rotation with uniform distribution")]
+        [LuaSafe]
         public static Quaternion rotationUniform => Random.rotationUniform;
 
         [LuaDocsDescription("Returns a random number between 0 and 1")]
+        [LuaSafe]
         public static float value => Random.value;
 
         [LuaDocsDescription("Returns a random color")]
+        [LuaSafe]
         public static Color color => Random.ColorHSV();
 
         [LuaDocsDescription("Returns a random color within given ranges")]
@@ -51,6 +58,7 @@ namespace TiltBrush
         [LuaDocsParameter("valueMin", "Minimum brightness")]
         [LuaDocsParameter("valueMax", "Maximum brightness")]
         [LuaDocsReturnValue("The new random color")]
+        [LuaSafe]
         public static Color ColorHSV(
             float hueMin, float hueMax,
             float saturationMin, float saturationMax,
@@ -69,6 +77,7 @@ namespace TiltBrush
         [LuaDocsParameter("min", "Minimum value")]
         [LuaDocsParameter("max", "Maximum value")]
         [LuaDocsReturnValue("A random whole number >= min and <= max")]
+        [LuaSafe]
         public static int Range(int min, int max) => Random.Range(min, max);
 
         [LuaDocsDescription("Returns a random float number between min and max")]
@@ -76,6 +85,7 @@ namespace TiltBrush
         [LuaDocsParameter("min", "Minimum value")]
         [LuaDocsParameter("max", "Maximum value")]
         [LuaDocsReturnValue("The random number  >= min and <= max")]
+        [LuaSafe]
         public static float Range(float min, float max) => Random.Range(min, max);
     }
 }

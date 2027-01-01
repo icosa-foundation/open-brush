@@ -11,6 +11,7 @@ namespace TiltBrush
         public List<GroupApiWrapper> _Groups;
 
         [LuaDocsDescription("Returns the last layer")]
+        [LuaSafe]
         public GroupApiWrapper last => _Groups[^1];
 
         public GroupListApiWrapper()
@@ -24,9 +25,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the group at the given index")]
+        [LuaSafe]
         public GroupApiWrapper this[int index] => Utils.WrappedIndexerGet(() => _Groups[index]);
 
         [LuaDocsDescription("The number of layers")]
+        [LuaSafe]
         public int count => _Groups?.Count ?? 0;
     }
 }

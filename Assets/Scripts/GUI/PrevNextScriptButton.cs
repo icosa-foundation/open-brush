@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using TMPro;
 using UnityEngine;
 namespace TiltBrush
 {
@@ -22,9 +21,29 @@ namespace TiltBrush
         [SerializeField] private UnityEngine.Events.UnityEvent<int> m_Action;
         [SerializeField] private int increment;
 
+        private void UpdatePreview()
+        {
+            var lua = LuaManager.Instance;
+            if (lua == null || !lua.IsInitialized) return;
+            var nav = GetComponentInParent<ScriptUiNav>();
+            var category = nav != null ? nav.Category : LuaApiCategory.BackgroundScript;
+            var names = lua.GetScriptNames(category);
+            if (names.Count == 0) return;
+            int next = (int)Mathf.Repeat(lua.ActiveScripts[category] + increment, names.Count);
+            string name = names[next];
+            SetDescriptionText(name, LuaManager.GetScriptDescription(lua.Scripts[category][name]));
+        }
+
+        public override void GainFocus()
+        {
+            UpdatePreview();
+            base.GainFocus();
+        }
+
         protected override void OnButtonPressed()
         {
             m_Action.Invoke(increment);
+            UpdatePreview();
         }
 
     }

@@ -13,18 +13,23 @@ namespace TiltBrush
     public class VoxHitApiWrapper
     {
         [LuaDocsDescription("The editable model containing this voxel; check model.isValid before reusing a stored hit")]
+        [LuaSafe]
         public VoxModelApiWrapper model { get; }
 
         [LuaDocsDescription("Integer cell coordinates in the model's local voxel grid")]
+        [LuaSafe]
         public Vector3 cell { get; }
 
         [LuaDocsDescription("The center of this cell in canvas coordinates")]
+        [LuaSafe]
         public Vector3 position { get; }
 
         [LuaDocsDescription("The cell's palette index, from 1 to 255")]
+        [LuaSafe]
         public int paletteIndex { get; }
 
         [LuaDocsDescription("The cell's RGB color and alpha from its palette entry")]
+        [LuaSafe]
         public Color color { get; }
 
         internal VoxHitApiWrapper(VoxModelApiWrapper model, Vector3Int cell, int paletteIndex)
@@ -42,15 +47,19 @@ namespace TiltBrush
     public sealed class VoxRayHitApiWrapper : VoxHitApiWrapper
     {
         [LuaDocsDescription("The surface intersection point in canvas coordinates")]
+        [LuaSafe]
         public Vector3 point { get; }
 
         [LuaDocsDescription("The outward unit surface normal in canvas coordinates")]
+        [LuaSafe]
         public Vector3 normal { get; }
 
         [LuaDocsDescription("The outward face direction in the model's local voxel grid: one of the six signed axis vectors")]
+        [LuaSafe]
         public Vector3 face { get; }
 
         [LuaDocsDescription("The distance from the ray origin to the surface, in canvas units")]
+        [LuaSafe]
         public float distance { get; }
 
         internal VoxRayHitApiWrapper(VoxModelApiWrapper model, VoxToolTarget.RayHit hit, TrTransform canvasPose)
@@ -89,6 +98,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Finds the nearest occupied voxel touching a sphere on the active layer. Position and optional radius are in canvas units. Returns nil when there is no hit. Querying an external VOX model does not embed it; the first successful edit does.")]
         [LuaDocsExample("local hit = Vox:FindHit(Brush.position, 0.02)")]
+        [LuaSafe]
         public static VoxHitApiWrapper FindHit(Vector3 canvasPosition, float radius = 0f)
         {
             if (radius < 0 || float.IsNaN(radius) || float.IsInfinity(radius))
@@ -103,6 +113,7 @@ namespace TiltBrush
 
         [LuaDocsDescription("Finds the first occupied voxel surface along a ray on the active layer. Origin, direction and distance use canvas space; direction need not be normalized. Returns nil on a miss. A ray starting inside occupied cells returns the first exposed exit face. A ray on a surface can hit at distance zero. Edge/corner crossings are processed X, then Y, then Z. Querying does not embed an external model.")]
         [LuaDocsExample("local hit = Vox:Raycast(Brush.position, Brush.direction, 1)")]
+        [LuaSafe]
         public static VoxRayHitApiWrapper Raycast(Vector3 origin, Vector3 direction, float maxDistance = 1f)
         {
             if (maxDistance < 0 || float.IsNaN(maxDistance) || float.IsInfinity(maxDistance))

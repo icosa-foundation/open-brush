@@ -1,4 +1,7 @@
-Settings = {space="canvas"}
+Settings = {
+    description="Trail your brush with delayed, colourful copies.",
+    space="canvas"
+}
 
 Parameters = {
     copies={label="Number of copies", type="int", min=1, max=64, default=12},
