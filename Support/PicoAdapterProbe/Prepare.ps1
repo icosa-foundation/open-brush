@@ -1,0 +1,67 @@
+# Run against the isolated Mesh63 benchmark only. Never redistribute the output.
+param([Parameter(Mandatory)][string]$Project, [Parameter(Mandatory)][string]$Adapter,
+      [Parameter(Mandatory)][string]$Ndk)
+$ErrorActionPreference = 'Stop'
+$Project = (Resolve-Path $Project).Path
+$Adapter = (Resolve-Path $Adapter).Path
+if (!(Test-Path "$Project/Assets/Editor/OBMeshBuild.cs")) { throw 'Expected the isolated OBMeshBuild project' }
+if (Get-CimInstance Win32_Process -Filter "name='Unity.exe'" | Where-Object { $_.CommandLine -like "*$Project*" }) {
+    throw 'Close the benchmark Editor before preparing the SDK copy'
+}
+$work = "$Project/AdapterProbe"
+$copy = "$work/SpatialAdapter"
+if ($Adapter.StartsWith($work, [StringComparison]::OrdinalIgnoreCase)) { throw 'Supply the unmodified SDK' }
+New-Item -ItemType Directory -Force $work | Out-Null
+function Assert-ProbeHash($Path, $Expected) {
+    if ((Get-FileHash -LiteralPath $Path).Hash -ne $Expected) { throw "Unsupported PICO ABI in $Path" }
+}
+$aar = "$Adapter/Plugins/Android/SpatialAdapterBackend.aar"
+tar -xf $aar -C $work jni/arm64-v8a/libspatialadapter_backend.so jni/arm64-v8a/libspatial_pack_loader.so
+if ($LASTEXITCODE) { throw 'Backend extraction failed' }
+$libs = "$work/jni/arm64-v8a"
+Assert-ProbeHash "$libs/libspatialadapter_backend.so" '8E7102C382A60E9C7F30776D5FC77EC7613AD5D28D02FDF91F3D149DCBCFA7C9'
+Assert-ProbeHash "$libs/libspatial_pack_loader.so" '0BBDB63859A6583F79D319934D841286F97719048C4C8F8C5F92F048558D8E0B'
+$compiler = "$Ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe"
+& $compiler --target=aarch64-linux-android29 -std=c++17 -shared -O3 -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -nostdlib++ `
+    '-Wl,-z,defs,-z,max-page-size=16384' "$PSScriptRoot/Ribbon.cpp" "-L$libs" -lspatialadapter_backend -lspatial_pack_loader -llog -o "$work/libobribbon.so"
+if ($LASTEXITCODE) { throw 'Native probe link failed' }
+
+$cecil = Get-Item "$Project/Library/PackageCache/com.unity.nuget.mono-cecil@*/Mono.Cecil.dll"
+Add-Type -Path $cecil.FullName
+New-Item -ItemType Directory -Force $copy | Out-Null
+Copy-Item "$Adapter/*" $copy -Recurse -Force
+$hashes = @{
+    Android = '0BE3F7E0A0D1FB3AB2368832988A640F2C0F00AF5E73B2ECB9F336A8517E21DB'
+    Standalone = 'CBFCB38943B29CADA2807217C7B9EBB35A8F0A0202B6A6D1B1BE108F7C46D813'
+}
+foreach ($target in $hashes.Keys) {
+    $relative = "Scripts/$target/ByteDance.PICO.SpatialAdapter.Runtime.dll"
+    Assert-ProbeHash "$Adapter/$relative" $hashes[$target]
+    $module = [Mono.Cecil.ModuleDefinition]::ReadModule("$Adapter/$relative")
+    try {
+        $queue = $module.GetType('ByteDance.PICO.SpatialAdapter.SpatialAdapterRuntime').Fields |
+            Where-Object Name -eq '_backendCallerQueue'
+        $caller = $module.GetType('ByteDance.PICO.SpatialAdapter.Util.IFunctionCaller`1')
+        if (!$queue.IsPrivate -or !$caller.IsNotPublic) { throw 'Unexpected adapter queue' }
+        $queue.IsPublic = $true
+        $caller.IsPublic = $true
+        $module.Write("$copy/$relative")
+    } finally { $module.Dispose() }
+}
+$assets = "$Project/Assets/Experiments/PicoSpatial"
+$source = "$PSScriptRoot/../../Assets/Experiments/PicoSpatial"
+Copy-Item "$source/SpatialMeshBenchmark.cs" $assets
+Copy-Item "$PSScriptRoot/RawRibbon.cs" $assets
+Copy-Item "$work/libobribbon.so" "$Project/Assets/Plugins/Android/"
+$manifest = "$Project/Packages/manifest.json"
+$json = Get-Content $manifest -Raw
+$pattern = '("com.bytedance.pico.spatialadapter"\s*:\s*")[^"]+"'
+if ($json -notmatch $pattern) { throw 'Missing adapter dependency' }
+[IO.File]::WriteAllText($manifest, ($json -replace $pattern, '$1file:../AdapterProbe/SpatialAdapter"'))
+$settings = "$Project/ProjectSettings/ProjectSettings.asset"
+$text = Get-Content $settings -Raw
+if (!$text.Contains('OB_RAW_RIBBON')) {
+    $text = $text -replace '(?m)(^    Android: [^\r\n]*PICO_MS_SDK[^\r\n]*)', '$1;OB_RAW_RIBBON'
+    if (!$text.Contains('OB_RAW_RIBBON')) { throw 'Missing Android PICO defines' }
+    [IO.File]::WriteAllText($settings, $text)
+}

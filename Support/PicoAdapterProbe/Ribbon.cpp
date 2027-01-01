@@ -1,0 +1,131 @@
+// Local ARM64 experiment, pinned to the PICO 6.3 adapter in Prepare.ps1.
+// Declarations for the loader's exported C++ ABI. No SDK source is included.
+#include <android/log.h>
+#include <cstdint>
+#include <cstring>
+
+namespace spatialpack {
+using Writer = bool (*)(unsigned char*, unsigned long, void*);
+struct Vector { float x, y, z; };
+struct BoundingBox { Vector center, halfExtent; };
+struct RawMeshStreamLayout { uint32_t slot, offset, stride; };
+struct RawMeshStreamAttribute { uint32_t semantic, format, normalized, offset, slot; };
+enum MeshIndexSizeType { UInt32 = 4 };
+enum PrimitiveType { Triangles = 3 };
+
+struct Resource { uintptr_t data[3]; };
+struct RawMeshDescriptor : Resource {
+    bool isValid() const;
+    void release();
+    ~RawMeshDescriptor() { release(); }
+};
+struct RawMeshDescriptorBuilder : Resource {
+    RawMeshDescriptorBuilder();
+    void release();
+    ~RawMeshDescriptorBuilder() { release(); }
+    RawMeshDescriptorBuilder& streamLayout(const RawMeshStreamLayout&);
+    RawMeshDescriptorBuilder& streamAttribute(const RawMeshStreamAttribute&);
+    RawMeshDescriptorBuilder& vertexCount(unsigned);
+    RawMeshDescriptorBuilder& indexCount(unsigned);
+    RawMeshDescriptorBuilder& indexType(MeshIndexSizeType);
+    RawMeshDescriptorBuilder& boundingBox(const BoundingBox&);
+    RawMeshDescriptorBuilder& isDynamic(bool);
+    RawMeshDescriptorBuilder& addSubMesh(unsigned, unsigned, unsigned, const char*, PrimitiveType);
+    RawMeshDescriptor build();
+};
+struct RawMesh : Resource {
+    static RawMesh create(const RawMeshDescriptor&);
+    bool isValid() const;
+    bool populateVertexBuffer(unsigned, Writer, void*);
+    bool populateIndicesBuffer(Writer, void*);
+    void release();
+    ~RawMesh() { release(); }
+};
+struct MeshResource : Resource {
+    static MeshResource createWithRawMesh(RawMesh&&, const char*);
+    bool isValid() const;
+    bool updateRawMeshVertexBuffer(unsigned, Writer, void*);
+    void release();
+    ~MeshResource() { release(); }
+};
+struct ModelComponent {
+    uintptr_t data[2];
+    MeshResource getMesh();
+    void setMesh(const MeshResource&);
+};
+struct SceneEntity {
+    uintptr_t data[3];
+    bool isValid() const;
+    ModelComponent getOrAddModelComponent();
+};
+}
+
+using namespace spatialpack;
+struct SceneGraphProxy {
+    struct UidManager { SceneEntity getSceneEntity(int) const; };
+};
+extern "C" unsigned char application[] asm("_ZZN25SpatialAdapterApplication3getEvE17clientApplication");
+
+namespace {
+struct Payload {
+    const Vector* positions;
+    const unsigned* indices;
+    bool wrotePositions = false, wroteIndices = false;
+};
+constexpr unsigned vertices = 9984, indices = 29640;
+bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
+    auto& p = *static_cast<Payload*>(user);
+    if (!dst || bytes != vertices * sizeof(Vector)) return false;
+    auto out = reinterpret_cast<Vector*>(dst);
+    for (unsigned i = 0; i < vertices; ++i) {
+        const auto v = p.positions[i];
+        out[i] = {v.x, v.y, -v.z};
+    }
+    return p.wrotePositions = true;
+}
+bool writeIndices(unsigned char* dst, unsigned long bytes, void* user) {
+    auto& p = *static_cast<Payload*>(user);
+    if (!dst || bytes != indices * sizeof(unsigned)) return false;
+    auto out = reinterpret_cast<unsigned*>(dst);
+    for (unsigned i = 0; i < indices; ++i) out[i] = p.indices[indices-1-i];
+    return p.wroteIndices = true;
+}
+}
+
+// Called only inside SpatialAdapterRuntime.CallBackend, with a live adapter UID.
+// The model owns the resource between updates. Never retain a borrowed entity.
+extern "C" __attribute__((visibility("default")))
+int OBUpdateRibbon(int uid, const Vector* positions, const unsigned* topology) {
+    if (uid < 0 || !positions) return -1;
+    auto manager = reinterpret_cast<const SceneGraphProxy::UidManager*>(application + 0x110);
+    auto entity = manager->getSceneEntity(uid);
+    if (!entity.isValid()) return -2;
+    auto model = entity.getOrAddModelComponent();
+    Payload data{positions, topology};
+    if (!topology) {
+        auto mesh = model.getMesh();
+        if (!mesh.isValid()) return -3;
+        if (!mesh.updateRawMeshVertexBuffer(0, writePositions, &data) || !data.wrotePositions) return -4;
+        return 0;
+    }
+    RawMeshDescriptorBuilder builder;
+    builder.streamLayout({0, 0, sizeof(Vector)});
+    builder.streamAttribute({0, 524, 0, 0, 0}); // POSITION, FLOAT3
+    builder.vertexCount(vertices);
+    builder.indexCount(indices);
+    builder.indexType(UInt32);
+    builder.isDynamic(true);
+    builder.boundingBox({{0,0,0}, {.3f,.3f,.3f}});
+    builder.addSubMesh(0, indices, 0, "Ribbon", Triangles);
+    auto desc = builder.build();
+    if (!desc.isValid()) return -5;
+    auto raw = RawMesh::create(desc);
+    if (!raw.isValid()) return -6;
+    if (!raw.populateVertexBuffer(0, writePositions, &data) || !data.wrotePositions) return -7;
+    if (!raw.populateIndicesBuffer(writeIndices, &data) || !data.wroteIndices) return -8;
+    auto mesh = MeshResource::createWithRawMesh(static_cast<RawMesh&&>(raw), "OBRibbon");
+    if (!mesh.isValid()) return -9;
+    model.setMesh(mesh);
+    __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "Bound uid=%d vertices=%u indices=%u", uid, vertices, indices);
+    return 0;
+}

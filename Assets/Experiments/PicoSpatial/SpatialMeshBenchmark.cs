@@ -64,7 +64,7 @@ namespace TiltBrush.PicoSpatial
             var patches = Read(reader, frames * tail);
             int trial = -1;
             int target = -1;
-            bool local = false;
+            bool local = false, useRaw = false;
 #if UNITY_ANDROID && !UNITY_EDITOR
             using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
             using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
@@ -72,10 +72,13 @@ namespace TiltBrush.PicoSpatial
             {
                 target = intent.Call<int>("getIntExtra", "ob_hz", -1);
                 local = intent.Call<bool>("getBooleanExtra", "ob_local", false);
+#if OB_RAW_RIBBON
+                useRaw = !local && intent.Call<bool>("getBooleanExtra", "ob_raw", false);
+#endif
                 trial = intent.Call<int>("getIntExtra", "ob_trial", -1);
             }
 #endif
-            string mode = local ? "LOCAL" : "UNITY";
+            string mode = local ? "LOCAL" : useRaw ? "RAW" : "UNITY";
             int period = frames;
             if (trial >= 0) { frames = 36; }
             var wall = new long[frames];
@@ -101,6 +104,11 @@ namespace TiltBrush.PicoSpatial
             m_Mesh.vertices = positions;
             m_Mesh.triangles = indices;
             m_Mesh.bounds = new Bounds(Vector3.zero, Vector3.one * .6f);
+#if OB_RAW_RIBBON
+            var raw = useRaw ? new RawRibbon(filter, positions, indices) : null;
+            if (useRaw) raw.Submit();
+            else
+#endif
             runtime.SyncMesh(filter, VertexAttributeFlags.POSITION);
             for (int round = trial < 0 ? 0 : trial; round < (trial < 0 ? 3 : trial + 1); round++)
             {
@@ -124,9 +132,20 @@ namespace TiltBrush.PicoSpatial
                         process = CpuTime(2);
                         alloc = System.GC.GetAllocatedBytesForCurrentThread();
                     }
+#if OB_RAW_RIBBON
+                    if (useRaw && !raw.Ready)
+                    {
+                        Debug.LogError($"{Tag} FAILED raw={raw.Error} completed={raw.Completed}");
+                        yield break;
+                    }
+#endif
                     System.Array.Copy(patches, ((i + period) % period) * tail, positions, count - tail, tail);
                     long startCpu = CpuTime(3), start = Nanos();
                     m_Mesh.vertices = positions;
+#if OB_RAW_RIBBON
+                    if (useRaw) raw.Submit();
+                    else
+#endif
                     if (!local) { runtime.SyncMesh(filter, VertexAttributeFlags.POSITION); }
                     long elapsed = Nanos() - start;
                     long spent = CpuTime(3) - startCpu;
@@ -145,6 +164,14 @@ namespace TiltBrush.PicoSpatial
                 }
                 Debug.Log($"{Tag} END,{round},{mode},{processMs},{bytes},{startPss},{endPss}");
             }
+#if OB_RAW_RIBBON
+            if (useRaw)
+            {
+                yield return null;
+                if (!raw.Ready) { Debug.LogError($"{Tag} FAILED final raw={raw.Error}"); yield break; }
+                Debug.Log($"{Tag} RAW completed={raw.Completed}");
+            }
+#endif
             Debug.Log($"{Tag} DONE");
         }
 
