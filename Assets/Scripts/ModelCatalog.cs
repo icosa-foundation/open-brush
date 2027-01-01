@@ -50,6 +50,7 @@ namespace TiltBrush
         public string CurrentModelsDirectory => m_CurrentModelsDirectory;
         private HashSet<string> m_ModelExtensions;
         private readonly ConcurrentDictionary<string, byte> m_ChangedFiles = new(StringComparer.OrdinalIgnoreCase);
+        private IReadOnlyList<string> m_CurrentModelNames = Array.Empty<string>();
 
         public bool IsScanning
         {
@@ -58,7 +59,7 @@ namespace TiltBrush
 
         public int ItemCount
         {
-            get { return m_OrderedModelNames[m_CurrentModelsDirectory].Count; }
+            get { return m_CurrentModelNames.Count; }
         }
 
         public IEnumerable<TiltModels75> MissingModels
@@ -100,7 +101,7 @@ namespace TiltBrush
             m_MissingModelsByRelativePath = new Dictionary<string, TrTransform[]>();
             m_OrderedModelNames = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             m_CurrentModelsDirectory = HomeDirectory;
-            WatchModelRoots();
+            WatchModelDirectories();
             ForceCatalogScan();
         }
 
@@ -141,14 +142,8 @@ namespace TiltBrush
             m_FileWatchers = null;
         }
 
-        public void ChangeDirectory(string newPath)
-        {
-            m_CurrentModelsDirectory = newPath;
-            LoadModelsForNewDirectory(newPath);
-        }
-
-        // The watchers already include subdirectories. Their lifetime follows the library roots.
-        private void WatchModelRoots()
+        // Watchers cover entire library trees, independent of the folder being viewed.
+        private void WatchModelDirectories()
         {
             DisposeFileWatchers();
             m_FileWatchers = new List<FileWatcher>();
@@ -157,7 +152,7 @@ namespace TiltBrush
                 Directory.CreateDirectory(directory);
                 var watcher = new FileWatcher(directory)
                 {
-                    NotifyFilter = NotifyFilters.LastWrite
+                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.DirectoryName
                 };
                 watcher.FileChanged += OnChanged;
                 watcher.FileCreated += OnChanged;
@@ -165,6 +160,12 @@ namespace TiltBrush
                 watcher.EnableRaisingEvents = true;
                 m_FileWatchers.Add(watcher);
             }
+        }
+
+        public void ChangeDirectory(string newPath)
+        {
+            m_CurrentModelsDirectory = newPath;
+            ShowCurrentDirectory();
         }
 
         public string HomeDirectory => App.ModelLibraryPath();
@@ -245,7 +246,7 @@ namespace TiltBrush
 
         public Model GetModelAtIndex(int i)
         {
-            return m_ModelsByRelativePath[m_OrderedModelNames[m_CurrentModelsDirectory][i]];
+            return m_ModelsByRelativePath[m_CurrentModelNames[i]];
         }
 
         public void LoadModels()
@@ -253,7 +254,6 @@ namespace TiltBrush
             m_FolderChanged = false;
             var oldModels = new Dictionary<string, Model>(m_ModelsByRelativePath);
             m_OrderedModelNames.Clear();
-            m_OrderedModelNames[m_CurrentModelsDirectory] = new List<string>();
 
             // If we changed a file, pretend like we don't have it.
             foreach (var path in oldModels.Keys.ToArray())
@@ -267,12 +267,16 @@ namespace TiltBrush
                 if (!m_ModelsByRelativePath.ContainsKey(path)) m_ChangedFiles.TryRemove(path, out _);
 
             m_ModelsByRelativePath.Clear();
+            var blocksRoot = App.BlocksModelLibraryPath();
             foreach (var directory in GetModelDirectories())
             {
-                ProcessDirectory(directory, directory, oldModels, recurse: true);
+                ProcessDirectory(directory, oldModels, directory == blocksRoot ? blocksRoot : null);
+            }
+            foreach (var names in m_OrderedModelNames.Values)
+            {
+                names.Sort();
             }
 
-            m_OrderedModelNames[m_CurrentModelsDirectory].Sort();
             if (oldModels.Count > 0)
             {
                 foreach (var entry in oldModels)
@@ -285,28 +289,32 @@ namespace TiltBrush
 
         public void LoadModelsForNewDirectory(string path)
         {
-            // Refresh only this folder. Other models can still be referenced by the sketch.
-            var root = GetModelRoot(path);
-            var oldModels = new Dictionary<string, Model>();
-            if (m_OrderedModelNames.TryGetValue(path, out var previous))
-            {
-                foreach (var key in previous)
-                {
-                    if (m_ModelsByRelativePath.Remove(key, out var model)) oldModels[key] = model;
-                }
-            }
-            bool flatBlocks = root != null && root == App.BlocksModelLibraryPath() &&
-                path.Equals(root, StringComparison.OrdinalIgnoreCase);
-            ProcessDirectory(path, root, oldModels, recurse: flatBlocks);
-            m_OrderedModelNames[path].Sort();
-            foreach (var removed in oldModels.Values) removed.ReleaseFromCatalog();
-            PublishDirectory(path);
+            LoadModels();
+            ChangeDirectory(path);
         }
 
-        private void PublishDirectory(string path)
+        private static string DirectoryKey(string path)
         {
-            var modelsInDirectory = m_OrderedModelNames[path];
-            foreach (string relativePath in modelsInDirectory)
+            return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+
+        private void ShowCurrentDirectory()
+        {
+            // Navigation uses the index built during discovery, even for empty folders.
+            m_CurrentModelNames = m_OrderedModelNames.TryGetValue(
+                DirectoryKey(m_CurrentModelsDirectory), out var names) ? names : Array.Empty<string>();
+
+            if (m_MissingModelRecords.Count > 0 || m_MissingModelsByRelativePath.Count > 0 ||
+                m_MissingNormalizedModelsByRelativePath.Count > 0)
+            {
+                RestoreMissingModels();
+            }
+            CatalogChanged?.Invoke();
+        }
+
+        private void RestoreMissingModels()
+        {
+            foreach (string relativePath in m_CurrentModelNames)
             {
                 var records = m_MissingModelRecords.Where(m => m.FilePath == relativePath).ToList();
                 if (records.Count > 0)
@@ -337,16 +345,12 @@ namespace TiltBrush
                     m_MissingNormalizedModelsByRelativePath.Remove(relativePath);
                 }
             }
-            if (CatalogChanged != null)
-            {
-                CatalogChanged();
-            }
         }
 
         public void ForceCatalogScan()
         {
             LoadModels();
-            PublishDirectory(m_CurrentModelsDirectory);
+            ShowCurrentDirectory();
         }
 
         void Update()
@@ -384,21 +388,17 @@ namespace TiltBrush
             return extensions;
         }
 
-        private void ProcessDirectory(string sPath, string rootDirectory, Dictionary<string, Model> oldModels,
-            bool recurse)
+        private void ProcessDirectory(string sPath, Dictionary<string, Model> oldModels, string blocksRoot)
         {
-            var names = new List<string>();
-            m_OrderedModelNames[sPath] = names;
-            if (rootDirectory != null && Directory.Exists(sPath))
+            if (Directory.Exists(sPath))
             {
-                var blocksRoot = App.BlocksModelLibraryPath();
-                bool isBlocksTree = rootDirectory == blocksRoot;
-                bool isBlocksRoot = isBlocksTree && sPath.Equals(blocksRoot, StringComparison.OrdinalIgnoreCase);
-                if (!isBlocksRoot)
+                // Open Blocks exposes one flat list of models below its root.
+                if (sPath != blocksRoot)
                 {
-                    var aFiles = AndroidDirectStorage.GetFiles(sPath);
+                    string[] aFiles = AndroidDirectStorage.GetFiles(sPath);
+                    string directoryKey = DirectoryKey(blocksRoot ?? sPath);
                     var extensions = m_ModelExtensions ??= ModelExtensions();
-                    bool hasBlocksObj = isBlocksTree && aFiles.Any(path =>
+                    bool hasBlocksObj = blocksRoot != null && aFiles.Any(path =>
                         Path.GetFileName(path).Equals("model.obj", StringComparison.OrdinalIgnoreCase));
                     for (int i = 0; i < aFiles.Length; ++i)
                     {
@@ -406,7 +406,7 @@ namespace TiltBrush
                         string sExtension = Path.GetExtension(aFiles[i]);
 
                         // Keep the existing OBJ tile and saved path when both forms are present.
-                        if (isBlocksTree && !filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase) &&
+                        if (blocksRoot != null && !filename.Equals("model.obj", StringComparison.OrdinalIgnoreCase) &&
                             (hasBlocksObj || !filename.Equals("model.blocks", StringComparison.OrdinalIgnoreCase)))
                         {
                             continue;
@@ -429,23 +429,22 @@ namespace TiltBrush
                             {
                                 oldModels.Remove(relativePath);
                             }
-                            m_ModelsByRelativePath.TryAdd(rNewModel.RelativePath, rNewModel);
-                            names.Add(rNewModel.RelativePath);
+                            if (m_ModelsByRelativePath.TryAdd(rNewModel.RelativePath, rNewModel))
+                            {
+                                if (!m_OrderedModelNames.TryGetValue(directoryKey, out var names))
+                                {
+                                    names = new List<string>();
+                                    m_OrderedModelNames.Add(directoryKey, names);
+                                }
+                                names.Add(rNewModel.RelativePath);
+                            }
                         }
                     }
                 }
 
-                // Recurse into subdirectories if requested
-                if (recurse)
+                foreach (var subdirectory in AndroidDirectStorage.GetDirectories(sPath))
                 {
-                    string[] aSubdirectories = AndroidDirectStorage.GetDirectories(sPath);
-                    for (int i = 0; i < aSubdirectories.Length; ++i)
-                    {
-                        var child = aSubdirectories[i];
-                        ProcessDirectory(child, rootDirectory, oldModels, recurse);
-                        // Blocks presents every nested model.obj in one flat root view.
-                        if (isBlocksTree) names.AddRange(m_OrderedModelNames[child]);
-                    }
+                    ProcessDirectory(subdirectory, oldModels, blocksRoot);
                 }
             }
         }
@@ -459,8 +458,8 @@ namespace TiltBrush
             m_ModelsByRelativePath.TryGetValue(relativePath, out m);
             if (m == null)
             {
-                // A newly added file may not have reached the watcher yet.
-                LoadModels();
+                // Look for newly added files without changing the folder displayed in the panel.
+                ForceCatalogScan();
                 m_ModelsByRelativePath.TryGetValue(relativePath, out m);
             }
             return m;

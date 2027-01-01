@@ -13,38 +13,81 @@
 // limitations under the License.
 
 using UnityEngine;
+
 namespace TiltBrush
 {
-    class PopUpWindow_DirectoryChooser : PagingPopUpWindow
+    class PopUpWindow_DirectoryChooser : PopUpWindow
     {
-        private ReferencePanel m_ParentReferencePanel;
+        [SerializeField] private DirectoryChooserButton m_RowPrefab;
+        [SerializeField] private ScrollBar m_ScrollBar;
+        [SerializeField] private int m_VisibleRows;
+        [SerializeField] private float m_RowSpacing;
 
-        // m_DataCount can get called early, so we need to init m_ParentReferencePanel ourselves
-        private ReferencePanel GetParentReferencePanel()
+        private ReferencePanel m_Panel;
+        private ReferenceDirectoryTree m_Tree;
+        private DirectoryChooserButton[] m_Rows;
+
+        public override void Init(GameObject rParent, string sText)
         {
-            if (m_ParentReferencePanel == null)
+            m_Panel = rParent.GetComponent<ReferencePanel>();
+            if (m_CurrentState == State.Uninitialized)
             {
-                m_ParentReferencePanel = GetComponentInParent<ReferencePanel>();
+                m_Rows = new DirectoryChooserButton[m_VisibleRows];
+                for (int i = 0; i < m_Rows.Length; ++i)
+                {
+                    var row = Instantiate(m_RowPrefab);
+                    row.transform.SetParent(transform, false);
+                    row.transform.localPosition = m_BaseButtonOffset + Vector3.down * (i * m_RowSpacing);
+                    // BaseButton captures the resting depth when it registers.
+                    row.RegisterComponent();
+                    row.m_Popup = this;
+                    row.m_Panel = m_Panel;
+                    m_Rows[i] = row;
+                }
+                m_ScrollBar.OffsetChanged += RefreshRows;
             }
-            return m_ParentReferencePanel;
+
+            base.Init(rParent, sText);
+            m_Tree = m_Panel.GetDirectoryTree(revealCurrent: true);
+            SetView(m_Tree.CurrentIndex - m_Rows.Length / 2);
         }
 
-        protected override int m_DataCount => GetParentReferencePanel()?.CurrentSubdirectories.Length ?? 0;
-
-        // Misleadingly named:
-        // ImageIcon actually refers to a button gameobject and button script
-        protected override void RefreshIcon(ImageIcon icon, int iCatalog)
+        public void ToggleExpanded(string path)
         {
-            var btn = icon.m_IconScript as DirectoryChooserButton;
-            var parent = GetParentReferencePanel();
-            btn.SetDirectory(parent.CurrentSubdirectories[iCatalog]);
-            btn.m_Popup = this;
-            btn.m_Panel = parent;
+            m_Tree.ToggleExpanded(path);
+            m_Tree = m_Panel.GetDirectoryTree(revealCurrent: false);
+            // Keep the toggled row under the pointer unless the last screen needs filling.
+            SetView(m_ScrollBar.Offset);
         }
 
-        protected override void InitIcon(ImageIcon icon)
+        private void SetView(int offset)
         {
-            icon.m_Valid = true;
+            m_ScrollBar.SetRange(m_Tree.Nodes.Count, m_Rows.Length, offset);
+            RefreshRows(m_ScrollBar.Offset);
+        }
+
+        private void RefreshRows(int offset)
+        {
+            for (int i = 0; i < m_Rows.Length; ++i)
+            {
+                var row = m_Rows[i];
+                bool visible = offset + i < m_Tree.Nodes.Count;
+                row.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    row.SetNode(m_Tree.Nodes[offset + i]);
+                }
+            }
+        }
+
+        public override void UpdateUIComponents(Ray ray, bool inputValid, Collider parentCollider)
+        {
+            base.UpdateUIComponents(ray, inputValid, parentCollider);
+            if (m_CurrentState == State.Standard && !inputValid &&
+                BasePanel.DoesRayHitCollider(ray, GetCollider()))
+            {
+                m_ScrollBar.UpdateStick(InputManager.Brush.GetThumbStickValue().y);
+            }
         }
     }
 }
