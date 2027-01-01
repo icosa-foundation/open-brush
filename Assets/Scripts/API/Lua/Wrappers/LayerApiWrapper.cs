@@ -24,26 +24,20 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the strokes on this layer")]
-        public StrokeListApiWrapper strokes
+        public StrokeListApiWrapper strokes =>
+            new StrokeListApiWrapper(SketchMemoryScript.m_Instance.GetAllActiveStrokes(_CanvasScript));
+
+        // The timeline can hide a whole canvas or hand its rendering to IMM.
+        // A canvas retained only for Undo is no longer part of the sketch.
+        private List<T> DrawingWidgets<T>() where T : GrabWidget
         {
-            get
-            {
-                var batches = _CanvasScript.BatchManager.AllBatches();
-                var subsets = batches.SelectMany(x => x.m_Groups);
-                // Only supports batched brush stroke - which is all we use now
-                return new StrokeListApiWrapper(subsets.Select(x => x.m_Stroke).Where(x => x.m_Type == Stroke.Type.BatchedBrushStroke).ToList());
-            }
+            if (_CanvasScript == null ||
+                App.Scene.animationUI_manager?.IsLiveDrawingCanvas(_CanvasScript) == false) return new List<T>();
+            return _CanvasScript.GetComponentsInChildren<T>(true).Where(w => w.gameObject.activeSelf).ToList();
         }
 
         [LuaDocsDescription("All the images on this layer")]
-        public ImageListApiWrapper images
-        {
-            get
-            {
-                var imageWidgets = _CanvasScript.transform.GetComponentsInChildren<ImageWidget>().Where(w => w.gameObject.activeSelf);
-                return new ImageListApiWrapper(imageWidgets.ToList());
-            }
-        }
+        public ImageListApiWrapper images => new(DrawingWidgets<ImageWidget>());
 
         [LuaDocsDescription("Sets whether or not individual strokes on this layer can be animated via ")]
         public bool allowStrokeAnimation
@@ -53,44 +47,19 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("All the videos on this layer")]
-        public VideoListApiWrapper videos
-        {
-            get
-            {
-                var videoWidgets = _CanvasScript.transform.GetComponentsInChildren<VideoWidget>().Where(w => w.gameObject.activeSelf);
-                return new VideoListApiWrapper(videoWidgets.ToList());
-            }
-        }
+        public VideoListApiWrapper videos => new(DrawingWidgets<VideoWidget>());
+
+        [LuaDocsDescription("All the sounds on this layer")]
+        public SoundListApiWrapper sounds => new(DrawingWidgets<SoundClipWidget>());
 
         [LuaDocsDescription("All the models on this layer")]
-        public ModelListApiWrapper models
-        {
-            get
-            {
-                var modelWidgets = _CanvasScript.transform.GetComponentsInChildren<ModelWidget>().Where(w => w.gameObject.activeSelf);
-                return new ModelListApiWrapper(modelWidgets.ToList());
-            }
-        }
+        public ModelListApiWrapper models => new(DrawingWidgets<ModelWidget>());
 
         [LuaDocsDescription("All the guides on this layer")]
-        public GuideListApiWrapper guides
-        {
-            get
-            {
-                var guideWidgets = _CanvasScript.transform.GetComponentsInChildren<StencilWidget>().Where(w => w.gameObject.activeSelf);
-                return new GuideListApiWrapper(guideWidgets.ToList());
-            }
-        }
+        public GuideListApiWrapper guides => new(DrawingWidgets<StencilWidget>());
 
         [LuaDocsDescription("All the camera paths on this layer")]
-        public CameraPathListApiWrapper cameraPaths
-        {
-            get
-            {
-                var cameraPathWidgets = _CanvasScript.transform.GetComponentsInChildren<CameraPathWidget>().Where(w => w.gameObject.activeSelf);
-                return new CameraPathListApiWrapper(cameraPathWidgets.ToList());
-            }
-        }
+        public CameraPathListApiWrapper cameraPaths => new(DrawingWidgets<CameraPathWidget>());
 
         [LuaDocsDescription("All the groups on this layer")]
         public GroupListApiWrapper groups
@@ -101,6 +70,7 @@ namespace TiltBrush
                 tags.UnionWith(strokes._Strokes.Select(x => x.Group));
                 tags.UnionWith(images._Images.Select(x => x.Group));
                 tags.UnionWith(videos._Videos.Select(x => x.Group));
+                tags.UnionWith(sounds._Sounds.Select(x => x.Group));
                 tags.UnionWith(models._Models.Select(x => x.Group));
                 tags.UnionWith(guides._Guides.Select(x => x.Group));
                 tags.UnionWith(cameraPaths._CameraPaths.Select(x => x.Group));
@@ -110,7 +80,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Gets the index of the layer in the layer canvases")]
-        public int index => App.Scene.LayerCanvases.ToList().IndexOf(_CanvasScript);
+        public int index => App.Scene.GetLayerNumFromCanvas(_CanvasScript);
 
         [LuaDocsDescription("Creates a new layer")]
         [LuaDocsExample(@"myLayer = Layer:New()")]
@@ -128,20 +98,33 @@ namespace TiltBrush
             return $"Layer({_CanvasScript.name})";
         }
 
-        [LuaDocsDescription("Is the layer the active layer. Making another layer inactive will make the main layer the active layer again.")]
+        [LuaDocsDescription("Activates this layer at the playhead. Deactivating it returns to the main layer on the same frame.")]
         public bool active
         {
-            get => App.Scene.ActiveCanvas == _CanvasScript;
+            get
+            {
+                var current = App.Scene.ActiveCanvas;
+                if (current == _CanvasScript) return true;
+                var timeline = ApiMethods.CurrentAnimationTimeline;
+                var track = timeline?.GetLayerTrackId(_CanvasScript);
+                return track.HasValue && track == timeline.GetLayerTrackId(current);
+            }
             set
             {
-                if (value)
+                if (!value && !active) return;
+                // A saved layer can point at an earlier drawing on this track.
+                // Like ActivateLayerCommand, always select the drawing at the playhead.
+                var timeline = ApiMethods.CurrentAnimationTimeline;
+                if (timeline == null)
                 {
-                    App.Scene.ActiveCanvas = _CanvasScript;
+                    App.Scene.ActiveCanvas = value ? _CanvasScript : App.Scene.CurrentMainCanvas;
+                    return;
                 }
-                else if (active) // Only switch to the main layer if this layer already is the active layer
-                {
-                    App.Scene.ActiveCanvas = App.Scene.MainCanvas;
-                }
+                if (timeline.GetChanging()) return;
+                var target = value ? index : 0;
+                if (target < 0) return;
+                var canvas = App.Scene.GetCanvasFromLayerNum(target);
+                if (canvas != null) App.Scene.ActiveCanvas = canvas;
             }
         }
 
@@ -173,9 +156,19 @@ namespace TiltBrush
             set => transform = TrTransform.TRS(transform.translation, transform.rotation, value);
         }
 
-        [LuaDocsDescription("Selects all strokes and widgets on this layer")]
+        [LuaDocsDescription("Selects the strokes and unpinned widgets on this drawing")]
         [LuaDocsExample("myLayer:SelectAll()")]
-        public static void SelectAll() => SelectionManager.m_Instance.SelectAll(App.ActiveCanvas);
+        public void SelectAll() => SelectAll(this);
+
+        [LuaDocsDescription("Selects a layer's content, defaulting to the active drawing")]
+        [LuaDocsParameter("layer", "The layer to select from, or nil for the active drawing")]
+        [LuaDocsExample("Layer.SelectAll()")]
+        public static void SelectAll(LayerApiWrapper layer = null)
+        {
+            var canvas = layer == null ? App.ActiveCanvas : layer._CanvasScript;
+            if (canvas == null || App.Scene.animationUI_manager?.IsLiveDrawingCanvas(canvas) == false) return;
+            SelectionManager.m_Instance.SelectAll(canvas);
+        }
 
         [LuaDocsDescription("Move the pivot point of the layer to the average center of it's contents")]
         [LuaDocsExample(@"myLayer:CenterPivot()")]

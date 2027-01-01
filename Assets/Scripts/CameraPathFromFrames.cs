@@ -28,10 +28,12 @@ namespace TiltBrush
         /// <param name="frames">Recorded frames from FlyPathRecorder</param>
         /// <param name="simplificationThreshold">Distance threshold for removing intermediate points</param>
         /// <param name="maxKnots">Maximum number of knots to create (0 = no limit)</param>
+        /// <param name="framePose">Transform from recorded coordinates to room space. Defaults to the active drawing.</param>
         /// <returns>Created CameraPathWidget or null if failed</returns>
         public static CameraPathWidget CreateCameraPath(List<FlyPathRecorder.RecordedFrame> frames,
                                                        float simplificationThreshold = 0.5f,
-                                                       int maxKnots = 50)
+                                                       int maxKnots = 50,
+            TrTransform? framePose = null)
         {
             if (frames == null || frames.Count < 2)
             {
@@ -43,7 +45,7 @@ namespace TiltBrush
             List<FlyPathRecorder.RecordedFrame> simplifiedFrames = SimplifyFrames(frames, simplificationThreshold, maxKnots);
 
             CreateCameraPathFromFramesCommand command =
-                new CreateCameraPathFromFramesCommand(simplifiedFrames);
+                new CreateCameraPathFromFramesCommand(simplifiedFrames, framePose);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
 
             CameraPathWidget pathWidget = command.Widget;

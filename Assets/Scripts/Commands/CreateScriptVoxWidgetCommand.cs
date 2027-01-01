@@ -25,6 +25,7 @@ namespace TiltBrush
         protected override void OnRedo()
         {
             // Initial recording follows creation, which already paid the meter cost.
+            AttachDrawingForEdit(m_Widget.Canvas);
             if (!m_Undone) return;
             m_Widget.gameObject.SetActive(true);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_Widget.GetTiltMeterCost(), up: true);

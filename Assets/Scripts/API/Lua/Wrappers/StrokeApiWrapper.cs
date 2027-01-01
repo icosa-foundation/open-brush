@@ -12,55 +12,97 @@ namespace TiltBrush
         public Stroke _Stroke;
 
         private PathApiWrapper m_Path;
+        private uint m_PathRevision;
 
-        [LuaDocsDescription("The control points of this stroke from a Path")]
+        [LuaDocsDescription("The stroke's path. Each transform's scale represents pen pressure.")]
         public PathApiWrapper path
         {
             get
             {
                 if (_Stroke == null) return new PathApiWrapper();
-                if (m_Path == null)
+                if (m_Path == null || m_PathRevision != _Stroke.DataRevision)
                 {
-                    int count = _Stroke.m_ControlPoints.Count();
+                    int count = _Stroke.m_ControlPoints.Length;
                     var path = new List<TrTransform>(count);
                     for (int i = 0; i < count; i++)
                     {
                         var cp = _Stroke.m_ControlPoints[i];
-                        var tr = TrTransform.TR(cp.m_Pos, cp.m_Orient);
+                        var tr = TrTransform.TRS(cp.m_Pos, cp.m_Orient, cp.m_Pressure);
                         path.Add(tr);
                     }
                     m_Path = new PathApiWrapper(path);
+                    m_PathRevision = _Stroke.DataRevision;
                 }
                 return m_Path;
             }
             set
             {
-                var startTime = _Stroke.m_ControlPoints[0].m_TimestampMs;
-                var endTime = _Stroke.m_ControlPoints[^1].m_TimestampMs;
-                _Stroke.m_ControlPoints = new PointerManager.ControlPoint[value._Path.Count];
-                for (var i = 0; i < value._Path.Count; i++)
+                var original = _Stroke.m_ControlPoints;
+                if (value == null || value.count == 0 || original.Length == 0)
+                    throw new ScriptRuntimeException("A stroke path needs at least one control point.");
+
+                // A Path carries position, orientation and pressure. Preserve the
+                // original timestamps and colour samples at matching path positions.
+                var points = new PointerManager.ControlPoint[value.count];
+                var colors = _Stroke.m_OverrideColors;
+                bool resizeColors = colors != null && points.Length != original.Length;
+                var resized = resizeColors ? new List<Color32?>(points.Length) : colors;
+                for (int i = 0; i < points.Length; ++i)
                 {
-                    var tr = value[i]._TrTransform;
-                    _Stroke.m_ControlPoints[i] = new PointerManager.ControlPoint
+                    var tr = value._Path[i];
+                    double sample = (double)i * (original.Length - 1) / System.Math.Max(1, points.Length - 1);
+                    int left = (int)sample;
+                    int right = System.Math.Min(left + 1, original.Length - 1);
+                    double t = sample - left;
+                    points[i] = new PointerManager.ControlPoint
                     {
                         m_Pos = tr.translation,
                         m_Orient = tr.rotation,
                         m_Pressure = tr.scale,
-                        m_TimestampMs = (uint)Mathf.RoundToInt(Mathf.Lerp(startTime, endTime, i))
+                        m_TimestampMs = (uint)System.Math.Round(
+                            (1 - t) * original[left].m_TimestampMs + t * original[right].m_TimestampMs)
                     };
+                    if (!resizeColors) continue;
+                    Color32? a = left < colors.Count ? colors[left] : null;
+                    Color32? b = right < colors.Count ? colors[right] : null;
+                    resized.Add(a.HasValue && b.HasValue
+                        ? Color32.Lerp(a.Value, b.Value, (float)t)
+                        : t < 0.5 ? a : b);
                 }
-                _Stroke.Recreate();
+                EditStroke(() =>
+                {
+                    _Stroke.m_ControlPoints = points;
+                    _Stroke.m_ControlPointsToDrop = new bool[points.Length];
+                    _Stroke.m_OverrideColors = resized;
+                    m_Path = null;
+                }, geometry: true);
             }
+        }
+
+        private void EditStroke(System.Action edit, bool geometry = false)
+        {
+            // Capture peer relationships before changing the driver. Lua setters
+            // are direct edits, so no command event will refresh the IMM drawing.
+            var canvas = _Stroke.Canvas;
+            if (canvas == App.Scene.SelectionCanvas) canvas = _Stroke.m_PreviousCanvas;
+            using var peers = !SymmetryPeerEditing.IsLinked(_Stroke) ? null :
+                geometry ? new RederiveSymmetryGroupCommand(_Stroke) :
+                RederiveSymmetryGroupCommand.Appearance(_Stroke);
+            _Stroke.RebuildPreservingVisibility(edit);
+            peers?.Redo();
+            App.Scene.animationUI_manager?.NotifyDrawingContentChanged(canvas);
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
         }
 
         [LuaDocsDescription("The stroke's brush type")]
         public string brushType
         {
-            get => _Stroke?.m_BatchSubset.m_ParentBatch.Brush.Description;
+            get => _Stroke == null ? null : BrushCatalog.m_Instance.GetBrush(_Stroke.m_BrushGuid)?.Description;
             set
             {
-                _Stroke.m_BrushGuid = ApiMethods.LookupBrushDescriptor(value).m_Guid;
-                _Stroke.Recreate();
+                var brush = ApiMethods.LookupBrushDescriptor(value);
+                if (brush != null && brush.m_Guid != _Stroke.m_BrushGuid)
+                    EditStroke(() => _Stroke.m_BrushGuid = brush.m_Guid);
             }
         }
 
@@ -70,20 +112,63 @@ namespace TiltBrush
             get => _Stroke.m_BrushSize;
             set
             {
-                _Stroke.m_BrushSize = value;
-                _Stroke.Recreate();
+                if (value != _Stroke.m_BrushSize) EditStroke(() => _Stroke.m_BrushSize = value);
             }
         }
 
-        [LuaDocsDescription("The stroke's Color")]
+        [LuaDocsDescription("The base brush color. Per-point colors can override it.")]
         public ColorApiWrapper brushColor
         {
             get => new(_Stroke.m_Color);
             set
             {
-                _Stroke.m_Color = value._Color;
-                _Stroke.Recreate();
+                if (value._Color != _Stroke.m_Color) EditStroke(() => _Stroke.m_Color = value._Color);
             }
+        }
+
+        [LuaDocsDescription("A Lua array of RGBA colors in path order, starting at index 1. Assign the array back to replace all point colors in one edit.")]
+        public ColorApiWrapper[] pointColors
+        {
+            get
+            {
+                var colors = new ColorApiWrapper[count];
+                for (int i = 0; i < colors.Length; ++i)
+                    colors[i] = new ColorApiWrapper(_Stroke.GetColor(i));
+                return colors;
+            }
+            set
+            {
+                if (_Stroke == null || value == null || value.Length != count)
+                    throw new ScriptRuntimeException("Expected one color for each stroke control point.");
+                var colors = new List<Color32?>(value.Length);
+                bool changed = false;
+                for (int i = 0; i < value.Length; ++i)
+                {
+                    if (value[i] == null)
+                        throw new ScriptRuntimeException($"Missing stroke color at position {i + 1}.");
+                    Color32 color = value[i]._Color;
+                    colors.Add(color);
+                    changed |= !color.Equals(_Stroke.GetColor(i));
+                }
+                if (!changed) return;
+                EditStroke(() =>
+                {
+                    _Stroke.m_OverrideColors = colors;
+                    _Stroke.m_ColorOverrideMode = ColorOverrideMode.Replace;
+                });
+            }
+        }
+
+        [LuaDocsDescription("Remove all per-point colors and opacity overrides to use the base brush color.")]
+        [LuaDocsExample("myStroke:ClearPointColors()")]
+        public void ClearPointColors()
+        {
+            if (_Stroke == null || _Stroke.m_OverrideColors == null) return;
+            EditStroke(() =>
+            {
+                _Stroke.m_OverrideColors = null;
+                _Stroke.m_ColorOverrideMode = ColorOverrideMode.None;
+            });
         }
 
         [LuaDocsDescription("The layer the stroke is on")]
@@ -101,16 +186,25 @@ namespace TiltBrush
             if (SymmetryPeerEditing.IsLinked(stroke) && stroke.SymmetryPeerGroup.Mirror.Canvas != layer)
             {
                 SymmetryMirrors.EndSelectionOwnedBy(stroke.SymmetryPeerGroup.Mirror);
-                new MoveSymmetryGroupsToLayerCommand(new[] { stroke.SymmetryPeerGroup }, layer).Redo();
+                var move = new MoveSymmetryGroupsToLayerCommand(new[] { stroke.SymmetryPeerGroup }, layer);
+                move.Redo();
+                move.ForgetDrawingHistory();
             }
             stroke.SetParentKeepWorldPosition(layer);
+            App.Scene.animationUI_manager?.CommitUnrecordedDrawingEdit(layer);
+            SketchMemoryScript.m_Instance.MarkUnrecordedChange();
         }
 
         [LuaDocsDescription("The group this stroke is part of")]
         public GroupApiWrapper group
         {
             get => _Stroke != null ? new GroupApiWrapper(_Stroke.Group, layer._CanvasScript) : null;
-            set => _Stroke.Group = value._Group;
+            set
+            {
+                if (_Stroke.Group == value._Group) return;
+                _Stroke.Group = value._Group;
+                SketchMemoryScript.m_Instance.MarkUnrecordedChange();
+            }
         }
 
         public StrokeApiWrapper(Stroke stroke)
@@ -130,7 +224,7 @@ namespace TiltBrush
         public void ChangeMaterial(string brushName)
         {
             var brush = ApiMethods.LookupBrushDescriptor(brushName);
-            _Stroke.m_BatchSubset.m_ParentBatch.ReplaceMaterial(brush.Material);
+            _Stroke.RequireBrushBatch().ReplaceMaterial(brush.Material);
         }
 
         [LuaDocsDescription("Gets or sets a control point by index")]
@@ -152,9 +246,18 @@ namespace TiltBrush
         [LuaDocsExample("myStroke:Delete()")]
         public void Delete()
         {
-            SketchMemoryScript.m_Instance.RemoveMemoryObject(_Stroke);
-            _Stroke.Uncreate();
+            DeleteWithoutHistory(_Stroke);
             _Stroke = null;
+        }
+
+        internal static void DeleteWithoutHistory(Stroke stroke)
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            // A retained list can still point at a stroke already deleted by another script.
+            if (stroke?.m_NodeByTime?.List != memory.GetMemoryList) return;
+            memory.RemoveMemoryObject(stroke);
+            stroke.Uncreate();
+            memory.MarkUnrecordedChange();
         }
 
         [LuaDocsDescription("Adds this stroke to the current selection")]
@@ -174,19 +277,19 @@ namespace TiltBrush
         [LuaDocsParameter("to", "End stroke index")]
         public static void SelectRange(int from, int to) => ApiMethods.SelectStrokes(from, to);
 
-        [LuaDocsDescription("Joins joins multiple strokes into one stroke")]
-        [LuaDocsExample("newStroke = Stroke:Join(0, 10)")]
+        [LuaDocsDescription("Joins multiple strokes into one stroke")]
+        [LuaDocsExample("newStroke = myStroke:JoinRange(0, 10)")]
         [LuaDocsParameter("from", "Start stroke index (0 is the first stroke that was drawn")]
         [LuaDocsParameter("to", "End stroke index")]
         public StrokeApiWrapper JoinRange(int from, int to) => new(ApiMethods.JoinStrokes(from, to));
 
         [LuaDocsDescription("Joins a stroke with the previous stroke")]
-        [LuaDocsExample("newStroke = myStroke:JoinPrevious()")]
-        public StrokeApiWrapper JoinToPrevious() => new(ApiMethods.JoinStroke());
+        [LuaDocsExample("newStroke = myStroke:JoinToPrevious()")]
+        public StrokeApiWrapper JoinToPrevious() => new(ApiMethods.JoinPreviousStroke(_Stroke));
 
-        [LuaDocsDescription("Joins a stroke with the previous stroke")]
-        [LuaDocsExample("newStroke = myStroke:JoinPrevious()")]
-        [LuaDocsParameter("stroke2", "The stroke to join to this one")]
+        [LuaDocsDescription("Appends this stroke to another stroke in the same drawing.")]
+        [LuaDocsExample("newStroke = myStroke:Join(otherStroke)")]
+        [LuaDocsParameter("stroke2", "The destination stroke")]
         public StrokeApiWrapper Join(StrokeApiWrapper stroke2) => new(ApiMethods.JoinStrokes(_Stroke, stroke2._Stroke));
 
         [LuaDocsDescription("Imports the file with the specified name from the user's Sketches folder and merges it's strokes into the current sketch")]

@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -38,6 +38,7 @@ namespace TiltBrush
         [SerializeField] private Color m_MaxDistanceColor = new Color(1f, 0.6f, 0f, 0.05f);
 
         private SoundClip m_SoundClip;
+        internal bool IsAnimationCue { get; set; }
         private SoundClipState m_InitialState;
         private GameObject m_MinDistanceSphere;
         private GameObject m_MaxDistanceSphere;
@@ -61,11 +62,19 @@ namespace TiltBrush
 
         public SoundClip.SoundClipController SoundClipController { get; private set; }
 
-        /// Set audio properties that will be applied once the controller is initialized.
-        /// Call after SetSoundClip.
+        /// Set audio properties before or after SetSoundClip, including while audio is loading.
         public void SetAudioProperties(float volume, bool loop = true,
             float spatialBlend = 0f, float minDistance = 1f, float maxDistance = 500f)
         {
+            if (SoundClipController != null)
+            {
+                SoundClipController.Volume = volume;
+                SoundClipController.Loop = loop;
+                SoundClipController.SpatialBlend = spatialBlend;
+                SoundClipController.MinDistance = minDistance;
+                SoundClipController.MaxDistance = maxDistance;
+                return;
+            }
             m_InitialState = new SoundClipState
             {
                 Volume = volume,
@@ -74,6 +83,12 @@ namespace TiltBrush
                 MinDistance = minDistance,
                 MaxDistance = maxDistance,
             };
+        }
+
+        internal void NotifyAudioSettingChanged(bool continuous = false)
+        {
+            // Initialization applies the complete set of saved properties together.
+            if (m_InitialState == null) NotifyImmMediaChanged(continuous);
         }
 
         public void SetSoundClip(SoundClip soundClip)
@@ -87,6 +102,8 @@ namespace TiltBrush
 
             Play();
         }
+
+        private void OnEnable() => SoundClipController?.ResumeForCanvas();
 
         protected override void OnShow()
         {
@@ -102,12 +119,11 @@ namespace TiltBrush
 
         protected override void OnHide()
         {
-            base.OnHide();
-            // store off the sound clip state so that if the widget gets shown again it will reset to that.
+            // Capture transport before base.OnHide disables the AudioSource and
+            // resets its playhead. Clear Layer and toss both restore this state.
             if (SoundClipController != null)
             {
-                // Reads through to m_InitialState if the controller hasn't finished loading yet,
-                // so hiding mid-load doesn't replace pending state with uninitialized defaults.
+                // Pending edits are already on the controller, even before its clip is ready.
                 var state = GetAudioSaveState();
                 m_InitialState = new SoundClipState
                 {
@@ -122,6 +138,7 @@ namespace TiltBrush
                 SoundClipController.Dispose();
                 SoundClipController = null;
             }
+            base.OnHide();
         }
 
         protected override void OnDestroy()
@@ -139,41 +156,29 @@ namespace TiltBrush
             {
                 return;
             }
-            if (SoundClipController == null)
-            {
-                SoundClipController = m_SoundClip.CreateController(this);
+            SoundClipController = m_SoundClip.CreateController(this, ApplyInitialState);
+            SoundClipController.OnSoundClipInitialized += OnSoundClipInitialized;
+        }
 
-                //SoundClipController.m_SoundClipAudioSource.Play();
-                SoundClipController.OnSoundClipInitialized += OnSoundClipInitialized;
-            }
-            else
-            {
-                // If instances of the sound clip already exist, don't override with new state.
-                m_InitialState = null;
-            }
+        private void ApplyInitialState(SoundClip.SoundClipController controller)
+        {
+            if (m_InitialState == null) return;
+            controller.Volume = m_InitialState.Volume;
+            controller.Loop = m_InitialState.Loop;
+            controller.SpatialBlend = m_InitialState.SpatialBlend;
+            controller.MinDistance = m_InitialState.MinDistance;
+            controller.MaxDistance = m_InitialState.MaxDistance;
+            if (m_InitialState.Time.HasValue) controller.Time = m_InitialState.Time.Value;
+            controller.Playing = !m_InitialState.Paused;
+            m_InitialState = null;
         }
 
         private void OnSoundClipInitialized()
         {
             UpdateScale();
-            if (m_InitialState != null)
-            {
-                SoundClipController.Volume = m_InitialState.Volume;
-                SoundClipController.Loop = m_InitialState.Loop;
-                SoundClipController.SpatialBlend = m_InitialState.SpatialBlend;
-                SoundClipController.MinDistance = m_InitialState.MinDistance;
-                SoundClipController.MaxDistance = m_InitialState.MaxDistance;
-                if (m_InitialState.Time.HasValue)
-                {
-                    SoundClipController.Time = m_InitialState.Time.Value;
-                }
-                if (m_InitialState.Paused)
-                {
-                    SoundClipController.Playing = false;
-                }
-                m_InitialState = null;
-            }
             UpdateDistanceVisualization();
+            // Project only after the saved pause, loop, gain and distance settings are applied.
+            NotifyImmMediaChanged();
         }
 
         public static List<SoundClipWidget> FromModelWidget(ModelWidget modelWidget)
@@ -255,17 +260,19 @@ namespace TiltBrush
         {
             SoundClipWidget soundClipWidget = Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab);
             soundClipWidget.m_LoadingFromSketch = true;
+            soundClipWidget.IsAnimationCue = tiltSoundClip.IsAnimationCue;
             soundClipWidget.transform.parent = App.Instance.m_CanvasTransform;
             soundClipWidget.transform.localScale = Vector3.one;
+            // Resolve the authored frame before loading audio or applying the local pose.
+            soundClipWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltSoundClip.LayerId, tiltSoundClip.FrameId));
 
             var soundClip = SoundClipCatalog.Instance.GetSoundClipByPersistentPath(tiltSoundClip.FilePath);
             if (soundClip == null)
             {
-                soundClip = SoundClip.CreateDummySoundClip();
+                soundClip = SoundClip.CreateDummySoundClip(tiltSoundClip.FilePath, tiltSoundClip.AspectRatio);
                 ControllerConsoleScript.m_Instance.AddNewLine(
                     $"Could not find sound clip {App.SoundClipLibraryPath()}\\{tiltSoundClip.FilePath}.");
             }
-            soundClipWidget.SetSoundClip(soundClip);
             soundClipWidget.m_InitialState = new SoundClipState
             {
                 Volume = tiltSoundClip.Volume,
@@ -279,6 +286,7 @@ namespace TiltBrush
             {
                 soundClipWidget.m_InitialState.Time = tiltSoundClip.Time;
             }
+            soundClipWidget.SetSoundClip(soundClip);
             soundClipWidget.SetSignedWidgetSize(tiltSoundClip.Transform.scale);
             soundClipWidget.Show(bShow: true, bPlayAudio: false);
             soundClipWidget.transform.localPosition = tiltSoundClip.Transform.translation;
@@ -288,7 +296,6 @@ namespace TiltBrush
                 soundClipWidget.PinFromSave();
             }
             soundClipWidget.Group = App.GroupManager.GetGroupFromId(tiltSoundClip.GroupId);
-            soundClipWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltSoundClip.LayerId));
             tiltSoundClip.WidgetLink?.Attach(soundClipWidget);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(soundClipWidget.GetTiltMeterCost(), up: true);
             soundClipWidget.UpdateScale();
@@ -303,15 +310,20 @@ namespace TiltBrush
         {
             SoundClipWidget clone = Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab) as SoundClipWidget;
             clone.m_PreviousCanvas = m_PreviousCanvas;
+            clone.IsAnimationCue = IsAnimationCue;
             clone.m_LoadingFromSketch = true; // prevents intro animation
             clone.transform.parent = transform.parent;
-            var audioSettings = GetAudioExportSettings();
-            clone.SetAudioProperties(
-                audioSettings.volume,
-                audioSettings.loop,
-                audioSettings.spatialBlend,
-                audioSettings.minDistance,
-                audioSettings.maxDistance);
+            var state = GetAudioSaveState();
+            clone.m_InitialState = new SoundClipState
+            {
+                Paused = state.paused,
+                Time = state.time,
+                Volume = state.volume,
+                Loop = state.loop,
+                SpatialBlend = state.spatialBlend,
+                MinDistance = state.minDistance,
+                MaxDistance = state.maxDistance,
+            };
             clone.SetSoundClip(m_SoundClip);
             clone.SetSignedWidgetSize(size);
             clone.Show(bShow: true, bPlayAudio: false);
@@ -480,8 +492,7 @@ namespace TiltBrush
             return Path.GetFileNameWithoutExtension(m_SoundClip.AbsolutePath);
         }
 
-        /// Returns audio settings for GLTF export, reading from the controller when initialized
-        /// and falling back to m_InitialState or defaults otherwise.
+        /// Returns audio settings for GLTF export, including pending controller edits.
         public (bool paused, float volume, bool loop, float spatialBlend,
             float minDistance, float maxDistance) GetAudioExportSettings()
         {
@@ -495,9 +506,9 @@ namespace TiltBrush
         public (bool paused, float time, float volume, bool loop, float spatialBlend,
             float minDistance, float maxDistance) GetAudioSaveState()
         {
-            if (SoundClipController != null && SoundClipController.Initialized)
+            if (SoundClipController != null)
             {
-                return (!SoundClipController.Playing, SoundClipController.Time,
+                return (!SoundClipController.PlaybackRequested, SoundClipController.Time,
                     SoundClipController.Volume, SoundClipController.Loop,
                     SoundClipController.SpatialBlend, SoundClipController.MinDistance,
                     SoundClipController.MaxDistance);

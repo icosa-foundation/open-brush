@@ -110,7 +110,11 @@ namespace TiltBrush
                     m_Color = color,
                     m_Seed = 0,
                     m_ControlPoints = controlPoints.ToArray(),
-                    m_OverrideColors = controlPointColors?[pathIndex]?.ToList()
+                    m_OverrideColors = controlPointColors != null &&
+                        pathIndex < controlPointColors.Count &&
+                        controlPointColors[pathIndex] != null
+                            ? controlPointColors[pathIndex].ToList()
+                            : null
                 };
                 stroke.m_ControlPointsToDrop = Enumerable.Repeat(false, stroke.m_ControlPoints.Length).ToArray();
                 stroke.Group = groupTag ?? new SketchGroupTag(group);
@@ -125,6 +129,11 @@ namespace TiltBrush
                 {
                     // No active undo. So actually perform the command
                     SketchMemoryScript.m_Instance.PerformAndRecordCommand(cmd);
+                }
+                else
+                {
+                    // Geometry is already on the canvas while the API group is still open.
+                    cmd.AttachDrawingForEdit(canvas);
                 }
                 strokes.Add(stroke);
                 pathIndex++;

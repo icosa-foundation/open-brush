@@ -31,7 +31,7 @@ namespace TiltBrush
             m_FinalTransforms = xforms;
             m_Strokes = strokes ?? new List<Stroke>();
             m_Widgets = widgets ?? new List<GrabWidget>();
-            m_StartingTransforms = m_Strokes.Select(s => TrTransform.T(s.m_BatchSubset.m_Bounds.center)).ToList();
+            m_StartingTransforms = m_Strokes.Select(s => TrTransform.T(s.CanvasBounds.center)).ToList();
             m_StartingTransforms.AddRange(m_Widgets.Select(x => x.LocalTransform).ToList());
             TransformSymmetryCopiesCommand.ForSelectionEdit(m_Strokes.Select((s, i) =>
                 (s, m_FinalTransforms[i] * m_StartingTransforms[i].inverse)), this);

@@ -34,11 +34,25 @@ namespace TiltBrush
         public int count => _CameraPaths?.Count ?? 0;
 
 
-        [LuaDocsDescription("The active Camera Path")]
+        [LuaDocsDescription("The active camera path in this list, or nil. Set to nil to stop following it.")]
         public CameraPathApiWrapper active
         {
-            get => new(WidgetManager.m_Instance.GetCurrentCameraPath().WidgetScript);
-            set => WidgetManager.m_Instance.SetCurrentCameraPath(value._CameraPathWidget);
+            get
+            {
+                var current = WidgetManager.m_Instance.GetCurrentCameraPath()?.WidgetScript;
+                return current != null && _CameraPaths.Contains(current) ? new CameraPathApiWrapper(current) : null;
+            }
+            set
+            {
+                if (value == null)
+                {
+                    if (active != null) WidgetManager.m_Instance.SetCurrentCameraPath(null);
+                }
+                else if (_CameraPaths.Contains(value._CameraPathWidget))
+                {
+                    WidgetManager.m_Instance.SetCurrentCameraPath(value._CameraPathWidget);
+                }
+            }
         }
 
         [LuaDocsDescription("Makes all Camera Paths visible")]
@@ -46,12 +60,17 @@ namespace TiltBrush
         public void ShowAll() => WidgetManager.m_Instance.CameraPathsVisible = true;
 
         [LuaDocsDescription("Hides all Camera Paths")]
-        [LuaDocsExample("Sketch:cameraPaths:HideAll()")]
+        [LuaDocsExample("Sketch.cameraPaths:HideAll()")]
         public void HideAll() => WidgetManager.m_Instance.CameraPathsVisible = false;
 
         [LuaDocsDescription("Sets whether to preview the active path or not")]
         [LuaDocsExample("Sketch.cameraPaths:PreviewActivePath(true)")]
         [LuaDocsParameter("active", "A boolean value indicating whether to preview the active path or not")]
-        public void PreviewActivePath(bool active) => WidgetManager.m_Instance.FollowingPath = active;
+        public void PreviewActivePath(bool active)
+        {
+            var path = this.active?._CameraPathWidget;
+            if (path == null || path.Path.belongsToAnimation) return;
+            WidgetManager.m_Instance.FollowingPath = active && path.Path.NumPositionKnots >= 2;
+        }
     }
 }

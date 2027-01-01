@@ -45,7 +45,7 @@ namespace TiltBrush
             internal readonly List<Member> Members = new List<Member>();
         }
 
-        private readonly CanvasScript m_Target;
+        private CanvasScript m_Target;
         private readonly List<GroupMove> m_Groups = new List<GroupMove>();
         private readonly List<SymmetryMirror> m_NewMirrors = new List<SymmetryMirror>();
         private readonly List<WidgetMove> m_WidgetGroups = new List<WidgetMove>();
@@ -65,6 +65,7 @@ namespace TiltBrush
             : base(parent)
         {
             m_Target = target;
+            CaptureDrawingDestination(target);
             var newMirrors = new Dictionary<SymmetryMirror, SymmetryMirror>();
             foreach (var group in groups.Distinct())
             {
@@ -124,7 +125,7 @@ namespace TiltBrush
 
         /// The mirror's settings with each pointer transform carried from its canvas into
         /// 'target': C = target⁻¹ · from, P' = C · P · C⁻¹.
-        private static SymmetrySettingsSnapshot ReExpress(SymmetryMirror mirror, CanvasScript target)
+        internal static SymmetrySettingsSnapshot ReExpress(SymmetryMirror mirror, CanvasScript target)
         {
             TrTransform change = target.Pose.inverse * mirror.Canvas.Pose;
             var transforms = mirror.Settings.PointerTransforms
@@ -137,12 +138,21 @@ namespace TiltBrush
 
         protected override void OnRedo()
         {
-            foreach (var mirror in m_NewMirrors) { SymmetryMirrors.Register(mirror); }
+            m_Target = ResolveDrawingDestination(m_Target);
+            foreach (var mirror in m_NewMirrors)
+            {
+                mirror.Canvas = m_Target;
+                SymmetryMirrors.Register(mirror);
+            }
             foreach (var move in m_WidgetGroups)
             {
                 foreach (var member in move.Members)
                 {
-                    if (member.moves) { member.widget.SetCanvas(m_Target); }
+                    if (member.moves)
+                    {
+                        member.widget.SetCanvas(m_Target);
+                        AttachDrawingForEdit(m_Target);
+                    }
                     member.widget.SetSymmetryGroup(move.After, member.index);
                 }
             }
@@ -150,7 +160,11 @@ namespace TiltBrush
             {
                 foreach (var member in move.Members)
                 {
-                    if (member.Moves) { MoveKeepingVisibility(member.Stroke, m_Target); }
+                    if (member.Moves)
+                    {
+                        MoveKeepingVisibility(member.Stroke, m_Target);
+                        AttachDrawingForEdit(m_Target);
+                    }
                     member.Stroke.SetSymmetryGroup(move.NewGroup, member.Index);
                 }
             }

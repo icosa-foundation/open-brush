@@ -50,10 +50,6 @@ namespace TiltBrush
 
         protected override void OnUndo()
         {
-            // The scale of path widgets is arbitrary.  However, the scale should be one at knot creation
-            // time so newly added knots have appropriate mesh scales.
-            m_Widget.transform.localScale = Vector3.one;
-
             switch (Knot.KnotType)
             {
                 case CameraPathKnot.Type.Position:
@@ -70,9 +66,14 @@ namespace TiltBrush
                     break;
             }
 
-            Knot.gameObject.SetActive(true);
+            Knot.RefreshHandleScale();
+            Knot.RefreshVisuals();
+            if (m_Widget.Path.belongsToAnimation && !m_Widget.Path.KnotsActive)
+                m_Widget.Path.SetKnotsActive(false);
+            else
+                Knot.gameObject.SetActive(true);
             App.Switchboard.TriggerCameraPathKnotChanged();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Widget.Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         protected override void OnRedo()
@@ -81,7 +82,7 @@ namespace TiltBrush
             Knot.gameObject.SetActive(false);
             WidgetManager.m_Instance.ValidateCurrentCameraPath();
             App.Switchboard.TriggerCameraPathKnotChanged();
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Widget.Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
     }
 } // namespace TiltBrush

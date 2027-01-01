@@ -30,7 +30,7 @@ namespace TiltBrush
         private CameraPath m_Path;
 
         // Array of KnotDescriptors used for testing collision with the individual knots of
-        // the widget.  There is no concept of manipulating the entire CameraPathWidget with
+        // the widget.  There is no concept of manipulating the entire MovementPathWidget with
         // the controller-- only the knots.
         // Indexed by controller type.
         private KnotDescriptor[] m_LastValidCollisionResults;
@@ -95,8 +95,14 @@ namespace TiltBrush
         override public void RestoreFromToss()
         {
             base.RestoreFromToss();
-            WidgetManager.m_Instance.SetCurrentCameraPath(this);
+            // Restoring a hold must not change the camera being previewed.
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.SetCurrentCameraPath(this);
             App.Switchboard.TriggerCameraPathCreated();
+        }
+
+        public void SetPathAnimation(bool animation)
+        {
+            m_Path.belongsToAnimation = animation;
         }
 
         void OnPoseChanged(TrTransform prev, TrTransform current)
@@ -256,6 +262,7 @@ namespace TiltBrush
 
         override public float GetActivationScore(Vector3 point, InputManager.ControllerName name)
         {
+            if (!m_Path.KnotsActive) return -1f;
             float nearestKnotScore = -1.0f;
             KnotDescriptor nearestResult = new KnotDescriptor();
 
@@ -628,12 +635,30 @@ namespace TiltBrush
             return m_Path.SerializeToCameraPathMetadata();
         }
 
-        static public CameraPathWidget CreateEmpty()
+        internal CameraPathMetadata CopyForCanvas(CanvasScript destination)
+        {
+            var snapshot = AsSerializable();
+            // Positions already use room coordinates. Tangent lengths and camera
+            // speeds are in canvas units and must follow the same physical curve.
+            float ratio = Mathf.Abs(Canvas.Pose.scale / destination.Pose.scale);
+            if (ratio != 1f)
+            {
+                foreach (var position in snapshot.PathKnots) position.TangentMagnitude *= ratio;
+                for (int i = 0; i < snapshot.SpeedKnots.Length; ++i)
+                {
+                    var knot = m_Path.SpeedKnots[i];
+                    snapshot.SpeedKnots[i].Speed = knot.ToSpeedValue(knot.CameraSpeed * ratio);
+                }
+            }
+            return snapshot;
+        }
+
+        static public CameraPathWidget CreateEmpty(CanvasScript canvas = null)
         {
             // Create a new widget.
             CameraPathWidget widget = Instantiate<CameraPathWidget>(
                 WidgetManager.m_Instance.CameraPathWidgetPrefab);
-            widget.transform.parent = App.Scene.MainCanvas.transform;
+            widget.transform.parent = (canvas != null ? canvas : App.Scene.MainCanvas).transform;
 
             // The scale of path widgets is arbitrary.  However, the scale should be one at creation
             // time so the knots added below have appropriate mesh scales.
@@ -644,10 +669,16 @@ namespace TiltBrush
             return widget;
         }
 
-        static public CameraPathWidget CreateFromSaveData(CameraPathMetadata cameraPath)
+        static public CameraPathWidget CreateFromSaveData(CameraPathMetadata cameraPath, CanvasScript canvas = null)
         {
-
-            CameraPathWidget widget = CreateEmpty();
+            if (cameraPath.belongsAnimation) canvas = App.Scene.animationUI_manager?.AnimationPathCanvas;
+            CameraPathWidget widget = CreateEmpty(canvas);
+            widget.m_Path.SmoothRotationKeys = cameraPath.SmoothRotationKeys;
+            widget.m_Path.MotionTimes = CameraPath.ValidateMotionTimes(
+                cameraPath.MotionTimes, cameraPath.MotionEasing);
+            if (widget.m_Path.MotionTimes != null &&
+                cameraPath.MotionEasing?.Length == widget.m_Path.MotionTimes.Length - 1)
+                widget.m_Path.MotionEasing = cameraPath.MotionEasing;
 
             // Add the path knots and set their tangent speed.
             for (int i = 0; i < cameraPath.PathKnots.Length; ++i)
@@ -749,6 +780,12 @@ namespace TiltBrush
             widget.m_Path.ValidatePathLooping();
             widget.m_Path.SetKnotsActive(false);
             App.Switchboard.TriggerCameraPathCreated();
+            widget.SetPathAnimation(cameraPath.belongsAnimation);
+            if (cameraPath.belongsAnimation && App.Scene.animationUI_manager != null)
+            {
+                (int, int) Loc = cameraPath.timelineLoc;
+                App.Scene.animationUI_manager.AddAnimationPath(widget, Loc.Item1, Loc.Item2);
+            }
             return widget;
         }
 

@@ -54,6 +54,8 @@ public class ApiMainThreadObserver : MonoBehaviour
             m_NextQualityStatusUpdate = Time.unscaledTime + 1f;
         }
 
+        UpdateAnimationStatus();
+
         // if (m_Status == StatusTypes.Requested)
         // {
         var spectator = SketchControlsScript.m_Instance.GetDropCampWidget();
@@ -64,6 +66,36 @@ public class ApiMainThreadObserver : MonoBehaviour
         //     m_Status = StatusTypes.Ready;
         // }
 
+    }
+
+    // HTTP queries run on a worker thread. Publish an immutable snapshot and
+    // serialize only when requested. An idle playhead creates no new snapshots.
+    internal static volatile object AnimationStatus;
+    private float m_NextAnimationUpdate;
+    private (TiltBrush.FrameAnimation.AnimationUI_Manager, int, int, CanvasScript, bool, bool, object, object) m_LastAnimation;
+
+    private void UpdateAnimationStatus()
+    {
+        if (Time.unscaledTime < m_NextAnimationUpdate) return;
+        m_NextAnimationUpdate = Time.unscaledTime + 0.1f;
+        var manager = App.Scene?.animationUI_manager;
+        if (manager == null || manager.Timeline == null || manager.Timeline.Count == 0 ||
+            manager.GetTimelineLength() == 0)
+        {
+            AnimationStatus = null;
+            m_LastAnimation = default;
+            return;
+        }
+        var state = (manager, manager.TimelineRevision, manager.FrameOn, App.Scene.ActiveCanvas,
+            manager.IsPlaying, manager.IsScrubbing, manager.CameraPreview?.Status, manager.CameraPreview?.CaptureStatus);
+        if (AnimationStatus != null && state == m_LastAnimation) return;
+        AnimationStatus = ApiMethods.CaptureAnimationStatus(manager);
+        m_LastAnimation = state;
+    }
+
+    private void OnDisable()
+    {
+        if (m_Instance == this) AnimationStatus = null;
     }
 
 }

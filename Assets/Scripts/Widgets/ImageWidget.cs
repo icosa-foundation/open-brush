@@ -50,9 +50,11 @@ namespace TiltBrush
             get { return m_UseLegacyTint; }
             set
             {
+                bool changed = m_UseLegacyTint != value;
                 m_UseLegacyTint = value;
                 float tintValue = m_UseLegacyTint ? 1.0f : 0.0f;
                 m_ImageQuad.material.SetFloat("_LegacyReferenceImageTint", tintValue);
+                if (changed) NotifyImmMediaChanged();
             }
         }
 
@@ -62,6 +64,7 @@ namespace TiltBrush
             get { return m_Opacity; }
             set
             {
+                float before = m_Opacity;
                 m_Opacity = Mathf.Clamp01(value);
                 if (m_ImageQuad != null && m_ImageQuad.material != null)
                 {
@@ -69,6 +72,7 @@ namespace TiltBrush
                     color.a = m_Opacity;
                     m_ImageQuad.material.color = color;
                 }
+                if (before != m_Opacity) NotifyImmMediaChanged(continuous: true);
             }
         }
 
@@ -135,6 +139,7 @@ namespace TiltBrush
             clone.Opacity = this.m_Opacity;
             HierarchyUtils.RecursivelySetLayer(clone.transform, gameObject.layer);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(clone.GetTiltMeterCost(), up: true);
+            clone.TwoSided = TwoSided;
             clone.CloneInitialMaterials(this);
             clone.TrySetCanvasKeywordsFromObject(transform);
             if (ExtrusionDepth > 0) { clone.SetExtrusion(ExtrusionDepth, ExtrusionColor); }
@@ -251,8 +256,10 @@ namespace TiltBrush
 
         public void SetExtrusion(float depth, Color color)
         {
+            bool changedCompatibility = (ExtrusionDepth == 0f) != (depth == 0f);
             ExtrusionDepth = depth;
             ExtrusionColor = color;
+            if (changedCompatibility) NotifyImmMediaChanged();
             var extruder = gameObject.GetComponentInChildren<SpriteExtruder>();
             var importer = new RuntimeSVGImporter();
             var imageMeshRenderer = m_Mesh.GetComponent<MeshRenderer>();
@@ -321,6 +328,7 @@ namespace TiltBrush
                 ReferenceImageCatalog.m_Instance.RelativePathToImage(tiltImage.FilePath);
             var groupIds = tiltImage.GroupIds;
             var layerIds = tiltImage.LayerIds;
+            var frameIds = tiltImage.FrameIds;
             var twoSidedFlags = tiltImage.TwoSidedFlags;
             var extrusionDepths = tiltImage.ExtrusionDepths;
             var extrusionColors = tiltImage.ExtrusionColors;
@@ -340,6 +348,10 @@ namespace TiltBrush
                 {
                     image.SetMissing(tiltImage.AspectRatio, tiltImage.FileName);
                 }
+                // Apply saved local coordinates only after binding the authored frame.
+                int layerId = (layerIds == null || i >= layerIds.Length) ? 0 : layerIds[i];
+                int frameId = (frameIds == null || i >= frameIds.Length) ? 0 : frameIds[i];
+                image.SetCanvas(App.Scene.GetOrCreateLayer(layerId, frameId));
                 image.SetSignedWidgetSize(tiltImage.Transforms[i].scale);
                 if (extrusionDepths != null &&
                     extrusionColors != null &&
@@ -365,9 +377,7 @@ namespace TiltBrush
                 }
                 uint groupId = (groupIds != null && i < groupIds.Length) ? groupIds[i] : 0;
                 image.Group = App.GroupManager.GetGroupFromId(groupId);
-                int layerId = (layerIds == null || i >= layerIds.Length) ? 0 : layerIds[i];
                 image.TwoSided = twoSidedFlags != null && i < twoSidedFlags.Length && twoSidedFlags[i];
-                image.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
                 WidgetLink.Attach(image, tiltImage.WidgetLinks, i);
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(image.GetTiltMeterCost(), up: true);
             }

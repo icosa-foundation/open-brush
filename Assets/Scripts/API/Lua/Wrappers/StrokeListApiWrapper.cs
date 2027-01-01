@@ -53,8 +53,7 @@ namespace TiltBrush
         {
             foreach (var stroke in _Strokes)
             {
-                SketchMemoryScript.m_Instance.RemoveMemoryObject(stroke);
-                stroke.Uncreate();
+                StrokeApiWrapper.DeleteWithoutHistory(stroke);
             }
         }
 

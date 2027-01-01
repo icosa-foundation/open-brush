@@ -42,7 +42,8 @@ namespace TiltBrush
 
             // Store the local space rotation because the knot's parent (the canvas) may change
             // between undo/redos.
-            m_EndRotation_CS = Quaternion.Inverse(App.Scene.Pose.rotation) *
+            var parentRotation = path.belongsToAnimation ? Knot.transform.parent.rotation : App.Scene.Pose.rotation;
+            m_EndRotation_CS = Quaternion.Inverse(parentRotation) *
                 Quaternion.LookRotation(endForward_GS);
             m_StartRotation_CS = Knot.transform.localRotation;
             m_StartSpeed = Knot.TangentMagnitude;
@@ -75,7 +76,7 @@ namespace TiltBrush
             }
             Knot.RefreshVisuals();
             m_Path.RefreshFromPathKnotMovement(m_KnotIndex);
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         override protected void OnRedo()
@@ -91,7 +92,7 @@ namespace TiltBrush
             }
             Knot.RefreshVisuals();
             m_Path.RefreshFromPathKnotMovement(m_KnotIndex);
-            WidgetManager.m_Instance.CameraPathsVisible = true;
+            if (!m_Path.belongsToAnimation) WidgetManager.m_Instance.CameraPathsVisible = true;
         }
 
         override public bool Merge(BaseCommand other)

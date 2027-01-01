@@ -21,7 +21,7 @@ using SQ = SharpQuill;
 
 namespace TiltBrush
 {
-    public static class Quill
+    public static partial class Quill
     {
         /// <summary>
         /// Options passed when the LoadQuillFile global command fires.
@@ -73,10 +73,10 @@ namespace TiltBrush
         public static string LastLoaded360SkyboxName { get; private set; }
 
         // Quill-specific brush GUIDs
-        private const string BRUSH_QUILL_CYLINDER = "f1c4e3e7-2a9f-4b5d-8c3e-7d9a1f8e6b4c";
-        private const string BRUSH_QUILL_ELLIPSE = "a2d5f6b8-9c1e-4f3a-7b8d-2e6c9f4a1d5b";
-        private const string BRUSH_QUILL_CUBE = "b3e7f8c2-4d5a-1e9b-6c8f-3a7d2f1e9c4b";
-        private const string BRUSH_QUILL_RIBBON = "c4f8b3e2-9d1a-5e7f-4c3b-8a6d2f9e1c7b";
+        internal const string BRUSH_QUILL_CYLINDER = "f1c4e3e7-2a9f-4b5d-8c3e-7d9a1f8e6b4c";
+        internal const string BRUSH_QUILL_ELLIPSE = "a2d5f6b8-9c1e-4f3a-7b8d-2e6c9f4a1d5b";
+        internal const string BRUSH_QUILL_CUBE = "b3e7f8c2-4d5a-1e9b-6c8f-3a7d2f1e9c4b";
+        internal const string BRUSH_QUILL_RIBBON = "c4f8b3e2-9d1a-5e7f-4c3b-8a6d2f9e1c7b";
 
         public static void Load(
             string path, int maxStrokes = 0,
@@ -84,6 +84,12 @@ namespace TiltBrush
             bool flattenHierarchy = true, bool layersCanTransform = false,
             int chapterIndex = -1)
         {
+            if (loadAnimations)
+            {
+                LoadAnimation(path, maxStrokes, layerName, chapterIndex);
+                return;
+            }
+
             // Clear any environment state cached by a previous load so a failure part-way through
             // this one can't leave the previous project's background or skybox behind.
             LastLoadedBackgroundColor = null;
@@ -203,7 +209,6 @@ namespace TiltBrush
                         obLayer,
                         ref strokeCount,
                         maxStrokes,
-                        loadAnimations,
                         allCollectedStrokes,
                         createdWidgets,
                         imageCache,
@@ -264,7 +269,6 @@ namespace TiltBrush
             CanvasScript targetLayer,
             ref int strokeCount,
             int maxStrokes,
-            bool loadAnimations,
             List<Stroke> collectedStrokes,
             List<GrabWidget> createdWidgets,
             Dictionary<string, ReferenceImage> imageCache,
@@ -295,31 +299,22 @@ namespace TiltBrush
             // 1. Process strokes in this layer if it's a Paint layer
             if ((!hasFilter || allowAll) && layer is SQ.LayerPaint paint)
             {
-                // NOTE: For now we always call Quill.Load with loadAnimations=false,
-                // so only the first frame (or first drawing) is imported.
                 IEnumerable<SQ.Drawing> drawingsToLoad;
-                if (loadAnimations)
+                if (paint.Frames.Count > 0)
                 {
-                    drawingsToLoad = paint.Drawings;
-                }
-                else
-                {
-                    if (paint.Frames.Count > 0)
+                    int drawingIndex = paint.Frames[0];
+                    if (drawingIndex >= 0 && drawingIndex < paint.Drawings.Count)
                     {
-                        int drawingIndex = paint.Frames[0];
-                        if (drawingIndex >= 0 && drawingIndex < paint.Drawings.Count)
-                        {
-                            drawingsToLoad = new[] { paint.Drawings[drawingIndex] };
-                        }
-                        else
-                        {
-                            drawingsToLoad = paint.Drawings.Take(1);
-                        }
+                        drawingsToLoad = new[] { paint.Drawings[drawingIndex] };
                     }
                     else
                     {
                         drawingsToLoad = paint.Drawings.Take(1);
                     }
+                }
+                else
+                {
+                    drawingsToLoad = paint.Drawings.Take(1);
                 }
 
                 foreach (var drawing in drawingsToLoad)
@@ -365,7 +360,8 @@ namespace TiltBrush
                     worldXf,
                     targetLayer,
                     quillProjectPath,
-                    quillSoundDirectory);
+                    quillSoundDirectory,
+                    layerOpacity);
                 if (widget != null)
                 {
                     createdWidgets.Add(widget);
@@ -385,7 +381,6 @@ namespace TiltBrush
                         targetLayer,
                         ref strokeCount,
                         maxStrokes,
-                        loadAnimations,
                         collectedStrokes,
                         createdWidgets,
                         imageCache,
@@ -442,18 +437,13 @@ namespace TiltBrush
             Dictionary<string, ReferenceImage> imageCache,
             string quillProjectPath,
             string quillImageDirectory,
-            float opacity)
+            float opacity,
+            ReferenceImage refImage = null)
         {
             if (picture == null)
             {
                 return null;
             }
-
-            int picW = picture.Data?.Width ?? 0;
-            int picH = picture.Data?.Height ?? 0;
-            int picChannels = picture.Data?.HasAlpha == true ? 4 : 3;
-            int actualBytes = picture.Data?.Pixels?.Length ?? 0;
-            int expectedRawBytes = picW * picH * picChannels;
 
             if (picture.PictureType == SQ.PictureType.ThreeSixty_Equirect_Mono ||
                 picture.PictureType == SQ.PictureType.ThreeSixty_Equirect_Stereo)
@@ -477,8 +467,8 @@ namespace TiltBrush
                 return null;
             }
 
-            string sourcePath = ResolveQuillImagePath(picture.ImportFilePath, quillProjectPath);
-            ReferenceImage refImage = null;
+            string sourcePath = refImage == null
+                ? ResolveQuillImagePath(picture.ImportFilePath, quillProjectPath) : null;
             if (!string.IsNullOrEmpty(sourcePath))
             {
                 refImage = GetOrCreateReferenceImage(sourcePath, imageCache, quillImageDirectory);
@@ -486,12 +476,7 @@ namespace TiltBrush
 
             if (refImage == null && picture.Data != null)
             {
-                // Quill stores per-layer qbin offsets even when multiple layers share the same ImportFilePath.
-                // We treat that as a Quill bug and dedupe by source path when available.
-                string importKey = string.IsNullOrEmpty(picture.ImportFilePath)
-                    ? null
-                    : picture.ImportFilePath.Replace('\\', '/').ToLowerInvariant();
-                refImage = GetOrCreateReferenceImageFromPictureData(picture, imageCache, quillImageDirectory, importKey);
+                refImage = GetOrCreateReferenceImageFromPictureData(picture, imageCache, quillImageDirectory);
             }
             else if (refImage == null && string.IsNullOrEmpty(sourcePath))
             {
@@ -594,25 +579,7 @@ namespace TiltBrush
 
                 try
                 {
-                    int pixelCount = data.Width * data.Height;
-                    int channels = data.Pixels.Length / pixelCount;
-                    bool hasAlpha = channels >= 4;
-                    var tex = new Texture2D(data.Width, data.Height, TextureFormat.RGBA32, false);
-                    var colors = new Color32[pixelCount];
-                    int src = 0;
-                    for (int i = 0; i < colors.Length; i++)
-                    {
-                        colors[i] = new Color32(
-                            data.Pixels[src],
-                            data.Pixels[src + 1],
-                            data.Pixels[src + 2],
-                            hasAlpha ? data.Pixels[src + 3] : (byte)255);
-                        src += channels;
-                    }
-                    tex.SetPixels32(colors);
-                    tex.Apply();
-                    File.WriteAllBytes(destPath, tex.EncodeToPNG());
-                    UnityEngine.Object.Destroy(tex);
+                    File.WriteAllBytes(destPath, EncodePicturePng(data));
                     return Path.GetRelativePath(bgRoot, destPath);
                 }
                 catch (Exception e)
@@ -693,16 +660,54 @@ namespace TiltBrush
             return refImage;
         }
 
+        internal static TextureFormat PicturePixelFormat(SQ.PictureData data)
+        {
+            long count = (long)data.Width * data.Height;
+            if (data.Width > 0 && data.Height > 0 && count <= int.MaxValue && data.Pixels != null)
+            {
+                if (data.Pixels.Length == count * 4) return TextureFormat.RGBA32;
+                if (data.Pixels.Length == count * 3) return TextureFormat.RGB24;
+            }
+            throw new InvalidDataException($"Expected packed RGB or RGBA pixels for {data.Width}x{data.Height}.");
+        }
+
+        private static byte[] EncodePicturePng(SQ.PictureData data)
+        {
+            // Both readers already provide packed rows in texture order.
+            // Avoid a second full-size Color32 array, especially for panoramas.
+            var format = PicturePixelFormat(data);
+            var texture = new Texture2D(data.Width, data.Height, format, false);
+            try
+            {
+                texture.LoadRawTextureData(data.Pixels);
+                texture.Apply();
+                byte[] png = texture.EncodeToPNG();
+                if (png == null || png.Length == 0) throw new InvalidDataException("Picture encoding failed.");
+                return png;
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(texture);
+            }
+        }
+
+        internal static string EmbeddedPictureCacheKey(SQ.LayerPicture picture)
+        {
+            // Quill can repeat a file at several offsets. Conversely, the IMM
+            // reader supplies decoded pixels without a file name or qbin offset.
+            // Such layers have no shared identity, even if their names match.
+            if (!string.IsNullOrEmpty(picture.ImportFilePath))
+                return $"path:{picture.ImportFilePath.Replace('\\', '/').ToLowerInvariant()}";
+            return picture.DataFileOffset > 0 ? $"qbin:{picture.DataFileOffset}" : null;
+        }
+
         private static ReferenceImage GetOrCreateReferenceImageFromPictureData(
             SQ.LayerPicture picture,
             Dictionary<string, ReferenceImage> imageCache,
-            string quillImageDirectory,
-            string importKey)
+            string quillImageDirectory)
         {
-            string cacheKey = !string.IsNullOrEmpty(importKey)
-                ? $"path:{importKey}"
-                : $"qbin:{picture.DataFileOffset}";
-            if (imageCache.TryGetValue(cacheKey, out var cached))
+            string cacheKey = EmbeddedPictureCacheKey(picture);
+            if (cacheKey != null && imageCache.TryGetValue(cacheKey, out var cached))
             {
                 return cached;
             }
@@ -713,16 +718,6 @@ namespace TiltBrush
                 Debug.LogWarning($"Quill picture layer has no pixel data: {picture.Name}");
                 return null;
             }
-
-            long pixelCount = (long)data.Width * data.Height;
-            if (pixelCount > int.MaxValue)
-            {
-                Debug.LogWarning($"Quill picture layer too large: {picture.Name}");
-                return null;
-            }
-            int channels = (int)(data.Pixels.Length / pixelCount);
-            bool hasAlpha = channels >= 4;
-            byte[] pixelBytes = data.Pixels;
 
             string homeDir = ReferenceImageCatalog.m_Instance.HomeDirectory;
             string targetDir = string.IsNullOrEmpty(quillImageDirectory) ? homeDir : quillImageDirectory;
@@ -735,24 +730,7 @@ namespace TiltBrush
 
             try
             {
-                var tex = new Texture2D(data.Width, data.Height, TextureFormat.RGBA32, false);
-                var colors = new Color32[data.Width * data.Height];
-                int srcIndex = 0;
-                for (int i = 0; i < colors.Length; i++)
-                {
-                    colors[i] = new Color32(
-                        pixelBytes[srcIndex],
-                        pixelBytes[srcIndex + 1],
-                        pixelBytes[srcIndex + 2],
-                        hasAlpha ? pixelBytes[srcIndex + 3] : (byte)255);
-                    srcIndex += channels;
-                }
-                tex.SetPixels32(colors);
-                tex.Apply();
-
-                byte[] png = tex.EncodeToPNG();
-                UnityEngine.Object.Destroy(tex);
-
+                byte[] png = EncodePicturePng(data);
                 Directory.CreateDirectory(targetDir);
                 File.WriteAllBytes(destPath, png);
             }
@@ -764,7 +742,7 @@ namespace TiltBrush
 
             string relativePath = Path.GetRelativePath(homeDir, destPath);
             ReferenceImage refImage = ReferenceImageCatalog.m_Instance.RelativePathToImage(relativePath);
-            imageCache[cacheKey] = refImage;
+            if (cacheKey != null) imageCache[cacheKey] = refImage;
             return refImage;
         }
 
@@ -842,7 +820,9 @@ namespace TiltBrush
             Matrix4x4 worldXf,
             CanvasScript targetLayer,
             string quillProjectPath,
-            string quillSoundDirectory)
+            string quillSoundDirectory,
+            float opacity,
+            SoundClip soundClip = null)
         {
             if (sound == null)
             {
@@ -850,10 +830,9 @@ namespace TiltBrush
             }
 
             string sourcePath = null;
-            SoundClip soundClip = null;
 
             // First try external file
-            if (!string.IsNullOrEmpty(sound.ImportFilePath))
+            if (soundClip == null && !string.IsNullOrEmpty(sound.ImportFilePath))
             {
                 sourcePath = ResolveQuillSoundPath(sound.ImportFilePath, quillProjectPath);
                 if (!string.IsNullOrEmpty(sourcePath))
@@ -890,18 +869,20 @@ namespace TiltBrush
                 SoundClipWidget soundWidget = UnityEngine.Object.Instantiate(WidgetManager.m_Instance.SoundClipWidgetPrefab);
                 soundWidget.transform.parent = targetLayer.transform;
                 soundWidget.transform.localScale = Vector3.one;
+                // Apply Quill sound properties (queued until controller initializes)
+                float spatialBlend = sound.SoundType == SharpQuill.SoundType.Flat ? 0f : 1f;
+                float minDist = sound.Attenuation?.Minimum ?? 1f;
+                float maxDist = sound.Attenuation?.Maximum ?? 500f;
+                // IMM multiplies source gain by the layer's inherited opacity.
+                // Flattening removes the parent groups, so bake that factor once.
+                soundWidget.SetAudioProperties(
+                    sound.Gain * opacity, sound.Loop, spatialBlend, minDist, maxDist);
                 soundWidget.SetSoundClip(soundClip);
                 soundWidget.SetSignedWidgetSize(worldXfTr.scale);
                 soundWidget.Show(bShow: true, bPlayAudio: false);
                 soundWidget.transform.position = worldXfTr.translation;
                 soundWidget.transform.rotation = worldXfTr.rotation;
 
-                // Apply Quill sound properties (queued until controller initializes)
-                float spatialBlend = sound.SoundType == SharpQuill.SoundType.Flat ? 0f : 1f;
-                float minDist = sound.Attenuation?.Minimum ?? 1f;
-                float maxDist = sound.Attenuation?.Maximum ?? 500f;
-                soundWidget.SetAudioProperties(
-                    sound.Gain, sound.Loop, spatialBlend, minDist, maxDist);
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(
                     soundWidget.GetTiltMeterCost(), up: true);
 

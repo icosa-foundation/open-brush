@@ -16,6 +16,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace TiltBrush
 {
@@ -538,7 +539,16 @@ namespace TiltBrush
             .Where(group => group != null).Distinct();
 
         public IEnumerable<TypedWidgetData<CameraPathWidget>> CameraPathWidgets =>
-            m_CameraPathWidgets.Where(IsWidgetObjectActive);
+            m_CameraPathWidgets.Where(x =>
+                IsWidgetObjectActive(x) && !x.WidgetScript.Path.belongsToAnimation);
+
+        public IEnumerable<TypedWidgetData<CameraPathWidget>> AnimationPathWidgets =>
+            m_CameraPathWidgets.Where(x =>
+                IsWidgetObjectActive(x) && x.WidgetScript.Path.belongsToAnimation);
+
+        public IEnumerable<TypedWidgetData<CameraPathWidget>> AllPathWidgets =>
+            m_CameraPathWidgets.Where(x =>
+                IsWidgetObjectActive(x) || x?.WidgetScript?.Path?.belongsToAnimation == true);
 
         public TypedWidgetData<CameraPathWidget> GetCurrentCameraPath() => m_CurrentCameraPath;
 
@@ -554,6 +564,16 @@ namespace TiltBrush
 
         public void SetCurrentCameraPath(CameraPathWidget path)
         {
+            if (path == null)
+            {
+                FollowingPath = false;
+                if (m_CurrentCameraPath == null) return;
+                SetCurrentCameraPath_Internal(null);
+                App.Switchboard.TriggerCurrentCameraPathChanged();
+                return;
+            }
+            if (!path.gameObject.activeSelf || (path.Path.belongsToAnimation && !path.Path.KnotsActive)) return;
+
             // Early out if we're trying to set the path to the already current path.
             if (m_CurrentCameraPath != null && m_CurrentCameraPath.WidgetScript == path)
             {
@@ -580,20 +600,11 @@ namespace TiltBrush
                 return;
             }
 
-            if (m_CurrentCameraPath == null ||
-                m_CurrentCameraPath.WidgetScript == null ||
-                !IsWidgetObjectActive(m_CurrentCameraPath))
+            if (m_CurrentCameraPath != null &&
+                (m_CurrentCameraPath.WidgetScript == null || !IsWidgetObjectActive(m_CurrentCameraPath)))
             {
-                var prevPath = m_CurrentCameraPath;
-                for (int i = 0; i < m_CameraPathWidgets.Count; ++i)
-                {
-                    if (m_CameraPathWidgets[i] != prevPath &&
-                        IsWidgetObjectActive(m_CameraPathWidgets[i]))
-                    {
-                        SetCurrentCameraPath_Internal(m_CameraPathWidgets[i]);
-                        return;
-                    }
-                }
+                // A hidden drawing path is never a fallback for the camera preview.
+                SetCurrentCameraPath(CameraPathWidgets.FirstOrDefault()?.WidgetScript);
             }
         }
 
@@ -617,7 +628,8 @@ namespace TiltBrush
                 if (m_CameraPathsVisible && m_CurrentCameraPath != null)
                 {
                     CameraPathWidget cpw = m_CurrentCameraPath.WidgetScript;
-                    return (cpw != null) && cpw.gameObject.activeSelf && cpw.Path.NumPositionKnots > 1;
+                    return (cpw != null) && !cpw.Path.belongsToAnimation &&
+                        cpw.gameObject.activeSelf && cpw.Path.NumPositionKnots > 1;
                 }
             }
             return false;
@@ -628,11 +640,12 @@ namespace TiltBrush
         // have holes.  Use caution when using these methods.
         // The reason we need these methods is because our UI buttons work with SketchControls
         // global commands, which can be modified with generic integer parameters.  In those
-        // cases, we can't pass a CameraPathWidget object.
+        // cases, we can't pass a MovementPathWidget object.
+
+
         public CameraPathWidget GetNthActiveCameraPath(int nth)
         {
-            var activeCameraPathWidgets = m_CameraPathWidgets.Where(IsWidgetObjectActive);
-            foreach (var cpw in activeCameraPathWidgets)
+            foreach (var cpw in CameraPathWidgets)
             {
                 if (nth == 0)
                 {
@@ -654,7 +667,7 @@ namespace TiltBrush
         public CameraPathWidget CreatePathWidget()
         {
             CreateWidgetCommand command =
-                new CreateWidgetCommand(m_CameraPathWidgetPrefab, TrTransform.identity);
+                new CreateWidgetCommand(CameraPathWidgetPrefab, TrTransform.identity);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(command);
             return m_CameraPathWidgets.Last().WidgetScript;
         }
@@ -671,6 +684,9 @@ namespace TiltBrush
             }
             return false;
         }
+
+        public bool AnyActiveAnimationPathHasAKnot() =>
+            App.Scene.animationUI_manager?.GetActiveMotionPath()?.Path.NumPositionKnots > 0;
 
         public void DeleteCameraPath(GrabWidget cameraPathWidgetScript)
         {
@@ -709,11 +725,12 @@ namespace TiltBrush
                     for (int i = 0; i < m_CameraPathWidgets.Count; ++i)
                     {
                         CameraPathWidget cpw = m_CameraPathWidgets[i].m_WidgetScript as CameraPathWidget;
-                        if (cpw.gameObject.activeSelf)
+                        if (cpw.gameObject.activeSelf && !cpw.Path.belongsToAnimation)
                         {
                             cpw.Path.SetKnotsActive(m_CameraPathsVisible);
                         }
                     }
+                    App.Scene.animationUI_manager?.RefreshMotionPathControls();
 
                     if (!m_CameraPathsVisible)
                     {
@@ -1455,6 +1472,7 @@ namespace TiltBrush
                 m_GrabWidgets.Add(new GrabWidgetData(generic));
             }
 
+            App.Scene?.animationUI_manager?.NotifyWidgetAdded(generic);
             RefreshPinAndUnpinLists();
         }
 
@@ -1473,8 +1491,10 @@ namespace TiltBrush
 
         public void UnregisterGrabWidget(GameObject rWidget)
         {
+            GrabWidget removedWidget = rWidget.GetComponent<GrabWidget>();
+            App.Scene?.animationUI_manager?.NotifyWidgetRemoved(removedWidget);
             // Get this widget's batchId out of the map.
-            sm_BatchMap.Remove(rWidget.GetComponent<GrabWidget>().BatchId);
+            sm_BatchMap.Remove(removedWidget.BatchId);
 
             // Pull out of pin tool lists.
             RefreshPinAndUnpinLists();
@@ -1911,32 +1931,47 @@ namespace TiltBrush
             }
         }
 
-        public List<TypedWidgetData<ImageWidget>> ActiveImageWidgets =>
-            m_ImageWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<TextWidget>> ActiveTextWidgets =>
-            m_TextWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<LightWidget>> ActiveLightWidgets =>
-            m_LightWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<PortalWidgetBase>> ActivePortalWidgets =>
-            m_PortalWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<GaussianCaptureWidgetBase>> ActiveGaussianCaptureWidgets =>
-            m_GaussianCaptureWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<ModelWidget>> ActiveModelWidgets =>
-            m_ModelWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<VideoWidget>> ActiveVideoWidgets =>
-            m_VideoWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<SoundClipWidget>> ActiveSoundClipWidgets =>
-            m_SoundClipWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<CameraPathWidget>> ActiveCameraPathWidgets =>
-            m_CameraPathWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<StencilWidget>> ActiveStencilWidgets =>
-            m_StencilWidgets.Where(IsWidgetObjectActive).ToList();
+        // Active lists supply the public API indices. Undo keeps entire drawings
+        // alive, so activeSelf alone cannot distinguish them from hidden live frames.
+        // Keep the raw registration lists intact for cleanup and Redo.
+        private static bool IsActiveSketchWidget(GrabWidgetData data)
+        {
+            if (!IsWidgetObjectActive(data)) return false;
+            var widget = data.m_WidgetScript;
+            if (widget == null || widget.transform.parent == null) return false;
+            var timeline = App.Instance == null ? null : App.Scene?.animationUI_manager;
+            return timeline == null || timeline.IsLiveDrawingCanvas(App.Scene.GetSerializableCanvas(widget));
+        }
 
-        public int GetActiveWidgetIndex(ImageWidget widget) => ActiveImageWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(ModelWidget widget) => ActiveModelWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(VideoWidget widget) => ActiveVideoWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(CameraPathWidget widget) => ActiveCameraPathWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
-        public int GetActiveWidgetIndex(StencilWidget widget) => ActiveStencilWidgets.WithIndex().First(x => x.item.WidgetScript == widget).index;
+        public List<TypedWidgetData<ImageWidget>> ActiveImageWidgets =>
+            m_ImageWidgets.Where(IsActiveSketchWidget).ToList();
+        public List<TypedWidgetData<TextWidget>> ActiveTextWidgets =>
+            m_TextWidgets.Where(IsActiveSketchWidget).ToList();
+        public List<TypedWidgetData<LightWidget>> ActiveLightWidgets =>
+            m_LightWidgets.Where(IsActiveSketchWidget).ToList();
+        public List<TypedWidgetData<PortalWidgetBase>> ActivePortalWidgets =>
+            m_PortalWidgets.Where(IsActiveSketchWidget).ToList();
+        public List<TypedWidgetData<GaussianCaptureWidgetBase>> ActiveGaussianCaptureWidgets =>
+            m_GaussianCaptureWidgets.Where(IsActiveSketchWidget).ToList();
+        public List<TypedWidgetData<ModelWidget>> ActiveModelWidgets =>
+            m_ModelWidgets.Where(IsActiveSketchWidget).ToList();
+        public List<TypedWidgetData<VideoWidget>> ActiveVideoWidgets =>
+            m_VideoWidgets.Where(IsActiveSketchWidget).ToList();
+        public List<TypedWidgetData<SoundClipWidget>> ActiveSoundClipWidgets =>
+            m_SoundClipWidgets.Where(IsActiveSketchWidget).ToList();
+        // Lua and HTTP camera indices follow the camera panel. Animation paths
+        // belong to holds and remain accessible even when their handles are hidden.
+        public List<TypedWidgetData<CameraPathWidget>> ActiveCameraPathWidgets =>
+            CameraPathWidgets.ToList();
+        public List<TypedWidgetData<StencilWidget>> ActiveStencilWidgets =>
+            m_StencilWidgets.Where(IsActiveSketchWidget).ToList();
+
+        public int GetActiveWidgetIndex(ImageWidget widget) => ActiveImageWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(ModelWidget widget) => ActiveModelWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(VideoWidget widget) => ActiveVideoWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(CameraPathWidget widget) => ActiveCameraPathWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(StencilWidget widget) => ActiveStencilWidgets.FindIndex(x => x.WidgetScript == widget);
+        public int GetActiveWidgetIndex(SoundClipWidget widget) => ActiveSoundClipWidgets.FindIndex(x => x.WidgetScript == widget);
 
     }
 }

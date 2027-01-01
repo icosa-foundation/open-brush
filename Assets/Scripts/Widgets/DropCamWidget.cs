@@ -359,12 +359,12 @@ namespace TiltBrush
 
         private void FollowCameraPath()
         {
-            var currentPathWidget = WidgetManager.m_Instance.GetCurrentCameraPath().WidgetScript; // TODO Cache
-            var pathT = new PathT(m_AnimatedPathTime);
-            pathT.Clamp(currentPathWidget.Path.PositionKnots.Count);
-
-            if (currentPathWidget != null && currentPathWidget.Path.NumPositionKnots > 1)
+            var currentPathWidget = WidgetManager.m_Instance.GetCurrentCameraPath()?.WidgetScript;
+            if (currentPathWidget != null && !currentPathWidget.Path.belongsToAnimation &&
+                currentPathWidget.Path.NumPositionKnots > 1)
             {
+                var pathT = new PathT(m_AnimatedPathTime);
+                pathT.Clamp(currentPathWidget.Path.NumPositionKnots);
                 bool completed = currentPathWidget.Path.MoveAlongPathByTime(Time.deltaTime,
                     pathT, out pathT);
                 if (completed)

@@ -244,7 +244,8 @@ namespace TiltBrush
             }
 
             SoundClip soundClip = m_SoundClips.FirstOrDefault(x => x.PersistentPath == path);
-            if (soundClip != null)
+            // The file may have been removed since the panel last refreshed.
+            if (soundClip != null && File.Exists(soundClip.AbsolutePath))
             {
                 return soundClip;
             }

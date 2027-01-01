@@ -89,6 +89,7 @@ namespace TiltBrush
             {
                 m_CurrentCanvas = current;
                 m_PreviousCanvas = current;
+                ResetImmSweep();
                 ResetDetection();
             }
         }
@@ -238,12 +239,21 @@ namespace TiltBrush
             bool intersectionHappened = false;
             bool scanComplete = true;
             Stroke stroke;
+            // Flatten's projected plane can reach outside a sphere. Keep its time-sliced
+            // volume test for deferred points, which have no enabled Unity geometry.
+            bool deferred = UseImmStrokeIntersections && m_CurrentCanvas == App.ActiveCanvas &&
+                App.Scene.animationUI_manager.CanScanDeferredPaint(m_CurrentCanvas, altSelect);
             // Advance one memory-list node at a time so filtering and enumeration both remain
             // inside the same frame budget; do not materialize the full active-stroke list here.
             while (SketchMemoryScript.m_Instance.TryGetNextStroke(
                        ref m_CustomIntersectionCursor, out stroke))
             {
-                if (stroke.IsGeometryEnabled && stroke.Canvas == m_CurrentCanvas &&
+                if (deferred && stroke.IsDeferredPaint && stroke.Canvas == m_CurrentCanvas)
+                {
+                    if (StrokeIntersectsCustomDetectionVolume(stroke) && HandleCustomDeferredStroke(stroke))
+                        intersectionHappened = true;
+                }
+                else if (stroke.IsGeometryEnabled && stroke.Canvas == m_CurrentCanvas &&
                     StrokeIntersectsCustomDetectionVolume(stroke))
                 {
                     switch (stroke.m_Type)
@@ -431,6 +441,55 @@ namespace TiltBrush
             return parent.GetComponent<CanvasScript>() == m_CurrentCanvas;
         }
 
+        // Only tools whose normal batched handlers accept a sphere of paint hits opt in.
+        protected virtual bool UseImmStrokeIntersections => false;
+        private List<Stroke> m_ImmTouches;
+        private FrameAnimation.ImmStrokeSweep m_ImmSweep;
+
+        // ResetDetection also runs after successful hits, even mid-gesture.
+        protected void ResetImmSweep() => m_ImmSweep?.Reset();
+
+        protected virtual bool HandleImmStrokeIntersections(List<Stroke> strokes) => false;
+        protected virtual bool HandleCustomDeferredStroke(Stroke stroke) => false;
+
+        private bool TryUpdateImmStrokeIntersections(Vector3 center, out bool checkCanvas)
+        {
+            checkCanvas = false;
+            if (m_CurrentCanvas != App.ActiveCanvas || !UseImmStrokeIntersections) return false;
+            var manager = App.Scene.animationUI_manager;
+            if (manager == null || !manager.ImmPlaybackEnabled || altSelect) return false;
+
+            m_ImmTouches ??= new List<Stroke>();
+            m_ImmSweep ??= new FrameAnimation.ImmStrokeSweep();
+            if (!manager.TryGetImmStrokeIntersections(m_CurrentCanvas, center, GetSize(), m_ImmTouches, m_ImmSweep))
+                return false;
+
+            // Strokes returned from selection can now be elsewhere. Their original
+            // native copies stay masked. Continue the ordinary scan of their meshes.
+            checkCanvas = manager.HasReturnedPaint(m_CurrentCanvas);
+            if (!checkCanvas) ResetDetection();
+            if (m_ImmTouches.Count == 0) return true;
+
+            // The next sweep starts at this tip. A time-sliced prefix would lose
+            // everything left behind it, so submit the validated set together.
+            bool handled;
+            try
+            {
+                m_BatchFilter = null;
+                handled = HandleImmStrokeIntersections(m_ImmTouches);
+            }
+            finally
+            {
+                m_ImmTouches.Clear();
+            }
+            if (handled)
+            {
+                IntersectionHappenedThisFrame();
+                DoIntersectionResets();
+            }
+            return true;
+        }
+
         /// Detection Center should be in Global Space.
         protected void UpdateBatchedBrushDetection(Vector3 vDetectionCenter_GS)
         {
@@ -449,6 +508,7 @@ namespace TiltBrush
             // intersections in the previous canvas.
             if (m_CurrentCanvas != m_PreviousCanvas)
             {
+                ResetImmSweep();
                 ResetDetection();
                 m_PreviousCanvas = m_CurrentCanvas;
             }
@@ -475,6 +535,22 @@ namespace TiltBrush
             // Start the timer!
             m_DetectionStopwatch.Reset();
             m_DetectionStopwatch.Start();
+
+            if (TryUpdateImmStrokeIntersections(vDetectionCenter_GS, out bool checkCanvas))
+            {
+                if (!checkCanvas)
+                {
+                    m_DetectionStopwatch.Stop();
+                    return;
+                }
+            }
+            else
+            {
+                ResetImmSweep();
+                // Alt filtering and other fallback modes require real batch geometry.
+                if (m_CurrentCanvas == App.ActiveCanvas)
+                    App.Scene.animationUI_manager?.FinishImmPaintEdit();
+            }
 
             int iSanityCheck = 10000;
             bool bNothingChecked = true;

@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -23,6 +23,7 @@ namespace TiltBrush
         private int m_TiltMeterCost;
         private bool m_TiltMeterCostUndone;
         private GrabWidget m_Prefab;
+        private CameraPathMetadata m_PathData;
         // The position the model spawns from
         private TrTransform m_SpawnXf;
         // Location where the model is grabbable by the brush controller
@@ -57,10 +58,31 @@ namespace TiltBrush
                 controller.rotation,
                 m_SpawnXf.scale);
             m_Prefab = widgetPrefab;
+            if (widgetPrefab is not CameraPathWidget) CaptureDrawingDestination(m_Canvas);
             m_DesiredEndForward = desiredEndForward;
             m_ForceTransform = forceTransform;
             m_SnapGridSize = snapGrid;
             m_SnapAngle = snapAngle;
+        }
+
+        internal CreateWidgetCommand(BaseCommand parent, (int, int) animationPathLocation)
+            : this(WidgetManager.m_Instance.CameraPathWidgetPrefab, TrTransform.identity, parent: parent)
+        {
+            m_AnimationPathLocation = animationPathLocation;
+        }
+
+        // Scripted paths already have world-space knots. Reuse the normal widget
+        // history without running a controller-relative spawn animation.
+        internal CreateWidgetCommand(CameraPathMetadata pathData, CanvasScript canvas,
+            BaseCommand parent = null, (int, int)? animationPathLocation = null) : base(parent)
+        {
+            // The snapshot describes the source path. Only attach the new widget
+            // at the explicit destination, never at the serialized source hold.
+            pathData.belongsAnimation = false;
+            pathData.timelineLoc = default;
+            m_AnimationPathLocation = animationPathLocation;
+            m_PathData = pathData;
+            m_Canvas = canvas;
         }
 
         public GrabWidget Widget { get { return m_Widget; } }
@@ -80,10 +102,17 @@ namespace TiltBrush
             tool.SetTargetWidget(widget);
         }
 
+        private (int, int)? m_AnimationPathLocation;
+
         protected override void OnUndo()
         {
             if (m_VoxelTool != null)
                 m_VoxelTool.RestoreTargetWidget(m_PreviousVoxelTarget, m_PreviousCreatingNewModel);
+            if (m_Widget is CameraPathWidget path && path.Path.belongsToAnimation)
+            {
+                m_AnimationPathLocation = App.Scene.animationUI_manager.GetAnimationPathLocation(path.Path);
+                App.Scene.animationUI_manager.DetachAnimationPath(path);
+            }
             m_Widget.Hide();
             WidgetManager.m_Instance.RefreshPinAndUnpinLists();
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_TiltMeterCost, up: false);
@@ -109,8 +138,19 @@ namespace TiltBrush
                 if (m_VoxelTool != null)
                     m_VoxelTool.RestoreTargetWidget(m_Widget as ModelWidget, creatingNewModel: false);
             }
+            else if (m_PathData != null)
+            {
+                var created = CameraPathWidget.CreateFromSaveData(m_PathData, m_Canvas);
+                m_PathData = null;
+                created.Path.RefreshAfterTransform();
+                if (!m_AnimationPathLocation.HasValue && WidgetManager.m_Instance.CameraPathsVisible)
+                    created.Path.SetKnotsActive(true);
+                m_Widget = created;
+                m_TiltMeterCost = created.GetTiltMeterCost();
+            }
             else
             {
+                m_Canvas = ResolveDrawingDestination(m_Canvas);
                 m_Widget = Object.Instantiate(m_Prefab);
                 m_Widget.transform.position = m_SpawnXf.translation;
 
@@ -132,6 +172,7 @@ namespace TiltBrush
                         m_Widget.Show(true);
                         break;
                     case ModelWidget:
+                        m_Widget.transform.SetParent(m_Canvas.transform, false);
                         // ModelWidget.Show(true) is not called here because the model must be assigned
                         // before it can be turned on.
                         break;
@@ -149,6 +190,15 @@ namespace TiltBrush
                 m_TiltMeterCost = m_Widget.GetTiltMeterCost();
             }
 
+            if (m_Widget is CameraPathWidget path && m_AnimationPathLocation.HasValue &&
+                m_AnimationPathLocation.Value.Item1 >= 0)
+            {
+                var location = m_AnimationPathLocation.Value;
+                App.Scene.animationUI_manager.AttachAnimationPath(path, location.Item1, location.Item2);
+            }
+            if (m_Widget is not CameraPathWidget && m_Widget.transform.parent != null)
+                AttachDrawingForEdit(m_Widget.Canvas);
+            App.Scene?.animationUI_manager?.NotifyWidgetAdded(m_Widget);
             WidgetManager.m_Instance.RefreshPinAndUnpinLists();
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_TiltMeterCost, up: true);
             m_TiltMeterCostUndone = false;
@@ -158,7 +208,7 @@ namespace TiltBrush
         // access the widgets via other commands still on the stack.
         protected override void OnDispose()
         {
-            if (m_Widget.gameObject)
+            if (m_Widget != null)
             {
                 WidgetManager.m_Instance.UnregisterGrabWidget(m_Widget.gameObject);
                 Object.Destroy(m_Widget.gameObject);

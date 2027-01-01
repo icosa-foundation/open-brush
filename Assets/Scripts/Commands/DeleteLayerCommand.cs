@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -18,11 +18,11 @@ namespace TiltBrush
 {
     public class DeleteLayerCommand : BaseCommand
     {
-        private CanvasScript m_Layer;
+        private readonly CanvasScript m_Layer;
 
         public DeleteLayerCommand(int layerIndex, BaseCommand parent = null) : base(parent)
         {
-            m_Layer = App.Scene.GetCanvasByLayerIndex(layerIndex);
+            if (layerIndex > 0) m_Layer = App.Scene.GetCanvasFromLayerNum(layerIndex);
         }
 
         public DeleteLayerCommand(CanvasScript layer, BaseCommand parent = null) : base(parent)
@@ -30,27 +30,35 @@ namespace TiltBrush
             m_Layer = layer;
         }
 
+        // A saved Lua layer can refer to an offscreen drawing on the main track.
+        // Reject the entire track before touching visibility or clearing Redo.
+        public override bool IsAvailable => m_Layer != null && m_Layer != App.Scene.MainCanvas &&
+            App.Scene.GetIndexOfCanvas(m_Layer) > 0 && !App.Scene.IsLayerDeleted(m_Layer);
+
         public override bool NeedsSave { get { return true; } }
 
         protected override void OnRedo()
         {
-            if (m_Layer.gameObject.activeSelf)
+            if (IsAvailable)
             {
-                m_Layer.gameObject.SetActive(false);
+                App.Scene.SetCanvasVisibility(m_Layer, false);
                 App.Scene.MarkLayerAsDeleted(m_Layer);
                 if (App.Scene.ActiveCanvas == m_Layer)
                 {
                     // If we've deleted the active canvas the switch to main
-                    App.Scene.ActiveCanvas = App.Scene.MainCanvas;
+                    App.Scene.ActiveCanvas = App.Scene.CurrentMainCanvas;
                 }
             }
         }
 
         protected override void OnUndo()
         {
-            if (!m_Layer.gameObject.activeSelf)
+            if (App.Scene.IsLayerDeleted(m_Layer))
             {
-                m_Layer.gameObject.SetActive(true);
+                // The timeline restores the drawing at the playhead. Activating the
+                // original canvas first can briefly restart an offscreen sound.
+                if (App.Scene.animationUI_manager == null || App.Scene.animationUI_manager.GetTimelineLength() == 0)
+                    m_Layer.gameObject.SetActive(true);
                 App.Scene.MarkLayerAsNotDeleted(m_Layer);
             }
         }

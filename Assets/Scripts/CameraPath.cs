@@ -1,4 +1,4 @@
-﻿// Copyright 2020 The Tilt Brush Authors
+// Copyright 2020 The Tilt Brush Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -26,11 +26,11 @@ namespace TiltBrush
         public CameraPathKnot knot;
         // Refers to a part of the knot in reference, respective to the
         // type of knot.  This is usually cast to an enum defined by the knot class.
-        // For example, CameraPathPositionKnot has 3 controls in enum ControlType:
+        // For example, MovementPathPositionKnot has 3 controls in enum ControlType:
         // Knot == 0, TangentControlForward == 1, and TangentControlBack == 2.
         public int control = CameraPathKnot.kDefaultControl;
         // For PositionKnots, this value refers to the index into the path.  0 is the head
-        // knot, and CameraPath.m_PositionKnots.Count - 1 is the tail.  This is null for
+        // knot, and MovementPath.m_PositionKnots.Count - 1 is the tail.  This is null for
         // path constrained knots.
         public int? positionKnotIndex;
         // For path constrained knots (SpeedKnot, FovKnot, etc.), this value refers to
@@ -64,7 +64,7 @@ namespace TiltBrush
             }
         }
 
-        private float t; // in [0, CameraPath.PositionKnots.Count-1)
+        private float t; // in [0, MovementPath.PositionKnots.Count-1)
 
         public float T => t;
 
@@ -84,7 +84,13 @@ namespace TiltBrush
 
         public void Clamp(int positionCount)
         {
-            t = Mathf.Clamp(t, 0.0f, Mathf.Max((positionCount - 1) - 0.0001f, 0.0f));
+            float end = positionCount - 1;
+            float last = end - 0.0001f;
+            // On long paths the usual offset can round back to the exclusive end.
+            // Use the preceding float so Floor() still selects the final segment.
+            if (last >= end)
+                last = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(end) - 1);
+            t = Mathf.Clamp(t, 0.0f, Mathf.Max(last, 0.0f));
         }
 
         public int Floor()
@@ -118,9 +124,9 @@ namespace TiltBrush
         public Vector3 end_RS;
         public float length_CS;
 
-        public float RefreshLength()
+        public float RefreshLength(float canvasScale)
         {
-            length_CS = Vector3.Distance(start_RS, end_RS) / Coords.CanvasPose.scale;
+            length_CS = Vector3.Distance(start_RS, end_RS) / canvasScale;
             return length_CS;
         }
     }
@@ -162,6 +168,72 @@ namespace TiltBrush
         public List<CameraPathFovKnot> FovKnots;
         public List<KnotSegment> Segments;
 
+        internal bool SmoothRotationKeys;
+        internal int[] MotionTimes;
+        internal MotionEase[] MotionEasing;
+
+        // Equal intervals use the ordinary clock unless a segment has custom easing.
+        internal static int[] ValidateMotionTimes(int[] times, MotionEase[] easing = null)
+        {
+            if (times == null || times.Length < 2 || times[0] != 0) return null;
+            bool custom = easing?.Length == times.Length - 1;
+            for (int i = 1; i < times.Length; ++i)
+            {
+                if (times[i] <= times[i - 1]) return null;
+                custom |= times[i] - times[i - 1] != times[1];
+            }
+            return custom ? times : null;
+        }
+
+        // Keep the timing curve independent of knot count so editing the path or
+        // stretching a hold preserves its rhythm. Times are immutable during playback.
+        internal static float MotionProgress(float frame, int duration, int[] times, MotionEase[] easing = null)
+        {
+            if (times == null || frame <= 0f || frame >= duration) return frame / duration;
+            int left = 0, right = times.Length - 1;
+            // Compare before dividing. A float ratio such as 5/6 rounds down,
+            // leaving a Hold on the old pose at the exact frame of the key.
+            double scaledFrame = (double)frame * times[right];
+            while (right - left > 1)
+            {
+                int mid = left + (right - left) / 2;
+                if ((double)times[mid] * duration <= scaledFrame) left = mid;
+                else right = mid;
+            }
+            double fraction = (scaledFrame - (double)times[left] * duration) /
+                ((double)(times[right] - times[left]) * duration);
+            if (easing?.Length == times.Length - 1 && easing[left] != MotionEase.Smoothstep)
+            {
+                // Keep the previous pose until the exact boundary. The search
+                // above switches to the next interval on the key itself.
+                if (easing[left] == MotionEase.Hold) return (float)left / (times.Length - 1);
+                double blend = easing[left] switch
+                {
+                    MotionEase.Linear => fraction,
+                    MotionEase.EaseIn => fraction * fraction * fraction,
+                    MotionEase.EaseOut => 1 - (1 - fraction) * (1 - fraction) * (1 - fraction),
+                    _ => fraction * fraction * (3 - 2 * fraction)
+                };
+                // Zero-tangent Hermite and the matching rotation slerp both apply
+                // Smoothstep. Invert it once on the clock so they reach the same
+                // authored blend without changing the editable path geometry.
+                fraction = 0.5 + Math.Sin(Math.Asin(2 * blend - 1) / 3);
+            }
+            return (float)((left + fraction) / (times.Length - 1));
+        }
+
+        public bool belongsToAnimation = false;
+        public (int, int) timelineLocation = (-1, -1);
+
+        // Tangents and distances are in the owning canvas's units. Playback can
+        // sample paths on several differently scaled tracks in the same frame.
+        internal static float GetCanvasScale(Transform widget)
+        {
+            // A knot can refresh during Awake, before it is parented to its path.
+            var canvas = widget != null ? widget.parent : null;
+            return canvas != null ? Mathf.Abs(canvas.GetUniformScale()) : App.Scene.Pose.scale;
+        }
+
         private Transform m_Widget;
         private float m_SegmentRadius;
         private float m_SegmentStepInterval;
@@ -186,7 +258,7 @@ namespace TiltBrush
                 // Show the head if we're not looping, unless camera paths are invisible.
                 if (NumPositionKnots > 0)
                 {
-                    bool headHidden = PathLoops || !WidgetManager.m_Instance.CameraPathsVisible;
+                    bool headHidden = PathLoops || !KnotsActive || !WidgetManager.m_Instance.CameraPathsVisible;
                     PositionKnots[0].gameObject.SetActive(!headHidden);
                     PositionKnots[NumPositionKnots - 1].SetVisuallySpecial(headHidden);
                 }
@@ -244,8 +316,11 @@ namespace TiltBrush
             Segments.Clear();
         }
 
+        internal bool KnotsActive { get; private set; }
+
         public void SetKnotsActive(bool active)
         {
+            KnotsActive = active;
             for (int i = 0; i < AllKnots.Count; ++i)
             {
                 AllKnots[i].gameObject.SetActive(active);
@@ -323,7 +398,7 @@ namespace TiltBrush
             return segment;
         }
 
-        /// The CameraPath class will not clean up this knot gameObject.  It is the duty of the caller
+        /// The MovementPath class will not clean up this knot gameObject.  It is the duty of the caller
         /// to clean up their mess.
         public CameraPathSpeedKnot CreateSpeedKnot(PathT pathT)
         {
@@ -359,7 +434,7 @@ namespace TiltBrush
                 (int)CameraPathSpeedKnot.ControlType.SpeedControl, null, pathT);
         }
 
-        /// The CameraPath class will not clean up this knot gameObject.  It is the duty of the caller
+        /// The MovementPath class will not clean up this knot gameObject.  It is the duty of the caller
         /// to clean up their mess.
         public CameraPathFovKnot CreateFovKnot(PathT pathT)
         {
@@ -395,7 +470,7 @@ namespace TiltBrush
                 (int)CameraPathFovKnot.ControlType.FovControl, null, pathT);
         }
 
-        /// The CameraPath class will not clean up this knot gameObject.  It is the duty of the caller
+        /// The MovementPath class will not clean up this knot gameObject.  It is the duty of the caller
         /// to clean up their mess.
         public CameraPathRotationKnot CreateRotationKnot(PathT pathT, Quaternion rot)
         {
@@ -432,6 +507,13 @@ namespace TiltBrush
             m_LastPlacedKnotInfo.Set(knot, CameraPathKnot.kDefaultControl, null, pathT);
         }
 
+        // Position, tangent and rotation edits also run on Undo and Redo. Visual-only
+        // refreshes after a canvas pose change must not schedule another evaluation.
+        private void NotifyAnimationPoseChanged()
+        {
+            if (belongsToAnimation) App.Scene?.animationUI_manager?.NotifyAnimationPathChanged(this);
+        }
+
         public void RefreshRotationKnotPolarities()
         {
             for (int i = 0; i < RotationKnots.Count - 1; ++i)
@@ -444,9 +526,10 @@ namespace TiltBrush
                     RotationKnots[i + 1].transform.rotation = r1.Negated();
                 }
             }
+            NotifyAnimationPoseChanged();
         }
 
-        /// The CameraPath class will not clean up this knot gameObject.  It is the duty of the caller
+        /// The MovementPath class will not clean up this knot gameObject.  It is the duty of the caller
         /// to clean up their mess.
         public CameraPathPositionKnot CreatePositionKnot(Vector3 pos)
         {
@@ -464,6 +547,7 @@ namespace TiltBrush
             PositionKnots.Insert(index, knot);
             ValidatePathLooping();
             RefreshPathAfterPositionKnotAdded(index);
+            NotifyAnimationPoseChanged();
             AudioManager.m_Instance.ShowHideWidget(true, knot.transform.position);
 
             // The ControlType of m_LastPlacedKnotInfo is dependent on our index.  When we add to the
@@ -595,6 +679,7 @@ namespace TiltBrush
             {
                 AllKnots.Remove(knot);
                 RotationKnots.Remove(rotationKnot);
+                NotifyAnimationPoseChanged();
                 AudioManager.m_Instance.ShowHideWidget(false, knot.transform.position);
                 return;
             }
@@ -625,6 +710,7 @@ namespace TiltBrush
                 PositionKnots.RemoveAt(positionIndex);
                 ValidatePathLooping();
                 RefreshPathAfterPositionRemoval(positionIndex);
+                NotifyAnimationPoseChanged();
                 AudioManager.m_Instance.ShowHideWidget(false, knot.transform.position);
                 return;
             }
@@ -641,7 +727,7 @@ namespace TiltBrush
 
             int positionIndex = PositionKnots.IndexOf(knot as CameraPathPositionKnot);
 
-            // If we're removing an internal position knot, nothing will be orphaned.  
+            // If we're removing an internal position knot, nothing will be orphaned.
             if (positionIndex > 0 && positionIndex < PositionKnots.Count - 1)
             {
                 return orphanedKnots;
@@ -750,17 +836,27 @@ namespace TiltBrush
         public void RefreshEntirePath()
         {
             SetKnotsActive(true);
+            RefreshGeometry();
+            foreach (var knot in AllKnots)
+            {
+                knot.ActivateTint(true);
+                knot.SetActivePathVisuals(true);
+            }
+        }
 
-            // foreach (var knot in AllKnots)
-            // {
-            //    knot.RefreshVisuals();
-            // }
+        // Rebuild world-space curve samples without exposing hidden paths or
+        // changing which path is active. The same widget stays bound to its hold.
+        internal void RefreshAfterTransform()
+        {
+            foreach (var knot in AllKnots) knot.RefreshHandleScale();
+            foreach (var knot in PositionKnots) knot.RefreshVisuals();
+            RefreshGeometry();
+            NotifyAnimationPoseChanged();
+        }
 
-            // for (int i = 0; i < PositionKnots.Count; ++i)
-            // {
-            //     RefreshFromPathKnotMovement(i);
-            // }
-
+        private void RefreshGeometry()
+        {
+            if (NumPositionKnots < 2) return;
             for (int i = 0; i < Segments.Count; ++i)
             {
                 RefreshSegment(i);
@@ -776,11 +872,6 @@ namespace TiltBrush
             for (int i = 0; i < FovKnots.Count; ++i)
             {
                 RefreshFovKnot(i);
-            }
-            for (int i = 0; i < AllKnots.Count; ++i)
-            {
-                AllKnots[i].ActivateTint(true);
-                AllKnots[i].SetActivePathVisuals(true);
             }
         }
 
@@ -819,6 +910,7 @@ namespace TiltBrush
                     RefreshFovKnot(i);
                 }
             }
+            NotifyAnimationPoseChanged();
         }
 
         void RefreshRotationKnot(int index)
@@ -852,6 +944,7 @@ namespace TiltBrush
             }
 
             KnotSegment seg = Segments[knot];
+            float canvasScale = GetCanvasScale(m_Widget);
             seg.length = 0.0f;
             float interval = 1.0f / (kNumSegmentPoints - 1);
             for (int i = 0; i < kNumSegmentPoints - 1; ++i)
@@ -867,14 +960,14 @@ namespace TiltBrush
                 else
                 {
                     seg.steps[i - 1].end_RS = pos;
-                    seg.length += seg.steps[i - 1].RefreshLength();
+                    seg.length += seg.steps[i - 1].RefreshLength(canvasScale);
                     seg.extents.Encapsulate(pos);
                 }
             }
 
             Vector3 lastPos = PositionKnots[knot + 1].KnotXf.position;
             seg.steps[kNumSegmentPoints - 2].end_RS = lastPos;
-            seg.length += seg.steps[kNumSegmentPoints - 2].RefreshLength();
+            seg.length += seg.steps[kNumSegmentPoints - 2].RefreshLength(canvasScale);
             seg.renderer.SetPosition(kNumSegmentPoints - 1, lastPos);
             seg.extents.Encapsulate(lastPos);
             seg.extents.Expand(m_SegmentRadius * 2.0f);
@@ -1341,8 +1434,8 @@ namespace TiltBrush
             return new PathT();
         }
 
-        // 
-        //  Knot 0             Knot 1             Knot 2     
+        //
+        //  Knot 0             Knot 1             Knot 2
         // pathT=0.0          pathT=1.0          pathT=2.0
         //    |__________________|__________________|_________...
         //
@@ -1449,7 +1542,6 @@ namespace TiltBrush
         {
             int numRotKnots = RotationKnots.Count;
 
-            Quaternion rot = Coords.CanvasPose.rotation;
             if (numRotKnots == 0)
             {
                 int numPathKnots = PositionKnots.Count;
@@ -1459,7 +1551,7 @@ namespace TiltBrush
                         PositionKnots[0].transform.position;
                     return Quaternion.LookRotation(forward.normalized, Vector3.up);
                 }
-                return rot;
+                return m_Widget.parent != null ? m_Widget.parent.rotation : App.Scene.Pose.rotation;
             }
             if (numRotKnots == 1)
             {
@@ -1467,6 +1559,21 @@ namespace TiltBrush
             }
 
             pathT.Clamp(PositionKnots.Count);
+
+            // Imported smooth transform keys interpolate by time, including
+            // rotations about a stationary pivot with no distance to travel.
+            if (SmoothRotationKeys)
+            {
+                for (int i = 1; i < numRotKnots; ++i)
+                {
+                    var end = RotationKnots[i];
+                    if (pathT > end.PathT) continue;
+                    var start = RotationKnots[i - 1];
+                    float t = Mathf.InverseLerp(start.PathT.T, end.PathT.T, pathT.T);
+                    return Quaternion.Slerp(start.transform.rotation, end.transform.rotation, t * t * (3f - 2f * t));
+                }
+                return RotationKnots[numRotKnots - 1].transform.rotation;
+            }
 
             // Gather up 4 values and 2 pathTs to solve a cubic hermite spline.
             Quaternion? v2 = null;
@@ -1791,12 +1898,23 @@ namespace TiltBrush
 
         public CameraPathMetadata SerializeToCameraPathMetadata()
         {
+            (int, int) serializedTimelineLocation = belongsToAnimation &&
+                App.Scene?.animationUI_manager != null
+                ? App.Scene.animationUI_manager.GetSerializableTimelineLocation(
+                    App.Scene.animationUI_manager.GetAnimationPathLocation(this))
+                : timelineLocation;
             return new CameraPathMetadata()
             {
                 PathKnots = PositionKnots.Select(k => k.AsSerializable()).ToArray(),
                 RotationKnots = RotationKnots.Select(k => k.AsSerializable()).ToArray(),
                 SpeedKnots = SpeedKnots.Select(k => k.AsSerializable()).ToArray(),
                 FovKnots = FovKnots.Select(k => k.AsSerializable()).ToArray(),
+                SmoothRotationKeys = this.SmoothRotationKeys,
+                MotionTimes = this.MotionTimes?.ToArray(),
+                MotionEasing = this.MotionEasing?.ToArray(),
+                belongsAnimation = belongsToAnimation,
+                timelineLoc = serializedTimelineLocation,
+
             };
         }
 
@@ -1889,7 +2007,13 @@ namespace TiltBrush
 
         public List<TrTransform> AsTrList(float step)
         {
+            // Both Lua and HTTP sample on the main thread. Even a positive step
+            // can round away as the segment parameter grows and stall the loop.
+            if (!float.IsFinite(step) || step <= 0f || Segments.Count + step == Segments.Count)
+                throw new ArgumentOutOfRangeException(nameof(step), "The step must advance along the path.");
+
             var points = new List<TrTransform>();
+            if (NumPositionKnots < 2) return points;
             var widget = m_Widget.GetComponent<CameraPathWidget>();
             for (float t = 0; t < Segments.Count; t += step)
             {

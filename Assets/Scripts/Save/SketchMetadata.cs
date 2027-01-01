@@ -33,6 +33,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace TiltBrush
 {
@@ -472,6 +473,9 @@ namespace TiltBrush
 
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public List<string> NotSplittableMeshPaths { get; set; }
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int[] FrameIds { get; set; }
     }
 
     [Serializable]
@@ -493,6 +497,7 @@ namespace TiltBrush
             // Group ID for widget. 0 for ungrouped items. Added in M22.
             public uint GroupId { get; set; }
             public int LayerId { get; set; }
+            public int FrameId { get; set; }
         }
 
         // This is the accessor used by Json.NET for reading/writing the "Type" field.
@@ -633,8 +638,31 @@ namespace TiltBrush
         public float Fov;
     }
 
+    public enum MotionEase { Smoothstep = 0, Linear = 1, EaseIn = 2, EaseOut = 3, Hold = 4 }
+
     [Serializable]
     public class CameraPathMetadata
+    {
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public CameraPathPositionKnotMetadata[] PathKnots { get; set; }
+        public CameraPathRotationKnotMetadata[] RotationKnots { get; set; }
+        public CameraPathSpeedKnotMetadata[] SpeedKnots { get; set; }
+        public CameraPathFovKnotMetadata[] FovKnots { get; set; }
+
+        // Omit the default so ordinary camera paths retain their existing format.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool SmoothRotationKeys;
+        // Elapsed ticks at equal fractions of the path, from zero to the full hold.
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int[] MotionTimes { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public MotionEase[] MotionEasing { get; set; }
+        public bool belongsAnimation;
+        public (int, int) timelineLoc;
+    }
+
+    [Serializable]
+    public class AnimationPathMetadata
     {
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public CameraPathPositionKnotMetadata[] PathKnots { get; set; }
@@ -653,6 +681,54 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public TrTransform Transform { get; set; }
     }
+
+
+    //  [Serializable]
+    // public class AnimationFrameMetadata
+    // {
+    //     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    //     public string Name;
+    //     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+
+    //     public List<int> frameLengths
+    //     public bool Visible;
+    // }
+
+    [Serializable]
+    public class AnimationSpanMetadata
+    {
+        public int Duration;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public TrTransform? Transform;
+    }
+
+    [Serializable]
+    public class AnimationTrackMetadata
+    {
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string Name;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+
+        // Legacy animation-branch metadata. Read-only compatibility: new sketches write Spans.
+        public List<int> frameLengths;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<AnimationSpanMetadata> Spans;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool Visible;
+    }
+    [Serializable]
+    public class AnimationMetadata
+    {
+        public const int CurrentVersion = 2;
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int Version;
+        public AnimationTrackMetadata[] Tracks;
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int numFrames;
+    }
+
 
     // TODO: deprecate (7.5b-only)
     // Left just to avoid breaking trusted testers' art
@@ -696,6 +772,7 @@ namespace TiltBrush
         // Group ID for widget. 0 for ungrouped items.
         public uint GroupId { get; set; }
         public int LayerId { get; set; }
+        public int FrameId { get; set; }
     }
 
     [Serializable]
@@ -720,6 +797,8 @@ namespace TiltBrush
         public uint[] GroupIds { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int[] LayerIds { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int[] FrameIds { get; set; }
         public bool[] TwoSidedFlags { get; set; }
         public float[] ExtrusionDepths { get; set; }
         public Color[] ExtrusionColors { get; set; }
@@ -749,6 +828,7 @@ namespace TiltBrush
         public bool Pinned { get; set; }
         public uint GroupId { get; set; }
         public int LayerId { get; set; }
+        public int FrameId { get; set; }
     }
 
     [Serializable]
@@ -763,9 +843,12 @@ namespace TiltBrush
         public bool Paused { get; set; }
         public float Time { get; set; }
         public float Volume { get; set; }
+        // Sketches saved before this field existed retain the original looping behavior.
+        public bool Loop { get; set; } = true;
         // Group ID for widget. 0 for ungrouped items.
         public uint GroupId { get; set; }
         public int LayerId { get; set; }
+        public int FrameId { get; set; }
         public bool TwoSided { get; set; }
     }
 
@@ -785,9 +868,12 @@ namespace TiltBrush
         public float SpatialBlend { get; set; }
         public float MinDistance { get; set; } = 1f;
         public float MaxDistance { get; set; } = 500f;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IsAnimationCue { get; set; }
         // Group ID for widget. 0 for ungrouped items.
         public uint GroupId { get; set; }
         public int LayerId { get; set; }
+        public int FrameId { get; set; }
     }
 
     [Serializable]
@@ -801,6 +887,7 @@ namespace TiltBrush
         public bool Pinned { get; set; }
         public uint GroupId { get; set; }
         public int LayerId { get; set; }
+        public int FrameId { get; set; }
     }
 
     [Serializable]
@@ -824,6 +911,7 @@ namespace TiltBrush
         public bool Pinned { get; set; }
         public uint GroupId { get; set; }
         public int LayerId { get; set; }
+        public int FrameId { get; set; }
     }
 
     [Serializable]
@@ -853,6 +941,7 @@ namespace TiltBrush
         {
             return SceneTransformInRoomSpace != TrTransform.identity;
         }
+
         // This was the old name of ThumbnailCameraTransformInRoomSpace.
         [Serializable]
         public struct UnusedSketchTransform
@@ -936,7 +1025,12 @@ namespace TiltBrush
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public LayerMetadata[] Layers { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+
+        public AnimationMetadata AnimationTracks { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public CameraPathMetadata[] CameraPaths { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public CameraPathMetadata[] AnimationPaths { get; set; }
 
         // Added for 24.0b Open-source edition
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -948,7 +1042,6 @@ namespace TiltBrush
         public TiltText[] TextWidgets { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public TiltSoundClip[] SoundClips { get; set; }
-
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public TiltPortal[] Portals { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]

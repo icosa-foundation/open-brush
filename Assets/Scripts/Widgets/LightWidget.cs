@@ -89,33 +89,17 @@ namespace TiltBrush
 
         public override GrabWidget Clone(Vector3 position, Quaternion rotation, float size)
         {
-            LightWidget clone = Instantiate(WidgetManager.m_Instance.LightWidgetPrefab);
+            // The configured light, gizmo and collider belong to the instance. Cloning the
+            // hierarchy keeps their settings and remaps references even on an inactive drawing.
+            LightWidget clone = Instantiate(this, position, rotation, App.Instance.m_CanvasTransform);
             clone.m_PreviousCanvas = m_PreviousCanvas;
-            clone.transform.position = position;
-            clone.transform.rotation = rotation;
-            // We want to lie about our intro transition amount.
             clone.m_ShowTimer = clone.m_ShowDuration;
-            clone.transform.parent = transform.parent;
             clone.Show(true, false);
             clone.SetSignedWidgetSize(size);
             clone.CloneInitialMaterials(this);
             HierarchyUtils.RecursivelySetLayer(clone.transform, gameObject.layer);
-
-            clone.transform.parent = App.Instance.m_CanvasTransform;
-            clone.transform.localScale = Vector3.one;
-
-            var light = clone.SetLightType(GetComponentInChildren<Light>().type);
-
-            clone.Show(bShow: true, bPlayAudio: false);
-            light.color = light.color;
-            light.intensity = light.intensity;
-            light.range = light.range;
-            light.spotAngle = light.spotAngle;
-            light.innerSpotAngle = light.innerSpotAngle;
             clone.SetPinned(Pinned);
             clone.Group = Group;
-            var gizmo = Instantiate(WidgetManager.m_Instance.SceneLightGizmoPrefab, transform);
-            gizmo.SetupLightGizmos(light);
 
             CanvasScript canvas = transform.parent.GetComponent<CanvasScript>();
             if (canvas != null)
@@ -140,6 +124,8 @@ namespace TiltBrush
             lightWidget.transform.parent = App.Instance.m_CanvasTransform;
             lightWidget.transform.localScale = Vector3.one;
 
+            // Saved pose and size are local to this authored frame.
+            lightWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltLight.LayerId, tiltLight.FrameId));
             lightWidget.SetSignedWidgetSize(tiltLight.Transform.scale);
             lightWidget.Show(bShow: true, bPlayAudio: false);
             lightWidget.transform.localPosition = tiltLight.Transform.translation;
@@ -155,7 +141,6 @@ namespace TiltBrush
                 lightWidget.PinFromSave();
             }
             lightWidget.Group = App.GroupManager.GetGroupFromId(tiltLight.GroupId);
-            lightWidget.SetCanvas(App.Scene.GetOrCreateLayer(tiltLight.LayerId));
             tiltLight.WidgetLink?.Attach(lightWidget);
             var gizmo = Instantiate(WidgetManager.m_Instance.SceneLightGizmoPrefab, lightWidget.transform);
             gizmo.SetupLightGizmos(light);

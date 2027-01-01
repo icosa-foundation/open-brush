@@ -23,6 +23,10 @@ namespace TiltBrush
         private Stroke m_InitialStroke;
         private Stroke m_NewStroke;
 
+        internal (Stroke Modified, Stroke Other) UnlinkedTargets =>
+            m_BrokenLink == null && m_InitialStroke.SymmetryPeerGroup == null
+                ? (m_InitialStroke, m_NewStroke) : default;
+
         private PointerManager.ControlPoint[] m_InitialCP;
         private PointerManager.ControlPoint[] m_SnippedCP1;
         private PointerManager.ControlPoint[] m_SnippedCP2;
@@ -148,6 +152,7 @@ namespace TiltBrush
         private void ModifyStroke(Stroke stroke, PointerManager.ControlPoint[] newControlPoints,
             bool[] droppedPoints, List<Color32?> pointColors)
         {
+            SketchWriter.PendingStrokeCopies.BeforeEdit(stroke);
             stroke.m_ControlPoints = (PointerManager.ControlPoint[])newControlPoints.Clone();
             stroke.m_ControlPointsToDrop = (bool[])droppedPoints.Clone();
             stroke.m_OverrideColors = pointColors?.ToList();

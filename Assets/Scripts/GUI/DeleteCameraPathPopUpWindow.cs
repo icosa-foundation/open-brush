@@ -22,11 +22,11 @@ namespace TiltBrush
         override public void Init(GameObject parent, string text)
         {
             // Intercept the text and tack on the index of the current path.
-            int? index = WidgetManager.m_Instance.GetActiveWidgetIndex(
-                WidgetManager.m_Instance.GetCurrentCameraPath().WidgetScript);
-            if (index != null)
+            var current = WidgetManager.m_Instance.GetCurrentCameraPath()?.WidgetScript;
+            int index = WidgetManager.m_Instance.GetActiveWidgetIndex(current);
+            if (index >= 0)
             {
-                text += " " + (index + 1).ToString() + "?";
+                text = $"{text} {index + 1}?";
             }
             base.Init(parent, text);
         }
@@ -35,7 +35,7 @@ namespace TiltBrush
         {
             base.UpdateVisuals();
 
-            CameraPathWidget cpw = WidgetManager.m_Instance.GetCurrentCameraPath().WidgetScript;
+            CameraPathWidget cpw = WidgetManager.m_Instance.GetCurrentCameraPath()?.WidgetScript;
             if (cpw != null)
             {
                 cpw.HighlightEntirePath();
