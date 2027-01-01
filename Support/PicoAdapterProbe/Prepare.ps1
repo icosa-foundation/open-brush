@@ -1,6 +1,6 @@
 # Run against the isolated Mesh63 benchmark only. Never redistribute the output.
 param([Parameter(Mandatory)][string]$Project, [Parameter(Mandatory)][string]$Adapter,
-      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe)
+      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe, [switch]$GraphPathProbe)
 $ErrorActionPreference = 'Stop'
 $Project = (Resolve-Path $Project).Path
 $Adapter = (Resolve-Path $Adapter).Path
@@ -87,6 +87,16 @@ if ($PackedUVProbe) {
     $new='if (uvIndex >= 0 && uvIndex <= 2)'
     if (!$src.Contains($old) -and !$src.Contains($new)) { throw 'Unexpected UV converter version' }
     [IO.File]::WriteAllText($file,$src.Replace($old,$new))
+}
+if ($GraphPathProbe) {
+    # 6.3 Android reads a bundle path after SHADERGRAPH. and ignores V2 material IDs.
+    # Only graph defaults are represented. Per-material overrides need separate testing.
+    $file="$Project/AdapterProbe/SpatialAdapter/Exporter/Editor/ShaderGraph/SharedShaderGraphExporter.cs"
+    $source=[IO.File]::ReadAllText($file)
+    $before='return PlaceholderPrefix + record.id;'
+    $after='return "SHADERGRAPH." + record.graph;'
+    if (!$source.Contains($before) -and !$source.Contains($after)) { throw 'Unexpected shared graph exporter' }
+    [IO.File]::WriteAllText($file,$source.Replace($before,$after))
 }
 $assets = "$Project/Assets/Experiments/PicoSpatial"
 $source = "$PSScriptRoot/../../Assets/Experiments/PicoSpatial"
