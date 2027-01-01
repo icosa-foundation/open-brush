@@ -946,7 +946,10 @@ namespace TiltBrush
                 RecoverFromSketchLoadFailure("Could not start sketch playback.");
                 return;
             }
-            Debug.Log($"[OBVolume] playing {entry.SetType} index={entry.SketchIndex}");
+            // Playback is hidden behind the browser. Use the same fast path as
+            // LoadSketch(quickload: true) instead of waiting for a manual Skip.
+            App.Instance.SetDesiredState(App.AppState.QuickLoad);
+            Debug.Log($"[OBVolume] quick load {entry.SetType} index={entry.SketchIndex}");
             StartCoroutine(OpenVolumeAfterPlayback());
 #endif
         }
@@ -954,11 +957,27 @@ namespace TiltBrush
 #if OPEN_BRUSH_PICO_SPATIAL && UNITY_ANDROID && !UNITY_EDITOR
         private IEnumerator OpenVolumeAfterPlayback()
         {
-            while (SketchMemoryScript.m_Instance.IsPlayingBack ||
-                   App.CurrentState != App.AppState.Standard)
+            var memory = SketchMemoryScript.m_Instance;
+            int previous = -1;
+            while (memory.IsPlayingBack || App.CurrentState != App.AppState.Standard)
             {
+                if (memory.IsPlayingBack && memory.GetMemoryList.Count > 1)
+                {
+                    int percent = Mathf.Clamp((int)(100 * memory.GetDrawnPercent()), 0, 99);
+                    if (percent != previous)
+                    {
+                        SetLoadingMessage($"Loading sketch... {percent}%");
+                        if (percent / 10 != previous / 10 || previous < 0)
+                        {
+                            Debug.Log($"[OBVolume] {App.CurrentState} {percent}%");
+                        }
+                        previous = percent;
+                    }
+                }
                 yield return null;
             }
+            SetLoadingMessage("Opening spatial window...");
+            Debug.Log("[OBVolume] playback complete");
             // Allow the last batch LateUpdate to flush before reading the meshes.
             yield return null;
             try
