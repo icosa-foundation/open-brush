@@ -35,7 +35,7 @@ The native ABI declarations and application-to-UID-manager offset are specific t
 
 1. Run the main Unity project's `TiltBrush.PicoStrokeCapture.Run` in batch mode with `OB_SPATIAL_BRUSH=Fire`. Use the same isolated probe and shader fixtures as above. Pass `-FireProbe` to Prepare.ps1. It copies the capture, enables the attribute writer and patches the isolated graph exporter. Use the current OBMeshBuild.cs in the probe Editor folder.
 2. Build with `OB_PROBE_GRAPH=Probe_Fire` and run `CaptureGrowth.py --capture --inspect`. It submits the last Fire frame once. The material uses the package texture, scroll, displacement and emission settings. This test assumes one material per graph. It skips audio, scripting and brush time overrides.
-3. For an opaque texture control only, pass `--opaque-fire` to PrepareShaderVariants.py before building. Rerun without the flag to restore additive blending. Opaque output cannot prove additive compositing.
+3. Pass `--opaque-fire` to PrepareShaderVariants.py before building to preserve full RGB output. The native probe binds Fire with ADD and disables depth writes. Omit the flag to test the zero-opacity conversion with the same native mode. This applies only to the Fire fixture with captured attributes.
 
 ## Blend and depth checks
 

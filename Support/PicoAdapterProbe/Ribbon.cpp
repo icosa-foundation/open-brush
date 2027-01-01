@@ -50,17 +50,28 @@ struct MeshResource : Resource {
     ~MeshResource() { release(); }
 };
 #ifdef OB_PROBE_UV
+enum class MaterialBlendingMode : int { Add = 2 };
 struct Material : Resource {
     bool isValid() const;
     int getType() const;
     void release();
     ~Material() { release(); }
 };
+struct ShaderGraphMaterial : Resource {
+    static ShaderGraphMaterial castFromMaterial(const Material&);
+    bool isValid() const;
+    void setBlendingMode(MaterialBlendingMode);
+    void setDepthWrite(bool);
+    Material toMaterial() const;
+    void release();
+    ~ShaderGraphMaterial() { release(); }
+};
 #endif
 struct ModelComponent {
 #ifdef OB_PROBE_UV
     int getMaterialCount();
     Material getMaterial(int);
+    void setMaterial(const Material&, int);
 #endif
     uintptr_t data[2];
     MeshResource getMesh();
@@ -207,6 +218,15 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     model.setMesh(mesh);
 #ifdef OB_PROBE_UV
     logMaterial("after");
+    if (attributes) {
+        if (model.getMaterialCount() < 1) return -14;
+        auto graph = ShaderGraphMaterial::castFromMaterial(model.getMaterial(0));
+        if (!graph.isValid()) return -15;
+        graph.setBlendingMode(MaterialBlendingMode::Add);
+        graph.setDepthWrite(false);
+        model.setMaterial(graph.toMaterial(), 0);
+        __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "Graph ADD enabled, depth write disabled");
+    }
 #endif
     // Confirm that the adapter model returns a writable resource, even when
     // headset tracking is lost before the first benchmark frame. Outside timing.
