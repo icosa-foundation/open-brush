@@ -208,6 +208,9 @@ namespace TiltBrush
         {
             readonly byte[] m_Pixels = new byte[ByteCount];
             readonly List<Action> m_RestorePlayback = new List<Action>();
+            readonly Dictionary<Texture, RenderTexture> m_VideoFrames = new Dictionary<Texture, RenderTexture>();
+            readonly List<(VideoWidget widget, Texture live, RenderTexture frame)> m_VideoBindings =
+                new List<(VideoWidget, Texture, RenderTexture)>();
             float[] m_Clips;
             Texture2D m_Readback;
             public byte[] Pixels { get; private set; }
@@ -248,8 +251,42 @@ namespace TiltBrush
                 }
             }
 
+            void SnapshotVideo(VideoWidget widget)
+            {
+                var live = widget.ImageTexture;
+                if (live == null) return;
+
+                // Several widgets can share the same player. Copy its pixels once,
+                // without changing the player's clock, audio or playback state.
+                if (!m_VideoFrames.TryGetValue(live, out var frame))
+                {
+                    frame = RenderTexture.GetTemporary(live.width, live.height, 0, RenderTextureFormat.ARGB32);
+                    m_VideoFrames.Add(live, frame);
+                    frame.wrapMode = live.wrapMode;
+                    frame.filterMode = live.filterMode;
+                    Graphics.Blit(live, frame);
+                }
+                m_VideoBindings.Add((widget, live, frame));
+            }
+
+            void BindVideoFrames(bool capture)
+            {
+                foreach (var (widget, live, frame) in m_VideoBindings)
+                {
+                    // Don't overwrite a replacement texture if the widget was reinitialized.
+                    if (widget != null && widget.m_ImageQuad != null &&
+                        widget.ImageTexture == (capture ? live : frame))
+                    {
+                        widget.ImageTexture = capture ? frame : live;
+                    }
+                }
+            }
+
             public void Dispose()
             {
+                foreach (var frame in m_VideoFrames.Values) RenderTexture.ReleaseTemporary(frame);
+                m_VideoFrames.Clear();
+                m_VideoBindings.Clear();
                 foreach (var restore in m_RestorePlayback) restore();
                 m_RestorePlayback.Clear();
                 if (m_Readback != null) UnityEngine.Object.Destroy(m_Readback);
@@ -277,18 +314,24 @@ namespace TiltBrush
                             {
                                 if (model.gameObject.activeInHierarchy) HoldModelPose(model);
                             }
-                            // The original PNG was rendered before snapshot construction.
-                            // Match it to the first slice only when a model was moving.
-                            if (m_RestorePlayback.Count != 0)
+                            foreach (var video in WidgetManager.m_Instance.VideoWidgets)
                             {
-                                tool.RenderSaveIcon(saveIconTexture);
-                                FlatThumbnail = ScreenshotManager.SaveToMemory(saveIconTexture, true);
+                                if (video.gameObject.activeInHierarchy && video.VideoController?.Playing == true)
+                                    SnapshotVideo(video);
                             }
+                        }
+                        // Only the thumbnail camera should see the frozen frame.
+                        BindVideoFrames(true);
+                        if (index == 0 && (m_RestorePlayback.Count != 0 || m_VideoBindings.Count != 0))
+                        {
+                            tool.RenderSaveIcon(saveIconTexture);
+                            FlatThumbnail = ScreenshotManager.SaveToMemory(saveIconTexture, true);
                         }
                         return RenderSlice(tool.ScreenshotManager, index);
                     }
                     finally
                     {
+                        BindVideoFrames(false);
                         RenderTexture.active = previousTarget;
                         SelectionEffect.DisableSelectionEffects = selection;
                         tool.CurrentCameraRigState = previousPose;
