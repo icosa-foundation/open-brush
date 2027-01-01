@@ -164,3 +164,21 @@ if __name__ == "__main__":
                     obj.update(m_SurfaceType=0, m_AlphaMode=0)
             target = output / "Opaque_Electricity.shadergraph"
             target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in control), encoding="utf-8")
+
+        if path.stem == "UnlitVextexColorAdditive":
+            for label, mode, opacity in (("Solid", 0, 1.0), ("Alpha", 0, 0.5),
+                                         ("Add", 2, 1.0), ("AddHalf", 2, 0.5)):
+                objects = read_graph(path)
+                slots = {x["m_ObjectId"]: x for x in objects}
+                for obj in objects:
+                    if obj.get("m_Type", "").split(".")[-1] in ("BuiltInTarget", "UniversalTarget"):
+                        obj.update(m_SurfaceType=1, m_AlphaMode=mode, m_RenderFace=0)
+                    if obj.get("m_Name") not in ("SurfaceDescription.BaseColor", "SurfaceDescription.Alpha"):
+                        continue
+                    slot = slots[obj["m_Slots"][0]["m_Id"]]
+                    slot["m_Value"] = opacity if obj["m_Name"].endswith("Alpha") else dict(x=1.0, y=0.0, z=0.0)
+                    objects[0]["m_Edges"] = [e for e in objects[0]["m_Edges"]
+                                             if e["m_InputSlot"]["m_Node"]["m_Id"] != obj["m_ObjectId"]]
+                target = output / f"Blend_{label}.shadergraph"
+                target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in variant(objects)),
+                                  encoding="utf-8")

@@ -89,6 +89,8 @@ public static class OBMeshBuild
                 marker.transform.localPosition = new Vector3(.105f, .075f, 0);
                 marker.transform.localScale = Vector3.one * .04f;
                 marker.GetComponent<MeshRenderer>().sharedMaterial = material;
+                if (Environment.GetEnvironmentVariable("OB_BLEND_PROBE") == "1")
+                    ProbeBlend.Add(renderer.transform, material);
                 material = new Material(shader);
                 AssetDatabase.CreateAsset(material, AssetDatabase.GenerateUniqueAssetPath("Assets/Scenes/UVControl.mat"));
                 renderer.sharedMaterial = material;
