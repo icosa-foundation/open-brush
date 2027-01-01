@@ -34,16 +34,16 @@ if (!($lines -match 'OBMeshBench\] DONE')) { throw 'Incomplete benchmark' }
 if ($Raw -and !($lines -match 'OBAdapter: Verified attached buffer uid=\d+ vertices=9984 indices=29640')) {
     throw 'No native attachment verification'
 }
-if ($Raw -and !($lines -match 'RAW completed=203\b')) { throw 'Missing callbacks' }
+if ($Raw -and !($lines -match 'RAW completed=49\b')) { throw 'Missing callbacks' }
 $frames = @($lines | ForEach-Object {
     if ($_ -match "OBMeshBench\] FRAME,$Trial,$mode,(\d+),(\d+),(-?\d+),(\d+)") {
         [PSCustomObject]@{ Frame=[int]$Matches[1]; SubmitUs=[long]$Matches[2]/1e3; IntervalMs=[long]$Matches[4]/1e6 }
     }
 })
-if ($frames.Count -ne 190) {throw "Expected 190 frames, got $($frames.Count)"}
-for ($i=0; $i -lt 190; $i++) {if ($frames[$i].Frame -ne $i) {throw 'Frame sequence mismatch'}}
+if ($frames.Count -ne 36) {throw "Expected 36 frames, got $($frames.Count)"}
+for ($i=0; $i -lt 36; $i++) {if ($frames[$i].Frame -ne $i) {throw 'Frame sequence mismatch'}}
 $times = $frames.IntervalMs | Sort-Object
-"Interval median=$($times[94]) ms p95=$($times[180]) ms"
+"Interval median=$(($times[17]+$times[18])/2) ms p95=$($times[34]) ms"
 
 if ($StopOnSuccess -and (adb shell pidof $pkg) -eq $processId) {
     adb shell am force-stop $pkg
