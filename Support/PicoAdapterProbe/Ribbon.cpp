@@ -82,7 +82,12 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
     auto out = reinterpret_cast<Vertex*>(dst);
     for (unsigned i = 0; i < p.vertexCapacity; ++i) {
         const auto v = p.positions[i];
+#ifdef OB_PROBE_COLOR
+        // Magenta cannot come from the benchmark's cyan material tint.
+        out[i] = {{v.x, v.y, -v.z}, {1.f, 0.f, 1.f, 1.f}};
+#else
         out[i] = {{v.x, v.y, -v.z}, {1.f, 1.f, 1.f, 1.f}};
+#endif
     }
     return p.wrotePositions = true;
 }

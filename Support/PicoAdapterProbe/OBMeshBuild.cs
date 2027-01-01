@@ -73,6 +73,19 @@ public static class OBMeshBuild
             throw new Exception("[OBMeshBuild] Missing menu item");
         string path = SceneManager.GetActiveScene().path;
         if (!path.Contains("PicoMeshBenchmark")) throw new Exception($"Scene {path}");
+        var graph = Environment.GetEnvironmentVariable("OB_PROBE_GRAPH");
+        if (!string.IsNullOrEmpty(graph))
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>($"Assets/ProbeVariants/{graph}.shadergraph");
+            if (!shader || ShaderUtil.ShaderHasError(shader))
+                throw new Exception($"[OBMeshBuild] Invalid shader graph {graph}");
+            var renderer = GameObject.Find("Ribbon target").GetComponent<MeshRenderer>();
+            var material = renderer.sharedMaterial;
+            material.shader = shader;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[OBMeshBuild] Using {shader.name} on {material.name}");
+        }
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         Debug.Log($"[OBMeshBuild] Building {path}");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
