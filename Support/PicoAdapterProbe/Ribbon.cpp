@@ -132,6 +132,13 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
         }
         out[i].normal[2] = 1.f;
         out[i].tangent[0] = out[i].tangent[3] = 1.f;
+        if (p.phase == -1 && i < 24) {
+            // Quad corner and per-particle phase, paired with the coincident centers in PaperGrowth.
+            out[i].uv1[0] = float(i & 1);
+            out[i].uv1[1] = float((i >> 1) & 1);
+            out[i].uv2[0] = float(i / 4) / 6.f;
+            continue;
+        }
         out[i].uv1[0] = p.phase == 1 ? .95f : .5f;
         out[i].uv1[1] = p.phase == 2 ? .95f : .5f;
         out[i].uv2[0] = p.phase == 3 ? .95f : .5f;

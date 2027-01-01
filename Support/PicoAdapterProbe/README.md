@@ -45,3 +45,11 @@ Set `OB_BLEND_PROBE=1` when building the additive Fire fixture. ProbeBlend place
 1. Capture `OB_SPATIAL_BRUSH=Wire` with the main project's `TiltBrush.PicoStrokeCapture.Run`. Prepare the isolated probe with `-WireProbe`. Keep the shader fixtures installed to resolve the Paper maps.
 2. Build with `OB_PROBE_GRAPH=Wire` and run `CaptureGrowth.py --capture --inspect`. The captured Wire tube uses a lit material to test indexed geometry and shading. Wire normally uses an unlit material.
 3. Three identical quads below the tube use Paper's texture over a cyan backing. From left to right they use albedo, albedo with cutoff, and albedo with cutoff and a normal map.
+
+## Camera-facing particle diagnostic
+
+1. Use the isolated Windows adapter project with PICO's bundle tools and Python 3.14 (Zstandard ZIP support). Run the packed UV and graph path preparation first. Generate the shader variants with `PrepareShaderVariants.py`, then run `PrepareParticles.ps1 -Project <probe>` on the private SDK copy.
+2. Set `OB_PROBE_GRAPH=Probe_Particles` and set `OB_PARTICLE_SCRIPT` to the absolute path of `ParticleShader.py` for the Unity build only. Check for `[OBParticle] compile complete` and zero build errors. Clear both variables afterwards.
+3. Run `CaptureGrowth.py --capture --inspect`. Six groups of coincident vertices encode corners and animation phases in UV1 and UV2. One submission should show two rows of three moving squares. The object rotates 55 degrees after 2.2 seconds. The current test shows animated quads but they narrow after rotation. The central triangle is a non-degenerate reference.
+
+PICO's vertex compiler rejects the generated view-direction call in all three supported spaces. The diagnostic substitutes position during packing, then recompiles the generated material with the camera vector transformed into object space and replaces the matching Vulkan shader in the test bundle. This is specific to the probe and its compiler version. It tests vertex expansion and motion, without the full particle brushes' texture, fade or lifetime behavior.

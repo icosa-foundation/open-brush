@@ -123,6 +123,47 @@ def specialize_electricity(objects, body, skip_bloom=False, offset_only=False):
     return variant(objects)
 
 
+def particle_control(objects, shaders):
+    """Expand a center point into a moving view-facing quad in the vertex shader."""
+    import copy
+    import uuid
+
+    graph = objects[0]
+    function = next(obj for obj in objects if obj.get("m_FunctionName") == "displacement")
+    template = next(obj for obj in objects if obj["m_ObjectId"] == function["m_Slots"][0]["m_Id"])
+    for index, name, source, node_type, slot_type in (
+            (3, "eye", "BlocksGem", "ViewDirectionNode", "Vector3"),
+            (4, "seconds", "Fire", "TimeNode", "Vector1")):
+        fixture = read_graph(next(shaders.rglob(f"{source}.shadergraph")))
+        if name == "eye":
+            node = next(obj for obj in fixture if obj["m_Type"].endswith(".ViewDirectionNode"))
+            node["m_Space"] = 0  # object space
+        else:
+            node = next(obj for obj in fixture if obj.get("m_FunctionName") == "BrushTime")
+            node.update(m_Type="UnityEditor.ShaderGraph.TimeNode", m_Name="Time")
+        node["m_Group"] = {"m_Id": ""}
+        objects.append(node)
+        graph["m_Nodes"].append({"m_Id": node["m_ObjectId"]})
+        for ref in node["m_Slots"]:
+            objects.append(next(obj for obj in fixture if obj["m_ObjectId"] == ref["m_Id"]))
+        slot = copy.deepcopy(template)
+        value = dict(x=0, y=0, z=1) if name == "eye" else 0.0
+        slot.update(m_ObjectId=uuid.uuid5(uuid.NAMESPACE_URL, f"ob-particle-{name}").hex,
+                    m_Id=index, m_DisplayName=name, m_ShaderOutputName=name,
+                    m_Type=f"UnityEditor.ShaderGraph.{slot_type}MaterialSlot",
+                    m_Value=value, m_DefaultValue=value)
+        objects.append(slot)
+        function["m_Slots"].insert(-1, {"m_Id": slot["m_ObjectId"]})
+        graph["m_Edges"].append({
+            "m_OutputSlot": {"m_Node": {"m_Id": node["m_ObjectId"]}, "m_SlotId": 0},
+            "m_InputSlot": {"m_Node": {"m_Id": function["m_ObjectId"]}, "m_SlotId": index}})
+    function["m_FunctionBody"] = """float3 side = normalize(float3(eye.z, 0.0, 0.0 - eye.x));
+float3 vertical = normalize(float3(0.0 - eye.y * side.z, eye.z * side.x - eye.x * side.z, eye.y * side.x));
+float drift = sin(seconds * 3.0 + second.x * 6.28) * 0.025;
+disp = side * ((first.x - 0.5) * 0.035) + vertical * ((first.y - 0.5) * 0.035 + drift);"""
+    return objects
+
+
 if __name__ == "__main__":
     project = Path(sys.argv[1])
     shaders = project / "Packages/com.icosa.open-brush-unity-tools/Runtime/Shaders"
@@ -164,6 +205,10 @@ if __name__ == "__main__":
                     obj.update(m_SurfaceType=0, m_AlphaMode=0)
             target = output / "Opaque_Electricity.shadergraph"
             target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in control), encoding="utf-8")
+
+            particle = particle_control(control, shaders)
+            (output / "Probe_Particles.shadergraph").write_text(
+                "\n\n".join(json.dumps(obj, indent=4) for obj in particle), encoding="utf-8")
 
         if path.stem == "UnlitVextexColorAdditive":
             for label, mode, opacity in (("Solid", 0, 1.0), ("Alpha", 0, 0.5),

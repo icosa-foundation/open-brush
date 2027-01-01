@@ -83,7 +83,7 @@ public static class OBMeshBuild
                 throw new Exception($"[OBMeshBuild] Invalid shader graph {graph}");
             var renderer = GameObject.Find("Ribbon target").GetComponent<MeshRenderer>();
             var material = renderer.sharedMaterial;
-            if (graph == "Opaque_Electricity" || graph == "Probe_Fire")
+            if (graph == "Probe_Particles" || graph == "Opaque_Electricity" || graph == "Probe_Fire")
             {
                 var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 marker.name = "Shader probe reference";
@@ -120,6 +120,7 @@ public static class OBMeshBuild
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             extraScriptingDefines = graph switch
             {
+                "Probe_Particles" => new[] { "OB_PROBE_UV", "OB_PROBE_PARTICLES" },
                 "Wire" => new[] { "OB_PROBE_UV", "OB_PROBE_WIRE" },
                 "Probe_Fire" => new[] { "OB_PROBE_UV", "OB_PROBE_FIRE" },
                 "Packed_Electricity" or "Control_Electricity" or "Opaque_Electricity" => new[] { "OB_PROBE_UV" },

@@ -21,7 +21,9 @@ namespace TiltBrush.PicoSpatial
 #endif
         }
 
-#if OB_PROBE_WIRE
+#if OB_PROBE_PARTICLES
+        private const string Fixture = "Particles";
+#elif OB_PROBE_WIRE
         private const string Fixture = "ProbeWire";
 #elif OB_PROBE_FIRE
         private const string Fixture = "ProbeFire";
@@ -31,6 +33,30 @@ namespace TiltBrush.PicoSpatial
 
         private static List<Frame> Load()
         {
+#if OB_PROBE_PARTICLES
+            // All corners coincide until the vertex shader expands them.
+            const int count = 6;
+            var frame = new Frame { Positions = new Vector3[4 * count + 3], Indices = new int[12 * count + 6] };
+            int[] quad = { 0, 1, 2, 2, 1, 3, 2, 1, 0, 3, 1, 2 };
+            for (int i = 0; i < count; ++i)
+            {
+                for (int j = 0; j < 4; ++j)
+                    frame.Positions[4 * i + j] = new Vector3((i % 3 - 1) * .10f, (i / 3 - .5f) * .12f, 0);
+                for (int j = 0; j < quad.Length; ++j)
+                    frame.Indices[quad.Length * i + j] = 4 * i + quad[j];
+            }
+            // A non-degenerate reference submitted with the same material and transform.
+            int start = 4 * count;
+            frame.Positions[start] = new Vector3(-.025f, -.02f, 0);
+            frame.Positions[start + 1] = new Vector3(.025f, -.02f, 0);
+            frame.Positions[start + 2] = new Vector3(0, .02f, 0);
+            for (int i = 0; i < 3; ++i)
+            {
+                frame.Indices[quad.Length * count + i] = start + i;
+                frame.Indices[quad.Length * count + 3 + i] = start + 2 - i;
+            }
+            return new List<Frame> { frame };
+#else
             var asset = Resources.Load<TextAsset>(Fixture);
             if (!asset) throw new InvalidDataException($"{Tag} Missing {Fixture}.bytes");
             using var reader = new BinaryReader(new MemoryStream(asset.bytes));
@@ -74,6 +100,7 @@ namespace TiltBrush.PicoSpatial
             if (frames.Count < 3 || reader.BaseStream.Position != reader.BaseStream.Length)
                 throw new InvalidDataException($"{Tag} Incomplete capture");
             return frames;
+#endif
         }
 
         public static IEnumerator Run(MeshFilter filter, Mesh mesh, bool useRaw, bool resize, int cycles, bool inspect)
@@ -95,8 +122,12 @@ namespace TiltBrush.PicoSpatial
                 mesh.SetTriangles(held.Indices, 0, false);
                 mesh.bounds = new Bounds(Vector3.zero, Vector3.one * .6f);
                 var raw = new RawRibbon(filter, held.Positions, held.Indices, dynamicIndices: true);
-#if OB_PROBE_FIRE || OB_PROBE_WIRE
+#if OB_PROBE_FIRE || OB_PROBE_WIRE || OB_PROBE_PARTICLES
+#if OB_PROBE_PARTICLES
+                raw.UVPhase = -1;
+#else
                 raw.Attributes = held.Attributes;
+#endif
 #if OB_PROBE_FIRE
                 raw.Additive = true;
 #endif
@@ -108,7 +139,14 @@ namespace TiltBrush.PicoSpatial
                     yield break;
                 }
                 Debug.Log($"{Tag} {Fixture} held vertices={held.Positions.Length} indices={held.Indices.Length}");
+#if OB_PROBE_PARTICLES
+                yield return new WaitForSecondsRealtime(2.2f);
+                filter.transform.localRotation *= Quaternion.Euler(0, 55, 0);
+                Debug.Log($"{Tag} rotated 55 degrees");
+                yield return new WaitForSecondsRealtime(2.3f);
+#else
                 yield return new WaitForSecondsRealtime(4.5f);
+#endif
                 Debug.Log($"{Tag} DONE raw=True attributeUpdates={raw.Completed}");
 #else
                 // Same positions and indices throughout. Only UV data changes.
