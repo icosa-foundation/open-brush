@@ -321,7 +321,9 @@ namespace TiltBrush
         }
         private static void SeekAudio(AudioSource source, double time)
         {
-            source.time = (float)Math.Min(time, Math.Max(0, source.clip.length - 1.0 / source.clip.frequency));
+            var clip = source.clip;
+            if (source.loop && clip.length > 0) time %= clip.length;
+            source.time = (float)Math.Min(time, Math.Max(0, clip.length - 1.0 / clip.frequency));
         }
         public void SelectClip(string clip)
         {
