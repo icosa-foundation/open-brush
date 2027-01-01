@@ -32,7 +32,7 @@ namespace TiltBrush
                 dynamics = new bool[a.Count];
                 angles = new float[3 * a.Count];
                 wind = new float[5];
-                local = new float[a.Count*3];
+                local = new float[a.Count * 3];
                 scales = new float[a.Count * 3];
                 UpdateSettings(model);
             }
@@ -48,10 +48,10 @@ namespace TiltBrush
                 }
                 else playback = model.Playback.GetSaveState();
                 source = model.libraryMotion;
-                flipped=model.mirror;
-                aligned=model.ground;
-                selection=model.part;
-                frozen=model.framePinned;
+                flipped = model.mirror;
+                aligned = model.ground;
+                selection = model.part;
+                frozen = model.framePinned;
                 for (int i = 0; i < dynamics.Length; i++)
                 {
                     var j = model.joints[i];
@@ -61,7 +61,7 @@ namespace TiltBrush
                     {
                         angles[3 * i + k] = j.offset[k];
                         scales[3 * i + k] = scale[k];
-                        local[3*i+k]=(j.mount?j.mountPosition:j.bone.localPosition)[k];
+                        local[3 * i + k] = (j.mount ? j.mountPosition : j.bone.localPosition)[k];
                     }
                 }
                 wind[0] = model.Direction.x;
@@ -92,9 +92,9 @@ namespace TiltBrush
                 for (int i = 0; i < dynamics.Length; i++)
                 {
                     var j = r.joints[i];
-                    var p=j.mount?j.mountPosition:j.bone.localPosition;
-                    if(local!=null && (p.x!=local[3*i]||p.y!=local[3*i+1]||p.z!=local[3*i+2]))return false;
-                    if (scales != null && !j.bone.localScale.Equals(new Vector3(scales[3*i], scales[3*i+1], scales[3*i+2])))
+                    var p = j.mount ? j.mountPosition : j.bone.localPosition;
+                    if (local != null && (p.x != local[3 * i] || p.y != local[3 * i + 1] || p.z != local[3 * i + 2])) return false;
+                    if (scales != null && !j.bone.localScale.Equals(new Vector3(scales[3 * i], scales[3 * i + 1], scales[3 * i + 2])))
                         return false;
                     if (j.dynamic != dynamics[i] || j.offset.x != angles[i * 3] ||
                        j.offset.y != angles[i * 3 + 1] || j.offset.z != angles[i * 3 + 2])
@@ -106,7 +106,7 @@ namespace TiltBrush
             {
                 if (bones == null || angles == null || dynamics == null || wind == null ||
                    !bones.SequenceEqual(r.joints.Select(j => j.bone.name)) || angles.Length != bones.Length * 3 ||
-                   dynamics.Length != bones.Length || wind.Length != 5 || (local!=null&&(local.Length!=bones.Length*3||local.Any(x=>float.IsNaN(x)||Math.Abs(x)>100000))) ||
+                   dynamics.Length != bones.Length || wind.Length != 5 || (local != null && (local.Length != bones.Length * 3 || local.Any(x => float.IsNaN(x) || Math.Abs(x) > 100000))) ||
                    (scales != null && (scales.Length != bones.Length * 3 || scales.Any(x => float.IsNaN(x) || Mathf.Abs(x) > 1e7f))) ||
                    angles.Concat(wind).Any(v => float.IsNaN(v) || float.IsInfinity(v) || Mathf.Abs(v) > 360))
                     throw new InvalidDataException(RigText.Get("RIGLAB_POSE_DOES_NOT_MATCH_THIS_SKELETON"));
@@ -118,18 +118,19 @@ namespace TiltBrush
                 r.WindOn = simulate;
                 for (int i = 0; i < bones.Length; i++)
                 {
-                    if(local!=null){var p=new Vector3(local[i*3],local[i*3+1],local[i*3+2]);if(r.joints[i].mount)r.joints[i].mountPosition=p;else r.joints[i].bone.localPosition=p;}
+                    if (local != null) { var p = new Vector3(local[i * 3], local[i * 3 + 1], local[i * 3 + 2]); if (r.joints[i].mount) r.joints[i].mountPosition = p; else r.joints[i].bone.localPosition = p; }
                     if (scales != null)
-                        r.joints[i].bone.localScale = new Vector3(scales[3*i], scales[3*i+1], scales[3*i+2]);
+                        r.joints[i].bone.localScale = new Vector3(scales[3 * i], scales[3 * i + 1], scales[3 * i + 2]);
                     r.joints[i].dynamic = dynamics[i];
                     r.joints[i].offset = new Vector3(angles[i * 3], angles[i * 3 + 1], angles[i * 3 + 2]);
                 }
-                r.framePinned=frozen;
-                if(hasTimeline){
-                    r.mirror=flipped;
-                    r.ground=aligned;
-                    r.part=selection;
-                    }
+                r.framePinned = frozen;
+                if (hasTimeline)
+                {
+                    r.mirror = flipped;
+                    r.ground = aligned;
+                    r.part = selection;
+                }
                 r.Collision = collide;
                 r.Direction = new Vector3(wind[0], wind[1], wind[2]).normalized;
                 r.Wind = Mathf.Clamp01(wind[3]);

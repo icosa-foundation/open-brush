@@ -236,14 +236,15 @@ namespace TiltBrush
 
         internal void FreezeNative()
         {
-            foreach(var j in joints){
-                if(!j.bone)continue;
-                var q=j.mount?Quaternion.Inverse(j.mount.rotation)*j.bone.rotation:j.bone.localRotation;
-                if(j.mount)j.mountPosition=j.mount.InverseTransformPoint(j.bone.position);
-                var v=(Quaternion.Inverse(j.rest)*q).eulerAngles;
-                j.offset=new Vector3(Mathf.DeltaAngle(0,v.x),Mathf.DeltaAngle(0,v.y),Mathf.DeltaAngle(0,v.z));
+            foreach (var j in joints)
+            {
+                if (!j.bone) continue;
+                var q = j.mount ? Quaternion.Inverse(j.mount.rotation) * j.bone.rotation : j.bone.localRotation;
+                if (j.mount) j.mountPosition = j.mount.InverseTransformPoint(j.bone.position);
+                var v = (Quaternion.Inverse(j.rest) * q).eulerAngles;
+                j.offset = new Vector3(Mathf.DeltaAngle(0, v.x), Mathf.DeltaAngle(0, v.y), Mathf.DeltaAngle(0, v.z));
             }
-            framePinned=true;
+            framePinned = true;
         }
         internal Vector3[] basePositions;
         internal Vector3[] baseScales;

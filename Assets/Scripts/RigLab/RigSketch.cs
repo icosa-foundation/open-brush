@@ -49,9 +49,9 @@ namespace TiltBrush
                 version = 2;
                 local = null;
                 pinned = r.Running || r.framePinned;
-                region=r.part;
-                mirrored=r.mirror;
-                freeHeight=!r.ground;
+                region = r.part;
+                mirrored = r.mirror;
+                freeHeight = !r.ground;
                 int n = r.joints.Count;
                 parents = new int[n];
                 positions = new float[3 * n];
@@ -115,15 +115,15 @@ namespace TiltBrush
                 // Apply only after validating the entire record. Keep the FK rotation
                 // separate from the simulated sample, so the wind is never baked twice.
                 Apply(r);
-                r.framePinned=pinned;
-                r.part=Mathf.Clamp(region,0,3);
-                r.mirror=mirrored;
-                r.ground=!freeHeight;
+                r.framePinned = pinned;
+                r.part = Mathf.Clamp(region, 0, 3);
+                r.mirror = mirrored;
+                r.ground = !freeHeight;
                 if (pinned && version == 1) r.WindOn = false;
                 for (int i = 0; i < n; i++)
                 {
                     var j = r.joints[i];
-                    if(scales!=null)j.bone.localScale=Vec(scales,3*i);
+                    if (scales != null) j.bone.localScale = Vec(scales, 3 * i);
                     var p = Vec(positions, 3 * i);
                     var q = Rot(rotations, 4 * i).normalized;
                     if (j.parent != parents[i])

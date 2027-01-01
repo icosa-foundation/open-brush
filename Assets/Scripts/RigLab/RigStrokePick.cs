@@ -107,31 +107,31 @@ namespace TiltBrush
             var vertices = new List<Vector3>();
             var indices = new List<int>();
             foreach (var group in bindings)
-            foreach (var batch in group.batches)
-            {
-                var renderer = batch.renderer;
-                if (!renderer || !renderer.enabled) continue;
-                // Bake only on a press. Transform once per vertex into the orb/ray's space.
-                renderer.BakeMesh(mesh, false);
-                mesh.GetVertices(vertices);
-                mesh.GetTriangles(indices, 0);
-                var world = renderer.transform.localToWorldMatrix;
-                for (int i = 0; i < vertices.Count; ++i)
-                    vertices[i] = world.MultiplyPoint3x4(vertices[i]);
-                int index = 0;
-                foreach (var range in batch.ranges)
+                foreach (var batch in group.batches)
                 {
-                    for (; index < range.end; index += 3)
+                    var renderer = batch.renderer;
+                    if (!renderer || !renderer.enabled) continue;
+                    // Bake only on a press. Transform once per vertex into the orb/ray's space.
+                    renderer.BakeMesh(mesh, false);
+                    mesh.GetVertices(vertices);
+                    mesh.GetTriangles(indices, 0);
+                    var world = renderer.transform.localToWorldMatrix;
+                    for (int i = 0; i < vertices.Count; ++i)
+                        vertices[i] = world.MultiplyPoint3x4(vertices[i]);
+                    int index = 0;
+                    foreach (var range in batch.ranges)
                     {
-                        float d = Distance(ray, orb, vertices[indices[index]],
-                            vertices[indices[index + 1]], vertices[indices[index + 2]]);
-                        if (d >= best) continue;
-                        best = d;
-                        hit = group;
-                        picked = range.stroke;
+                        for (; index < range.end; index += 3)
+                        {
+                            float d = Distance(ray, orb, vertices[indices[index]],
+                                vertices[indices[index + 1]], vertices[indices[index + 2]]);
+                            if (d >= best) continue;
+                            best = d;
+                            hit = group;
+                            picked = range.stroke;
+                        }
                     }
                 }
-            }
             return (hit, picked);
         }
 

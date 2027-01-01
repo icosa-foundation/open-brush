@@ -158,9 +158,9 @@ namespace TiltBrush
                 AddBodyProxies();
             foreach (var j in joints)
                 j.dynamic = j.auto;
-            basePositions = joints.Select(j=>j.mount?j.mountPosition:j.bone.localPosition).ToArray();
-            baseScales = joints.Select(j=>j.bone.localScale).ToArray();
-            try { human = new HumanRig(this); } catch(Exception e) { Debug.LogWarning("[RigLab] Mapping "+e.Message); }
+            basePositions = joints.Select(j => j.mount ? j.mountPosition : j.bone.localPosition).ToArray();
+            baseScales = joints.Select(j => j.bone.localScale).ToArray();
+            try { human = new HumanRig(this); } catch (Exception e) { Debug.LogWarning("[RigLab] Mapping " + e.Message); }
             Selected = Mathf.Max(0, joints.FindIndex(j => j.auto && (j.label.ToLowerInvariant().Contains("hair") || j.label.ToLowerInvariant().Contains("tail"))));
         }
         public void ResetMotion()

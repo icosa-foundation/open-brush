@@ -205,7 +205,7 @@ namespace TiltBrush
                     DrawImportFiles(window);
                     return;
                 }
-                if(Button(R(188,16,127,32),RigText.Get("RIGLAB_POSE_LIBRARY"),bookOpen)) { CancelStrokePick(); skinMenu=false; bookOpen=!bookOpen; if(bookOpen)OpenBook(); }
+                if (Button(R(188, 16, 127, 32), RigText.Get("RIGLAB_POSE_LIBRARY"), bookOpen)) { CancelStrokePick(); skinMenu = false; bookOpen = !bookOpen; if (bookOpen) OpenBook(); }
                 if (Button(R(325, 16, 53, 32), "F8  ×"))
                 {
                     Toggle();
@@ -273,12 +273,14 @@ namespace TiltBrush
                         if (Time.unscaledTime < noticeUntil) Label(R(18, 450, 360, 100), status, 14, Light);
                         return;
                     }
-                    if(bookOpen) {
+                    if (bookOpen)
+                    {
                         DrawBook(window);
-                        if(busy||Time.unscaledTime<noticeUntil){
-                            var toastBook=new Rect(18,18,Mathf.Min(480,window.x-36),40);
-                            Box(toastBook,Dark,9);
-                            Label(new Rect(toastBook.x+14,toastBook.y,toastBook.width-28,40),status,14,Light);
+                        if (busy || Time.unscaledTime < noticeUntil)
+                        {
+                            var toastBook = new Rect(18, 18, Mathf.Min(480, window.x - 36), 40);
+                            Box(toastBook, Dark, 9);
+                            Label(new Rect(toastBook.x + 14, toastBook.y, toastBook.width - 28, 40), status, 14, Light);
                         }
                         return;
                     }
@@ -389,7 +391,7 @@ namespace TiltBrush
                         Preset(true);
                     if (Button(R(202, 742, 84, 32), RigText.Get("RIGLAB_LOAD_POSE")))
                         Preset(false);
-                    if (Button(R(294, 742, 84, 32), rig.Running ? RigText.Get("RIGLAB_PAUSE") : rig.Duration>0 ? RigText.Get("RIGLAB_PLAY_ANIMATION") : RigText.Get("RIGLAB_NO_CLIP"), rig.Running))
+                    if (Button(R(294, 742, 84, 32), rig.Running ? RigText.Get("RIGLAB_PAUSE") : rig.Duration > 0 ? RigText.Get("RIGLAB_PLAY_ANIMATION") : RigText.Get("RIGLAB_NO_CLIP"), rig.Running))
                     {
                         rig.Playback.ToggleRigPlayback();
                     }

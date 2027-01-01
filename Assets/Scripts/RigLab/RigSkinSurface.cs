@@ -72,8 +72,11 @@ namespace TiltBrush
                 for (int i = 0; i + 2 < indices.Length; i += 3)
                 {
                     int a = vertexBase + indices[i], b = vertexBase + indices[i + 1], c = vertexBase + indices[i + 2];
-                    triangles.Add(new Triangle { a = a, b = b, c = c,
-                        center = (vertices[a] + vertices[b] + vertices[c]) / 3 });
+                    triangles.Add(new Triangle
+                    {
+                        a = a, b = b, c = c,
+                        center = (vertices[a] + vertices[b] + vertices[c]) / 3
+                    });
                 }
             }
             if (triangles.Count == 0) throw new InvalidOperationException(RigText.Get("RIGLAB_SKIN_NO_SURFACE"));
@@ -91,8 +94,11 @@ namespace TiltBrush
 
         Node Build(int start, int end)
         {
-            var node = new Node { start = start, end = end,
-                bounds = new Bounds(vertices[triangles[start].a], Vector3.zero) };
+            var node = new Node
+            {
+                start = start, end = end,
+                bounds = new Bounds(vertices[triangles[start].a], Vector3.zero)
+            };
             for (int i = start; i < end; ++i)
             {
                 var t = triangles[i];

@@ -175,15 +175,15 @@ namespace TiltBrush
             // or receive the selection transform a second time.
             if (!canvas || canvas == App.Scene.SelectionCanvas || pending) return;
             foreach (var group in bindings)
-            foreach (var stroke in group.strokes)
-            {
-                if (stroke.Canvas == canvas) continue;
-                // Keep the numeric coordinates used by modelFromCanvas. SetParent
-                // copies batch indices, so make the source readable during the move.
-                HideSource(stroke, false);
-                try { stroke.SetParent(canvas); }
-                finally { HideSource(stroke, true); }
-            }
+                foreach (var stroke in group.strokes)
+                {
+                    if (stroke.Canvas == canvas) continue;
+                    // Keep the numeric coordinates used by modelFromCanvas. SetParent
+                    // copies batch indices, so make the source readable during the move.
+                    HideSource(stroke, false);
+                    try { stroke.SetParent(canvas); }
+                    finally { HideSource(stroke, true); }
+                }
         }
 
         void Changed()
@@ -437,8 +437,8 @@ namespace TiltBrush
                 if (deselect == null) { skin.Add(groups); return; }
                 skin.Remove(groups);
                 for (int i = 0; i < groups.Length; ++i)
-                foreach (var stroke in groups[i].strokes)
-                    stroke.SetParent(sourceLayers[i]);
+                    foreach (var stroke in groups[i].strokes)
+                        stroke.SetParent(sourceLayers[i]);
                 deselect.Undo();
             }
 
@@ -596,7 +596,8 @@ namespace TiltBrush
                 var xf = group.modelFromCanvas;
                 var t = xf.translation;
                 var q = xf.rotation;
-                var item = new JObject {
+                var item = new JObject
+                {
                     ["id"] = groups.GetId(group.id),
                     ["transform"] = new JArray(t.x, t.y, t.z, q.x, q.y, q.z, q.w, xf.scale)
                 };
@@ -621,8 +622,11 @@ namespace TiltBrush
                 var v = item["transform"].ToObject<float[]>();
                 if (id == SketchGroupTag.None || !seen.Add(id) || v.Length != 8 ||
                     v.Any(x => float.IsNaN(x) || float.IsInfinity(x)) || v[7] == 0) continue;
-                var group = new Binding { id = id, modelFromCanvas = TrTransform.TRS(
-                    new Vector3(v[0], v[1], v[2]), new Quaternion(v[3], v[4], v[5], v[6]), v[7]) };
+                var group = new Binding
+                {
+                    id = id, modelFromCanvas = TrTransform.TRS(
+                    new Vector3(v[0], v[1], v[2]), new Quaternion(v[3], v[4], v[5], v[6]), v[7])
+                };
                 if (item["joint"] != null)
                 {
                     int joint = (int)item["joint"];

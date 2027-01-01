@@ -172,9 +172,9 @@ namespace TiltBrush
             try
             {
                 if (Path.GetExtension(source).ToLowerInvariant() is ".glb" or ".vrm" or ".vrma")
-                using (var f = new BinaryReader(File.OpenRead(source)))
-                    if (f.ReadUInt32() != 0x46546C67 || f.ReadUInt32() != 2 || f.ReadUInt32() != f.BaseStream.Length)
-                        throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_COMPLETE_GLB_2_0_OR_VRM_FILE"));
+                    using (var f = new BinaryReader(File.OpenRead(source)))
+                        if (f.ReadUInt32() != 0x46546C67 || f.ReadUInt32() != 2 || f.ReadUInt32() != f.BaseStream.Length)
+                            throw new InvalidDataException(RigText.Get("RIGLAB_CHOOSE_A_COMPLETE_GLB_2_0_OR_VRM_FILE"));
                 string relative = Path.GetRelativePath(App.ModelLibraryPath(), source).Replace('\\', '/');
                 var path = Path.IsPathRooted(relative) || relative.StartsWith("../", StringComparison.Ordinal)
                     ? CopyToLibrary(source) : relative;
