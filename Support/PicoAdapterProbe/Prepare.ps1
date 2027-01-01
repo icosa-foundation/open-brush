@@ -43,10 +43,35 @@ foreach ($target in $hashes.Keys) {
             Where-Object Name -eq '_backendCallerQueue'
         $caller = $module.GetType('ByteDance.PICO.SpatialAdapter.Util.IFunctionCaller`1')
         if (!$queue.IsPrivate -or !$caller.IsNotPublic) { throw 'Unexpected adapter queue' }
-        $queue.IsPublic = $true
+        # Reuse the adapter's exact Queue<T> reference inside its assembly.
+        # Player and Editor target different .NET reference assemblies.
+        $runtime = $queue.DeclaringType
+        $sync = $runtime.Methods | Where-Object Name -eq 'SyncMesh'
+        $enqueue = $sync.Body.Instructions.Operand | Where-Object Name -eq 'Enqueue'
+        $entry = [Mono.Cecil.MethodDefinition]::new('EnqueueRibbon', [Mono.Cecil.MethodAttributes]::Public, $module.TypeSystem.Void)
+        $entry.Parameters.Add([Mono.Cecil.ParameterDefinition]::new($queue.FieldType.GenericArguments[0]))
+        $runtime.Methods.Add($entry)
+        $il = $entry.Body.GetILProcessor()
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldfld, $queue)
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ldarg_1)
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Callvirt, $enqueue)
+        $il.Emit([Mono.Cecil.Cil.OpCodes]::Ret)
         $caller.IsPublic = $true
         $module.Write("$copy/$relative")
     } finally { $module.Dispose() }
+}
+$tool = "$copy/Exporter/Editor/BundleToolExportManager.cs"
+[IO.File]::WriteAllText($tool, [IO.File]::ReadAllText($tool).Replace('GetCurrentFileDir());','Path.GetFullPath(GetCurrentFileDir()));'))
+if (Select-String -Path "$Project/ProjectSettings/ProjectVersion.txt" -Pattern '6000\.6\.' -Quiet) {
+    # Only these editor-only legacy identifier calls are used by the fixture exporter.
+    foreach ($path in 'Exporter/SpatialAdapterPrefabExporter.cs','Exporter/SpatialAdapterShaderGraphExporter.cs','Settings/SpatialAdapterRuntimeSettings.cs') {
+        $file = "$copy/Exporter/Editor/$path"
+        $text = [IO.File]::ReadAllText($file).Replace('GetInstanceID()', 'GetEntityId().GetHashCode()')
+        $text = $text.Replace('objectReferenceInstanceIDValue != 0','objectReferenceEntityIdValue != default')
+        $text = $text.Replace('objectReferenceInstanceIDValue = 0','objectReferenceEntityIdValue = default')
+        [IO.File]::WriteAllText($file, $text)
+    }
 }
 $assets = "$Project/Assets/Experiments/PicoSpatial"
 $source = "$PSScriptRoot/../../Assets/Experiments/PicoSpatial"

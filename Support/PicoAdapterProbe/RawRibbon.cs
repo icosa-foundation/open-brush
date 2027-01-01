@@ -35,7 +35,7 @@ namespace TiltBrush.PicoSpatial
         {
             if (!Ready) throw new InvalidOperationException($"Pending or failed ribbon update {Error}");
             m_Pending = true;
-            SpatialAdapterRuntime.Instance._backendCallerQueue.Enqueue(this);
+            SpatialAdapterRuntime.Instance.EnqueueRibbon(this);
         }
 
         public int Run()
