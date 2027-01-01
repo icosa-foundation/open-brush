@@ -65,7 +65,7 @@ namespace TiltBrush
             foreach (var group in Enumerable.Range(0, targets.Count).GroupBy(i => targets[i].Widget))
             {
                 if (group.Key == owner) continue;
-                var source = group.Key.Model.BlocksSource;
+                var source = group.Key.EditableBlocksDocument ?? group.Key.Model.BlocksSource;
                 var slots = new List<int>();
                 foreach (int i in group)
                 {
