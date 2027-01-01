@@ -77,6 +77,8 @@ $assets = "$Project/Assets/Experiments/PicoSpatial"
 $source = "$PSScriptRoot/../../Assets/Experiments/PicoSpatial"
 Copy-Item "$source/SpatialMeshBenchmark.cs" $assets
 Copy-Item "$PSScriptRoot/RawRibbon.cs" $assets
+Copy-Item "$PSScriptRoot/PaperGrowth.cs" $assets
+Copy-Item "$PSScriptRoot/../../Builds/Paper.obmesh" "$Project/Assets/Resources/ProbePaper.bytes"
 Copy-Item "$work/libobribbon.so" "$Project/Assets/Plugins/Android/"
 $manifest = "$Project/Packages/manifest.json"
 $json = Get-Content $manifest -Raw

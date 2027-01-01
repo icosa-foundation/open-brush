@@ -44,6 +44,7 @@ struct RawMesh : Resource {
 struct MeshResource : Resource {
     static MeshResource createWithRawMesh(RawMesh&&, const char*);
     bool isValid() const;
+    bool updateRawMeshIndicesBuffer(Writer, void*);
     bool updateRawMeshVertexBuffer(unsigned, Writer, void*);
     void release();
     ~MeshResource() { release(); }
@@ -70,14 +71,14 @@ namespace {
 struct Payload {
     const Vector* positions;
     const unsigned* indices;
+    unsigned vertexCapacity, indexCapacity;
     bool wrotePositions = false, wroteIndices = false;
 };
-constexpr unsigned vertices = 9984, indices = 29640;
 bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
     auto& p = *static_cast<Payload*>(user);
-    if (!dst || bytes != vertices * sizeof(Vector)) return false;
+    if (!dst || bytes != p.vertexCapacity * sizeof(Vector)) return false;
     auto out = reinterpret_cast<Vector*>(dst);
-    for (unsigned i = 0; i < vertices; ++i) {
+    for (unsigned i = 0; i < p.vertexCapacity; ++i) {
         const auto v = p.positions[i];
         out[i] = {v.x, v.y, -v.z};
     }
@@ -85,9 +86,9 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
 }
 bool writeIndices(unsigned char* dst, unsigned long bytes, void* user) {
     auto& p = *static_cast<Payload*>(user);
-    if (!dst || bytes != indices * sizeof(unsigned)) return false;
+    if (!dst || bytes != p.indexCapacity * sizeof(unsigned)) return false;
     auto out = reinterpret_cast<unsigned*>(dst);
-    for (unsigned i = 0; i < indices; ++i) out[i] = p.indices[indices-1-i];
+    for (unsigned i = 0; i < p.indexCapacity; ++i) out[i] = p.indices[p.indexCapacity-1-i];
     return p.wroteIndices = true;
 }
 }
@@ -95,17 +96,20 @@ bool writeIndices(unsigned char* dst, unsigned long bytes, void* user) {
 // Called only inside SpatialAdapterRuntime.CallBackend, with a live adapter UID.
 // The model owns the resource between updates. Never retain a borrowed entity.
 extern "C" __attribute__((visibility("default")))
-int OBUpdateRibbon(int uid, const Vector* positions, const unsigned* topology) {
+int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
+                 const unsigned* topology, unsigned indices, int bind) {
+    if (!vertices || !indices || indices % 3 || (bind && !topology)) return -13;
     if (uid < 0 || !positions) return -1;
     auto manager = reinterpret_cast<const SceneGraphProxy::UidManager*>(application + 0x110);
     auto entity = manager->getSceneEntity(uid);
     if (!entity.isValid()) return -2;
     auto model = entity.getOrAddModelComponent();
-    Payload data{positions, topology};
-    if (!topology) {
+    Payload data{positions, topology, vertices, indices};
+    if (!bind) {
         auto mesh = model.getMesh();
         if (!mesh.isValid()) return -3;
         if (!mesh.updateRawMeshVertexBuffer(0, writePositions, &data) || !data.wrotePositions) return -4;
+        if (topology && (!mesh.updateRawMeshIndicesBuffer(writeIndices, &data) || !data.wroteIndices)) return -14;
         return 0;
     }
     RawMeshDescriptorBuilder builder;

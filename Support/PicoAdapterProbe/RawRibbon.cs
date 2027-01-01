@@ -11,22 +11,25 @@ namespace TiltBrush.PicoSpatial
     internal sealed class RawRibbon : IFunctionCaller<int>
     {
         [DllImport("obribbon")]
-        private static extern int OBUpdateRibbon(int uid, IntPtr positions, IntPtr indices);
+        private static extern int OBUpdateMesh(int uid, IntPtr positions, int vertexCapacity,
+            IntPtr indices, int indexCapacity, int bind);
 
         private readonly MeshFilter m_Filter;
         private readonly Vector3[] m_Positions;
-        private int[] m_Indices;
+        private readonly int[] m_Indices;
+        private readonly bool m_DynamicIndices;
         private bool m_Pending;
         public int Completed { get; private set; }
         public int Error { get; private set; }
 
-        public RawRibbon(MeshFilter filter, Vector3[] positions, int[] indices)
+        public RawRibbon(MeshFilter filter, Vector3[] positions, int[] indices, bool dynamicIndices = false)
         {
-            if (positions.Length != 9984 || indices.Length != 29640)
+            if (positions.Length == 0 || indices.Length == 0 || indices.Length % 3 != 0)
                 throw new ArgumentException("Unexpected ribbon capacity");
             m_Filter = filter;
             m_Positions = positions;
             m_Indices = indices;
+            m_DynamicIndices = dynamicIndices;
         }
 
         public bool Ready => !m_Pending && Error == 0;
@@ -46,13 +49,13 @@ namespace TiltBrush.PicoSpatial
                 var uid = SpatialAdapterRuntime.Instance.GetUid(m_Filter.gameObject);
                 if (uid < 0) return Error = -10;
                 vertices = GCHandle.Alloc(m_Positions, GCHandleType.Pinned);
-                if (m_Indices != null) indices = GCHandle.Alloc(m_Indices, GCHandleType.Pinned);
-                Error = OBUpdateRibbon(uid, vertices.AddrOfPinnedObject(),
-                    indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero);
+                if (Completed == 0 || m_DynamicIndices)
+                    indices = GCHandle.Alloc(m_Indices, GCHandleType.Pinned);
+                Error = OBUpdateMesh(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
+                    indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length, Completed == 0 ? 1 : 0);
                 if (Error == 0)
                 {
                     ++Completed;
-                    m_Indices = null;
                 }
                 else Debug.LogError($"[OBAdapter] FAILED uid={uid} error={Error} completed={Completed}");
                 return Error;
