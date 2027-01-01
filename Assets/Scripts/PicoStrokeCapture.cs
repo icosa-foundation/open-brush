@@ -15,6 +15,7 @@ namespace TiltBrush
         private static readonly string BrushName =
             System.Environment.GetEnvironmentVariable("OB_SPATIAL_BRUSH") switch
             {
+                "Wire" => "Wire",
                 "Fire" => "Fire",
                 "Paper" => "Paper",
                 _ => "Flat"
@@ -78,17 +79,22 @@ namespace TiltBrush
                 $"Assets/Resources/Brushes/Basic/{BrushName}/{BrushName}.asset");
             if (!desc || !desc.m_BrushPrefab) throw new InvalidDataException($"Missing {BrushName} brush");
             if (BrushName == "Paper") ExportPaperMaps(desc);
+            var previousConfig = Config.m_SingletonState;
+            var previousApp = App.Instance;
             var previous = DevOptions.I;
             var root = new GameObject("Pico stroke capture");
             root.SetActive(false);
             try
             {
+                // GeometryBrush reads the sketch clock even for a headless stroke.
+                if (BrushName == "Wire" && !previousApp) App.Instance = root.AddComponent<App>();
+                if (BrushName == "Wire" && !previousConfig) Config.m_SingletonState = root.AddComponent<Config>();
                 if (!previous) DevOptions.I = root.AddComponent<DevOptions>();
                 using var output = new BinaryWriter(stream, System.Text.Encoding.UTF8, true);
                 output.Write(BrushName != "Flat" ? 0x334D424F : 0x324D424F); // OBM3 or OBM2
                 var brush = BaseBrushScript.Create(root.transform, Pose(0), desc,
                     new Color32(255, 135, 40, 255), .32f);
-                if (!(brush is QuadStripBrush)) throw new InvalidDataException("Expected a quad strip");
+                if (!(brush is QuadStripBrush || brush is TubeBrush)) throw new InvalidDataException($"Unexpected {BrushName} geometry");
                 var filter = brush.GetComponent<MeshFilter>();
                 int frames = 0;
                 for (int i = 1; i <= 96; ++i)
@@ -99,12 +105,14 @@ namespace TiltBrush
                 }
                 brush.FinalizeSolitaryBrush();
                 if (!WriteFrame(output, filter.sharedMesh, waitForReceiver) || frames == 0)
-                    throw new InvalidDataException("Flat produced no triangles");
+                    throw new InvalidDataException($"{BrushName} produced no triangles");
                 output.Write(0);
                 Debug.Log($"[OBSpatialStroke] {brush.GetType().Name} frames={frames+1} finalVertices={filter.sharedMesh.vertexCount}");
             }
             finally
             {
+                Config.m_SingletonState = previousConfig;
+                App.Instance = previousApp;
                 DevOptions.I = previous;
                 UnityEngine.Object.DestroyImmediate(root);
             }
@@ -132,11 +140,12 @@ namespace TiltBrush
             // uses one index per live vertex (see QuadStripBrush.DebugGetGeometry).
             int count = used < 0 ? positions.Length : used;
             if (count == 0) return false;
-            if (count > positions.Length || count > indices.Length || count % 3 != 0 ||
+            int indexCount = BrushName == "Wire" ? indices.Length : count;
+            if (count > positions.Length || indexCount > indices.Length || indexCount % 3 != 0 ||
                 count > ushort.MaxValue || colors.Length != positions.Length ||
-                uv.Length != positions.Length || normals.Length != positions.Length) throw new InvalidDataException("Unexpected quad strip layout");
+                uv.Length != positions.Length || normals.Length != positions.Length) throw new InvalidDataException($"Unexpected {BrushName} layout");
             writer.Write(count);
-            writer.Write(count);
+            writer.Write(indexCount);
             for (int i = 0; i < count; ++i)
             {
                 var p = positions[i] / App.METERS_TO_UNITS;
@@ -160,7 +169,7 @@ namespace TiltBrush
                     writer.Write(-tangents[i].w);
                 }
             }
-            for (int i = 0; i < count; i += 3)
+            for (int i = 0; i < indexCount; i += 3)
             {
                 writer.Write(checked((ushort)indices[i]));
                 writer.Write(checked((ushort)indices[i+2]));
