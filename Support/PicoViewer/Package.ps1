@@ -90,7 +90,10 @@ foreach ($window in @($hostActivity, $volume)) {
     Add-ViewerMetadata $window 'pxr.spatial.MetaDataEnd' '0'
     Add-ViewerMetadata $window 'pico.spatial.windowcontainer.worldscaletype' '2'
     Add-ViewerMetadata $window 'pico.spatial.windowcontainer.materialbackground' ([int](!$isVolume))
-    Add-ViewerMetadata $window 'pico.spatial.windowcontainer.volumebasepanel' '1'
+    if ($isVolume) {
+        # Show the system base panel during interaction. Keep proportional resizing.
+        Add-ViewerMetadata $window 'pico.spatial.windowcontainer.volumebasepanel' '0'
+    }
 }
 $doc.Save("$main/AndroidManifest.xml")
 $xr = 'unityLibrary/xrmanifest.androidlib/AndroidManifest.xml'
