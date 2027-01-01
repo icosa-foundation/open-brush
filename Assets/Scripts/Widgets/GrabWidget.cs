@@ -1911,11 +1911,8 @@ namespace TiltBrush
         // any number greater than one indicates that it is not within the bounds
         protected bool PointInCollider(Vector3 point)
         {
-            Vector3 vInvTransformedPos = transform.InverseTransformPoint(point);
+            Vector3 vInvTransformedPos = m_BoxCollider.transform.InverseTransformPoint(point) - m_BoxCollider.center;
             Vector3 vSize = m_BoxCollider.size * 0.5f;
-            vSize.x *= m_BoxCollider.transform.localScale.x;
-            vSize.y *= m_BoxCollider.transform.localScale.y;
-            vSize.z *= m_BoxCollider.transform.localScale.z;
             return Mathf.Abs(vInvTransformedPos.x) < vSize.x &&
                 Mathf.Abs(vInvTransformedPos.y) < vSize.y &&
                 Mathf.Abs(vInvTransformedPos.z) < vSize.z;
@@ -1930,11 +1927,8 @@ namespace TiltBrush
         {
             if (m_BoxCollider)
             {
-                Vector3 vInvTransformedPos = transform.InverseTransformPoint(vControllerPos);
+                Vector3 vInvTransformedPos = m_BoxCollider.transform.InverseTransformPoint(vControllerPos) - m_BoxCollider.center;
                 Vector3 vSize = m_BoxCollider.size * 0.5f;
-                vSize.x *= m_BoxCollider.transform.localScale.x;
-                vSize.y *= m_BoxCollider.transform.localScale.y;
-                vSize.z *= m_BoxCollider.transform.localScale.z;
                 float xDiff = vSize.x - Mathf.Abs(vInvTransformedPos.x);
                 float yDiff = vSize.y - Mathf.Abs(vInvTransformedPos.y);
                 float zDiff = vSize.z - Mathf.Abs(vInvTransformedPos.z);
