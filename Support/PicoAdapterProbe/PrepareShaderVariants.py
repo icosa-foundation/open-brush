@@ -65,7 +65,7 @@ def variant(objects):
 
 
 def packed_offset(objects):
-    """Isolate XYZ reconstruction from UV1.xy and UV2.x, undoing PICO's V flip."""
+    """Isolate XYZ using centered UV1.xy and UV2.x with bounded movement."""
     by_id = {obj["m_ObjectId"]: obj for obj in objects}
     function = next(obj for obj in objects if obj.get("m_FunctionName") == "displacement")
     uv1, uv2 = [obj for obj in objects if obj.get("m_OutputChannel") == 1][:2]
@@ -82,7 +82,8 @@ def packed_offset(objects):
             uv = (uv1, uv2)[target["m_SlotId"]]
             edge["m_OutputSlot"] = {"m_Node": {"m_Id": uv["m_ObjectId"]}, "m_SlotId": 0}
     # Feed the offset directly to the final position add, retaining the original position.
-    return specialize_electricity(objects, "disp = float3(first.x, 1.0 - first.y, second.x);",
+    body = "disp = (float3(first.x, first.y, second.x) - float3(0.5, 0.5, 0.5)) * 0.1;"
+    return specialize_electricity(objects, body,
                                   skip_bloom=True, offset_only=True)
 
 
@@ -153,4 +154,9 @@ if __name__ == "__main__":
                 if e["m_InputSlot"]["m_Node"]["m_Id"] != block["m_ObjectId"]]
             control = packed_offset(objects)
             target = output / "Control_Electricity.shadergraph"
+            target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in control), encoding="utf-8")
+            for obj in control:
+                if obj.get("m_Type", "").split(".")[-1] in ("BuiltInTarget", "UniversalTarget"):
+                    obj.update(m_SurfaceType=0, m_AlphaMode=0)
+            target = output / "Opaque_Electricity.shadergraph"
             target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in control), encoding="utf-8")

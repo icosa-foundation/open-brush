@@ -81,6 +81,19 @@ public static class OBMeshBuild
                 throw new Exception($"[OBMeshBuild] Invalid shader graph {graph}");
             var renderer = GameObject.Find("Ribbon target").GetComponent<MeshRenderer>();
             var material = renderer.sharedMaterial;
+            if (graph == "Opaque_Electricity")
+            {
+                var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                marker.name = "Shader probe reference";
+                marker.transform.SetParent(renderer.transform, false);
+                marker.transform.localPosition = new Vector3(.105f, .075f, 0);
+                marker.transform.localScale = Vector3.one * .04f;
+                marker.GetComponent<MeshRenderer>().sharedMaterial = material;
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, AssetDatabase.GenerateUniqueAssetPath("Assets/Scenes/UVControl.mat"));
+                renderer.sharedMaterial = material;
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
+            }
             material.shader = shader;
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
@@ -89,7 +102,7 @@ public static class OBMeshBuild
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         Debug.Log($"[OBMeshBuild] Building {path}");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-            extraScriptingDefines = graph == "Packed_Electricity" || graph == "Control_Electricity" ? new[] { "OB_PROBE_UV" } : Array.Empty<string>(),
+            extraScriptingDefines = graph == "Packed_Electricity" || graph == "Control_Electricity" || graph == "Opaque_Electricity" ? new[] { "OB_PROBE_UV" } : Array.Empty<string>(),
             scenes = new[] {path}, locationPathName = "OBMesh.apk",
             target = BuildTarget.Android, options = BuildOptions.None });
         Debug.Log($"[OBMeshBuild] {report.summary.result}, {report.summary.totalErrors} errors");

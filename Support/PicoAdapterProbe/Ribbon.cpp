@@ -49,7 +49,19 @@ struct MeshResource : Resource {
     void release();
     ~MeshResource() { release(); }
 };
+#ifdef OB_PROBE_UV
+struct Material : Resource {
+    bool isValid() const;
+    int getType() const;
+    void release();
+    ~Material() { release(); }
+};
+#endif
 struct ModelComponent {
+#ifdef OB_PROBE_UV
+    int getMaterialCount();
+    Material getMaterial(int);
+#endif
     uintptr_t data[2];
     MeshResource getMesh();
     void setMesh(const MeshResource&);
@@ -69,8 +81,8 @@ extern "C" unsigned char application[] asm("_ZZN25SpatialAdapterApplication3getE
 
 namespace {
 #ifdef OB_PROBE_UV
-struct Vertex { Vector position; float color[4], uv0[2], uv1[2], uv2[2]; };
-static_assert(sizeof(Vertex) == 52);
+struct Vertex { Vector position; float color[4], uv0[2], uv1[2], uv2[2], normal[3], tangent[4]; };
+static_assert(sizeof(Vertex) == 80);
 #else
 struct Vertex { Vector position; float color[4]; };
 static_assert(sizeof(Vertex) == 28);
@@ -97,9 +109,11 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
         out[i] = {{v.x, v.y, -v.z}, {1.f, 1.f, 1.f, 1.f}};
 #endif
 #ifdef OB_PROBE_UV
-        out[i].uv1[0] = p.phase == 1 ? .045f : 0.f;
-        out[i].uv1[1] = p.phase == 2 ? .045f : 0.f;
-        out[i].uv2[0] = p.phase == 3 ? .075f : 0.f;
+        out[i].normal[2] = 1.f;
+        out[i].tangent[0] = out[i].tangent[3] = 1.f;
+        out[i].uv1[0] = p.phase == 1 ? .95f : .5f;
+        out[i].uv1[1] = p.phase == 2 ? .95f : .5f;
+        out[i].uv2[0] = p.phase == 3 ? .95f : .5f;
 #endif
     }
     return p.wrotePositions = true;
@@ -150,6 +164,8 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     builder.streamAttribute({2, 264, 0, offsetof(Vertex, uv0), 0});
     builder.streamAttribute({3, 264, 0, offsetof(Vertex, uv1), 0});
     builder.streamAttribute({8, 264, 0, offsetof(Vertex, uv2), 0});
+    builder.streamAttribute({5, 524, 0, offsetof(Vertex, normal), 0});
+    builder.streamAttribute({4, 2576, 0, offsetof(Vertex, tangent), 0});
 #endif
     builder.vertexCount(vertices);
     builder.indexCount(indices);
@@ -165,7 +181,22 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     if (!raw.populateIndicesBuffer(writeIndices, &data) || !data.wroteIndices) return -8;
     auto mesh = MeshResource::createWithRawMesh(static_cast<RawMesh&&>(raw), "OBRibbon");
     if (!mesh.isValid()) return -9;
+#ifdef OB_PROBE_UV
+    auto logMaterial = [&](const char* stage) {
+        int count = model.getMaterialCount();
+        int type = -1;
+        if (count > 0) {
+            auto material = model.getMaterial(0);
+            if (material.isValid()) type = material.getType();
+        }
+        __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "%s materials=%d type=%d", stage, count, type);
+    };
+    logMaterial("before");
+#endif
     model.setMesh(mesh);
+#ifdef OB_PROBE_UV
+    logMaterial("after");
+#endif
     // Confirm that the adapter model returns a writable resource, even when
     // headset tracking is lost before the first benchmark frame. Outside timing.
     auto attached = model.getMesh();
