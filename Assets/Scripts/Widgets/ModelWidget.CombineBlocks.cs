@@ -269,7 +269,7 @@ namespace TiltBrush
                     {
                         if (filter == null || !filter.gameObject.activeInHierarchy) continue;
                         var renderer = filter.GetComponent<MeshRenderer>();
-                        var materials = widget.GetEditableVoxExportMaterials(renderer);
+                        var materials = widget.GetExportMaterials(renderer);
                         var mesh = BlocksPolygonImport.Convert(filter.sharedMesh, materials, result, reserved);
                         var frame = worldToModel * filter.transform.localToWorldMatrix;
                         result.meshes.Add(CopyBlocksPart(mesh, result.meshes.Count, outerGroup, frame,
