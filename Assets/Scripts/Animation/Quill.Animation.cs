@@ -35,16 +35,19 @@ namespace TiltBrush
             if (chapterIndex >= 0)
             {
                 Debug.LogWarning("[OB_QUILL_ANIMATION] Omit the chapter index to import all paint frames.");
+                NotifyImport("Omit the chapter index to import all paint frames.");
                 return;
             }
             bool fromImm = File.Exists(path);
             if (!fromImm && !Directory.Exists(path))
             {
                 Debug.LogError($"[OB_QUILL_ANIMATION] Project not found: {path}");
+                NotifyImport("Project not found.");
                 return;
             }
 
-            var sequence = fromImm ? ReadImmAnimation(path) : SQ.QuillSequenceReader.Read(path);
+            var notices = new List<string>();
+            var sequence = fromImm ? ReadImmAnimation(path, notices) : SQ.QuillSequenceReader.Read(path);
             var recorder = new QuillStatsRecorder();
             s_QuillStatsRecorder = recorder;
             try
@@ -52,6 +55,7 @@ namespace TiltBrush
                 if (sequence?.RootLayer == null)
                 {
                     Debug.LogError("[OB_QUILL_ANIMATION] Failed to read the project hierarchy.");
+                    NotifyImport("Could not read the project. No layers imported.");
                     return;
                 }
                 var bg = sequence.BackgroundColor;
@@ -61,7 +65,7 @@ namespace TiltBrush
                 var globalCorrection = Matrix4x4.Scale(Vector3.one * 2f);
                 ImportPaintAnimation(sequence.RootLayer, globalCorrection, maxStrokes, layerName,
                     path, new Dictionary<string, ReferenceImage>(StringComparer.OrdinalIgnoreCase),
-                    GetQuillImageDirectory(path), GetQuillSoundDirectory(path), fromImm, sampleAtSketchRate);
+                    GetQuillImageDirectory(path), GetQuillSoundDirectory(path), fromImm, sampleAtSketchRate, notices);
             }
             finally
             {
@@ -73,7 +77,7 @@ namespace TiltBrush
         // Only the explicit whole-cycle import needs the authoring hierarchy.
         // The flattened reader omits sounds, and native widget conversion needs
         // the evaluated frame at its own playhead.
-        private static SQ.Sequence ReadImmAnimation(string path)
+        private static SQ.Sequence ReadImmAnimation(string path, List<string> notices)
         {
             var result = ImmStrokeReader.SharpQuillCompat.ReadImmAsHierarchyWithReport(path);
             // Routine metadata notices can outnumber actual omitted layers by
@@ -92,6 +96,7 @@ namespace TiltBrush
                 // can still explain why the import falls back to flattened paint.
                 if (issue.Code == IssueCode.CameraTrackNotPreserved)
                 {
+                    if (notices.Count == 0) notices.Add("Camera cuts were omitted.");
                     Debug.LogWarning($"[OB_QUILL_ANIMATION] {issue.Message}");
                     continue;
                 }
@@ -106,6 +111,7 @@ namespace TiltBrush
             if (!canRetry) return null;
 
             // Preserve the old paint import for hierarchies the reader cannot represent.
+            notices.Add("Only flattened paint and pictures could be read.");
             Debug.LogWarning("[OB_QUILL_ANIMATION] Importing flattened paint and pictures without sound.");
             return ImmStrokeReader.SharpQuillCompat.ReadImmAsSequence(path, includePictures: true);
         }
@@ -446,22 +452,31 @@ namespace TiltBrush
             };
         }
 
-        // Keep every source frame editable even when the playback rates differ.
+        private static void NotifyImport(string message)
+        {
+            // API imports can also run without the controller console.
+            if (ControllerConsoleScript.m_Instance != null)
+                ControllerConsoleScript.m_Instance.AddNewLine($"Quill import: {message}", bNotify: true);
+        }
+
+        // By default keep every source frame editable even when the playback rates differ.
         internal static void ImportPaintAnimation(SQ.LayerGroup root, Matrix4x4 parentWorld,
             int maxStrokes, string layerName, string projectPath,
             Dictionary<string, ReferenceImage> imageCache, string imageDirectory, string soundDirectory,
-            bool fromImm = false, bool sampleAtSketchRate = false)
+            bool fromImm = false, bool sampleAtSketchRate = false, List<string> notices = null)
         {
             var manager = App.Scene.animationUI_manager;
             if (manager == null || manager.GetTimelineLength() == 0 || manager.GetChanging())
             {
                 Debug.LogWarning("[OB_QUILL_ANIMATION] Open a sketch and stop playback before importing paint.");
+                NotifyImport("Open a sketch and stop playback first.");
                 return;
             }
 
             var tracks = new List<ImportPaintAnimationCommand.PaintTrack>();
             int strokeCount = 0;
-            bool speedChanged = false;
+            var changedRates = new SortedSet<int>();
+            bool resampled = false;
             var omitted = new Dictionary<string, (int Count, string Example)>();
             var toScene = App.Scene.transform.worldToLocalMatrix;
 
@@ -665,6 +680,8 @@ namespace TiltBrush
                 {
                     if (layer is SQ.LayerPicture) Omit(layer, "non-flat pictures");
                     if (layer is SQ.LayerModel) Omit(layer, "models");
+                    if (layer is SQ.LayerCamera) Omit(layer, "cameras");
+                    if (layer is SQ.LayerViewpoint) Omit(layer, "viewpoints");
                     return;
                 }
 
@@ -709,7 +726,11 @@ namespace TiltBrush
                     foreach (var source in drawing.Data.Strokes)
                     {
                         var stroke = ConvertStroke(source, null, toLayer, holdOpacity);
-                        if (stroke == null) continue;
+                        if (stroke == null)
+                        {
+                            Omit(layer, "unsupported or incomplete strokes");
+                            continue;
+                        }
                         if (maxStrokes > 0 && strokeCount >= maxStrokes)
                             throw new InvalidDataException($"Animation exceeds the stroke limit ({maxStrokes}).");
                         strokes.Add(stroke);
@@ -723,7 +744,11 @@ namespace TiltBrush
                     else track.AddPaint(hold.Duration, strokes);
                 }
                 if (!track.HasExposures) return;
-                speedChanged |= !resample && paint.Frames.Count > 1 && paint.Framerate != manager.PlaybackFrameRate;
+                if (hasCycle && paint.Framerate != manager.PlaybackFrameRate)
+                {
+                    if (resample) resampled = true;
+                    else changedRates.Add(paint.Framerate);
+                }
                 tracks.Add(track);
             }
 
@@ -735,21 +760,24 @@ namespace TiltBrush
             catch (Exception error) when (error is InvalidDataException || error is ArgumentOutOfRangeException)
             {
                 Debug.LogWarning($"[OB_QUILL_ANIMATION] No layers imported. {error.Message}");
+                NotifyImport($"No layers imported. {error.Message}");
                 return;
             }
+            notices ??= new List<string>();
             if (omitted.Count > 0)
             {
                 var details = omitted.Select(pair =>
                     $"{pair.Key} ({pair.Value.Count}, first layer '{pair.Value.Example}')");
                 Debug.LogWarning($"[OB_QUILL_ANIMATION] Omitted {string.Join(", ", details)}.");
+                notices.Add($"Skipped {string.Join(", ", omitted.Keys)}.");
             }
             if (tracks.Count == 0)
             {
                 Debug.LogWarning("[OB_QUILL_ANIMATION] No matching visible paint, flat picture or sound layers.");
+                notices.Insert(0, "No matching visible layers.");
+                NotifyImport(string.Join(" ", notices));
                 return;
             }
-            if (speedChanged)
-                Debug.LogWarning($"[OB_QUILL_ANIMATION] Some paint uses its source frame count at {manager.PlaybackFrameRate} fps. Playback speed may differ.");
             try
             {
                 SketchMemoryScript.m_Instance.PerformAndRecordCommand(new ImportPaintAnimationCommand(manager, tracks));
@@ -757,7 +785,25 @@ namespace TiltBrush
             catch (InvalidDataException error)
             {
                 Debug.LogWarning($"[OB_QUILL_ANIMATION] No layers imported. {error.Message}");
+                NotifyImport($"No layers imported. {error.Message}");
+                return;
             }
+
+            // Report the actual timing policy only once the import command succeeds.
+            if (changedRates.Count > 0)
+            {
+                string rates = string.Join(", ", changedRates);
+                string timing = $"Playing {rates} fps paint at {manager.PlaybackFrameRate} fps. Playback speed may differ.";
+                notices.Add(timing);
+                Debug.LogWarning($"[OB_QUILL_ANIMATION] {timing}");
+            }
+            if (resampled)
+            {
+                string timing = $"Resampled paint to {manager.PlaybackFrameRate} fps. Frames may repeat or be skipped.";
+                notices.Add(timing);
+                Debug.Log($"[OB_QUILL_ANIMATION] {timing}");
+            }
+            if (notices.Count > 0) NotifyImport(string.Join(" ", notices));
         }
     }
 }
