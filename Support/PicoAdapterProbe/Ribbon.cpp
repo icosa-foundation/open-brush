@@ -9,7 +9,7 @@ using Writer = bool (*)(unsigned char*, unsigned long, void*);
 struct Vector { float x, y, z; };
 struct BoundingBox { Vector center, halfExtent; };
 struct RawMeshStreamLayout { uint32_t slot, offset, stride; };
-struct RawMeshStreamAttribute { uint32_t semantic, format, normalized, offset, slot; };
+struct RawMeshStreamAttribute { uint16_t semantic, format; uint32_t normalized, offset, slot; };
 enum MeshIndexSizeType { UInt32 = 4 };
 enum PrimitiveType { Triangles = 3 };
 
@@ -126,6 +126,12 @@ int OBUpdateRibbon(int uid, const Vector* positions, const unsigned* topology) {
     auto mesh = MeshResource::createWithRawMesh(static_cast<RawMesh&&>(raw), "OBRibbon");
     if (!mesh.isValid()) return -9;
     model.setMesh(mesh);
-    __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "Bound uid=%d vertices=%u indices=%u", uid, vertices, indices);
+    // Confirm that the adapter model returns a writable resource, even when
+    // headset tracking is lost before the first benchmark frame. Outside timing.
+    auto attached = model.getMesh();
+    if (!attached.isValid()) return -11;
+    data.wrotePositions = false;
+    if (!attached.updateRawMeshVertexBuffer(0, writePositions, &data) || !data.wrotePositions) return -12;
+    __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "Verified attached buffer uid=%d vertices=%u indices=%u", uid, vertices, indices);
     return 0;
 }
