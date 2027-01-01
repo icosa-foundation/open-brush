@@ -69,7 +69,7 @@ with (out / "times.csv").open("w") as times:
         elif args.capture:
             # One connection avoids losing the half-second empty checkpoint to
             # ADB and logcat round trips. Use the headset clock for both logs.
-            duration = 15 if args.inspect else 6
+            duration = 7 if "uvPhase=" in log else (15 if args.inspect else 6)
             burst = subprocess.run(["adb", "exec-out",
                 f'end=$(($(date +%s)+{duration})); while [ "$(date +%s)" -lt "$end" ]; do '
                 'if dumpsys power | grep -q mWakefulness=Asleep; then input keyevent KEYCODE_WAKEUP; fi; '
@@ -98,6 +98,13 @@ if not match or match[1] != str(not args.stock):
 peak = int(match[2])
 if f"resize={args.resize} cycles={args.cycles}" not in log:
     raise SystemExit("Wrong replay settings")
+if "uvPhase=" in log:
+    if args.stock or not args.inspect or args.resize or args.cycles != 1:
+        raise SystemExit("Unexpected UV probe")
+    if re.findall(r"uvPhase=(\d+)", log) != ["0", "1", "2", "3", "0"] or "DONE raw=True uvUpdates=5" not in log:
+        raise SystemExit("Incomplete UV sequence")
+    print("Five UV submissions completed. Verify the captured displacements separately.")
+    raise SystemExit(0)
 generations = re.findall(r"generation=(\d+) step=(\d+) capacity=(\d+)/(\d+)", log)
 expected = [(1, 1, int(match[3]), int(match[4]))]
 if args.resize:

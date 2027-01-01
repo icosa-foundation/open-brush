@@ -141,3 +141,16 @@ if __name__ == "__main__":
                            specialize_electricity(read_graph(path), body, skip_bloom=label == "Plain"))
                 target = output / f"{label}_{path.name}"
                 target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in control), encoding="utf-8")
+
+            # An independent fragment color distinguishes graph binding from fallback
+            # vertex color on both stock and RawMesh paths.
+            objects = read_graph(path)
+            block = next(x for x in objects if x.get("m_Name") == "SurfaceDescription.BaseColor")
+            slot = next(x for x in objects if x["m_ObjectId"] == block["m_Slots"][0]["m_Id"])
+            slot["m_Value"] = dict(x=0.0, y=1.0, z=0.0)
+            objects[0]["m_Edges"] = [
+                e for e in objects[0]["m_Edges"]
+                if e["m_InputSlot"]["m_Node"]["m_Id"] != block["m_ObjectId"]]
+            control = packed_offset(objects)
+            target = output / "Control_Electricity.shadergraph"
+            target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in control), encoding="utf-8")

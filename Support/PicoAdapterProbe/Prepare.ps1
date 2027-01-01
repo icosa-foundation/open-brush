@@ -1,6 +1,6 @@
 # Run against the isolated Mesh63 benchmark only. Never redistribute the output.
 param([Parameter(Mandatory)][string]$Project, [Parameter(Mandatory)][string]$Adapter,
-      [Parameter(Mandatory)][string]$Ndk)
+      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe)
 $ErrorActionPreference = 'Stop'
 $Project = (Resolve-Path $Project).Path
 $Adapter = (Resolve-Path $Adapter).Path
@@ -22,7 +22,10 @@ $libs = "$work/jni/arm64-v8a"
 Assert-ProbeHash "$libs/libspatialadapter_backend.so" '8E7102C382A60E9C7F30776D5FC77EC7613AD5D28D02FDF91F3D149DCBCFA7C9'
 Assert-ProbeHash "$libs/libspatial_pack_loader.so" '0BBDB63859A6583F79D319934D841286F97719048C4C8F8C5F92F048558D8E0B'
 $compiler = "$Ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe"
-& $compiler --target=aarch64-linux-android29 -std=c++17 -shared -O3 -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -nostdlib++ `
+$defines = @()
+if ($VertexColorProbe -or $PackedUVProbe) { $defines += '-DOB_PROBE_COLOR' }
+if ($PackedUVProbe) { $defines += '-DOB_PROBE_UV' }
+& $compiler @defines --target=aarch64-linux-android29 -std=c++17 -shared -O3 -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -nostdlib++ `
     '-Wl,-z,defs,-z,max-page-size=16384' "$PSScriptRoot/Ribbon.cpp" "-L$libs" -lspatialadapter_backend -lspatial_pack_loader -llog -o "$work/libobribbon.so"
 if ($LASTEXITCODE) { throw 'Native probe link failed' }
 
@@ -72,6 +75,18 @@ if (Select-String -Path "$Project/ProjectSettings/ProjectVersion.txt" -Pattern '
         $text = $text.Replace('objectReferenceInstanceIDValue = 0','objectReferenceEntityIdValue = default')
         [IO.File]::WriteAllText($file, $text)
     }
+}
+if ($PackedUVProbe) {
+    # The 6.3 bundle compiler rejects UsdPrimvarReader in the vertex stage.
+    $dir="$Project/AdapterProbe/SpatialAdapter/Exporter/Editor/ShaderGraph"
+    $file=(Get-ChildItem $dir -Recurse -Filter ConverterUtil.cs | Where-Object {
+        Select-String -LiteralPath $_.FullName -SimpleMatch 'AddUVNode(' -Quiet
+    }).FullName
+    $src=[IO.File]::ReadAllText($file)
+    $old='if (uvIndex == 0)'
+    $new='if (uvIndex >= 0 && uvIndex <= 2)'
+    if (!$src.Contains($old) -and !$src.Contains($new)) { throw 'Unexpected UV converter version' }
+    [IO.File]::WriteAllText($file,$src.Replace($old,$new))
 }
 $assets = "$Project/Assets/Experiments/PicoSpatial"
 $source = "$PSScriptRoot/../../Assets/Experiments/PicoSpatial"

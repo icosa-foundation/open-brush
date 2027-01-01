@@ -68,6 +68,34 @@ namespace TiltBrush.PicoSpatial
                 indices = Math.Max(indices, f.Indices.Length);
             }
             Debug.Log($"{Tag} BEGIN raw={useRaw} frames={peak} capacity={vertices}/{indices} resize={resize} cycles={cycles}");
+#if OB_PROBE_UV
+            if (useRaw && inspect && !resize && cycles == 1)
+            {
+                var held = frames[peak];
+                mesh.vertices = held.Positions;
+                mesh.SetTriangles(held.Indices, 0, false);
+                mesh.bounds = new Bounds(Vector3.zero, Vector3.one * .6f);
+                var raw = new RawRibbon(filter, held.Positions, held.Indices, dynamicIndices: true);
+                // Same positions and indices throughout. Only UV data changes.
+                foreach (int phase in new[] { 0, 1, 2, 3, 0 })
+                {
+                    int previous = raw.Completed;
+                    raw.UVPhase = phase;
+                    raw.Submit();
+                    yield return null;
+                    if (!raw.Ready || raw.Completed != previous + 1)
+                    {
+                        Debug.LogError($"{Tag} FAILED phase={phase} error={raw.Error}");
+                        yield break;
+                    }
+                    Debug.Log($"{Tag} uvPhase={phase}");
+                    yield return new WaitForSecondsRealtime(previous == 0 ? 1.15f : .85f);
+                }
+                Debug.Log($"{Tag} DONE raw=True uvUpdates={raw.Completed}");
+                yield break;
+            }
+#endif
+
             var replay = new ReplayState();
             for (int cycle = 0; cycle < cycles; ++cycle)
             {

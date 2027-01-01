@@ -68,12 +68,20 @@ struct SceneGraphProxy {
 extern "C" unsigned char application[] asm("_ZZN25SpatialAdapterApplication3getEvE17clientApplication");
 
 namespace {
+#ifdef OB_PROBE_UV
+struct Vertex { Vector position; float color[4], uv0[2], uv1[2], uv2[2]; };
+static_assert(sizeof(Vertex) == 52);
+#else
 struct Vertex { Vector position; float color[4]; };
 static_assert(sizeof(Vertex) == 28);
+#endif
 struct Payload {
     const Vector* positions;
     const unsigned* indices;
     unsigned vertexCapacity, indexCapacity;
+#ifdef OB_PROBE_UV
+    int phase;
+#endif
     bool wrotePositions = false, wroteIndices = false;
 };
 bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
@@ -87,6 +95,11 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
         out[i] = {{v.x, v.y, -v.z}, {1.f, 0.f, 1.f, 1.f}};
 #else
         out[i] = {{v.x, v.y, -v.z}, {1.f, 1.f, 1.f, 1.f}};
+#endif
+#ifdef OB_PROBE_UV
+        out[i].uv1[0] = p.phase == 1 ? .045f : 0.f;
+        out[i].uv1[1] = p.phase == 2 ? .045f : 0.f;
+        out[i].uv2[0] = p.phase == 3 ? .075f : 0.f;
 #endif
     }
     return p.wrotePositions = true;
@@ -103,8 +116,13 @@ bool writeIndices(unsigned char* dst, unsigned long bytes, void* user) {
 // Called only inside SpatialAdapterRuntime.CallBackend, with a live adapter UID.
 // The model owns the resource between updates. Never retain a borrowed entity.
 extern "C" __attribute__((visibility("default")))
+#ifdef OB_PROBE_UV
+int OBUpdateMeshUV(int uid, const Vector* positions, unsigned vertices,
+                   const unsigned* topology, unsigned indices, int bind, int phase) {
+#else
 int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
                  const unsigned* topology, unsigned indices, int bind) {
+#endif
     if (!vertices || !indices || indices % 3 || (bind && !topology)) return -13;
     if (uid < 0 || !positions) return -1;
     auto manager = reinterpret_cast<const SceneGraphProxy::UidManager*>(application + 0x110);
@@ -112,6 +130,9 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     if (!entity.isValid()) return -2;
     auto model = entity.getOrAddModelComponent();
     Payload data{positions, topology, vertices, indices};
+#ifdef OB_PROBE_UV
+    data.phase = phase;
+#endif
     if (!bind) {
         auto mesh = model.getMesh();
         if (!mesh.isValid()) return -3;
@@ -124,6 +145,12 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     builder.streamAttribute({0, 524, 0, 0, 0}); // POSITION, FLOAT3
     // The adapter material reads vertex color even for a constant tint.
     builder.streamAttribute({1, 2576, 0, offsetof(Vertex, color), 0}); // COLOR, FLOAT4
+#ifdef OB_PROBE_UV
+    // MeshVertexAttribute UV2 follows joint weights in PICO 6.3.
+    builder.streamAttribute({2, 264, 0, offsetof(Vertex, uv0), 0});
+    builder.streamAttribute({3, 264, 0, offsetof(Vertex, uv1), 0});
+    builder.streamAttribute({8, 264, 0, offsetof(Vertex, uv2), 0});
+#endif
     builder.vertexCount(vertices);
     builder.indexCount(indices);
     builder.indexType(UInt32);

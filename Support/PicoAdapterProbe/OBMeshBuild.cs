@@ -89,6 +89,7 @@ public static class OBMeshBuild
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         Debug.Log($"[OBMeshBuild] Building {path}");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+            extraScriptingDefines = graph == "Packed_Electricity" || graph == "Control_Electricity" ? new[] { "OB_PROBE_UV" } : Array.Empty<string>(),
             scenes = new[] {path}, locationPathName = "OBMesh.apk",
             target = BuildTarget.Android, options = BuildOptions.None });
         Debug.Log($"[OBMeshBuild] {report.summary.result}, {report.summary.totalErrors} errors");

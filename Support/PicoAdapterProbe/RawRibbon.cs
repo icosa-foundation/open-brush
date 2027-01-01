@@ -10,9 +10,16 @@ namespace TiltBrush.PicoSpatial
     // The benchmark reuses its arrays, with only one pending update at a time.
     internal sealed class RawRibbon : IFunctionCaller<int>
     {
+#if OB_PROBE_UV
+        public int UVPhase { get; set; }
+        [DllImport("obribbon")]
+        private static extern int OBUpdateMeshUV(int uid, IntPtr positions, int vertexCapacity,
+            IntPtr indices, int indexCapacity, int bind, int phase);
+#else
         [DllImport("obribbon")]
         private static extern int OBUpdateMesh(int uid, IntPtr positions, int vertexCapacity,
             IntPtr indices, int indexCapacity, int bind);
+#endif
 
         private readonly MeshFilter m_Filter;
         private readonly Vector3[] m_Positions;
@@ -53,8 +60,14 @@ namespace TiltBrush.PicoSpatial
                 if (Completed == 0 || m_DynamicIndices)
                     indices = GCHandle.Alloc(m_Indices, GCHandleType.Pinned);
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
+#if OB_PROBE_UV
+                Error = OBUpdateMeshUV(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
+                    indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length,
+                    Completed == 0 ? 1 : 0, UVPhase);
+#else
                 Error = OBUpdateMesh(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
                     indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length, Completed == 0 ? 1 : 0);
+#endif
                 LastTicks = System.Diagnostics.Stopwatch.GetTimestamp() - start;
                 if (Error == 0)
                 {
