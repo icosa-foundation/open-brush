@@ -1599,6 +1599,19 @@ namespace TiltBrush
                     m_ImportMaterialCollector.Add(unityMat);
                 }
             }
+
+            // Animated models can consist entirely of skinned meshes. Keep any
+            // importer-provided material description when multiple skins share it.
+            var skins = m_ModelParent.GetComponent<ObjModelScript>().m_SkinnedMeshChildren;
+            if (skins == null) return;
+            foreach (var skin in skins)
+            {
+                foreach (var material in skin.sharedMaterials)
+                {
+                    if (material && collector.GetExportableMaterial(material) == null)
+                        collector.Add(material);
+                }
+            }
         }
 
         public void EnsureCollectorExists()
