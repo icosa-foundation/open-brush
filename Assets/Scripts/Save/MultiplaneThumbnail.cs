@@ -102,14 +102,14 @@ namespace TiltBrush
             {
                 int p = slice * layer;
                 for (int y = 0; y < size; ++y)
-                for (int x = 0; x < size; ++x, p += 4)
-                {
-                    if (pixels[p + 3] != 255) continue;
-                    if (x > 0 && pixels[p - 4 + 3] == 0) Extend(p, 4, size - x);
-                    if (x + 1 < size && pixels[p + 4 + 3] == 0) Extend(p, -4, x + 1);
-                    if (y > 0 && pixels[p - row + 3] == 0) Extend(p, row, size - y);
-                    if (y + 1 < size && pixels[p + row + 3] == 0) Extend(p, -row, y + 1);
-                }
+                    for (int x = 0; x < size; ++x, p += 4)
+                    {
+                        if (pixels[p + 3] != 255) continue;
+                        if (x > 0 && pixels[p - 4 + 3] == 0) Extend(p, 4, size - x);
+                        if (x + 1 < size && pixels[p + 4 + 3] == 0) Extend(p, -4, x + 1);
+                        if (y > 0 && pixels[p - row + 3] == 0) Extend(p, row, size - y);
+                        if (y + 1 < size && pixels[p + row + 3] == 0) Extend(p, -row, y + 1);
+                    }
             }
 
             void Extend(int p, int step, int available)
