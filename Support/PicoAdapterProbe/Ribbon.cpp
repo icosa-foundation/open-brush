@@ -114,7 +114,15 @@ using namespace spatialpack;
 // needs its UUID and does not construct another Unity player.
 static unsigned long secondRoot;
 static void prepareVolume(SceneEntity& source, ModelComponent& model) {
+#ifdef OB_MAIN_VIEWER
+    static SceneEntity displayed{};
+    if (secondRoot) {
+        if (displayed.isValid()) displayed.getOrAddModelComponent().setMesh(model.getMesh());
+        return;
+    }
+#else
     if (__atomic_load_n(&secondRoot, __ATOMIC_ACQUIRE)) return;
+#endif
     auto scene = source.getScene();
     if (!scene || model.getMaterialCount() < 1) return;
     auto root = scene->createEntity();
@@ -123,7 +131,12 @@ static void prepareVolume(SceneEntity& source, ModelComponent& model) {
     root.getOrAddTransformComponent();
     auto child = root.createChild();
     if (!child.isValid()) return;
+#ifdef OB_MAIN_VIEWER
+    displayed = child;
+    child.setName("Open Brush sketch");
+#else
     child.setName("OB smaller sketch");
+#endif
     auto transform = child.getOrAddTransformComponent();
 #ifdef OB_SKETCHBOOK
     // The planar host owns the resource but displays only the sketchbook.
@@ -195,6 +208,9 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
         out[i] = {{v.x, v.y, -v.z}, {1.f, 1.f, 1.f, 1.f}};
 #endif
 #ifdef OB_PROBE_UV
+#ifdef OB_MAIN_VIEWER
+        for (int c = 0; c < 4; ++c) out[i].color[c] = p.attributes[4 * i + c] / 255.f;
+#else
         if (p.attributes) {
             // OBM3: RGBA8, float2 UV, float3 normal and float4 tangent, already Z-flipped.
             const auto* a = p.attributes + 40 * i;
@@ -204,6 +220,7 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
             __builtin_memcpy(out[i].tangent, a + 24, sizeof(out[i].tangent));
             continue;
         }
+#endif
         out[i].normal[2] = 1.f;
         out[i].tangent[0] = out[i].tangent[3] = 1.f;
         if (p.phase == -1 && i < 24) {
@@ -274,7 +291,11 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     builder.indexCount(indices);
     builder.indexType(UInt32);
     builder.isDynamic(true);
+#ifdef OB_MAIN_VIEWER
+    builder.boundingBox({{0,0,0}, {.5f,.5f,.5f}});
+#else
     builder.boundingBox({{0,0,0}, {.3f,.3f,.3f}});
+#endif
     builder.addSubMesh(0, indices, 0, "Ribbon", Triangles);
     auto desc = builder.build();
     if (!desc.isValid()) return -5;
