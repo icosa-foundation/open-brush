@@ -253,7 +253,7 @@ namespace TiltBrush
         }
 
         /// Converts a GeometryPool into a BrushSample.
-        static BrushSample GetBrushSample(GeometryPool geomPool,
+        static BrushSample GetBrushSample(GeometryPool geomPool, Guid brushGuid,
                                           List<Stroke> strokes,
                                           Matrix4x4 mat44)
         {
@@ -263,10 +263,10 @@ namespace TiltBrush
             var vertexLayout = geomPool.Layout;
 
             // Used for shader binding.
-            sample.brush = strokes[0].m_BrushGuid;
+            sample.brush = brushGuid;
 
             // Optional StrokeInfo, this can be disabled to improve performance.
-            sample.stroke = GetStrokeBatchInfo(strokes);
+            if (strokes != null) { sample.stroke = GetStrokeBatchInfo(strokes); }
 
             return sample;
         }
@@ -828,7 +828,7 @@ namespace TiltBrush
                         FbxUtils.ApplyFbxTexcoordHack(brushMeshPayload.geometry);
 
                         // Brushes are expected to be batched by type/GUID.
-                        Guid brushGuid = brushMeshPayload.strokes[0].m_BrushGuid;
+                        Guid brushGuid = brushMeshPayload.exportableMaterial.UniqueName;
                         string brushName = "/" +
                             SanitizeIdentifier(brushCatalog.GetBrush(brushGuid).DurableName) + "_";
 
@@ -847,7 +847,7 @@ namespace TiltBrush
                         //
                         // Geometry
                         //
-                        BrushSample brushSample = GetBrushSample(geomPool, strokes, mat44);
+                        BrushSample brushSample = GetBrushSample(geomPool, brushGuid, strokes, mat44);
 
                         // Write the BrushSample to the same point in the scenegraph at which it exists in Tilt
                         // Brush. Notice this method is Async, it is queued to a background thread to perform I/O
@@ -857,8 +857,11 @@ namespace TiltBrush
                         //
                         // Stroke Curves
                         //
-                        var curvesSample = GetCurvesSample(payload, strokes, Matrix4x4.identity);
-                        scene.Write(curvesPrimPath, curvesSample);
+                        if (strokes != null)
+                        {
+                            var curvesSample = GetCurvesSample(payload, strokes, Matrix4x4.identity);
+                            scene.Write(curvesPrimPath, curvesSample);
+                        }
 
                         //
                         // Materials

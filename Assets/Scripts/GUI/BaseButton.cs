@@ -76,14 +76,13 @@ namespace TiltBrush
         {
             ButtonRenderer.material =
                 SketchControlsScript.m_Instance.IconTextureAtlas.GetAppropriateMaterial(
-                    m_AtlasFlag_Activated, m_AtlasFlag_Focus);
+                    m_AtlasFlag_Activated, m_AtlasFlag_Focus, m_LastTextureAtlased);
         }
 
         protected bool AssignAtlasedTexture(Texture2D tex)
         {
             // Early out if we're trying to set our texture to our current texture.
-            if (tex != null && m_LastTextureAtlased != null &&
-                tex.GetHashCode() == m_LastTextureAtlased.GetHashCode())
+            if (tex != null && tex == m_LastTextureAtlased)
             {
                 return true;
             }
@@ -91,6 +90,7 @@ namespace TiltBrush
             Rect r;
             if (SketchControlsScript.m_Instance.IconTextureAtlas.GetTextureUVs(tex, out r))
             {
+                m_LastTextureAtlased = tex;
                 RefreshAtlasedMaterial();
 
                 // Lazy initialize the mesh uv backup list.
@@ -104,7 +104,6 @@ namespace TiltBrush
                 List<Vector2> uvs = IconTextureAtlas.ScaleUvsWithAtlasRect(r, m_MeshUvsForAtlasing);
                 GetComponent<MeshFilter>().mesh.SetUVs(0, uvs);
 
-                m_LastTextureAtlased = tex;
                 return true;
             }
             return false;

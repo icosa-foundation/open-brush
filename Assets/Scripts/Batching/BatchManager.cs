@@ -29,6 +29,8 @@ namespace TiltBrush
 
         private List<BatchPool> m_Pools;
         private Dictionary<Guid, BatchPool> m_BrushToPool;
+        private ClayFusion m_Clay;
+        internal ClayFusion Clay => m_Clay;
         private Bounds m_MeshBounds;
         private CanvasScript m_owner;
         private Transform m_ParentTransform;
@@ -123,6 +125,16 @@ namespace TiltBrush
                 sm_BatchMap.Add(b.BatchId, b);
                 m_Pools.Add(rNewPool);
                 m_BrushToPool[rNewPool.m_BrushGuid] = rNewPool;
+                // The selection has its own pool and local coordinates, so selected
+                // clay fuses independently and follows the selection's rigid motion.
+                if (b.Brush.m_BrushPrefab != null &&
+                    b.Brush.m_BrushPrefab.TryGetComponent<ClayBrush>(out var clay))
+                {
+                    // Separate brush IDs for picking and persistence, one field for both operations.
+                    if (m_Clay == null) { m_Clay = ClayFusion.Create(this); }
+                    rNewPool.Clay = m_Clay;
+                    m_Clay.Attach(rNewPool, b.Brush, clay.Operation);
+                }
                 foreach (string keyword in m_MaterialKeywords)
                 {
                     b.InstantiatedMaterial.EnableKeyword(keyword);
@@ -212,6 +224,7 @@ namespace TiltBrush
 
         public void SetVisibility(bool visibility)
         {
+            if (m_Clay != null) { m_Clay.SetVisibility(visibility); }
             foreach (BatchPool pool in m_Pools)
             {
                 foreach (Batch batch in pool.m_Batches)
@@ -223,6 +236,8 @@ namespace TiltBrush
 
         public void ResetPools()
         {
+            if (m_Clay != null) { m_Clay.Shutdown(); }
+            m_Clay = null;
             foreach (BatchPool pool in m_Pools)
             {
                 pool.Destroy();

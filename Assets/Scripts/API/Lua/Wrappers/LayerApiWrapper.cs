@@ -304,6 +304,7 @@ namespace TiltBrush
         [LuaDocsExample("myLayer:SetShaderFloat(\"_EmissionGain\", 0.5)")]
         public void SetShaderFloat(string parameter, float value)
         {
+            _CanvasScript.BatchManager.Clay?.SetShaderFloat(null, parameter, value);
             foreach (var batch in _CanvasScript.BatchManager.AllBatches())
             {
                 if (ApiManager.ParameterRequiresScriptingKeyword(parameter))
@@ -324,6 +325,7 @@ namespace TiltBrush
         {
             var desc = _GetDesc(brushType);
             if (desc == null || !desc.Material.HasFloat(parameter)) return;
+            _CanvasScript.BatchManager.Clay?.SetShaderFloat(desc, parameter, value);
             foreach (var batch in _GetBatches(desc))
             {
                 if (ApiManager.ParameterRequiresScriptingKeyword(parameter))

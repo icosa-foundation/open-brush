@@ -1949,6 +1949,22 @@ MonoBehaviour:
     m_Localized: Wire (Lit)
     m_Metadata:
       m_Items: []
+  - m_Id: 84512133847547904
+    m_Localized: Clay
+    m_Metadata:
+      m_Items: []
+  - m_Id: 84512133847547905
+    m_Localized: Clay Carve
+    m_Metadata:
+      m_Items: []
+  - m_Id: 84512133847547906
+    m_Localized: Clay Carve Soft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 84512133847547907
+    m_Localized: Clay Carve Sharp
+    m_Metadata:
+      m_Items: []
   - m_Id: 81205898521403392
     m_Localized: Lofted
     m_Metadata:

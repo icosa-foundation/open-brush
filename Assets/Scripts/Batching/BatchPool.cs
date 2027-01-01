@@ -25,6 +25,7 @@ namespace TiltBrush
 
         public Guid m_BrushGuid;
         public List<Batch> m_Batches;
+        internal ClayFusion Clay;
 
         public BatchManager Owner { get { return m_owner; } }
 
@@ -56,6 +57,7 @@ namespace TiltBrush
                 // Batch is still in use.
                 if (batch.m_Groups.Count > 0) { continue; }
 
+                if (Clay != null) { Clay.ForgetBatch(batch); }
                 m_Batches.RemoveAt(batchIdx);
                 batchIdx -= 1;
 
@@ -110,6 +112,7 @@ namespace TiltBrush
         /// The pool is no longer usable after this.
         public void Destroy()
         {
+            Clay = null;
             m_owner = null;
 
             foreach (var batch in m_Batches)

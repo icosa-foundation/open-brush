@@ -64,6 +64,11 @@ namespace TiltBrush
             {
                 var oldGroup = m_Group;
                 m_Group = value;
+                if (oldGroup != value)
+                {
+                    InvalidateCopy();
+                    m_BatchSubset?.m_ParentBatch?.ParentPool?.Clay?.Invalidate();
+                }
 
                 SelectionManager.m_Instance.OnStrokeRemovedFromGroup(this, oldGroup);
                 SelectionManager.m_Instance.OnStrokeAddedToGroup(this);
@@ -652,6 +657,11 @@ namespace TiltBrush
 
         private void _CheckValidLayerState()
         {
+            if (m_BatchSubset?.m_ParentBatch?.ParentPool?.Clay != null)
+            {
+                throw new StrokeShaderModifierException(
+                    "Fused Clay does not support per-stroke shader changes. Use layer:SetShaderFloat instead.");
+            }
             if (!Canvas.BatchManager.OneStrokePerBatch)
             {
                 throw new StrokeShaderModifierException($"Please set OneStrokePerBatch=true for this stroke's layer");

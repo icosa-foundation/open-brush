@@ -303,7 +303,7 @@ namespace TiltBrush
                     // Assumes that ALL strokes in a group come from the same canvas
                     // Currently true as there is no way to create a group
                     // from strokes on different canvases
-                    var assumedXform = batch.strokes[0].Canvas.Pose.ToMatrix4x4();
+                    var assumedXform = (batch.canvas ?? strokes[0].Canvas).Pose.ToMatrix4x4();
 
                     string legacyUniqueName = $"{desc.m_DurableName}_{desc.m_Guid}_{group.id}_i{batchIndex}";
                     string friendlyGeometryName = $"brush_{desc.m_DurableName}_g{group.id}_b{batchIndex}";
