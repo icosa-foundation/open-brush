@@ -2065,6 +2065,8 @@ namespace TiltBrush.FrameAnimation
             if (edit == null) return;
             m_ImmPaintEdit = null;
             m_ImmPlayer?.Hide();
+            // Materializing can resubmit the track and clear the original load error.
+            ReportImmPlaybackError();
             RestoreImmCanvas();
             MaterializeCanvasPaint(edit.Drawing);
         }
@@ -3792,7 +3794,11 @@ namespace TiltBrush.FrameAnimation
             m_ImmCrops = null;
             m_ImmDrawingDirty = false;
             m_VerifyImmGeometry = false;
-            if (changed && m_ImmLayers.Length != 0) m_ImmPlayer?.SetTracks(m_ImmLayers);
+            if (changed && m_ImmLayers.Length != 0 && m_ImmPlayer != null)
+            {
+                ReportImmPlaybackError();
+                m_ImmPlayer.SetTracks(m_ImmLayers);
+            }
         }
 
         // While paused, selected strokes draw on the selection canvas. Keep the last
@@ -4065,6 +4071,7 @@ namespace TiltBrush.FrameAnimation
                 edit.Pending.Clear();
             }
             m_ImmPresentedFrame = edit.Frame;
+            m_ImmReportedError = null;
             m_PresentedImmLayers = m_ImmLayers;
             // The edit canvas stays active for the tool and for strokes returned
             // from the selection. Their originals remain masked in IMM.
@@ -4266,7 +4273,11 @@ namespace TiltBrush.FrameAnimation
                 try
                 {
                     if (!TryRetainForAnimation(out m_ImmManager, out m_ImmRenderer,
-                        out m_ImmInitializationError)) return;
+                        out m_ImmInitializationError))
+                    {
+                        ReportImmPlaybackError();
+                        return;
+                    }
                     m_ImmPlayer = new ImmLivePaintTrack(m_ImmManager, m_Fps);
                     m_ImmManager.BeforeGlobalWork += PrepareImmFrame;
                     m_ImmPlayer.SetTracks(m_ImmLayers);
@@ -4275,7 +4286,7 @@ namespace TiltBrush.FrameAnimation
                 {
                     m_ImmInitializationError = "IMM playback initialization failed.";
                     ReleaseImmPlayer();
-                    Debug.LogWarning($"[OB_IMM_ANIMATION] Could not initialize track playback: {error.Message}");
+                    ReportImmPlaybackError(error);
                     return;
                 }
             }
@@ -4356,6 +4367,7 @@ namespace TiltBrush.FrameAnimation
                 if (m_ImmPlayer.TryPresent(frame, documentToWorld, m_ImmLayerPoses))
                 {
                     m_ImmPresentedFrame = frame;
+                    m_ImmReportedError = null;
                     m_PresentedImmLayers = m_ImmLayers;
                     ApplyImmCanvasVisibility();
                     // SetCanvasActive suspends the original AudioSources before IMM starts.
@@ -4385,12 +4397,17 @@ namespace TiltBrush.FrameAnimation
             Debug.Log($"[OB_IMM_ANIMATION] Track {index + 1} uses Open Brush playback.{location} {reason}");
         }
 
-        private void ReportImmPlaybackError()
+        private void ReportImmPlaybackError(Exception cause = null)
         {
-            string error = m_ImmPlayer.Error;
-            if (error != null && error != m_ImmReportedError)
-                Debug.LogWarning($"[OB_IMM_ANIMATION] Using canvas playback. {error}");
+            // Waiting for the camera, native load or a seek is normal. Report a failure
+            // only once until a frame is presented or the player is released.
+            string error = m_ImmInitializationError ?? m_ImmPlayer?.Error;
+            if (error == null || error == m_ImmReportedError) return;
             m_ImmReportedError = error;
+            Debug.LogWarning($"[OB_IMM_ANIMATION] Using canvas playback. {cause?.Message ?? error}");
+            if (ControllerConsoleScript.m_Instance != null)
+                ControllerConsoleScript.m_Instance.AddNewLine(
+                    "IMM unavailable. Using Open Brush playback.", bNotify: true);
         }
 
         internal IEnumerable<Stroke> GetDrawingMemoryStrokes(CanvasScript canvas)
