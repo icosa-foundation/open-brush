@@ -25,14 +25,7 @@ namespace TiltBrush
 
         protected override Vector3 GetGridSnapOffset_GS(Quaternion rotation_GS)
         {
-            var selection = SelectionManager.m_Instance;
-            if (selection.SelectedStrokeCount != 0) return Vector3.zero;
-            ModelWidget model = null;
-            foreach (var widget in selection.SelectedWidgets)
-            {
-                if (model != null || !(widget is ModelWidget candidate)) return Vector3.zero;
-                model = candidate;
-            }
+            var model = SelectionManager.m_Instance.SoleSelectedWidget as ModelWidget;
             if (model == null || !model.TryGetVoxelGridCorner_GS(out Vector3 corner_GS)) return Vector3.zero;
             // A single-model selection should snap the same grid corner as a direct grab,
             // independent of the selection bounds center and collision padding.
@@ -348,8 +341,21 @@ namespace TiltBrush
             m_Pinned = preventMoving;
         }
 
+        private Quaternion m_SnapFrame = Quaternion.identity;
+        protected override Quaternion SnapFrame => m_UserInteracting ? m_SnapFrame : SelectionFrame();
+
+        private Quaternion SelectionFrame()
+        {
+            var widget = SelectionManager.m_Instance.SoleSelectedWidget;
+            return widget != null
+                ? Quaternion.Inverse(transform.rotation) * widget.HandleOrientation_GS
+                : Quaternion.identity;
+        }
+
         override protected void OnUserBeginInteracting()
         {
+            // Freeze the same axes shown on hover before moving the selection canvas.
+            m_SnapFrame = SelectionFrame();
             BeginVoxRegionGrab();
             base.OnUserBeginInteracting();
 

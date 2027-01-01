@@ -108,6 +108,9 @@ namespace TiltBrush
             get { return m_Model; }
             set
             {
+                ReleaseBlocksMeshes();
+                EditableBlocksDocument = null;
+                BlocksSnapshotOnly = false;
                 // Reduce usage count on old model.
                 if (m_Model != null)
                 {
@@ -348,6 +351,7 @@ namespace TiltBrush
                 {
                     clone.RefreshEditableVoxMeshes();
                 }
+                if (EditableBlocksDocument != null) clone.SetBlocksDocument(EditableBlocksDocument, snapshotOnly: true);
                 clone.AddSceneLightGizmos();
                 clone.transform.parent = transform.parent;
                 clone.SetSignedWidgetSize(size);
@@ -527,6 +531,7 @@ namespace TiltBrush
             m_BoxCollider.size = m_Model.m_MeshBounds.size + m_ContainerBloat;
             m_BoxCollider.transform.localPosition = m_Model.m_MeshBounds.center;
 
+            if (m_Model.BlocksSource is { } blocks) InitBlocksShells(blocks);
             InitSnapGhost(m_Model.m_ModelParent, m_ModelInstance);
 
             // Remove previous model vertex recording.
@@ -660,6 +665,7 @@ namespace TiltBrush
         public bool HasMultipleNodes()
         {
             if (m_Model.IsNativeImmModel) return false;
+            if (EditableBlocksDocument != null) return false;
             if (IsVoxModel() && string.IsNullOrEmpty(Subtree)) { return true; }
             // VOX internal models remain document implementation details. Exposing the generic
             // model Break Apart operation would create subtree widgets that no longer own a
@@ -691,6 +697,7 @@ namespace TiltBrush
         public bool MeshSplitPossible()
         {
             if (m_Model.IsNativeImmModel) return false;
+            if (EditableBlocksDocument != null) return false;
             if (IsVoxModel() && string.IsNullOrEmpty(Subtree)) { return true; }
             if (m_EditableVoxDocument != null)
             {
@@ -848,6 +855,16 @@ namespace TiltBrush
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(newCost, up: true);
 
             }
+        }
+
+        protected void RefreshModelGeometry()
+        {
+            m_ObjModelScript.InvalidateMeshVertexCount();
+            int vertexCount = m_ObjModelScript.GetNumVertsInMeshes();
+            WidgetManager.m_Instance.AdjustModelVertCount(vertexCount - m_NumVertsTrackedByWidgetManager);
+            m_NumVertsTrackedByWidgetManager = vertexCount;
+            RecalculateColliderBounds();
+            HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
         }
 
         public void RecalculateColliderBounds()
@@ -1128,7 +1145,7 @@ namespace TiltBrush
         {
             get
             {
-                if (m_HasEditableVoxVisuals || !string.IsNullOrEmpty(m_Subtree))
+                if (EditableBlocksDocument != null || m_HasEditableVoxVisuals || !string.IsNullOrEmpty(m_Subtree))
                 {
                     return m_MeshBounds;
                 }
@@ -1229,8 +1246,8 @@ namespace TiltBrush
                 // It will be contrained when the model loads in and the bounds are known.
                 return new Vector2(float.MinValue, float.MaxValue);
             }
-            float maxExtent = 2 * Mathf.Max(m_Model.m_MeshBounds.extents.x,
-                Mathf.Max(m_Model.m_MeshBounds.extents.y, m_Model.m_MeshBounds.extents.z));
+            var extents = MeshBounds.extents;
+            float maxExtent = 2 * Mathf.Max(extents.x, Mathf.Max(extents.y, extents.z));
             // If we created a widget with a model that doesn't have geo, we won't have calculated a
             // bounds with great data.  Protect against divide by zero.
             if (maxExtent == 0.0f)
@@ -1295,7 +1312,11 @@ namespace TiltBrush
                 "InSet should have been removed at load time");
 
             bool ok;
-            if (modelDatas.EditableVoxPaths != null)
+            if (modelDatas.EditableBlocksPaths != null)
+            {
+                ok = CreateEmbeddedBlocksWidgets(modelDatas, fileInfo);
+            }
+            else if (modelDatas.EditableVoxPaths != null)
             {
                 ok = CreateEmbeddedVoxWidgetsFromSaveData(modelDatas, fileInfo);
             }
@@ -1345,6 +1366,26 @@ namespace TiltBrush
             }
         }
 
+        private static void CreateEmbeddedWidget(Model model, TiltModels75 modelDatas, int i,
+            RuntimeVoxDocument vox = null, bool blocks = false)
+        {
+            bool pin = modelDatas.PinStates != null && i < modelDatas.PinStates.Length &&
+                modelDatas.PinStates[i];
+            uint groupId = modelDatas.GroupIds != null && i < modelDatas.GroupIds.Length
+                ? modelDatas.GroupIds[i] : 0;
+            int layerId = modelDatas.LayerIds != null && i < modelDatas.LayerIds.Length
+                ? modelDatas.LayerIds[i] : 0;
+            string subtree = modelDatas.Subtrees != null && i < modelDatas.Subtrees.Length
+                ? modelDatas.Subtrees[i] : null;
+            CreateModel(model, subtree, modelDatas.RawTransforms[i], pin,
+                isNonRawTransform: false, groupId, layerId,
+                editableDocument: vox, embeddedBlocks: blocks,
+                blocksSnapshotOnly: modelDatas.BlocksSnapshots != null && i < modelDatas.BlocksSnapshots.Length &&
+                    modelDatas.BlocksSnapshots[i],
+                widgetLink: modelDatas.WidgetLinks != null && i < modelDatas.WidgetLinks.Length
+                    ? modelDatas.WidgetLinks[i] : null);
+        }
+
         private static bool CreateEmbeddedVoxWidgetsFromSaveData(
             TiltModels75 modelDatas, SceneFileInfo fileInfo = null)
         {
@@ -1392,19 +1433,7 @@ namespace TiltBrush
 
                 for (int i = 0; i < models.Count; i++)
                 {
-                    bool pin = modelDatas.PinStates != null && i < modelDatas.PinStates.Length &&
-                        modelDatas.PinStates[i];
-                    uint groupId = modelDatas.GroupIds != null && i < modelDatas.GroupIds.Length
-                        ? modelDatas.GroupIds[i] : 0;
-                    int layerId = modelDatas.LayerIds != null && i < modelDatas.LayerIds.Length
-                        ? modelDatas.LayerIds[i] : 0;
-                    string subtree = modelDatas.Subtrees != null && i < modelDatas.Subtrees.Length
-                        ? modelDatas.Subtrees[i] : null;
-                    CreateModel(models[i], subtree, transforms[i], pin,
-                        isNonRawTransform: false, groupId, layerId,
-                        editableDocument: documents[i],
-                        widgetLink: modelDatas.WidgetLinks != null && i < modelDatas.WidgetLinks.Length
-                            ? modelDatas.WidgetLinks[i] : null);
+                    CreateEmbeddedWidget(models[i], modelDatas, i, vox: documents[i]);
                 }
                 return true;
             }
@@ -1435,6 +1464,25 @@ namespace TiltBrush
                 ? await NativeImmImport.GetSketchModelAsync()
                 : ModelCatalog.m_Instance.GetModel(relativePath);
             if (model == null) { return false; }
+
+            // Older sketches can refer to OBJ group names that don't exist in the native hierarchy.
+            bool IsLegacyObjPath(string path) => !string.IsNullOrEmpty(path) &&
+                !path.TrimStart('/').StartsWith(BlocksModelImporter.ObjCoordinateRoot, StringComparison.Ordinal);
+            bool usesObjSubtrees = subtrees?.Any(IsLegacyObjPath) == true ||
+                splitMeshPaths?.Any(IsLegacyObjPath) == true || noSplitMeshPaths?.Any(IsLegacyObjPath) == true;
+            if (usesObjSubtrees && Model.IsBlocksLibraryObj(model.GetLocation().AbsolutePath))
+            {
+                model = new Model(model.GetLocation());
+                try
+                {
+                    await model.LoadLegacyBlocksObjAsync();
+                    return await RestoreWidgets();
+                }
+                finally
+                {
+                    model.ReleaseFromCatalog();
+                }
+            }
 
 #if FBX_SUPPORTED
             // Before the importer was recorded, local FBX parts used the SDK hierarchy.
@@ -1506,22 +1554,30 @@ namespace TiltBrush
         /// isNonRawTransform - true if the transform uses the pre-M13 meaning of transform.scale.
         internal static ModelWidget CreateModel(Model model, string subtree, TrTransform xf, bool pin,
                                 bool isNonRawTransform, uint groupId, int layerId, string assetId = null,
-                                ModelPlaybackState playbackState = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null)
+                                ModelPlaybackState playbackState = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null,
+            bool embeddedBlocks = false, bool blocksSnapshotOnly = false)
         {
             var modelWidget = Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab) as ModelWidget;
             var canvas = App.Scene.GetOrCreateLayer(layerId);
             // Serialized transforms are local to their owning layer, not the active layer.
             modelWidget.transform.SetParent(canvas.transform, worldPositionStays: false);
+            modelWidget.m_LoadingFromSketch = true;
             modelWidget.transform.localPosition = xf.translation;
             modelWidget.transform.localRotation = xf.rotation;
             modelWidget.m_Subtree = subtree;
             if (playbackState != null) modelWidget.Playback.Restore(playbackState);
             modelWidget.Model = model;
+            if (embeddedBlocks)
+            {
+                // Older sketches can contain several independently edited widgets.
+                // Keep their poses and only absorb the additional ones on an edit.
+                modelWidget.BlocksSnapshotOnly = blocksSnapshotOnly || LayerBlocksModel(modelWidget.Canvas) != null;
+                modelWidget.AdoptBlocksDocument(model.BlocksSource);
+            }
             if (editableDocument != null)
             {
                 modelWidget.AdoptEditableVoxDocument(editableDocument);
             }
-            modelWidget.m_LoadingFromSketch = true;
             modelWidget.Show(true, false);
             if (isNonRawTransform)
             {
@@ -1531,7 +1587,7 @@ namespace TiltBrush
             }
             else
             {
-                modelWidget.SetSignedWidgetSize(xf.scale);
+                modelWidget.RestoreSignedWidgetSize(xf.scale);
             }
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(modelWidget.GetTiltMeterCost(), up: true);
             if (pin)

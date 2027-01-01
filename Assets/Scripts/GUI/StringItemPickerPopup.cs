@@ -24,11 +24,12 @@ namespace TiltBrush
         [SerializeField] private TextActionButton m_Done;
         private HashSet<int> m_Pending;
         [NonSerialized] public int ActiveItemIndex;
+        private IReadOnlyList<string> m_Items;
+        private Action<int> m_OnSelected;
 
         public void OpenFor(OpenListPickerPopupButton opener)
         {
             m_OpenerButton = opener;
-            ActiveItemIndex = opener.ItemIndex;
             if (opener.SelectedItems != null)
             {
                 // Stage the changes here so dismissing the popup cancels them.
@@ -39,7 +40,7 @@ namespace TiltBrush
                 m_Done.SetDescriptionText(label,
                     new UnityEngine.Localization.LocalizedString("Strings", "TRIGGER_APPLY_HELP").GetLocalizedString());
             }
-            RefreshPage();
+            Configure(opener.m_Items, opener.ItemIndex, opener.OnItemSelected);
         }
 
         public void ConfirmSelection()
@@ -50,7 +51,16 @@ namespace TiltBrush
         }
 
         [NonSerialized] public OpenListPickerPopupButton m_OpenerButton;
-        protected override int m_DataCount => m_OpenerButton != null ? m_OpenerButton.m_Items.Count : 0;
+        protected override int m_DataCount => m_Items?.Count ?? 0;
+
+        internal void Configure(IReadOnlyList<string> items, int selected, Action<int> onSelected)
+        {
+            m_Items = items;
+            m_OnSelected = onSelected;
+            ActiveItemIndex = selected;
+            m_RequestedPageIndex = Mathf.Max(0, selected) / m_IconCountNavPage;
+            RefreshPage();
+        }
 
         protected override void InitIcon(ImageIcon icon)
         {
@@ -60,7 +70,7 @@ namespace TiltBrush
         protected override void RefreshIcon(ImageIcon icon, int iconIndex)
         {
             var itemButton = icon.m_IconScript as StringPickerItemButton;
-            string text = m_OpenerButton?.m_Items[iconIndex];
+            string text = m_Items[iconIndex];
             itemButton.SetPreset(null, text, iconIndex, m_OpenerButton?.ItemDescription?.Invoke(iconIndex));
             itemButton.SetButtonSelected(m_Pending?.Contains(iconIndex) ?? (iconIndex == ActiveItemIndex));
             itemButton.m_OnItemSelected = OnItemSelected;
@@ -78,7 +88,7 @@ namespace TiltBrush
             }
             ActiveItemIndex = itemIndex;
             button.SetButtonSelected(true);
-            m_OpenerButton.OnItemSelected(itemIndex);
+            m_OnSelected(itemIndex);
             RequestClose();
         }
 

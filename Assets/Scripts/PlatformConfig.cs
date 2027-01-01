@@ -32,6 +32,23 @@ namespace TiltBrush
         // The bulk of CPU time is in hull generation, so this isn't as useful as the above.
         public int HullBrushMaxKnots;
 
+        [System.Serializable]
+        public sealed class BooleanPreviewLimits
+        {
+            [Min(1)] public int MaxFaces;
+            [Min(1)] public int MaxVertices;
+            [Tooltip("Sum of faces and vertices across potentially overlapping inputs.")]
+            [Min(1)] public int MaxTotalFacesAndVertices;
+            [Tooltip("Sum of the products of the two face counts for each potential Boolean.")]
+            [Min(1)] public int MaxFacePairs;
+            [Min(1)] public int MaxActiveCutters;
+            [Tooltip("Switch to cutter shapes when a live Boolean preview takes longer than this.")]
+            [Min(0)] public float MaxMilliseconds;
+        }
+
+        [Tooltip("Limits on live Blocks Boolean previews. Applying the operation always uses the full geometry.")]
+        public BooleanPreviewLimits BlocksBooleanPreview = new();
+
         // If a Reference Image file is beyond this size, we won't attempt to load it.
         public int ReferenceImagesMaxFileSize;
 

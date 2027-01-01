@@ -529,6 +529,13 @@ namespace TiltBrush
         // Yucky internals
         // ------------------------------------------------------------
 
+        private const string kAllowNoncoplanarFaces = "Blocks.AllowNoncoplanarFaces";
+        public static bool AllowNoncoplanarFaces
+        {
+            get => PlayerPrefs.GetInt(kAllowNoncoplanarFaces, 0) != 0;
+            set => PlayerPrefs.SetInt(kAllowNoncoplanarFaces, value ? 1 : 0);
+        }
+
         public static bool IsExperimental
         {
             get => PlayerPrefs.HasKey("ExperimentalMode") && PlayerPrefs.GetInt("ExperimentalMode") == 1;

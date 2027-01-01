@@ -19,6 +19,9 @@ namespace TiltBrush
 
     public class CanvasScript : MonoBehaviour
     {
+        internal BlocksPalette PaletteState;
+        internal BlocksPalette BlocksPalette => PaletteState ??= new BlocksPalette(this);
+
         public delegate void PoseChangedEventHandler(TrTransform prev, TrTransform current);
 
         [SerializeField] private string[] m_BatchKeywords;

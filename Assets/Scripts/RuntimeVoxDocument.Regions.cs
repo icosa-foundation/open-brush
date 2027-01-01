@@ -18,11 +18,9 @@ namespace TiltBrush
             Vector3Int.down, Vector3Int.forward, Vector3Int.back,
         };
 
-        // Split each placed grid independently in its own local coordinates. Touching
-        // or overlapping grids never merge, and each result fits its original dimensions.
-        public IReadOnlyList<RuntimeVoxDocument> CreateFaceConnectedRegions()
+        // Stream cells so geometry conversion need not create a new document per island.
+        internal IEnumerable<(RuntimeModel Model, Dictionary<Vector3Int, byte> Cells)> FaceConnectedRegions()
         {
-            var components = new List<(RuntimeModel Model, Dictionary<Vector3Int, byte> Cells)>();
             var queue = new Queue<Vector3Int>();
             foreach (RuntimeModel model in m_models)
             {
@@ -43,9 +41,16 @@ namespace TiltBrush
                             if (remaining.Remove(neighbor)) queue.Enqueue(neighbor);
                         }
                     }
-                    components.Add((model, cells));
+                    yield return (model, cells);
                 }
             }
+        }
+
+        // Split each placed grid independently in its own local coordinates. Touching
+        // or overlapping grids never merge, and each result fits its original dimensions.
+        public IReadOnlyList<RuntimeVoxDocument> CreateFaceConnectedRegions()
+        {
+            var components = FaceConnectedRegions().ToList();
             if (components.Count <= 1) return Array.Empty<RuntimeVoxDocument>();
 
             var result = new List<RuntimeVoxDocument>(components.Count);

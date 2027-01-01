@@ -90,7 +90,7 @@ namespace TiltBrush
                 ResetState();
             }
 
-            var popup = panel.PanelPopUp as StringItemPickerPopup;
+            var popup = panel?.PanelPopUp as StringItemPickerPopup;
             if (popup != null)
             {
                 popup.OpenFor(this);

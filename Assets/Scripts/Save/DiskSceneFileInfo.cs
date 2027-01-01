@@ -301,38 +301,7 @@ namespace TiltBrush
                 return new MemoryStream(asset.bytes);
             }
 
-            if (File.Exists(m_fullpath))
-            {
-                // It takes a long time to figure out a file isn't a .zip, so it's worth the
-                // price of a quick check up-front
-                if (!IsHeaderValid())
-                {
-                    return null;
-                }
-                try
-                {
-                    return new ZipSubfileReader(m_fullpath, subfileName);
-                }
-                catch (ZipLibrary.ZipException e)
-                {
-                    Debug.LogFormat("{0}", e);
-                    return null;
-                }
-                catch (FileNotFoundException)
-                {
-                    return null;
-                }
-            }
-
-            string fullPath = Path.Combine(m_fullpath, subfileName);
-            try
-            {
-                return new FileStream(fullPath, FileMode.Open, FileAccess.Read);
-            }
-            catch (FileNotFoundException)
-            {
-                return null;
-            }
+            return m_TiltFile.GetReadStream(subfileName);
         }
 
         /// Return true iff Exists && the first few bytes look like a valid header

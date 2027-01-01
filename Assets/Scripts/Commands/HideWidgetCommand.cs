@@ -49,8 +49,18 @@ namespace TiltBrush
 
         public override bool NeedsSave { get { return true; } }
 
+        private BlocksPalette m_Palette;
+        private com.google.apps.peltzer.client.model.export.PeltzerFile m_PreviousDraft;
+
         protected override void OnRedo()
         {
+            if (m_Widget is ModelWidget model && model.EditableBlocksDocument != null &&
+                !model.BlocksSnapshotOnly && model.Canvas != null && ModelWidget.LayerBlocksModel(model.Canvas) == model)
+            {
+                m_Palette = model.Canvas.BlocksPalette;
+                m_PreviousDraft = m_Palette.Draft;
+                m_Palette.Draft = BlocksPalette.Empty(model.EditableBlocksDocument);
+            }
             m_Widget.Hide();
             WidgetManager.m_Instance.RefreshPinAndUnpinLists();
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_TiltMeterCost, up: false);
@@ -64,13 +74,17 @@ namespace TiltBrush
 
         protected override void OnUndo()
         {
+            if (m_Palette != null) m_Palette.Draft = m_PreviousDraft;
             if (m_Widget != null)
             {
                 m_Widget.gameObject.SetActive(true);
                 m_Widget.RestoreFromToss();
                 m_Widget.transform.localPosition = m_WidgetTransform.translation;
                 m_Widget.transform.localRotation = m_WidgetTransform.rotation;
-                m_Widget.SetSignedWidgetSize(m_WidgetTransform.scale);
+                if (m_Widget is EditableModelWidget shape && m_WidgetTransform.scale != 0)
+                    shape.RestoreSignedWidgetSize(m_WidgetTransform.scale);
+                else
+                    m_Widget.SetSignedWidgetSize(m_WidgetTransform.scale);
                 WidgetManager.m_Instance.RefreshPinAndUnpinLists();
                 TiltMeterScript.m_Instance.AdjustMeterWithWidget(m_TiltMeterCost, up: true);
                 if (m_Widget is CameraPathWidget)

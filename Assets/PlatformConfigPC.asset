@@ -14,6 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   HullBrushMaxVertInputs: 2500
   HullBrushMaxKnots: 6000
+  BlocksBooleanPreview:
+    MaxFaces: 2048
+    MaxVertices: 4096
+    MaxTotalFacesAndVertices: 8192
+    MaxFacePairs: 65536
+    MaxActiveCutters: 32
+    MaxMilliseconds: 5
   ReferenceImagesMaxFileSize: 2147483647
   ReferenceImagesMaxDimension: 2147483647
   ReferenceImagesResizeDimension: 2147483647

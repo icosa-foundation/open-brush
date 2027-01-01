@@ -46,6 +46,7 @@ namespace TiltBrush
         }
 
         private readonly CanvasScript m_Target;
+        private List<ModelWidget> m_DisplacedBlocksOwners;
         private readonly List<GroupMove> m_Groups = new List<GroupMove>();
         private readonly List<SymmetryMirror> m_NewMirrors = new List<SymmetryMirror>();
         private readonly List<WidgetMove> m_WidgetGroups = new List<WidgetMove>();
@@ -137,6 +138,12 @@ namespace TiltBrush
 
         protected override void OnRedo()
         {
+            if (m_WidgetGroups.Count != 0)
+            {
+                var peers = m_WidgetGroups.SelectMany(group => group.Members)
+                    .Where(member => member.moves).Select(member => member.widget);
+                m_DisplacedBlocksOwners = ModelWidget.PrepareBlocksLayerMove(peers, m_Target);
+            }
             foreach (var mirror in m_NewMirrors) { SymmetryMirrors.Register(mirror); }
             foreach (var move in m_WidgetGroups)
             {
@@ -166,6 +173,7 @@ namespace TiltBrush
                     member.widget.SetSymmetryGroup(move.Before, member.index);
                 }
             }
+            ModelWidget.RestoreBlocksLayerOwners(m_DisplacedBlocksOwners);
             foreach (var move in m_Groups)
             {
                 foreach (var member in move.Members)

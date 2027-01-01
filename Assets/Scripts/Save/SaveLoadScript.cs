@@ -781,6 +781,7 @@ namespace TiltBrush
                         {
                             var layer = jsonData.Layers[i];
                             CanvasScript canvas = i == 0 ? App.Scene.MainCanvas : App.Scene.AddLayerNow();
+                            if (layer.HasEmptyBlocksModel) BlocksPalette.LoadEmpty(canvas, fileInfo, i);
                             canvas.gameObject.name = layer.Name;
                             canvas.gameObject.SetActive(layer.Visible);
 
@@ -825,12 +826,21 @@ namespace TiltBrush
                 if (bAdditive)
                 {
                     RemapImportedWidgets(jsonData, targetLayer, oldGroupToNewGroup);
-                    LoadWidgetMetadata(jsonData, fileInfo);
                 }
+                else { ModelCatalog.m_Instance.ClearMissingModels(); }
+                if (jsonData.EditableModelDefinitions != null)
+                {
+                    foreach (var definition in jsonData.EditableModelDefinitions.Values)
+                    {
+                        definition.LoadGeometryFile(fileInfo.GetReadStream);
+                    }
+                }
+                MeshEditing.EditableModelManager.LoadFromTilt(jsonData.EditableModelDefinitions, jsonData.EditableModelIndex,
+                    additive: bAdditive);
+                if (bAdditive) { LoadWidgetMetadata(jsonData, fileInfo); }
 
                 if (!bAdditive)
                 {
-                    ModelCatalog.m_Instance.ClearMissingModels();
                     SketchMemoryScript.m_Instance.InitialSketchTransform = jsonData.SceneTransformInRoomSpace;
 
                     if (jsonData.ModelIndex != null)
@@ -912,6 +922,11 @@ namespace TiltBrush
             {
                 int count = (model.RawTransforms ?? model.Transforms)?.Length ?? 0;
                 model.LayerIds = Enumerable.Repeat(targetLayer, count).ToArray();
+                model.GroupIds = model.GroupIds?.Select(Remap).ToArray();
+            }
+            foreach (var model in data.EditableModelIndex ?? Array.Empty<TiltEditableModels>())
+            {
+                model.LayerIds = Enumerable.Repeat(targetLayer, model.RawTransforms?.Length ?? 0).ToArray();
                 model.GroupIds = model.GroupIds?.Select(Remap).ToArray();
             }
             foreach (var image in data.ImageIndex ?? Array.Empty<TiltImages75>())
@@ -1017,7 +1032,12 @@ namespace TiltBrush
             if (m_SecondsUntilNextAutosave >= 0f)
             {
                 m_SecondsUntilNextAutosave -= Time.unscaledDeltaTime;
-                if (m_SecondsUntilNextAutosave < 0f && m_AutosaveCoroutine == null)
+                if (m_SecondsUntilNextAutosave < 0f && m_AutosaveWriteInProgress)
+                {
+                    // An edit arrived during a slow write. Retry as soon as the file is free.
+                    m_SecondsUntilNextAutosave = 0f;
+                }
+                else if (m_SecondsUntilNextAutosave < 0f && m_AutosaveCoroutine == null)
                 {
                     m_AutosaveCoroutine = AutosaveCoroutine();
                     StartCoroutine(m_AutosaveCoroutine);
@@ -1081,7 +1101,11 @@ namespace TiltBrush
                 Debug.LogWarning(error);
                 ControllerConsoleScript.m_Instance.AddNewLine(error);
             }
-            App.Instance.AutosaveRestoreFileExists = true;
+            // The timer already expired before capture. A new countdown belongs to a later edit.
+            if (error == null && autosavePath == m_AutosaveFileInfo.FullPath)
+            {
+                App.Instance.AutosaveRestoreFileExists = true;
+            }
         }
 
         private void AbortAutosave()

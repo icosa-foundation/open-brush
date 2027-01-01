@@ -20,6 +20,38 @@ namespace TiltBrush
     // TODO: add unit tests
     public static class QuaternionExtensions
     {
+        private static class AxisAligned
+        {
+            internal static readonly Quaternion[] Rotations = CreateRotations();
+
+            private static Quaternion[] CreateRotations()
+            {
+                var axes = new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+                var rotations = new Quaternion[24];
+                int index = 0;
+                foreach (var forward in axes)
+                    foreach (var up in axes)
+                        if (Vector3.Dot(forward, up) == 0) rotations[index++] = Quaternion.LookRotation(forward, up);
+                return rotations;
+            }
+        }
+
+        // Find the closest of the 24 cube orientations. Independent Euler rounding
+        // can choose a different quarter turn near a gimbal singularity.
+        internal static Quaternion NearestAxisAligned(this Quaternion rotation)
+        {
+            Quaternion best = Quaternion.identity;
+            float score = -1f;
+            foreach (Quaternion candidate in AxisAligned.Rotations)
+            {
+                float dot = Mathf.Abs(Quaternion.Dot(rotation, candidate));
+                if (dot <= score) continue;
+                score = dot;
+                best = candidate;
+            }
+            return best;
+        }
+
         /// Like Quaternion.AngleAxis, but takes angle in radians.
         public static Quaternion AngleAxisRad(float angle, Vector3 axis)
         {

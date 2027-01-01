@@ -24,6 +24,7 @@ namespace TiltBrush
         private CanvasScript m_DestinationLayer;
         private Stroke[] m_OriginalStrokes;
         private GrabWidget[] m_ActiveWidgets;
+        private List<ModelWidget> m_DisplacedBlocksOwners;
         private bool SquashedLayerWasActive;
 
         public SquashLayerCommand(int squashedLayerIndex, int destinationLayerIndex, BaseCommand parent = null) : base(parent)
@@ -75,6 +76,7 @@ namespace TiltBrush
                 stroke.SetParentKeepWorldPosition(m_DestinationLayer);
             }
 
+            m_DisplacedBlocksOwners = ModelWidget.PrepareBlocksLayerMove(m_ActiveWidgets, m_DestinationLayer);
             foreach (var widget in m_ActiveWidgets)
             {
                 widget.transform.SetParent(m_DestinationLayer.transform, true);
@@ -99,6 +101,7 @@ namespace TiltBrush
             {
                 widget.transform.SetParent(m_SquashedLayer.transform, true);
             }
+            ModelWidget.RestoreBlocksLayerOwners(m_DisplacedBlocksOwners);
 
         }
     }
