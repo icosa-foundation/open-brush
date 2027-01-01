@@ -12,11 +12,32 @@ namespace TiltBrush
     // Capture each mesh after the actual brush has tessellated its control points.
     public static class PicoStrokeCapture
     {
+        private static readonly string BrushName =
+            System.Environment.GetEnvironmentVariable("OB_SPATIAL_BRUSH") == "Paper" ? "Paper" : "Flat";
+
+        private static void ExportPaperMaps(BrushDescriptor desc)
+        {
+            var material = new SerializedObject(desc).FindProperty("m_Material").objectReferenceValue as Material;
+            if (!material || material != desc.Material)
+                throw new InvalidDataException("Expected the standard Paper material");
+            Directory.CreateDirectory("Builds/Paper");
+            foreach (var slot in new[] { "_Albedo", "_Bump" })
+            {
+                var path = AssetDatabase.GetAssetPath(material.GetTexture(slot));
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(path);
+                if (package != null)
+                    path = Path.Combine(package.resolvedPath, path.Substring(package.assetPath.Length + 1));
+                if (Path.GetExtension(path).ToLowerInvariant() != ".png")
+                    throw new InvalidDataException($"Expected a PNG for {slot}");
+                File.Copy(path, $"Builds/Paper/{slot}.png", true);
+            }
+        }
+
         public static void Run()
         {
             CheckEditor();
             Directory.CreateDirectory("Builds");
-            using var file = File.Create("Builds/Flat.obmesh");
+            using var file = File.Create($"Builds/{BrushName}.obmesh");
             Capture(file, false);
         }
 
@@ -49,8 +70,9 @@ namespace TiltBrush
         private static void Capture(Stream stream, bool waitForReceiver)
         {
             var desc = AssetDatabase.LoadAssetAtPath<BrushDescriptor>(
-                "Assets/Resources/Brushes/Basic/Flat/Flat.asset");
-            if (!desc || !desc.m_BrushPrefab) throw new InvalidDataException("Missing Flat brush");
+                $"Assets/Resources/Brushes/Basic/{BrushName}/{BrushName}.asset");
+            if (!desc || !desc.m_BrushPrefab) throw new InvalidDataException($"Missing {BrushName} brush");
+            if (BrushName == "Paper") ExportPaperMaps(desc);
             var previous = DevOptions.I;
             var root = new GameObject("Pico stroke capture");
             root.SetActive(false);
@@ -58,10 +80,10 @@ namespace TiltBrush
             {
                 if (!previous) DevOptions.I = root.AddComponent<DevOptions>();
                 using var output = new BinaryWriter(stream, System.Text.Encoding.UTF8, true);
-                output.Write(0x324D424F); // OBM2, little endian
+                output.Write(BrushName == "Paper" ? 0x334D424F : 0x324D424F); // OBM3 or OBM2
                 var brush = BaseBrushScript.Create(root.transform, Pose(0), desc,
                     new Color32(255, 135, 40, 255), .32f);
-                if (!(brush is QuadStripBrush)) throw new InvalidDataException("Expected a Flat quad strip");
+                if (!(brush is QuadStripBrush)) throw new InvalidDataException("Expected a quad strip");
                 var filter = brush.GetComponent<MeshFilter>();
                 int frames = 0;
                 for (int i = 1; i <= 96; ++i)
@@ -100,13 +122,14 @@ namespace TiltBrush
             var colors = mesh.colors32;
             var uv = mesh.uv;
             var normals = mesh.normals;
+            var tangents = BrushName == "Paper" ? mesh.tangents : null;
             // QuadStripBrush keeps a full scratch mesh until finalization. Its triangle list
             // uses one index per live vertex (see QuadStripBrush.DebugGetGeometry).
             int count = used < 0 ? positions.Length : used;
             if (count == 0) return false;
             if (count > positions.Length || count > indices.Length || count % 3 != 0 ||
                 count > ushort.MaxValue || colors.Length != positions.Length ||
-                uv.Length != positions.Length || normals.Length != positions.Length) throw new InvalidDataException("Unexpected Flat layout");
+                uv.Length != positions.Length || normals.Length != positions.Length) throw new InvalidDataException("Unexpected quad strip layout");
             writer.Write(count);
             writer.Write(count);
             for (int i = 0; i < count; ++i)
@@ -124,6 +147,13 @@ namespace TiltBrush
                 writer.Write(normals[i].x);
                 writer.Write(normals[i].y);
                 writer.Write(-normals[i].z);
+                if (tangents != null)
+                {
+                    writer.Write(tangents[i].x);
+                    writer.Write(tangents[i].y);
+                    writer.Write(-tangents[i].z);
+                    writer.Write(-tangents[i].w);
+                }
             }
             for (int i = 0; i < count; i += 3)
             {
