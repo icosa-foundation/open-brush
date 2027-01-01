@@ -59,3 +59,16 @@ PICO's vertex compiler rejects the generated view-direction call in all three su
 1. In the Open Brush checkout, run the Editor batch method `TiltBrush.PicoStrokeCapture.Run` with `OB_SPATIAL_BRUSH=Wire` and `OB_SPATIAL_SKETCH` set to the absolute path of `Support/Sketches/PerfTest/Wire.tilt`. This uses the Open Brush reader and tessellator. Only a single Wire brush and one 16-bit mesh are supported.
 2. Use `Prepare.ps1 -ViewerProbe` with the usual project, adapter and NDK arguments. Build with `OB_PROBE_GRAPH=Viewer`. Launch normally to display the centered sketch, or use `CaptureGrowth.py --capture --inspect` for the automated capture.
 3. The APK loads precomputed geometry, fits it uniformly into the test cube and submits it once. This only tests volume presentation. It does not open arbitrary .tilt files on Android or manage multiple windows.
+
+## Two full Unity players in one APK
+
+1. After the Viewer build exits, run `./TwoPlayers.ps1 -Project <probe> -AndroidPlayer <Unity AndroidPlayer directory>` in a fresh PowerShell session. It copies the generated Gradle project to a new folder and builds an offline diagnostic APK. Keep the output private.
+2. Install that APK on the test device. Launch each activity explicitly with the commands below. Both use the same saved mesh. Different local offsets help distinguish them.
+3. Check `adb shell ps -A` for the package and its `:second` process, then `adb shell dumpsys activity activities` for two resumed, visible tasks while awake. Check each PID's log for the attached mesh and verify both volumes on the headset.
+
+```text
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.openbrush.spatialtwotest/com.unity3d.player.SpatialAdapterPlayerActivity --ef ob_x -0.16 --ef ob_y 0.20
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.openbrush.spatialtwotest/com.unity3d.player.SecondViewerActivity --ef ob_x 0.16 --ef ob_y 0.20
+```
+
+This tests two predefined entry points. Reopening a single entry reuses its player. Both processes share app storage, so this experiment does not establish safe concurrent writes.
