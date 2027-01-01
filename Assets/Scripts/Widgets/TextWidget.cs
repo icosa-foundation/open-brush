@@ -243,7 +243,7 @@ namespace TiltBrush
         {
             // TMP can return before its mesh event for empty text. Do not retain old glyph bounds.
             if (m_HasLayout) { m_HasGlyphBounds = false; }
-            m_TextMeshPro.ForceMeshUpdate();
+            m_TextMeshPro.ForceMeshUpdate(ignoreActiveState: true);
             if (m_HasLayout)
             {
                 float widgetScale = m_Size * m_TransitionScale;
