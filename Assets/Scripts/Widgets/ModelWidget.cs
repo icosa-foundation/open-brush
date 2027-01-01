@@ -489,19 +489,7 @@ namespace TiltBrush
             HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
             WidgetManager.m_Instance.AddWidgetToBatchMap(this, m_BatchId);
 
-            if (m_Model.IsGsplatModel)
-            {
-                m_ContainerBloat = Vector3.zero;
-            }
-            else
-            {
-                Vector3 ratios = GetBoundsRatios(m_Model.m_MeshBounds);
-                m_ContainerBloat.x = Mathf.Max(0, m_MinContainerRatio - ratios.x);
-                m_ContainerBloat.y = Mathf.Max(0, m_MinContainerRatio - ratios.y);
-                m_ContainerBloat.z = Mathf.Max(0, m_MinContainerRatio - ratios.z);
-                m_ContainerBloat /= m_MinContainerRatio;               // Normalize for the min ratio.
-                m_ContainerBloat *= m_MaxBloat / App.Scene.Pose.scale; // Apply bloat to appropriate axes.
-            }
+            UpdateContainerBloat(m_Model.m_MeshBounds);
 
             m_BoxCollider.size = m_Model.m_MeshBounds.size + m_ContainerBloat;
             m_BoxCollider.transform.localPosition = m_Model.m_MeshBounds.center;
@@ -839,6 +827,23 @@ namespace TiltBrush
             HierarchyUtils.RecursivelySetMaterialBatchID(m_ModelInstance, m_BatchId);
         }
 
+        private void UpdateContainerBloat(Bounds bounds)
+        {
+            if (m_Model.IsGsplatModel)
+            {
+                m_ContainerBloat = Vector3.zero;
+            }
+            else
+            {
+                Vector3 ratios = GetBoundsRatios(bounds);
+                m_ContainerBloat.x = Mathf.Max(0, m_MinContainerRatio - ratios.x);
+                m_ContainerBloat.y = Mathf.Max(0, m_MinContainerRatio - ratios.y);
+                m_ContainerBloat.z = Mathf.Max(0, m_MinContainerRatio - ratios.z);
+                m_ContainerBloat /= m_MinContainerRatio;               // Normalize for the min ratio.
+                m_ContainerBloat *= m_MaxBloat / App.Scene.Pose.scale; // Apply bloat to appropriate axes.
+            }
+        }
+
         public void RecalculateColliderBounds()
         {
             if (m_EditableVoxDocument != null)
@@ -897,7 +902,8 @@ namespace TiltBrush
 
             m_MeshBounds = b;
             m_BoxCollider.transform.localPosition = m_MeshBounds.center;
-            m_BoxCollider.size = m_MeshBounds.size;
+            UpdateContainerBloat(m_MeshBounds);
+            m_BoxCollider.size = m_MeshBounds.size + m_ContainerBloat;
 
             // Restore the widget's original transform
             widgetTransform.SetParent(oldParent);
