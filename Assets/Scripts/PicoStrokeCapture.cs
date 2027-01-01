@@ -13,7 +13,12 @@ namespace TiltBrush
     public static class PicoStrokeCapture
     {
         private static readonly string BrushName =
-            System.Environment.GetEnvironmentVariable("OB_SPATIAL_BRUSH") == "Paper" ? "Paper" : "Flat";
+            System.Environment.GetEnvironmentVariable("OB_SPATIAL_BRUSH") switch
+            {
+                "Fire" => "Fire",
+                "Paper" => "Paper",
+                _ => "Flat"
+            };
 
         private static void ExportPaperMaps(BrushDescriptor desc)
         {
@@ -80,7 +85,7 @@ namespace TiltBrush
             {
                 if (!previous) DevOptions.I = root.AddComponent<DevOptions>();
                 using var output = new BinaryWriter(stream, System.Text.Encoding.UTF8, true);
-                output.Write(BrushName == "Paper" ? 0x334D424F : 0x324D424F); // OBM3 or OBM2
+                output.Write(BrushName != "Flat" ? 0x334D424F : 0x324D424F); // OBM3 or OBM2
                 var brush = BaseBrushScript.Create(root.transform, Pose(0), desc,
                     new Color32(255, 135, 40, 255), .32f);
                 if (!(brush is QuadStripBrush)) throw new InvalidDataException("Expected a quad strip");
@@ -122,7 +127,7 @@ namespace TiltBrush
             var colors = mesh.colors32;
             var uv = mesh.uv;
             var normals = mesh.normals;
-            var tangents = BrushName == "Paper" ? mesh.tangents : null;
+            var tangents = BrushName != "Flat" ? mesh.tangents : null;
             // QuadStripBrush keeps a full scratch mesh until finalization. Its triangle list
             // uses one index per live vertex (see QuadStripBrush.DebugGetGeometry).
             int count = used < 0 ? positions.Length : used;
