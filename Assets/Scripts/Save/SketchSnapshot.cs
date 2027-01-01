@@ -31,6 +31,7 @@ namespace TiltBrush
 
         private byte[] m_ThumbnailBytes;
         private byte[] m_HiResBytes;
+        private byte[] m_MultiplanePixels;
         private TrTransform m_LastThumbnail_SS;
         private List<SketchWriter.AdjustedMemoryBrushStroke> m_Strokes;
         private SketchMetadata m_Metadata;
@@ -49,7 +50,7 @@ namespace TiltBrush
         public byte[] Thumbnail
         {
             get { return m_ThumbnailBytes; }
-            set { m_ThumbnailBytes = value; }
+            set { m_ThumbnailBytes = value; m_MultiplanePixels = null; }
         }
 
         public TrTransform LastThumbnail_SS { get { return m_LastThumbnail_SS; } }
@@ -238,6 +239,20 @@ namespace TiltBrush
 
             tool.CurrentCameraRigState = prevXform;
 
+            m_MultiplanePixels = null;
+            if (!m_SelectedOnly && MultiplaneThumbnail.IsSupported)
+            {
+                using var capture = new MultiplaneThumbnail.Capture();
+                for (int i = 0; i < MultiplaneThumbnail.Layers; ++i)
+                {
+                    yield return null;
+                    if (!capture.TrySlice(tool, iconXform, i, saveIconTexture)) break;
+                }
+                m_MultiplanePixels = capture.Pixels;
+                if (capture.Pixels != null && capture.FlatThumbnail != null)
+                    m_ThumbnailBytes = capture.FlatThumbnail;
+            }
+
             // We need to save off the thumbnail position so that future quicksaves will know
             // where to take a thumbnail from.
             m_LastThumbnail_SS = App.Scene.Pose.inverse * iconXform.GetLossyTrTransform();
@@ -261,6 +276,18 @@ namespace TiltBrush
                 brush = brush.m_Supersedes;
             }
             return brush.m_Guid;
+        }
+
+        // Encode on the save thread, before opening the optional archive entry.
+        private byte[] EncodeMultiplane()
+        {
+            if (m_MultiplanePixels == null) return null;
+            try { return MultiplaneThumbnail.Encode(m_MultiplanePixels); }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Keeping flat thumbnail: {ex.Message}");
+                return null;
+            }
         }
 
         public string WriteSnapshotToStream(Stream outputStream)
@@ -295,6 +322,14 @@ namespace TiltBrush
                     {
                         zip.PutNextEntry(new ZipEntry(TiltFile.FN_THUMBNAIL));
                         zip.Write(Thumbnail, 0, Thumbnail.Length);
+                        zip.CloseEntry();
+                    }
+
+                    var mpi = EncodeMultiplane();
+                    if (mpi != null)
+                    {
+                        zip.PutNextEntry(new ZipEntry(TiltFile.FN_MULTIPLANE));
+                        zip.Write(mpi, 0, mpi.Length);
                         zip.CloseEntry();
                     }
 
@@ -342,6 +377,13 @@ namespace TiltBrush
                         {
                             stream.Write(m_HiResBytes, 0, m_HiResBytes.Length);
                         }
+                    }
+
+                    var mpi = EncodeMultiplane();
+                    if (mpi != null)
+                    {
+                        using var stream = tiltWriter.GetWriteStream(TiltFile.FN_MULTIPLANE);
+                        stream.Write(mpi, 0, mpi.Length);
                     }
 
                     List<Guid> brushGuids;

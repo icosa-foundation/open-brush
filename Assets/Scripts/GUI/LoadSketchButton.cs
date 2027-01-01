@@ -110,6 +110,17 @@ namespace TiltBrush
             }
         }
 
+        public void SetMultiplaneThumbnail(Texture2DArray layers)
+        {
+            if (m_ButtonRenderer == null) return;
+            var material = m_ButtonRenderer.material;
+            if (!material.HasProperty("_MpiLayers")) return;
+            if (layers == null && !material.IsKeywordEnabled("_MPI_THUMBNAIL")) return;
+            material.SetTexture("_MpiLayers", layers);
+            if (layers != null) material.EnableKeyword("_MPI_THUMBNAIL");
+            else material.DisableKeyword("_MPI_THUMBNAIL");
+        }
+
         public void UpdateUvOffsetAndScale(Vector2 offset, Vector2 scale)
         {
             // Keep the dynamic uv up to date, but don't set it if we currently have focus.

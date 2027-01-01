@@ -27,6 +27,9 @@ namespace TiltBrush
         private PlayableGraph graph;
         private bool graphInitialized;
 
+        // The clip runs on a separate graph, independent of an Animator controller.
+        internal PlayableGraph PlaybackGraph => graph;
+
         public void PlayAnimation(AnimationClip[] clips)
         {
             if (clips == null || clips.Length == 0) return;
