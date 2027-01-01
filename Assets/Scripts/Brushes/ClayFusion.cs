@@ -118,19 +118,19 @@ namespace TiltBrush
             {
                 if (pool == null) { return; }
                 foreach (var batch in pool.m_Batches)
-                foreach (var subset in batch.m_Groups)
-                {
-                    var source = subset.m_Stroke;
-                    if (!subset.m_Active || subset.m_VertLength == 0 || source?.m_ControlPoints == null) { continue; }
-                    bool known = m_Inputs.TryGetValue(source, out var previous);
-                    var data = known && !m_Resnapshot ? previous : Snapshot(source, pressure, operation);
-                    if (data.points.Length < 2) { continue; }
-                    if (!known) { ++added; }
-                    else if (m_Resnapshot && !previous.SameInput(data)) { changed.Add(source); }
-                    if (order.Count >= m_Order.Count || m_Order[order.Count] != source) { reordered = true; }
-                    order.Add(source);
-                    inputs.Add(source, data);
-                }
+                    foreach (var subset in batch.m_Groups)
+                    {
+                        var source = subset.m_Stroke;
+                        if (!subset.m_Active || subset.m_VertLength == 0 || source?.m_ControlPoints == null) { continue; }
+                        bool known = m_Inputs.TryGetValue(source, out var previous);
+                        var data = known && !m_Resnapshot ? previous : Snapshot(source, pressure, operation);
+                        if (data.points.Length < 2) { continue; }
+                        if (!known) { ++added; }
+                        else if (m_Resnapshot && !previous.SameInput(data)) { changed.Add(source); }
+                        if (order.Count >= m_Order.Count || m_Order[order.Count] != source) { reordered = true; }
+                        order.Add(source);
+                        inputs.Add(source, data);
+                    }
             }
             Collect(m_Pool, m_MinPressure, ClayField.Operation.Add);
             int solids = order.Count;
@@ -141,13 +141,13 @@ namespace TiltBrush
             // A new stroke may later bridge two of them. Swap those only on success.
             var retired = new List<Stroke>();
             foreach (var pair in m_Published)
-            foreach (var member in pair.Value.members)
-            {
-                if (inputs.ContainsKey(member) && !changed.Contains(member)) { continue; }
-                pair.Value.Release();
-                retired.Add(pair.Key);
-                break;
-            }
+                foreach (var member in pair.Value.members)
+                {
+                    if (inputs.ContainsKey(member) && !changed.Contains(member)) { continue; }
+                    pair.Value.Release();
+                    retired.Add(pair.Key);
+                    break;
+                }
             foreach (var key in retired) { m_Published.Remove(key); }
             UpdateSourceMasks();
             // Even an empty GPU result should wait for a real edit before retrying.
@@ -168,13 +168,13 @@ namespace TiltBrush
             // Keep the cutter's source geometry for picking, undo and persistence.
             // The live stroke remains visible until it enters the batch.
             foreach (var cutter in m_Cutters)
-            foreach (var batch in cutter.pool.m_Batches)
-            {
-                var renderer = batch.GetComponent<MeshRenderer>();
-                renderer.GetPropertyBlock(m_Properties);
-                m_Properties.SetFloat(BakedVertices, batch.Geometry.NumVerts);
-                renderer.SetPropertyBlock(m_Properties);
-            }
+                foreach (var batch in cutter.pool.m_Batches)
+                {
+                    var renderer = batch.GetComponent<MeshRenderer>();
+                    renderer.GetPropertyBlock(m_Properties);
+                    m_Properties.SetFloat(BakedVertices, batch.Geometry.NumVerts);
+                    renderer.SetPropertyBlock(m_Properties);
+                }
             if (m_Pool == null) { return; }
             foreach (var batch in m_Pool.m_Batches)
             {
@@ -412,11 +412,11 @@ namespace TiltBrush
             {
                 if (source.m_ControlPointsToDrop != null && source.m_ControlPointsToDrop[i]) { continue; }
                 Vector3 p = controls[i].m_Pos;
-                if (n > 0 && (points[n-1] - p).sqrMagnitude < 1e-10f) { continue; }
+                if (n > 0 && (points[n - 1] - p).sqrMagnitude < 1e-10f) { continue; }
                 if (n <= 1) { pressure = controls[i].m_Pressure; }
                 else
                 {
-                    float distance = Vector3.Distance(points[n-1], p);
+                    float distance = Vector3.Distance(points[n - 1], p);
                     float k = Mathf.Pow(.1f, distance / Mathf.Max(window, .00001f));
                     pressure = Mathf.Lerp(controls[i].m_Pressure, pressure, k);
                 }
@@ -430,7 +430,7 @@ namespace TiltBrush
             for (int i = 1; i < n - 1; ++i)
             {
                 Vector3 centre = points[i];
-                points[i] = (previous + 2 * centre + points[i+1]) * .25f;
+                points[i] = (previous + 2 * centre + points[i + 1]) * .25f;
                 previous = centre;
             }
             Array.Resize(ref points, n);

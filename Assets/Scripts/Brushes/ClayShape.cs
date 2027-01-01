@@ -71,32 +71,32 @@ namespace TiltBrush
             float strength = parameters.z + parameters.w;
             int index = 0;
             for (int z = 0; z < size.z; ++z)
-            for (int y = 0; y < size.y; ++y)
-            for (int x = 0; x < size.x; ++x, ++index)
-            {
-                Vector3Int cell = origin + new Vector3Int(x, y, z);
-                uint key = unchecked((uint)cell.x * X + (uint)cell.y * Y + (uint)cell.z * Z + 73u);
-                float kind = Hash(key);
-                if (kind < -.45f) { continue; }
-                float radius = MaxRadius - .045f * (1 - Hash(key + 1));
-                Vector3 jitter = new Vector3(Hash(key + 2), Hash(key + 3), Hash(key + 4));
-                Vector3 point = Tilt((Vector3)cell / CellRate + jitter * (.5f / CellRate - radius));
-                var mark = new Press { center = point, invRadiusSq = 1 / (radius * radius) };
-                if (kind > .18f)
-                {
-                    // Sample the unperturbed surface once per flat, not per voxel.
-                    Vector4 plane = tangent(point);
-                    mark.normal = (Vector3)plane;
-                    if (mark.normal == Vector3.zero || Mathf.Abs(plane.w) > .5f * radius) { continue; }
-                    mark.depth = plane.w + strength * (1 + .25f * Hash(key + 5));
-                }
-                else
-                {
-                    // Keep the slope comparable for small and large impressions.
-                    mark.depth = m_Fade * strength * 1.6f * (radius / MaxRadius);
-                }
-                presses[index] = mark;
-            }
+                for (int y = 0; y < size.y; ++y)
+                    for (int x = 0; x < size.x; ++x, ++index)
+                    {
+                        Vector3Int cell = origin + new Vector3Int(x, y, z);
+                        uint key = unchecked((uint)cell.x * X + (uint)cell.y * Y + (uint)cell.z * Z + 73u);
+                        float kind = Hash(key);
+                        if (kind < -.45f) { continue; }
+                        float radius = MaxRadius - .045f * (1 - Hash(key + 1));
+                        Vector3 jitter = new Vector3(Hash(key + 2), Hash(key + 3), Hash(key + 4));
+                        Vector3 point = Tilt((Vector3)cell / CellRate + jitter * (.5f / CellRate - radius));
+                        var mark = new Press { center = point, invRadiusSq = 1 / (radius * radius) };
+                        if (kind > .18f)
+                        {
+                            // Sample the unperturbed surface once per flat, not per voxel.
+                            Vector4 plane = tangent(point);
+                            mark.normal = (Vector3)plane;
+                            if (mark.normal == Vector3.zero || Mathf.Abs(plane.w) > .5f * radius) { continue; }
+                            mark.depth = plane.w + strength * (1 + .25f * Hash(key + 5));
+                        }
+                        else
+                        {
+                            // Keep the slope comparable for small and large impressions.
+                            mark.depth = m_Fade * strength * 1.6f * (radius / MaxRadius);
+                        }
+                        presses[index] = mark;
+                    }
         }
 
         internal float Sample(Vector3 p, float distance)

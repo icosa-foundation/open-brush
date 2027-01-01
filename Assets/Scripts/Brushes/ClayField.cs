@@ -186,11 +186,11 @@ namespace TiltBrush
                 return;
             }
             for (int z = lo.z; z <= hi.z; ++z)
-            for (int y = lo.y; y <= hi.y; ++y)
-            for (int x = lo.x; x <= hi.x; ++x)
-            {
-                if (buckets.TryGetValue(new Vector3Int(x, y, z), out var list)) { list.Add(cap); }
-            }
+                for (int y = lo.y; y <= hi.y; ++y)
+                    for (int x = lo.x; x <= hi.x; ++x)
+                    {
+                        if (buckets.TryGetValue(new Vector3Int(x, y, z), out var list)) { list.Add(cap); }
+                    }
         }
 
         ClayField(IList<Stroke> strokes, float blend, float reach, float step, CancellationToken cancel,
@@ -215,9 +215,12 @@ namespace TiltBrush
                     float rb = s.radii?[j] ?? s.radius;
                     Vector3 a = s.points[j - 1], b = s.points[j];
                     Vector3 axis = b - a;
-                    var cap = new Capsule { stroke = i, operation = s.operation, a = a, axis = axis, radius = ra, deltaRadius = rb - ra,
+                    var cap = new Capsule
+                    {
+                        stroke = i, operation = s.operation, a = a, axis = axis, radius = ra, deltaRadius = rb - ra,
                         colorA = s.ColorAt(j - 1), colorB = s.ColorAt(j),
-                        inverseLengthSquared = 1 / Mathf.Max(axis.sqrMagnitude, 1e-10f) };
+                        inverseLengthSquared = 1 / Mathf.Max(axis.sqrMagnitude, 1e-10f)
+                    };
                     Bounds box = new Bounds(a, Vector3.zero);
                     box.Encapsulate(b);
                     // The surface needs one neighbour cell at tile boundaries.
@@ -241,34 +244,34 @@ namespace TiltBrush
                         throw new GridLimit("Clay segment exceeds the prototype grid budget.");
                     }
                     for (int z = lo.z; z <= hi.z; ++z)
-                    for (int y = lo.y; y <= hi.y; ++y)
-                    for (int x = lo.x; x <= hi.x; ++x)
-                    {
-                        var key = new Vector3Int(x, y, z);
-                        if (x >= min.x && x <= max.x && y >= min.y && y <= max.y && z >= min.z && z <= max.z)
-                        {
-                            m_Tiles.Add(key);
-                        }
-                        if (!m_Index.TryGetValue(key, out var list))
-                        {
-                            m_Index.Add(key, list = new List<Capsule>());
-                        }
-                        list.Add(cap);
-                    }
+                        for (int y = lo.y; y <= hi.y; ++y)
+                            for (int x = lo.x; x <= hi.x; ++x)
+                            {
+                                var key = new Vector3Int(x, y, z);
+                                if (x >= min.x && x <= max.x && y >= min.y && y <= max.y && z >= min.z && z <= max.z)
+                                {
+                                    m_Tiles.Add(key);
+                                }
+                                if (!m_Index.TryGetValue(key, out var list))
+                                {
+                                    m_Index.Add(key, list = new List<Capsule>());
+                                }
+                                list.Add(cap);
+                            }
                     if (reach <= 0) { continue; }
                     lo = Vector3Int.FloorToInt(ao.min / m_AoBucketSize);
                     hi = Vector3Int.FloorToInt(ao.max / m_AoBucketSize);
                     for (int z = lo.z; z <= hi.z; ++z)
-                    for (int y = lo.y; y <= hi.y; ++y)
-                    for (int x = lo.x; x <= hi.x; ++x)
-                    {
-                        var key = new Vector3Int(x, y, z);
-                        if (!m_Occluders.TryGetValue(key, out var list))
-                        {
-                            m_Occluders.Add(key, list = new List<Capsule>());
-                        }
-                        list.Add(cap);
-                    }
+                        for (int y = lo.y; y <= hi.y; ++y)
+                            for (int x = lo.x; x <= hi.x; ++x)
+                            {
+                                var key = new Vector3Int(x, y, z);
+                                if (!m_Occluders.TryGetValue(key, out var list))
+                                {
+                                    m_Occluders.Add(key, list = new List<Capsule>());
+                                }
+                                list.Add(cap);
+                            }
                 }
             }
         }
@@ -355,8 +358,8 @@ namespace TiltBrush
         {
             float e = m_BucketSize * .004f;
             Vector3 x = e * Vector3.right, y = e * Vector3.up, z = e * Vector3.forward;
-            return new Vector3(Sample(p+x) - Sample(p-x), Sample(p+y) - Sample(p-y),
-                Sample(p+z) - Sample(p-z)).normalized;
+            return new Vector3(Sample(p + x) - Sample(p - x), Sample(p + y) - Sample(p - y),
+                Sample(p + z) - Sample(p - z)).normalized;
         }
 
         // Each canvas has its own local coordinate space and AO neighbourhood.
@@ -372,11 +375,11 @@ namespace TiltBrush
                 var min = new Vector3Int(int.MaxValue, int.MaxValue, int.MaxValue);
                 var max = new Vector3Int(int.MinValue, int.MinValue, int.MinValue);
                 foreach (var field in m_Fields)
-                foreach (var key in field.m_Tiles)
-                {
-                    min = Vector3Int.Min(min, key);
-                    max = Vector3Int.Max(max, key);
-                }
+                    foreach (var key in field.m_Tiles)
+                    {
+                        min = Vector3Int.Min(min, key);
+                        max = Vector3Int.Max(max, key);
+                    }
                 float width = step * TileCells;
                 Bounds bounds = default;
                 bounds.SetMinMax((Vector3)min * width, (Vector3)(max + Vector3Int.one) * width);
@@ -426,11 +429,11 @@ namespace TiltBrush
             {
                 input.shape = MakeShape(input.step);
                 foreach (var field in m_Fields)
-                foreach (var key in field.m_Tiles)
-                {
-                    field.m_Cancel.ThrowIfCancellationRequested();
-                    input.AddTile(field, key);
-                }
+                    foreach (var key in field.m_Tiles)
+                    {
+                        field.m_Cancel.ThrowIfCancellationRequested();
+                        input.AddTile(field, key);
+                    }
                 input.PackOccluders(m_Nearby, m_Fields[0].m_AoBucketSize);
             }
 
@@ -658,61 +661,61 @@ namespace TiltBrush
                 }
                 Vector3 origin = tile * TileCells - Vector3Int.one;
                 for (int z = 0; z < dim.z; ++z)
-                for (int y = 0; y < dim.y; ++y)
-                for (int x = 0; x < dim.x; ++x)
-                {
-                    int id = x + y * strides[1] + z * strides[2];
-                    Vector3 point = step * (origin + new Vector3(x,y,z));
-                    float d = Sample(point);
-                    // Noise plus a press displaces at most 2.6 times the noise
-                    // amplitude, which is capped at one quarter of the blend width.
-                    samples[id] = Mathf.Abs(d) < Mathf.Max(2 * step, .66f * m_Blend) ? shape.Sample(point, d) : d;
-                }
+                    for (int y = 0; y < dim.y; ++y)
+                        for (int x = 0; x < dim.x; ++x)
+                        {
+                            int id = x + y * strides[1] + z * strides[2];
+                            Vector3 point = step * (origin + new Vector3(x, y, z));
+                            float d = Sample(point);
+                            // Noise plus a press displaces at most 2.6 times the noise
+                            // amplitude, which is capped at one quarter of the blend width.
+                            samples[id] = Mathf.Abs(d) < Mathf.Max(2 * step, .66f * m_Blend) ? shape.Sample(point, d) : d;
+                        }
 
                 for (int z = 0; z < dim.z - 1; ++z)
-                for (int y = 0; y < dim.y - 1; ++y)
-                for (int x = 0; x < dim.x - 1; ++x)
-                {
-                    int id = x + y * strides[1] + z * strides[2];
-                    int mask = 0;
-                    for (int i = 0; i < 8; ++i)
-                    {
-                        if (samples[id + corners[i]] < 0) { mask |= 1 << i; }
-                    }
-                    if (mask == 0 || mask == 255) { continue; }
-                    Vector3 sum = Vector3.zero;
-                    int count = 0;
-                    for (int axis = 0; axis < 3; ++axis)
-                    for (int i = 0; i < 8; ++i)
-                    {
-                        int j = i | (1 << axis);
-                        if (j == i || ((mask >> i) & 1) == ((mask >> j) & 1)) { continue; }
-                        float a = samples[id + corners[i]], b = samples[id + corners[j]];
-                        sum += Vector3.Lerp(offsets[i], offsets[j], a / (a - b));
-                        ++count;
-                    }
-                    Vector3 fraction = sum / count;
-                    Vector3 p = step * (origin + new Vector3(x,y,z) + fraction);
-                    Vector3 n = Project(ref p, fraction, step, shape);
-                    Distance(p, true, out Color color, needColor: true);
-                    float ao = Occlusion(p, n, canvas, true);
-                    indices[id] = g.NumVerts;
-                    g.m_Vertices.Add(p);
-                    g.m_Colors.Add(color);
-                    g.m_Normals.Add(n);
-                    g.m_Texcoord0.v4.Add(new Vector4(p.x, p.y, p.z, ao));
-                    if (x == 0 || y == 0 || z == 0) { continue; }
-                    for (int axis = 0; axis < 3; ++axis)
-                    {
-                        int edge = 1 << axis;
-                        if ((mask & 1) == ((mask >> edge) & 1)) { continue; }
-                        int u = strides[(axis + 1) % 3], v = strides[(axis + 2) % 3];
-                        if ((mask & 1) == 0) { (u, v) = (v, u); }
-                        int a = indices[id], b = indices[id-u], c = indices[id-u-v], d = indices[id-v];
-                        g.m_Tris.Add(a); g.m_Tris.Add(b); g.m_Tris.Add(c);
-                        g.m_Tris.Add(a); g.m_Tris.Add(c); g.m_Tris.Add(d);
-                    }
-                }
+                    for (int y = 0; y < dim.y - 1; ++y)
+                        for (int x = 0; x < dim.x - 1; ++x)
+                        {
+                            int id = x + y * strides[1] + z * strides[2];
+                            int mask = 0;
+                            for (int i = 0; i < 8; ++i)
+                            {
+                                if (samples[id + corners[i]] < 0) { mask |= 1 << i; }
+                            }
+                            if (mask == 0 || mask == 255) { continue; }
+                            Vector3 sum = Vector3.zero;
+                            int count = 0;
+                            for (int axis = 0; axis < 3; ++axis)
+                                for (int i = 0; i < 8; ++i)
+                                {
+                                    int j = i | (1 << axis);
+                                    if (j == i || ((mask >> i) & 1) == ((mask >> j) & 1)) { continue; }
+                                    float a = samples[id + corners[i]], b = samples[id + corners[j]];
+                                    sum += Vector3.Lerp(offsets[i], offsets[j], a / (a - b));
+                                    ++count;
+                                }
+                            Vector3 fraction = sum / count;
+                            Vector3 p = step * (origin + new Vector3(x, y, z) + fraction);
+                            Vector3 n = Project(ref p, fraction, step, shape);
+                            Distance(p, true, out Color color, needColor: true);
+                            float ao = Occlusion(p, n, canvas, true);
+                            indices[id] = g.NumVerts;
+                            g.m_Vertices.Add(p);
+                            g.m_Colors.Add(color);
+                            g.m_Normals.Add(n);
+                            g.m_Texcoord0.v4.Add(new Vector4(p.x, p.y, p.z, ao));
+                            if (x == 0 || y == 0 || z == 0) { continue; }
+                            for (int axis = 0; axis < 3; ++axis)
+                            {
+                                int edge = 1 << axis;
+                                if ((mask & 1) == ((mask >> edge) & 1)) { continue; }
+                                int u = strides[(axis + 1) % 3], v = strides[(axis + 2) % 3];
+                                if ((mask & 1) == 0) { (u, v) = (v, u); }
+                                int a = indices[id], b = indices[id - u], c = indices[id - u - v], d = indices[id - v];
+                                g.m_Tris.Add(a); g.m_Tris.Add(b); g.m_Tris.Add(c);
+                                g.m_Tris.Add(a); g.m_Tris.Add(c); g.m_Tris.Add(d);
+                            }
+                        }
                 m_Cache?.Record(key, tile, first, firstIndex);
             }
         }

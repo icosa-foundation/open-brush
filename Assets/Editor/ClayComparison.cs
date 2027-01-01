@@ -61,11 +61,11 @@ namespace TiltBrush
                 bool grouped = example == Fixture.OneGroup || example == Fixture.GroupAcrossLayers ||
                     example == Fixture.PartialGroup;
                 SketchGroupTag group = grouped ? new GroupManager().NewUnusedGroup() : SketchGroupTag.None;
-                strokes.Add(Curve(t => new Vector3(1.94f*t - .97f, -.31f + .25f*Mathf.Cos(5*t), 0),
+                strokes.Add(Curve(t => new Vector3(1.94f * t - .97f, -.31f + .25f * Mathf.Cos(5 * t), 0),
                     32, .29f, coral, group: group));
-                strokes.Add(Curve(t => new Vector3(-.63f + .42f*t, .77f - 1.18f*t, -.06f),
+                strokes.Add(Curve(t => new Vector3(-.63f + .42f * t, .77f - 1.18f * t, -.06f),
                     18, .235f, coral, split ? 1UL : 0UL, example == Fixture.PartialGroup ? SketchGroupTag.None : group));
-                strokes.Add(Curve(t => new Vector3(.88f - .96f*t, .84f - 1.42f*t, -.26f),
+                strokes.Add(Curve(t => new Vector3(.88f - .96f * t, .84f - 1.42f * t, -.26f),
                     24, .21f, ochre, group: group));
             }
             else if (example == Fixture.Coil)
@@ -77,22 +77,22 @@ namespace TiltBrush
                     {
                         float angle = (t + turn) * Mathf.PI * 2;
                         float r = .16f + .30f * (turn + t);
-                        return new Vector3(r*Mathf.Cos(angle), r*Mathf.Sin(angle), .07f*Mathf.Sin(angle*2));
+                        return new Vector3(r * Mathf.Cos(angle), r * Mathf.Sin(angle), .07f * Mathf.Sin(angle * 2));
                     }, 48, .163f, teal));
                 }
             }
             else
             {
-                strokes.Add(Curve(t => new Vector3(0, -.30f + .42f*t, 0), 8, .64f, teal));
+                strokes.Add(Curve(t => new Vector3(0, -.30f + .42f * t, 0), 8, .64f, teal));
                 for (int j = -1; j <= 1; j += 2)
                 {
                     int side = j;
-                    strokes.Add(Curve(t => new Vector3(side*(.22f + .24f*t), .32f + .76f*t, 0),
+                    strokes.Add(Curve(t => new Vector3(side * (.22f + .24f * t), .32f + .76f * t, 0),
                         12, .204f, teal));
-                    strokes.Add(Curve(t => new Vector3(side*.24f, .09f + .035f*t, -.58f),
+                    strokes.Add(Curve(t => new Vector3(side * .24f, .09f + .035f * t, -.58f),
                         1, .088f, new Color32(55, 41, 54, 255)));
                 }
-                strokes.Add(Curve(t => new Vector3(.10f*t - .05f, -.115f, -.65f), 2, .09f, coral));
+                strokes.Add(Curve(t => new Vector3(.10f * t - .05f, -.115f, -.65f), 2, .09f, coral));
             }
             return strokes;
         }
@@ -122,7 +122,7 @@ namespace TiltBrush
             {
                 if (m_Preview) { DestroyImmediate(m_Preview); }
                 m_Preview = new RenderTexture(side * 3, side, 24, RenderTextureFormat.ARGB32)
-                    { hideFlags = HideFlags.HideAndDontSave, antiAliasing = 4 };
+                { hideFlags = HideFlags.HideAndDontSave, antiAliasing = 4 };
                 m_Preview.Create();
             }
             m_Material.SetFloat("_Detail", m_Detail);
@@ -138,7 +138,7 @@ namespace TiltBrush
                 cb.SetViewProjectionMatrices(view, projection);
                 for (int i = 0; i < 3; ++i)
                 {
-                    cb.SetViewport(new Rect(side*i, 0, side, side));
+                    cb.SetViewport(new Rect(side * i, 0, side, side));
                     cb.DrawMesh(m_Meshes[i], rotation, m_Material, 0, 0);
                 }
                 Graphics.ExecuteCommandBuffer(cb);
@@ -176,9 +176,9 @@ namespace TiltBrush
             GUILayout.Label("Rebuild after changing blend or AO. Drag to rotate, scroll to zoom.", EditorStyles.miniLabel);
             EditorGUILayout.EndHorizontal();
             int side = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(position.width / 3, position.height - 133)));
-            Rect rect = GUILayoutUtility.GetRect(side*3, side);
-            rect.x = (position.width - side*3) * .5f;
-            rect.width = side*3;
+            Rect rect = GUILayoutUtility.GetRect(side * 3, side);
+            rect.x = (position.width - side * 3) * .5f;
+            rect.width = side * 3;
             Event e = Event.current;
             if (rect.Contains(e.mousePosition))
             {
@@ -203,7 +203,7 @@ namespace TiltBrush
             GUI.DrawTexture(rect, m_Preview);
             for (int i = 0; i < 3; ++i)
             {
-                var label = new Rect(rect.x + i*side, rect.yMax + 3, side, 20);
+                var label = new Rect(rect.x + i * side, rect.yMax + 3, side, 20);
                 GUI.Label(label, Labels[i], EditorStyles.centeredGreyMiniLabel);
                 label.y += 18;
                 GUI.Label(label, $"{m_Meshes[i].vertexCount:N0} vertices    {m_Times[i]:F1} ms",
@@ -233,14 +233,14 @@ namespace TiltBrush
             var times = new double[cases.Length][];
             for (int i = 0; i < cases.Length; ++i) { times[i] = new double[3]; }
             for (int pass = 0; pass < 3; ++pass)
-            for (int i = 0; i < cases.Length; ++i)
-            {
-                int j = (i + pass) % cases.Length;
-                var timer = Stopwatch.StartNew();
-                var mesh = ClayField.Build(cases[j], m_Blend, m_Reach, ClayField.Surface.Fused, CellSize);
-                times[j][pass] = timer.Elapsed.TotalMilliseconds;
-                DestroyImmediate(mesh);
-            }
+                for (int i = 0; i < cases.Length; ++i)
+                {
+                    int j = (i + pass) % cases.Length;
+                    var timer = Stopwatch.StartNew();
+                    var mesh = ClayField.Build(cases[j], m_Blend, m_Reach, ClayField.Surface.Fused, CellSize);
+                    times[j][pass] = timer.Elapsed.TotalMilliseconds;
+                    DestroyImmediate(mesh);
+                }
             for (int j = 0; j < cases.Length; ++j)
             {
                 Array.Sort(times[j]);
@@ -282,7 +282,7 @@ namespace TiltBrush
                     for (int j = 0; j < lab.m_Meshes.Length; ++j)
                     {
                         Mesh mesh = lab.m_Meshes[j];
-                        Debug.Log($"[ClayFusion] {Examples[i]} {mesh.name} {mesh.vertexCount} vertices {mesh.GetIndexCount(0)/3} triangles {lab.m_Times[j]:F2} ms");
+                        Debug.Log($"[ClayFusion] {Examples[i]} {mesh.name} {mesh.vertexCount} vertices {mesh.GetIndexCount(0) / 3} triangles {lab.m_Times[j]:F2} ms");
                     }
                 }
                 rules.Apply();
