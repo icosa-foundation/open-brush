@@ -1,8 +1,10 @@
 // Copyright 2026 The Open Brush Authors. Licensed under the Apache License, Version 2.0.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using UnityEngine;
+using UnityEngine.Playables;
 
 namespace TiltBrush
 {
@@ -205,17 +207,57 @@ namespace TiltBrush
         public sealed class Capture : IDisposable
         {
             readonly byte[] m_Pixels = new byte[ByteCount];
+            readonly List<Action> m_RestorePlayback = new List<Action>();
             float[] m_Clips;
             Texture2D m_Readback;
             public byte[] Pixels { get; private set; }
+            public byte[] FlatThumbnail { get; private set; }
+
+            // Freeze only active model instances. Changing speed preserves the current
+            // sample time, clip selection and loop state without restarting playback.
+            void HoldModelPose(ModelWidget model)
+            {
+                foreach (var animation in model.GetComponentsInChildren<Animation>())
+                {
+                    if (!animation.isActiveAndEnabled || !animation.isPlaying) continue;
+                    foreach (AnimationState state in animation)
+                    {
+                        if (!state.enabled || state.speed == 0) continue;
+                        float speed = state.speed;
+                        m_RestorePlayback.Add(() => { if (state != null) state.speed = speed; });
+                        state.speed = 0;
+                    }
+                }
+                foreach (var animator in model.GetComponentsInChildren<Animator>())
+                {
+                    if (!animator.isActiveAndEnabled || animator.speed == 0 ||
+                        animator.runtimeAnimatorController == null) continue;
+                    float speed = animator.speed;
+                    m_RestorePlayback.Add(() => { if (animator != null) animator.speed = speed; });
+                    animator.speed = 0;
+                }
+                foreach (var player in model.GetComponentsInChildren<PlayGltfAnimationClip>())
+                {
+                    var graph = player.PlaybackGraph;
+                    if (!graph.IsValid() || !graph.IsPlaying()) continue;
+                    var root = graph.GetRootPlayable(0);
+                    double speed = root.GetSpeed();
+                    if (speed == 0) continue;
+                    m_RestorePlayback.Add(() => { if (root.IsValid()) root.SetSpeed(speed); });
+                    root.SetSpeed(0);
+                }
+            }
 
             public void Dispose()
             {
+                foreach (var restore in m_RestorePlayback) restore();
+                m_RestorePlayback.Clear();
                 if (m_Readback != null) UnityEngine.Object.Destroy(m_Readback);
             }
 
-            // Restore all shared state before yielding, including on render failure.
-            public bool TrySlice(SaveIconTool tool, SaveIconTool.CameraRigState pose, int index)
+            // Camera state is per slice. The model pose stays fixed until disposal.
+            public bool TrySlice(SaveIconTool tool, SaveIconTool.CameraRigState pose, int index,
+                                 RenderTexture saveIconTexture)
             {
                 try
                 {
@@ -229,6 +271,20 @@ namespace TiltBrush
                         rig.SetActive(true);
                         tool.CurrentCameraRigState = pose;
                         SelectionEffect.DisableSelectionEffects = true;
+                        if (index == 0)
+                        {
+                            foreach (var model in WidgetManager.m_Instance.ModelWidgets)
+                            {
+                                if (model.gameObject.activeInHierarchy) HoldModelPose(model);
+                            }
+                            // The original PNG was rendered before snapshot construction.
+                            // Match it to the first slice only when a model was moving.
+                            if (m_RestorePlayback.Count != 0)
+                            {
+                                tool.RenderSaveIcon(saveIconTexture);
+                                FlatThumbnail = ScreenshotManager.SaveToMemory(saveIconTexture, true);
+                            }
+                        }
                         return RenderSlice(tool.ScreenshotManager, index);
                     }
                     finally

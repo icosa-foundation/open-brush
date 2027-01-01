@@ -246,9 +246,11 @@ namespace TiltBrush
                 for (int i = 0; i < MultiplaneThumbnail.Layers; ++i)
                 {
                     yield return null;
-                    if (!capture.TrySlice(tool, iconXform, i)) break;
+                    if (!capture.TrySlice(tool, iconXform, i, saveIconTexture)) break;
                 }
                 m_MultiplanePixels = capture.Pixels;
+                if (capture.Pixels != null && capture.FlatThumbnail != null)
+                    m_ThumbnailBytes = capture.FlatThumbnail;
             }
 
             // We need to save off the thumbnail position so that future quicksaves will know

@@ -508,9 +508,12 @@ namespace TiltBrush
                 {
                     App.Instance.SetDesiredState(App.AppState.Saving);
                 }
-                while (timeslicedConstructor.MoveNext())
+                using (timeslicedConstructor)
                 {
-                    yield return timeslicedConstructor.Current;
+                    while (timeslicedConstructor.MoveNext())
+                    {
+                        yield return timeslicedConstructor.Current;
+                    }
                 }
             }
 
