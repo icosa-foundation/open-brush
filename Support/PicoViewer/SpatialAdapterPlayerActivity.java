@@ -15,6 +15,8 @@ public class SpatialAdapterPlayerActivity extends UnityPlayerGameActivity {
         Log.i("OBVolume", "Open Brush browser ready");
     }
 
+    private static native int submitOnPlayerThread(long request);
+
     public static void prepareViewer() {
         if (instance == null) throw new IllegalStateException("Missing Open Brush activity");
         System.loadLibrary("spatial_pack_loader");
