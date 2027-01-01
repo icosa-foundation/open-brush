@@ -324,6 +324,12 @@ namespace TiltBrush
 
         public void DelayedUpdateMesh()
         {
+            DelayedUpdateMesh(false);
+        }
+
+        private void DelayedUpdateMesh(bool append)
+        {
+            m_ParentPool?.Clay?.Invalidate(append);
             // Mark it dirty and it'll get taken care of later unless we're inactive.
             m_bVertexDataDirty = true;
             m_bTopologyDirty = true;
@@ -346,6 +352,7 @@ namespace TiltBrush
 
         private void MarkTopologyDirty(int indexStart, int indexEnd)
         {
+            m_ParentPool?.Clay?.Invalidate();
             m_bTopologyDirty = true;
             m_DirtyIndexStart = Math.Min(m_DirtyIndexStart, indexStart);
             m_DirtyIndexEnd = Math.Max(m_DirtyIndexEnd, indexEnd);
@@ -545,7 +552,7 @@ namespace TiltBrush
                 // The destination already contains transformed positions. Computing bounds here
                 // avoids restoring an entire cold source batch just to read this subset's bounds.
                 child.m_Bounds = GetBoundsFor(m_Geometry.m_Vertices, child.m_StartVertIndex, nVert);
-                DelayedUpdateMesh();
+                DelayedUpdateMesh(append: true);
             }
             else
             {

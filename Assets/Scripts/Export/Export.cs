@@ -372,6 +372,29 @@ URL=" + kExportDocumentationUrl;
             return string.IsNullOrEmpty(basename) ? "VoxelModel" : basename;
         }
 
+        internal static bool ClayPending()
+        {
+            foreach (var canvas in App.Scene.LayerCanvases)
+            {
+                if (!canvas.gameObject.activeInHierarchy) { continue; }
+                var manager = canvas.BatchManager;
+                for (int i = 0; i < manager.GetNumBatchPools(); ++i)
+                {
+                    var clay = manager.GetBatchPool(i).Clay;
+                    if (clay && clay.Pending) { return true; }
+                }
+            }
+            return false;
+        }
+
+        internal static async System.Threading.Tasks.Task<int> ExportNewGlbAsync(
+            string destinationPath, string fileBaseName, bool exportEnvironment)
+        {
+            SelectionManager.m_Instance?.ClearActiveSelection();
+            while (ClayPending()) { await Awaiters.NextFrame; }
+            return ExportNewGlb(destinationPath, fileBaseName, exportEnvironment);
+        }
+
         public static int ExportNewGlb(string destinationPath, string fileBaseName, bool exportEnvironment)
         {
             // 'New' GLTF style export. Exports to GLB format using UnityGLTF
@@ -388,13 +411,17 @@ URL=" + kExportDocumentationUrl;
             }
             context.ExportLayers = layerMask;
 
-            var voxelGeometry = new List<IDisposable>();
+            var temporaryGeometry = new List<IDisposable>();
             try
             {
+                foreach (var clay in layerCanvases.SelectMany(root => root.GetComponentsInChildren<ClayFusion>()))
+                {
+                    temporaryGeometry.Add(clay.PrepareGlb());
+                }
                 foreach (var widget in layerCanvases.SelectMany(root => root.GetComponentsInChildren<ModelWidget>()).ToArray())
                 {
                     var geometry = widget.CreateVoxExportGeometry();
-                    if (geometry != null) voxelGeometry.Add(geometry);
+                    if (geometry != null) temporaryGeometry.Add(geometry);
                 }
                 // Count the same finalized geometry that UnityGLTF will export.
                 int triangleCount = CountTrianglesInLayers(layerCanvases, layerMask);
@@ -404,7 +431,7 @@ URL=" + kExportDocumentationUrl;
             }
             finally
             {
-                foreach (var geometry in voxelGeometry) geometry.Dispose();
+                foreach (var geometry in temporaryGeometry) geometry.Dispose();
             }
         }
 
@@ -419,6 +446,7 @@ URL=" + kExportDocumentationUrl;
                 foreach (var meshFilter in meshFilters)
                 {
                     if (meshFilter.gameObject == null || meshFilter.sharedMesh == null) continue;
+                    if (meshFilter.TryGetComponent<Batch>(out var batch) && batch.ParentPool?.Clay?.Exporting == true) continue;
 
                     // Check if this object is on one of the export layers
                     if ((layerMask & (1 << meshFilter.gameObject.layer)) != 0)

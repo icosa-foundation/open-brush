@@ -1,0 +1,390 @@
+// Copyright 2026 The Open Brush Authors
+// Licensed under the Apache License, Version 2.0.
+
+#pragma kernel SampleGrid
+#pragma kernel AllocateCells
+#pragma kernel EmitSurface
+
+// 12 owned cells, one preceding cell for quads shared with the previous tile,
+// and one more grid sample to close the last cell. See ClayField.SurfaceNets.
+#define GRID 14u
+#define CELLS 13u
+#define GRID_COUNT (GRID * GRID * GRID)
+#define CELL_COUNT (CELLS * CELLS * CELLS)
+
+struct Tile
+{
+    int3 origin;
+    uint first, end;
+};
+
+struct Segment
+{
+    float4 startRadius;
+    float4 axisDelta;
+    float inverseLengthSquared;
+    uint starts; // Bit 0 starts a stroke, bit 1 starts a new fusion partition.
+    uint colorA, colorB;
+};
+
+// Keep the buffer stride identical across graphics APIs. The next start
+// closes each contiguous segment range, including the final sentinel.
+StructuredBuffer<int4> _Tiles;
+
+Tile LoadTile(uint id)
+{
+    int4 data = _Tiles[id];
+    Tile tile;
+    tile.origin = data.xyz;
+    tile.first = (uint)data.w;
+    tile.end = (uint)_Tiles[id + 1].w;
+    return tile;
+}
+
+StructuredBuffer<uint2> _Occluders;
+struct Press
+{
+    float4 centerInvRadiusSq;
+    float4 normalDepth;
+};
+StructuredBuffer<Press> _Presses;
+int3 _PressOrigin, _PressSize;
+float _PressRate;
+int3 _AoOrigin, _AoSize;
+float _AoBucketSize;
+StructuredBuffer<Segment> _Segments;
+// Bind each intermediate as a write target only in its producing kernel.
+// The consuming dispatches read the same buffers through read-only views.
+RWStructuredBuffer<float> _SamplesOut;
+StructuredBuffer<float> _Samples;
+RWStructuredBuffer<uint2> _OffsetsOut;
+StructuredBuffer<uint2> _Offsets;
+RWStructuredBuffer<uint> _Counts;
+RWByteAddressBuffer _Vertices;
+RWByteAddressBuffer _Indices;
+float _Step, _Blend, _Reach;
+
+float4 Unpack(uint c)
+{
+    return float4(c & 255, (c >> 8) & 255, (c >> 16) & 255, c >> 24) / 255.0;
+}
+
+// Minimise over segments of each stroke before applying the smooth union.
+// AO also sees adjacent partitions, but their distances never blend together.
+float Field(float3 p, uint first, uint end, float limit, out float4 color)
+{
+    float nearest = limit;
+    precise float d = limit;
+    bool found = false;
+    color = 0;
+    uint i = first;
+    [loop] while (i < end)
+    {
+        Segment s = _Segments[i];
+        uint operation = s.starts >> 2; // ClayField.Operation
+        if ((s.starts & 2u) != 0)
+        {
+            nearest = min(nearest, d);
+            d = limit;
+            found = false;
+        }
+        // Match the CPU's operation order. A fused multiply-add can move a
+        // lattice sample across zero and change which cells own triangles.
+        float blendScale = operation == 3u ? 3.0 : 1.0;
+        precise float cutoff = limit + blendScale * _Blend;
+        precise float other = cutoff;
+        precise float cutRadius = 0;
+        float4 pigment = 0;
+        [loop] while (true)
+        {
+            precise float3 q = p - s.startRadius.xyz;
+            precise float projection = q.x * s.axisDelta.x + q.y * s.axisDelta.y + q.z * s.axisDelta.z;
+            precise float t = saturate(projection * s.inverseLengthSquared);
+            precise float3 v = q - t * s.axisDelta.xyz;
+            precise float radius = sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            precise float distanceToSegment = radius - s.startRadius.w - t * s.axisDelta.w;
+            if (distanceToSegment < other)
+            {
+                other = distanceToSegment;
+                cutRadius = s.startRadius.w + t * s.axisDelta.w;
+                pigment = lerp(Unpack(s.colorA), Unpack(s.colorB), t);
+            }
+            if (++i == end) break;
+            s = _Segments[i];
+            if ((s.starts & 1u) != 0) break;
+        }
+        if (other >= cutoff) continue;
+        // Cuts follow the positive strokes in each partition. The new wall
+        // keeps the underlying pigment. AO samples use the same difference.
+        if (operation != 0u)
+        {
+            precise float cut = max(d, -other);
+            if (operation == 2u || operation == 3u)
+            {
+                // Scale the radius limit too, so narrow cuts also get softer.
+                precise float width = blendScale * min(_Blend, cutRadius);
+                precise float overlap = max(0, width - abs(d + other));
+                cut += .25 * overlap * overlap / max(width, 1e-8);
+            }
+            d = cut;
+            continue;
+        }
+        if (found)
+        {
+            float t = saturate(.5 + .5 * (d - other) / _Blend);
+            d = d + (other - d) * t - _Blend * t * (1 - t);
+            color = lerp(color, pigment, t);
+        }
+        else
+        {
+            found = true;
+            d = other;
+            color = pigment;
+        }
+    }
+    return min(nearest, d);
+}
+
+float Distance(float3 p, Tile tile)
+{
+    float4 unused;
+    return Field(p, tile.first, tile.end, max(_Blend, 2 * _Step), unused);
+}
+
+// Match ClayShape.cs, including operation order near zero crossings. Coordinates
+// are canvas-local, so every tile (including its halo) sees the same deformation.
+float4 _Shape; // two frequencies followed by their displacement amplitudes
+
+float4 ShapeHash(uint4 key)
+{
+    uint4 h = (key ^ (key >> 13)) * 1274126177u;
+    return float4((h ^ (h >> 16)) >> 8) * (2.0 / 16777216.0) - 1;
+}
+
+float ShapeNoise(float3 p, uint seed, out float3 gradient)
+{
+    const uint X = 374761393u, Y = 668265263u, Z = 2147483647u;
+    uint3 cell = asuint(int3(floor(p)));
+    uint k = cell.x * X + cell.y * Y + cell.z * Z + seed * 1442695041u;
+    uint4 keys = k + uint4(0, Y, Z, Z + Y);
+    precise float3 t = frac(p);
+    precise float3 s = t * t * (3 - 2 * t);
+    precise float4 h = ShapeHash(keys);
+    precise float4 diff = ShapeHash(keys + X) - h;
+    precise float4 l = h + s.x * diff;
+    precise float2 rows = l.xz + s.y * (l.yw - l.xz);
+    float2 dx = diff.xz + s.y * (diff.yw - diff.xz);
+    float2 dy = l.yw - l.xz;
+    gradient = 6 * t * (1 - t) * float3(lerp(dx.x, dx.y, s.z), lerp(dy.x, dy.y, s.z), rows.y - rows.x);
+    precise float value = rows.x + s.z * (rows.y - rows.x);
+    return value;
+}
+
+float ShapeOffset(float3 p, out float3 gradient)
+{
+    float3 da, db;
+    precise float a = ShapeNoise(p * _Shape.x, 1, da);
+    precise float b = ShapeNoise(p * _Shape.y, 10, db);
+    gradient = da * (_Shape.x * _Shape.z) + db * (_Shape.y * _Shape.w);
+    precise float value = a * _Shape.z + b * _Shape.w;
+    return value;
+}
+
+// Same compact dent and smoothly limited plane cut as ClayShape.Apply.
+// The gradient update is eliminated for grid and AO samples.
+float ShapeField(float3 p, float baseDistance, inout float3 gradient)
+{
+    float3 noise;
+    precise float d = baseDistance + ShapeOffset(p, noise);
+    gradient += noise;
+    const float3 axis = float3(1, 2, 3);
+    float3 tilted = p - axis * (dot(p, axis) * (1.0 / 7));
+    int3 key = (int3)floor(tilted * _PressRate + .5) - _PressOrigin;
+    if (any(key < 0) || any(key >= _PressSize)) return d;
+    Press mark = _Presses[key.x + _PressSize.x * (key.y + _PressSize.y * key.z)];
+    float invRadiusSq = mark.centerInvRadiusSq.w;
+    if (invRadiusSq == 0) return d;
+    precise float3 delta = p - mark.centerInvRadiusSq.xyz;
+    precise float inside = 1 - dot(delta, delta) * invRadiusSq;
+    if (inside <= 0) return d;
+    float3 n = mark.normalDepth.xyz;
+    float depth = mark.normalDepth.w;
+    if (all(n == 0))
+    {
+        gradient -= delta * (4 * depth * inside * invRadiusSq);
+        d += depth * inside * inside;
+        return d;
+    }
+
+    precise float unit = _Shape.z + _Shape.w;
+    precise float cut = (dot(delta, n) + depth - d) / unit;
+    const float softness = .6;
+    precise float lo = max(0, softness - abs(cut));
+    precise float hi = max(0, softness - abs(cut - 1.6));
+    precise float amount = unit * (clamp(cut, 0, 1.6) + (lo * lo - hi * hi) / (4 * softness));
+    precise float t = min(1, 1.5 * inside);
+    precise float fade = saturate(2 - 25 * _Step);
+    precise float weight = fade * t * t * (3 - 2 * t);
+    float slope = saturate(cut / (2 * softness) + .5) - saturate((cut - 1.6) / (2 * softness) + .5);
+    gradient += (n - gradient) * (weight * slope)
+        - delta * (18 * fade * t * (1 - t) * amount * invRadiusSq);
+    d += weight * amount;
+    return d;
+}
+
+// Reuse the four gradient probes to project the vertex to the surface.
+float3 ProjectSurface(inout float3 p, float3 fraction, Tile tile)
+{
+    float e = .25 * _Step;
+    float d0 = Distance(p + float3(e,-e,-e), tile);
+    float d1 = Distance(p + float3(-e,-e,e), tile);
+    float d2 = Distance(p + float3(-e,e,-e), tile);
+    float d3 = Distance(p + float3(e,e,e), tile);
+    float3 g = float3(d0-d1-d2+d3, d2+d3-d0-d1, d1+d3-d0-d2) / _Step;
+    float d = ShapeField(p, (d0 + d1 + d2 + d3) * .25, g);
+    float strength = length(g);
+    float3 n = strength > 1e-5 ? g / strength : 0;
+    if (abs(d) < _Step)
+    {
+        // Preserve cell ownership through tight folds. See ClayField.Project.
+        d *= saturate((strength - .5) / .45);
+        float3 move = -n * d;
+        float3 room = lerp(fraction, 1 - fraction, step(0, move));
+        float3 limit = .75 * _Step * room / max(abs(move), 1e-12);
+        d *= saturate(min(limit.x, min(limit.y, limit.z)));
+        p -= n * d;
+    }
+    return n;
+}
+
+float Occlusion(float3 p, float3 n)
+{
+    float sum = 0, weight = 1;
+    [loop] for (int i = 1; i <= 5; ++i)
+    {
+        float h = i * _Reach / 5;
+        float3 probe = p + n * h;
+        int3 key = (int3)floor(probe / _AoBucketSize) - _AoOrigin;
+        if (all(key >= 0) && all(key < _AoSize))
+        {
+            uint2 range = _Occluders[key.x + _AoSize.x * (key.y + _AoSize.y * key.z)];
+            float4 unused;
+            float3 gradient = 0;
+            float d = ShapeField(probe, Field(probe, range.x, range.y, _Reach + _Step, unused), gradient);
+            sum += weight * max(0, h - d) / _Reach;
+        }
+        weight *= .62;
+    }
+    return max(.25, 1 - 1.35 * sum);
+}
+
+uint3 Coords(uint id, uint size)
+{
+    return uint3(id % size, (id / size) % size, id / (size * size));
+}
+
+[numthreads(64,1,1)]
+void SampleGrid(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= GRID_COUNT) return;
+    Tile tile = LoadTile(id.y);
+    precise float3 p = _Step * (tile.origin + int3(Coords(id.x, GRID)));
+    precise float d = Distance(p, tile);
+    float3 unused = 0;
+    // Enclose the full deformation even when the grid is finer than the marks.
+    [branch] if (abs(d) < max(2 * _Step, .66 * _Blend)) { d = ShapeField(p, d, unused); }
+    _SamplesOut[id.y * GRID_COUNT + id.x] = d;
+}
+
+uint3 Corner(uint i)
+{
+    return uint3(i & 1, (i >> 1) & 1, i >> 2);
+}
+
+uint LoadCell(uint tile, uint3 xyz, out float values[8])
+{
+    uint base = tile * GRID_COUNT + xyz.x + GRID * (xyz.y + GRID * xyz.z);
+    uint mask = 0;
+    [unroll] for (uint i = 0; i < 8; ++i)
+    {
+        uint3 c = Corner(i);
+        values[i] = _Samples[base + c.x + GRID * (c.y + GRID * c.z)];
+        if (values[i] < 0) mask |= 1u << i;
+    }
+    return mask;
+}
+
+bool Crosses(uint mask, uint axis)
+{
+    return (mask & 1) != ((mask >> (1u << axis)) & 1);
+}
+
+[numthreads(64,1,1)]
+void AllocateCells(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= CELL_COUNT) return;
+    uint3 xyz = Coords(id.x, CELLS);
+    float values[8];
+    uint mask = LoadCell(id.y, xyz, values);
+    if (mask == 0 || mask == 255) return;
+    uint v, index = 0, count = 0;
+    InterlockedAdd(_Counts[0], 1, v);
+    if (all(xyz > 0))
+    {
+        [unroll] for (uint axis = 0; axis < 3; ++axis)
+            if (Crosses(mask, axis)) count += 6;
+        if (count != 0) InterlockedAdd(_Counts[1], count, index);
+    }
+    _OffsetsOut[id.y * CELL_COUNT + id.x] = uint2(v, index);
+}
+
+[numthreads(64,1,1)]
+void EmitSurface(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= CELL_COUNT) return;
+    uint3 xyz = Coords(id.x, CELLS);
+    float values[8];
+    uint mask = LoadCell(id.y, xyz, values);
+    if (mask == 0 || mask == 255) return;
+
+    float3 sum = 0;
+    uint count = 0;
+    [unroll] for (uint axis = 0; axis < 3; ++axis)
+    [unroll] for (uint i = 0; i < 8; ++i)
+    {
+        uint j = i | (1u << axis);
+        if (i == j || ((mask >> i) & 1) == ((mask >> j) & 1)) continue;
+        float t = values[i] / (values[i] - values[j]);
+        sum += lerp(float3(Corner(i)), float3(Corner(j)), t);
+        count++;
+    }
+    Tile tile = LoadTile(id.y);
+    float3 fraction = sum / count;
+    float3 p = _Step * (float3(tile.origin + int3(xyz)) + fraction);
+    float3 n = ProjectSurface(p, fraction, tile);
+    float4 color;
+    Field(p, tile.first, tile.end, max(_Blend, 2 * _Step), color);
+    float ao = Occlusion(p, n);
+    uint cell = id.y * CELL_COUNT + id.x;
+    uint2 offsets = _Offsets[cell];
+    uint start = offsets.x * 44;
+    uint4 c = (uint4)round(saturate(color) * 255);
+    _Vertices.Store3(start, asuint(p));
+    _Vertices.Store3(start + 12, asuint(n));
+    _Vertices.Store(start + 24, c.x | (c.y << 8) | (c.z << 16) | (c.w << 24));
+    _Vertices.Store4(start + 28, asuint(float4(p, ao)));
+
+    if (any(xyz == 0)) return;
+    uint3 strides = uint3(1, CELLS, CELLS * CELLS);
+    uint index = offsets.y;
+    [unroll] for (uint face = 0; face < 3; ++face)
+    {
+        if (!Crosses(mask, face)) continue;
+        uint u = strides[(face + 1) % 3], v = strides[(face + 2) % 3];
+        if ((mask & 1) == 0) { uint swap = u; u = v; v = swap; }
+        uint b = _Offsets[cell-u].x, opposite = _Offsets[cell-u-v].x, d = _Offsets[cell-v].x;
+        _Indices.Store3(index * 4, uint3(offsets.x, b, opposite));
+        _Indices.Store3(index * 4 + 12, uint3(offsets.x, opposite, d));
+        index += 6;
+    }
+}
