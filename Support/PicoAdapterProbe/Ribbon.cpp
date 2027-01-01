@@ -93,6 +93,7 @@ struct Payload {
     unsigned vertexCapacity, indexCapacity;
 #ifdef OB_PROBE_UV
     int phase;
+    const unsigned char* attributes;
 #endif
     bool wrotePositions = false, wroteIndices = false;
 };
@@ -109,6 +110,15 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
         out[i] = {{v.x, v.y, -v.z}, {1.f, 1.f, 1.f, 1.f}};
 #endif
 #ifdef OB_PROBE_UV
+        if (p.attributes) {
+            // OBM3: RGBA8, float2 UV, float3 normal and float4 tangent, already Z-flipped.
+            const auto* a = p.attributes + 40 * i;
+            for (int c = 0; c < 4; ++c) out[i].color[c] = a[c] / 255.f;
+            __builtin_memcpy(out[i].uv0, a + 4, sizeof(out[i].uv0));
+            __builtin_memcpy(out[i].normal, a + 12, sizeof(out[i].normal));
+            __builtin_memcpy(out[i].tangent, a + 24, sizeof(out[i].tangent));
+            continue;
+        }
         out[i].normal[2] = 1.f;
         out[i].tangent[0] = out[i].tangent[3] = 1.f;
         out[i].uv1[0] = p.phase == 1 ? .95f : .5f;
@@ -131,8 +141,8 @@ bool writeIndices(unsigned char* dst, unsigned long bytes, void* user) {
 // The model owns the resource between updates. Never retain a borrowed entity.
 extern "C" __attribute__((visibility("default")))
 #ifdef OB_PROBE_UV
-int OBUpdateMeshUV(int uid, const Vector* positions, unsigned vertices,
-                   const unsigned* topology, unsigned indices, int bind, int phase) {
+int OBUpdateMeshAttributes(int uid, const Vector* positions, unsigned vertices,
+                   const unsigned* topology, unsigned indices, int bind, int phase, const unsigned char* attributes) {
 #else
 int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
                  const unsigned* topology, unsigned indices, int bind) {
@@ -146,6 +156,7 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     Payload data{positions, topology, vertices, indices};
 #ifdef OB_PROBE_UV
     data.phase = phase;
+    data.attributes = attributes;
 #endif
     if (!bind) {
         auto mesh = model.getMesh();

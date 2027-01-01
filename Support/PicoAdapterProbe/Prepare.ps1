@@ -1,6 +1,6 @@
 # Run against the isolated Mesh63 benchmark only. Never redistribute the output.
 param([Parameter(Mandatory)][string]$Project, [Parameter(Mandatory)][string]$Adapter,
-      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe, [switch]$GraphPathProbe)
+      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe, [switch]$GraphPathProbe, [switch]$FireProbe)
 $ErrorActionPreference = 'Stop'
 $Project = (Resolve-Path $Project).Path
 $Adapter = (Resolve-Path $Adapter).Path
@@ -22,6 +22,11 @@ $libs = "$work/jni/arm64-v8a"
 Assert-ProbeHash "$libs/libspatialadapter_backend.so" '8E7102C382A60E9C7F30776D5FC77EC7613AD5D28D02FDF91F3D149DCBCFA7C9'
 Assert-ProbeHash "$libs/libspatial_pack_loader.so" '0BBDB63859A6583F79D319934D841286F97719048C4C8F8C5F92F048558D8E0B'
 $compiler = "$Ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe"
+if ($FireProbe) {
+    $PackedUVProbe = $true
+    $GraphPathProbe = $true
+    Copy-Item "$PSScriptRoot/../../Builds/Fire.obmesh" "$Project/Assets/Resources/ProbeFire.bytes"
+}
 $defines = @()
 if ($VertexColorProbe -or $PackedUVProbe) { $defines += '-DOB_PROBE_COLOR' }
 if ($PackedUVProbe) { $defines += '-DOB_PROBE_UV' }
@@ -97,6 +102,9 @@ if ($GraphPathProbe) {
     $after='return "SHADERGRAPH." + record.graph;'
     if (!$source.Contains($before) -and !$source.Contains($after)) { throw 'Unexpected shared graph exporter' }
     [IO.File]::WriteAllText($file,$source.Replace($before,$after))
+}
+if ($FireProbe) {
+    & "$PSScriptRoot/PrepareFire.ps1" -Project $Project
 }
 $assets = "$Project/Assets/Experiments/PicoSpatial"
 $source = "$PSScriptRoot/../../Assets/Experiments/PicoSpatial"

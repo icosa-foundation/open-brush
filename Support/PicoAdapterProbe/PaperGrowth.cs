@@ -16,12 +16,20 @@ namespace TiltBrush.PicoSpatial
         {
             public Vector3[] Positions;
             public int[] Indices;
+#if OB_PROBE_FIRE
+            public byte[] Attributes;
+#endif
         }
 
         private static List<Frame> Load()
         {
-            var asset = Resources.Load<TextAsset>("ProbePaper");
-            if (!asset) throw new InvalidDataException($"{Tag} Missing ProbePaper.bytes");
+#if OB_PROBE_FIRE
+            const string fixture = "ProbeFire";
+#else
+            const string fixture = "ProbePaper";
+#endif
+            var asset = Resources.Load<TextAsset>(fixture);
+            if (!asset) throw new InvalidDataException($"{Tag} Missing {fixture}.bytes");
             using var reader = new BinaryReader(new MemoryStream(asset.bytes));
             if (reader.ReadInt32() != 0x334D424F) throw new InvalidDataException($"{Tag} Expected OBM3");
             var frames = new List<Frame> { new Frame { Positions = Array.Empty<Vector3>(), Indices = Array.Empty<int>() } };
@@ -33,6 +41,9 @@ namespace TiltBrush.PicoSpatial
                 if (count < 3 || count > 65535 || size < 3 || size > 393210 || size % 3 != 0)
                     throw new InvalidDataException($"{Tag} Bad frame size {count}/{size}");
                 var frame = new Frame { Positions = new Vector3[count], Indices = new int[size] };
+#if OB_PROBE_FIRE
+                frame.Attributes = new byte[count * 40];
+#endif
                 for (int i = 0; i < count; ++i)
                 {
                     // Undo the capture's handedness conversion before feeding Unity.
@@ -40,7 +51,12 @@ namespace TiltBrush.PicoSpatial
                     if (!(Mathf.Abs(v.x) <= .3f && Mathf.Abs(v.y) <= .3f && Mathf.Abs(v.z) <= .3f))
                         throw new InvalidDataException($"{Tag} Outside probe bounds");
                     frame.Positions[i] = v;
+#if OB_PROBE_FIRE
+                    if (reader.Read(frame.Attributes, 40 * i, 40) != 40)
+                        throw new EndOfStreamException();
+#else
                     reader.BaseStream.Position += 40; // packed color, UV, normal, tangent
+#endif
                 }
                 for (int i = 0; i < size; i += 3)
                 {
@@ -76,6 +92,19 @@ namespace TiltBrush.PicoSpatial
                 mesh.SetTriangles(held.Indices, 0, false);
                 mesh.bounds = new Bounds(Vector3.zero, Vector3.one * .6f);
                 var raw = new RawRibbon(filter, held.Positions, held.Indices, dynamicIndices: true);
+#if OB_PROBE_FIRE
+                raw.Attributes = held.Attributes;
+                raw.Submit();
+                yield return null;
+                if (!raw.Ready || raw.Completed != 1)
+                {
+                    Debug.LogError($"{Tag} FAILED Fire submission error={raw.Error}");
+                    yield break;
+                }
+                Debug.Log($"{Tag} Fire held vertices={held.Positions.Length}");
+                yield return new WaitForSecondsRealtime(4.5f);
+                Debug.Log($"{Tag} DONE raw=True fireUpdates={raw.Completed}");
+#else
                 // Same positions and indices throughout. Only UV data changes.
                 foreach (int phase in new[] { 0, 1, 2, 3, 0 })
                 {
@@ -92,6 +121,7 @@ namespace TiltBrush.PicoSpatial
                     yield return new WaitForSecondsRealtime(previous == 0 ? 1.15f : .85f);
                 }
                 Debug.Log($"{Tag} DONE raw=True uvUpdates={raw.Completed}");
+#endif
                 yield break;
             }
 #endif

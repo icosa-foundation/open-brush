@@ -133,6 +133,10 @@ if __name__ == "__main__":
             derived = variant(read_graph(path))
         except KeyError as error:
             raise ValueError(f"Unsupported graph layout in {path.name}") from error
+        if path.stem == "Fire" and "--opaque-fire" in sys.argv[2:]:
+            for obj in derived:
+                if obj.get("m_Type", "").split(".")[-1] in ("BuiltInTarget", "UniversalTarget"):
+                    obj.update(m_SurfaceType=0, m_AlphaMode=0)
         target = output / f"Probe_{path.name}"
         target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in derived), encoding="utf-8")
         if path.stem == "Electricity":

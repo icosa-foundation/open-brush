@@ -81,7 +81,7 @@ public static class OBMeshBuild
                 throw new Exception($"[OBMeshBuild] Invalid shader graph {graph}");
             var renderer = GameObject.Find("Ribbon target").GetComponent<MeshRenderer>();
             var material = renderer.sharedMaterial;
-            if (graph == "Opaque_Electricity")
+            if (graph == "Opaque_Electricity" || graph == "Probe_Fire")
             {
                 var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 marker.name = "Shader probe reference";
@@ -95,6 +95,18 @@ public static class OBMeshBuild
                 UnityEditor.SceneManagement.EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
             }
             material.shader = shader;
+            if (graph == "Probe_Fire")
+            {
+                const string fire = "Packages/com.icosa.open-brush-unity-tools/Runtime/Shaders/2_UnlitSpecials/Fire";
+                var source = AssetDatabase.LoadAssetAtPath<Material>($"{fire}/Fire.mat");
+                if (!source || !source.GetTexture("_MainTex")) throw new Exception("[OBMeshBuild] Missing Fire material");
+                material.SetTexture("_Texture2D", source.GetTexture("_MainTex"));
+                material.SetFloat("_Scroll1", source.GetFloat("_Scroll1"));
+                material.SetFloat("_Scroll2", source.GetFloat("_Scroll2"));
+                material.SetFloat("_Emission_Gain", source.GetFloat("_EmissionGain"));
+                material.SetFloat("_Displacement", source.GetFloat("_DisplacementIntensity"));
+                Debug.Log($"[OBMeshBuild] Fire texture={material.GetTexture("_Texture2D").name} scroll={material.GetFloat("_Scroll1")}");
+            }
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
             Debug.Log($"[OBMeshBuild] Using {shader.name} on {material.name}");
@@ -102,7 +114,12 @@ public static class OBMeshBuild
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         Debug.Log($"[OBMeshBuild] Building {path}");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-            extraScriptingDefines = graph == "Packed_Electricity" || graph == "Control_Electricity" || graph == "Opaque_Electricity" ? new[] { "OB_PROBE_UV" } : Array.Empty<string>(),
+            extraScriptingDefines = graph switch
+            {
+                "Probe_Fire" => new[] { "OB_PROBE_UV", "OB_PROBE_FIRE" },
+                "Packed_Electricity" or "Control_Electricity" or "Opaque_Electricity" => new[] { "OB_PROBE_UV" },
+                _ => Array.Empty<string>()
+            },
             scenes = new[] {path}, locationPathName = "OBMesh.apk",
             target = BuildTarget.Android, options = BuildOptions.None });
         Debug.Log($"[OBMeshBuild] {report.summary.result}, {report.summary.totalErrors} errors");

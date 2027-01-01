@@ -11,10 +11,11 @@ namespace TiltBrush.PicoSpatial
     internal sealed class RawRibbon : IFunctionCaller<int>
     {
 #if OB_PROBE_UV
+        public byte[] Attributes { get; set; }
         public int UVPhase { get; set; }
         [DllImport("obribbon")]
-        private static extern int OBUpdateMeshUV(int uid, IntPtr positions, int vertexCapacity,
-            IntPtr indices, int indexCapacity, int bind, int phase);
+        private static extern int OBUpdateMeshAttributes(int uid, IntPtr positions, int vertexCapacity,
+            IntPtr indices, int indexCapacity, int bind, int phase, IntPtr attributes);
 #else
         [DllImport("obribbon")]
         private static extern int OBUpdateMesh(int uid, IntPtr positions, int vertexCapacity,
@@ -52,6 +53,9 @@ namespace TiltBrush.PicoSpatial
         public int Run()
         {
             GCHandle vertices = default, indices = default;
+#if OB_PROBE_UV
+            GCHandle attributes = default;
+#endif
             try
             {
                 var uid = SpatialAdapterRuntime.Instance.GetUid(m_Filter.gameObject);
@@ -59,11 +63,19 @@ namespace TiltBrush.PicoSpatial
                 vertices = GCHandle.Alloc(m_Positions, GCHandleType.Pinned);
                 if (Completed == 0 || m_DynamicIndices)
                     indices = GCHandle.Alloc(m_Indices, GCHandleType.Pinned);
+#if OB_PROBE_UV
+                if (Attributes != null)
+                {
+                    if (Attributes.Length != 40 * m_Positions.Length)
+                        throw new ArgumentException("Invalid OBM3 attribute count");
+                    attributes = GCHandle.Alloc(Attributes, GCHandleType.Pinned);
+                }
+#endif
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
 #if OB_PROBE_UV
-                Error = OBUpdateMeshUV(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
+                Error = OBUpdateMeshAttributes(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
                     indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length,
-                    Completed == 0 ? 1 : 0, UVPhase);
+                    Completed == 0 ? 1 : 0, UVPhase, attributes.IsAllocated ? attributes.AddrOfPinnedObject() : IntPtr.Zero);
 #else
                 Error = OBUpdateMesh(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
                     indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length, Completed == 0 ? 1 : 0);
@@ -78,6 +90,9 @@ namespace TiltBrush.PicoSpatial
             }
             finally
             {
+#if OB_PROBE_UV
+                if (attributes.IsAllocated) attributes.Free();
+#endif
                 if (vertices.IsAllocated) vertices.Free();
                 if (indices.IsAllocated) indices.Free();
                 m_Pending = false;
