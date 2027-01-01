@@ -764,11 +764,14 @@ namespace TiltBrush
             string[] paths = entry.EditableBlocksPaths;
             var bytes = new byte[paths.Length][];
             var models = new Dictionary<byte[], Model>();
+            var created = new List<ModelWidget>();
+            int completed = 0;
             try
             {
                 // Preserve available payloads for a resave if any member fails to load.
                 ReadBlocksPayloads(file, paths, bytes);
                 if (entry.RawTransforms?.Length != paths.Length || entry.EditableVoxPaths != null ||
+                    entry.RawTransforms.Any(xf => !xf.IsFinite() || xf.scale == 0) ||
                     paths.Length == 0 || bytes.Any(data => data == null) ||
                     entry.Subtrees?.Any(subtree => !string.IsNullOrEmpty(subtree)) == true)
                     throw new InvalidDataException("Incomplete embedded Blocks widget index.");
@@ -783,11 +786,25 @@ namespace TiltBrush
                     model.LoadBlocks(data, new List<string>());
                 }
                 for (int i = 0; i < bytes.Length; i++)
-                    CreateEmbeddedWidget(models[bytes[i]], entry, i, blocks: true);
+                {
+                    CreateEmbeddedWidget(models[bytes[i]], entry, i, blocks: true, created: created);
+                    completed++;
+                }
                 return true;
             }
             catch (Exception ex)
             {
+                // The retained record includes every placement, including any we already showed.
+                for (int i = created.Count - 1; i >= 0; --i)
+                {
+                    var widget = created[i];
+                    if (widget == null) continue;
+                    if (i < completed)
+                        TiltMeterScript.m_Instance.AdjustMeterWithWidget(widget.GetTiltMeterCost(), up: false);
+                    widget.gameObject.SetActive(false);
+                    WidgetManager.m_Instance.UnregisterGrabWidget(widget.gameObject);
+                    Destroy(widget.gameObject);
+                }
                 entry.MissingBlocksBytes = bytes;
                 Debug.LogWarning($"[BlocksLoad] Cannot restore '{entry.FilePath}': {ex.Message}");
                 return false;

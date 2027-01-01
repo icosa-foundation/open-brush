@@ -1288,7 +1288,7 @@ namespace TiltBrush
         }
 
         private static void CreateEmbeddedWidget(Model model, TiltModels75 modelDatas, int i,
-            RuntimeVoxDocument vox = null, bool blocks = false)
+            RuntimeVoxDocument vox = null, bool blocks = false, List<ModelWidget> created = null)
         {
             bool pin = modelDatas.PinStates != null && i < modelDatas.PinStates.Length &&
                 modelDatas.PinStates[i];
@@ -1300,7 +1300,7 @@ namespace TiltBrush
                 ? modelDatas.Subtrees[i] : null;
             CreateModel(model, subtree, modelDatas.RawTransforms[i], pin,
                 isNonRawTransform: false, groupId, layerId,
-                editableDocument: vox, embeddedBlocks: blocks,
+                editableDocument: vox, embeddedBlocks: blocks, created: created,
                 blocksSnapshotOnly: modelDatas.BlocksSnapshots != null && i < modelDatas.BlocksSnapshots.Length &&
                     modelDatas.BlocksSnapshots[i],
                 widgetLink: modelDatas.WidgetLinks != null && i < modelDatas.WidgetLinks.Length
@@ -1453,9 +1453,10 @@ namespace TiltBrush
         static void CreateModel(Model model, string subtree, TrTransform xf, bool pin,
                                 bool isNonRawTransform, uint groupId, int layerId,
                                 string assetId = null, RuntimeVoxDocument editableDocument = null, WidgetLink widgetLink = null,
-                                bool embeddedBlocks = false, bool blocksSnapshotOnly = false)
+                                bool embeddedBlocks = false, bool blocksSnapshotOnly = false, List<ModelWidget> created = null)
         {
             var modelWidget = Instantiate(WidgetManager.m_Instance.ModelWidgetPrefab) as ModelWidget;
+            created?.Add(modelWidget);
             modelWidget.SetCanvas(App.Scene.GetOrCreateLayer(layerId));
             modelWidget.m_LoadingFromSketch = true;
             modelWidget.transform.localPosition = xf.translation;
@@ -1484,7 +1485,6 @@ namespace TiltBrush
             {
                 modelWidget.RestoreSignedWidgetSize(xf.scale);
             }
-            TiltMeterScript.m_Instance.AdjustMeterWithWidget(modelWidget.GetTiltMeterCost(), up: true);
             if (pin)
             {
                 modelWidget.PinFromSave();
@@ -1497,6 +1497,7 @@ namespace TiltBrush
             }
             modelWidget.Group = App.GroupManager.GetGroupFromId(groupId);
             widgetLink?.Attach(modelWidget);
+            TiltMeterScript.m_Instance.AdjustMeterWithWidget(modelWidget.GetTiltMeterCost(), up: true);
         }
 
         // Used when loading model assetIds from a serialized format (e.g. Tilt file).
