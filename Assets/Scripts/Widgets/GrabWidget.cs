@@ -604,7 +604,11 @@ namespace TiltBrush
             float newScale = newCanvas.Pose.scale;
             float originalWidgetSize = GetSignedWidgetSize();
             transform.parent = newCanvas.transform;
-            SetSignedWidgetSize(originalWidgetSize * originalScale / newScale);
+            float transferredSize = originalWidgetSize * originalScale / newScale;
+            if (this is MediaWidget media && transferredSize != 0 && float.IsFinite(transferredSize))
+                media.RestoreSignedWidgetSize(transferredSize);
+            else
+                SetSignedWidgetSize(transferredSize);
 
             // Set the canvas parent.
             if (m_NonScaleChild != null)
