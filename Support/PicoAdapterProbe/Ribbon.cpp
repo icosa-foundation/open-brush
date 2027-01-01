@@ -153,7 +153,7 @@ bool writeIndices(unsigned char* dst, unsigned long bytes, void* user) {
 extern "C" __attribute__((visibility("default")))
 #ifdef OB_PROBE_UV
 int OBUpdateMeshAttributes(int uid, const Vector* positions, unsigned vertices,
-                   const unsigned* topology, unsigned indices, int bind, int phase, const unsigned char* attributes) {
+                   const unsigned* topology, unsigned indices, int bind, int phase, const unsigned char* attributes, int additive) {
 #else
 int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
                  const unsigned* topology, unsigned indices, int bind) {
@@ -218,7 +218,7 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     model.setMesh(mesh);
 #ifdef OB_PROBE_UV
     logMaterial("after");
-    if (attributes) {
+    if (additive) {
         if (model.getMaterialCount() < 1) return -14;
         auto graph = ShaderGraphMaterial::castFromMaterial(model.getMaterial(0));
         if (!graph.isValid()) return -15;

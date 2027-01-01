@@ -1,6 +1,6 @@
 # Run against the isolated Mesh63 benchmark only. Never redistribute the output.
 param([Parameter(Mandatory)][string]$Project, [Parameter(Mandatory)][string]$Adapter,
-      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe, [switch]$GraphPathProbe, [switch]$FireProbe)
+      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe, [switch]$GraphPathProbe, [switch]$FireProbe, [switch]$WireProbe)
 $ErrorActionPreference = 'Stop'
 $Project = (Resolve-Path $Project).Path
 $Adapter = (Resolve-Path $Adapter).Path
@@ -27,9 +27,12 @@ if ($FireProbe) {
     $GraphPathProbe = $true
     Copy-Item "$PSScriptRoot/../../Builds/Fire.obmesh" "$Project/Assets/Resources/ProbeFire.bytes"
 }
+if ($WireProbe) {
+    Copy-Item "$PSScriptRoot/../../Builds/Wire.obmesh" "$Project/Assets/Resources/ProbeWire.bytes"
+}
 $defines = @()
 if ($VertexColorProbe -or $PackedUVProbe) { $defines += '-DOB_PROBE_COLOR' }
-if ($PackedUVProbe) { $defines += '-DOB_PROBE_UV' }
+if ($PackedUVProbe -or $WireProbe) { $defines += '-DOB_PROBE_UV' }
 & $compiler @defines --target=aarch64-linux-android29 -std=c++17 -shared -O3 -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -nostdlib++ `
     '-Wl,-z,defs,-z,max-page-size=16384' "$PSScriptRoot/Ribbon.cpp" "-L$libs" -lspatialadapter_backend -lspatial_pack_loader -llog -o "$work/libobribbon.so"
 if ($LASTEXITCODE) { throw 'Native probe link failed' }

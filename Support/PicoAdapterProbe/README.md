@@ -40,3 +40,8 @@ The native ABI declarations and application-to-UID-manager offset are specific t
 ## Blend and depth checks
 
 Set `OB_BLEND_PROBE=1` when building the additive Fire fixture. ProbeBlend places four red strips across black and blue backgrounds. From left to right these use alpha 1, alpha 0.5, additive 1 and additive 0.5. A cyan bar sits in front of all four. The reference strips go through PICO's shader converter without native blend overrides.
+## Indexed tube and surface controls
+
+1. Capture `OB_SPATIAL_BRUSH=Wire` with the main project's `TiltBrush.PicoStrokeCapture.Run`. Prepare the isolated probe with `-WireProbe`. Keep the shader fixtures installed to resolve the Paper maps.
+2. Build with `OB_PROBE_GRAPH=Wire` and run `CaptureGrowth.py --capture --inspect`. The captured Wire tube uses a lit material to test indexed geometry and shading. Wire normally uses an unlit material.
+3. Three identical quads below the tube use Paper's texture over a cyan backing. From left to right they use albedo, albedo with cutoff, and albedo with cutoff and a normal map.

@@ -11,11 +11,12 @@ namespace TiltBrush.PicoSpatial
     internal sealed class RawRibbon : IFunctionCaller<int>
     {
 #if OB_PROBE_UV
+        public bool Additive { get; set; }
         public byte[] Attributes { get; set; }
         public int UVPhase { get; set; }
         [DllImport("obribbon")]
         private static extern int OBUpdateMeshAttributes(int uid, IntPtr positions, int vertexCapacity,
-            IntPtr indices, int indexCapacity, int bind, int phase, IntPtr attributes);
+            IntPtr indices, int indexCapacity, int bind, int phase, IntPtr attributes, int additive);
 #else
         [DllImport("obribbon")]
         private static extern int OBUpdateMesh(int uid, IntPtr positions, int vertexCapacity,
@@ -75,7 +76,8 @@ namespace TiltBrush.PicoSpatial
 #if OB_PROBE_UV
                 Error = OBUpdateMeshAttributes(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
                     indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length,
-                    Completed == 0 ? 1 : 0, UVPhase, attributes.IsAllocated ? attributes.AddrOfPinnedObject() : IntPtr.Zero);
+                    Completed == 0 ? 1 : 0, UVPhase, attributes.IsAllocated ? attributes.AddrOfPinnedObject() : IntPtr.Zero,
+                    Additive ? 1 : 0);
 #else
                 Error = OBUpdateMesh(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
                     indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length, Completed == 0 ? 1 : 0);

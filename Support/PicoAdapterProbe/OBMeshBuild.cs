@@ -74,7 +74,9 @@ public static class OBMeshBuild
         string path = SceneManager.GetActiveScene().path;
         if (!path.Contains("PicoMeshBenchmark")) throw new Exception($"Scene {path}");
         var graph = Environment.GetEnvironmentVariable("OB_PROBE_GRAPH");
-        if (!string.IsNullOrEmpty(graph))
+        if (graph == "Wire")
+            ProbeBlend.AddSurfaceControls(GameObject.Find("Ribbon target").GetComponent<MeshRenderer>());
+        else if (!string.IsNullOrEmpty(graph))
         {
             var shader = AssetDatabase.LoadAssetAtPath<Shader>($"Assets/ProbeVariants/{graph}.shadergraph");
             if (!shader || ShaderUtil.ShaderHasError(shader))
@@ -118,6 +120,7 @@ public static class OBMeshBuild
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             extraScriptingDefines = graph switch
             {
+                "Wire" => new[] { "OB_PROBE_UV", "OB_PROBE_WIRE" },
                 "Probe_Fire" => new[] { "OB_PROBE_UV", "OB_PROBE_FIRE" },
                 "Packed_Electricity" or "Control_Electricity" or "Opaque_Electricity" => new[] { "OB_PROBE_UV" },
                 _ => Array.Empty<string>()
