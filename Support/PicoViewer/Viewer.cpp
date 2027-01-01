@@ -5,6 +5,7 @@
 #define OB_TWO_VOLUMES
 #define OB_SKETCHBOOK
 #include "../PicoAdapterProbe/Ribbon.cpp"
+#include "ViewerScene.h"
 
 extern "C" {
 int InitializeSession(const char*);
@@ -38,7 +39,10 @@ int OBShowSketch(const Vector* points, const unsigned char* colors, int vertices
     if (!loaded) {
         report("activity", SetDefaultActivityName("com.unity3d.player.SpatialAdapterPlayerActivity"));
         // Two fixed nodes in the adapter template: camera (0) and model (1).
-        loaded = !report("scene", LoadScene("asset://SpatialAdapterExport/Assets/Scenes/Viewer.unity.glb"));
+        // LoadScene can return success for a missing bundle key.
+        int code = report("scene", LoadScene(OB_VIEWER_SCENE));
+        const auto* manager = reinterpret_cast<const SceneGraphProxy::UidManager*>(application + 0x110);
+        loaded = !code && report("model count", manager->getSize()) == 2;
     }
     int result = loaded ? OBUpdateMeshAttributes(1, points, vertices, triangles, indices,
                                                  1, 0, colors, 0) : -24;

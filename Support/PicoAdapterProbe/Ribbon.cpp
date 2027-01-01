@@ -173,7 +173,7 @@ Java_com_unity3d_player_SecondVolumeActivity_unbindVolume(JNIEnv*, jobject activ
 #endif
 
 struct SceneGraphProxy {
-    struct UidManager { SceneEntity getSceneEntity(int) const; };
+    struct UidManager { unsigned long getSize() const; SceneEntity getSceneEntity(int) const; };
 };
 extern "C" unsigned char application[] asm("_ZZN25SpatialAdapterApplication3getEvE17clientApplication");
 

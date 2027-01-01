@@ -46,7 +46,11 @@ if (!$text.Contains($needle)) { throw 'Missing dependencies section' }
 [IO.File]::WriteAllText($build, $text.Replace($needle, "$needle`n    implementation(name: 'SpatialAdapterBackend', ext:'aar')"))
 $scenes = "$main/assets/SpatialAdapterExport/Assets/Scenes"
 New-Item -ItemType Directory -Force $scenes | Out-Null
-Copy-Item $scene[0].FullName "$scenes/Viewer.unity.glb"
+# The SDK resolves the original scene path inside the compiled bundle.
+$name = $scene[0].Name
+if ($name -notmatch '^[a-zA-Z0-9_ -]+\.unity\.glb$') { throw 'Unsupported template name' }
+Copy-Item $scene[0].FullName $scenes
+[IO.File]::WriteAllText("$dest/ViewerScene.h", ('#define OB_VIEWER_SCENE "asset://SpatialAdapterExport/Assets/Scenes/{0}"' -f $name))
 Copy-Item "$assets/Assets/Scenes/Viewer.mat.glb" $scenes
 Copy-Item "$assets/SpatialAssetBundle.bundle" "$main/assets/SpatialAdapterExport"
 Copy-Item "$src/SpatialAdapterPlayerActivity.java","$src/../PicoAdapterProbe/SecondVolumeActivity.java" "$main/java/com/unity3d/player/"
@@ -95,7 +99,7 @@ $xr = 'unityLibrary/xrmanifest.androidlib/AndroidManifest.xml'
 $libs = "$TemplateProject/AdapterProbe/jni/arm64-v8a"
 $output = "$main/jniLibs/arm64-v8a/libobribbon.so"
 $compiler="$AndroidPlayer/NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe"
-& $compiler --target=aarch64-linux-android29 -std=c++17 -shared -O3 -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -nostdlib++ '-Wl,-z,defs,-z,max-page-size=16384' "$src/Viewer.cpp" "-L$libs" -lspatialadapter_backend -lspatial_pack_loader -llog -o "$output"
+& $compiler "-I$dest" --target=aarch64-linux-android29 -std=c++17 -shared -O3 -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -nostdlib++ '-Wl,-z,defs,-z,max-page-size=16384' "$src/Viewer.cpp" "-L$libs" -lspatialadapter_backend -lspatial_pack_loader -llog -o "$output"
 if ($LASTEXITCODE) { throw 'Viewer native build failed' }
 $env:JAVA_HOME = "$AndroidPlayer/OpenJDK"
 $env:ANDROID_HOME = "$AndroidPlayer/SDK"
