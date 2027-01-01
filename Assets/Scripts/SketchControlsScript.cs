@@ -4502,7 +4502,7 @@ namespace TiltBrush
             else
             {
                 // If we have no strokes, just use the aggregates bounding boxes of the blocks models.
-                var models = m_WidgetManager.ModelWidgets.ToArray();
+                var models = m_WidgetManager.ModelWidgets.Concat(m_WidgetManager.EditableModelWidgets).ToArray();
                 // we should always have models to get here, but just in case...
                 if (models.Length > 0)
                 {
