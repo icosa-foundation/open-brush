@@ -192,9 +192,9 @@ namespace TiltBrush
             clone.ImageColor = m_ImageColor;
             HierarchyUtils.RecursivelySetLayer(clone.transform, gameObject.layer);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(clone.GetTiltMeterCost(), up: true);
-            clone.CloneInitialMaterials(this);
             clone.TwoSided = TwoSided;
             clone.BlendMode = m_BlendMode;
+            clone.CloneInitialMaterials(this);
             clone.SetAspectRatioOverride(m_AspectRatioOverride);
             clone.TrySetCanvasKeywordsFromObject(transform);
             if (ExtrusionDepth > 0) { clone.SetExtrusion(ExtrusionDepth, ExtrusionColor); }
