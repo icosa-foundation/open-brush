@@ -1,0 +1,8 @@
+{
+  "name": "com.icosa.open-blocks",
+  "displayName": "Open Blocks Geometry",
+  "version": "0.1.0",
+  "unity": "6000.0",
+  "description": "Open Blocks polygon geometry and native model serialization.",
+  "license": "Apache-2.0"
+}

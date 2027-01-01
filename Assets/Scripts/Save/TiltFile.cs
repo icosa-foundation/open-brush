@@ -168,8 +168,8 @@ namespace TiltBrush
                 }
                 else
                 {
-                    Directory.CreateDirectory(m_temporaryPath);
                     string fullPath = Path.Combine(m_temporaryPath, subfileName);
+                    Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
                     return new FileStream(fullPath, FileMode.Create, FileAccess.Write);
                 }
             }
@@ -247,13 +247,15 @@ namespace TiltBrush
 
             private static void RecursiveUnsetReadOnly(string directory)
             {
-                foreach (string sub in Directory.GetFiles(directory))
+                // GetFiles and GetDirectories already include the supplied directory,
+                // even when the sketch path is relative.
+                foreach (string file in Directory.GetFiles(directory))
                 {
-                    File.SetAttributes(Path.Combine(directory, sub), FileAttributes.Normal);
+                    File.SetAttributes(file, FileAttributes.Normal);
                 }
-                foreach (string sub in Directory.GetDirectories(directory))
+                foreach (string child in Directory.GetDirectories(directory))
                 {
-                    RecursiveUnsetReadOnly(Path.Combine(directory, sub));
+                    RecursiveUnsetReadOnly(child);
                 }
             }
         }
@@ -313,6 +315,11 @@ namespace TiltBrush
             }
             catch (FileNotFoundException)
             {
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // A missing payload folder is equivalent to a missing ZIP entry.
                 return null;
             }
         }

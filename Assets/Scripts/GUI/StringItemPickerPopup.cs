@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace TiltBrush
@@ -21,8 +22,18 @@ namespace TiltBrush
     public class StringItemPickerPopup : PagingPopUpWindow
     {
         [NonSerialized] public int ActiveItemIndex;
-        [NonSerialized] public OpenListPickerPopupButton m_OpenerButton;
-        protected override int m_DataCount => m_OpenerButton != null ? m_OpenerButton.m_Items.Count : 0;
+        private IReadOnlyList<string> m_Items;
+        private Action<int> m_OnSelected;
+        protected override int m_DataCount => m_Items?.Count ?? 0;
+
+        internal void Configure(IReadOnlyList<string> items, int selected, Action<int> onSelected)
+        {
+            m_Items = items;
+            m_OnSelected = onSelected;
+            ActiveItemIndex = selected;
+            m_RequestedPageIndex = Mathf.Max(0, selected) / m_IconCountNavPage;
+            RefreshPage();
+        }
 
         protected override void InitIcon(ImageIcon icon)
         {
@@ -32,9 +43,9 @@ namespace TiltBrush
         protected override void RefreshIcon(ImageIcon icon, int iconIndex)
         {
             var itemButton = icon.m_IconScript as StringPickerItemButton;
-            string text = m_OpenerButton?.m_Items[iconIndex];
+            string text = m_Items[iconIndex];
             itemButton.SetPreset(null, text, iconIndex);
-            itemButton.SetButtonSelected(false);
+            itemButton.SetButtonSelected(iconIndex == ActiveItemIndex);
             itemButton.m_OnItemSelected = OnItemSelected;
         }
 
@@ -44,7 +55,7 @@ namespace TiltBrush
             ActiveItemIndex = itemIndex;
             var iconButton = m_Icons[iconIndexInPage].m_IconScript;
             iconButton.SetButtonSelected(true);
-            m_OpenerButton.OnItemSelected(itemIndex);
+            m_OnSelected(itemIndex);
             RequestClose();
         }
 
@@ -59,11 +70,6 @@ namespace TiltBrush
             }
 
             base.Init(rParent, sText);
-
-            // Set active icon
-            int activeIconIndex = ActiveItemIndex % m_IconCountNavPage;
-            var iconButton = m_Icons[activeIconIndex].m_IconScript;
-            iconButton.SetButtonSelected(true);
         }
     }
 } // namespace TiltBrush

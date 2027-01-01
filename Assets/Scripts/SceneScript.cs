@@ -201,6 +201,7 @@ namespace TiltBrush
             m_LayerCanvases = new List<CanvasScript>();
             m_DeletedLayers = new HashSet<int>();
             m_ActiveCanvas = MainCanvas;
+            if (m_MainCanvas != null) m_MainCanvas.PaletteState = null;
             if (notify) App.Scene.LayerCanvasesUpdate?.Invoke();
         }
 

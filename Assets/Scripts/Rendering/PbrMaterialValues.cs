@@ -10,6 +10,9 @@ namespace TiltBrush
     {
         public bool Unlit { get; set; }
         public bool Transparent { get; set; }
+        // An explicit false distinguishes a new single-sided finish from a legacy material.
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Include)]
+        public bool TwoSided { get; set; }
         public float Metallic { get; set; }
         public float Smoothness { get; set; } = .5f;
         public float Opacity { get; set; } = 1f;

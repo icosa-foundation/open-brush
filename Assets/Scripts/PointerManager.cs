@@ -2139,12 +2139,13 @@ namespace TiltBrush
 
         // Volumetric tools need the actual reflection, before the extra handedness
         // fix used to orient stroke brushes. Preserve the same mirror frame/scale.
-        internal void GetVoxelSymmetryMatrices(TrTransform primaryPose_GS, List<Matrix4x4> matrices)
+        internal void GetGeometrySymmetryMatrices(List<Matrix4x4> matrices)
         {
             matrices.Clear();
             if (m_CurrentSymmetryMode == SymmetryMode.MultiMirror && m_CustomMirrorMatrices.Count > 0)
             {
-                var center = m_SymmetryLockedToController ? primaryPose_GS : TrTransform.FromTransform(m_SymmetryWidget);
+                var center = TrTransform.FromTransform(m_SymmetryLockedToController
+                    ? InputManager.Brush.Geometry.ToolAttachPoint : m_SymmetryWidget);
                 var toWorld = center.ToMatrix4x4();
                 var fromWorld = center.inverse.ToMatrix4x4();
                 foreach (var matrix in m_CustomMirrorMatrices)

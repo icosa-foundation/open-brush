@@ -403,8 +403,37 @@ namespace TiltBrush
             return Mathf.Clamp01(value.y / ButtonTimerThreshold);
         }
 
+        private int m_DuplicateFrame = -2;
+
+        // Controller materials can update before the tool samples this frame.
+        internal float DuplicateHoldProgress => m_DuplicateFrame >= Time.frameCount - 1 &&
+            m_LastHeldInput == GetCommandHoldInput(SketchCommands.DuplicateSelection)
+            ? GetCommandHoldProgress() : 0;
+
+        // Hover and grab can both poll the same hand in one frame. Only a new
+        // press on this controller can start a hold, even if a previous grab
+        // stopped polling before the button was released.
+        internal bool DuplicateSelectionHeld()
+        {
+            int frame = Time.frameCount;
+            if (m_DuplicateFrame == frame) return false;
+            const SketchCommands command = SketchCommands.DuplicateSelection;
+            var input = GetCommandHoldInput(command);
+            if (!input.HasValue) return false;
+            if (GetCommandDown(command))
+            {
+                m_InputHoldTimers[input.Value] = Vector2.zero;
+            }
+            else if (m_DuplicateFrame != frame - 1 || m_LastHeldInput != input)
+            {
+                return false;
+            }
+            m_DuplicateFrame = frame;
+            return UpdateCommandHold(input.Value, clearOnRelease: true);
+        }
+
         /// Returns true if the given button was held longer than the long-press threshold.
-        private bool UpdateCommandHold(VrInput input)
+        private bool UpdateCommandHold(VrInput input, bool clearOnRelease = false)
         {
             bool active = GetVrInput(input);
 
@@ -415,6 +444,7 @@ namespace TiltBrush
 
             if (!active)
             {
+                if (clearOnRelease && m_LastHeldInput == input) m_LastHeldInput = null;
                 m_InputHoldTimers[input] = Vector2.zero;
                 return false;
             }

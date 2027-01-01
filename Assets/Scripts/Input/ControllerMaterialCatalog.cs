@@ -213,11 +213,14 @@ namespace TiltBrush
         public void Assign(Renderer renderer, Material catalogMat)
             => GetMaterialCache(renderer).AssignMaterial(catalogMat);
 
-        public void AssignModeIcon(Renderer renderer, Material catalogMat, Texture2D icon)
+        public void AssignModeIcon(Renderer renderer, Material catalogMat, Texture2D icon, bool padded = false)
         {
             GetMaterialCache(renderer).AssignMaterial(catalogMat, forModeIcon: true);
             // SelectionToggle samples _MainTex; _EmissionMap is not a shader property.
-            renderer.material.SetTexture("_MainTex", icon != null ? icon : catalogMat.mainTexture);
+            var material = renderer.material;
+            material.SetTexture("_MainTex", icon != null ? icon : catalogMat.mainTexture);
+            // Other tools reuse this instance and need the stock toggle layout.
+            material.SetFloat("_PaddedIcon", padded && icon != null ? 1f : 0f);
         }
 
         private static MaterialCache GetMaterialCache(Renderer renderer)

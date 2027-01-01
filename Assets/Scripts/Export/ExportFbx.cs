@@ -242,7 +242,7 @@ namespace TiltBrush
             // If these aren't unique, either FBX or Unity will uniquify them for us -- not sure which.
             // So roll payload.id into the name.
             FbxNode fbxNode = FbxNode.Create(G.m_manager, payload.nodeName);
-            fbxNode.SetLocalTransform(payload.xform);
+            fbxNode.SetLocalTransform(payload.xform, payload is ModelMeshPayload model && model.hasIndependentAxisScale);
             fbxNode.SetNodeAttribute(G.GetOrCreateFbxMesh(payload));
             fbxNode.AddMaterial(G.GetOrCreateFbxMaterial(
                                     payload.MeshNamespace, payload.exportableMaterial));
@@ -258,7 +258,7 @@ namespace TiltBrush
             // If these aren't unique, either FBX or Unity will uniquify them for us -- not sure which.
             // So roll payload.id into the name.
             FbxNode fbxNode = FbxNode.Create(G.m_manager, payload.nodeName);
-            fbxNode.SetLocalTransform(payload.localXform);
+            fbxNode.SetLocalTransform(payload.localXform, payload.hasIndependentAxisScale);
             fbxNode.SetNodeAttribute(G.GetOrCreateFbxMesh(payload));
             fbxNode.AddMaterial(G.GetOrCreateFbxMaterial(
                                     payload.MeshNamespace, payload.exportableMaterial));
@@ -445,9 +445,23 @@ namespace TiltBrush
             node.LclScaling.Set(new FbxDouble3(xf.scale, xf.scale, xf.scale));
         }
 
-        static void SetLocalTransform(this FbxNode node, Matrix4x4 xf)
+        static void SetLocalTransform(this FbxNode node, Matrix4x4 xf, bool independentAxisScale = false)
         {
-            node.SetLocalTransform(TrTransform.FromMatrix4x4(xf));
+            if (!independentAxisScale)
+            {
+                node.SetLocalTransform(TrTransform.FromMatrix4x4(xf));
+                return;
+            }
+
+            Vector3 position = xf.GetColumn(3);
+            Vector3 right = xf.GetColumn(0);
+            Vector3 up = xf.GetColumn(1);
+            Vector3 forward = xf.GetColumn(2);
+            float sign = Mathf.Sign(xf.determinant);
+            var rotation = Quaternion.LookRotation(sign * forward, sign * up);
+            node.LclTranslation.Set(new FbxDouble3(position.x, position.y, position.z));
+            node.LclRotation.Set(XYZEulerFromQuaternion(rotation));
+            node.LclScaling.Set(new FbxDouble3(sign * right.magnitude, sign * up.magnitude, sign * forward.magnitude));
         }
 
         // outputFile must be a full path.
@@ -487,7 +501,7 @@ namespace TiltBrush
                 else
                 {
                     FbxNode parentNode = FbxNode.Create(G.m_manager, rootNodeName);
-                    parentNode.SetLocalTransform(first.parentXform);
+                    parentNode.SetLocalTransform(first.parentXform, first.hasIndependentAxisScale);
                     parentParentNode.AddChild(parentNode);
                     foreach (var modelMeshPayload in modelMeshPayloads)
                     {

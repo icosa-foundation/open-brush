@@ -59,12 +59,10 @@ namespace TiltBrush
                 ResetState();
             }
 
-            var popup = panel.PanelPopUp as StringItemPickerPopup;
+            var popup = panel?.PanelPopUp as StringItemPickerPopup;
             if (popup != null)
             {
-                popup.ActiveItemIndex = ItemIndex;
-                popup.m_OpenerButton = this;
-                popup.RefreshPage();
+                popup.Configure(m_Items, ItemIndex, OnItemSelected);
             }
         }
 

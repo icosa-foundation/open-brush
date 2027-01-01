@@ -208,6 +208,10 @@ namespace TiltBrush
             else
             {
                 m_CurrentButtonTexture = rTexture;
+#if UNITY_EDITOR
+                // Both the texture and aspect updates instantiate a renderer material.
+                if (!Application.IsPlaying(gameObject)) { return; }
+#endif
                 if (ButtonRenderer != null)
                 {
                     ButtonRenderer.material.mainTexture = rTexture;

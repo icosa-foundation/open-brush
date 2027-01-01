@@ -106,16 +106,22 @@ namespace TiltBrush
         private bool m_HasCustomLights;
 
         private bool m_LoadingCustomEnvironment;
+        private bool? m_MaquetteFloorVisible;
+        private bool m_RefreshMaquetteSky;
+        private GameObject m_MaquetteFloor;
+        private Material m_MaquetteFloorMaterial;
         private Color m_CustomFogColor;
         private float m_CustomFogDensity;
         private float m_CustomReflectionIntensity;
         private Color m_SkyColorA;
         private Color m_SkyColorB;
+        private Color? m_SkyHorizonColor;
         private Quaternion m_GradientSkew = Quaternion.identity;
 
         private bool m_FadingOutGradient;
         private Color m_FadingSkyColorA;
         private Color m_FadingSkyColorB;
+        private Color? m_FadingHorizonColor;
 
         private bool m_InGradient;
 
@@ -170,6 +176,22 @@ namespace TiltBrush
                 RenderSettings.skybox.SetColor("_ColorB", value);
                 TriggerSkyboxChanged();
             }
+        }
+
+        // An absent horizon preserves the original two-colour rendering exactly.
+        public Color SkyColorMiddle => m_SkyHorizonColor ?? Color.Lerp(m_SkyColorA, m_SkyColorB, .5f);
+
+        public Color? SkyHorizonColor
+        {
+            get => m_SkyHorizonColor;
+            set { m_SkyHorizonColor = value; TriggerSkyboxChanged(); }
+        }
+
+        public void ApplySkyHorizon(Material material, float fade = 1)
+        {
+            if (material == null || !material.HasProperty("_UseHorizon")) { return; }
+            material.SetFloat("_UseHorizon", m_SkyHorizonColor.HasValue ? 1 : 0);
+            material.SetColor("_ColorMiddle", Color.Lerp(Color.black, SkyColorMiddle, fade));
         }
 
         public Color FogColor
@@ -407,6 +429,8 @@ namespace TiltBrush
 
         private void OnDestroy()
         {
+            if (m_MaquetteFloor != null) Destroy(m_MaquetteFloor);
+            if (m_MaquetteFloorMaterial != null) Destroy(m_MaquetteFloorMaterial);
             if (m_CustomSkyboxMaterial != null)
             {
                 Destroy(m_CustomSkyboxMaterial);
@@ -451,8 +475,9 @@ namespace TiltBrush
                     m_CurrentEnvironment.m_SkyboxColorA != m_SkyColorA ||
                     m_CurrentEnvironment.m_SkyboxColorB != m_SkyColorB ||
                     m_GradientSkew != Quaternion.identity ||
+                    m_SkyHorizonColor.HasValue ||
                     HasCustomSkybox();
-                return skyboxChanged ||
+                return m_MaquetteFloorVisible.HasValue || skyboxChanged ||
                     m_CurrentEnvironment.m_RenderSettings.m_FogColor != RenderSettings.fogColor ||
                     m_CurrentEnvironment.m_RenderSettings.m_FogDensity != FogDensity ||
                     m_CurrentEnvironment.m_RenderSettings.m_ReflectionIntensity != RenderSettings.reflectionIntensity;
@@ -507,15 +532,23 @@ namespace TiltBrush
         public void SetCustomEnvironment(CustomEnvironment custom, Environment env)
         {
             m_LoadingCustomEnvironment = true;
+            m_MaquetteFloorVisible = custom.MaquetteFloorVisible;
             m_CustomFogColor = (Color)custom.FogColor;
             m_CustomFogDensity = custom.FogDensity;
             m_CustomReflectionIntensity = custom.ReflectionIntensity;
 
             bool hasCustomGradient = custom.GradientColors != null;
+            m_SkyHorizonColor = null;
             if (hasCustomGradient)
             {
                 m_SkyColorA = custom.GradientColors[0];
                 m_SkyColorB = custom.GradientColors[1];
+                if (custom.GradientColorsHdr != null && custom.GradientColorsHdr.Length == 3)
+                {
+                    m_SkyColorA = custom.GradientColorsHdr[0];
+                    m_SkyHorizonColor = custom.GradientColorsHdr[1];
+                    m_SkyColorB = custom.GradientColorsHdr[2];
+                }
                 m_GradientSkew = custom.GradientSkew;
             }
             else
@@ -531,6 +564,8 @@ namespace TiltBrush
 
         public void UpdateReflectionIntensity()
         {
+            // The captured sky still contributes in scenes with the sun switched off.
+            if (m_MaquetteFloorVisible.HasValue) return;
             float h, s, v1, v2;
             Color.RGBToHSV(App.Scene.GetLight(0).color, out h, out s, out v1);
             if (v1 < m_ReflectionIntensityFallOff)
@@ -575,6 +610,13 @@ namespace TiltBrush
                 RenderSettings.skybox.SetColor("_Tint", m_InterimValues.m_SkyboxTint);
                 RenderSettings.skybox.SetColor("_ColorA", Color.Lerp(m_FadingSkyColorA, Color.black, m_TransitionValue));
                 RenderSettings.skybox.SetColor("_ColorB", Color.Lerp(m_FadingSkyColorB, Color.black, m_TransitionValue));
+                if (RenderSettings.skybox.HasProperty("_UseHorizon"))
+                {
+                    RenderSettings.skybox.SetFloat("_UseHorizon", m_FadingHorizonColor.HasValue ? 1 : 0);
+                    RenderSettings.skybox.SetColor("_ColorMiddle", Color.Lerp(
+                        m_FadingHorizonColor ?? Color.Lerp(m_FadingSkyColorA, m_FadingSkyColorB, .5f),
+                        Color.black, m_TransitionValue));
+                }
             }
 
             //fade out lights
@@ -629,7 +671,12 @@ namespace TiltBrush
             CreateEnvironment(rDesired);
 
             // Set the reflection cubemap
-            RenderSettings.customReflection = rDesired.m_ReflectionCubemap;
+            // Maquette captures its sky rather than using a fixed environment map.
+            // Use Unity's default sky reflection so this also works on quality levels
+            // which disable real-time reflection probes.
+            RenderSettings.defaultReflectionMode = m_MaquetteFloorVisible.HasValue
+                ? DefaultReflectionMode.Skybox : DefaultReflectionMode.Custom;
+            RenderSettings.customReflection = m_MaquetteFloorVisible.HasValue ? null : rDesired.m_ReflectionCubemap;
             if (!m_LoadingCustomEnvironment)
             {
                 if (rDesired.m_SkyboxCubemap)
@@ -703,6 +750,10 @@ namespace TiltBrush
             {
                 rDesired.m_AmbientColor = LightsControlScript.m_Instance.m_EnvLights[0].color;
             }
+            else if (m_MaquetteFloorVisible.HasValue)
+            {
+                rDesired.m_AmbientColor = new Color(.30f, .30f, .30f);
+            }
 
             if (m_SkipFade)
             {
@@ -720,7 +771,8 @@ namespace TiltBrush
             m_InterimValues.m_FogColor = Color.Lerp(m_CurrentValues.m_FogColor,
                 m_LoadingCustomEnvironment ? m_CustomFogColor : rDesired.m_FogColor, m_TransitionValue);
             m_InterimValues.m_ReflectionIntensity = Mathf.Lerp(m_CurrentValues.m_ReflectionIntensity,
-                m_LoadingCustomEnvironment ? m_CustomReflectionIntensity : rDesired.m_ReflectionIntensity, m_TransitionValue);
+                m_LoadingCustomEnvironment ? m_CustomReflectionIntensity :
+                    (m_MaquetteFloorVisible.HasValue ? 1f : rDesired.m_ReflectionIntensity), m_TransitionValue);
             m_InterimValues.m_SkyboxTint = Color.Lerp(m_CurrentValues.m_SkyboxTint, rDesired.m_SkyboxTint, m_TransitionValue);
 
             //fade in lights
@@ -738,6 +790,7 @@ namespace TiltBrush
                 RenderSettings.skybox.SetColor("_Tint", m_InterimValues.m_SkyboxTint);
                 RenderSettings.skybox.SetColor("_ColorA", Color.Lerp(Color.black, m_SkyColorA, m_TransitionValue));
                 RenderSettings.skybox.SetColor("_ColorB", Color.Lerp(Color.black, m_SkyColorB, m_TransitionValue));
+                ApplySkyHorizon(RenderSettings.skybox, m_TransitionValue);
             }
 
             if (m_TransitionValue >= 1.0f)
@@ -749,6 +802,7 @@ namespace TiltBrush
                 {
                     RenderSettings.skybox.SetColor("_ColorA", m_SkyColorA);
                     RenderSettings.skybox.SetColor("_ColorB", m_SkyColorB);
+                    ApplySkyHorizon(RenderSettings.skybox);
                 }
                 m_LoadingCustomEnvironment = false;
                 m_CurrentEnvironment = m_DesiredEnvironment;
@@ -795,7 +849,6 @@ namespace TiltBrush
                 RenderSettings.fogColor = m_InterimValues.m_FogColor;
                 RenderSettings.fogMode = m_InterimValues.m_FogMode;
                 RenderSettings.reflectionIntensity = m_InterimValues.m_ReflectionIntensity;
-                RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
 
                 // Set our lights
                 for (int i = 0; i < m_TransitionLights.Count; ++i)
@@ -820,6 +873,15 @@ namespace TiltBrush
 
                 if (m_CurrentState == TransitionState.Scene)
                 {
+                    if (m_MaquetteFloorVisible.HasValue && !HasCustomSkybox())
+                    {
+                        // The Maquette application supplies these three ambient levels.
+                        // Its project gradient is the visible sky, independent of ambient light.
+                        RenderSettings.ambientMode = AmbientMode.Trilight;
+                        RenderSettings.ambientEquatorColor = new Color(.25f, .25f, .25f);
+                        RenderSettings.ambientGroundColor = new Color(.40f, .40f, .40f);
+                        m_RefreshMaquetteSky = true;
+                    }
                     // Update the state of lights and environment upon completion of fade to scene.
                     PanelManager.m_Instance.ExecuteOnPanel<LightsPanel>(x => x.Refresh());
                 }
@@ -830,6 +892,12 @@ namespace TiltBrush
                 FogDensity = FogDensity;
             }
 
+            // Coalesce the three colour and orientation changes into one sky capture.
+            if (m_RefreshMaquetteSky && !IsTransitioning)
+            {
+                m_RefreshMaquetteSky = false;
+                if (m_MaquetteFloorVisible.HasValue) DynamicGI.UpdateEnvironment();
+            }
             UpdateEnvironment();
         }
 
@@ -866,14 +934,45 @@ namespace TiltBrush
             }
         }
 
+        // Maquette uses 30 by 30 one-metre tiles and a small origin ring.
+        // Draw both on one quad without making a selectable object or collider.
+        private void SetMaquetteFloor(bool visible)
+        {
+            if (visible && m_MaquetteFloor == null)
+            {
+                var shader = Resources.Load<Shader>("Shaders/MaquetteFloor");
+                if (shader == null)
+                {
+                    Debug.LogError("[MaquetteFloor] Missing floor shader");
+                    return;
+                }
+                m_MaquetteFloorMaterial = new Material(shader);
+                m_MaquetteFloor = new GameObject("Maquette Floor");
+                var floor = m_MaquetteFloor.transform;
+                floor.SetParent(App.Scene.transform, false);
+                floor.localRotation = Quaternion.Euler(90, 0, 0);
+                floor.localScale = Vector3.one * (30 * App.METERS_TO_UNITS);
+                m_MaquetteFloor.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                var renderer = m_MaquetteFloor.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = m_MaquetteFloorMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.lightProbeUsage = LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+            if (m_MaquetteFloor != null) m_MaquetteFloor.SetActive(visible);
+        }
+
         void CreateEnvironment(Environment.RenderSettingsLite env)
         {
+            SetMaquetteFloor(m_MaquetteFloorVisible == true);
             //change lightning environment if requested is different from current
-            if (m_RoomGeometryName != env.m_EnvironmentPrefab)
+            string prefab = m_MaquetteFloorVisible.HasValue ? null : env.m_EnvironmentPrefab;
+            if (m_RoomGeometryName != prefab)
             {
                 Destroy(m_RoomGeometry);
                 Destroy(m_RoomReverbZone);
-                GameObject rNewEnvironment = Resources.Load<GameObject>(env.m_EnvironmentPrefab);
+                GameObject rNewEnvironment = prefab == null ? null : Resources.Load<GameObject>(prefab);
                 if (rNewEnvironment != null)
                 {
                     m_RoomGeometry = Instantiate(rNewEnvironment);
@@ -912,7 +1011,7 @@ namespace TiltBrush
                 System.Console.WriteLine("Setenv: Unload 1");
                 Resources.UnloadUnusedAssets();
                 System.Console.WriteLine("Setenv: Unload 2");
-                m_RoomGeometryName = env.m_EnvironmentPrefab;
+                m_RoomGeometryName = prefab;
             }
         }
 
@@ -921,6 +1020,7 @@ namespace TiltBrush
             m_FadingOutGradient = m_InGradient;
             m_FadingSkyColorA = m_SkyColorA;
             m_FadingSkyColorB = m_SkyColorB;
+            m_FadingHorizonColor = m_SkyHorizonColor;
         }
 
         /// If forceTransition, perform the fade-to-black-and-back even if the
@@ -931,7 +1031,8 @@ namespace TiltBrush
             bool forceTransition = false,
             bool keepSceneTransform = false,
             bool hasCustomLights = false,
-            bool skipFade = false)
+            bool skipFade = false,
+            bool? maquetteFloorVisible = null)
         {
             m_SkipFade = skipFade;
             if (m_RequestInstantSceneSwitch > 0)
@@ -960,11 +1061,13 @@ namespace TiltBrush
 
                 if (!m_LoadingCustomEnvironment)
                 {
+                    m_MaquetteFloorVisible = maquetteFloorVisible;
                     InGradient = (CurrentEnvironment == null) ? false :
                         (env.m_RenderSettings.m_SkyboxCubemap == null);
                     m_CustomFogColor = env.m_RenderSettings.m_FogColor;
                     m_SkyColorA = env.m_SkyboxColorA;
                     m_SkyColorB = env.m_SkyboxColorB;
+                    m_SkyHorizonColor = null;
                     m_GradientSkew = Quaternion.identity;
                     m_CustomSkyboxTextureName = null;
                     ++m_CustomSkyboxLoadVersion;
@@ -1038,6 +1141,7 @@ namespace TiltBrush
             {
                 RenderSettings.skybox.SetColor("_ColorA", m_SkyColorA);
                 RenderSettings.skybox.SetColor("_ColorB", m_SkyColorB);
+                ApplySkyHorizon(RenderSettings.skybox);
             }
             RenderSettings.skybox.SetVector("_GradientDirection", Vector3.up);
             RenderSettings.fog = true;
@@ -1053,9 +1157,12 @@ namespace TiltBrush
                         GradientColors = m_InGradient ?
                             new[] { (Color32)m_SkyColorA, (Color32)m_SkyColorB } : null,
                         GradientSkew = m_GradientSkew,
+                        GradientColorsHdr = m_InGradient && m_SkyHorizonColor.HasValue ?
+                            new[] { m_SkyColorA, m_SkyHorizonColor.Value, m_SkyColorB } : null,
                         FogColor = (Color32)RenderSettings.fogColor,
                         FogDensity = SceneSettings.m_Instance.FogDensity,
                         ReflectionIntensity = RenderSettings.reflectionIntensity,
+                        MaquetteFloorVisible = m_MaquetteFloorVisible,
                         Skybox = m_CustomSkyboxTextureName
                     };
             }
@@ -1069,6 +1176,8 @@ namespace TiltBrush
                     return m_SkyColorA;
                 case BackdropButton.ColorMode.SkyColorB:
                     return m_SkyColorB;
+                case BackdropButton.ColorMode.SkyColorMiddle:
+                    return SkyColorMiddle;
                 case BackdropButton.ColorMode.Fog:
                     return m_CustomFogColor;
             }
@@ -1094,6 +1203,8 @@ namespace TiltBrush
 
         void TriggerSkyboxChanged()
         {
+            if (m_MaquetteFloorVisible.HasValue) m_RefreshMaquetteSky = true;
+            ApplySkyHorizon(RenderSettings.skybox);
             if (SkyboxChanged != null)
             {
                 SkyboxChanged();

@@ -25,6 +25,10 @@ namespace TiltBrush
 {
     public class SvgMeshReader
     {
+        // Both the displayed SVG and conversion to Blocks use this local coordinate system.
+        internal static readonly Matrix4x4 SvgToModel = Matrix4x4.Rotate(Quaternion.Euler(0, 180, 0)) *
+            Matrix4x4.Scale(new Vector3(0.001f, -0.001f, 0.001f));
+
         private readonly Material m_vertexColorMaterial;
         private readonly string m_path; // Full path to file
         private readonly List<string> m_warnings = new();
@@ -53,11 +57,7 @@ namespace TiltBrush
             {
                 var importer = new RuntimeSVGImporter();
                 sceneInfo = importer.ImportAsSceneInfo(m_path);
-                // Scale down by 1000, flip Y-axis, and rotate 180 degrees around Y-axis to correct the orientation
-                var scale = Matrix4x4.Scale(new Vector3(0.001f, -0.001f, 0.001f));
-                var rotateY = Matrix4x4.Rotate(Quaternion.Euler(0, 180, 0));
-                var transform = rotateY * scale;
-                mf.mesh = importer.SceneInfoToMesh(sceneInfo, transform);
+                mf.mesh = importer.SceneInfoToMesh(sceneInfo, SvgToModel);
             }
             catch (Exception e)
             {

@@ -68,13 +68,12 @@ namespace TiltBrush
         {
             if (SketchControlsScript.m_Instance.IsUserInteractingWithSelectionWidget())
             {
-                return InputManager.Controllers[(int)controller].GetCommandHoldProgress();
+                return InputManager.Controllers[(int)controller].DuplicateHoldProgress;
             }
             if (controller == InputManager.ControllerName.Brush &&
                 SketchControlsScript.m_Instance.IsUserIntersectingWithSelectionWidget())
             {
-                return InputManager.Brush.GetLastHeldInput() == null ? 0 :
-                    InputManager.Brush.GetCommandHoldProgress();
+                return InputManager.Brush.DuplicateHoldProgress;
             }
             return base.GetSizeRatio(controller, input);
         }
@@ -107,15 +106,7 @@ namespace TiltBrush
                 {
                     bool voxelRegion = SelectionManager.m_Instance.SelectedWidgets.OfType<ModelWidget>()
                         .Any(widget => widget.HasVoxRegionSelection);
-                    if (!voxelRegion && InputManager.m_Instance.GetCommandDown(
-                        InputManager.SketchCommands.DuplicateSelection))
-                    {
-                        InputManager.Brush.LastHeldInput =
-                            InputManager.Brush.GetCommandHoldInput(InputManager.SketchCommands.DuplicateSelection);
-                    }
-
-                    if (!voxelRegion && InputManager.Brush.LastHeldInput != null &&
-                        InputManager.m_Instance.GetCommandHeld(InputManager.SketchCommands.DuplicateSelection))
+                    if (!voxelRegion && InputManager.Brush.DuplicateSelectionHeld())
                     {
                         SketchControlsScript.m_Instance.IssueGlobalCommand(
                             SketchControlsScript.GlobalCommands.Duplicate);

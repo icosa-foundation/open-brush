@@ -243,7 +243,8 @@ namespace TiltBrush
                         return -1;
                     }
                 }
-                return (1 - Mathf.Abs(m_Size) / GetWidgetSizeRange().y) * baseScore;
+                // Imported media can exceed the interactive size limit.
+                return Mathf.Max(0.01f, 1 - Mathf.Abs(m_Size) / GetWidgetSizeRange().y) * baseScore;
             }
             return baseScore;
         }
