@@ -513,8 +513,15 @@ namespace TiltBrush.FrameAnimation
                 // retry on the same layer and revision before dispatching any edits.
                 uint required = stats.Count;
                 hits = new ImmLiveDrawingEdits.StrokeHit[Math.Max(hits.Length * 2, (int)required)];
-                if (player.QueryStrokes(frame, Layer, query, hits, out stats) != 0 ||
-                    stats.Count != required) return false;
+                status = player.QueryStrokes(frame, Layer, query, hits, out stats);
+                // Presentation can change between the size probe and the retry.
+                // Leave the edit open and resolve fresh ordinals on the next sample.
+                if (status != 0)
+                {
+                    pending = status == -4;
+                    return false;
+                }
+                if (stats.Count != required) return false;
             }
 
             // Only this snapshot maps native ordinals to Open Brush strokes. The native
