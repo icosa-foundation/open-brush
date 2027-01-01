@@ -499,7 +499,9 @@ namespace TiltBrush
             var go = new GameObject(mesh.name) { layer = Root.gameObject.layer };
             go.transform.SetParent(Root, false);
             var renderer = go.AddComponent<SkinnedMeshRenderer>();
-            go.AddComponent<RigGarmentMesh>().owned = mesh;
+            var garment = go.AddComponent<RigGarmentMesh>();
+            garment.owned = mesh;
+            garment.brush = brush;
             var batch = new BoundBatch(renderer);
             group.batches.Add(batch);
             try

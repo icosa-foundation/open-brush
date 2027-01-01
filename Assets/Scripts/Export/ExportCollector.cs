@@ -493,8 +493,9 @@ namespace TiltBrush
                         try
                         {
                             renderer.BakeMesh(baked);
+                            var brush = renderer.GetComponent<RigGarmentMesh>()?.brush;
                             var geometry = GetPrefabGameObjMeshes(baked, widget.GetExportMaterials(renderer),
-                                payload, prefab, meshIndex++);
+                                payload, prefab, meshIndex++, brush: brush);
                             AddMeshes(renderer.gameObject, geometry);
                         }
                         finally
@@ -631,7 +632,8 @@ namespace TiltBrush
         //   meshIndex - the index of this Mesh within its owner "prefab"
         static IEnumerable<PrefabGeometry> GetPrefabGameObjMeshes(
             Mesh mesh, Material[] meshMaterials,
-            SceneStatePayload payload, Model prefab, int meshIndex, ImportMaterialCollector collector = null)
+            SceneStatePayload payload, Model prefab, int meshIndex, ImportMaterialCollector collector = null,
+            BrushDescriptor brush = null)
         {
             if (meshMaterials.Length != mesh.subMeshCount)
             {
@@ -639,8 +641,10 @@ namespace TiltBrush
             }
             string exportName = prefab.GetExportName();
 
-            IExportableMaterial[] exportableMaterials = meshMaterials.Select(
-                mat => collector != null ? collector.GetExportableMaterial(mat) : prefab.GetExportableMaterial(mat)).ToArray();
+            // Bound strokes use a brush material that was never part of the imported model.
+            IExportableMaterial[] exportableMaterials = meshMaterials.Select(mat =>
+                brush != null ? (IExportableMaterial)brush :
+                collector != null ? collector.GetExportableMaterial(mat) : prefab.GetExportableMaterial(mat)).ToArray();
             VertexLayout?[] layouts = exportableMaterials.Select(iem => iem?.VertexLayout).ToArray();
             // TODO(b/142396408)
             // Is it better to write color/texcoord that we don't need, just to satisfy the layout?

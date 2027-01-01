@@ -96,7 +96,9 @@ namespace TiltBrush
         internal Transform ExportModelRoot => m_ModelInstance;
 
         internal SkinnedMeshRenderer[] GetSkinnedMeshes()
-            => m_ObjModelScript?.m_SkinnedMeshChildren ?? Array.Empty<SkinnedMeshRenderer>();
+            // Bound paint is added and removed after the imported mesh list is cached.
+            => m_ModelInstance ? m_ModelInstance.GetComponentsInChildren<SkinnedMeshRenderer>()
+                : Array.Empty<SkinnedMeshRenderer>();
 
         // Selection and highlighting can temporarily replace the imported materials.
         internal Material[] GetExportMaterials(Renderer renderer)

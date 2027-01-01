@@ -220,6 +220,7 @@ namespace TiltBrush
     public sealed class RigGarmentMesh : MonoBehaviour
     {
         [NonSerialized] public Mesh owned;
+        [NonSerialized] internal BrushDescriptor brush;
         void OnDestroy()
         {
             if (owned)
