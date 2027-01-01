@@ -66,7 +66,8 @@ namespace TiltBrush.PicoSpatial
             int target = -1;
             bool local = false, useRaw = false;
 #if OB_RAW_RIBBON
-            bool growth = false;
+            bool growth = false, resize = false;
+            int cycles = 1;
 #endif
 #if UNITY_ANDROID && !UNITY_EDITOR
             using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
@@ -76,6 +77,8 @@ namespace TiltBrush.PicoSpatial
                 target = intent.Call<int>("getIntExtra", "ob_hz", -1);
                 local = intent.Call<bool>("getBooleanExtra", "ob_local", false);
 #if OB_RAW_RIBBON
+                resize = intent.Call<bool>("getBooleanExtra", "ob_resize", false);
+                cycles = Mathf.Clamp(intent.Call<int>("getIntExtra", "ob_cycles", 1), 1, 50);
                 growth = intent.Call<bool>("getBooleanExtra", "ob_growth", false);
                 useRaw = !local && intent.Call<bool>("getBooleanExtra", "ob_raw", false);
 #endif
@@ -108,7 +111,7 @@ namespace TiltBrush.PicoSpatial
 #if OB_RAW_RIBBON
             if (growth)
             {
-                yield return PaperGrowth.Run(filter, m_Mesh, useRaw);
+                yield return PaperGrowth.Run(filter, m_Mesh, useRaw, resize, cycles);
                 yield break;
             }
 #endif

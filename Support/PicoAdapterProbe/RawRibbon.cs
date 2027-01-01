@@ -19,6 +19,7 @@ namespace TiltBrush.PicoSpatial
         private readonly int[] m_Indices;
         private readonly bool m_DynamicIndices;
         private bool m_Pending;
+        public long LastTicks { get; private set; }
         public int Completed { get; private set; }
         public int Error { get; private set; }
 
@@ -51,8 +52,10 @@ namespace TiltBrush.PicoSpatial
                 vertices = GCHandle.Alloc(m_Positions, GCHandleType.Pinned);
                 if (Completed == 0 || m_DynamicIndices)
                     indices = GCHandle.Alloc(m_Indices, GCHandleType.Pinned);
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
                 Error = OBUpdateMesh(uid, vertices.AddrOfPinnedObject(), m_Positions.Length,
                     indices.IsAllocated ? indices.AddrOfPinnedObject() : IntPtr.Zero, m_Indices.Length, Completed == 0 ? 1 : 0);
+                LastTicks = System.Diagnostics.Stopwatch.GetTimestamp() - start;
                 if (Error == 0)
                 {
                     ++Completed;

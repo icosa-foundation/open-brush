@@ -57,7 +57,7 @@ namespace TiltBrush.PicoSpatial
             return frames;
         }
 
-        public static IEnumerator Run(MeshFilter filter, Mesh mesh, bool useRaw)
+        public static IEnumerator Run(MeshFilter filter, Mesh mesh, bool useRaw, bool resize, int cycles)
         {
             var frames = Load();
             int peak = frames.Count - 1;
@@ -67,10 +67,36 @@ namespace TiltBrush.PicoSpatial
                 vertices = Math.Max(vertices, f.Positions.Length);
                 indices = Math.Max(indices, f.Indices.Length);
             }
+            Debug.Log($"{Tag} BEGIN raw={useRaw} frames={peak} capacity={vertices}/{indices} resize={resize} cycles={cycles}");
+            var replay = new ReplayState();
+            for (int cycle = 0; cycle < cycles; ++cycle)
+            {
+                yield return Replay(filter, mesh, useRaw, resize, frames, vertices, indices, cycles > 1, replay);
+                if (!replay.Completed) yield break;
+                Debug.Log($"{Tag} cycle={cycle+1} complete");
+            }
+            Debug.Log($"{Tag} DONE raw={useRaw} updates={3 * peak * cycles}");
+        }
+
+        private sealed class ReplayState { public bool Completed; }
+        private static IEnumerator Replay(MeshFilter filter, Mesh mesh, bool useRaw, bool resize,
+            List<Frame> frames, int vertices, int indices, bool stress, ReplayState replay)
+        {
+            replay.Completed = false;
+            int peak = frames.Count - 1;
+            if (resize)
+            {
+                vertices = frames[1].Positions.Length;
+                indices = frames[1].Indices.Length;
+                mesh.Clear(false);
+            }
             var positions = new Vector3[vertices];
             var triangles = new int[indices];
             var raw = useRaw ? new RawRibbon(filter, positions, triangles, dynamicIndices: true) : null;
-            Debug.Log($"{Tag} BEGIN raw={useRaw} frames={peak} capacity={vertices}/{indices}");
+            int generationStart = 1;
+            int binds = 1;
+            long bindTicks = 0, writeTicks = 0;
+            int writes = 0;
             // The renderer still draws the full capacity. Unused triangles all
             // reference vertex zero. Rewrite the tail on shrink, including zero.
             for (int step = 1; step <= 3 * peak; step++)
@@ -82,6 +108,18 @@ namespace TiltBrush.PicoSpatial
                 }
                 int active = step <= peak ? step : Math.Abs(2 * peak - step);
                 var frame = frames[active];
+                if (frame.Positions.Length > positions.Length || frame.Indices.Length > triangles.Length)
+                {
+                    // The previous callback completed before this step. Bind a
+                    // fully populated replacement on the same adapter entity.
+                    while (vertices < frame.Positions.Length) vertices *= 2;
+                    while (indices < frame.Indices.Length) indices *= 2;
+                    positions = new Vector3[vertices];
+                    triangles = new int[indices];
+                    if (useRaw) raw = new RawRibbon(filter, positions, triangles, dynamicIndices: true);
+                    generationStart = step;
+                    ++binds;
+                }
                 frame.Positions.CopyTo(positions, 0);
                 frame.Indices.CopyTo(triangles, 0);
                 Array.Clear(triangles, frame.Indices.Length, indices - frame.Indices.Length);
@@ -91,16 +129,31 @@ namespace TiltBrush.PicoSpatial
                 if (useRaw) raw.Submit();
                 else SpatialAdapterRuntime.Instance.SyncMesh(filter, VertexAttributeFlags.POSITION);
                 yield return null;
-                if (useRaw && (!raw.Ready || raw.Completed != step))
+                if (useRaw && (!raw.Ready || raw.Completed != step - generationStart + 1))
                 {
                     Debug.LogError($"{Tag} FAILED step={step} error={raw.Error} completed={raw.Completed}");
                     yield break;
                 }
+                if (step == generationStart)
+                {
+                    if (useRaw) bindTicks += raw.LastTicks;
+                    Debug.Log($"{Tag} generation={binds} step={step} capacity={vertices}/{indices}");
+                }
+                else if (useRaw)
+                {
+                    writeTicks += raw.LastTicks;
+                    ++writes;
+                }
                 if (step == 1 || step % peak == 0 || step % 24 == 0)
                     Debug.Log($"{Tag} step={step} active={active} indices={frame.Indices.Length}");
-                if (step % peak == 0) yield return new WaitForSecondsRealtime(.5f);
+                if (!stress && step % peak == 0) yield return new WaitForSecondsRealtime(.5f);
             }
-            Debug.Log($"{Tag} DONE raw={useRaw} updates={3 * peak}");
+            if (useRaw)
+            {
+                double us = 1e6 / System.Diagnostics.Stopwatch.Frequency;
+                Debug.Log($"{Tag} binds={binds} writes={writes} bindUs={bindTicks*us/binds:F1} writeUs={writeTicks*us/Math.Max(1,writes):F1}");
+            }
+            replay.Completed = true;
         }
     }
 }
