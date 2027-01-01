@@ -57,7 +57,7 @@ namespace TiltBrush.PicoSpatial
             return frames;
         }
 
-        public static IEnumerator Run(MeshFilter filter, Mesh mesh, bool useRaw, bool resize, int cycles)
+        public static IEnumerator Run(MeshFilter filter, Mesh mesh, bool useRaw, bool resize, int cycles, bool inspect)
         {
             var frames = Load();
             int peak = frames.Count - 1;
@@ -71,7 +71,7 @@ namespace TiltBrush.PicoSpatial
             var replay = new ReplayState();
             for (int cycle = 0; cycle < cycles; ++cycle)
             {
-                yield return Replay(filter, mesh, useRaw, resize, frames, vertices, indices, cycles > 1, replay);
+                yield return Replay(filter, mesh, useRaw, resize, frames, vertices, indices, cycles > 1, inspect, replay);
                 if (!replay.Completed) yield break;
                 Debug.Log($"{Tag} cycle={cycle+1} complete");
             }
@@ -80,7 +80,7 @@ namespace TiltBrush.PicoSpatial
 
         private sealed class ReplayState { public bool Completed; }
         private static IEnumerator Replay(MeshFilter filter, Mesh mesh, bool useRaw, bool resize,
-            List<Frame> frames, int vertices, int indices, bool stress, ReplayState replay)
+            List<Frame> frames, int vertices, int indices, bool stress, bool inspect, ReplayState replay)
         {
             replay.Completed = false;
             int peak = frames.Count - 1;
@@ -137,7 +137,8 @@ namespace TiltBrush.PicoSpatial
                 if (step == generationStart)
                 {
                     if (useRaw) bindTicks += raw.LastTicks;
-                    Debug.Log($"{Tag} generation={binds} step={step} capacity={vertices}/{indices}");
+                    double swapUs = useRaw ? raw.LastTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency : 0;
+                    Debug.Log($"{Tag} generation={binds} step={step} capacity={vertices}/{indices} bindUs={swapUs:F1}");
                 }
                 else if (useRaw)
                 {
@@ -146,7 +147,10 @@ namespace TiltBrush.PicoSpatial
                 }
                 if (step == 1 || step % peak == 0 || step % 24 == 0)
                     Debug.Log($"{Tag} step={step} active={active} indices={frame.Indices.Length}");
-                if (!stress && step % peak == 0) yield return new WaitForSecondsRealtime(.5f);
+                if (inspect && (step % peak == 0 || step == generationStart))
+                    yield return new WaitForSecondsRealtime(step == 1 ? 2f : 1f);
+                else if (!stress && step % peak == 0)
+                    yield return new WaitForSecondsRealtime(.5f);
             }
             if (useRaw)
             {

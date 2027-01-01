@@ -66,7 +66,8 @@ namespace TiltBrush.PicoSpatial
             int target = -1;
             bool local = false, useRaw = false;
 #if OB_RAW_RIBBON
-            bool growth = false, resize = false;
+            bool growth = false, resize = false, inspect = false;
+            Vector3 offset = Vector3.zero;
             int cycles = 1;
 #endif
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -77,6 +78,9 @@ namespace TiltBrush.PicoSpatial
                 target = intent.Call<int>("getIntExtra", "ob_hz", -1);
                 local = intent.Call<bool>("getBooleanExtra", "ob_local", false);
 #if OB_RAW_RIBBON
+                inspect = intent.Call<bool>("getBooleanExtra", "ob_inspect", false);
+                offset.x = Mathf.Clamp(intent.Call<float>("getFloatExtra", "ob_x", 0f), -.28f, .28f);
+                offset.y = Mathf.Clamp(intent.Call<float>("getFloatExtra", "ob_y", 0f), -.4f, .4f);
                 resize = intent.Call<bool>("getBooleanExtra", "ob_resize", false);
                 cycles = Mathf.Clamp(intent.Call<int>("getIntExtra", "ob_cycles", 1), 1, 50);
                 growth = intent.Call<bool>("getBooleanExtra", "ob_growth", false);
@@ -111,7 +115,8 @@ namespace TiltBrush.PicoSpatial
 #if OB_RAW_RIBBON
             if (growth)
             {
-                yield return PaperGrowth.Run(filter, m_Mesh, useRaw, resize, cycles);
+                filter.transform.localPosition += offset;
+                yield return PaperGrowth.Run(filter, m_Mesh, useRaw, resize, cycles, inspect);
                 yield break;
             }
 #endif

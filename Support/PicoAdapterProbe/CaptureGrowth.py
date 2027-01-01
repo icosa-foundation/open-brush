@@ -9,9 +9,17 @@ import time
 parser = argparse.ArgumentParser()
 parser.add_argument("--stock", action="store_true", help="Run the SyncMesh control")
 parser.add_argument("--capture", action="store_true", help="Save spatial screenshots for inspection")
+parser.add_argument("--resize", action="store_true", help="Start at the first frame and double on overflow")
+parser.add_argument("--cycles", type=int, default=1, choices=range(1, 51), metavar="N",
+                    help="Replay 1-50 times, resetting capacity for each stroke")
+parser.add_argument("--offset", nargs=2, type=float, default=(0, 0), metavar=("X", "Y"),
+                    help="Translate the probe within its volume in Unity units")
+parser.add_argument("--inspect", action="store_true", help="Hold each allocation for inspection")
 args = parser.parse_args()
 package = "com.openbrush.unitymeshbench"
 mode = "stock" if args.stock else "raw"
+if args.resize:
+    mode += "-resize"
 out = Path(__file__).resolve().parents[2] / "Builds" / "PicoAdapterTrials" / datetime.now().strftime(f"paper-{mode}-%Y%m%d-%H%M%S")
 
 
@@ -35,14 +43,16 @@ out.mkdir(parents=True)
 print(out, flush=True)
 shell("input", "keyevent", "KEYCODE_WAKEUP")
 shell("am", "start", "-n", f"{package}/com.unity3d.player.SpatialAdapterPlayerActivity",
-      "--ez", "ob_raw", str(not args.stock).lower(), "--ez", "ob_growth", "true")
+      "--ez", "ob_raw", str(not args.stock).lower(), "--ez", "ob_growth", "true",
+      "--ez", "ob_resize", str(args.resize).lower(), "--ei", "ob_cycles", str(args.cycles),
+      "--ez", "ob_inspect", str(args.inspect).lower(), "--ef", "ob_x", str(args.offset[0]), "--ef", "ob_y", str(args.offset[1]))
 deadline = time.monotonic() + 8
 while not (pid := current()).isdigit():
     if time.monotonic() >= deadline:
         raise SystemExit("Launch failed")
     time.sleep(.15)
 print(f"pid={pid}", flush=True)
-deadline = time.monotonic() + 30
+deadline = time.monotonic() + 30 + 10 * args.cycles
 shots = 0
 with (out / "times.csv").open("w") as times:
     times.write("file,start,end\n")
@@ -59,10 +69,12 @@ with (out / "times.csv").open("w") as times:
         elif args.capture:
             # One connection avoids losing the half-second empty checkpoint to
             # ADB and logcat round trips. Use the headset clock for both logs.
+            duration = 15 if args.inspect else 6
             burst = subprocess.run(["adb", "exec-out",
-                'end=$(($(date +%s)+6)); while [ "$(date +%s)" -lt "$end" ]; do '
+                f'end=$(($(date +%s)+{duration})); while [ "$(date +%s)" -lt "$end" ]; do '
+                'if dumpsys power | grep -q mWakefulness=Asleep; then input keyevent KEYCODE_WAKEUP; fi; '
                 'echo OBSTART$(date +%s.%3N); screencap --spatial --size 800x800 -j || sleep 0.2; '
-                'echo OBEND$(date +%s.%3N); done'], stdout=subprocess.PIPE, timeout=12)
+                'echo OBEND$(date +%s.%3N); done'], stdout=subprocess.PIPE, timeout=duration + 6)
             for match in re.finditer(rb"OBSTART([\d.]+)\s+(.*?)OBEND([\d.]+)", burst.stdout, re.S):
                 data = match[2]
                 start, end = data.find(b"\xff\xd8"), data.rfind(b"\xff\xd9")
@@ -73,20 +85,39 @@ with (out / "times.csv").open("w") as times:
                     shots += 1
             args.capture = False
         else:
+            if "mWakefulness=Asleep" in shell("dumpsys", "power"):
+                shell("input", "keyevent", "KEYCODE_WAKEUP")
             time.sleep(.2)
 log = events()
 for line in log.splitlines():
-    if "OBPaperGrowth" in line or "OBAdapter:" in line:
+    if "OBAdapter:" in line or ("OBPaperGrowth" in line and "step=" not in line) or "FAILED" in line:
         print(line[:180])
 match = re.search(r"\[OBPaperGrowth\] BEGIN raw=(True|False) frames=(\d+) capacity=(\d+)/(\d+)", log)
 if not match or match[1] != str(not args.stock):
     raise SystemExit("Requested mode did not start")
 peak = int(match[2])
-if not args.stock and log.count("Verified attached buffer uid=") != 1:
-    raise SystemExit("Expected a single native bind")
+if f"resize={args.resize} cycles={args.cycles}" not in log:
+    raise SystemExit("Wrong replay settings")
+generations = re.findall(r"generation=(\d+) step=(\d+) capacity=(\d+)/(\d+)", log)
+expected = [(1, 1, int(match[3]), int(match[4]))]
+if args.resize:
+    # Known OBM3 Paper fixture: 24 vertices in frame 1, 12 more every two frames.
+    if (peak, int(match[3]), int(match[4])) != (94, 576, 576):
+        raise SystemExit("Unexpected growth fixture")
+    expected = [(1, 1, 24, 24), (2, 2, 48, 48), (3, 6, 96, 96),
+                (4, 14, 192, 192), (5, 30, 384, 384), (6, 62, 768, 768)]
+if [tuple(map(int, g)) for g in generations] != expected * args.cycles:
+    raise SystemExit(f"Unexpected allocations. Inspect {out / 'events.log'}")
+if not args.stock:
+    binds = re.findall(r"Verified attached buffer uid=(\d+) vertices=(\d+) indices=(\d+)", log)
+    if len({b[0] for b in binds}) != 1 or [(int(v), int(i)) for _, v, i in binds] != [
+            (v, i) for _, _, v, i in expected] * args.cycles:
+        raise SystemExit("Expected new resources on one stable entity")
+    if log.count(f"binds={len(expected)} writes={3*peak-len(expected)} ") != args.cycles:
+        raise SystemExit("Wrong callback totals")
 for step, active in [(peak, peak), (peak*2, 0), (peak*3, peak)]:
-    if f"step={step} active={active} indices={match[4] if active else 0}" not in log:
+    if log.count(f"step={step} active={active} indices={match[4] if active else 0}") != args.cycles:
         raise SystemExit(f"Missing checkpoint {step}")
-if f"[OBPaperGrowth] DONE raw={match[1]} updates={3*peak}" not in log:
+if f"[OBPaperGrowth] DONE raw={match[1]} updates={3*peak*args.cycles}" not in log:
     raise SystemExit("Incomplete playback")
 print(f"Playback complete. {shots} screenshots saved. Inspect separately for rendering errors.")
