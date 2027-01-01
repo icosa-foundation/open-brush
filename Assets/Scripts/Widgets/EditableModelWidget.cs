@@ -99,6 +99,14 @@ namespace TiltBrush
             }
         }
 
+        public override Bounds GetBounds_SelectionCanvasSpace()
+        {
+            if (m_BoxCollider == null) return new Bounds();
+            var toSelection = App.Scene.SelectionCanvas.transform.worldToLocalMatrix *
+                m_BoxCollider.transform.localToWorldMatrix;
+            return BlocksSnapGeometry.TransformBounds(new Bounds(m_BoxCollider.center, m_BoxCollider.size), toSelection);
+        }
+
         protected override void UpdateScale()
         {
             if (this == null) { return; }
