@@ -304,6 +304,8 @@ Success. If you are not automatically redirected, please visit <a href='{success
                         builder.AppendLine($"<p>To run commands a request to this url with http://{host}/api/v1?</p>");
                         builder.AppendLine("<p>Commands are querystring parameters: commandname=parameters</p>");
                         builder.AppendLine("<p>Separate multiple commands with &</p>");
+                        builder.AppendLine("<p>Commands are queued and return an empty response. HTTP success confirms submission, not execution.</p>");
+                        builder.AppendLine("<p>Read state with query.* endpoints, which return immediately. In mixed requests, only queries contribute response lines.</p>");
                         builder.AppendLine($"<p>Example: <a href='http://{host}/api/v1?brush.turn.y=45&brush.draw=1'>http://{host}/api/v1?brush.turn.y=45&brush.draw=1</a></p>");
                         builder.AppendLine("<dl>");
                         foreach (var key in commandList.Keys)
@@ -708,8 +710,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
 
             foreach (string commandString in commandStrings)
             {
-                if (commandString.StartsWith("query.") || commandString == "quality.get" ||
-                    commandString.StartsWith("quality.get=", StringComparison.Ordinal))
+                if (commandString.StartsWith("query."))
                 {
                     responses.Add(HandleApiQuery(commandString));
                 }
@@ -731,7 +732,7 @@ Success. If you are not automatically redirected, please visit <a href='{success
             if (commandPair.Length < 1) return null;
             switch (commandPair[0])
             {
-                case "quality.get":
+                case "query.quality":
                     return ApiMainThreadObserver.QualityStatus;
                 case "query.queue":
                     return m_OutgoingCommandQueue.Count.ToString();

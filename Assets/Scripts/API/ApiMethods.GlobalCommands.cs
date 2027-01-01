@@ -570,7 +570,9 @@ namespace TiltBrush
             return $"Bloom threshold={threshold}.";
         }
 
-        [ApiEndpoint("quality.get", "Returns the current quality level")]
+        [ApiEndpoint("query.quality", "Return the latest quality snapshot, refreshed once per second.")]
+        public static string QueryQualityLevel() => ApiMainThreadObserver.QualityStatus;
+
         public static string GetQualityLevel()
         {
             if (QualityControls.m_Instance == null)
