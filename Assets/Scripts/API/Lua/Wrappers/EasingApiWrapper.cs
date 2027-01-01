@@ -26,24 +26,28 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:Linear(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The input is returned unchanged")]
+        [LuaSafe]
         public static float Linear(float t) => t;
 
         [LuaDocsDescription("InQuad easing function")]
         [LuaDocsExample("value = Easing:InQuad(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InQuad(float t) => t * t;
 
         [LuaDocsDescription("OutQuad easing function")]
         [LuaDocsExample("value = Easing:OutQuad(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutQuad(float t) => 1 - InQuad(1 - t);
 
         [LuaDocsDescription("InOutQuad easing function")]
         [LuaDocsExample("value = Easing:InOutQuad(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutQuad(float t)
         {
             if (t < 0.5) return InQuad(t * 2) / 2;
@@ -54,18 +58,21 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InCubic(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InCubic(float t) => t * t * t;
 
         [LuaDocsDescription("OutCubic easing function")]
         [LuaDocsExample("value = Easing:OutCubic(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutCubic(float t) => 1 - InCubic(1 - t);
 
         [LuaDocsDescription("InOutCubic easing function")]
         [LuaDocsExample("value = Easing:InOutCubic(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutCubic(float t)
         {
             if (t < 0.5) return InCubic(t * 2) / 2;
@@ -76,18 +83,21 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InQuart(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InQuart(float t) => t * t * t * t;
 
         [LuaDocsDescription("OutQuart easing function")]
         [LuaDocsExample("value = Easing:OutQuart(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutQuart(float t) => 1 - InQuart(1 - t);
 
         [LuaDocsDescription("InQuart easing function")]
         [LuaDocsExample("value = Easing:InQuart(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutQuart(float t)
         {
             if (t < 0.5) return InQuart(t * 2) / 2;
@@ -98,18 +108,21 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InQuint(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InQuint(float t) => t * t * t * t * t;
 
         [LuaDocsDescription("OutQuint easing function")]
         [LuaDocsExample("value = Easing:OutQuint(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutQuint(float t) => 1 - InQuint(1 - t);
 
         [LuaDocsDescription("InOutQuint easing function")]
         [LuaDocsExample("value = Easing:InOutQuint(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutQuint(float t)
         {
             if (t < 0.5) return InQuint(t * 2) / 2;
@@ -120,36 +133,42 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InSine(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InSine(float t) => -Mathf.Cos(t * Mathf.PI / 2);
 
         [LuaDocsDescription("OutSine easing function")]
         [LuaDocsExample("value = Easing:OutSine(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutSine(float t) => Mathf.Sin(t * Mathf.PI / 2);
 
         [LuaDocsDescription("InOutSine easing function")]
         [LuaDocsExample("value = Easing:InOutSine(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutSine(float t) => (Mathf.Cos(t * Mathf.PI) - 1) / -2;
 
         [LuaDocsDescription("InExpo easing function")]
         [LuaDocsExample("value = Easing:InExpo(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InExpo(float t) => Mathf.Pow(2, 10 * (t - 1));
 
         [LuaDocsDescription("OutExpo easing function")]
         [LuaDocsExample("value = Easing:OutExpo(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutExpo(float t) => 1 - InExpo(1 - t);
 
         [LuaDocsDescription("InOutExpo easing function")]
         [LuaDocsExample("value = Easing:InOutExpo(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutExpo(float t)
         {
             if (t < 0.5) return InExpo(t * 2) / 2;
@@ -160,18 +179,21 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InCirc(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InCirc(float t) => -(Mathf.Sqrt(1 - t * t) - 1);
 
         [LuaDocsDescription("OutCirc easing function")]
         [LuaDocsExample("value = Easing:OutCirc(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutCirc(float t) => 1 - InCirc(1 - t);
 
         [LuaDocsDescription("InOutCirc easing function")]
         [LuaDocsExample("value = Easing:InOutCirc(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutCirc(float t)
         {
             if (t < 0.5) return InCirc(t * 2) / 2;
@@ -182,12 +204,14 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InElastic(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InElastic(float t) => 1 - OutElastic(1 - t);
 
         [LuaDocsDescription("OutElastic easing function")]
         [LuaDocsExample("value = Easing:OutElastic(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutElastic(float t)
         {
             float p = 0.3f;
@@ -198,6 +222,7 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InOutElastic(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutElastic(float t)
         {
             if (t < 0.5) return InElastic(t * 2) / 2;
@@ -208,6 +233,7 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InBack(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InBack(float t)
         {
             float s = 1.70158f;
@@ -218,12 +244,14 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:OutBack(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutBack(float t) => 1 - InBack(1 - t);
 
         [LuaDocsDescription("InOutBack easing function")]
         [LuaDocsExample("value = Easing:InOutBack(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutBack(float t)
         {
             if (t < 0.5) return InBack(t * 2) / 2;
@@ -234,12 +262,14 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InBounce(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the in direction only")]
+        [LuaSafe]
         public static float InBounce(float t) => 1 - OutBounce(1 - t);
 
         [LuaDocsDescription("OutBounce easing function")]
         [LuaDocsExample("value = Easing:OutBounce(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in the out direction only")]
+        [LuaSafe]
         public static float OutBounce(float t)
         {
             float div = 2.75f;
@@ -270,6 +300,7 @@ namespace TiltBrush
         [LuaDocsExample("value = Easing:InOutBounce(value)")]
         [LuaDocsParameter("t", "The input value between 0 and 1")]
         [LuaDocsReturnValue("The value smoothed in and out")]
+        [LuaSafe]
         public static float InOutBounce(float t)
         {
             if (t < 0.5) return InBounce(t * 2) / 2;

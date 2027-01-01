@@ -4249,7 +4249,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 526462189999579136
-    m_Localized: Solo los bocetos publicados en Icosa Gallery pueden usarse como portales
+    m_Localized: Elige un boceto publicado en Icosa Gallery
     m_Metadata:
       m_Items: []
   - m_Id: 540641996467429376
@@ -4397,7 +4397,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 475814063085543424
-    m_Localized: Colocar portal
+    m_Localized: "A\xF1adir activador de boceto"
     m_Metadata:
       m_Items: []
   - m_Id: 554342843789434881
@@ -4769,11 +4769,167 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700001
-    m_Localized: "Agarrar con el pu\u00f1o"
+    m_Localized: "Agarrar con el pu\xF1o"
     m_Metadata:
       m_Items: []
   - m_Id: 569900000000700002
-    m_Localized: "Si est\u00e1 desactivado, junta el pulgar y el \u00edndice sobre un objeto resaltado para agarrarlo o en el aire para pintar."
+    m_Localized: "Si est\xE1 desactivado, junta el pulgar y el \xEDndice sobre un objeto resaltado para agarrarlo o en el aire para pintar."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089112064000
+    m_Localized: Solo ver
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310208
+    m_Localized: Reiniciar experiencia
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310209
+    m_Localized: Volver a editar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310210
+    m_Localized: "A\xF1adir activador"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310211
+    m_Localized: Activa otra capa primero
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310212
+    m_Localized: Mostrar capa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310213
+    m_Localized: Ocultar capa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310214
+    m_Localized: Alternar visibilidad de la capa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310215
+    m_Localized: Cargar boceto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310216
+    m_Localized: "Activador oculto en modo de visualizaci\xF3n"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310217
+    m_Localized: Mostrar contorno del activador
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310218
+    m_Localized: Mostrar miniatura del destino
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310219
+    m_Localized: Elegir capa de destino
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504512
+    m_Localized: Elegir boceto de destino
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504513
+    m_Localized: Sin destino
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504514
+    m_Localized: "Cancelar selecci\xF3n de destino"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504515
+    m_Localized: Elige un boceto con ID de recurso de Icosa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504516
+    m_Localized: Guardar y continuar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504517
+    m_Localized: Continuar sin guardar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504518
+    m_Localized: Cancelar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575422973496352768
+    m_Localized: Salir de Open Brush
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086086397952
+    m_Localized: Interacciones
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Localized: "A\xF1ade un activador o toca uno para editarlo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Localized: "A\xF1adir acci\xF3n de capa"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Localized: "Eliminar acci\xF3n"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Localized: Apariencia
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Localized: Acciones
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Localized: "A\xF1adir acci\xF3n"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Localized: Invisible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Localized: Contorno visible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Localized: Miniatura
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Localized: Alternar capa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Localized: Elegir capa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Localized: Elegir boceto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Localized: "Acci\xF3n"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059581915136
+    m_Localized: Ejecutar script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Localized: Elegir script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Localized: Falta el script
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Localized: Sin script
     m_Metadata:
       m_Items: []
   references:

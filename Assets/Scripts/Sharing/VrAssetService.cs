@@ -735,12 +735,9 @@ namespace TiltBrush
             // options.SetBackgroundColor(bgColor);
 
             SetUploadProgress(UploadStep.CreateTilt, 0);
-            var thumbnail = await CreateTiltForUploadAsync(fileInfo);
-            token.ThrowIfCancellationRequested();
-
-            // Create a copy of the .tilt file in tempUploadDir.
             string tempTiltPath = Path.Combine(tempUploadDir, $"{uploadName}.tilt");
-            File.Copy(fileInfo.FullPath, tempTiltPath);
+            var thumbnail = await CreateTiltForUploadAsync(fileInfo, tempTiltPath);
+            token.ThrowIfCancellationRequested();
 
             // Save thumbnail as a png to temp path
             string tempThumbnailPath = Path.Combine(tempUploadDir, "thumbnail.png");
@@ -1057,7 +1054,7 @@ namespace TiltBrush
 
         /// Helper for UploadCurrentSketchXxxAsync
         /// Writes the sketch to the passed fileInfo and returns a sketch thumbnail.
-        private async Task<byte[]> CreateTiltForUploadAsync(DiskSceneFileInfo fileInfo)
+        private async Task<byte[]> CreateTiltForUploadAsync(DiskSceneFileInfo fileInfo, string icosaCopy = null)
         {
             // Create and save snapshot.
             SetUploadProgress(UploadStep.CreateTilt, 0);
@@ -1078,6 +1075,24 @@ namespace TiltBrush
                 }
 
                 throw new VrAssetServiceException(exceptionMessage);
+            }
+
+            if (icosaCopy != null)
+            {
+                // Keep the author's ordinary save external. Only the temporary Icosa copy
+                // gets a source collection, built from the exact actions in this snapshot.
+                SketchMetadata metadata;
+                try { metadata = snapshot.GetIcosaUploadMetadata(); }
+                catch (InvalidOperationException e)
+                {
+                    throw new VrAssetServiceException(e.Message, e);
+                }
+                if (metadata == null) { File.Copy(fileInfo.FullPath, icosaCopy); }
+                else
+                {
+                    var error = await Task.Run(() => snapshot.WriteSnapshotToFile(icosaCopy, metadata));
+                    if (error != null) { throw new VrAssetServiceException(error); }
+                }
             }
 
             byte[] thumbnail = SaveLoadScript.m_Instance.GetLastThumbnailBytes();

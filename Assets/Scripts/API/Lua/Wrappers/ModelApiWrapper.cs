@@ -16,31 +16,39 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The index of the active Model Widget")]
+        [LuaSafe]
         public int index => WidgetManager.m_Instance.GetActiveWidgetIndex(_ModelWidget);
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Model({_ModelWidget})";
         }
 
         [LuaDocsDescription("The layer the model is on")]
+        [LuaSafe]
         public LayerApiWrapper layer
         {
             get => _ModelWidget != null ? new LayerApiWrapper(_ModelWidget.Canvas) : null;
+            [LuaSafe]
             set => ApiMethods.MoveWidgetToLayer(_ModelWidget, value._CanvasScript);
         }
 
         [LuaDocsDescription("The group this model is part of")]
+        [LuaSafe]
         public GroupApiWrapper group
         {
             get => _ModelWidget != null ? new GroupApiWrapper(_ModelWidget.Group, layer._CanvasScript) : null;
+            [LuaSafe]
             set => _ModelWidget.Group = value._Group;
         }
 
         [LuaDocsDescription(@"The transformation of the Model Widget")]
+        [LuaSafe]
         public TrTransform transform
         {
             get => ApiMethods.GetWidgetTransform(_ModelWidget);
+            [LuaSafe]
             set
             {
                 ApiMethods.SetWidgetTransform(_ModelWidget, value);
@@ -48,23 +56,29 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The 3D position of the Model Widget")]
+        [LuaSafe]
         public Vector3 position
         {
             get => transform.translation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(value, transform.rotation, transform.scale);
         }
 
         [LuaDocsDescription(@"The 3D orientation of the Model Widget")]
+        [LuaSafe]
         public Quaternion rotation
         {
             get => transform.rotation;
+            [LuaSafe]
             set => transform = TrTransform.TRS(transform.translation, value, transform.scale);
         }
 
         [LuaDocsDescription(@"The scale of the Model Widget")]
+        [LuaSafe]
         public float scale
         {
             get => transform.scale;
+            [LuaSafe]
             set => transform = TrTransform.TRS(transform.translation, transform.rotation, value);
         }
 
@@ -76,14 +90,17 @@ namespace TiltBrush
 
         [LuaDocsDescription(@"Adds this model to the current selection")]
         [LuaDocsExample(@"myModel:Select()")]
+        [LuaSafe]
         public void Select() => ApiMethods.SelectWidget(_ModelWidget);
 
         [LuaDocsDescription("Removes the model from the current selection")]
         [LuaDocsExample("myModel:Deselect()")]
+        [LuaSafe]
         public void Deselect() => ApiMethods.DeselectWidget(_ModelWidget);
 
         [LuaDocsDescription(@"Deletes this model")]
         [LuaDocsExample(@"myModel:Delete()")]
+        [LuaSafe]
         public void Delete() => ApiMethods.DeleteWidget(_ModelWidget);
     }
 }

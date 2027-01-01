@@ -259,6 +259,10 @@ namespace TiltBrush
             if (m_CopyForSaveThread == null)
             {
                 m_CopyForSaveThread = new StrokeData(this);
+                if (SketchControlsScript.m_Instance != null && SketchControlsScript.m_Instance.IsViewOnly)
+                {
+                    m_CopyForSaveThread.m_Color = SketchControlsScript.m_Instance.AuthoredStrokeColor(this);
+                }
             }
             return m_CopyForSaveThread;
         }
@@ -497,7 +501,12 @@ namespace TiltBrush
             });
         }
 
-        private void RebuildPreservingVisibility(Action replaceData)
+        internal void SetScriptColor(Color color)
+        {
+            if (m_Color != color) { RebuildPreservingVisibility(() => m_Color = color); }
+        }
+
+        internal void RebuildPreservingVisibility(Action replaceData)
         {
             bool hadGeometry = m_Type != Type.NotCreated;
             bool wasEnabled = hadGeometry && IsGeometryEnabled;

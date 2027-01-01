@@ -24,21 +24,25 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The angle of rotation on the x axis in degrees")]
         [LuaDocsParameter("y", "The angle of rotation on the y axis in degrees")]
         [LuaDocsParameter("z", "The angle of rotation on the z axis in degrees")]
+        [LuaSafe]
         public static RotationApiWrapper New(float x = 0, float y = 0, float z = 0)
         {
             var instance = new RotationApiWrapper(x, y, z);
             return instance;
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Rotation({_Quaternion.eulerAngles.x}, {_Quaternion.eulerAngles.y}, {_Quaternion.eulerAngles.z})";
         }
 
         [LuaDocsDescription(@"The amount of rotation in degrees around a single axis (0=x, 1=y, 2=z)")]
+        [LuaSafe]
         public float this[int index]
         {
             get => Utils.WrappedIndexerGet(() => _Quaternion.eulerAngles[index]);
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() =>
             {
                 var euler = _Quaternion.eulerAngles;
@@ -48,45 +52,58 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The amount of rotation around the x axis in degrees")]
+        [LuaSafe]
         public float x
         {
             get => _Quaternion.eulerAngles.x;
+            [LuaSafe]
             set => Quaternion.Euler(value, y, z);
         }
 
         [LuaDocsDescription(@"The amount of rotation around the y axis in degrees")]
+        [LuaSafe]
         public float y
         {
             get => _Quaternion.eulerAngles.y;
+            [LuaSafe]
             set => Quaternion.Euler(x, value, z);
         }
 
         [LuaDocsDescription(@"The amount of rotation around the z axis in degrees")]
+        [LuaSafe]
         public float z
         {
             get => _Quaternion.eulerAngles.z;
+            [LuaSafe]
             set => Quaternion.Euler(x, y, value);
         }
 
         [LuaDocsDescription(@"A rotation of zero in all axes")]
+        [LuaSafe]
         public static Quaternion zero => Quaternion.identity;
 
         [LuaDocsDescription(@"A 90 degree anti-clockwise rotation in the y axis (yaw)")]
+        [LuaSafe]
         public static Quaternion left => Quaternion.Euler(0, -90, 0);
 
         [LuaDocsDescription(@"A 90 degree clockwise rotation in the y axis (yaw)")]
+        [LuaSafe]
         public static Quaternion right => Quaternion.Euler(0, 90, 0);
 
         [LuaDocsDescription(@"A 90 degree clockwise rotation in the x axis (pitch)")]
+        [LuaSafe]
         public static Quaternion up => Quaternion.Euler(90, 0, 0);
 
         [LuaDocsDescription(@"A 90 degree anti-clockwise rotation in the x axis (pitch)")]
+        [LuaSafe]
         public static Quaternion down => Quaternion.Euler(-90, 0, 0);
 
         [LuaDocsDescription(@"Converts this rotation to one with the same orientation but with a magnitude of 1")]
+        [LuaSafe]
         public Quaternion normalized => _Quaternion.normalized;
 
         [LuaDocsDescription(@"Returns the Inverse of this rotation")]
+        [LuaSafe]
         public Quaternion inverse => Quaternion.Inverse(_Quaternion);
 
         private (float, Vector3) _GetAngleAxis()
@@ -96,6 +113,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The angle in degrees of the angle-axis representation of this rotation")]
+        [LuaSafe]
         public float angle
         {
             get
@@ -103,6 +121,7 @@ namespace TiltBrush
                 var (angle, _) = _GetAngleAxis();
                 return angle;
             }
+            [LuaSafe]
             set
             {
                 var (_, axis) = _GetAngleAxis();
@@ -111,6 +130,7 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription(@"The axis part of the angle-axis representation of this rotation")]
+        [LuaSafe]
         public Vector3 axis
         {
             get
@@ -118,6 +138,7 @@ namespace TiltBrush
                 var (_, axis) = _GetAngleAxis();
                 return axis;
             }
+            [LuaSafe]
             set
             {
                 var (angle, _) = _GetAngleAxis();
@@ -130,6 +151,7 @@ namespace TiltBrush
         [LuaDocsParameter("fromDirection", "The starting direction")]
         [LuaDocsParameter("toDirection", "The target direction")]
         [LuaDocsReturnValue(@"A rotation that would change one direction to the other")]
+        [LuaSafe]
         public Quaternion SetFromToRotation(Vector3 fromDirection, Vector3 toDirection)
         {
             _Quaternion.SetFromToRotation(fromDirection, toDirection);
@@ -140,6 +162,7 @@ namespace TiltBrush
         [LuaDocsExample(@"result = myRotation:SetLookRotation(view)")]
         [LuaDocsParameter("view", "The direction to look in")]
         [LuaDocsReturnValue(@"The new Rotation")]
+        [LuaSafe]
         public Quaternion SetLookRotation(Vector3 view)
         {
             _Quaternion.SetLookRotation(view, Vector3.up);
@@ -151,6 +174,7 @@ namespace TiltBrush
         [LuaDocsParameter("view", "The direction to look in")]
         [LuaDocsParameter("up", "The vector that defines in which direction is up")]
         [LuaDocsReturnValue(@"The new Rotation")]
+        [LuaSafe]
         public Quaternion SetLookRotation(Vector3 view, Vector3 up)
         {
             _Quaternion.SetLookRotation(view, up);
@@ -162,6 +186,7 @@ namespace TiltBrush
         [LuaDocsParameter("a", "The first rotation angle")]
         [LuaDocsParameter("b", "The second rotation angle")]
         [LuaDocsReturnValue(@"Returns the angle in degrees between two rotations")]
+        [LuaSafe]
         public static float Angle(Quaternion a, Quaternion b) => Quaternion.Angle(a, b);
 
         [LuaDocsDescription(@"Creates a rotation which rotates angle degrees around axis")]
@@ -169,6 +194,7 @@ namespace TiltBrush
         [LuaDocsParameter("angle", "The angle in degrees")]
         [LuaDocsParameter("axis", "The axis of rotation")]
         [LuaDocsReturnValue(@"Returns a Quaternion that represents the rotation")]
+        [LuaSafe]
         public static Quaternion AngleAxis(float angle, Vector3 axis) => Quaternion.AngleAxis(angle, axis);
 
         [LuaDocsDescription(@"The dot product between two rotations")]
@@ -176,6 +202,7 @@ namespace TiltBrush
         [LuaDocsParameter("a", "The first rotation")]
         [LuaDocsParameter("b", "The second rotation")]
         [LuaDocsReturnValue(@"Returns the dot product between two rotations")]
+        [LuaSafe]
         public static float Dot(Quaternion a, Quaternion b) => Quaternion.Dot(a, b);
 
         [LuaDocsDescription(@"Creates a rotation which rotates from fromDirection to toDirection")]
@@ -183,6 +210,7 @@ namespace TiltBrush
         [LuaDocsParameter("from", "The initial direction vector")]
         [LuaDocsParameter("to", "The target direction vector")]
         [LuaDocsReturnValue(@"Returns a Quaternion that represents the rotation")]
+        [LuaSafe]
         public static Quaternion FromToRotation(Vector3 from, Vector3 to) => Quaternion.FromToRotation(from, to);
 
         [LuaDocsDescription(@"Interpolates between a and b by t and normalizes the result afterwards. The parameter t is clamped to the range [0, 1]")]
@@ -191,6 +219,7 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second rotation")]
         [LuaDocsParameter("t", "A ratio between 0 and 1")]
         [LuaDocsReturnValue(@"Interpolated rotation")]
+        [LuaSafe]
         public static Quaternion Lerp(Quaternion a, Quaternion b, float t) => Quaternion.Lerp(a, b, t);
 
         [LuaDocsDescription(@"Interpolates between a and b by t and normalizes the result afterwards. The parameter t is not clamped")]
@@ -199,12 +228,14 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second rotation")]
         [LuaDocsParameter("t", "A ratio between 0 and 1")]
         [LuaDocsReturnValue(@"Interpolated rotation")]
+        [LuaSafe]
         public static Quaternion LerpUnclamped(Quaternion a, Quaternion b, float t) => Quaternion.LerpUnclamped(a, b, t);
 
         [LuaDocsDescription(@"Creates a rotation with the specified forward and upwards directions")]
         [LuaDocsExample(@"result = Rotation:LookRotation(forward)")]
         [LuaDocsParameter("forward", "Vector3 forward direction")]
         [LuaDocsReturnValue(@"Rotation with specified forward direction")]
+        [LuaSafe]
         public static Quaternion LookRotation(Vector3 forward) => Quaternion.LookRotation(forward, Vector3.up);
 
         [LuaDocsDescription(@"Creates a rotation with the specified forward and upwards directions")]
@@ -212,12 +243,14 @@ namespace TiltBrush
         [LuaDocsParameter("forward", "Vector3 forward direction")]
         [LuaDocsParameter("up", "Vector3 up direction")]
         [LuaDocsReturnValue(@"Rotation with specified forward and up directions")]
+        [LuaSafe]
         public static Quaternion LookRotation(Vector3 forward, Vector3 up) => Quaternion.LookRotation(forward, up);
 
         [LuaDocsDescription(@"Converts this quaternion to one with the same orientation but with a magnitude of 1")]
         [LuaDocsExample(@"result = Rotation:Normalize(a)")]
         [LuaDocsParameter("a", "The input rotation")]
         [LuaDocsReturnValue(@"Normalized rotation")]
+        [LuaSafe]
         public static Quaternion Normalize(Quaternion a) => Quaternion.Normalize(a);
 
         [LuaDocsDescription(@"Rotates a rotation from towards to")]
@@ -226,6 +259,7 @@ namespace TiltBrush
         [LuaDocsParameter("to", "Rotation to")]
         [LuaDocsParameter("maxDegreesDelta", "Max degrees delta")]
         [LuaDocsReturnValue(@"Rotation rotated from towards to")]
+        [LuaSafe]
         public static Quaternion RotateTowards(Quaternion from, Quaternion to, float maxDegreesDelta) => Quaternion.RotateTowards(from, to, maxDegreesDelta);
 
         [LuaDocsDescription(@"Spherically interpolates between quaternions a and b by ratio t. The parameter t is clamped to the range [0, 1]")]
@@ -234,6 +268,7 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second rotation")]
         [LuaDocsParameter("t", "A ratio between 0 and 1")]
         [LuaDocsReturnValue(@"Spherically interpolated rotation")]
+        [LuaSafe]
         public static Quaternion Slerp(Quaternion a, Quaternion b, float t) => Quaternion.Slerp(a, b, t);
 
         [LuaDocsDescription(@"Spherically interpolates between a and b by t. The parameter t is not clamped")]
@@ -242,22 +277,26 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second rotation")]
         [LuaDocsParameter("t", "A ratio")]
         [LuaDocsReturnValue(@"Spherically interpolated rotation")]
+        [LuaSafe]
         public static Quaternion SlerpUnclamped(Quaternion a, Quaternion b, float t) => Quaternion.SlerpUnclamped(a, b, t);
 
         // Operators
 
+        [LuaSafe]
         public static Quaternion operator *(RotationApiWrapper a, RotationApiWrapper b) => a._Quaternion * b._Quaternion;
 
         [LuaDocsDescription(@"Combines two rotations")]
         [LuaDocsExample(@"result = myRotation:Multiply(anotherRotation)")]
         [LuaDocsParameter("other", "The other rotation")]
         [LuaDocsReturnValue(@"The rotation that represents applying both rotations in turn")]
+        [LuaSafe]
         public Quaternion Multiply(Quaternion other) => _Quaternion * other;
 
         [LuaDocsDescription("Rotates a vector by a rotation")]
         [LuaDocsParameter("rotation", "The rotation to apply")]
         [LuaDocsParameter("vector", "The vector to rotate")]
         [LuaDocsReturnValue("The rotated vector")]
+        [LuaSafe]
         public static Vector3 RotateVector(Quaternion rotation, Vector3 vector) => rotation * vector;
 
         [LuaDocsDescription(@"Are two rotations the same?")]
@@ -270,6 +309,7 @@ namespace TiltBrush
         [LuaDocsExample("if myRotation:NotEquals(rot2) then print(\"rotations are different\") end")]
         [LuaDocsParameter("other", "The rotation to compare")]
         [LuaDocsReturnValue("true if this rotation is not equal to the specified rotation; otherwise, false")]
+        [LuaSafe]
         public bool NotEquals(RotationApiWrapper other) => !Equals(other);
 
         [LuaDocsDescription("Determines whether this rotation is equal to the specified xyz values")]

@@ -31,6 +31,18 @@ namespace TiltBrush
     public class AdminPanel : BasePanel
     {
         [SerializeField] AdminPanelAnimButton[] m_AnimButtons;
+        [SerializeField] private GameObject m_ConfirmTravelPrefab;
+
+        public void ResetExperience() => SketchControlsScript.m_Instance.ResetViewOnly();
+
+        internal bool ConfirmTravel(TriggerWidgetBase trigger)
+        {
+            if (m_ActivePopUp != null || m_ConfirmTravelPrefab == null) { return false; }
+            var popup = CreatePopUp(m_ConfirmTravelPrefab, Vector3.zero, false, false, sDelayedText: null);
+            popup.GetComponent<TriggerTravelPrompt>().Trigger = trigger;
+            return true;
+        }
+
         [SerializeField] GameObject m_SaveNewButton;
         [SerializeField] GameObject m_SaveOptionsButton;
         [SerializeField] GameObject m_SettingsButton;

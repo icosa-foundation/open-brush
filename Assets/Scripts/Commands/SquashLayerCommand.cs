@@ -20,6 +20,7 @@ namespace TiltBrush
     public class SquashLayerCommand : BaseCommand
     {
         private CanvasScript m_SquashedLayer;
+        private bool m_WasVisible;
         private CanvasScript m_DestinationLayer;
         private Stroke[] m_OriginalStrokes;
         private GrabWidget[] m_ActiveWidgets;
@@ -44,7 +45,10 @@ namespace TiltBrush
             m_OriginalStrokes = SketchMemoryScript.m_Instance.GetMemoryList
                 .Where(x => x.Canvas == m_SquashedLayer).ToArray();
             SquashedLayerWasActive = App.Scene.ActiveCanvas == m_SquashedLayer;
-            m_ActiveWidgets = m_SquashedLayer.GetComponentsInChildren<GrabWidget>();
+            m_WasVisible = m_SquashedLayer.gameObject.activeSelf;
+            m_ActiveWidgets = m_SquashedLayer.GetComponentsInChildren<GrabWidget>(true)
+                .Where(widget => widget.gameObject.activeSelf).ToArray();
+            EditTriggerCommand.ClearReferences(m_SquashedLayer, this);
 
             // Linked groups drawn in the squashed layer go with their strokes, under a new
             // mirror in the destination layer.
@@ -82,7 +86,7 @@ namespace TiltBrush
 
         protected override void OnUndo()
         {
-            m_SquashedLayer.gameObject.SetActive(true);
+            m_SquashedLayer.gameObject.SetActive(m_WasVisible);
             App.Scene.MarkLayerAsNotDeleted(m_SquashedLayer);
             if (SquashedLayerWasActive) App.Scene.ActiveCanvas = m_SquashedLayer;
             foreach (var stroke in m_OriginalStrokes)

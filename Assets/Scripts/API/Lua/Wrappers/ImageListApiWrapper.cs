@@ -11,9 +11,11 @@ namespace TiltBrush
         public List<ImageWidget> _Images;
 
         [LuaDocsDescription("Returns the last image that was selected")]
+        [LuaSafe]
         public ImageApiWrapper lastSelected => new(SelectionManager.m_Instance.LastSelectedImage);
 
         [LuaDocsDescription("Returns the last Image")]
+        [LuaSafe]
         public ImageApiWrapper last => (_Images == null || _Images.Count == 0) ? null : new ImageApiWrapper(_Images[^1]);
 
         public ImageListApiWrapper()
@@ -27,9 +29,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the image at the specified index")]
+        [LuaSafe]
         public ImageApiWrapper this[int index] => new(Utils.WrappedIndexerGet(() => _Images[index]));
 
         [LuaDocsDescription("The number of images")]
+        [LuaSafe]
         public int count => _Images?.Count ?? 0;
     }
 }

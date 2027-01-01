@@ -1,5 +1,5 @@
 ﻿Settings = {
-    description=""
+    description="Start new strokes at intervals as the brush cycles through hues."
 }
 
 Parameters = {

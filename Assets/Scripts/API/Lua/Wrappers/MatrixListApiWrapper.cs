@@ -45,6 +45,7 @@ namespace TiltBrush
         [LuaDocsDescription("Creates a new MatrixList with the specified number of matrices")]
         [LuaDocsExample("matrixList = MatrixListApiWrapper.New(5)")]
         [LuaDocsParameter("count", "The number of matrices to create")]
+        [LuaSafe]
         public static MatrixListApiWrapper New(int count)
         {
             var instance = new MatrixListApiWrapper(count);
@@ -52,13 +53,16 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("Returns the matrix at the specified index")]
+        [LuaSafe]
         public MatrixApiWrapper this[int index]
         {
             get => new(Utils.WrappedIndexerGet(() => _Matrices[index]));
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() => _Matrices[index] = value._Matrix);
         }
 
         [LuaDocsDescription("The number of matrices")]
+        [LuaSafe]
         public int count => _Matrices?.Count ?? 0;
     }
 }

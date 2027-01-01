@@ -41,72 +41,90 @@ namespace TiltBrush
         [LuaDocsParameter("y", "The y coordinate")]
         [LuaDocsParameter("z", "The z coordinate")]
         [LuaDocsParameter("z", "The w coordinate")]
+        [LuaSafe]
         public static Vector4ApiWrapper New(float x, float y, float z, float w)
         {
             var instance = new Vector4ApiWrapper(x, y, z);
             return instance;
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Vector4({_Vector4.x}, {_Vector4.y}, {_Vector4.z}, {_Vector4.w})";
         }
 
         [LuaDocsDescription("The component at the specified index")]
+        [LuaSafe]
         public float this[int index]
         {
             get => Utils.WrappedIndexerGet(() => _Vector4[index]);
+            [LuaSafe]
             set => Utils.WrappedIndexerSet(() => _Vector4[index] = value);
         }
 
         [LuaDocsDescription("The x coordinate")]
+        [LuaSafe]
         public float x
         {
             get => _Vector4.x;
+            [LuaSafe]
             set => _Vector4.x = value;
         }
 
         [LuaDocsDescription("The y coordinate")]
+        [LuaSafe]
         public float y
         {
             get => _Vector4.y;
+            [LuaSafe]
             set => _Vector4.y = value;
         }
 
         [LuaDocsDescription("The z coordinate")]
+        [LuaSafe]
         public float z
         {
             get => _Vector4.z;
+            [LuaSafe]
             set => _Vector4.z = value;
         }
 
         [LuaDocsDescription("The w coordinate")]
+        [LuaSafe]
         public float w
         {
             get => _Vector4.w;
+            [LuaSafe]
             set => _Vector4.w = value;
         }
 
         [LuaDocsDescription("Returns the length of this vector")]
+        [LuaSafe]
         public float magnitude
         {
             get => _Vector4.magnitude;
+            [LuaSafe]
             set => _Vector4 = _Vector4.normalized * value;
         }
 
         [LuaDocsDescription("Returns the squared length of this vector")]
+        [LuaSafe]
         public float sqrMagnitude
         {
             get => _Vector4.sqrMagnitude;
+            [LuaSafe]
             set => _Vector4 = _Vector4.normalized * Mathf.Sqrt(value);
         }
 
         [LuaDocsDescription("Returns a vector with the same direction but with a length of 1")]
+        [LuaSafe]
         public Vector4 normalized => _Vector4.normalized;
 
         [LuaDocsDescription("Returns the distance between two points")]
         [LuaDocsExample("distance = Vector4:Distance(firstPoint, secondPoint)")]
         [LuaDocsParameter("other", "The other vector")]
+        [LuaSafe]
         public float Distance(Vector4 other) => Vector4.Distance(_Vector4, other);
 
         [LuaDocsDescription("Linearly interpolates between two points")]
@@ -115,6 +133,7 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second point")]
         [LuaDocsParameter("t", "The value between 0 and 1 that controls how far between a and b the new point is")]
         [LuaDocsReturnValue("A point somewhere between a and b based on the value of t")]
+        [LuaSafe]
         public static Vector4 Lerp(Vector4 a, Vector4 b, float t) => Vector4.Lerp(a, b, t);
 
         [LuaDocsDescription("Linearly interpolates (or extrapolates) between two points")]
@@ -123,34 +142,40 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second point")]
         [LuaDocsParameter("t", "The value that controls how far between (or beyond) a and b the new point is")]
         [LuaDocsReturnValue("A point somewhere between a and b based on the value of t")]
+        [LuaSafe]
         public static Vector4 LerpUnclamped(Vector4 a, Vector4 b, float t) => Vector4.LerpUnclamped(a, b, t);
 
         [LuaDocsDescription("Creates a vector made from the largest components of the inputs")]
         [LuaDocsExample("result = Vector4:Max(firstVector, secondVector")]
         [LuaDocsParameter("a", "The first vector")]
         [LuaDocsParameter("b", "The second vector")]
+        [LuaSafe]
         public static Vector4 Max(Vector4 a, Vector4 b) => Vector4.Max(a, b);
 
         [LuaDocsDescription("Creates a vector made from the smallest components of the inputs")]
         [LuaDocsExample("result = Vector4:Min(firstVector, secondVector")]
         [LuaDocsParameter("a", "The first vector")]
         [LuaDocsParameter("b", "The second vector")]
+        [LuaSafe]
         public static Vector4 Min(Vector4 a, Vector4 b) => Vector4.Min(a, b);
 
         [LuaDocsDescription("Moves a point towards a target point")]
         [LuaDocsExample("position = position:MoveTowards(PointB, 0.25)")]
         [LuaDocsParameter("target", "The target point")]
         [LuaDocsParameter("maxDistanceDelta", "The maximum distance to move towards the target point")]
+        [LuaSafe]
         public Vector4 MoveTowards(Vector4 target, float maxDistanceDelta) => Vector4.MoveTowards(_Vector4, target, maxDistanceDelta);
 
         [LuaDocsDescription("Projects this vector onto another")]
         [LuaDocsExample("newVector = myVector:Project(otherVector)")]
         [LuaDocsParameter("other", "The other vector")]
+        [LuaSafe]
         public Vector4 Project(Vector4 other) => Vector4.Project(_Vector4, other);
 
         [LuaDocsDescription("Multiplies two vectors component-wise")]
         [LuaDocsExample("result = myVector:Scale(secondVector")]
         [LuaDocsParameter("other", "The other vector")]
+        [LuaSafe]
         public Vector4 ScaleBy(Vector4 other) => Vector4.Scale(_Vector4, other);
 
         [LuaDocsDescription("Spherically interpolates between two vectors")]
@@ -159,6 +184,7 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second point")]
         [LuaDocsParameter("t", "The value that controls how far between (or beyond) a and b the new point is")]
         [LuaDocsReturnValue("A point somewhere between a and b based on the value of t")]
+        [LuaSafe]
         public static Vector4 Slerp(Vector4 a, Vector4 b, float t) => Vector4.Lerp(a, b, t);
 
         [LuaDocsDescription("Spherically interpolates (or extrapolates) between two vectors")]
@@ -167,32 +193,42 @@ namespace TiltBrush
         [LuaDocsParameter("b", "The second point")]
         [LuaDocsParameter("t", "The value that controls how far between (or beyond) a and b the new point is")]
         [LuaDocsReturnValue("A point somewhere between a and b based on the value of t")]
+        [LuaSafe]
         public static Vector4 SlerpUnclamped(Vector4 a, Vector4 b, float t) => Vector4.Lerp(a, b, t);
 
         // public static Vector4 SmoothDamp(Vector4 current, Vector4 target, ref Vector4 currentVelocity, float smoothTime, float maxSpeed = Mathf.Infinity, float deltaTime = Time.deltaTime) => Vector4.SmoothDamp(a);
 
         [LuaDocsDescription("A vector of -infinity in all axes")]
+        [LuaSafe]
         public static Vector4 negativeInfinity => Vector4.negativeInfinity;
 
         [LuaDocsDescription("A vector of 1 in all axes")]
+        [LuaSafe]
         public static Vector4 one => Vector4.one;
 
         [LuaDocsDescription("A vector of infinity in all axes")]
+        [LuaSafe]
         public static Vector4 positiveInfinity => Vector4.positiveInfinity;
 
         [LuaDocsDescription("A vector of 0 in all axes")]
+        [LuaSafe]
         public static Vector4 zero => Vector4.zero;
 
         // Operators
 
+        [LuaSafe]
         public static Vector4 operator +(Vector4ApiWrapper a, Vector4ApiWrapper b) => a._Vector4 + b._Vector4;
+        [LuaSafe]
         public static Vector4 operator -(Vector4ApiWrapper a, Vector4ApiWrapper b) => a._Vector4 - b._Vector4;
+        [LuaSafe]
         public static Vector4 operator *(Vector4ApiWrapper a, float b) => a._Vector4 * b;
+        [LuaSafe]
         public static Vector4 operator /(Vector4ApiWrapper a, float b) => a._Vector4 / b;
 
         [LuaDocsDescription("Adds two vectors")]
         [LuaDocsExample("result = myVector:Add(secondVector)")]
         [LuaDocsParameter("other", "The other vector")]
+        [LuaSafe]
         public Vector4 Add(Vector4 other) => _Vector4 + other;
 
         [LuaDocsDescription("Adds x, y and z values to this vector")]
@@ -200,11 +236,13 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The x value")]
         [LuaDocsParameter("y", "The y value")]
         [LuaDocsParameter("z", "The z value")]
+        [LuaSafe]
         public Vector4 Add(float x, float y, float z) => _Vector4 + new Vector4(x, y, z);
 
         [LuaDocsDescription("Subtracts a Vector4 from this vector")]
         [LuaDocsExample("result = myVector:Subtract(otherVector)")]
         [LuaDocsParameter("other", "The vector to subtract")]
+        [LuaSafe]
         public Vector4 Subtract(Vector4 other) => _Vector4 - other;
 
         [LuaDocsDescription("Subtracts x, y and z values from this vector")]
@@ -212,11 +250,13 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The x value")]
         [LuaDocsParameter("y", "The y value")]
         [LuaDocsParameter("z", "The z value")]
+        [LuaSafe]
         public Vector4 Subtract(float x, float y, float z) => _Vector4 - new Vector4(x, y, z);
 
         [LuaDocsDescription("Multiplies this vector by a scalar value")]
         [LuaDocsExample("result = myVector:Multiply(2)")]
         [LuaDocsParameter("value", "The scalar value")]
+        [LuaSafe]
         public Vector4 Multiply(float value) => _Vector4 * value;
 
         [LuaDocsDescription("Multiplies this vector by x, y and z values component-wise")]
@@ -224,11 +264,13 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The x value")]
         [LuaDocsParameter("y", "The y value")]
         [LuaDocsParameter("z", "The z value")]
+        [LuaSafe]
         public Vector4 ScaleBy(float x, float y, float z) => Vector4.Scale(_Vector4, new Vector4(x, y, z));
 
         [LuaDocsDescription("Divides this vector by a scalar value")]
         [LuaDocsExample("result = myVector:Divide(2)")]
         [LuaDocsParameter("value", "The scalar value")]
+        [LuaSafe]
         public Vector4 Divide(float value) => _Vector4 / value;
 
         [LuaDocsDescription("Is this vector equal to another?")]
@@ -253,6 +295,7 @@ namespace TiltBrush
         [LuaDocsDescription("Is this vector not equal to another?")]
         [LuaDocsExample(@"if myVector:NotEquals(Vector4.zero) then print(""Vector is not zero"") end")]
         [LuaDocsParameter("other", "The other vector")]
+        [LuaSafe]
         public bool NotEquals(Vector4ApiWrapper other) => _Vector4 != other._Vector4;
 
         [LuaDocsDescription("Is this vector not equal to these x, y and z values?")]
@@ -260,6 +303,7 @@ namespace TiltBrush
         [LuaDocsParameter("x", "The x value")]
         [LuaDocsParameter("y", "The y value")]
         [LuaDocsParameter("z", "The z value")]
+        [LuaSafe]
         public bool NotEquals(float x, float y, float z) => _Vector4 != new Vector4(x, y, z);
     }
 }

@@ -16,13 +16,13 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    public class PortalActivationComponent : UIComponent
+    public class TriggerActivationComponent : UIComponent
     {
-        private PortalWidgetBase m_Portal;
+        private TriggerWidgetBase m_Portal;
 
         protected override void Awake()
         {
-            m_Portal = GetComponentInParent<PortalWidgetBase>();
+            m_Portal = GetComponentInParent<TriggerWidgetBase>();
             base.Awake();
         }
 

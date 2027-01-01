@@ -2044,6 +2044,7 @@ namespace TiltBrush
 
         public void ToggleSketchbookPanels(bool isLoadingSketch = false)
         {
+            if (SketchbookActive()) { Layers.TriggerControls.CancelSketchAssignment(); }
             // We only want to default to the color picker if you load a sketch directly from the gallery
             // panel when you first start the program.
             if (isLoadingSketch && m_FirstSketchLoad)

@@ -34,6 +34,7 @@ namespace TiltBrush
         private TrTransform m_LastThumbnail_SS;
         private List<SketchWriter.AdjustedMemoryBrushStroke> m_Strokes;
         private SketchMetadata m_Metadata;
+        internal TrTransform SavedScenePose => m_Metadata.SceneTransformInRoomSpace;
         private MetadataUtils.EditableVoxSavePayload[] m_EditableVoxPayloads;
 
         private JsonSerializer m_JsonSerializer;
@@ -189,6 +190,7 @@ namespace TiltBrush
                 metadata.TextWidgets = MetadataUtils.GetTiltText(m_GroupIdMapping, m_WidgetLinks);
                 metadata.SoundClips = MetadataUtils.GetTiltSoundClip(m_GroupIdMapping, m_WidgetLinks);
                 metadata.Portals = MetadataUtils.GetTiltPortals(m_GroupIdMapping, m_WidgetLinks);
+                metadata.PreserveEmbeddedScripts();
                 metadata.GaussianCaptures = MetadataUtils.GetTiltGaussianCaptures(m_GroupIdMapping, m_WidgetLinks);
                 metadata.Mirror = PointerManager.m_Instance.SymmetryWidgetToMirror();
                 metadata.GuideIndex = MetadataUtils.GetGuideIndex(m_GroupIdMapping, m_WidgetLinks);
@@ -196,6 +198,7 @@ namespace TiltBrush
                 metadata.WidgetLinks = m_WidgetLinks.Table;
             }
 
+            SketchControlsScript.m_Instance?.ApplyAuthoredViewState(metadata);
             return metadata;
         }
 
@@ -322,7 +325,11 @@ namespace TiltBrush
 
         /// Returns null on successful completion. If IO or UnauthorizedAccess exceptions are thrown,
         /// returns their messages. Should not normally raise exceptions.
-        public string WriteSnapshotToFile(string path)
+        public string WriteSnapshotToFile(string path) => WriteSnapshotToFile(path, m_Metadata);
+
+        internal SketchMetadata GetIcosaUploadMetadata() => m_Metadata.ForIcosaUpload();
+
+        internal string WriteSnapshotToFile(string path, SketchMetadata metadata)
         {
             try
             {
@@ -350,7 +357,7 @@ namespace TiltBrush
                         SketchWriter.WriteMemory(stream, m_Strokes, m_GroupIdMapping, out brushGuids,
                             m_SymmetryState);
                     }
-                    m_Metadata.BrushIndex = brushGuids.Select(GetForcePrecededBy).ToArray();
+                    metadata.BrushIndex = brushGuids.Select(GetForcePrecededBy).ToArray();
 
                     if (m_EditableVoxPayloads != null)
                     {
@@ -366,7 +373,7 @@ namespace TiltBrush
                     using (var jsonWriter = new CustomJsonWriter(new StreamWriter(
                         tiltWriter.GetWriteStream(TiltFile.FN_METADATA))))
                     {
-                        m_JsonSerializer.Serialize(jsonWriter, m_Metadata);
+                        m_JsonSerializer.Serialize(jsonWriter, metadata);
                     }
 
                     tiltWriter.Commit();

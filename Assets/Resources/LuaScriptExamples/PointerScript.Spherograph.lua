@@ -1,5 +1,5 @@
 Settings = {
-    description="",
+    description="Wrap your brush movements around a sphere.",
     space="canvas"
 }
 

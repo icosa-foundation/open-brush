@@ -1,4 +1,7 @@
-Settings = {space="pointer"}
+Settings = {
+    description="Arrange brush copies around a rectangular frame.",
+    space="pointer"
+}
 
 function Main()
     return Path:New({

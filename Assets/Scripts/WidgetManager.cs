@@ -109,8 +109,8 @@ namespace TiltBrush
         [SerializeField] TextWidget m_TextWidgetPrefab;
         [SerializeField] SoundClipWidget m_SoundClipWidgetPrefab;
         [SerializeField] LightWidget m_LightWidgetPrefab;
-        [SerializeField] PortalSphereWidget m_PortalWidgetPrefab;
-        [SerializeField] PortalBoxWidget m_PortalBoxWidgetPrefab;
+        [SerializeField] TriggerSphereWidget m_PortalWidgetPrefab;
+        [SerializeField] TriggerBoxWidget m_PortalBoxWidgetPrefab;
         [SerializeField] GaussianCaptureSphereWidget m_GaussianCaptureSphereWidgetPrefab;
         [SerializeField] GaussianCaptureEllipsoidWidget m_GaussianCaptureEllipsoidWidgetPrefab;
         [SerializeField] GaussianCaptureHemisphereWidget m_GaussianCaptureHemisphereWidgetPrefab;
@@ -153,7 +153,7 @@ namespace TiltBrush
         private List<GrabWidgetData> m_GrabWidgets;
         private List<TypedWidgetData<ModelWidget>> m_ModelWidgets;
         private List<TypedWidgetData<LightWidget>> m_LightWidgets;
-        private List<TypedWidgetData<PortalWidgetBase>> m_PortalWidgets;
+        private List<TypedWidgetData<TriggerWidgetBase>> m_PortalWidgets;
         private List<TypedWidgetData<GaussianCaptureWidgetBase>> m_GaussianCaptureWidgets;
         private List<TypedWidgetData<StencilWidget>> m_StencilWidgets;
         private List<TypedWidgetData<ImageWidget>> m_ImageWidgets;
@@ -323,7 +323,7 @@ namespace TiltBrush
             m_GrabWidgets = new List<GrabWidgetData>();
             m_ModelWidgets = new List<TypedWidgetData<ModelWidget>>();
             m_LightWidgets = new List<TypedWidgetData<LightWidget>>();
-            m_PortalWidgets = new List<TypedWidgetData<PortalWidgetBase>>();
+            m_PortalWidgets = new List<TypedWidgetData<TriggerWidgetBase>>();
             m_GaussianCaptureWidgets = new List<TypedWidgetData<GaussianCaptureWidgetBase>>();
             m_StencilWidgets = new List<TypedWidgetData<StencilWidget>>();
             m_ImageWidgets = new List<TypedWidgetData<ImageWidget>>();
@@ -371,8 +371,8 @@ namespace TiltBrush
         public TextWidget TextWidgetPrefab { get { return m_TextWidgetPrefab; } }
         public SoundClipWidget SoundClipWidgetPrefab { get { return m_SoundClipWidgetPrefab; } }
         public LightWidget LightWidgetPrefab { get { return m_LightWidgetPrefab; } }
-        public PortalSphereWidget PortalWidgetPrefab { get { return m_PortalWidgetPrefab; } }
-        public PortalBoxWidget PortalBoxWidgetPrefab { get { return m_PortalBoxWidgetPrefab; } }
+        public TriggerSphereWidget PortalWidgetPrefab { get { return m_PortalWidgetPrefab; } }
+        public TriggerBoxWidget PortalBoxWidgetPrefab { get { return m_PortalBoxWidgetPrefab; } }
         public GaussianCaptureSphereWidget GaussianCaptureSphereWidgetPrefab { get { return m_GaussianCaptureSphereWidgetPrefab; } }
         public GaussianCaptureEllipsoidWidget GaussianCaptureEllipsoidWidgetPrefab { get { return m_GaussianCaptureEllipsoidWidgetPrefab; } }
         public GaussianCaptureHemisphereWidget GaussianCaptureHemisphereWidgetPrefab { get { return m_GaussianCaptureHemisphereWidgetPrefab; } }
@@ -385,11 +385,11 @@ namespace TiltBrush
         public GameObject CameraPathFovKnotPrefab { get { return m_CameraPathFovKnotPrefab; } }
         public GameObject CameraPathKnotSegmentPrefab { get { return m_CameraPathKnotSegmentPrefab; } }
 
-        public PortalSphereWidget CreatePortalWidget(TrTransform spawnXf, string destination)
+        public TriggerSphereWidget CreatePortalWidget(TrTransform spawnXf, string destination)
         {
             var createCommand = new CreateWidgetCommand(m_PortalWidgetPrefab, spawnXf, forceTransform: true);
             SketchMemoryScript.m_Instance.PerformAndRecordCommand(createCommand);
-            var portalWidget = createCommand.Widget as PortalSphereWidget;
+            var portalWidget = createCommand.Widget as TriggerSphereWidget;
             if (portalWidget != null)
             {
                 portalWidget.Destination = destination;
@@ -917,10 +917,10 @@ namespace TiltBrush
                 switch (tiltPortals[i].ShapeType)
                 {
                     case StencilType.Sphere:
-                        PortalSphereWidget.FromTiltPortal(tiltPortals[i]);
+                        TriggerSphereWidget.FromTiltPortal(tiltPortals[i]);
                         break;
                     case StencilType.Cube:
-                        PortalBoxWidget.FromTiltPortal(tiltPortals[i]);
+                        TriggerBoxWidget.FromTiltPortal(tiltPortals[i]);
                         break;
                     default:
                         Debug.LogWarning($"Unsupported portal shape '{tiltPortals[i].ShapeType}' while loading portal destination '{tiltPortals[i].Destination}'");
@@ -1418,9 +1418,9 @@ namespace TiltBrush
             {
                 m_LightWidgets.Add(new TypedWidgetData<LightWidget>(light));
             }
-            else if (generic is PortalWidgetBase portal)
+            else if (generic is TriggerWidgetBase portal)
             {
-                m_PortalWidgets.Add(new TypedWidgetData<PortalWidgetBase>(portal));
+                m_PortalWidgets.Add(new TypedWidgetData<TriggerWidgetBase>(portal));
             }
             else if (generic is GaussianCaptureWidgetBase gcWidget)
             {
@@ -1584,6 +1584,7 @@ namespace TiltBrush
         public bool CanGrabWidget(GrabWidget widget)
         {
             return widget != null && widget.isActiveAndEnabled &&
+                (!SketchControlsScript.m_Instance.IsViewOnly || widget is PanelWidget) &&
                 !(m_StencilsDisabled && widget is StencilWidget) &&
                 (!SelectionManager.m_Instance.ShouldRemoveFromSelection() ||
                     widget.CanGrabDuringDeselection()) &&
@@ -1667,16 +1668,89 @@ namespace TiltBrush
             return fNearestWidget;
         }
 
+        private Vector3? m_PreviousBrush, m_PreviousWand;
+        private int m_LastGestureFrame = -1;
+        private const double kLookAtIntervalSeconds = 0.5;
+        private double m_NextLookAtCheck;
+
+        internal void ResetTriggerContacts()
+        {
+            m_PreviousBrush = m_PreviousWand = null;
+            m_NextLookAtCheck = 0;
+            foreach (var item in m_PortalWidgets)
+                if (item.WidgetScript != null) item.WidgetScript.ResetContact();
+        }
+
+        // Collect matches first. An action can hide a layer, delete a widget or start loading a sketch.
+        internal bool UpdateTriggerGestures(Ray head, GrabWidget pointed, Vector3? brush, Vector3? wand,
+            bool brushDown, bool wandDown)
+        {
+            if (m_PortalWidgets.Count == 0) return false;
+            // Never turn a pause for world grabbing or loading into a high-speed swing.
+            float seconds = m_LastGestureFrame == Time.frameCount - 1 ? Time.unscaledDeltaTime : 0;
+            var brushHand = new TriggerHand(brush, brushDown, m_PreviousBrush, seconds);
+            var wandHand = new TriggerHand(wand, wandDown, m_PreviousWand, seconds);
+            m_PreviousBrush = brush;
+            m_PreviousWand = wand;
+            m_LastGestureFrame = Time.frameCount;
+
+            double now = Time.unscaledTimeAsDouble;
+            bool checkLookAt = now >= m_NextLookAtCheck;
+            TriggerWidgetBase lookedAt = null;
+            if (checkLookAt)
+            {
+                m_NextLookAtCheck = now + kLookAtIntervalSeconds;
+                float nearest = float.MaxValue;
+                foreach (var item in m_PortalWidgets)
+                {
+                    var trigger = item.WidgetScript;
+                    if (trigger == null || !trigger.isActiveAndEnabled || trigger.Settings.Gesture != TriggerGesture.LookAt)
+                        continue;
+                    if (trigger.LookHit(head, out var hit) && hit.distance < nearest)
+                    {
+                        nearest = hit.distance;
+                        lookedAt = trigger;
+                    }
+                }
+            }
+
+            List<TriggerWidgetBase> matches = null;
+            bool usedBrush = false;
+            foreach (var item in m_PortalWidgets)
+            {
+                var trigger = item.WidgetScript;
+                if (trigger == null || trigger.Settings.Gesture == TriggerGesture.PointAndClick) continue;
+                if (!trigger.isActiveAndEnabled)
+                {
+                    trigger.ResetContact();
+                    continue;
+                }
+                // Preserve focus between samples so a sustained look only fires once.
+                if (trigger.Settings.Gesture == TriggerGesture.LookAt && !checkLookAt) continue;
+                bool focused = trigger.Settings.Gesture == TriggerGesture.LookAt ? trigger == lookedAt : trigger == pointed;
+                if (!trigger.UpdateGesture(brushHand, wandHand, head.origin, focused)) continue;
+                (matches ??= new List<TriggerWidgetBase>()).Add(trigger);
+                usedBrush |= brushDown && trigger.BrushInside;
+            }
+            if (matches != null)
+            {
+                foreach (var trigger in matches)
+                    if (trigger != null) trigger.FireTrigger();
+            }
+            return usedBrush;
+        }
+
         public bool TryGetNearestPointableWidget(Ray ray, out GrabWidget widget, out RaycastHit hitInfo)
         {
             widget = null;
             hitInfo = default;
             float nearestDistance = float.MaxValue;
 
-            foreach (var elt in ActiveGrabWidgets)
+            if (!SketchControlsScript.m_Instance.IsViewOnly) { return false; }
+            foreach (var elt in m_PortalWidgets)
             {
                 GrabWidget candidate = elt.m_WidgetScript;
-                if (!(candidate is PortalWidgetBase))
+                if (candidate == null || !candidate.isActiveAndEnabled)
                 {
                     continue;
                 }
@@ -1917,7 +1991,7 @@ namespace TiltBrush
             m_TextWidgets.Where(IsWidgetObjectActive).ToList();
         public List<TypedWidgetData<LightWidget>> ActiveLightWidgets =>
             m_LightWidgets.Where(IsWidgetObjectActive).ToList();
-        public List<TypedWidgetData<PortalWidgetBase>> ActivePortalWidgets =>
+        public List<TypedWidgetData<TriggerWidgetBase>> ActivePortalWidgets =>
             m_PortalWidgets.Where(IsWidgetObjectActive).ToList();
         public List<TypedWidgetData<GaussianCaptureWidgetBase>> ActiveGaussianCaptureWidgets =>
             m_GaussianCaptureWidgets.Where(IsWidgetObjectActive).ToList();

@@ -4215,6 +4215,422 @@ MonoBehaviour:
     m_Key: SETTINGS_PANEL_GRAB_WITH_FIST_EXTRA
     m_Metadata:
       m_Items: []
+  - m_Id: 575171089112064000
+    m_Key: TRIGGER_VIEW
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310208
+    m_Key: TRIGGER_RESET
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310209
+    m_Key: TRIGGER_EXIT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310210
+    m_Key: TRIGGER_ADD
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310211
+    m_Key: TRIGGER_OWN_LAYER
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310212
+    m_Key: TRIGGER_SHOW
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310213
+    m_Key: TRIGGER_HIDE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310214
+    m_Key: TRIGGER_TOGGLE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310215
+    m_Key: TRIGGER_LOAD
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310216
+    m_Key: TRIGGER_INVISIBLE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310217
+    m_Key: TRIGGER_VISIBLE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310218
+    m_Key: TRIGGER_THUMBNAIL
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089225310219
+    m_Key: TRIGGER_TARGET
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504512
+    m_Key: TRIGGER_DESTINATION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504513
+    m_Key: TRIGGER_NONE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504514
+    m_Key: TRIGGER_CANCEL_TARGET
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504515
+    m_Key: TRIGGER_ICOSA
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504516
+    m_Key: TRIGGER_SAVE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504517
+    m_Key: TRIGGER_DISCARD
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575171089229504518
+    m_Key: TRIGGER_CANCEL
+    m_Metadata:
+      m_Items: []
+  - m_Id: 575422973496352768
+    m_Key: VIEW_ONLY_QUIT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086086397952
+    m_Key: TRIGGER_PANEL
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170112
+    m_Key: TRIGGER_EMPTY
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170113
+    m_Key: TRIGGER_ADD_ACTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577603086254170114
+    m_Key: TRIGGER_REMOVE_ACTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500800
+    m_Key: TRIGGER_GESTURE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500801
+    m_Key: TRIGGER_POINT_CLICK
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500802
+    m_Key: TRIGGER_TOUCH
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500803
+    m_Key: TRIGGER_GRAB
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500804
+    m_Key: TRIGGER_TOUCH_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500805
+    m_Key: TRIGGER_GRAB_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500806
+    m_Key: TRIGGER_LOOK_AT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500807
+    m_Key: TRIGGER_POINT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500808
+    m_Key: TRIGGER_ENTER
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500809
+    m_Key: TRIGGER_LEAVE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500810
+    m_Key: TRIGGER_TOUCH_END
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500811
+    m_Key: TRIGGER_HIT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500812
+    m_Key: TRIGGER_LOOK_AT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500813
+    m_Key: TRIGGER_POINT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500814
+    m_Key: TRIGGER_ENTER_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500815
+    m_Key: TRIGGER_EXIT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500816
+    m_Key: TRIGGER_TOUCH_END_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 579614833015500817
+    m_Key: TRIGGER_HIT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129816649728
+    m_Key: TRIGGER_APPEARANCE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758592
+    m_Key: TRIGGER_ACTIONS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758593
+    m_Key: TRIGGER_ADD_SHORT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758594
+    m_Key: TRIGGER_HIDDEN
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758595
+    m_Key: TRIGGER_OUTLINE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758596
+    m_Key: TRIGGER_IMAGE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758597
+    m_Key: TRIGGER_TOGGLE_SHORT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758598
+    m_Key: TRIGGER_CHOOSE_LAYER
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758599
+    m_Key: TRIGGER_CHOOSE_SKETCH
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577608129883758600
+    m_Key: TRIGGER_ACTION
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059581915136
+    m_Key: TRIGGER_RUN_SCRIPT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189824
+    m_Key: TRIGGER_CHOOSE_SCRIPT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189825
+    m_Key: TRIGGER_SCRIPT_MISSING
+    m_Metadata:
+      m_Items: []
+  - m_Id: 577624059674189826
+    m_Key: TRIGGER_NO_SCRIPT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440100
+    m_Key: TRIGGER_SWATCH
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440101
+    m_Key: TRIGGER_SWATCH_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440102
+    m_Key: TRIGGER_TRASH
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440103
+    m_Key: TRIGGER_TRASH_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440104
+    m_Key: TRIGGER_DISCO
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440105
+    m_Key: TRIGGER_DISCO_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440106
+    m_Key: TRIGGER_CLOSE_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440107
+    m_Key: TRIGGER_CLEAR_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440000
+    m_Key: TRIGGER_POINT_CLICK_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440001
+    m_Key: TRIGGER_SHOW_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440002
+    m_Key: TRIGGER_HIDE_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440003
+    m_Key: TRIGGER_TOGGLE_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440004
+    m_Key: TRIGGER_RUN_SCRIPT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440005
+    m_Key: TRIGGER_LOAD_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440006
+    m_Key: TRIGGER_NO_SCRIPT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440007
+    m_Key: TRIGGER_CHOOSE_SCRIPT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440008
+    m_Key: TRIGGER_PARAMETERS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440009
+    m_Key: TRIGGER_TARGET_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440010
+    m_Key: TRIGGER_DESTINATION_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440011
+    m_Key: TRIGGER_ADD_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440012
+    m_Key: TRIGGER_VIEW_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440013
+    m_Key: TRIGGER_ADD_ACTION_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440014
+    m_Key: TRIGGER_REMOVE_ACTION_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440200
+    m_Key: TRIGGER_PARAMETERS_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440015
+    m_Key: TRIGGER_NEXT_PAGE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440016
+    m_Key: TRIGGER_PREVIOUS_PAGE
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440017
+    m_Key: TRIGGER_NEXT_ACTIONS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440018
+    m_Key: TRIGGER_PREVIOUS_ACTIONS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440019
+    m_Key: TRIGGER_NEXT_OPTIONS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440020
+    m_Key: TRIGGER_PREVIOUS_OPTIONS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440021
+    m_Key: TRIGGER_SAVE_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440022
+    m_Key: TRIGGER_DISCARD_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440023
+    m_Key: TRIGGER_CANCEL_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440024
+    m_Key: TRIGGER_VALUE_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440025
+    m_Key: TRIGGER_COLOR_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440026
+    m_Key: TRIGGER_BOOL_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440027
+    m_Key: TRIGGER_TEXT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440028
+    m_Key: TRIGGER_LIST_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440029
+    m_Key: TRIGGER_LAYER_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440030
+    m_Key: TRIGGER_LAYERS_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440031
+    m_Key: TRIGGER_BRUSH_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440032
+    m_Key: TRIGGER_IMAGE_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440033
+    m_Key: TRIGGER_VIDEO_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440034
+    m_Key: TRIGGER_MODEL_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440035
+    m_Key: TRIGGER_APPLY_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440036
+    m_Key: TRIGGER_SELECT_HELP
+    m_Metadata:
+      m_Items: []
+  - m_Id: 590127361085440037
+    m_Key: TRIGGER_MULTI_HELP
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

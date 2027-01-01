@@ -1,3 +1,7 @@
+Settings = {
+    description="Wrap a colourful heart pattern around the symmetry centre."
+}
+
 Parameters = {
     spacing={label="Point Spacing", type="float", min=0.1, max=1, default=0.1},
 }

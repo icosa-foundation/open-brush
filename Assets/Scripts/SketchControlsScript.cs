@@ -1084,7 +1084,6 @@ namespace TiltBrush
 
             if (App.UserConfig.Flags.ForceViewOnly)
             {
-                m_ViewOnly = true;
                 ViewOnly(true);
             }
         }
@@ -1164,6 +1163,20 @@ namespace TiltBrush
                 // update tools.
                 if (bWidgetGrabOK && !m_GrabBrush.grabbingWorld)
                 {
+                    if (m_ViewOnly && !IsUserGrabbingWorld() && !m_WorldBeingGrabbed && !App.Instance.IsLoading())
+                    {
+                        var input = InputManager.m_Instance;
+                        bool tracked = m_ControlsType == ControlsType.SixDofControllers;
+                        bool canPress = tracked && !m_EatInputGazeObject && !m_SketchSurfacePanel.ActiveTool.InputBlocked();
+                        if (m_WidgetManager.UpdateTriggerGestures(m_CurrentGazeRay,
+                            tracked ? m_CurrentPointableWidget : m_MousePointed,
+                            tracked && InputManager.Brush.IsTrackedObjectValid ? input.GetBrushControllerAttachPoint().position : (Vector3?)null,
+                            tracked && InputManager.Wand.IsTrackedObjectValid ? input.GetWandControllerAttachPoint().position : (Vector3?)null,
+                            canPress && InputManager.Brush.IsTriggerDown(), canPress && InputManager.Wand.IsTriggerDown()))
+                        {
+                            m_ContactPressFrame = Time.frameCount;
+                        }
+                    }
                     if ((m_CurrentGazeObject != -1 || m_CurrentPointableWidget != null) && !m_WorldBeingGrabbed)
                     {
                         if (m_CurrentPointableWidget != null)
@@ -3239,7 +3252,6 @@ namespace TiltBrush
             bool bGazeDeactivationOverrideWithInput = false;
             List<PanelManager.PanelData> aAllPanels = m_PanelManager.GetAllPanels();
             float fNearestWidget = 99999.0f;
-            float fNearestPointableWidget = 99999.0f;
 
             bool hasController = m_ControlsType == ControlsType.SixDofControllers;
 
@@ -3263,12 +3275,17 @@ namespace TiltBrush
                 // If we're in controller mode, find the nearest colliding widget that might get in our way.
                 if (hasController)
                 {
-                    fNearestWidget = m_WidgetManager.DistanceToNearestWidget(m_GazeControllerRay);
-                    if (m_WidgetManager.TryGetNearestPointableWidget(
+                    // A trigger volume must never obscure a panel. In XR the navigation
+                    // tools use the same trigger, so let View handle point-and-click.
+                    if (!m_ViewOnly)
+                    {
+                        fNearestWidget = m_WidgetManager.DistanceToNearestWidget(m_GazeControllerRay);
+                    }
+                    else if (!IsViewOnlyNavigationTool(m_SketchSurfacePanel.ActiveToolType) &&
+                        m_WidgetManager.TryGetNearestPointableWidget(
                         m_GazeControllerRay, out GrabWidget pointableWidget, out RaycastHit pointableHitInfo))
                     {
                         m_CurrentPointableWidget = pointableWidget;
-                        fNearestPointableWidget = pointableHitInfo.distance;
                         m_CurrentPointableHitPoint =
                             pointableHitInfo.point -
                             m_GazeControllerRay.direction * kPointableReticleSurfaceOffset;
@@ -3400,8 +3417,7 @@ namespace TiltBrush
                 }
 
                 //if we found something near our controller, take it
-                if (m_CurrentPointableWidget != null &&
-                    (iControllerIndex == -1 || fNearestPointableWidget <= fControllerDist))
+                if (m_CurrentPointableWidget != null && iControllerIndex == -1)
                 {
                     m_CurrentGazeObject = -1;
                 }
@@ -3441,6 +3457,12 @@ namespace TiltBrush
                             }
                         }
                     }
+                }
+
+                m_MousePointed = null;
+                if (m_ViewOnly && !hasController && Mouse.current != null)
+                {
+                    UpdateMouseTrigger();
                 }
 
                 //forcing users to look away from gaze panel
@@ -3642,11 +3664,53 @@ namespace TiltBrush
             m_UIReticle.SetActive(reticleActive);
         }
 
+        private TriggerWidgetBase m_MouseTrigger;
+        private GrabWidget m_MousePointed;
+        private Vector2 m_MousePress;
+
+        // Flat Fly uses left-drag to look. Only a click on the same widget activates it.
+        private void UpdateMouseTrigger()
+        {
+            var mouse = Mouse.current;
+            if (m_CurrentGazeObject != -1 || m_EatInputGazeObject || m_WorldBeingGrabbed ||
+                (UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() ?? false))
+            {
+                m_MouseTrigger = null;
+                return;
+            }
+            Vector2 position = mouse.position.ReadValue();
+            if ((position - m_MousePress).sqrMagnitude > 25) { m_MouseTrigger = null; }
+            var camera = App.VrSdk.GetVrCamera();
+            if (camera == null) { return; }
+            var ray = camera.ScreenPointToRay(position);
+            m_WidgetManager.TryGetNearestPointableWidget(ray, out var widget, out _);
+            m_MousePointed = widget;
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                m_MouseTrigger = widget as TriggerWidgetBase;
+                m_MousePress = position;
+            }
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                if (m_MouseTrigger != null && m_MouseTrigger == widget) { m_MouseTrigger.ActivateFromPointing(); }
+                m_MouseTrigger = null;
+            }
+        }
+
+        private int m_ContactPressFrame = -1;
+
         void UpdateActivePointableWidget()
         {
             PointerManager.m_Instance.RequestPointerRendering(false);
             SetUIReticleTransform(m_CurrentPointableHitPoint, m_CurrentPointableReticleForward);
             m_UIReticle.SetActive(true);
+            if (m_ViewOnly && m_ContactPressFrame != Time.frameCount && !IsUserGrabbingWorld() && !m_EatInputGazeObject &&
+                !m_SketchSurfacePanel.ActiveTool.InputBlocked() &&
+                InputManager.Brush.GetCommandDown(InputManager.SketchCommands.Activate) &&
+                m_CurrentPointableWidget is TriggerWidgetBase trigger)
+            {
+                trigger.ActivateFromPointing();
+            }
         }
 
         public void ResetActivePanel()
@@ -4222,7 +4286,7 @@ namespace TiltBrush
             QuitApp();
         }
 
-        void QuitApp()
+        public void QuitApp()
         {
             // We're done! Quit!
 #if UNITY_EDITOR
@@ -4626,6 +4690,7 @@ namespace TiltBrush
         public void IssueGlobalCommand(GlobalCommands rEnum, int iParam1 = -1,
                                        int iParam2 = -1, string sParam = null)
         {
+            if (BlockedDuringViewOnly(rEnum)) { return; }
             switch (rEnum)
             {
 
@@ -4882,8 +4947,7 @@ namespace TiltBrush
                     EatGazeObjectInput();
                     break;
                 case GlobalCommands.ViewOnly:
-                    m_ViewOnly = !m_ViewOnly;
-                    ViewOnly(m_ViewOnly);
+                    ViewOnly(!m_ViewOnly);
                     break;
                 case GlobalCommands.SaveGallery:
                     m_SketchSurfacePanel.EnableSpecificTool(BaseTool.ToolType.SaveIconTool);
@@ -5516,9 +5580,169 @@ namespace TiltBrush
                     break;
             }
         }
+        private Dictionary<CanvasScript, (bool visible, TrTransform pose)> m_EntryLayers;
+        private readonly Dictionary<CanvasScript, Coroutine> m_LayerMoves = new();
+        private readonly Dictionary<Stroke, Color> m_EntryColors = new();
+        internal readonly TriggerStrokePreview StrokePreview = new();
+        private (Color ambient, Color main, Color secondary, CustomLights authored)? m_EntryLightColors;
+
+        internal void RememberLightColors()
+        {
+            if (m_EntryLayers == null || m_EntryLightColors.HasValue) { return; }
+            // The saved override can be null when the environment supplies the lights.
+            m_EntryLightColors = (RenderSettings.ambientLight,
+                App.Scene.GetLight((int)LightMode.Shadow).color,
+                App.Scene.GetLight((int)LightMode.NoShadow).color,
+                LightsControlScript.m_Instance.CustomLights);
+        }
+
+        internal TrTransform EntryLayerPose(CanvasScript layer) =>
+            m_EntryLayers != null && m_EntryLayers.TryGetValue(layer, out var entry) ? entry.pose : layer.LocalPose;
+
+        internal bool IsLayerMoving(CanvasScript layer) => m_LayerMoves.ContainsKey(layer);
+
+        // Interpolate the artwork centre, rather than swinging it around a distant layer origin.
+        internal void AnimateLayer(CanvasScript layer, Vector3 pivot, Vector3 center, Quaternion rotation, float seconds)
+        {
+            if (!m_ViewOnly || m_EntryLayers == null || !m_EntryLayers.ContainsKey(layer)) { return; }
+            if (m_LayerMoves.TryGetValue(layer, out var previous))
+            {
+                StopCoroutine(previous);
+                m_LayerMoves.Remove(layer);
+            }
+            var start = layer.LocalPose;
+            var from = start * pivot;
+            void Apply(float t)
+            {
+                var q = Quaternion.Slerp(start.rotation, rotation, t);
+                var position = Vector3.Lerp(from, center, t) - q * (pivot * start.scale);
+                layer.LocalPose = TrTransform.TRS(position, q, start.scale);
+            }
+            IEnumerator Move()
+            {
+                float elapsed = 0;
+                while (elapsed < seconds)
+                {
+                    yield return null;
+                    if (layer == null) { break; }
+                    elapsed += Time.deltaTime;
+                    Apply(Mathf.SmoothStep(0, 1, elapsed / seconds));
+                }
+                m_LayerMoves.Remove(layer);
+            }
+            if (seconds > 0) { m_LayerMoves[layer] = StartCoroutine(Move()); }
+            else { Apply(1); }
+        }
+
+        private void StopLayerMoves()
+        {
+            foreach (var move in m_LayerMoves.Values) { StopCoroutine(move); }
+            m_LayerMoves.Clear();
+        }
+
+        internal void RememberStrokeColor(Stroke stroke)
+        {
+            if (m_ViewOnly) { m_EntryColors.TryAdd(stroke, stroke.m_Color); }
+        }
+
+        internal Color AuthoredStrokeColor(Stroke stroke) =>
+            m_EntryColors.TryGetValue(stroke, out var color) ? color : stroke.m_Color;
+
+        private TrTransform m_EntryPose;
+
+        // Called once per sketch, including when travelling without leaving View Only.
+        public void CaptureViewOnlyState()
+        {
+            LuaManager.CancelTriggerTimers();
+            StrokePreview.Clear();
+            if (!m_ViewOnly) { return; }
+            m_EntryPose = App.Scene.Pose;
+            m_WidgetManager.ResetTriggerContacts();
+            m_EntryLightColors = null;
+            StopLayerMoves();
+            m_EntryColors.Clear();
+            m_EntryLayers = App.Scene.LayerCanvases.ToDictionary(c => c, c => (c.gameObject.activeSelf, c.LocalPose));
+        }
+
+        public void ResetViewOnly()
+        {
+            LuaManager.CancelTriggerTimers();
+            StrokePreview.Clear();
+            if (m_EntryLayers == null) { return; }
+            StopLayerMoves();
+            m_WidgetManager.ResetTriggerContacts();
+            App.Scene.Pose = m_EntryPose;
+            if (m_EntryLightColors is { } lights)
+            {
+                RenderSettings.ambientLight = lights.ambient;
+                App.Scene.GetLight((int)LightMode.Shadow).color = lights.main;
+                App.Scene.GetLight((int)LightMode.NoShadow).color = lights.secondary;
+                m_EntryLightColors = null;
+            }
+            foreach (var entry in m_EntryLayers)
+            {
+                var layer = entry.Key;
+                if (layer == null) { continue; }
+                if (layer.LocalPose != entry.Value.pose) { layer.LocalPose = entry.Value.pose; }
+                if (layer.gameObject.activeSelf != entry.Value.visible) { App.Scene.ToggleLayerVisibility(layer); }
+            }
+            foreach (var entry in m_EntryColors) { entry.Key.SetScriptColor(entry.Value); }
+            m_EntryColors.Clear();
+        }
+
+        public void ApplyAuthoredViewState(SketchMetadata metadata)
+        {
+            if (m_EntryLayers == null) { return; }
+            metadata.SceneTransformInRoomSpace = m_EntryPose;
+            if (m_EntryLightColors is { } lights) { metadata.Lights = lights.authored; }
+            int i = 0;
+            foreach (var layer in App.Scene.LayerCanvases)
+            {
+                if (m_EntryLayers.TryGetValue(layer, out var entry))
+                {
+                    metadata.Layers[i].Visible = entry.visible;
+                    metadata.Layers[i].Transform = entry.pose;
+                }
+                ++i;
+            }
+        }
+
+        private bool BlockedDuringViewOnly(GlobalCommands command)
+        {
+            if (!m_ViewOnly) { return false; }
+            switch (command)
+            {
+                case GlobalCommands.Undo:
+                case GlobalCommands.Redo:
+                case GlobalCommands.Save:
+                case GlobalCommands.SaveNew:
+                case GlobalCommands.SaveAs:
+                case GlobalCommands.SaveOptions:
+                case GlobalCommands.SaveGallery:
+                case GlobalCommands.SaveSelected:
+                case GlobalCommands.SaveAndUpload:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public void ViewOnly(bool active)
         {
-            m_ViewOnly = active;
+            if (active && !m_ViewOnly)
+            {
+                TriggerControls.CancelSketchAssignment();
+                SelectionManager.m_Instance.ClearActiveSelection();
+                m_ViewOnly = true;
+                CaptureViewOnlyState();
+            }
+            else if (!active && m_ViewOnly)
+            {
+                ResetViewOnly();
+                m_EntryLayers = null;
+                m_MouseTrigger = null;
+                m_ViewOnly = false;
+            }
             if (active)
             {
                 m_SketchSurfacePanel.EnableDefaultTool();
@@ -5530,6 +5754,10 @@ namespace TiltBrush
                 DisableViewOnlyNavigationTool();
                 m_PanelManager.RestoreEditingPanelAvailabilityMode();
                 RequestPanelsVisibility(true);
+            }
+            foreach (var item in m_WidgetManager.ActivePortalWidgets)
+            {
+                item.WidgetScript.UpdateAppearance();
             }
             PointerManager.m_Instance.RequestPointerRendering(!active);
             m_Decor.SetActive(!active);
@@ -5652,6 +5880,7 @@ namespace TiltBrush
 
         public void NewSketch(bool fade)
         {
+            StrokePreview.Clear();
             bool keepSceneTransform = m_DisableWorldGrabbing;
             LightsControlScript.m_Instance.DiscoMode = false;
             m_WidgetManager.FollowingPath = false;
@@ -5712,6 +5941,7 @@ namespace TiltBrush
 
             App.IcosaAssetCatalog.ClearLoadingQueue();
             App.IcosaAssetCatalog.UnloadUnusedModels();
+            CaptureViewOnlyState();
         }
 
         private bool WorldIsReset(bool toSavedXf)
@@ -5722,6 +5952,7 @@ namespace TiltBrush
 
         public bool IsCommandAvailable(GlobalCommands rEnum, int iParam = -1)
         {
+            if (BlockedDuringViewOnly(rEnum)) { return false; }
             // TODO: hide gallery view / publish if there are no saved sketches
             switch (rEnum)
             {

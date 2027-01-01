@@ -26,7 +26,8 @@ namespace TiltBrush
         {
             m_ItemIndex = imageIndex;
             SetButtonTexture(tex, aspect);
-            SetDescriptionText(imageName);
+            SetDescriptionText(imageName,
+                new UnityEngine.Localization.LocalizedString("Strings", "TRIGGER_SELECT_HELP").GetLocalizedString());
         }
 
         override protected void OnButtonPressed()

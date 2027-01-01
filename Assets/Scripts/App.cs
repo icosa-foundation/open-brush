@@ -1402,6 +1402,7 @@ namespace TiltBrush
 
             if (SketchControlsScript.m_Instance.IsViewOnly)
             {
+                SketchControlsScript.m_Instance.CaptureViewOnlyState();
                 SketchControlsScript.m_Instance.ViewOnly(true);
             }
         }

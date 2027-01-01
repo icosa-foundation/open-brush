@@ -9,6 +9,7 @@ namespace TiltBrush
     public partial class VoxDocumentApiWrapper
     {
         [LuaDocsDescription("Finalizes this document's voxel selection through undo history. Cell coordinates can change; query coordinates again after finalizing. Does nothing during preview execution.")]
+        [LuaSafe]
         public void FinalizeSelection()
         {
             RequireValidDocument();

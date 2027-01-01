@@ -48,9 +48,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The current environment settings")]
+        [LuaSafe]
         public static EnvironmentApiWrapper current
         {
             get => new(isCurrent: true);
+            [LuaSafe]
             set
             {
                 SceneSettings.m_Instance.SkyColorA = value._GradientColorA._Color;
@@ -66,15 +68,18 @@ namespace TiltBrush
             }
         }
 
+        [LuaSafe]
         public override string ToString()
         {
             return $"Environment({_Environment.Description})";
         }
 
         [LuaDocsDescription("The sky color at the top")]
+        [LuaSafe]
         public ColorApiWrapper gradientColorA
         {
             get => _GradientColorA;
+            [LuaSafe]
             set
             {
                 _GradientColorA = value;
@@ -83,9 +88,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The skybox color at the horizon")]
+        [LuaSafe]
         public ColorApiWrapper gradientColorB
         {
             get => _GradientColorB;
+            [LuaSafe]
             set
             {
                 _GradientColorB = value;
@@ -94,9 +101,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The sky gradient orientation")]
+        [LuaSafe]
         public RotationApiWrapper gradientOrientation
         {
             get => _GradientOrientation;
+            [LuaSafe]
             set
             {
                 _GradientOrientation = value;
@@ -105,9 +114,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The fog color")]
+        [LuaSafe]
         public ColorApiWrapper fogColor
         {
             get => _FogColor;
+            [LuaSafe]
             set
             {
                 _FogColor = value;
@@ -116,9 +127,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The fog density")]
+        [LuaSafe]
         public float fogDensity
         {
             get => _FogDensity;
+            [LuaSafe]
             set
             {
                 _FogDensity = value;
@@ -127,9 +140,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The ambient light color")]
+        [LuaSafe]
         public ColorApiWrapper ambientColor
         {
             get => _AmbientColor;
+            [LuaSafe]
             set
             {
                 _AmbientColor = value;
@@ -138,9 +153,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The main light color")]
+        [LuaSafe]
         public ColorApiWrapper mainLightColor
         {
             get => _MainLightColor;
+            [LuaSafe]
             set
             {
                 _MainLightColor = value;
@@ -149,9 +166,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The main light direction")]
+        [LuaSafe]
         public RotationApiWrapper mainLightDirection
         {
             get => _MainLightDirection;
+            [LuaSafe]
             set
             {
                 _MainLightDirection = value;
@@ -160,9 +179,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The secondary light color")]
+        [LuaSafe]
         public ColorApiWrapper secondaryLightColor
         {
             get => _SecondaryLightColor;
+            [LuaSafe]
             set
             {
                 _SecondaryLightColor = value;
@@ -171,9 +192,11 @@ namespace TiltBrush
         }
 
         [LuaDocsDescription("The secondary light direction")]
+        [LuaSafe]
         public RotationApiWrapper secondaryLightDirection
         {
             get => _SecondaryLightDirection;
+            [LuaSafe]
             set
             {
                 _SecondaryLightDirection = value;

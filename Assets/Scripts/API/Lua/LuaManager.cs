@@ -45,6 +45,7 @@ namespace TiltBrush
         ToolScript = 1,       // A scriptable tool that can create strokes based on click/drag/release
         SymmetryScript = 2,   // Generates copies of each new stroke with different transforms
         BackgroundScript = 3, // A general script that is called every frame
+        TriggerScript = 4,    // Called by an explicitly assigned interaction in View Only
         // Scripts that modify brush settings for each new stroke (JitterScript?) Maybe combine with Pointerscript
         // Scripts that modify existing strokes (RepaintScript?)
         // Scriptable Brush mesh generation (BrushScript?)
@@ -80,6 +81,7 @@ namespace TiltBrush
         // Special Methods
 
         public static string Main => "Main";
+        public static string OnTrigger => "OnTrigger";
         public static string Start => "Start";
         public static string End => "End";
         public static string ScriptNameString => "_ScriptName";
@@ -132,16 +134,23 @@ namespace TiltBrush
         private List<string> m_ScriptPathsToUpdate;
         private Dictionary<string, Script> m_ActiveBackgroundScripts;
         private Dictionary<string, Dictionary<string, ScriptWidgetConfig>> m_WidgetConfigs;
+        // A trigger and a tool may have the same short name.
+        private readonly Dictionary<string, string> m_TriggerSources = new();
+        internal string LocalTriggerSource(string name) =>
+            name != null && m_TriggerSources.TryGetValue(name, out var source) ? source : null;
+
+        private readonly Dictionary<string, Dictionary<string, ScriptWidgetConfig>> m_TriggerConfigs = new();
 
         private TransformBuffers m_TransformBuffers;
         private bool m_TriggerWasPressed;
-        private static Dictionary<(Script OwnerScript, int ReferenceID), LuaTimer> m_Timers;
+        private static readonly List<LuaTimer> m_Timers = new();
 
         public static LuaManager Instance => m_Instance;
 
         private LinkedList<LuaWebRequest> m_WebRequests;
         private bool m_IsInitialized;
         public bool IsInitialized => m_IsInitialized;
+        public int TriggerScriptsRevision { get; private set; }
 
         private readonly List<PointerManager.ControlPoint> m_LatestToolScriptControlPoints = new();
         public ScriptCoordSpace LatestToolScriptControlPointSpace { get; private set; } = ScriptCoordSpace.Default;
@@ -227,6 +236,7 @@ namespace TiltBrush
         {
             if (m_Instance == this)
             {
+                m_Timers.Clear();
                 m_Instance = null;
             }
         }
@@ -261,7 +271,8 @@ namespace TiltBrush
             m_TransformBuffers = new TransformBuffers(128);
             m_ScriptPathsToUpdate = new List<string>();
             m_ActiveBackgroundScripts = new Dictionary<string, Script>();
-            m_Timers = new Dictionary<(Script OwnerScript, int ReferenceID), LuaTimer>();
+            m_TriggerConfigs.Clear();
+            m_TriggerSources.Clear();
             m_WidgetConfigs = new Dictionary<string, Dictionary<string, ScriptWidgetConfig>>();
             LuaCustomConverters.RegisterAll();
             UserData.RegisterAssembly();
@@ -294,10 +305,16 @@ namespace TiltBrush
             if (Directory.Exists(UserPluginsPath()))
             {
                 m_FileWatcher = new FileWatcher(UserPluginsPath(), "*.lua");
-                m_FileWatcher.NotifyFilter = NotifyFilters.LastWrite;
+                m_FileWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
                 m_FileWatcher.FileChanged += OnScriptsDirectoryChanged;
                 m_FileWatcher.FileCreated += OnScriptsDirectoryChanged;
-                // m_FileWatcher.FileDeleted += OnScriptsDirectoryChanged; TODO
+                m_FileWatcher.FileDeleted += (sender, args) =>
+                {
+                    if (Path.GetFileName(args.FullPath).StartsWith("TriggerScript.", StringComparison.Ordinal))
+                    {
+                        OnScriptsDirectoryChanged(sender, args);
+                    }
+                };
                 m_FileWatcher.EnableRaisingEvents = true;
             }
 
@@ -362,7 +379,14 @@ namespace TiltBrush
 
         private void Update()
         {
-            if (!m_IsInitialized) return;
+            // Embedded playback does not initialize the local plugin catalog.
+            if (!m_IsInitialized)
+            {
+                if (m_TransformBuffers != null && SketchControlsScript.m_Instance.IsViewOnly)
+                    RecordTrackedPoses();
+                UpdateTimers(Time.time);
+                return;
+            }
 
             bool sceneIsReady = App.CurrentState == App.AppState.Standard;
             if (BackgroundScriptsToRun.Count > 0 && sceneIsReady)
@@ -388,6 +412,18 @@ namespace TiltBrush
                 {
                     var category = catMatch.Value;
                     var scriptName = scriptFilename.Substring(category.ToString().Length + 1);
+                    if (category == LuaApiCategory.TriggerScript)
+                    {
+                        if (Scripts[category].TryGetValue(scriptName, out var previous))
+                        {
+                            UnsetAllTimers(previous);
+                        }
+                        m_TriggerConfigs.Remove(scriptName);
+                        m_TriggerSources.Remove(scriptName);
+                        if (Scripts[category].Remove(scriptName)) { ++TriggerScriptsRevision; }
+                        if (File.Exists(path)) { LoadScriptFromPath(path); }
+                        continue;
+                    }
                     LoadScriptFromPath(path);
                     if (catMatch == LuaApiCategory.BackgroundScript)
                     {
@@ -408,26 +444,7 @@ namespace TiltBrush
                 }
             }
 
-            var toRemove = new List<(Script OwnerScript, int ReferenceID)>();
-            foreach (var kv in m_Timers)
-            {
-                var timer = kv.Value;
-                if ((Time.time - timer.m_TimeLastRun >= timer.m_Interval) &&
-                    (Time.time - timer.m_TimeAdded >= timer.m_Delay))
-                {
-                    timer.m_TimeLastRun = Time.time;
-                    timer.m_Fn.Call();
-                    timer.m_CallCount++;
-                    if (timer.m_Repeats != -1 && timer.m_CallCount >= timer.m_Repeats)
-                    {
-                        toRemove.Add(kv.Key);
-                    }
-                }
-            }
-            foreach (var item in toRemove)
-            {
-                m_Timers.Remove(item);
-            }
+            UpdateTimers(Time.time);
 
             // Consume the queue of WebRequests that are still active
             for (var node = m_WebRequests.First; node != null;)
@@ -507,6 +524,12 @@ namespace TiltBrush
             foreach (LuaApiCategory category in ApiCategories)
             {
                 var categoryName = category.ToString();
+                if (category == LuaApiCategory.TriggerScript)
+                {
+                    if (scriptFilename.StartsWith($"{categoryName}.", StringComparison.Ordinal) &&
+                        scriptFilename.Length > categoryName.Length + 1) { return category; }
+                    continue;
+                }
                 if (scriptFilename.StartsWith(categoryName)) return category;
             }
             return null;
@@ -586,6 +609,29 @@ namespace TiltBrush
 
         private string LoadScriptFromString(string scriptFilename, string contents, bool isExampleScript = false)
         {
+            var catMatch = TryGetCategoryFromScriptName(scriptFilename);
+            // Decide before running any Lua, including top-level parameter definitions.
+            if (catMatch == LuaApiCategory.TriggerScript)
+            {
+                string name = scriptFilename.Substring(nameof(LuaApiCategory.TriggerScript).Length + 1);
+                try
+                {
+                    var trigger = TriggerScriptBinding.Compile(contents, out var configs);
+                    trigger.Globals[LuaNames.ScriptNameString] = name;
+                    trigger.Globals[LuaNames.IsExampleScriptBool] = isExampleScript;
+                    m_TriggerConfigs[name] = configs;
+                    m_TriggerSources[name] = contents;
+                    Scripts[LuaApiCategory.TriggerScript][name] = trigger;
+                    ++TriggerScriptsRevision;
+                    return name;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[TriggerScript] Cannot load {name}: {e.Message}");
+                    return null;
+                }
+            }
+
             Script script = CreatePluginScript();
             InitScriptOnce(script); // Needs to be done early so Parameters can reference API classes
             string scriptName = null;
@@ -604,7 +650,6 @@ namespace TiltBrush
                 LogLuaInterpreterError(script, $"(Syntax Error loading: {scriptFilename})", e);
                 return null;
             }
-            var catMatch = TryGetCategoryFromScriptName(scriptFilename);
             if (catMatch.HasValue)
             {
                 var category = catMatch.Value;
@@ -643,34 +688,57 @@ namespace TiltBrush
             return script;
         }
 
+        // Embedded triggers can read controller history without loading local plugins.
+        private TransformBuffers TrackedPoses
+        {
+            get
+            {
+                if (m_TransformBuffers == null)
+                {
+                    m_TransformBuffers = new TransformBuffers(128);
+                    RecordTrackedPoses();
+                }
+                return m_TransformBuffers;
+            }
+        }
+
+        private void RecordTrackedPoses()
+        {
+            var brush = InputManager.m_Instance.GetBrushControllerAttachPoint();
+            var wand = InputManager.m_Instance.GetWandControllerAttachPoint();
+            var head = ViewpointScript.Head;
+            RecordPointerPositions(brush.position, brush.rotation, wand.position, wand.rotation,
+                head.position, head.rotation);
+        }
+
         public Vector3 GetPastBrushPos(int back)
         {
-            return m_TransformBuffers.PastBrushTr(back).translation;
+            return TrackedPoses.PastBrushTr(back).translation;
         }
 
         public Quaternion GetPastBrushRot(int back)
         {
-            return m_TransformBuffers.PastBrushTr(back).rotation;
+            return TrackedPoses.PastBrushTr(back).rotation;
         }
 
         public Vector3 GetPastWandPos(int back)
         {
-            return m_TransformBuffers.PastWandTr(back).translation;
+            return TrackedPoses.PastWandTr(back).translation;
         }
 
         public Quaternion GetPastWandRot(int back)
         {
-            return m_TransformBuffers.PastWandTr(back).rotation;
+            return TrackedPoses.PastWandTr(back).rotation;
         }
 
         public Vector3 GetPastHeadPos(int back)
         {
-            return m_TransformBuffers.PastHeadTr(back).translation;
+            return TrackedPoses.PastHeadTr(back).translation;
         }
 
         public Quaternion GetPastHeadRot(int back)
         {
-            return m_TransformBuffers.PastHeadTr(back).rotation;
+            return TrackedPoses.PastHeadTr(back).rotation;
         }
 
         // Skips most error checking. Use for repeated redefinition.
@@ -735,6 +803,137 @@ namespace TiltBrush
         public Script GetActiveScript(LuaApiCategory category)
         {
             return Scripts[category][GetActiveScriptName(category)];
+        }
+
+        // Sketch metadata can only select a registered trigger by name. It never supplies
+        // source, a filename to open or the name of a function to invoke.
+        public Dictionary<string, ScriptWidgetConfig> GetTriggerConfigs(string name) =>
+            name != null && m_TriggerConfigs.TryGetValue(name, out var configs) ? configs : null;
+
+        internal string GetTriggerDescription(string name) =>
+            name != null && Scripts != null && Scripts.TryGetValue(LuaApiCategory.TriggerScript, out var triggers) &&
+            triggers.TryGetValue(name, out var script) ? GetScriptDescription(script) : null;
+
+        internal static string GetScriptDescription(Script script)
+        {
+            var settings = script?.Globals.Get(LuaNames.Settings);
+            var description = settings?.Type == DataType.Table ? settings.Table.Get("description") : null;
+            return description?.Type == DataType.String && !string.IsNullOrWhiteSpace(description.String)
+                ? description.String : null;
+        }
+
+        // Persist plain values only. The locally installed script supplies the schema and defaults.
+        internal static string EncodeTriggerParameter(DynValue value)
+        {
+            if (value.Type == DataType.Number)
+                return value.Number.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            if (value.Type == DataType.Boolean) return value.Boolean.ToString();
+            if (value.Type == DataType.UserData)
+            {
+                var obj = value.UserData.Object;
+                if (obj is ColorApiWrapper color) return $"#{ColorUtility.ToHtmlStringRGBA(color._Color)}";
+                if (obj is Enum) return obj.ToString();
+            }
+            return value.String;
+        }
+
+        internal static DynValue TriggerParameterValue(ScriptWidgetConfig config,
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers, string key,
+            Dictionary<string, CanvasScript[]> layerLists = null)
+        {
+            if (string.Equals(config.type, LuaNames.widgetTypeLayer, StringComparison.OrdinalIgnoreCase))
+            {
+                if (config.allowMultiple)
+                {
+                    if (layerLists == null || !layerLists.TryGetValue(key, out var selected))
+                        return config.defaultVal;
+                    var ordered = App.Scene.LayerCanvases.Where(selected.Contains).ToList();
+                    return DistributedLuaApi.Wrap(new LayerListApiWrapper(ordered));
+                }
+                // Never interpret an old untyped string as a live layer index.
+                return layers != null && layers.TryGetValue(key, out var layer) && layer != null
+                    ? DistributedLuaApi.Wrap(new LayerApiWrapper(layer)) : config.defaultVal;
+            }
+            if (parameters == null || !parameters.TryGetValue(key, out var text) || text == null)
+                return config.defaultVal;
+
+            // A sketch can outlive a version of its script.
+            switch (config.type.ToLowerInvariant())
+            {
+                case "float":
+                case "int":
+                    if (float.TryParse(text, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out float number) &&
+                        !float.IsNaN(number) && !float.IsInfinity(number))
+                    {
+                        number = Mathf.Clamp(number, (float)config.min.Number, (float)config.max.Number);
+                        return DynValue.NewNumber(config.type == "int" ? Mathf.Round(number) : number);
+                    }
+                    break;
+                case "toggle":
+                    if (bool.TryParse(text, out bool flag)) return DynValue.NewBoolean(flag);
+                    break;
+                case "color":
+                    if (ColorUtility.TryParseHtmlString(text, out var color))
+                        return DistributedLuaApi.Wrap(new ColorApiWrapper(color));
+                    break;
+                case "list":
+                    if (config.items.Any(item => item.String == text)) return DynValue.NewString(text);
+                    break;
+                default:
+                    return DynValue.NewString(text);
+            }
+            return config.defaultVal;
+        }
+
+        public bool RunTriggerScript(string name, Dictionary<string, string> parameters = null,
+            Dictionary<string, CanvasScript> layers = null, Dictionary<string, CanvasScript[]> layerLists = null)
+        {
+            if (string.IsNullOrEmpty(name)) { return false; }
+            try
+            {
+                Init(immediate: true);
+                if (!Scripts[LuaApiCategory.TriggerScript].TryGetValue(name, out var script))
+                {
+                    var label = new UnityEngine.Localization.LocalizedString("Strings", "TRIGGER_SCRIPT_MISSING");
+                    ControllerConsoleScript.m_Instance.AddNewLine($"{label.GetLocalizedString()} {name}");
+                    return false;
+                }
+                InvokeTrigger(script, GetTriggerConfigs(name), parameters, layers, layerLists);
+                return true;
+            }
+            catch (Exception e)
+            {
+                LogLuaError($"[TriggerScript] {name}.OnTrigger: {e.Message}", e);
+                return false;
+            }
+        }
+
+        internal static void InvokeTrigger(Script script, Dictionary<string, ScriptWidgetConfig> configs,
+            Dictionary<string, string> parameters, Dictionary<string, CanvasScript> layers,
+            Dictionary<string, CanvasScript[]> layerLists = null)
+        {
+            var callback = script.Globals.Get(LuaNames.OnTrigger).Function;
+            if (configs.Count == 0)
+            {
+                callback.Call();
+                return;
+            }
+            var values = new Table(script);
+            foreach (var pair in configs)
+            {
+                values.Set(pair.Key, TriggerParameterValue(pair.Value, parameters, layers, pair.Key, layerLists));
+            }
+            CallWithParameters(callback, DynValue.NewTable(values));
+        }
+
+        internal static void CallWithParameters(Closure callback, DynValue parameters)
+        {
+            var script = callback.OwnerScript;
+            var previous = script.Globals.Get(LuaNames.Parameters);
+            script.Globals.Set(LuaNames.Parameters, parameters);
+            try { callback.Call(); }
+            finally { script.Globals.Set(LuaNames.Parameters, previous); }
         }
 
         private DynValue _CallScript(Script script, string fnName)
@@ -983,8 +1182,7 @@ namespace TiltBrush
             var script = GetActiveScript(category);
             var scriptName = script.Globals.Get(LuaNames.ScriptNameString).String;
             var panel = (ScriptsPanel)PanelManager.m_Instance.GetPanelByType(BasePanel.PanelType.Scripts);
-            string description = script.Globals.Get(LuaNames.Settings)?.Table?.Get("description")?.String;
-            panel.ConfigureScriptButton(category, scriptName, description);
+            panel?.ConfigureScriptButton(category, scriptName, GetScriptDescription(script));
         }
 
         public void InitScriptOnce(Script script)
@@ -1149,7 +1347,12 @@ namespace TiltBrush
 
         public void InitWidgetConfigs(Script script, string scriptName)
         {
-            m_WidgetConfigs[scriptName] = new Dictionary<string, ScriptWidgetConfig>();
+            m_WidgetConfigs[scriptName] = ReadWidgetConfigs(script);
+        }
+
+        internal static Dictionary<string, ScriptWidgetConfig> ReadWidgetConfigs(Script script, bool distributed = false)
+        {
+            var configs = new Dictionary<string, ScriptWidgetConfig>();
             var paramsDynVal = script.Globals.Get(LuaNames.Parameters);
             if (!paramsDynVal.IsNil())
             {
@@ -1160,6 +1363,11 @@ namespace TiltBrush
                     config.min = pair.Value.Table.Get("min").Clone();
                     config.max = pair.Value.Table.Get("max").Clone();
                     var typeDynVal = pair.Value.Table.Get("type");
+                    if (distributed && typeDynVal.String is not ("int" or "float" or "toggle" or "text" or
+                        "list" or "layer" or "color"))
+                    {
+                        throw new ScriptRuntimeException("Unsupported distributed parameter type");
+                    }
                     if (typeDynVal.UserData != null)
                     {
                         // type can be an enum
@@ -1173,16 +1381,24 @@ namespace TiltBrush
                         config.type = typeDynVal.String;
                         config.items = pair.Value.Table.Get("items")?.Table?.Values?.ToList();
                         config.defaultVal = pair.Value.Table.Get("default").Clone();
+                        config.allowMultiple = config.type == LuaNames.widgetTypeLayer &&
+                            pair.Value.Table.Get("allowMultiple").Boolean;
+                        if (config.allowMultiple && !(config.defaultVal.UserData?.Object is LayerListApiWrapper))
+                        {
+                            var empty = new LayerListApiWrapper();
+                            config.defaultVal = distributed ? DistributedLuaApi.Wrap(empty) : UserData.Create(empty);
+                        }
                     }
-                    m_WidgetConfigs[scriptName][pair.Key.String] = config;
+                    configs[pair.Key.String] = config;
                 }
             }
 
             // Replace the config table with the default value
-            foreach (var item in m_WidgetConfigs[scriptName])
+            foreach (var item in configs)
             {
-                SetScriptParam(script, item.Key, item.Value.defaultVal);
+                paramsDynVal.Table.Set(item.Key, item.Value.defaultVal);
             }
+            return configs;
         }
 
         public Dictionary<string, ScriptWidgetConfig> GetWidgetConfigs(string scriptName)
@@ -1226,7 +1442,7 @@ namespace TiltBrush
             Vector3 wandPos_GS, Quaternion wandRot_GS,
             Vector3 headPos_GS, Quaternion headRot_GS)
         {
-            if (!IsInitialized) return;
+            if (m_TransformBuffers == null) return;
             m_TransformBuffers.AddBrushTr(App.Scene.ActiveCanvas.Pose.inverse * TrTransform.TR(brushPos_GS, brushRot_GS));
             m_TransformBuffers.AddWandTr(App.Scene.ActiveCanvas.Pose.inverse * TrTransform.TR(wandPos_GS, wandRot_GS));
             m_TransformBuffers.AddHeadTr(App.Scene.ActiveCanvas.Pose.inverse * TrTransform.TR(headPos_GS, headRot_GS));
@@ -1277,31 +1493,60 @@ namespace TiltBrush
             }
         }
 
+        // Callbacks can add, replace or cancel timers, including themselves. Only
+        // visit the original entries and compact afterwards, so nested calls wait a frame.
+        internal static void UpdateTimers(float now)
+        {
+            int count = m_Timers.Count;
+            if (count == 0) { return; }
+            for (int i = 0; i < count && i < m_Timers.Count; ++i)
+            {
+                var timer = m_Timers[i];
+                try { timer.Tick(now); }
+                catch (Exception e)
+                {
+                    timer.Cancelled = true;
+                    Debug.LogWarning($"[LuaTimer] Callback stopped: {e.Message}");
+                }
+            }
+            m_Timers.RemoveAll(timer => timer.Cancelled);
+        }
+
         public static void SetTimer(Closure fn, float interval, float delay, int repeats)
         {
-            var key = (fn.OwnerScript, fn.ReferenceID);
-            m_Timers[key] = new LuaTimer(fn, interval, delay, repeats);
+            // Set replaces a previous repeating schedule for this function. After
+            // calls are independent, even when several actions use the same function.
+            foreach (var timer in m_Timers)
+            {
+                if (!timer.OneShot && timer.Callback == fn) { timer.Cancelled = true; }
+            }
+            m_Timers.Add(new LuaTimer(fn, interval, delay, repeats, false));
         }
+
+        internal static void After(float delay, Closure fn) =>
+            m_Timers.Add(new LuaTimer(fn, 0, delay, 1, true));
 
         public static void UnsetTimer(Closure fn)
         {
-            var key = (fn.OwnerScript, fn.ReferenceID);
-            m_Timers.Remove(key);
+            foreach (var timer in m_Timers)
+            {
+                if (timer.Callback == fn) { timer.Cancelled = true; }
+            }
         }
 
         public static void UnsetAllTimers(Script script)
         {
-            var toRemove = new List<(Script OwnerScript, int ReferenceID)>();
-            foreach (var key in m_Timers.Keys)
+            foreach (var timer in m_Timers)
             {
-                if (key.OwnerScript == script)
-                {
-                    toRemove.Add(key);
-                }
+                if (timer.Callback.OwnerScript == script) { timer.Cancelled = true; }
             }
-            foreach (var item in toRemove)
+        }
+
+        internal static void CancelTriggerTimers()
+        {
+            foreach (var timer in m_Timers)
             {
-                m_Timers.Remove(item);
+                if (timer.IsTrigger) { timer.Cancelled = true; }
             }
         }
 
@@ -1608,6 +1853,7 @@ namespace TiltBrush
         // Stop scripts and clear data structures. Used when clearing the sketch
         public void DeInitialize()
         {
+            CancelTriggerTimers();
             if (!m_IsInitialized) return;
             m_WebRequests.Clear();
             m_TransformBuffers = null;
