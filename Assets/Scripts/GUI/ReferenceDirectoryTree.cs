@@ -35,9 +35,17 @@ namespace TiltBrush
         // Guards against runaway recursion through symlink/junction loops.
         private const int kMaxDepth = 32;
 
+        // Match the filesystem path convention used by ApiMethods.
+        internal static readonly StringComparison PathComparison = Path.DirectorySeparatorChar == '\\'
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        internal static readonly StringComparer PathComparer = PathComparison == StringComparison.OrdinalIgnoreCase
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+
         private readonly Func<string, string[]> m_GetChildren;
         private readonly Func<string, string> m_GetLabel;
-        private readonly HashSet<string> m_Expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> m_Expanded = new HashSet<string>(PathComparer);
         private readonly List<Node> m_Nodes = new List<Node>();
 
         public IReadOnlyList<Node> Nodes => m_Nodes;
@@ -160,7 +168,7 @@ namespace TiltBrush
 
         public static bool PathsEqual(string a, string b)
         {
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            return PathComparer.Equals(a, b);
         }
 
         // True if child is strictly inside root. Both paths must be normalized.
@@ -170,7 +178,7 @@ namespace TiltBrush
             {
                 return false;
             }
-            if (!child.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            if (!child.StartsWith(root, PathComparison))
             {
                 return false;
             }

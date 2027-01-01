@@ -42,7 +42,7 @@ namespace TiltBrush
         private bool m_HasDirectoryTree;
         // Keyed by catalog home directory so each tab remembers its own expanded folders.
         private readonly Dictionary<string, ReferenceDirectoryTree> m_DirectoryTrees =
-            new Dictionary<string, ReferenceDirectoryTree>(System.StringComparer.OrdinalIgnoreCase);
+            new Dictionary<string, ReferenceDirectoryTree>(ReferenceDirectoryTree.PathComparer);
         private bool m_FolderNavButtonsNeedUpdate;
         private bool m_CatalogRefreshPending;
         private bool m_WasPaused;
@@ -286,16 +286,16 @@ namespace TiltBrush
             if (m_CurrentTab.ReferenceButtonType == ReferenceButton.Type.Models)
             {
                 // Show "Models" for the root directory
-                if (currentDir.Equals(App.ModelLibraryPath(), System.StringComparison.OrdinalIgnoreCase))
+                if (ReferenceDirectoryTree.PathsEqual(currentDir, App.ModelLibraryPath()))
                 {
                     displayPath = "Models";
                 }
                 else if (!string.IsNullOrEmpty(App.BlocksModelLibraryPath()) &&
-                         currentDir.Equals(App.BlocksModelLibraryPath(), System.StringComparison.OrdinalIgnoreCase))
+                         ReferenceDirectoryTree.PathsEqual(currentDir, App.BlocksModelLibraryPath()))
                 {
                     displayPath = "Open Blocks";
                 }
-                else if (currentDir.StartsWith(App.MediaLibraryPath()))
+                else if (currentDir.StartsWith(App.MediaLibraryPath(), ReferenceDirectoryTree.PathComparison))
                 {
                     displayPath = currentDir.Substring(App.MediaLibraryPath().Length);
                 }
@@ -322,9 +322,9 @@ namespace TiltBrush
                 {
                     var mainModelsPath = App.ModelLibraryPath();
                     var blocksPath = App.BlocksModelLibraryPath();
-                    bool isMainRoot = currentDir.Equals(mainModelsPath, System.StringComparison.OrdinalIgnoreCase);
+                    bool isMainRoot = ReferenceDirectoryTree.PathsEqual(currentDir, mainModelsPath);
                     bool isBlocksRoot = !string.IsNullOrEmpty(blocksPath) &&
-                                       currentDir.Equals(blocksPath, System.StringComparison.OrdinalIgnoreCase);
+                                       ReferenceDirectoryTree.PathsEqual(currentDir, blocksPath);
 
                     // At main root: show real subdirectories + Open Blocks as virtual subdirectory
                     if (isMainRoot)
@@ -578,12 +578,13 @@ namespace TiltBrush
 
                     // If we're at the Blocks root, go back to home
                     if (!string.IsNullOrEmpty(blocksRoot) &&
-                        currentPath.Equals(blocksRoot, System.StringComparison.OrdinalIgnoreCase))
+                        ReferenceDirectoryTree.PathsEqual(currentPath, blocksRoot))
                     {
                         ChangeDirectoryForCurrentTab(homeDir);
                     }
                     // If parent is within home directory, navigate to it
-                    else if (parentPath.StartsWith(homeDir, System.StringComparison.OrdinalIgnoreCase))
+                    else if (ReferenceDirectoryTree.PathsEqual(parentPath, homeDir) ||
+                             ReferenceDirectoryTree.IsPathWithin(homeDir, parentPath))
                     {
                         ChangeDirectoryForCurrentTab(parentPath);
                     }
