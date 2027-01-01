@@ -395,7 +395,7 @@ namespace TiltBrush
             foreach (var root in new[] { GetModelGameObject(), Model?.m_ModelParent?.gameObject })
             {
                 if (root == null) continue;
-                foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+                foreach (var renderer in AppearanceRenderers(root))
                 {
                     foreach (var material in renderer.sharedMaterials) materials.Add(material);
                     if (m_InitialMaterials != null && m_InitialMaterials.TryGetValue(renderer, out var initial))
@@ -410,10 +410,19 @@ namespace TiltBrush
                 if (material != null) EditableModelMaterialRenderer.Apply(material, settings, m_Color, fallback);
         }
 
+        private System.Collections.Generic.IEnumerable<Renderer> AppearanceRenderers(GameObject root)
+        {
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (m_SnapGhost == null || !renderer.transform.IsChildOf(m_SnapGhost))
+                    yield return renderer;
+            }
+        }
+
         private void TintModel(GameObject root, Color color)
         {
             if (root == null) { return; }
-            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            foreach (var renderer in AppearanceRenderers(root))
             {
                 TintMaterials(renderer.sharedMaterials, color);
                 // Highlight keywords swap between cached material instances. Keep
