@@ -173,7 +173,9 @@ namespace TiltBrush
         {
             if (m_LoadInProgress)
             {
+#if !OPEN_BRUSH_PICO_SPATIAL || !UNITY_ANDROID || UNITY_EDITOR
                 UpdateLoadingTeardown();
+#endif
                 return;
             }
             NoHeadsetPointerCursor.ForcePointerVisible();
@@ -936,7 +938,43 @@ namespace TiltBrush
                 SketchControlsScript.GlobalCommands.Load,
                 entry.SketchIndex,
                 (int)entry.SetType);
+#if OPEN_BRUSH_PICO_SPATIAL && UNITY_ANDROID && !UNITY_EDITOR
+            // The command starts playback synchronously. A failed load must never
+            // re-open the previous drawing when the app is already in Standard.
+            if (!SketchMemoryScript.m_Instance.IsPlayingBack)
+            {
+                RecoverFromSketchLoadFailure("Could not start sketch playback.");
+                return;
+            }
+            Debug.Log($"[OBVolume] playing {entry.SetType} index={entry.SketchIndex}");
+            StartCoroutine(OpenVolumeAfterPlayback());
+#endif
         }
+
+#if OPEN_BRUSH_PICO_SPATIAL && UNITY_ANDROID && !UNITY_EDITOR
+        private IEnumerator OpenVolumeAfterPlayback()
+        {
+            while (SketchMemoryScript.m_Instance.IsPlayingBack ||
+                   App.CurrentState != App.AppState.Standard)
+            {
+                yield return null;
+            }
+            // Allow the last batch LateUpdate to flush before reading the meshes.
+            yield return null;
+            try
+            {
+                PicoSketchVolume.Open();
+                m_LoadInProgress = false;
+                if (m_LowerControls != null) { m_LowerControls.SetActive(true); }
+                RefreshSketchGrid();
+            }
+            catch (System.Exception error)
+            {
+                Debug.LogError($"[OBVolume] {error}");
+                RecoverFromSketchLoadFailure("Could not open the spatial window.");
+            }
+        }
+#endif
 
         // Replace the grid with a centered "Loading sketch..." message so the user gets feedback
         // while the sketch loads. Teardown is deferred to UpdateLoadingTeardown so the message stays
