@@ -206,8 +206,11 @@ namespace TiltBrush
                     m_RejectedPositions = new Vector3[m_RejectedIndices.Count];
                     foreach (var pair in m_RejectedIndices)
                         m_RejectedPositions[pair.Value] = mesh.VertexPositionInMeshCoords(pair.Key);
-                    RejectedSurface = new Mesh { name = "Blocks rejected reshape",
-                        indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    RejectedSurface = new Mesh
+                    {
+                        name = "Blocks rejected reshape",
+                        indexFormat = UnityEngine.Rendering.IndexFormat.UInt32
+                    };
                     RejectedSurface.MarkDynamic();
                     RejectedSurface.vertices = m_RejectedPositions;
                     RejectedSurface.SetTriangles(indices, 0, false);
