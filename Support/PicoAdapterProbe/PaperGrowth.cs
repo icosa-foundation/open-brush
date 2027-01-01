@@ -23,6 +23,8 @@ namespace TiltBrush.PicoSpatial
 
 #if OB_PROBE_PARTICLES
         private const string Fixture = "Particles";
+#elif OB_PROBE_VIEWER
+        private const string Fixture = "ProbeViewer";
 #elif OB_PROBE_WIRE
         private const string Fixture = "ProbeWire";
 #elif OB_PROBE_FIRE
@@ -77,8 +79,13 @@ namespace TiltBrush.PicoSpatial
                 {
                     // Undo the capture's handedness conversion before feeding Unity.
                     var v = new Vector3(reader.ReadSingle(), reader.ReadSingle(), -reader.ReadSingle());
+#if OB_PROBE_VIEWER
+                    if (!float.IsFinite(v.x) || !float.IsFinite(v.y) || !float.IsFinite(v.z))
+                        throw new InvalidDataException($"{Tag} Non-finite vertex");
+#else
                     if (!(Mathf.Abs(v.x) <= .3f && Mathf.Abs(v.y) <= .3f && Mathf.Abs(v.z) <= .3f))
                         throw new InvalidDataException($"{Tag} Outside probe bounds");
+#endif
                     frame.Positions[i] = v;
 #if OB_PROBE_FIRE || OB_PROBE_WIRE
                     if (reader.Read(frame.Attributes, 40 * i, 40) != 40)
@@ -97,8 +104,23 @@ namespace TiltBrush.PicoSpatial
                     throw new InvalidDataException($"{Tag} Index outside active vertices");
                 frames.Add(frame);
             }
+#if OB_PROBE_VIEWER
+            if (frames.Count != 2 || reader.BaseStream.Position != reader.BaseStream.Length)
+                throw new InvalidDataException($"{Tag} Expected a single sketch");
+            var vertices = frames[1].Positions;
+            var bounds = new Bounds(vertices[0], Vector3.zero);
+            foreach (var vertex in vertices) bounds.Encapsulate(vertex);
+            // Fit the longest extent to 90% of the target's 60 cm cube.
+            float extent = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+            if (!(extent > 0) || !float.IsFinite(extent)) throw new InvalidDataException("Invalid sketch bounds");
+            float scale = .54f / extent;
+            for (int i = 0; i < vertices.Length; i++)
+                vertices[i] = (vertices[i] - bounds.center) * scale;
+            Debug.Log($"[OBVolumeViewer] bounds={bounds} scale={scale}");
+#else
             if (frames.Count < 3 || reader.BaseStream.Position != reader.BaseStream.Length)
                 throw new InvalidDataException($"{Tag} Incomplete capture");
+#endif
             return frames;
 #endif
         }

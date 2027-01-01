@@ -113,6 +113,11 @@ namespace TiltBrush.PicoSpatial
             m_Mesh.Clear(false);
             m_Mesh.MarkDynamic();
 #if OB_RAW_RIBBON
+#if OB_PROBE_VIEWER
+            growth = useRaw = inspect = true;
+            resize = false;
+            cycles = 1;
+#endif
             if (growth)
             {
                 filter.transform.localPosition += offset;

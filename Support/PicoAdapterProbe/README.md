@@ -53,3 +53,9 @@ Set `OB_BLEND_PROBE=1` when building the additive Fire fixture. ProbeBlend place
 3. Run `CaptureGrowth.py --capture --inspect`. Six groups of coincident vertices encode corners and animation phases in UV1 and UV2. One submission should show two rows of three moving squares. The object rotates 55 degrees after 2.2 seconds. The current test shows animated quads but they narrow after rotation. The central triangle is a non-degenerate reference.
 
 PICO's vertex compiler rejects the generated view-direction call in all three supported spaces. The diagnostic substitutes position during packing, then recompiles the generated material with the camera vector transformed into object space and replaces the matching Vulkan shader in the test bundle. This is specific to the probe and its compiler version. It tests vertex expansion and motion, without the full particle brushes' texture, fade or lifetime behavior.
+
+## View-only volume fixture
+
+1. In the Open Brush checkout, run the Editor batch method `TiltBrush.PicoStrokeCapture.Run` with `OB_SPATIAL_BRUSH=Wire` and `OB_SPATIAL_SKETCH` set to the absolute path of `Support/Sketches/PerfTest/Wire.tilt`. This uses the Open Brush reader and tessellator. Only a single Wire brush and one 16-bit mesh are supported.
+2. Use `Prepare.ps1 -ViewerProbe` with the usual project, adapter and NDK arguments. Build with `OB_PROBE_GRAPH=Viewer`. Launch normally to display the centered sketch, or use `CaptureGrowth.py --capture --inspect` for the automated capture.
+3. The APK loads precomputed geometry, fits it uniformly into the test cube and submits it once. This only tests volume presentation. It does not open arbitrary .tilt files on Android or manage multiple windows.

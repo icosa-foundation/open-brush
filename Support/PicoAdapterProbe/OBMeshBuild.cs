@@ -74,7 +74,14 @@ public static class OBMeshBuild
         string path = SceneManager.GetActiveScene().path;
         if (!path.Contains("PicoMeshBenchmark")) throw new Exception($"Scene {path}");
         var graph = Environment.GetEnvironmentVariable("OB_PROBE_GRAPH");
-        if (graph == "Wire")
+        if (graph == "Viewer")
+        {
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(material, AssetDatabase.GenerateUniqueAssetPath("Assets/Scenes/Viewer.mat"));
+            GameObject.Find("Ribbon target").GetComponent<MeshRenderer>().sharedMaterial = material;
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
+        }
+        else if (graph == "Wire")
             ProbeBlend.AddSurfaceControls(GameObject.Find("Ribbon target").GetComponent<MeshRenderer>());
         else if (!string.IsNullOrEmpty(graph))
         {
@@ -121,6 +128,7 @@ public static class OBMeshBuild
             extraScriptingDefines = graph switch
             {
                 "Probe_Particles" => new[] { "OB_PROBE_UV", "OB_PROBE_PARTICLES" },
+                "Viewer" => new[] { "OB_PROBE_UV", "OB_PROBE_WIRE", "OB_PROBE_VIEWER" },
                 "Wire" => new[] { "OB_PROBE_UV", "OB_PROBE_WIRE" },
                 "Probe_Fire" => new[] { "OB_PROBE_UV", "OB_PROBE_FIRE" },
                 "Packed_Electricity" or "Control_Electricity" or "Opaque_Electricity" => new[] { "OB_PROBE_UV" },

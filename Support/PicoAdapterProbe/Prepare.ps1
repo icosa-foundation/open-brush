@@ -1,6 +1,6 @@
 # Run against the isolated Mesh63 benchmark only. Never redistribute the output.
 param([Parameter(Mandatory)][string]$Project, [Parameter(Mandatory)][string]$Adapter,
-      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe, [switch]$GraphPathProbe, [switch]$FireProbe, [switch]$WireProbe)
+      [Parameter(Mandatory)][string]$Ndk, [switch]$VertexColorProbe, [switch]$PackedUVProbe, [switch]$GraphPathProbe, [switch]$FireProbe, [switch]$WireProbe, [switch]$ViewerProbe)
 $ErrorActionPreference = 'Stop'
 $Project = (Resolve-Path $Project).Path
 $Adapter = (Resolve-Path $Adapter).Path
@@ -29,6 +29,10 @@ if ($FireProbe) {
 }
 if ($WireProbe) {
     Copy-Item "$PSScriptRoot/../../Builds/Wire.obmesh" "$Project/Assets/Resources/ProbeWire.bytes"
+}
+if ($ViewerProbe) {
+    $WireProbe = $true
+    Copy-Item "$PSScriptRoot/../../Builds/Viewer.obmesh" "$Project/Assets/Resources/ProbeViewer.bytes"
 }
 $defines = @()
 if ($VertexColorProbe -or $PackedUVProbe) { $defines += '-DOB_PROBE_COLOR' }
