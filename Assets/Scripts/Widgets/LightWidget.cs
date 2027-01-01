@@ -231,8 +231,8 @@ namespace TiltBrush
             var gizmo = light.GetComponentInChildren<SceneLightGizmo>(true);
             if (gizmo == null) { gizmo = Instantiate(WidgetManager.m_Instance.SceneLightGizmoPrefab, light.transform); }
             gizmo.SetupLightGizmos(light);
-            m_BoxCollider = gizmo.GetComponentInChildren<BoxCollider>(includeInactive: true);
             m_Mesh = gizmo.ActiveMeshTransform;
+            m_BoxCollider = m_Mesh.GetComponent<BoxCollider>();
             HighlightMeshXfs = new[] { m_Mesh };
             HierarchyUtils.RecursivelySetLayer(light.transform, gameObject.layer, skipUI: false);
         }
