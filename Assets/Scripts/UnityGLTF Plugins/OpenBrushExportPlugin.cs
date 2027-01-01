@@ -236,13 +236,15 @@ namespace TiltBrush
                 App.Config.m_UseBatchedBrushes = false;
                 foreach (var batch in canvas.BatchManager.AllBatches())
                 {
+                    if (OnlyBoundStrokes(batch)) continue;
                     var subsets = batch.m_Groups.ToArray();
                     for (var i = 0; i < subsets.Length; i++)
                     {
                         var subset = subsets[i];
                         var stroke = subset.m_Stroke;
+                        // Bound strokes already have a live skinned renderer.
+                        if (stroke.m_Type != Stroke.Type.BatchedBrushStroke || stroke.SkinOwner) continue;
                         stroke.m_IntendedCanvas = stroke.Canvas;
-                        if (stroke.m_Type != Stroke.Type.BatchedBrushStroke) continue;
                         stroke.Uncreate();
                         stroke.Recreate(null, canvas);
                         var mesh = stroke.m_Object.GetComponent<MeshFilter>().sharedMesh;
@@ -297,10 +299,14 @@ namespace TiltBrush
             }
         }
 
+        private static bool OnlyBoundStrokes(Batch batch)
+            => batch.m_Groups?.Count > 0 && batch.m_Groups.All(subset => subset.m_Stroke?.SkinOwner != null);
+
         public override bool ShouldNodeExport(GLTFSceneExporter exporter, GLTFRoot gltfRoot, Transform transform)
         {
-            if (transform.GetComponent<Batch>() != null)
+            if (transform.TryGetComponent<Batch>(out var batch))
             {
+                if (OnlyBoundStrokes(batch)) return false;
                 var mf = transform.GetComponent<MeshFilter>();
                 if (mf == null) return false;
                 var mesh = mf.sharedMesh;
@@ -350,7 +356,7 @@ namespace TiltBrush
             var descriptor = batchBrush != null ? batchBrush.Brush
                 : strokeBrush?.Stroke != null
                     ? BrushCatalog.m_Instance.GetBrush(strokeBrush.Stroke.m_BrushGuid)
-                    : null;
+                    : transform.GetComponent<RigGarmentMesh>()?.brush;
             var renderer = transform.GetComponent<Renderer>();
             if (descriptor != null && renderer != null)
             {
@@ -399,7 +405,7 @@ namespace TiltBrush
                 foreach (var brushScript in canvas.transform.GetComponentsInChildren<BaseBrushScript>())
                 {
                     var stroke = brushScript.Stroke;
-                    if (stroke == null || stroke.m_Type != Stroke.Type.BrushStroke) continue;
+                    if (stroke == null || stroke.SkinOwner || stroke.m_Type != Stroke.Type.BrushStroke) continue;
                     var strokeGo = stroke.m_Object;
                     stroke.InvalidateCopy();
                     stroke.Uncreate();
