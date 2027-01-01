@@ -8,6 +8,7 @@ Shader "Open Brush/Experimental/Clay Carve"
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" }
+        Cull Back
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
