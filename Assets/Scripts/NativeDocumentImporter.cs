@@ -309,7 +309,7 @@ namespace TiltBrush
                             if (data.IsSpot) { light.spotAngle = data.SpotAngle; light.innerSpotAngle = 0; }
                             light.enabled = data.Enabled;
                             light.shadows = data.Shadows ? LightShadows.Hard : LightShadows.None;
-                            lightWidget.RefreshLightGizmo();
+                            lightWidget.SetupLightGizmo(light);
                             command.SetWidgetCost(lightWidget.GetTiltMeterCost());
                             widget = lightWidget;
                         }

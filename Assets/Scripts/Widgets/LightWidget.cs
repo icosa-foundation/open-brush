@@ -157,7 +157,7 @@ namespace TiltBrush
             clone.SetPinned(Pinned);
             clone.Group = Group;
             if (LightSceneScale is float scale) clone.ScaleLightWithScene(light, scale);
-            clone.RefreshLightGizmo();
+            clone.SetupLightGizmo(light);
 
             clone.TrySetCanvasKeywordsFromObject(transform);
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(clone.GetTiltMeterCost(), up: true);
@@ -191,7 +191,7 @@ namespace TiltBrush
             lightWidget.Group = App.GroupManager.GetGroupFromId(tiltLight.GroupId);
             if (tiltLight.SceneScaleAtSave is float scale && light.type != LightType.Directional)
                 lightWidget.ScaleLightWithScene(light, scale);
-            lightWidget.RefreshLightGizmo();
+            lightWidget.SetupLightGizmo(light);
             tiltLight.WidgetLink?.Attach(lightWidget);
 
             TiltMeterScript.m_Instance.AdjustMeterWithWidget(lightWidget.GetTiltMeterCost(), up: true);
@@ -226,14 +226,12 @@ namespace TiltBrush
             return activeLight;
         }
 
-        public void RefreshLightGizmo() => SetupLightGizmo(GetComponentInChildren<Light>());
-
-        private void SetupLightGizmo(Light light)
+        internal void SetupLightGizmo(Light light)
         {
             var gizmo = light.GetComponentInChildren<SceneLightGizmo>(true);
             if (gizmo == null) { gizmo = Instantiate(WidgetManager.m_Instance.SceneLightGizmoPrefab, light.transform); }
             gizmo.SetupLightGizmos(light);
-            m_BoxCollider = gizmo.GetComponentInChildren<BoxCollider>();
+            m_BoxCollider = gizmo.GetComponentInChildren<BoxCollider>(includeInactive: true);
             m_Mesh = gizmo.ActiveMeshTransform;
             HighlightMeshXfs = new[] { m_Mesh };
             HierarchyUtils.RecursivelySetLayer(light.transform, gameObject.layer, skipUI: false);
