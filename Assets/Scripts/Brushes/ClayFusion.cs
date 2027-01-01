@@ -86,8 +86,15 @@ namespace TiltBrush
             {
                 m_Pool = pool;
                 m_MinPressure = descriptor.PressureSizeMin(false);
-                m_Material = descriptor.Material;
+                // One material per canvas survives both remeshing and source batch eviction.
+                m_Material = new Material(descriptor.Material);
             }
+        }
+
+        internal void SetShaderFloat(BrushDescriptor brush, string parameter, float value)
+        {
+            if (m_Pool == null || (brush != null && brush.m_Guid != m_Pool.m_BrushGuid)) { return; }
+            if (m_Material.HasFloat(parameter)) { m_Material.SetFloat(parameter, value); }
         }
 
         internal void SetVisibility(bool visible)
@@ -482,6 +489,11 @@ namespace TiltBrush
         {
             m_Cancel?.Cancel();
             m_Cancel?.Dispose();
+            if (m_Material)
+            {
+                if (Application.isPlaying) { Destroy(m_Material); }
+                else { DestroyImmediate(m_Material); }
+            }
             foreach (var surface in m_Published.Values) { ReleaseMesh(surface.mesh); }
             foreach (var mask in m_Masks.Values) { ReleaseMask(mask); }
         }

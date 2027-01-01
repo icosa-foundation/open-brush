@@ -30,6 +30,7 @@ namespace TiltBrush
         private List<BatchPool> m_Pools;
         private Dictionary<Guid, BatchPool> m_BrushToPool;
         private ClayFusion m_Clay;
+        internal ClayFusion Clay => m_Clay;
         private Bounds m_MeshBounds;
         private CanvasScript m_owner;
         private Transform m_ParentTransform;
