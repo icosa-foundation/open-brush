@@ -64,6 +64,64 @@ def variant(objects):
     return [obj for obj in objects if obj["m_ObjectId"] not in nodes or obj["m_ObjectId"] in live]
 
 
+def packed_offset(objects):
+    """Isolate XYZ reconstruction from UV1.xy and UV2.x, undoing PICO's V flip."""
+    by_id = {obj["m_ObjectId"]: obj for obj in objects}
+    function = next(obj for obj in objects if obj.get("m_FunctionName") == "displacement")
+    uv1, uv2 = [obj for obj in objects if obj.get("m_OutputChannel") == 1][:2]
+    uv2["m_OutputChannel"] = 2
+    for ref, name in zip(function["m_Slots"], ("first", "second")):
+        slot = by_id[ref["m_Id"]]
+        slot.update(m_Type="UnityEditor.ShaderGraph.Vector2MaterialSlot",
+                    m_DisplayName=name, m_ShaderOutputName=name,
+                    m_DefaultValue=dict(x=0, y=0), m_Value=dict(x=0, y=0))
+    edges = objects[0]["m_Edges"]
+    for edge in edges:
+        target = edge["m_InputSlot"]
+        if target["m_Node"]["m_Id"] == function["m_ObjectId"]:
+            uv = (uv1, uv2)[target["m_SlotId"]]
+            edge["m_OutputSlot"] = {"m_Node": {"m_Id": uv["m_ObjectId"]}, "m_SlotId": 0}
+    # Feed the offset directly to the final position add, retaining the original position.
+    return specialize_electricity(objects, "disp = float3(first.x, 1.0 - first.y, second.x);",
+                                  skip_bloom=True, offset_only=True)
+
+
+def specialize_electricity(objects, body, skip_bloom=False, offset_only=False):
+    """Exercise the live vertex path with fixed fragment tint and a test displacement."""
+    graph = objects[0]
+    by_id = {obj["m_ObjectId"]: obj for obj in objects}
+    edges = graph["m_Edges"]
+    for edge in edges.copy():
+        source = by_id[edge["m_OutputSlot"]["m_Node"]["m_Id"]]
+        if skip_bloom and source.get("m_Name") == "bloomColor":
+            color = next(obj for obj in objects if obj.get("m_Name") == "Vertex Color")
+            edge["m_OutputSlot"] = {"m_Node": {"m_Id": color["m_ObjectId"]}, "m_SlotId": 0}
+        if source.get("m_Name") != "Branch":
+            continue
+        target = by_id[edge["m_InputSlot"]["m_Node"]["m_Id"]]
+        if target["m_Name"] == "Add":
+            if offset_only:
+                other = next(e for e in edges if e["m_InputSlot"]["m_Node"]["m_Id"] == target["m_ObjectId"]
+                             and e["m_InputSlot"]["m_SlotId"] == 1)
+                function = next(obj for obj in objects if obj.get("m_FunctionName") == "displacement")
+                other["m_OutputSlot"] = {"m_Node": {"m_Id": function["m_ObjectId"]}, "m_SlotId": 2}
+            # The false input reconstructs the live ribbon instead of using baked vertices.
+            edge["m_OutputSlot"] = next(e["m_OutputSlot"] for e in edges
+                                        if e["m_InputSlot"]["m_Node"]["m_Id"] == source["m_ObjectId"]
+                                        and e["m_InputSlot"]["m_SlotId"] == (1 if offset_only else 2))
+        elif target["m_Name"] == "Multiply":
+            # Hold the optional bright stripe constant for this converter diagnostic.
+            slot = next(by_id[s["m_Id"]] for s in target["m_Slots"] if by_id[s["m_Id"]]["m_Id"] == 0)
+            slot["m_Value"] = dict(x=2.0, y=1.0, z=1.0, w=1.0)
+            edges.remove(edge)
+        else:
+            raise ValueError("Unexpected Electricity branch")
+    function = next(obj for obj in objects if obj.get("m_FunctionName") == "displacement")
+    if body:
+        function.update(m_SourceType=1, m_FunctionSource="", m_FunctionBody=body)
+    return variant(objects)
+
+
 if __name__ == "__main__":
     project = Path(sys.argv[1])
     shaders = project / "Packages/com.icosa.open-brush-unity-tools/Runtime/Shaders"
@@ -76,3 +134,10 @@ if __name__ == "__main__":
             raise ValueError(f"Unsupported graph layout in {path.name}") from error
         target = output / f"Probe_{path.name}"
         target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in derived), encoding="utf-8")
+        if path.stem == "Electricity":
+            for label, body in (("Live", None), ("Inline", "disp = sin(pos * 0.1) * 0.01;"),
+                                ("Plain", "disp = sin(pos * 0.1) * 0.01;"), ("Packed", None)):
+                control = (packed_offset(read_graph(path)) if label == "Packed" else
+                           specialize_electricity(read_graph(path), body, skip_bloom=label == "Plain"))
+                target = output / f"{label}_{path.name}"
+                target.write_text("\n\n".join(json.dumps(obj, indent=4) for obj in control), encoding="utf-8")
