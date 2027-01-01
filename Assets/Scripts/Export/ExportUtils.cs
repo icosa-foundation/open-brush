@@ -35,7 +35,7 @@ namespace TiltBrush
 
             // Standard glTF viewers cannot reproduce the additive Blocks shaders.
             // Match Open Blocks' OBJ dissolve factor when no opacity was supplied.
-            if (color.a == 1f) color.a = 0.4f;
+            if (color.a == 1f) color.a = BlocksModelImporter.NativeTranslucentOpacity;
             return true;
         }
 

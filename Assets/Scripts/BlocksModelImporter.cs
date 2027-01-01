@@ -49,6 +49,9 @@ namespace TiltBrush
             TransparentShell.Set(part.GetComponent<MeshFilter>(), translucent != null, translucent);
         }
 
+        // Open Blocks' OBJ dissolve factor for renderers without the additive Glass and Gem shaders.
+        internal const float NativeTranslucentOpacity = 0.4f;
+
         internal static EditableModelMaterialData Settings(PeltzerFinish finish) => new()
         {
             Unlit = finish.Unlit, Transparent = finish.Transparent, TwoSided = finish.TwoSided, Opacity = finish.Opacity,

@@ -85,7 +85,18 @@ namespace TiltBrush
                     forceTransform: false, snapGrid: SelectionManager.m_Instance.SnappingGridSize,
                     snapAngle: SelectionManager.m_Instance.SnappingAngle,
                     color: BlocksPalette.Active.CurrentColor);
-                if (BlocksPalette.Active.Selected.finish is { } finish)
+                var choice = BlocksPalette.Active.Choice;
+                if (choice == BlocksMaterialChoice.Glass || choice == BlocksMaterialChoice.Gem)
+                {
+                    widget.SetMaterialSettings(new EditableModelMaterialData
+                    {
+                        Transparent = true,
+                        TwoSided = choice == BlocksMaterialChoice.Glass,
+                        Opacity = BlocksModelImporter.NativeTranslucentOpacity,
+                        Smoothness = 1f
+                    });
+                }
+                else if (BlocksPalette.Active.Selected.finish is { } finish)
                     widget.SetMaterialSettings(BlocksModelImporter.Settings(finish));
                 widget.Activate(true);
                 m_Target = widget;
