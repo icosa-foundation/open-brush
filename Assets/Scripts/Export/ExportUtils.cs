@@ -107,6 +107,8 @@ namespace TiltBrush
             public struct PoolAndStrokes
             {
                 public GeometryPool pool;
+                // Remeshed geometry has a canvas but no per-stroke vertex ranges.
+                public CanvasScript canvas;
                 public List<Stroke> strokes;
             }
 
@@ -216,6 +218,28 @@ namespace TiltBrush
             /// TODO: dangerous! vertexLimit should be a soft limit, with a hard limit of 65k
             public IEnumerable<PoolAndStrokes> ToGeometryBatches(int vertexLimit)
             {
+                var sources = m_strokes;
+                if (m_desc.m_BrushPrefab != null && m_desc.m_BrushPrefab.TryGetComponent<ClayBrush>(out var clay))
+                {
+                    // Cutters never contribute positive geometry, even outside a mass.
+                    if (clay.Operation != ClayField.Operation.Add) { yield break; }
+                    sources = new List<Stroke>();
+                    foreach (var stroke in m_strokes)
+                    {
+                        var fusion = stroke.m_BatchSubset?.m_ParentBatch?.ParentPool?.Clay;
+                        if (fusion == null || !fusion.TryGetExportSurface(stroke, out var mesh))
+                        {
+                            sources.Add(stroke);
+                            continue;
+                        }
+                        if (mesh == null) { continue; }
+                        foreach (var part in ClayFusion.ExportGeometry(mesh, vertexLimit))
+                        {
+                            yield return new PoolAndStrokes { pool = part, canvas = stroke.Canvas };
+                        }
+                    }
+                    if (sources.Count == 0) { yield break; }
+                }
                 var layout = BrushCatalog.m_Instance.GetBrush(m_desc.m_Guid).VertexLayout;
                 var pool = new GeometryPool();
                 var strokes = new List<Stroke>();
@@ -224,7 +248,7 @@ namespace TiltBrush
                 // source and dest layouts are different.
                 List<Vector3> timestamps = new List<Vector3>();
                 pool.Layout = layout;
-                foreach (var stroke in PreserveBatchResidency(m_strokes))
+                foreach (var stroke in PreserveBatchResidency(sources))
                 {
                     while (true)
                     {
@@ -493,6 +517,7 @@ namespace TiltBrush
         // Strokes are currently only used when exporting to USD
         public class BrushMeshPayload : BaseMeshPayload
         {
+            // Null for fused surfaces, whose triangles cannot be attributed to source strokes.
             public List<Stroke> strokes;
             public override string MeshNamespace => "brush";
             public BrushMeshPayload(uint groupId) : base(groupId) { }
