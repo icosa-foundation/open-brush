@@ -2,7 +2,7 @@
 // Declarations for the loader's exported C++ ABI. No SDK source is included.
 #include <android/log.h>
 #include <cstdint>
-#include <cstring>
+#include <cstddef>
 
 namespace spatialpack {
 using Writer = bool (*)(unsigned char*, unsigned long, void*);
@@ -68,6 +68,8 @@ struct SceneGraphProxy {
 extern "C" unsigned char application[] asm("_ZZN25SpatialAdapterApplication3getEvE17clientApplication");
 
 namespace {
+struct Vertex { Vector position; float color[4]; };
+static_assert(sizeof(Vertex) == 28);
 struct Payload {
     const Vector* positions;
     const unsigned* indices;
@@ -76,11 +78,11 @@ struct Payload {
 };
 bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
     auto& p = *static_cast<Payload*>(user);
-    if (!dst || bytes != p.vertexCapacity * sizeof(Vector)) return false;
-    auto out = reinterpret_cast<Vector*>(dst);
+    if (!dst || bytes != p.vertexCapacity * sizeof(Vertex)) return false;
+    auto out = reinterpret_cast<Vertex*>(dst);
     for (unsigned i = 0; i < p.vertexCapacity; ++i) {
         const auto v = p.positions[i];
-        out[i] = {v.x, v.y, -v.z};
+        out[i] = {{v.x, v.y, -v.z}, {1.f, 1.f, 1.f, 1.f}};
     }
     return p.wrotePositions = true;
 }
@@ -113,8 +115,10 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
         return 0;
     }
     RawMeshDescriptorBuilder builder;
-    builder.streamLayout({0, 0, sizeof(Vector)});
+    builder.streamLayout({0, 0, sizeof(Vertex)});
     builder.streamAttribute({0, 524, 0, 0, 0}); // POSITION, FLOAT3
+    // The adapter material reads vertex color even for a constant tint.
+    builder.streamAttribute({1, 2576, 0, offsetof(Vertex, color), 0}); // COLOR, FLOAT4
     builder.vertexCount(vertices);
     builder.indexCount(indices);
     builder.indexType(UInt32);
