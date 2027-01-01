@@ -459,7 +459,9 @@ namespace TiltBrush
 
         private void AddUnionPlacements(Matrix4x4 frame, ModelWidget owner)
         {
-            var source = owner == null ? m_EmptyUnion : owner.EditableBlocksDocument;
+            var source = owner == null
+                ? App.Scene.ActiveCanvas.PaletteState?.Draft ?? m_EmptyUnion
+                : owner.EditableBlocksDocument;
             var modelFrame = owner == null ? ModelWidget.NewBlocksFrame(frame) : owner.BlocksModelFrame(source);
             var inverse = modelFrame.inverse;
             for (int i = 0; i < m_Cutters.Count; ++i)
