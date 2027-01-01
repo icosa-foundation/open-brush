@@ -2017,6 +2017,9 @@ namespace TiltBrush.FrameAnimation
 
         private void LeaveImmPaintFrame()
         {
+            // Hide clears native grip masks. Do it before a seek or a new canvas
+            // attachment, even if the next frame holds the very same drawing.
+            if (m_ImmGripLayer != null) HideImmTrack();
             var edit = m_ImmPaintEdit;
             if (edit == null) return;
             if (edit.Invalid || edit.HasReturnedPaint || edit.Pending?.Count > 0 ||
@@ -3359,8 +3362,9 @@ namespace TiltBrush.FrameAnimation
         private CanvasScript ResolveEditingCanvas(int track, int frame)
         {
             var target = Timeline[track].Frames[frame];
-            if (m_ImmPaintEdit != null && (m_ImmPaintEdit.Frame != frame ||
-                m_ImmPaintEdit.Drawing.Canvas != target.Canvas)) LeaveImmPaintFrame();
+            if ((m_ImmGripLayer != null && (m_ImmPresentedFrame != frame || App.ActiveCanvas != target.Canvas)) ||
+                (m_ImmPaintEdit != null && (m_ImmPaintEdit.Frame != frame ||
+                 m_ImmPaintEdit.Drawing.Canvas != target.Canvas))) LeaveImmPaintFrame();
             if (target.Canvas != null)
             {
                 RestoreDeferredCanvas(target.Canvas, Timeline[track].Id, frame);
@@ -4157,6 +4161,9 @@ namespace TiltBrush.FrameAnimation
             }
             FlushImmMediaChanges();
             bool preview = GetChanging();
+            // End a cancelled or released grip before pumping a pending revision.
+            // Deferred erase and selection masks are owned by the paint edit above.
+            if (m_ImmGripLayer != null && (preview || !IsGrippingImmSelection())) HideImmTrack();
             bool changed = m_ImmDrawingDirty;
             if ((!changed && !preview) || !ImmPlaybackEnabled || m_ImmPlayer == null || Timeline == null ||
                 m_SparseTimelineDirty || m_ImmStructureDirty || m_ImmTrackedIndex != m_ImmPaintTrackIndex) return;
@@ -4329,14 +4336,18 @@ namespace TiltBrush.FrameAnimation
             return true;
         }
 
+        private bool IsGrippingImmSelection() =>
+            m_ImmStrokeChanges?.HasTransfers == true &&
+            m_ImmStrokeChanges.Drawing.Canvas == App.ActiveCanvas &&
+            SketchControlsScript.m_Instance != null &&
+            SketchControlsScript.m_Instance.IsUserInteractingWithSelectionWidget();
+
         private void PresentImmFrame(bool nativePlayback)
         {
             int frame = FrameOn;
             bool changing = GetChanging();
             if (changing && m_ImmGripLayer != null) HideImmTrack();
-            bool gripping = !changing && m_ImmStrokeChanges?.HasTransfers == true &&
-                SketchControlsScript.m_Instance != null &&
-                SketchControlsScript.m_Instance.IsUserInteractingWithSelectionWidget();
+            bool gripping = !changing && IsGrippingImmSelection();
             if ((changing || gripping) && TryGetImmPreview(frame, nativePlayback, out var documentToWorld) &&
                 (!gripping || TryPrepareImmGrip(frame)))
             {
