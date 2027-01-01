@@ -887,7 +887,7 @@ namespace TiltBrush
             }
         }
 
-        private static void RemapImportedWidgets(SketchMetadata data, int targetLayer, Dictionary<int, int> groups)
+        internal static void RemapImportedWidgets(SketchMetadata data, int targetLayer, Dictionary<int, int> groups)
         {
             uint Remap(uint id)
             {
@@ -931,9 +931,14 @@ namespace TiltBrush
                 // Additive import collapses the sketch onto one layer, so no distinct target survives.
                 widget.LayerId = targetLayer;
                 widget.TargetLayerId = null;
+                widget.ScriptLayerParameters = null;
+                widget.ScriptLayerLists = null;
                 foreach (var action in widget.AdditionalActions ?? Array.Empty<TiltTriggerActionEntry>())
                 {
-                    if (action != null) { action.TargetLayerId = null; }
+                    if (action == null) { continue; }
+                    action.TargetLayerId = null;
+                    action.ScriptLayerParameters = null;
+                    action.ScriptLayerLists = null;
                 }
                 widget.GroupId = Remap(widget.GroupId);
             }

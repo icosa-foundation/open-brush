@@ -125,6 +125,35 @@ namespace TiltBrush
         }
 
         [Test]
+        public void AdditiveImportClearsOnlyLayerArgumentsOnAllTriggerActions()
+        {
+            var extra = new TiltTriggerActionEntry
+            {
+                Action = TriggerAction.RunScript,
+                ScriptLayerParameters = new() { ["layer"] = 0 },
+                ScriptLayerLists = new() { ["layers"] = new[] { 0, 1 } },
+                ScriptParameters = new() { ["speed"] = "2" }
+            };
+            var portal = new TiltPortal
+            {
+                Action = TriggerAction.RunScript,
+                ScriptLayerParameters = new() { ["layer"] = 1 },
+                ScriptLayerLists = new() { ["layers"] = new[] { 1, 2 } },
+                ScriptParameters = new() { ["speed"] = "3" },
+                AdditionalActions = new[] { extra }
+            };
+            var metadata = new SketchMetadata { Portals = new[] { portal } };
+            SaveLoadScript.RemapImportedWidgets(metadata, 4, new Dictionary<int, int>());
+            Assert.AreEqual(4, portal.LayerId);
+            Assert.IsNull(portal.ScriptLayerParameters);
+            Assert.IsNull(portal.ScriptLayerLists);
+            Assert.AreEqual("3", portal.ScriptParameters["speed"]);
+            Assert.IsNull(extra.ScriptLayerParameters);
+            Assert.IsNull(extra.ScriptLayerLists);
+            Assert.AreEqual("2", extra.ScriptParameters["speed"]);
+        }
+
+        [Test]
         public void LocalSavePreservesMixedTriggerBindingsWithTheSameName()
         {
             const string source = "function OnTrigger() end";
