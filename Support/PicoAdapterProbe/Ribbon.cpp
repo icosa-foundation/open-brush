@@ -113,16 +113,11 @@ using namespace spatialpack;
 // Create a second scene root on the adapter thread. The Android activity only
 // needs its UUID and does not construct another Unity player.
 static unsigned long secondRoot;
-static void prepareVolume(SceneEntity& source, ModelComponent& model) {
 #ifdef OB_MAIN_VIEWER
-    static SceneEntity displayed{};
-    if (secondRoot) {
-        if (displayed.isValid()) displayed.getOrAddModelComponent().setMesh(model.getMesh());
-        return;
-    }
+static int attachPart(SceneEntity& source, ModelComponent& model);
 #else
+static void prepareVolume(SceneEntity& source, ModelComponent& model) {
     if (__atomic_load_n(&secondRoot, __ATOMIC_ACQUIRE)) return;
-#endif
     auto scene = source.getScene();
     if (!scene || model.getMaterialCount() < 1) return;
     auto root = scene->createEntity();
@@ -131,12 +126,7 @@ static void prepareVolume(SceneEntity& source, ModelComponent& model) {
     root.getOrAddTransformComponent();
     auto child = root.createChild();
     if (!child.isValid()) return;
-#ifdef OB_MAIN_VIEWER
-    displayed = child;
-    child.setName("Open Brush sketch");
-#else
     child.setName("OB smaller sketch");
-#endif
     auto transform = child.getOrAddTransformComponent();
 #ifdef OB_SKETCHBOOK
     // The planar host owns the resource but displays only the sketchbook.
@@ -156,6 +146,7 @@ static void prepareVolume(SceneEntity& source, ModelComponent& model) {
     __atomic_store_n(&secondRoot, id, __ATOMIC_RELEASE);
 }
 
+#endif
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_unity3d_player_SecondVolumeActivity_bindVolume(JNIEnv*, jobject activity) {
     auto id = __atomic_load_n(&secondRoot, __ATOMIC_ACQUIRE);
@@ -337,7 +328,9 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     data.wrotePositions = false;
     if (!attached.updateRawMeshVertexBuffer(0, writePositions, &data) || !data.wrotePositions) return -12;
     __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "Verified attached buffer uid=%d vertices=%u indices=%u", uid, vertices, indices);
-#ifdef OB_TWO_VOLUMES
+#ifdef OB_MAIN_VIEWER
+    return attachPart(entity, model);
+#elif defined(OB_TWO_VOLUMES)
     prepareVolume(entity, model);
 #endif
     return 0;
