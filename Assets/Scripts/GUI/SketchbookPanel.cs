@@ -390,6 +390,7 @@ namespace TiltBrush
                 LoadSketchButton icon = Icons[i] as LoadSketchButton;
                 // Default to loading image
                 icon.SetButtonTexture(m_LoadingImageTexture);
+                icon.SetMultiplaneThumbnail(null);
                 icon.ThumbnailLoaded = false;
 
                 // Set sketch index relative to page based index
@@ -583,6 +584,8 @@ namespace TiltBrush
                                 m_ImageAspect = (float)rTexture.width / rTexture.height;
                                 float aspect = m_ImageAspect;
                                 icon.SetButtonTexture(rTexture, aspect);
+                                icon.SetMultiplaneThumbnail(
+                                    (m_SketchSet as FileSketchSet)?.GetMultiplaneThumbnail(iSketchIndex));
                             }
                             else
                             {

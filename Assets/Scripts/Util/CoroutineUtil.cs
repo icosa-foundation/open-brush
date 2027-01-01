@@ -75,8 +75,12 @@ namespace TiltBrush
         /// Returns a coroutine that runs A to completion, then runs B to completion.
         public static IEnumerator<T> Sequence<T>(IEnumerator<T> a, IEnumerator<T> b)
         {
-            while (a.MoveNext()) { yield return a.Current; }
-            while (b.MoveNext()) { yield return b.Current; }
+            using (a)
+            using (b)
+            {
+                while (a.MoveNext()) { yield return a.Current; }
+                while (b.MoveNext()) { yield return b.Current; }
+            }
         }
     }
 

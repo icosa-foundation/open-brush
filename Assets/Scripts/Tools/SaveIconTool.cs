@@ -258,13 +258,7 @@ namespace TiltBrush
                 try
                 {
                     //snapshot the current scene and push it to the preview window
-                    RenderWrapper wrapper = m_SaveIconScreenshotManager.gameObject.GetComponent<RenderWrapper>();
-                    float ssaaRestore = wrapper.SuperSampling;
-                    wrapper.SuperSampling = m_superSampling;
-                    m_SaveIconScreenshotManager.RenderToTexture(
-                        SaveLoadScript.m_Instance.GetSaveIconRenderTexture(),
-                        includePostProcessing: true);
-                    wrapper.SuperSampling = ssaaRestore;
+                    RenderSaveIcon(SaveLoadScript.m_Instance.GetSaveIconRenderTexture());
 
                     // save off camera transform from the position we took the snapshot
                     m_LastSaveCameraRigState = CurrentCameraRigState;
@@ -348,6 +342,21 @@ namespace TiltBrush
             UpdateTransformsFromControllers();
         }
 
+        internal void RenderSaveIcon(RenderTexture target)
+        {
+            var wrapper = m_SaveIconScreenshotManager.GetComponent<RenderWrapper>();
+            float previous = wrapper.SuperSampling;
+            try
+            {
+                wrapper.SuperSampling = m_superSampling;
+                m_SaveIconScreenshotManager.RenderToTexture(target, includePostProcessing: true);
+            }
+            finally
+            {
+                wrapper.SuperSampling = previous;
+            }
+        }
+
         /// Called by code that captures save icons without user intervention.
         public void ProgrammaticCaptureSaveIcon(Vector3 pos, Quaternion rot)
         {
@@ -372,14 +381,8 @@ namespace TiltBrush
                 }
 
                 //snapshot the current scene and push it to the preview window
-                RenderWrapper wrapper = m_SaveIconScreenshotManager.gameObject.GetComponent<RenderWrapper>();
-                float ssaaRestore = wrapper.SuperSampling;
-                wrapper.SuperSampling = m_superSampling;
-                m_SaveIconScreenshotManager.RenderToTexture(
-                    SaveLoadScript.m_Instance.GetSaveIconRenderTexture(),
-                    includePostProcessing: true);
+                RenderSaveIcon(SaveLoadScript.m_Instance.GetSaveIconRenderTexture());
                 // save off camera transform from the position we took the snapshot
-                wrapper.SuperSampling = ssaaRestore;
                 m_LastSaveCameraRigState = CurrentCameraRigState;
             }
             finally

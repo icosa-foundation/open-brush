@@ -516,7 +516,8 @@ namespace TiltBrush
         public void RenderToTexture(
             RenderTexture rTexture,
             bool removeBackground = false,
-            bool includePostProcessing = false)
+            bool includePostProcessing = false,
+            int requestedSamples = 4)
         {
             bool usePostProcessing = includePostProcessing && !removeBackground;
             RenderTextureFormat format = CameraFormat();
@@ -524,7 +525,8 @@ namespace TiltBrush
             // Use a temporary rather than rendering to rTexture because we don't know
             // what format rTexture is... it may not be the correct format.
             RenderTexture targetA = RenderTexture.GetTemporary(
-                CaptureColorUtils.CreateDescriptor(rTexture.width, rTexture.height, format));
+                CaptureColorUtils.CreateDescriptor(rTexture.width, rTexture.height, format,
+                    requestedSamples: requestedSamples));
 
             try
             {
