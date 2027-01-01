@@ -211,10 +211,7 @@ namespace TiltBrush
         // longer auto-preloaded/previewed (it still loads on explicit selection). This catches heavy
         // models whose API triangle-count metadata under-reports their true cost.
         private const long kOversizedModelByteThreshold = 256L * 1024 * 1024;
-        // Max simultaneous asset downloads. Capping this avoids bursting the asset host: legacy Poly
-        // assets are served via web.archive.org, which drops connections under a flood (manifesting
-        // as mass "couldn't connect" failures, not HTTP 429), so a page-load firing ~6+ downloads at
-        // once trips it. A small cap keeps throughput while staying under the throttle.
+        // Each model can fetch multiple files. AssetDownloadLimiter also limits files per host.
         private const int kMaxConcurrentDownloads = 4;
         private const string kAssetCacheVersion = "2.28.11";
 
@@ -455,7 +452,7 @@ namespace TiltBrush
                 {
                     await m_Owner.m_thumbnailFetchLimiter.WaitAsync();
                     WebRequest www = new WebRequest(thumbnailUrl);
-                    await www.SendAsync();
+                    await www.SendAssetAsync();
 
                     while (m_Owner.m_thumbnailReadLimiter.IsBlocked())
                     {
