@@ -2,9 +2,11 @@
 param(
     [Parameter(Mandatory)][string]$Project,
     [Parameter(Mandatory)][string]$AndroidPlayer,
-    [switch]$SharedPlayer
+    [switch]$SharedPlayer,
+    [switch]$Sketchbook
 )
 $ErrorActionPreference = 'Stop'
+if ($Sketchbook) { $SharedPlayer = $true }
 $Project = (Resolve-Path $Project).Path
 $AndroidPlayer = (Resolve-Path $AndroidPlayer).Path
 $gradle = "$Project/Library/Bee/Android/Prj/IL2CPP/Gradle"
@@ -15,7 +17,7 @@ if (!(Test-Path "$Project/Assets/Editor/OBMeshBuild.cs") -or
 if (Get-CimInstance Win32_Process -Filter "name='Unity.exe'" | Where-Object { $_.CommandLine -like "*$Project*" }) {
     throw 'Close the isolated probe Editor first'
 }
-$variant = if ($SharedPlayer) { 'TwoVolumes' } else { 'TwoPlayers' }
+$variant = if ($Sketchbook) { 'Sketchbook' } elseif ($SharedPlayer) { 'TwoVolumes' } else { 'TwoPlayers' }
 $dest = Join-Path $Project "$variant-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $dest | Out-Null
 Write-Output "Diagnostic Gradle project $dest"
@@ -51,13 +53,40 @@ $window = @($second.'meta-data' | Where-Object name -eq 'pico.spatial.windowcont
 if ($window.Count -ne 1 -or $window[0].value -ne '0') { throw 'Unexpected PICO window ID' }
 $null = $window[0].SetAttribute('value', $ns, '1')
 $null = $doc.manifest.application.AppendChild($second)
+if ($Sketchbook) {
+    $null = $first.SetAttribute('label', $ns, 'Open Brush Sketchbook')
+    $null = $second.SetAttribute('label', $ns, 'Wire')
+    $null = $second.SetAttribute('exported', $ns, 'false')
+    foreach ($filter in @($second.SelectNodes('intent-filter'))) { $null = $second.RemoveChild($filter) }
+    $settings = @{
+        'style' = '1'
+        'defaultsize' = '560x640'
+        'minsize' = '420x480'
+        'maxsize' = '1120x1280'
+        'materialbackground' = '1'
+    }
+    foreach ($item in $first.'meta-data') {
+        $key = $item.name -replace '^pico\.spatial\.windowcontainer\.', ''
+        if ($settings.ContainsKey($key)) { $null = $item.SetAttribute('value', $ns, $settings[$key]) }
+    }
+    $res = "$main/res"
+    New-Item -ItemType Directory -Force "$res/layout","$res/drawable-nodpi" | Out-Null
+    Copy-Item "$PSScriptRoot/Sketchbook/SpatialAdapterPlayerActivity.java" "$main/java/com/unity3d/player/"
+    Copy-Item "$PSScriptRoot/Sketchbook/ob_sketchbook.xml" "$res/layout/"
+    # .tilt has a custom header before the ZIP payload.
+    python -c "import pathlib,sys,zipfile; pathlib.Path(sys.argv[2]).write_bytes(zipfile.ZipFile(sys.argv[1]).read('thumbnail.png'))" `
+        "$PSScriptRoot/../Sketches/PerfTest/Wire.tilt" "$res/drawable-nodpi/ob_wire.png"
+    if ($LASTEXITCODE) { throw 'Failed to extract the sketch thumbnail' }
+}
 $doc.Save($manifest)
 if ($SharedPlayer) {
     Copy-Item "$PSScriptRoot/SecondVolumeActivity.java" "$main/java/com/unity3d/player/"
     $libs = "$Project/AdapterProbe/jni/arm64-v8a"
     $output = "$main/jniLibs/arm64-v8a/libobribbon.so"
     $compiler = "$AndroidPlayer/NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe"
-    & $compiler --target=aarch64-linux-android29 -DOB_PROBE_UV -DOB_TWO_VOLUMES -std=c++17 `
+    $flags = @()
+    if ($Sketchbook) { $flags += '-DOB_SKETCHBOOK' }
+    & $compiler @flags --target=aarch64-linux-android29 -DOB_PROBE_UV -DOB_TWO_VOLUMES -std=c++17 `
         -shared -O3 -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -nostdlib++ `
         '-Wl,-z,defs,-z,max-page-size=16384' "$PSScriptRoot/Ribbon.cpp" "-L$libs" `
         -lspatialadapter_backend -lspatial_pack_loader -llog -o $output

@@ -87,3 +87,11 @@ adb shell am start -W -n com.openbrush.spatialvolumes/com.unity3d.player.SecondV
 This uses the private 6.3 adapter ABI. The second root is prepared during A's first mesh submission and retained for the test process lifetime. B requires A. Test separate files and closing A before relying on this approach for a viewer.
 
 For comparable measurements launch both variants with the above offset on A, one variant at a time, after stopping the previous diagnostic. Record device time immediately before each launch and compare with that window's `AppFormBridge: bindEntity` timestamp. This excludes time to first visible frame. Sum TOTAL PSS from `adb shell dumpsys meminfo <pid>` once per distinct player PID while both windows are awake and visible.
+
+## Sketchbook owns the player
+
+1. Build the Viewer fixture from Wire.tilt. Run the same TwoPlayers.ps1 command with `-Sketchbook` instead of `-SharedPlayer`. Python 3 reads the embedded thumbnail. The APK replaces the shared-player diagnostic under `com.openbrush.spatialvolumes`.
+2. Launch Open Brush Sketchbook and tap Wire. The planar Android activity owns the only Unity player. The artwork opens in a separate private task. Opening Wire again brings the same volume forward.
+3. Close the artwork, then reopen it from the Sketchbook. The Unity PID should stay the same. Close the Sketchbook with Wire open. Both tasks should disappear.
+
+This tests ownership and placement using one bundled sketch. The child detaches and reuses a prebuilt scene root, so closing it does not free its mesh. No service or additional launcher entry is required.

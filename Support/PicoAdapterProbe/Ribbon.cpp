@@ -125,7 +125,13 @@ static void prepareVolume(SceneEntity& source, ModelComponent& model) {
     if (!child.isValid()) return;
     child.setName("OB smaller sketch");
     auto transform = child.getOrAddTransformComponent();
+#ifdef OB_SKETCHBOOK
+    // The planar host owns the resource but displays only the sketchbook.
+    source.setEnabled(false);
+    transform.setScale({1.f, 1.f, 1.f});
+#else
     transform.setScale({.62f, .62f, .62f});
+#endif
     auto target = child.getOrAddModelComponent();
     target.setMesh(model.getMesh());
     target.setMaterial(model.getMaterial(0), 0);

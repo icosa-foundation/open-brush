@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#181D29" android:orientation="vertical"
+    android:padding="24dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="OPEN BRUSH" android:textColor="#76DACE" android:letterSpacing="0.12"
+        android:textSize="13sp" android:fontFamily="sans-serif-medium"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:text="Sketchbook"
+        android:textColor="#FFFFFF" android:textSize="30sp" android:fontFamily="sans-serif-medium"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="16dp" android:orientation="vertical"
+        android:tag="Wire" android:background="#283246" android:clickable="true"
+        android:focusable="true" android:foreground="?android:attr/selectableItemBackground"
+        android:contentDescription="Open Wire in a volume">
+        <ImageView android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:scaleType="fitCenter" android:src="@drawable/ob_wire"
+            android:importantForAccessibility="no"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:padding="16dp">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:text="Wire" android:textColor="#FFFFFF"
+                android:textSize="20sp" android:fontFamily="sans-serif-medium"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Open in space  ↗" android:textColor="#76DACE" android:textSize="16sp"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
