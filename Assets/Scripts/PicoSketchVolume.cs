@@ -15,6 +15,29 @@ namespace TiltBrush
         private static extern int OBShowSketch([In] Vector3[] positions, [In] Color32[] colors,
             int vertexCount, [In] int[] triangles, int indexCount);
 
+        private static Matrix4x4 GetVolumeFromWorld()
+        {
+            Transform canvas = App.Scene.MainCanvas.transform;
+            var thumbnail = SaveLoadScript.m_Instance.LastThumbnail_SS;
+            if (!thumbnail.HasValue) { return canvas.worldToLocalMatrix; }
+
+            // Match GenerateReplacementSaveIcon. The thumbnail is in scene space,
+            // so include the saved scene rotation even when the canvas is rotated.
+            Quaternion camera = App.Scene.Pose.rotation * thumbnail.Value.rotation;
+            float norm = Quaternion.Dot(camera, camera);
+            if (!(norm > 1e-8f) || float.IsInfinity(norm))
+            {
+                Debug.LogWarning("[OBVolume] invalid thumbnail rotation, using canvas axes");
+                return canvas.worldToLocalMatrix;
+            }
+
+            // Only match the camera axes. The user controls viewing distance,
+            // and the fitted bounds below replace the thumbnail's framing.
+            Quaternion orient = Quaternion.Inverse(camera.normalized) * canvas.rotation;
+            Debug.Log($"[OBVolume] thumbnail orientation={orient:F4}");
+            return Matrix4x4.Rotate(orient) * canvas.worldToLocalMatrix;
+        }
+
         public static void Open()
         {
             var vertices = new List<Vector3>();
@@ -22,7 +45,7 @@ namespace TiltBrush
             var indices = new List<int>();
             var bounds = new Bounds();
             int batches = 0;
-            Matrix4x4 toSketch = App.Scene.MainCanvas.transform.worldToLocalMatrix;
+            Matrix4x4 toVolume = GetVolumeFromWorld();
             foreach (CanvasScript canvas in App.Scene.LayerCanvases)
             {
                 if (!canvas.gameObject.activeInHierarchy) { continue; }
@@ -37,7 +60,7 @@ namespace TiltBrush
                     int[] triangles = mesh.triangles;
                     if (triangles.Length == 0) { continue; }
                     int offset = vertices.Count;
-                    var transform = toSketch * batch.transform.localToWorldMatrix;
+                    var transform = toVolume * batch.transform.localToWorldMatrix;
                     var points = mesh.vertices;
                     var tint = mesh.colors32;
                     for (int i = 0; i < points.Length; ++i)
