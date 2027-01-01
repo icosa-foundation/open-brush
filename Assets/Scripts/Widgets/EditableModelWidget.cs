@@ -83,18 +83,17 @@ namespace TiltBrush
             set => m_Ellipse = value;
         }
 
+        internal static bool ValidAxisScales(Vector3 scale) =>
+            scale.x > 0 && scale.y > 0 && scale.z > 0 &&
+            float.IsFinite(scale.x) && float.IsFinite(scale.y) && float.IsFinite(scale.z);
+
         public override Vector3 CustomDimension
         {
             get => m_AxisScale;
             set
             {
-                for (int i = 0; i < 3; ++i)
-                {
-                    if (!(value[i] > 0) || float.IsInfinity(value[i]))
-                    {
-                        throw new System.ArgumentOutOfRangeException(nameof(value), "Shape axis scales must be finite and positive");
-                    }
-                }
+                if (!ValidAxisScales(value))
+                    throw new System.ArgumentOutOfRangeException(nameof(value), "Shape axis scales must be finite and positive");
                 m_AxisScale = value;
                 UpdateScale();
             }

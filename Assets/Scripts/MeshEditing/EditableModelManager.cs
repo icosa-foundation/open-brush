@@ -87,7 +87,8 @@ namespace TiltBrush.MeshEditing
                     }
                     recipe = savedDefinition.Recipe;
                     if (instance.ExtraData?.Count > 0) { throw new NotSupportedException("Unfamiliar editable model instance fields"); }
-                    if (instance.RawTransforms == null || instance.RawTransforms.Any(transform => !transform.IsFinite()))
+                    if (instance.RawTransforms == null || instance.RawTransforms.Any(transform => !transform.IsFinite() || transform.scale == 0) ||
+                        instance.AxisScales?.Any(scale => !EditableModelWidget.ValidAxisScales(scale)) == true)
                     {
                         throw new ArgumentException("Invalid editable model transforms");
                     }
