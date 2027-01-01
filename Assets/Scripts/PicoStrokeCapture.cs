@@ -58,7 +58,7 @@ namespace TiltBrush
             {
                 if (!previous) DevOptions.I = root.AddComponent<DevOptions>();
                 using var output = new BinaryWriter(stream, System.Text.Encoding.UTF8, true);
-                output.Write(0x314D424F); // OBM1, little endian
+                output.Write(0x324D424F); // OBM2, little endian
                 var brush = BaseBrushScript.Create(root.transform, Pose(0), desc,
                     new Color32(255, 135, 40, 255), .32f);
                 if (!(brush is QuadStripBrush)) throw new InvalidDataException("Expected a Flat quad strip");
@@ -99,13 +99,14 @@ namespace TiltBrush
             var positions = mesh.vertices;
             var colors = mesh.colors32;
             var uv = mesh.uv;
+            var normals = mesh.normals;
             // QuadStripBrush keeps a full scratch mesh until finalization. Its triangle list
             // uses one index per live vertex (see QuadStripBrush.DebugGetGeometry).
             int count = used < 0 ? positions.Length : used;
             if (count == 0) return false;
             if (count > positions.Length || count > indices.Length || count % 3 != 0 ||
                 count > ushort.MaxValue || colors.Length != positions.Length ||
-                uv.Length != positions.Length) throw new InvalidDataException("Unexpected Flat layout");
+                uv.Length != positions.Length || normals.Length != positions.Length) throw new InvalidDataException("Unexpected Flat layout");
             writer.Write(count);
             writer.Write(count);
             for (int i = 0; i < count; ++i)
@@ -120,6 +121,9 @@ namespace TiltBrush
                 writer.Write(colors[i].a);
                 writer.Write(uv[i].x);
                 writer.Write(uv[i].y);
+                writer.Write(normals[i].x);
+                writer.Write(normals[i].y);
+                writer.Write(-normals[i].z);
             }
             for (int i = 0; i < count; i += 3)
             {
