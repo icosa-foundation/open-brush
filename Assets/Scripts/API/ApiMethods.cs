@@ -48,12 +48,48 @@ namespace TiltBrush
 
         [ApiEndpoint(
             "listenfor.strokes",
-            "Adds the url of an app that wants to receive the data for a stroke as each one is finished",
+            "Registers a URL for legacy text commands per completed stroke. The brush.size.absolute command gives the width in canvas units.",
             "http://localhost:8000/"
         )]
         public static void AddListener(string url)
         {
             ApiManager.Instance.AddOutgoingCommandListener(new Uri(url));
+        }
+
+        [ApiEndpoint("listenfor.strokes.binary",
+            "Registers a URL for binary POSTs containing one or more completed strokes. Append ,true to enable gzip for bodies of at least 4096 bytes. Check for OBS1 with query.strokes.format.",
+            "http://localhost:8000/")]
+        public static void AddBinaryListener(string url, bool gzip = false)
+        {
+            ApiManager.Instance.AddStrokeListener(new Uri(url), false, gzip);
+        }
+
+        [ApiEndpoint("listenfor.strokes.json",
+            "Registers a URL for one JSON POST per completed stroke. Append ,true to enable gzip for bodies of at least 4096 bytes. To draw a stroke, POST the same JSON to /api/v1/strokes.",
+            "http://localhost:8000/")]
+        public static void AddJsonListener(string url, bool gzip = false)
+        {
+            ApiManager.Instance.AddStrokeListener(new Uri(url), true, gzip);
+        }
+
+        [ApiEndpoint(
+            "listenfor.strokes.poll",
+            "Registers or renews a polling client; poll via GET /api/v1?query.outgoing.poll=<url-encoded-client-id>. Inactivity expires after Flags.PollingStrokeListenerTimeoutSeconds (default 300); re-register after a not-registered response.",
+            "my-client"
+        )]
+        public static bool AddPollingListener(string clientId)
+        {
+            return ApiManager.Instance.AddPollingCommandListener(clientId);
+        }
+
+        [ApiEndpoint(
+            "listenfor.strokes.poll.unregister",
+            "Unregisters a polling stroke listener",
+            "my-client"
+        )]
+        public static bool RemovePollingListener(string clientId)
+        {
+            return ApiManager.Instance.RemovePollingCommandListener(clientId);
         }
 
         [ApiEndpoint("showfolder.scripts", "Opens the user's Scripts folder on the desktop")]
