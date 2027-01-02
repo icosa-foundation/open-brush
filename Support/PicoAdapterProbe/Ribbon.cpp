@@ -186,6 +186,17 @@ struct Payload {
 #endif
     bool wrotePositions = false, wroteIndices = false;
 };
+static float toSpatialZ(float unityZ) {
+#ifdef OB_MAIN_VIEWER
+    // The shared window's local origin is on its back face. Open Brush
+    // frames around the centre of the one-metre volume. Reflect Z and
+    // move both vertices and their bounds halfway towards the viewer.
+    return .5f - unityZ;
+#else
+    return -unityZ;
+#endif
+}
+
 bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
     auto& p = *static_cast<Payload*>(user);
     if (!dst || bytes != p.vertexCapacity * sizeof(Vertex)) return false;
@@ -194,9 +205,9 @@ bool writePositions(unsigned char* dst, unsigned long bytes, void* user) {
         const auto v = p.positions[i];
 #ifdef OB_PROBE_COLOR
         // Magenta cannot come from the benchmark's cyan material tint.
-        out[i] = {{v.x, v.y, -v.z}, {1.f, 0.f, 1.f, 1.f}};
+        out[i] = {{v.x, v.y, toSpatialZ(v.z)}, {1.f, 0.f, 1.f, 1.f}};
 #else
-        out[i] = {{v.x, v.y, -v.z}, {1.f, 1.f, 1.f, 1.f}};
+        out[i] = {{v.x, v.y, toSpatialZ(v.z)}, {1.f, 1.f, 1.f, 1.f}};
 #endif
 #ifdef OB_PROBE_UV
 #ifdef OB_MAIN_VIEWER
@@ -296,8 +307,7 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
         if (p.z > hi.z) hi.z = p.z;
     }
     auto half = [](float span) { return span < .001f ? .0005f : span * .5f; };
-    // writePositions reflects Z when converting to PICO coordinates.
-    builder.boundingBox({{.5f * (lo.x + hi.x), .5f * (lo.y + hi.y), -.5f * (lo.z + hi.z)},
+    builder.boundingBox({{.5f * (lo.x + hi.x), .5f * (lo.y + hi.y), toSpatialZ(.5f * (lo.z + hi.z))},
                          {half(hi.x - lo.x), half(hi.y - lo.y), half(hi.z - lo.z)}});
 #else
     builder.boundingBox({{0,0,0}, {.3f,.3f,.3f}});
