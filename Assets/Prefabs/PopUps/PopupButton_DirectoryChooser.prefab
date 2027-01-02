@@ -249,8 +249,8 @@ MonoBehaviour:
   m_ButtonHasPressedAudio: 1
   m_ZAdjustHover: -0.02
   m_ZAdjustClick: 0.02
-  m_HoverScale: 1.1
-  m_HoverBoxColliderGrow: 0.2
+  m_HoverScale: 1.025
+  m_HoverBoxColliderGrow: 0.035
   m_AddOverlay: 0
   m_TextLabel: {fileID: 8092729382110358993}
   references:
