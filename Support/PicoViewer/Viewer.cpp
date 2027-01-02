@@ -82,42 +82,130 @@ static int attachPart(SceneEntity& source, ModelComponent& model) {
     return 0;
 }
 
+// Clip in viewer coordinates after the thumbnail transform. The default
+// volume is one metre across, with proportional resizing by the system.
+static constexpr float halfWindow = .5f;
+
+static unsigned outside(Vector p) {
+    return (p.x < -halfWindow) | ((p.x > halfWindow) << 1) |
+           ((p.y < -halfWindow) << 2) | ((p.y > halfWindow) << 3) |
+           ((p.z < -halfWindow) << 4) | ((p.z > halfWindow) << 5);
+}
+
+struct ClipVertex {
+    Vector p;
+    float color[4];
+    int source;
+
+    float& axis(int i) { return i == 0 ? p.x : i == 1 ? p.y : p.z; }
+};
+
+// Sutherland-Hodgman. A plane adds at most one vertex to a convex
+// polygon. Keep winding and interpolate RGBA before rounding back to bytes.
+static int clipTriangle(ClipVertex* polygon, unsigned planes) {
+    ClipVertex scratch[9];
+    int count = 3;
+    for (int face = 0; face < 6 && count >= 3; ++face) {
+        if (!(planes & (1u << face))) continue;
+        int axis = face / 2;
+        float sign = face & 1 ? 1.f : -1.f;
+        int n = 0;
+        ClipVertex a = polygon[count - 1];
+        float da = halfWindow - sign * a.axis(axis);
+        for (int i = 0; i < count; ++i) {
+            ClipVertex b = polygon[i];
+            float db = halfWindow - sign * b.axis(axis);
+            if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+                float t = da / (da - db);
+                ClipVertex& v = scratch[n++];
+                v.source = -1;
+                for (int k = 0; k < 3; ++k)
+                    v.axis(k) = a.axis(k) + t * (b.axis(k) - a.axis(k));
+                v.axis(axis) = sign * halfWindow;
+                for (int k = 0; k < 4; ++k)
+                    v.color[k] = a.color[k] + t * (b.color[k] - a.color[k]);
+            }
+            if (db >= 0) scratch[n++] = b;
+            a = b;
+            da = db;
+        }
+        __builtin_memcpy(polygon, scratch, n * sizeof(ClipVertex));
+        count = n;
+    }
+    return count;
+}
+
 static int uploadParts(const Vector* points, const unsigned char* colors, int vertices,
                        const unsigned* triangles, int indices) {
-    constexpr unsigned capacity = 150000; // divisible by three
-    // Most brush batches fit in one mesh. Avoid copying untouched batches
-    // and skip the large-sketch remapping scratch buffers in this case.
-    if (unsigned(vertices) <= capacity && unsigned(indices) <= capacity) {
-        for (int i = 0; i < indices; ++i) if (triangles[i] >= unsigned(vertices)) return -48;
+    constexpr unsigned capacity = 150000;
+    unsigned any = 0, common = 63;
+    for (int i = 0; i < indices; ++i) {
+        if (triangles[i] >= unsigned(vertices)) return -48;
+        unsigned mask = outside(points[triangles[i]]);
+        any |= mask;
+        common &= mask;
+    }
+    if (common) return 0; // applyChanges hides unused parts of this slot.
+    if (!any && unsigned(vertices) <= capacity && unsigned(indices) <= capacity) {
         partIndices = indices;
         return OBUpdateMeshAttributes(1, points, vertices, triangles, indices, 1, 0, colors, 0);
     }
+
+    // A triangle cut by all six planes yields at most seven triangles.
+    unsigned limit = indices > int(capacity / 7) ? capacity : indices * 7;
     unsigned* map = static_cast<unsigned*>(calloc(vertices, sizeof(unsigned)));
-    unsigned* used = static_cast<unsigned*>(malloc(capacity * sizeof(unsigned)));
-    Vector* positions = static_cast<Vector*>(malloc(capacity * sizeof(Vector)));
-    auto rgba = static_cast<unsigned char*>(malloc(capacity * 4));
-    unsigned* local = static_cast<unsigned*>(malloc(capacity * sizeof(unsigned)));
+    unsigned* used = static_cast<unsigned*>(malloc(limit * sizeof(unsigned)));
+    Vector* positions = static_cast<Vector*>(malloc(limit * sizeof(Vector)));
+    auto rgba = static_cast<unsigned char*>(malloc(limit * 4));
+    unsigned* local = static_cast<unsigned*>(malloc(limit * sizeof(unsigned)));
     int result = map && used && positions && rgba && local ? 0 : -47;
-    for (unsigned start = 0; !result && start < unsigned(indices); start += capacity) {
-        unsigned n = unsigned(indices) - start;
-        if (n > capacity) n = capacity;
-        unsigned size = 0;
-        for (unsigned i = 0; i < n; ++i) {
-            unsigned index = triangles[start + i];
-            if (index >= unsigned(vertices)) { result = -48; break; }
-            if (!map[index]) {
-                used[size] = index;
-                positions[size] = points[index];
-                __builtin_memcpy(rgba + 4 * size, colors + 4 * index, 4);
-                map[index] = ++size;
-            }
-            local[i] = map[index] - 1;
-        }
-        if (result) break;
+    unsigned size = 0, n = 0, mapped = 0;
+    auto flush = [&]() {
         partIndices = n;
         result = OBUpdateMeshAttributes(1, positions, size, local, n, 1, 0, rgba, 0);
-        for (unsigned i = 0; i < size; ++i) map[used[i]] = 0;
+        for (unsigned i = 0; i < mapped; ++i) map[used[i]] = 0;
+        size = n = mapped = 0;
+    };
+    for (int i = 0; !result && i < indices; i += 3) {
+        auto tri = triangles + i;
+        unsigned a = outside(points[tri[0]]), b = outside(points[tri[1]]), c = outside(points[tri[2]]);
+        if (a & b & c) continue;
+        ClipVertex polygon[9];
+        for (int j = 0; j < 3; ++j) {
+            unsigned index = tri[j];
+            polygon[j].source = int(index);
+            polygon[j].p = points[index];
+            for (int k = 0; k < 4; ++k) polygon[j].color[k] = colors[4 * index + k];
+        }
+        int count = clipTriangle(polygon, a | b | c);
+        if (count < 3) continue;
+        if (n + 3 * (count - 2) > limit) {
+            flush();
+            if (result) break;
+        }
+        unsigned fan[9];
+        for (int j = 0; j < count; ++j) {
+            const auto& v = polygon[j];
+            if (v.source >= 0 && map[v.source]) {
+                fan[j] = map[v.source] - 1;
+                continue;
+            }
+            if (v.source >= 0) {
+                used[mapped++] = v.source;
+                map[v.source] = size + 1;
+            }
+            positions[size] = v.p;
+            for (int k = 0; k < 4; ++k)
+                rgba[4 * size + k] = static_cast<unsigned char>(v.color[k] + .5f);
+            fan[j] = size++;
+        }
+        for (int j = 2; j < count; ++j) {
+            local[n++] = fan[0];
+            local[n++] = fan[j - 1];
+            local[n++] = fan[j];
+        }
     }
+    if (n && !result) flush();
     free(local);
     free(rgba);
     free(positions);
