@@ -173,7 +173,9 @@ namespace TiltBrush
         {
             if (m_LoadInProgress)
             {
+#if !OPEN_BRUSH_PICO_SPATIAL || !UNITY_ANDROID || UNITY_EDITOR
                 UpdateLoadingTeardown();
+#endif
                 return;
             }
             NoHeadsetPointerCursor.ForcePointerVisible();
@@ -936,7 +938,86 @@ namespace TiltBrush
                 SketchControlsScript.GlobalCommands.Load,
                 entry.SketchIndex,
                 (int)entry.SetType);
+#if OPEN_BRUSH_PICO_SPATIAL && UNITY_ANDROID && !UNITY_EDITOR
+            // The command starts playback synchronously. A failed load must never
+            // re-open the previous drawing when the app is already in Standard.
+            if (!SketchMemoryScript.m_Instance.IsPlayingBack)
+            {
+                RecoverFromSketchLoadFailure("Could not start sketch playback.");
+                return;
+            }
+            Debug.Log($"[OBVolume] playing {entry.SetType} index={entry.SketchIndex}");
+            StartCoroutine(ShowVolumeDuringPlayback());
+#endif
         }
+
+#if OPEN_BRUSH_PICO_SPATIAL && UNITY_ANDROID && !UNITY_EDITOR
+        private IEnumerator ShowVolumeDuringPlayback()
+        {
+            var memory = SketchMemoryScript.m_Instance;
+            PicoSketchVolume volume = null;
+            int previous = -1;
+            bool failed = false;
+            while (memory.IsPlayingBack || App.CurrentState != App.AppState.Standard)
+            {
+                if (!failed && memory.IsPlayingBack && memory.GetMemoryList.Count > 1)
+                {
+                    int percent = Mathf.Clamp((int)(100 * memory.GetDrawnPercent()), 0, 99);
+                    if (percent != previous)
+                    {
+                        SetLoadingMessage($"Drawing sketch... {percent}%");
+                        if (percent / 10 != previous / 10 || previous < 0)
+                        {
+                            Debug.Log($"[OBVolume] {App.CurrentState} {percent}%");
+                        }
+                        previous = percent;
+                    }
+                }
+
+                // Skip owns the jump to QuickLoad. Let it finish without uploading
+                // intermediate geometry from the accelerated replay.
+                if (!failed && App.CurrentState == App.AppState.Loading && memory.IsPlayingBack)
+                {
+                    try
+                    {
+                        volume ??= new PicoSketchVolume();
+                        volume.Sample(false);
+                    }
+                    catch (System.Exception error)
+                    {
+                        Debug.LogError($"[OBVolume] {error}");
+                        failed = true;
+                        SetLoadingMessage("Volume unavailable. Use Skip to return.");
+                    }
+                }
+                yield return null;
+            }
+
+            // Let the final batch LateUpdate flush, including when Skip was pressed.
+            yield return null;
+            if (!failed)
+            {
+                try
+                {
+                    volume ??= new PicoSketchVolume();
+                    volume.Sample(true);
+                }
+                catch (System.Exception error)
+                {
+                    Debug.LogError($"[OBVolume] {error}");
+                    failed = true;
+                }
+            }
+            if (failed)
+            {
+                RecoverFromSketchLoadFailure("Could not open the spatial window.");
+                yield break;
+            }
+            m_LoadInProgress = false;
+            if (m_LowerControls != null) { m_LowerControls.SetActive(true); }
+            RefreshSketchGrid();
+        }
+#endif
 
         // Replace the grid with a centered "Loading sketch..." message so the user gets feedback
         // while the sketch loads. Teardown is deferred to UpdateLoadingTeardown so the message stays

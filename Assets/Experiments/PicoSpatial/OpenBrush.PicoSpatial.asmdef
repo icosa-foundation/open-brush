@@ -1,0 +1,17 @@
+{
+    "name": "OpenBrush.PicoSpatial",
+    "references": [
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "OPENBRUSH_PICO_SPATIAL"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.bytedance.pico.spatialadapter",
+            "expression": "6.3.0",
+            "define": "OPENBRUSH_PICO_SPATIAL"
+        }
+    ]
+}
