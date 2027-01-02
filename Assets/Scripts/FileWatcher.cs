@@ -14,14 +14,9 @@
 
 using System;
 using System.IO;
-using UnityEngine;
 
 namespace TiltBrush
 {
-    // Internal File Watcher class for abstracting between manual events and system level
-    // monitoring.  On platforms that support system level file watching, events are piped
-    // to an internal file watcher, and for platforms that do not, events are handled
-    // manually.
     public class FileWatcher : IDisposable
     {
         private System.IO.FileSystemWatcher m_InternalFileWatcher;
@@ -109,57 +104,9 @@ namespace TiltBrush
             }
         }
 
-        // Events used for manual callbacks.
         public event FileSystemEventHandler FileChanged;
         public event FileSystemEventHandler FileCreated;
         public event FileSystemEventHandler FileDeleted;
-
-        // Notifications used in Tilt Brush code.  If there's an internal file watcher active,
-        // just quick exit and let it handle the events.
-        public void NotifyDelete(string fullpath)
-        {
-            if (m_InternalFileWatcher != null)
-            {
-                return;
-            }
-            if (FileDeleted != null)
-            {
-                Debug.Assert(System.IO.Path.IsPathRooted(fullpath));
-                var args = new FileSystemEventArgs(WatcherChangeTypes.Deleted,
-                    System.IO.Path.GetDirectoryName(fullpath), System.IO.Path.GetFileName(fullpath));
-                FileDeleted(this, args);
-            }
-        }
-
-        public void NotifyCreated(string fullpath)
-        {
-            if (m_InternalFileWatcher != null)
-            {
-                return;
-            }
-            if (FileCreated != null)
-            {
-                Debug.Assert(System.IO.Path.IsPathRooted(fullpath));
-                var args = new FileSystemEventArgs(WatcherChangeTypes.Created,
-                    System.IO.Path.GetDirectoryName(fullpath), System.IO.Path.GetFileName(fullpath));
-                FileCreated(this, args);
-            }
-        }
-
-        public void NotifyChanged(string fullpath)
-        {
-            if (m_InternalFileWatcher != null)
-            {
-                return;
-            }
-            if (FileChanged != null)
-            {
-                Debug.Assert(System.IO.Path.IsPathRooted(fullpath));
-                var args = new FileSystemEventArgs(WatcherChangeTypes.Changed,
-                    System.IO.Path.GetDirectoryName(fullpath), System.IO.Path.GetFileName(fullpath));
-                FileChanged(this, args);
-            }
-        }
 
         public void Dispose()
         {

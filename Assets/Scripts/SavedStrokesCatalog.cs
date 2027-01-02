@@ -27,12 +27,8 @@ namespace TiltBrush
         private string m_CurrentSavedStrokesDirectory;
         public string CurrentSavedStrokesDirectory => m_CurrentSavedStrokesDirectory;
         private List<SavedStrokeFile> m_SavedStrokeFiles;
-        private bool m_ScanningDirectory;
-        private bool m_DirectoryScanRequired;
-        private HashSet<string> m_ChangedFiles;
-        private bool m_WaitingForSketchSetUpdate;
-
-        public bool IsScanning => m_ScanningDirectory;
+        private SketchSet m_SketchSet;
+        public bool IsScanning { get; private set; }
 
         private void Awake()
         {
@@ -47,16 +43,20 @@ namespace TiltBrush
             ChangeDirectory(HomeDirectory);
         }
 
+        private void Start()
+        {
+            // Both catalogues initialise in Awake. Either Start can run first.
+            m_SketchSet = SketchCatalog.m_Instance.GetSet(SketchSetType.SavedStrokes);
+            m_SketchSet.OnChanged += RebuildCurrentPage;
+            if (m_SketchSet.IsReadyForAccess) RebuildCurrentPage();
+        }
+
         public void ChangeDirectory(string newPath)
         {
             StopWatchingCurrentDirectory();
             m_CurrentSavedStrokesDirectory = newPath;
             m_SavedStrokeFiles = new List<SavedStrokeFile>();
-            m_ChangedFiles = new HashSet<string>();
-
-            // The sketch set is a library-wide tree index, so wait for it to rebuild before
-            // this folder page is populated from it.
-            RequestScanAfterSketchSetRefresh();
+            ForceCatalogScan();
 
             if (Directory.Exists(m_CurrentSavedStrokesDirectory))
             {
@@ -119,15 +119,7 @@ namespace TiltBrush
         {
             StopWatchingCurrentDirectory();
 
-            // Clean up event subscription if still active
-            if (m_WaitingForSketchSetUpdate)
-            {
-                var sketchSet = SketchCatalog.m_Instance?.GetSet(SketchSetType.SavedStrokes);
-                if (sketchSet != null)
-                {
-                    sketchSet.OnChanged -= OnFileSketchSetChanged;
-                }
-            }
+            if (m_SketchSet != null) m_SketchSet.OnChanged -= RebuildCurrentPage;
         }
 
         public SavedStrokeFile GetSavedStrokeFileAtIndex(int index)
@@ -140,57 +132,17 @@ namespace TiltBrush
                 $"Saved Strokes Catalog has {m_SavedStrokeFiles.Count} files. File {index} requested.");
         }
 
-        // Directory scanning works in the following manner:
-        // Scanning is triggered when the directory scan required flag is set, and no scanning is
-        // currently in progress. A Filewatcher watches the directory for changes and will set the scan
-        // required flag if it sees a change. If a file has changed, then it adds it to a list of changed
-        // files, so that it will force a rescan of that file, rather than ignoring it as a file it
-        // has already scanned.
-        private void Update()
-        {
-            if (m_DirectoryScanRequired)
-            {
-                ForceCatalogScan();
-            }
-        }
-
         public void ForceCatalogScan()
         {
-            if (!m_ScanningDirectory)
-            {
-                m_DirectoryScanRequired = false;
-                StartCoroutine(ScanReferenceDirectory());
-            }
+            // The page is a view of the tree index. Copy it only after the index has refreshed.
+            IsScanning = true;
+            m_SketchSet?.RequestRefresh();
         }
 
         private void OnDirectoryChanged(object source, FileSystemEventArgs e)
         {
-            // A watcher replaced by a directory change can still deliver an event.
-            if (!ReferenceEquals(source, m_FileWatcher)) { return; }
-            RequestScanAfterSketchSetRefresh();
-        }
-
-        /// This catalog holds no index of its own - its scan copies FileSketchSet's list - so it
-        /// must run after that set has re-read the folder, never alongside it. Scanning first
-        /// copies the old list, and because the scan clears its own flag while nothing is
-        /// subscribed to OnChanged, the panel then stays stale until some later filesystem event
-        /// happens to trigger another pass.
-        private void RequestScanAfterSketchSetRefresh()
-        {
-            if (m_WaitingForSketchSetUpdate) { return; }
-            var sketchSet = SketchCatalog.m_Instance?.GetSet(SketchSetType.SavedStrokes);
-            if (sketchSet == null)
-            {
-                // Nothing to wait for. Scanning on the next Update is worse than waiting but
-                // much better than never refreshing at all.
-                m_DirectoryScanRequired = true;
-                return;
-            }
-            sketchSet.OnChanged += OnFileSketchSetChanged;
-            m_WaitingForSketchSetUpdate = true;
-            // Subscribe before requesting so an independent watcher cannot complete the
-            // refresh before this catalog is listening for it.
-            sketchSet.RequestRefresh();
+            // Only signal the index from the watcher thread. It raises OnChanged on the main thread.
+            if (ReferenceEquals(source, m_FileWatcher)) m_SketchSet?.RequestRefresh();
         }
 
         private void StopWatchingCurrentDirectory()
@@ -204,60 +156,18 @@ namespace TiltBrush
             m_FileWatcher = null;
         }
 
-        public void NotifyFileCreated(string fullpath)
+        private void RebuildCurrentPage()
         {
-            if (IsPathWithinDirectory(m_CurrentSavedStrokesDirectory, fullpath))
-            {
-                RequestScanAfterSketchSetRefresh();
-            }
-        }
-
-        public void NotifyFileChanged(string fullpath)
-        {
-            // Same logic as NotifyFileCreated
-            NotifyFileCreated(fullpath);
-        }
-
-        private void OnFileSketchSetChanged()
-        {
-            // FileSketchSet has processed files, now safe to scan
-            m_DirectoryScanRequired = true;
-
-            // Unsubscribe - we only need this once per notification
-            var sketchSet = SketchCatalog.m_Instance.GetSet(SketchSetType.SavedStrokes);
-            if (sketchSet != null)
-            {
-                sketchSet.OnChanged -= OnFileSketchSetChanged;
-            }
-            m_WaitingForSketchSetUpdate = false;
-        }
-
-        private IEnumerator<object> ScanReferenceDirectory()
-        {
-            if (m_ScanningDirectory)
-            {
-                yield break; // Already scanning, skip
-            }
-            m_ScanningDirectory = true;
             m_SavedStrokeFiles.Clear();
-            var catalog = SketchCatalog.m_Instance.GetSet(SketchSetType.SavedStrokes);
-            if (!catalog.IsReadyForAccess)
+            for (int i = 0; i < m_SketchSet.NumSketches; i++)
             {
-                catalog.Init();
-            }
-            for (int i = 0; i < catalog.NumSketches; i++)
-            {
-                var sketchFileInfo = catalog.GetSketchSceneFileInfo(i);
-                if (!IsInCurrentDirectory(sketchFileInfo))
-                {
-                    continue;
-                }
-                catalog.GetSketchIcon(i, out var icon, out _, out _);
-                var savedStrokeFile = new SavedStrokeFile(i, sketchFileInfo, icon);
-                m_SavedStrokeFiles.Add(savedStrokeFile);
-            }
+                var sketchFileInfo = m_SketchSet.GetSketchSceneFileInfo(i);
+                if (!IsInCurrentDirectory(sketchFileInfo)) continue;
 
-            m_ScanningDirectory = false;
+                m_SketchSet.GetSketchIcon(i, out var icon, out _, out _);
+                m_SavedStrokeFiles.Add(new SavedStrokeFile(i, sketchFileInfo, icon));
+            }
+            IsScanning = false;
             CatalogChanged?.Invoke();
         }
 

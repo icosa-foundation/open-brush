@@ -558,11 +558,11 @@ namespace TiltBrush
             {
                 if (newFile)
                 {
-                    SketchCatalog.m_Instance.NotifyUserFileCreated(m_LastSceneFile.FullPath);
+                    SketchCatalog.m_Instance.NotifyUserFileCreated(fileInfo.FullPath);
                 }
                 else
                 {
-                    SketchCatalog.m_Instance.NotifyUserFileChanged(m_LastSceneFile.FullPath);
+                    SketchCatalog.m_Instance.NotifyUserFileChanged(fileInfo.FullPath);
                 }
             }
             if (bNotify && !m_SuppressNotify)

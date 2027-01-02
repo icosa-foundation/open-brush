@@ -157,35 +157,24 @@ namespace TiltBrush
             }
         }
 
-        public void NotifyUserFileCreated(string fullpath)
+        private void OnDestroy()
         {
-            if (fullpath.StartsWith(App.SavedStrokesPath()))
+            if (m_Sets == null) return;
+            foreach (var set in m_Sets)
             {
-                m_Sets[(int)SketchSetType.SavedStrokes].NotifySketchCreated(fullpath);
-                // Also notify SavedStrokesCatalog directly for immediate UI updates
-                SavedStrokesCatalog.Instance.NotifyFileCreated(fullpath);
-            }
-            else
-            {
-                // We only need to notify UserSketchSet
-                m_Sets[(int)SketchSetType.User].NotifySketchCreated(fullpath);
+                if (set is FileSketchSet files) files.Dispose();
             }
         }
 
-        public void NotifyUserFileChanged(string fullpath)
+        private SketchSet GetLocalSet(string fullpath)
         {
-            if (fullpath.StartsWith(App.SavedStrokesPath()))
-            {
-                m_Sets[(int)SketchSetType.SavedStrokes].NotifySketchCreated(fullpath);
-                // Also notify SavedStrokesCatalog directly for immediate UI updates
-                SavedStrokesCatalog.Instance.NotifyFileChanged(fullpath);
-            }
-            else
-            {
-                // We only need to notify UserSketchSet
-                m_Sets[(int)SketchSetType.User].NotifySketchCreated(fullpath);
-            }
+            return GetSet(SavedStrokesCatalog.IsPathWithinDirectory(App.SavedStrokesPath(), fullpath)
+                ? SketchSetType.SavedStrokes : SketchSetType.User);
         }
+
+        public void NotifyUserFileCreated(string fullpath) => GetLocalSet(fullpath).NotifySketchCreated(fullpath);
+
+        public void NotifyUserFileChanged(string fullpath) => GetLocalSet(fullpath).NotifySketchChanged(fullpath);
 
         private IcosaSketchSet GetIcosaSketchSet(SketchSetType setType)
         {
