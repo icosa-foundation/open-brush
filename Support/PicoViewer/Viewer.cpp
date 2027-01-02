@@ -162,9 +162,8 @@ static int applyChanges(const Vector* points, const unsigned char* colors, int v
     if (vertices || indices) return -51;
     static unsigned frames;
     if (reset) frames = 0;
-    if (++frames <= 3 || frames % 50 == 0)
-        __android_log_print(ANDROID_LOG_INFO, "OBVolume", "frame=%u changes=%d visibleIndices=%lld",
-                            frames, count, visibleIndices);
+    __android_log_print(ANDROID_LOG_DEBUG, "OBVolume",
+                        "frame=%u changes=%d visibleIndices=%lld", ++frames, count, visibleIndices);
     return 0;
 }
 
