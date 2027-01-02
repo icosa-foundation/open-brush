@@ -503,48 +503,50 @@ namespace TiltBrush
                         RequestDebugLogText(debugId_, "headers", headers.ToString(), retryIndex);
                     }
 
-                    using var slot = limiter == null ? default(AssetDownloadLimiter.Slot)
-                        : await limiter.EnterAsync(realToken);
-                    var sendTask = www.SendWebRequest();
-                    // Spinning this loop ourselves allows us to cancel without waiting for Send to finish.
-                    while (!www.isDone)
+                    using (var slot = limiter == null ? default(AssetDownloadLimiter.Slot)
+                        : await limiter.EnterAsync(realToken))
                     {
-                        m_UploadedBytes = (int)www.uploadedBytes;
-                        m_Progress = www.uploadProgress;
-                        ProgressObject?.Report(m_Progress);
-                        // Exiting the "using" propagates the cancellation downwards, but doesn't guarantee
-                        // that all children have stopped. In particular, if uploadHandler still has the
-                        // file open, caller won't be able to delete the file.
-                        if (realToken.IsCancellationRequested)
+                        var sendTask = www.SendWebRequest();
+                        // Spinning this loop ourselves allows us to cancel without waiting for Send to finish.
+                        while (!www.isDone)
                         {
-                            try
+                            m_UploadedBytes = (int)www.uploadedBytes;
+                            m_Progress = www.uploadProgress;
+                            ProgressObject?.Report(m_Progress);
+                            // Exiting the "using" propagates the cancellation downwards, but doesn't guarantee
+                            // that all children have stopped. In particular, if uploadHandler still has the
+                            // file open, caller won't be able to delete the file.
+                            if (realToken.IsCancellationRequested)
                             {
-                                // Unity would be within its rights to barf if we await right after disposing,
-                                // so try to await before disposing. It might still barf (but currently doesn't).
-                                async void DelayedDispose(IDisposable id)
+                                try
                                 {
-                                    await Awaiters.NextFrame;
-                                    id.Dispose();
+                                    // Unity would be within its rights to barf if we await right after disposing,
+                                    // so try to await before disposing. It might still barf (but currently doesn't).
+                                    async void DelayedDispose(IDisposable id)
+                                    {
+                                        await Awaiters.NextFrame;
+                                        id.Dispose();
+                                    }
+                                    DelayedDispose(www);
+                                    await sendTask;
                                 }
-                                DelayedDispose(www);
-                                await sendTask;
+                                catch (Exception e)
+                                {
+                                    // If we get this, we should investigate whether we can claim the child's stopped.
+                                    Debug.LogWarning($"Unexpected exception {e} waiting for child to exit");
+                                }
+                                finally
+                                {
+                                    throw new OperationCanceledException(realToken);
+                                }
                             }
-                            catch (Exception e)
-                            {
-                                // If we get this, we should investigate whether we can claim the child's stopped.
-                                Debug.LogWarning($"Unexpected exception {e} waiting for child to exit");
-                            }
-                            finally
-                            {
-                                throw new OperationCanceledException(realToken);
-                            }
+                            await Awaiters.NextFrame;
                         }
-                        await Awaiters.NextFrame;
-                    }
 
-                    slot.Report(www.responseCode, www.isNetworkError,
-                        www.responseCode == 429 ? www.GetResponseHeader("Retry-After") : null,
-                        5f * BackoffSeconds(retries));
+                        slot.Report(www.responseCode, www.isNetworkError,
+                            www.responseCode == 429 ? www.GetResponseHeader("Retry-After") : null,
+                            5f * BackoffSeconds(retries));
+                    }
                     if (www.isNetworkError)
                     {
                         Debug.LogWarning($"Network error: {m_Uri} {www.responseCode} {www.error}");
