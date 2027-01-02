@@ -283,17 +283,22 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     builder.indexType(UInt32);
     builder.isDynamic(true);
 #ifdef OB_MAIN_VIEWER
-    // Include the entire viewer cube even for a tiny or planar playback tip.
-    // PICO can reject thin bounds as empty. Grow symmetrically for scenery
-    // outside the window so the same bounds also cover the Z reflection.
-    Vector extent{.5f, .5f, .5f};
-    for (unsigned i = 0; i < vertices; ++i) {
-        const auto& p = positions[i];
-        if (__builtin_fabsf(p.x) > extent.x) extent.x = __builtin_fabsf(p.x);
-        if (__builtin_fabsf(p.y) > extent.y) extent.y = __builtin_fabsf(p.y);
-        if (__builtin_fabsf(p.z) > extent.z) extent.z = __builtin_fabsf(p.z);
+    // Bound the referenced geometry only. Playback can submit collapsed
+    // meshes. Space Pro rejected 0.1 mm half-extents and accepted 0.5 mm.
+    Vector lo = positions[topology[0]], hi = lo;
+    for (unsigned i = 1; i < indices; ++i) {
+        const auto& p = positions[topology[i]];
+        if (p.x < lo.x) lo.x = p.x;
+        if (p.y < lo.y) lo.y = p.y;
+        if (p.z < lo.z) lo.z = p.z;
+        if (p.x > hi.x) hi.x = p.x;
+        if (p.y > hi.y) hi.y = p.y;
+        if (p.z > hi.z) hi.z = p.z;
     }
-    builder.boundingBox({{0,0,0}, extent});
+    auto half = [](float span) { return span < .001f ? .0005f : span * .5f; };
+    // writePositions reflects Z when converting to PICO coordinates.
+    builder.boundingBox({{.5f * (lo.x + hi.x), .5f * (lo.y + hi.y), -.5f * (lo.z + hi.z)},
+                         {half(hi.x - lo.x), half(hi.y - lo.y), half(hi.z - lo.z)}});
 #else
     builder.boundingBox({{0,0,0}, {.3f,.3f,.3f}});
 #endif
