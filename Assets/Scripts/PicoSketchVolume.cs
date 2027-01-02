@@ -8,12 +8,24 @@ using UnityEngine;
 
 namespace TiltBrush
 {
-    internal static class PicoSketchVolume
+    // A playback owns one stable placement and a set of independently replaceable meshes.
+    internal sealed class PicoSketchVolume
     {
-        // Pointer arguments are borrowed only for this call. The adapter copies the data.
         [DllImport("obribbon")]
-        private static extern int OBShowSketch([In] Vector3[] positions, [In] Color32[] colors,
-            int vertexCount, [In] int[] triangles, int indexCount);
+        private static extern int OBUpdateSketch([In] Vector3[] positions, [In] Color32[] colors,
+            int vertexCount, [In] int[] triangles, int indexCount, [In] int[] changes,
+            int changeCount, int reset);
+
+        private readonly Dictionary<Batch, int> m_Slots = new Dictionary<Batch, int>();
+        private readonly Dictionary<Batch, int> m_Uploaded = new Dictionary<Batch, int>();
+        private readonly List<Vector3> m_Positions = new List<Vector3>();
+        private readonly List<Color32> m_Colors = new List<Color32>();
+        private readonly List<int> m_Indices = new List<int>();
+        private readonly List<int> m_Changes = new List<int>();
+        private readonly Matrix4x4 m_Fit;
+        private bool m_HasTip;
+        private int m_Frames;
+        private float m_NextSample;
 
         private static Matrix4x4 GetVolumeFromWorld()
         {
@@ -38,14 +50,66 @@ namespace TiltBrush
             return Matrix4x4.Rotate(orient) * canvas.worldToLocalMatrix;
         }
 
-        public static void Open()
+        public PicoSketchVolume()
         {
-            var vertices = new List<Vector3>();
-            var colors = new List<Color32>();
-            var indices = new List<int>();
-            var bounds = new Bounds();
-            int batches = 0;
+            // The reader has already populated all control points. Fit once, including
+            // layers, before the first batch exists. Never refit as the drawing grows.
             Matrix4x4 toVolume = GetVolumeFromWorld();
+            var bounds = new Bounds();
+            bool started = false;
+            foreach (Stroke stroke in SketchMemoryScript.m_Instance.GetMemoryList)
+            {
+                var canvas = stroke.m_IntendedCanvas ?? App.ActiveCanvas;
+                if (!canvas.gameObject.activeInHierarchy || stroke.m_ControlPoints == null) { continue; }
+                var matrix = toVolume * canvas.transform.localToWorldMatrix;
+                foreach (var point in stroke.m_ControlPoints)
+                {
+                    Vector3 pos = matrix.MultiplyPoint3x4(point.m_Pos);
+                    if (!started) { bounds = new Bounds(pos, Vector3.zero); started = true; }
+                    else { bounds.Encapsulate(pos); }
+                }
+            }
+            float diameter = bounds.size.magnitude;
+            if (!started || float.IsNaN(diameter) || float.IsInfinity(diameter))
+            {
+                throw new InvalidOperationException("No finite stroke bounds");
+            }
+            float scale = .85f / Mathf.Max(.01f, diameter);
+            m_Fit = Matrix4x4.Scale(Vector3.one * scale) * Matrix4x4.Translate(-bounds.center) * toVolume;
+            Debug.Log($"[OBVolume] fixed bounds={bounds.size} scale={scale}");
+        }
+
+        private bool Append(int slot, MeshFilter filter)
+        {
+            var mesh = filter ? filter.sharedMesh : null;
+            if (!mesh || !mesh.isReadable || mesh.vertexCount == 0) { return false; }
+            int[] triangles = mesh.triangles;
+            if (triangles.Length == 0) { return false; }
+            var transform = m_Fit * filter.transform.localToWorldMatrix;
+            var points = mesh.vertices;
+            var tint = mesh.colors32;
+            for (int i = 0; i < points.Length; ++i)
+            {
+                m_Positions.Add(transform.MultiplyPoint3x4(points[i]));
+                m_Colors.Add(i < tint.Length ? tint[i] : new Color32(255, 255, 255, 255));
+            }
+            // Indices stay local to this mesh. A triple with zero counts hides a slot.
+            m_Changes.Add(slot);
+            m_Changes.Add(points.Length);
+            m_Changes.Add(triangles.Length);
+            m_Indices.AddRange(triangles);
+            return true;
+        }
+
+        public void Sample(bool final)
+        {
+            if (!final && Time.unscaledTime < m_NextSample) { return; }
+            m_NextSample = Time.unscaledTime + .1f;
+            m_Positions.Clear();
+            m_Colors.Clear();
+            m_Indices.Clear();
+            m_Changes.Clear();
+
             foreach (CanvasScript canvas in App.Scene.LayerCanvases)
             {
                 if (!canvas.gameObject.activeInHierarchy) { continue; }
@@ -55,51 +119,48 @@ namespace TiltBrush
                     {
                         continue;
                     }
-                    Mesh mesh = batch.GetComponent<MeshFilter>().sharedMesh;
-                    if (!mesh || mesh.vertexCount == 0) { continue; }
-                    int[] triangles = mesh.triangles;
-                    if (triangles.Length == 0) { continue; }
-                    int offset = vertices.Count;
-                    var transform = toVolume * batch.transform.localToWorldMatrix;
-                    var points = mesh.vertices;
-                    var tint = mesh.colors32;
-                    for (int i = 0; i < points.Length; ++i)
+                    if (m_Uploaded.TryGetValue(batch, out int stamp) && stamp == batch.LastMeshUpdate)
                     {
-                        vertices.Add(transform.MultiplyPoint3x4(points[i]));
-                        colors.Add(i < tint.Length ? tint[i] : new Color32(255, 255, 255, 255));
+                        continue;
                     }
-                    foreach (int index in triangles)
+                    if (!m_Slots.TryGetValue(batch, out int slot))
                     {
-                        Vector3 point = vertices[offset + index];
-                        if (indices.Count == 0) { bounds = new Bounds(point, Vector3.zero); }
-                        else { bounds.Encapsulate(point); }
-                        indices.Add(offset + index);
+                        slot = m_Slots.Count + 1;
+                        m_Slots.Add(batch, slot);
                     }
-                    ++batches;
+                    if (Append(slot, batch.GetComponent<MeshFilter>()))
+                    {
+                        m_Uploaded[batch] = batch.LastMeshUpdate;
+                    }
                 }
             }
 
-            float diameter = bounds.size.magnitude;
-            if (!(diameter > 0) || float.IsInfinity(diameter))
+            // Slot zero is transient. Clear it in the same update as its finalized batch.
+            var brush = final ? null : PointerManager.m_Instance.GetPointer(
+                InputManager.ControllerName.Brush).CurrentBrushScript;
+            bool tip = brush && brush.gameObject.activeInHierarchy && Append(0, brush.GetComponent<MeshFilter>());
+            if (!tip && m_HasTip) { m_Changes.Add(0); m_Changes.Add(0); m_Changes.Add(0); }
+            m_HasTip = tip;
+
+            if (m_Changes.Count > 0)
             {
-                throw new InvalidOperationException("No visible stroke geometry");
+                using var bridge = new AndroidJavaClass("com.unity3d.player.SpatialAdapterPlayerActivity");
+                if (m_Frames == 0) { bridge.CallStatic("prepareViewer"); }
+                int status = OBUpdateSketch(m_Positions.ToArray(), m_Colors.ToArray(), m_Positions.Count,
+                    m_Indices.ToArray(), m_Indices.Count, m_Changes.ToArray(), m_Changes.Count / 3,
+                    m_Frames == 0 ? 1 : 0);
+                if (status != 0) { throw new InvalidOperationException($"Volume upload failed ({status})"); }
+                if (++m_Frames == 1) { bridge.CallStatic("openViewer"); }
+                if (m_Frames <= 3 || m_Frames % 50 == 0)
+                {
+                    Debug.Log($"[OBVolume] frame={m_Frames} final={final} batches={m_Uploaded.Count} tip={tip} changedIndices={m_Indices.Count}");
+                }
             }
-            // Fit the drawing inside a one metre volume, allowing for rotation.
-            float scale = .85f / diameter;
-            Vector3 center = bounds.center;
-            var positions = vertices.ToArray();
-            for (int i = 0; i < positions.Length; ++i)
+            if (final)
             {
-                positions[i] = (positions[i] - center) * scale;
+                if (m_Uploaded.Count == 0) { throw new InvalidOperationException("No visible batches"); }
+                Debug.Log($"[OBVolume] completed frames={m_Frames} batches={m_Uploaded.Count}");
             }
-            Debug.Log($"[OBVolume] batches={batches} vertices={positions.Length} indices={indices.Count} size={bounds.size}");
-            using var bridge = new AndroidJavaClass("com.unity3d.player.SpatialAdapterPlayerActivity");
-            bridge.CallStatic("prepareViewer");
-            int status = OBShowSketch(positions, colors.ToArray(), positions.Length,
-                indices.ToArray(), indices.Count);
-            if (status != 0) { throw new InvalidOperationException($"Volume upload failed ({status})"); }
-            bridge.CallStatic("openViewer");
-            Debug.Log("[OBVolume] requested sketch window");
         }
     }
 }

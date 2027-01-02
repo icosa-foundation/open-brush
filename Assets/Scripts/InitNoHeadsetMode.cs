@@ -946,27 +946,26 @@ namespace TiltBrush
                 RecoverFromSketchLoadFailure("Could not start sketch playback.");
                 return;
             }
-            // Playback is hidden behind the browser. Use the same fast path as
-            // LoadSketch(quickload: true) instead of waiting for a manual Skip.
-            App.Instance.SetDesiredState(App.AppState.QuickLoad);
-            Debug.Log($"[OBVolume] quick load {entry.SetType} index={entry.SketchIndex}");
-            StartCoroutine(OpenVolumeAfterPlayback());
+            Debug.Log($"[OBVolume] playing {entry.SetType} index={entry.SketchIndex}");
+            StartCoroutine(ShowVolumeDuringPlayback());
 #endif
         }
 
 #if OPEN_BRUSH_PICO_SPATIAL && UNITY_ANDROID && !UNITY_EDITOR
-        private IEnumerator OpenVolumeAfterPlayback()
+        private IEnumerator ShowVolumeDuringPlayback()
         {
             var memory = SketchMemoryScript.m_Instance;
+            PicoSketchVolume volume = null;
             int previous = -1;
+            bool failed = false;
             while (memory.IsPlayingBack || App.CurrentState != App.AppState.Standard)
             {
-                if (memory.IsPlayingBack && memory.GetMemoryList.Count > 1)
+                if (!failed && memory.IsPlayingBack && memory.GetMemoryList.Count > 1)
                 {
                     int percent = Mathf.Clamp((int)(100 * memory.GetDrawnPercent()), 0, 99);
                     if (percent != previous)
                     {
-                        SetLoadingMessage($"Loading sketch... {percent}%");
+                        SetLoadingMessage($"Drawing sketch... {percent}%");
                         if (percent / 10 != previous / 10 || previous < 0)
                         {
                             Debug.Log($"[OBVolume] {App.CurrentState} {percent}%");
@@ -974,24 +973,49 @@ namespace TiltBrush
                         previous = percent;
                     }
                 }
+
+                // Skip owns the jump to QuickLoad. Let it finish without uploading
+                // intermediate geometry from the accelerated replay.
+                if (!failed && App.CurrentState == App.AppState.Loading && memory.IsPlayingBack)
+                {
+                    try
+                    {
+                        volume ??= new PicoSketchVolume();
+                        volume.Sample(false);
+                    }
+                    catch (System.Exception error)
+                    {
+                        Debug.LogError($"[OBVolume] {error}");
+                        failed = true;
+                        SetLoadingMessage("Volume unavailable. Use Skip to return.");
+                    }
+                }
                 yield return null;
             }
-            SetLoadingMessage("Opening spatial window...");
-            Debug.Log("[OBVolume] playback complete");
-            // Allow the last batch LateUpdate to flush before reading the meshes.
+
+            // Let the final batch LateUpdate flush, including when Skip was pressed.
             yield return null;
-            try
+            if (!failed)
             {
-                PicoSketchVolume.Open();
-                m_LoadInProgress = false;
-                if (m_LowerControls != null) { m_LowerControls.SetActive(true); }
-                RefreshSketchGrid();
+                try
+                {
+                    volume ??= new PicoSketchVolume();
+                    volume.Sample(true);
+                }
+                catch (System.Exception error)
+                {
+                    Debug.LogError($"[OBVolume] {error}");
+                    failed = true;
+                }
             }
-            catch (System.Exception error)
+            if (failed)
             {
-                Debug.LogError($"[OBVolume] {error}");
                 RecoverFromSketchLoadFailure("Could not open the spatial window.");
+                yield break;
             }
+            m_LoadInProgress = false;
+            if (m_LowerControls != null) { m_LowerControls.SetActive(true); }
+            RefreshSketchGrid();
         }
 #endif
 

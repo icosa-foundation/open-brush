@@ -14,9 +14,40 @@ static SceneEntity sketchRoot{};
 struct Part {
     SceneEntity entity;
     Part* next;
+    int indices;
 };
-static Part* parts;
+// The first slot is the in-progress brush. Every Batch keeps its own slot
+// until the next sketch, so completed geometry survives subsequent updates.
+static Part** slots;
+static size_t slotCount;
 static Part** nextPart;
+static long long visibleIndices;
+
+static void hideParts(Part* part) {
+    for (; part; part = part->next) {
+        if (part->indices) {
+            part->entity.setEnabled(false);
+            visibleIndices -= part->indices;
+            part->indices = 0;
+        }
+    }
+}
+
+static bool ensureSlot(unsigned slot) {
+    if (slot >= slotCount) {
+        size_t capacity = (size_t(slot) + 1) * 2;
+        auto grown = static_cast<Part**>(calloc(capacity, sizeof(Part*)));
+        if (!grown) return false;
+        if (slots) __builtin_memcpy(grown, slots, slotCount * sizeof(Part*));
+        free(slots);
+        slots = grown;
+        slotCount = capacity;
+    }
+    nextPart = slots + slot;
+    return true;
+}
+
+static int partIndices;
 
 static int attachPart(SceneEntity& source, ModelComponent& model) {
     if (model.getMaterialCount() < 1) return -41;
@@ -45,6 +76,8 @@ static int attachPart(SceneEntity& source, ModelComponent& model) {
     target.setMesh(model.getMesh());
     target.setMaterial(model.getMaterial(0), 0);
     part->entity.setEnabled(true);
+    visibleIndices += partIndices - part->indices;
+    part->indices = partIndices;
     nextPart = &part->next;
     return 0;
 }
@@ -52,14 +85,19 @@ static int attachPart(SceneEntity& source, ModelComponent& model) {
 static int uploadParts(const Vector* points, const unsigned char* colors, int vertices,
                        const unsigned* triangles, int indices) {
     constexpr unsigned capacity = 150000; // divisible by three
-    nextPart = &parts;
+    // Most brush batches fit in one mesh. Avoid copying untouched batches
+    // and skip the large-sketch remapping scratch buffers in this case.
+    if (unsigned(vertices) <= capacity && unsigned(indices) <= capacity) {
+        for (int i = 0; i < indices; ++i) if (triangles[i] >= unsigned(vertices)) return -48;
+        partIndices = indices;
+        return OBUpdateMeshAttributes(1, points, vertices, triangles, indices, 1, 0, colors, 0);
+    }
     unsigned* map = static_cast<unsigned*>(calloc(vertices, sizeof(unsigned)));
     unsigned* used = static_cast<unsigned*>(malloc(capacity * sizeof(unsigned)));
     Vector* positions = static_cast<Vector*>(malloc(capacity * sizeof(Vector)));
     auto rgba = static_cast<unsigned char*>(malloc(capacity * 4));
     unsigned* local = static_cast<unsigned*>(malloc(capacity * sizeof(unsigned)));
     int result = map && used && positions && rgba && local ? 0 : -47;
-    unsigned count = 0;
     for (unsigned start = 0; !result && start < unsigned(indices); start += capacity) {
         unsigned n = unsigned(indices) - start;
         if (n > capacity) n = capacity;
@@ -76,21 +114,59 @@ static int uploadParts(const Vector* points, const unsigned char* colors, int ve
             local[i] = map[index] - 1;
         }
         if (result) break;
+        partIndices = n;
         result = OBUpdateMeshAttributes(1, positions, size, local, n, 1, 0, rgba, 0);
         for (unsigned i = 0; i < size; ++i) map[used[i]] = 0;
-        if (!result) ++count;
     }
     free(local);
     free(rgba);
     free(positions);
     free(used);
     free(map);
-    for (Part* spare = *nextPart; spare; spare = spare->next)
-        spare->entity.setEnabled(false);
-    __android_log_print(ANDROID_LOG_INFO, "OBVolume", "parts=%u indices=%d", count, indices);
     return result;
 }
 
+
+struct Change {
+    int slot, vertices, indices;
+};
+static_assert(sizeof(Change) == 3 * sizeof(int));
+
+static int applyChanges(const Vector* points, const unsigned char* colors, int vertices,
+                        const unsigned* triangles, int indices, const Change* changes,
+                        int count, int reset) {
+    // A frame can contain only a request to hide the transient brush.
+    if (count <= 0 || !changes || vertices < 0 || indices < 0 ||
+        (vertices && (!points || !colors)) || (indices && !triangles)) return -20;
+
+    if (reset) {
+        for (size_t i = 0; i < slotCount; ++i) hideParts(slots[i]);
+    }
+    for (int i = 0; i < count; ++i) {
+        const Change& change = changes[i];
+        if (change.slot < 0 || change.vertices < 0 || change.vertices > vertices ||
+            change.indices < 0 || change.indices > indices || change.indices % 3 ||
+            (!change.vertices != !change.indices)) return -49;
+        if (!ensureSlot(change.slot)) return -50;
+        if (change.indices) {
+            int code = uploadParts(points, colors, change.vertices, triangles, change.indices);
+            if (code) return code;
+            points += change.vertices;
+            colors += size_t(change.vertices) * 4;
+            triangles += change.indices;
+            vertices -= change.vertices;
+            indices -= change.indices;
+        }
+        hideParts(*nextPart);
+    }
+    if (vertices || indices) return -51;
+    static unsigned frames;
+    if (reset) frames = 0;
+    if (++frames <= 3 || frames % 50 == 0)
+        __android_log_print(ANDROID_LOG_INFO, "OBVolume", "frame=%u changes=%d visibleIndices=%lld",
+                            frames, count, visibleIndices);
+    return 0;
+}
 
 extern "C" {
 int InitializeSession(const char*);
@@ -102,14 +178,12 @@ int LoadScene(const char*);
 }
 
 static int report(const char* step, int code) {
-    __android_log_print(ANDROID_LOG_INFO, "OBVolume", "%s status=%d", step, code);
+    if (code) __android_log_print(ANDROID_LOG_WARN, "OBVolume", "%s status=%d", step, code);
     return code;
 }
 
 static int upload(const Vector* points, const unsigned char* colors, int vertices,
-                 const unsigned* triangles, int indices) {
-    if (!points || !colors || !triangles || vertices <= 0 || indices <= 0 || indices % 3)
-        return -20;
+                 const unsigned* triangles, int indices, const Change* changes, int count, int reset) {
     static bool initialized, loaded;
     if (!initialized) {
         if (report("session", InitializeSession("foundation.icosa.openbrushviewer.picospatial"))) return -21;
@@ -126,9 +200,10 @@ static int upload(const Vector* points, const unsigned char* colors, int vertice
         // LoadScene can return success for a missing bundle key.
         int code = report("scene", LoadScene(OB_VIEWER_SCENE));
         const auto* manager = reinterpret_cast<const SceneGraphProxy::UidManager*>(application + 0x110);
-        loaded = !code && report("model count", static_cast<int>(manager->getSize())) == 2;
+        loaded = !code && manager->getSize() == 2;
     }
-    int result = loaded ? uploadParts(points, colors, vertices, triangles, indices) : -24;
+    int result = loaded ? applyChanges(points, colors, vertices, triangles, indices,
+                                        changes, count, reset) : -24;
     report("upload", result);
     if (report("end", EndFrameUpdate()) && !result) return -25;
     if (!secondRoot && !result) return -26;
@@ -160,21 +235,24 @@ struct SketchRequest {
     int vertices;
     const unsigned* triangles;
     int indices;
+    const Change* changes;
+    int count, reset;
 };
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_unity3d_player_SpatialAdapterPlayerActivity_submitOnPlayerThread(JNIEnv*, jclass, jlong request) {
     const auto& data = *reinterpret_cast<const SketchRequest*>(request);
-    return upload(data.points, data.colors, data.vertices, data.triangles, data.indices);
+    return upload(data.points, data.colors, data.vertices, data.triangles, data.indices,
+                  data.changes, data.count, data.reset);
 }
 
 extern "C" __attribute__((visibility("default")))
-int OBShowSketch(const Vector* points, const unsigned char* colors, int vertices,
-                 const unsigned* triangles, int indices) {
+int OBUpdateSketch(const Vector* points, const unsigned char* colors, int vertices,
+                 const unsigned* triangles, int indices, const Change* changes, int count, int reset) {
     JNIEnv* env = nullptr;
     if (!vm || !submit || vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK)
         return -30;
-    SketchRequest request{points, colors, vertices, triangles, indices};
+    SketchRequest request{points, colors, vertices, triangles, indices, changes, count, reset};
     int result = env->CallStaticIntMethod(activity, submit, reinterpret_cast<jlong>(&request));
     if (env->ExceptionCheck()) {
         env->ExceptionDescribe();
