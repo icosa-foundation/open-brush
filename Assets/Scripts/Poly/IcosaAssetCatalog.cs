@@ -1154,7 +1154,7 @@ namespace TiltBrush
                 {
                     if (elt.Asset.Id == assetId)
                     {
-                        elt.IsCanceled = true;
+                        elt.Cancel();
                         isInActiveRequests = true;
                     }
                 }
@@ -1306,7 +1306,7 @@ namespace TiltBrush
                 }
                 yield return cr.Current;
             }
-            while (!request.IsReady) { yield return null; }
+            if (request.IsCanceled) yield break;
             request.Asset.WriteToDisk();
             string path = Path.Combine(GetCacheDirectoryForAsset(assetId), request.Asset.RootFilePath);
             m_ModelsByAssetId[assetId] = new Model(assetId, path);
@@ -1320,7 +1320,7 @@ namespace TiltBrush
                 AssetGetter request = m_ActiveRequests[i];
                 if (request.IsReady || request.IsCanceled)
                 {
-                    if (request.Asset.ValidAsset)
+                    if (request.IsReady && request.Asset.ValidAsset)
                     {
                         if (request.Asset.WriteToDisk())
                         {
@@ -1350,12 +1350,13 @@ namespace TiltBrush
                             }
                         }
                     }
-                    else
+                    else if (!request.IsCanceled)
                     {
                         Debug.LogWarning("Downloaded asset is empty " + request.Asset.RootFilePath);
                     }
 
                     m_ActiveRequests.RemoveAt(i);
+                    m_IsLoadingMemo = null;
                     m_NotifyListeners = true;
                 }
             }
@@ -1609,7 +1610,7 @@ namespace TiltBrush
             m_IsLoadingMemo = null;
             foreach (var req in m_ActiveRequests)
             {
-                req.IsCanceled = true;
+                req.Cancel();
             }
         }
 
