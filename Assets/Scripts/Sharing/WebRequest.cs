@@ -422,19 +422,32 @@ namespace TiltBrush
         ///   contentType - the contentType for the payload. This is to work
         ///     around a bug where the UploadHandlerFile.contentType getter always
         ///     returns "text/plain".
-        public async Task<Reply> SendAsync(
+        public Task<Reply> SendAsync(
             Func<UploadHandler> payloadCreator, string contentType, bool isCompressed,
             CancellationToken? token = null,
             int? debugId = null)
         {
-            int debugId_ = debugId ?? RequestDebugGetNewId();
-            // Avoids having to use ?. and ?? all over the place
-            CancellationToken realToken = token ?? new CancellationToken();
+            return SendWithRetriesAsync(payloadCreator, contentType, isCompressed,
+                token ?? CancellationToken.None, debugId ?? RequestDebugGetNewId(), null);
+        }
+
+        internal Task<Reply> SendAssetAsync(CancellationToken token = default,
+            AssetDownloadLimiter.Batch batch = null)
+        {
+            return SendWithRetriesAsync(null, null, false, token,
+                RequestDebugGetNewId(), AssetDownloadLimiter.ForUrl(m_Uri), batch);
+        }
+
+        private async Task<Reply> SendWithRetriesAsync(Func<UploadHandler> payloadCreator,
+            string contentType, bool isCompressed, CancellationToken realToken, int debugId_,
+            AssetDownloadLimiter limiter, AssetDownloadLimiter.Batch batch = null)
+        {
             // TODO: Consider having an outer controller managing the retry logic because
             // in-lining the checks may be error prone.
             int retries = kNumRetries;
             for (int retryIndex = 0; ; ++retryIndex)
             {
+                realToken.ThrowIfCancellationRequested();
                 using (UnityWebRequest www = new UnityWebRequest(m_Uri, m_Method))
                 {
                     // Strip trailing ampersands
@@ -492,43 +505,57 @@ namespace TiltBrush
                         RequestDebugLogText(debugId_, "headers", headers.ToString(), retryIndex);
                     }
 
-                    var sendTask = www.SendWebRequest();
-                    // Spinning this loop ourselves allows us to cancel without waiting for Send to finish.
-                    while (!www.isDone)
+                    using (var slot = limiter == null ? default(AssetDownloadLimiter.Slot)
+                        : await limiter.EnterAsync(realToken, batch))
                     {
-                        m_UploadedBytes = (int)www.uploadedBytes;
-                        m_Progress = www.uploadProgress;
-                        ProgressObject?.Report(m_Progress);
-                        // Exiting the "using" propagates the cancellation downwards, but doesn't guarantee
-                        // that all children have stopped. In particular, if uploadHandler still has the
-                        // file open, caller won't be able to delete the file.
-                        if (realToken.IsCancellationRequested)
+                        realToken.ThrowIfCancellationRequested();
+                        var sendTask = www.SendWebRequest();
+                        // Spinning this loop ourselves allows us to cancel without waiting for Send to finish.
+                        while (!www.isDone)
                         {
-                            try
+                            m_UploadedBytes = (int)www.uploadedBytes;
+                            m_Progress = www.uploadProgress;
+                            ProgressObject?.Report(m_Progress);
+                            // Exiting the "using" propagates the cancellation downwards, but doesn't guarantee
+                            // that all children have stopped. In particular, if uploadHandler still has the
+                            // file open, caller won't be able to delete the file.
+                            if (realToken.IsCancellationRequested)
                             {
-                                // Unity would be within its rights to barf if we await right after disposing,
-                                // so try to await before disposing. It might still barf (but currently doesn't).
-                                async void DelayedDispose(IDisposable id)
+                                if (limiter != null)
                                 {
-                                    await Awaiters.NextFrame;
-                                    id.Dispose();
+                                    www.Abort();
+                                    throw new OperationCanceledException(realToken);
                                 }
-                                DelayedDispose(www);
-                                await sendTask;
+                                try
+                                {
+                                    // Unity would be within its rights to barf if we await right after disposing,
+                                    // so try to await before disposing. It might still barf (but currently doesn't).
+                                    async void DelayedDispose(IDisposable id)
+                                    {
+                                        await Awaiters.NextFrame;
+                                        id.Dispose();
+                                    }
+                                    DelayedDispose(www);
+                                    await sendTask;
+                                }
+                                catch (Exception e)
+                                {
+                                    // If we get this, we should investigate whether we can claim the child's stopped.
+                                    Debug.LogWarning($"Unexpected exception {e} waiting for child to exit");
+                                }
+                                finally
+                                {
+                                    throw new OperationCanceledException(realToken);
+                                }
                             }
-                            catch (Exception e)
-                            {
-                                // If we get this, we should investigate whether we can claim the child's stopped.
-                                Debug.LogWarning($"Unexpected exception {e} waiting for child to exit");
-                            }
-                            finally
-                            {
-                                throw new OperationCanceledException(realToken);
-                            }
+                            await Awaiters.NextFrame;
                         }
-                        await Awaiters.NextFrame;
-                    }
 
+                        realToken.ThrowIfCancellationRequested();
+                        slot.Report(www.responseCode, www.isNetworkError,
+                            www.responseCode == 429 ? www.GetResponseHeader("Retry-After") : null,
+                            5f * BackoffSeconds(retries));
+                    }
                     if (www.isNetworkError)
                     {
                         Debug.LogWarning($"Network error: {m_Uri} {www.responseCode} {www.error}");
@@ -544,7 +571,7 @@ namespace TiltBrush
                                 $"Error connecting to {RedactUriForError(m_Uri)} : {www.responseCode} {www.error}");
                         }
                         Debug.LogFormat("Network error ({0} retries remaining): {1} : {2}", retries, m_Uri, www.error);
-                        await Awaiters.SecondsRealtime(BackoffSeconds(retries));
+                        await WaitForRetryAsync(retries, realToken);
                         continue;
                     }
 
@@ -569,6 +596,7 @@ namespace TiltBrush
                         m_Result = www.downloadHandler.data;
                         m_UploadedBytes = (int)www.uploadedBytes;
                         m_Done = true;
+                        batch?.FileCompleted();
                         return new Reply(m_Result);
                     }
 
@@ -601,10 +629,17 @@ namespace TiltBrush
 #endif
                         + $"Body: {www.downloadHandler?.text ?? "<null>"}";
 
+                    if (limiter != null && www.responseCode == 429 && retries > 0)
+                    {
+                        // Rejoin the host queue. The cooldown applies to all files, including retries.
+                        Debug.LogWarning($"[AssetDownload] HTTP 429 from {new Uri(m_Uri).Host}, {retries} retries left");
+                        retries--;
+                        continue;
+                    }
                     if (retries > 0 && IsTransientServerError(www.responseCode))
                     {
                         Debug.LogFormat("{0}\n({1} retries remaining)", errorMessage, retries);
-                        await Awaiters.SecondsRealtime(BackoffSeconds(retries));
+                        await WaitForRetryAsync(retries, realToken);
                         retries -= 1;
                         continue;
                     }
@@ -633,6 +668,19 @@ namespace TiltBrush
         }
 
         // retries: a decreasing number in [kNumRetries, 0)
+        private static async Task WaitForRetryAsync(int retries, CancellationToken token)
+        {
+            float seconds = BackoffSeconds(retries);
+            if (token.CanBeCanceled)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(seconds), token);
+            }
+            else
+            {
+                await Awaiters.SecondsRealtime(seconds);
+            }
+        }
+
         private static float BackoffSeconds(int retries)
         {
             // TODO: Since this is such a small bandwidth thing and we're only trying a few times, this

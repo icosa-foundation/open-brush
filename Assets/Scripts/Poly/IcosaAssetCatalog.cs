@@ -208,10 +208,7 @@ namespace TiltBrush
         // longer auto-preloaded/previewed (it still loads on explicit selection). This catches heavy
         // models whose API triangle-count metadata under-reports their true cost.
         private const long kOversizedModelByteThreshold = 256L * 1024 * 1024;
-        // Max simultaneous asset downloads. Capping this avoids bursting the asset host: legacy Poly
-        // assets are served via web.archive.org, which drops connections under a flood (manifesting
-        // as mass "couldn't connect" failures, not HTTP 429), so a page-load firing ~6+ downloads at
-        // once trips it. A small cap keeps throughput while staying under the throttle.
+        // Each model can fetch multiple files. AssetDownloadLimiter also limits files per host.
         private const int kMaxConcurrentDownloads = 4;
         private const string kAssetCacheVersion = "2.28.11";
 
@@ -450,7 +447,7 @@ namespace TiltBrush
                 {
                     await m_Owner.m_thumbnailFetchLimiter.WaitAsync();
                     WebRequest www = new WebRequest(thumbnailUrl);
-                    await www.SendAsync();
+                    await www.SendAssetAsync();
 
                     while (m_Owner.m_thumbnailReadLimiter.IsBlocked())
                     {
@@ -1103,7 +1100,27 @@ namespace TiltBrush
         /// UpdateCatalog. Capping concurrency prevents flooding the (rate-limited) asset host.
         private void PumpDownloadQueue()
         {
-            while (m_ActiveRequests.Count < kMaxConcurrentDownloads && m_PendingDownloads.Count > 0)
+            // Keep deferred getters discoverable for cancellation and duplicate suppression.
+            // Count ongoing transfers first, then resume older models before starting new ones.
+            int active = 0;
+            foreach (var request in m_ActiveRequests)
+            {
+                var batch = request.Downloads;
+                if (batch?.IsCoolingDown == true) batch.Defer();
+                if (batch?.IsDeferred != true) active++;
+            }
+            foreach (var request in m_ActiveRequests)
+            {
+                if (active >= kMaxConcurrentDownloads) return;
+                var batch = request.Downloads;
+                if (batch?.IsDeferred == true && !batch.IsCoolingDown)
+                {
+                    batch.Resume();
+                    active++;
+                }
+            }
+
+            while (active < kMaxConcurrentDownloads && m_PendingDownloads.Count > 0)
             {
                 var (assetId, reason) = m_PendingDownloads[0];
                 m_PendingDownloads.RemoveAt(0);
@@ -1133,6 +1150,7 @@ namespace TiltBrush
                     assetId, GetSupportedIcosaFormats(), reason);
                 StartCoroutine(request.GetAssetCoroutine());
                 m_ActiveRequests.Add(request);
+                active++;
                 m_IsLoadingMemo = null;
             }
         }
@@ -1157,7 +1175,7 @@ namespace TiltBrush
                 {
                     if (elt.Asset.Id == assetId)
                     {
-                        elt.IsCanceled = true;
+                        elt.Cancel();
                         isInActiveRequests = true;
                     }
                 }
@@ -1309,7 +1327,7 @@ namespace TiltBrush
                 }
                 yield return cr.Current;
             }
-            while (!request.IsReady) { yield return null; }
+            if (request.IsCanceled) yield break;
             request.Asset.WriteToDisk();
             string path = Path.Combine(GetCacheDirectoryForAsset(assetId), request.Asset.RootFilePath);
             m_ModelsByAssetId[assetId] = new Model(assetId, path);
@@ -1323,7 +1341,7 @@ namespace TiltBrush
                 AssetGetter request = m_ActiveRequests[i];
                 if (request.IsReady || request.IsCanceled)
                 {
-                    if (request.Asset.ValidAsset)
+                    if (request.IsReady && request.Asset.ValidAsset)
                     {
                         if (request.Asset.WriteToDisk())
                         {
@@ -1353,12 +1371,13 @@ namespace TiltBrush
                             }
                         }
                     }
-                    else
+                    else if (!request.IsCanceled)
                     {
                         Debug.LogWarning("Downloaded asset is empty " + request.Asset.RootFilePath);
                     }
 
                     m_ActiveRequests.RemoveAt(i);
+                    m_IsLoadingMemo = null;
                     m_NotifyListeners = true;
                 }
             }
@@ -1612,7 +1631,7 @@ namespace TiltBrush
             m_IsLoadingMemo = null;
             foreach (var req in m_ActiveRequests)
             {
-                req.IsCanceled = true;
+                req.Cancel();
             }
         }
 

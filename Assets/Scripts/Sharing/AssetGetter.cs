@@ -19,6 +19,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -63,10 +64,14 @@ namespace TiltBrush
             }
         }
 
-        public bool IsCanceled
+        private readonly CancellationTokenSource m_Cancellation = new CancellationTokenSource();
+        internal AssetDownloadLimiter.Batch Downloads { get; private set; }
+        public bool IsCanceled => m_Cancellation.IsCancellationRequested;
+
+        public void Cancel()
         {
-            get;
-            set;
+            m_Cancellation.Cancel();
+            Downloads?.Resume();
         }
 
         public bool IsReady
@@ -94,6 +99,17 @@ namespace TiltBrush
         // Initiates the contact with Icosa
         public IEnumerator<Null> GetAssetCoroutine()
         {
+            // Canceled requests never set WebRequest.Done. Stop driving all of this asset's
+            // enumerators as soon as the catalog abandons it.
+            using var download = DownloadAsset(m_Cancellation.Token);
+            while (!IsCanceled && download.MoveNext())
+            {
+                yield return download.Current;
+            }
+        }
+
+        private IEnumerator<Null> DownloadAsset(CancellationToken token)
+        {
             if (!m_URI.StartsWith(VrAssetService.m_Instance.IcosaApiRoot))
             {
                 m_Asset.SetRootElement(UnityWebRequest.EscapeURL(m_URI), m_URI);
@@ -109,7 +125,7 @@ namespace TiltBrush
                     Debug.LogWarning($"AssetGetter: No JSON found for {m_Asset.Id}. Making additional request.");
 
                     WebRequest initialRequest = new WebRequest(m_URI);
-                    using (var cr = initialRequest.SendAsync().AsIeNull())
+                    using (var cr = initialRequest.SendAsync(null, null, false, token).AsIeNull(token))
                     {
                         while (!initialRequest.Done)
                         {
@@ -120,7 +136,7 @@ namespace TiltBrush
                             catch (VrAssetServiceException e)
                             {
                                 Debug.LogException(e);
-                                IsCanceled = true;
+                                Cancel();
                                 yield break;
                             }
                             yield return cr.Current;
@@ -135,7 +151,7 @@ namespace TiltBrush
                 if (json.Count == 0)
                 {
                     Debug.LogErrorFormat("Failed to deserialize response for {0}", m_URI);
-                    IsCanceled = true;
+                    Cancel();
                     yield break;
                 }
 
@@ -176,7 +192,7 @@ namespace TiltBrush
                 {
                     string formatInfo = formatType != null ? $" in {formatType} format" : " - no suitable format found";
                     Debug.LogWarning($"Can't download {m_Asset.Id}{formatInfo}.");
-                    IsCanceled = true;
+                    Cancel();
                     yield break;
                 }
             }
@@ -185,8 +201,10 @@ namespace TiltBrush
             var rootRequest = new WebRequest(m_Asset.RootDataURL);
             var resourceRequests = new List<(IcosaRawAsset.ElementInfo element, WebRequest request)>();
 
+            Downloads = new AssetDownloadLimiter.Batch(1 + m_Asset.ResourceElements.Count);
+
             // Start root download
-            var rootEnumerator = rootRequest.SendAsync().AsIeNull();
+            var rootEnumerator = rootRequest.SendAssetAsync(token, Downloads).AsIeNull(token);
 
             // Start all resource downloads
             foreach (var e in m_Asset.ResourceElements)
@@ -195,7 +213,8 @@ namespace TiltBrush
                 resourceRequests.Add((e, resourceRequest));
             }
 
-            var resourceEnumerators = resourceRequests.Select(r => r.request.SendAsync().AsIeNull()).ToList();
+            var resourceEnumerators = resourceRequests
+                .Select(r => r.request.SendAssetAsync(token, Downloads).AsIeNull(token)).ToList();
 
             // Wait for all downloads to complete
             while (!rootRequest.Done || resourceRequests.Any(r => !r.request.Done))
@@ -218,7 +237,7 @@ namespace TiltBrush
                 catch (VrAssetServiceException e)
                 {
                     Debug.LogErrorFormat("Error downloading {0}\n{1}", m_Asset.Id, e);
-                    IsCanceled = true;
+                    Cancel();
                     yield break;
                 }
                 yield return null;
