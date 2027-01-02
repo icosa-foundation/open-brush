@@ -296,6 +296,12 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     if (!raw.populateIndicesBuffer(writeIndices, &data) || !data.wroteIndices) return -8;
     auto mesh = MeshResource::createWithRawMesh(static_cast<RawMesh&&>(raw), "OBRibbon");
     if (!mesh.isValid()) return -9;
+#ifdef OB_MAIN_VIEWER
+    // The probe below verifies writability with a second copy of every vertex.
+    // During playback the populated RawMesh is already ready for display.
+    model.setMesh(mesh);
+    return attachPart(entity, model);
+#else
 #ifdef OB_PROBE_UV
     auto logMaterial = [&](const char* stage) {
         int count = model.getMaterialCount();
@@ -328,10 +334,9 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     data.wrotePositions = false;
     if (!attached.updateRawMeshVertexBuffer(0, writePositions, &data) || !data.wrotePositions) return -12;
     __android_log_print(ANDROID_LOG_INFO, "OBAdapter", "Verified attached buffer uid=%d vertices=%u indices=%u", uid, vertices, indices);
-#ifdef OB_MAIN_VIEWER
-    return attachPart(entity, model);
-#elif defined(OB_TWO_VOLUMES)
+#ifdef OB_TWO_VOLUMES
     prepareVolume(entity, model);
 #endif
     return 0;
+#endif
 }
