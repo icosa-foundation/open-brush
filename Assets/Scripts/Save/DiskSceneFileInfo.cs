@@ -260,6 +260,7 @@ namespace TiltBrush
                 try
                 {
                     File.Move(m_fullpath, newPath);
+                    return newPath;
                 }
                 catch (UnauthorizedAccessException)
                 {
@@ -273,10 +274,8 @@ namespace TiltBrush
                 {
                     Debug.LogFormat("IO Exception: Can't Rename {0}", m_fullpath);
                 }
-
-                return newPath;
             }
-            return m_fullpath;
+            return null;
         }
 
         /// Returns a readable stream to a pre-existing subfile,

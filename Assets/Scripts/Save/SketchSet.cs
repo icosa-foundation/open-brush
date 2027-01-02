@@ -79,7 +79,6 @@ namespace TiltBrush
         void Update();
 
         /// Signals change in set (at most one event per Update).
-        /// This only fires for SketchSetType.User currently.
         /// TODO: more granular change events
         event Action OnChanged;
 

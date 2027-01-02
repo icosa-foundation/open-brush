@@ -80,8 +80,6 @@ namespace TiltBrush
         override protected void OnEnablePanel()
         {
             base.OnEnablePanel();
-            // Opening the panel already scans its current catalog.
-            m_CatalogRefreshPending = false;
             m_CurrentPageFlipState = PageFlipState.TransitionIn;
 
             switch (m_EnabledCount)
@@ -96,13 +94,7 @@ namespace TiltBrush
                     SwitchTab(m_Tabs[0]);
                     break;
                 default:
-                    // If we have no filewatcher, we need to check if any files have changed since the user
-                    // last had the panel open.
-                    if (!App.PlatformConfig.UseFileSystemWatcher)
-                    {
-                        m_CurrentTab.Catalog.ForceCatalogScan();
-                        RefreshPage();
-                    }
+                    m_CatalogRefreshPending = true;
                     break;
             }
 
@@ -151,8 +143,8 @@ namespace TiltBrush
 
         private void RequestCatalogRefresh()
         {
-            // Closed/unopened panels already scan on opening. Watcher-backed builds retain
-            // their existing notifications; only the visible tab needs this fallback.
+            // Storage and resume callbacks only need to refresh a visible, watcherless
+            // panel. Opening or selecting a tab always requests its own refresh.
             if (m_EnabledCount > 1 && isActiveAndEnabled && !App.PlatformConfig.UseFileSystemWatcher)
                 m_CatalogRefreshPending = true;
         }
@@ -220,8 +212,11 @@ namespace TiltBrush
             }
 
             var newTab = m_Tabs.FirstOrDefault(x => x.ReferenceButtonType == rType);
-            if (newTab == null || newTab == m_CurrentTab)
+            if (newTab == null) return;
+            if (newTab == m_CurrentTab)
             {
+                // Pressing the active tab is also a manual refresh.
+                m_CatalogRefreshPending = true;
                 return;
             }
 
@@ -232,6 +227,7 @@ namespace TiltBrush
         {
             m_CurrentTab.OnTabDisable();
             m_CurrentTab = newTab;
+            m_CatalogRefreshPending = true;
             m_CurrentTab.OnTabEnable();
 
             m_PanelText.text = m_CurrentTab.PanelName;

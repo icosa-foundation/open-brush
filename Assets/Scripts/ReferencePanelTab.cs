@@ -103,13 +103,7 @@ namespace TiltBrush
 
         public virtual void UpdateTab() { }
 
-        public virtual void OnTabEnable()
-        {
-            if (!App.PlatformConfig.UseFileSystemWatcher)
-            {
-                Catalog.ForceCatalogScan();
-            }
-        }
+        public virtual void OnTabEnable() { }
 
         public virtual void OnTabDisable() { }
 
