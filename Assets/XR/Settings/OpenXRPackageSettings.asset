@@ -238,6 +238,7 @@ MonoBehaviour:
   m_Name: Standalone
   m_EditorClassIdentifier: 
   features:
+  - {fileID: 900000000000000005}
   - {fileID: 1992953916463732779}
   - {fileID: -3118044521348213728}
   - {fileID: -2963101927486946481}
@@ -2439,6 +2440,7 @@ MonoBehaviour:
   m_Name: Android
   m_EditorClassIdentifier: 
   features:
+  - {fileID: 900000000000000006}
   - {fileID: -3732645320205882796}
   - {fileID: 73287326397848146}
   - {fileID: -3680163117135202226}
@@ -3615,3 +3617,47 @@ MonoBehaviour:
   targetOpenXRApiVersion: 
   required: 0
   customRuntimeLoaderName: 
+--- !u!114 &900000000000000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b8871b29021a464f8ef54fcde7701bd9, type: 3}
+  m_Name: OpenXRDepthSubmissionFeature Standalone
+  m_EditorClassIdentifier:
+  m_enabled: 1
+  nameUi: 'Open Brush: Depth Submission Scale'
+  version: 0.1.0
+  featureIdInternal: org.openbrush.openxr.depthsubmissionscale
+  openxrExtensionStrings:
+  company: Open Brush
+  priority: 0
+  targetOpenXRApiVersion:
+  required: 0
+  customRuntimeLoaderName:
+--- !u!114 &900000000000000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b8871b29021a464f8ef54fcde7701bd9, type: 3}
+  m_Name: OpenXRDepthSubmissionFeature Android
+  m_EditorClassIdentifier:
+  m_enabled: 1
+  nameUi: 'Open Brush: Depth Submission Scale'
+  version: 0.1.0
+  featureIdInternal: org.openbrush.openxr.depthsubmissionscale
+  openxrExtensionStrings:
+  company: Open Brush
+  priority: 0
+  targetOpenXRApiVersion:
+  required: 0
+  customRuntimeLoaderName:
