@@ -283,7 +283,22 @@ int OBUpdateMesh(int uid, const Vector* positions, unsigned vertices,
     builder.indexType(UInt32);
     builder.isDynamic(true);
 #ifdef OB_MAIN_VIEWER
-    builder.boundingBox({{0,0,0}, {.5f,.5f,.5f}});
+    // A thumbnail-framed sketch can extend beyond the window. Give PICO
+    // the real mesh bounds for culling and clipping, including the Z flip.
+    Vector lo = positions[0], hi = positions[0];
+    for (unsigned i = 1; i < vertices; ++i) {
+        const auto& p = positions[i];
+        if (p.x < lo.x) lo.x = p.x;
+        if (p.y < lo.y) lo.y = p.y;
+        if (p.z < lo.z) lo.z = p.z;
+        if (p.x > hi.x) hi.x = p.x;
+        if (p.y > hi.y) hi.y = p.y;
+        if (p.z > hi.z) hi.z = p.z;
+    }
+    // Allow a non-zero extent for flat ribbons.
+    auto extent = [](float size) { return .5f * size + .0001f; };
+    builder.boundingBox({{.5f * (lo.x + hi.x), .5f * (lo.y + hi.y), -.5f * (lo.z + hi.z)},
+                         {extent(hi.x - lo.x), extent(hi.y - lo.y), extent(hi.z - lo.z)}});
 #else
     builder.boundingBox({{0,0,0}, {.3f,.3f,.3f}});
 #endif

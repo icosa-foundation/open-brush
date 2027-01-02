@@ -27,57 +27,104 @@ namespace TiltBrush
         private int m_Frames;
         private float m_NextSample;
 
-        private static Matrix4x4 GetVolumeFromWorld()
+        // ThumbnailCameraTransformInRoomSpace persists the pose but not the FOV.
+        // The save icon is square. Use the author's intended camera axes and
+        // the Open Brush default lens, independent of this device's preferences.
+        private const int GridSize = 20;
+        private static readonly float HalfView = Mathf.Tan(CameraConfig.kFovDefault * Mathf.Deg2Rad * .5f);
+
+        private static bool TryGetThumbnailView(out Matrix4x4 view)
         {
-            Transform canvas = App.Scene.MainCanvas.transform;
+            view = App.Scene.MainCanvas.transform.worldToLocalMatrix;
             var thumbnail = SaveLoadScript.m_Instance.LastThumbnail_SS;
-            if (!thumbnail.HasValue) { return canvas.worldToLocalMatrix; }
+            if (!thumbnail.HasValue) { return false; }
+            var pose = thumbnail.Value;
+            float norm = Quaternion.Dot(pose.rotation, pose.rotation);
+            if (!(norm > 1e-8f) || !float.IsFinite(norm) ||
+                !float.IsFinite(pose.translation.sqrMagnitude)) { return false; }
 
-            // Match GenerateReplacementSaveIcon. The thumbnail is in scene space,
-            // so include the saved scene rotation even when the canvas is rotated.
-            Quaternion camera = App.Scene.Pose.rotation * thumbnail.Value.rotation;
-            float norm = Quaternion.Dot(camera, camera);
-            if (!(norm > 1e-8f) || float.IsInfinity(norm))
+            // LastThumbnail_SS is already relative to the scene, not to MainCanvas.
+            // Keep +Z forward here; the PICO mesh bridge converts handedness.
+            view = Matrix4x4.Rotate(Quaternion.Inverse(pose.rotation.normalized))
+                * Matrix4x4.Translate(-pose.translation) * App.Scene.transform.worldToLocalMatrix;
+            return true;
+        }
+
+        private static void RecordDepth(List<float>[] cells, Vector3 point)
+        {
+            if (point.z <= 0) { return; }
+            float halfWidth = point.z * HalfView;
+            if (Mathf.Abs(point.x) >= halfWidth || Mathf.Abs(point.y) >= halfWidth) { return; }
+            int x = Mathf.Min(GridSize - 1, (int)((point.x / halfWidth + 1) * (GridSize / 2)));
+            int y = Mathf.Min(GridSize - 1, (int)((point.y / halfWidth + 1) * (GridSize / 2)));
+            (cells[y * GridSize + x] ??= new List<float>()).Add(point.z);
+        }
+
+        private static float SubjectDepth(List<float>[] cells)
+        {
+            // One vote per occupied patch of the image, not per control point.
+            // Use a near percentile so a stray foreground point cannot dominate
+            // a busy cell. Prefer the central subject over scenery at the edges.
+            var votes = new List<float>();
+            for (int i = 0; i < cells.Length; ++i)
             {
-                Debug.LogWarning("[OBVolume] invalid thumbnail rotation, using canvas axes");
-                return canvas.worldToLocalMatrix;
+                var depths = cells[i];
+                if (depths == null) { continue; }
+                depths.Sort();
+                float depth = depths[depths.Count / 5];
+                float x = (i % GridSize + .5f) * 2 / GridSize - 1;
+                float y = (i / GridSize + .5f) * 2 / GridSize - 1;
+                float radiusSquared = x * x + y * y;
+                int weight = radiusSquared < .04f ? 16 : radiusSquared < .16f ? 4 : 1;
+                for (int j = 0; j < weight; ++j) { votes.Add(depth); }
             }
-
-            // Only match the camera axes. The user controls viewing distance,
-            // and the fitted bounds below replace the thumbnail's framing.
-            Quaternion orient = Quaternion.Inverse(camera.normalized) * canvas.rotation;
-            Debug.Log($"[OBVolume] thumbnail orientation={orient:F4}");
-            return Matrix4x4.Rotate(orient) * canvas.worldToLocalMatrix;
+            if (votes.Count == 0) { return 0; }
+            votes.Sort();
+            return (votes[(votes.Count - 1) / 2] + votes[votes.Count / 2]) * .5f;
         }
 
         public PicoSketchVolume()
         {
-            // The reader has already populated all control points. Fit once, including
-            // layers, before the first batch exists. Never refit as the drawing grows.
-            Matrix4x4 toVolume = GetVolumeFromWorld();
+            // Compute once from all loaded control points, including undrawn strokes.
+            bool hasCamera = TryGetThumbnailView(out Matrix4x4 view);
+            var cells = new List<float>[GridSize * GridSize];
             var bounds = new Bounds();
             bool started = false;
             foreach (Stroke stroke in SketchMemoryScript.m_Instance.GetMemoryList)
             {
                 var canvas = stroke.m_IntendedCanvas ?? App.ActiveCanvas;
                 if (!canvas.gameObject.activeInHierarchy || stroke.m_ControlPoints == null) { continue; }
-                var matrix = toVolume * canvas.transform.localToWorldMatrix;
+                var matrix = view * canvas.transform.localToWorldMatrix;
                 foreach (var point in stroke.m_ControlPoints)
                 {
                     Vector3 pos = matrix.MultiplyPoint3x4(point.m_Pos);
+                    if (!float.IsFinite(pos.sqrMagnitude)) { continue; }
                     if (!started) { bounds = new Bounds(pos, Vector3.zero); started = true; }
                     else { bounds.Encapsulate(pos); }
+                    if (hasCamera) { RecordDepth(cells, pos); }
                 }
             }
-            float diameter = bounds.size.magnitude;
-            if (!started || float.IsNaN(diameter) || float.IsInfinity(diameter))
+            if (!started) { throw new InvalidOperationException("No finite stroke bounds"); }
+
+            float depth = SubjectDepth(cells);
+            if (depth > 1e-5f)
             {
-                throw new InvalidOperationException("No finite stroke bounds");
+                // At the subject plane the saved view fills the one-metre window.
+                // Preserve perspective cues by scaling all three axes uniformly.
+                // PICO clips geometry outside the window. Do not recenter on it.
+                float scale = 1f / (2 * depth * HalfView);
+                m_Fit = Matrix4x4.Scale(Vector3.one * scale)
+                    * Matrix4x4.Translate(Vector3.back * depth) * view;
+                Debug.Log($"[OBVolume] thumbnail depth={depth} scale={scale} bounds={bounds.size}");
             }
-            float scale = .85f / Mathf.Max(.01f, diameter);
-            m_Fit = Matrix4x4.Scale(Vector3.one * scale) * Matrix4x4.Translate(-bounds.center) * toVolume;
-            Debug.Log($"[OBVolume] fixed bounds={bounds.size} scale={scale}");
+            else
+            {
+                float scale = .94f / Mathf.Max(.01f, bounds.size.x, bounds.size.y, bounds.size.z);
+                m_Fit = Matrix4x4.Scale(Vector3.one * scale) * Matrix4x4.Translate(-bounds.center) * view;
+                Debug.Log($"[OBVolume] no thumbnail subject, bounds fit scale={scale}");
+            }
         }
+
 
         private bool Append(int slot, MeshFilter filter)
         {
