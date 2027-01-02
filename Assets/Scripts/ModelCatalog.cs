@@ -43,8 +43,8 @@ namespace TiltBrush
         private readonly List<TiltModels75> m_MissingModelRecords = new List<TiltModels75>();
 
         private Dictionary<string, List<string>> m_OrderedModelNames;
-        private bool m_FolderChanged;
-        private List<FileWatcher> m_FileWatchers;
+        private volatile bool m_FolderChanged;
+        private FileWatcher m_FileWatcher;
         private string m_CurrentModelsDirectory;
         public string CurrentModelsDirectory => m_CurrentModelsDirectory;
         private string m_ChangedFile;
@@ -100,6 +100,10 @@ namespace TiltBrush
             m_MissingModelsByRelativePath = new Dictionary<string, TrTransform[]>();
             m_OrderedModelNames = new Dictionary<string, List<string>>();
             m_ModelRootsByRelativePath = new Dictionary<string, string>();
+            foreach (var directory in GetModelDirectories())
+            {
+                Directory.CreateDirectory(directory);
+            }
             ChangeDirectory(HomeDirectory);
         }
 
@@ -118,42 +122,30 @@ namespace TiltBrush
 
         private void OnDestroy()
         {
-            DisposeFileWatchers();
+            StopWatchingCurrentDirectory();
         }
 
-        private void DisposeFileWatchers()
+        private void StopWatchingCurrentDirectory()
         {
-            if (m_FileWatchers == null) { return; }
-            foreach (var watcher in m_FileWatchers)
-            {
-                watcher.EnableRaisingEvents = false;
-                watcher.FileChanged -= OnChanged;
-                watcher.FileCreated -= OnChanged;
-                watcher.FileDeleted -= OnChanged;
-                watcher.Dispose();
-            }
-            m_FileWatchers = null;
+            if (m_FileWatcher == null) { return; }
+            m_FileWatcher.FileChanged -= OnChanged;
+            m_FileWatcher.FileCreated -= OnChanged;
+            m_FileWatcher.FileDeleted -= OnChanged;
+            m_FileWatcher.Dispose();
+            m_FileWatcher = null;
         }
 
         public void ChangeDirectory(string newPath)
         {
+            StopWatchingCurrentDirectory();
             m_CurrentModelsDirectory = newPath;
-
-            DisposeFileWatchers();
-
-            m_FileWatchers = new List<FileWatcher>();
-            foreach (var directory in GetModelDirectories())
+            if (Directory.Exists(newPath))
             {
-                Directory.CreateDirectory(directory);
-                var watcher = new FileWatcher(directory)
-                {
-                    NotifyFilter = NotifyFilters.LastWrite
-                };
-                watcher.FileChanged += OnChanged;
-                watcher.FileCreated += OnChanged;
-                watcher.FileDeleted += OnChanged;
-                watcher.EnableRaisingEvents = true;
-                m_FileWatchers.Add(watcher);
+                m_FileWatcher = new FileWatcher(newPath);
+                m_FileWatcher.FileChanged += OnChanged;
+                m_FileWatcher.FileCreated += OnChanged;
+                m_FileWatcher.FileDeleted += OnChanged;
+                m_FileWatcher.EnableRaisingEvents = true;
             }
 
             LoadModelsForNewDirectory(m_CurrentModelsDirectory);
@@ -184,7 +176,7 @@ namespace TiltBrush
 
         private void OnChanged(object source, FileSystemEventArgs e)
         {
-            m_FolderChanged = true;
+            if (!ReferenceEquals(source, m_FileWatcher)) { return; }
 
             if (e.ChangeType == WatcherChangeTypes.Changed)
             {
@@ -194,6 +186,7 @@ namespace TiltBrush
             {
                 m_ChangedFile = null;
             }
+            m_FolderChanged = true;
         }
 
         public void ClearMissingModels()
@@ -241,6 +234,8 @@ namespace TiltBrush
 
         public void LoadModels()
         {
+            // Keep any change that arrives during discovery for the next update.
+            m_FolderChanged = false;
             var oldModels = new Dictionary<string, Model>(m_ModelsByRelativePath);
             m_ModelRootsByRelativePath.Clear();
 
@@ -275,8 +270,6 @@ namespace TiltBrush
             // Note: Do not populate m_OrderedModelNames here - it will be populated by LoadModelsForNewDirectory
             // to ensure proper filtering based on the current directory
             // Note: CatalogChanged event is fired by LoadModelsForNewDirectory, not here
-
-            m_FolderChanged = false;
         }
 
         public void LoadModelsForNewDirectory(string path)

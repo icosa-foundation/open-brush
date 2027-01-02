@@ -26,17 +26,9 @@ namespace TiltBrush
     {
         private System.IO.FileSystemWatcher m_InternalFileWatcher;
 
-        public FileWatcher(string path)
-        {
-            if (App.PlatformConfig.UseFileSystemWatcher)
-            {
-                m_InternalFileWatcher = new FileSystemWatcher(path);
-                m_InternalFileWatcher.IncludeSubdirectories = true;
-                AddEventsToInternalFileWatcher();
-            }
-        }
-
-        public FileWatcher(string path, string filter)
+        // Watch only this folder. On Mono, a recursive scan of one large library can
+        // delay unrelated notifications because all watchers share a polling thread.
+        public FileWatcher(string path, string filter = "*.*")
         {
             if (App.PlatformConfig.UseFileSystemWatcher)
             {
