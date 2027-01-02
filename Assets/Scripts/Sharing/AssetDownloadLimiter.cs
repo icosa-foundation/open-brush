@@ -33,6 +33,7 @@ namespace TiltBrush
         private int m_Successes;
         private int m_ConnectionFailures;
         private int m_Generation;
+        private int m_LastThrottledGeneration = -1;
         private double m_NextStart;
         private double m_Spacing;
 
@@ -94,14 +95,17 @@ namespace TiltBrush
                     delay = Math.Max(delay, wait.TotalSeconds);
                 }
                 m_NextStart = Math.Max(m_NextStart, Time.realtimeSinceStartupAsDouble + delay);
-            }
 
-            // Responses from the same burst can extend a cooldown, but halve the window only once.
-            if (generation != m_Generation) return;
-            if (status == 429)
-            {
+                // Growth doesn't invalidate a late 429. One decrease covers every request
+                // already in flight, including those admitted since the window grew.
+                if (generation <= m_LastThrottledGeneration) return;
+                m_LastThrottledGeneration = m_Generation;
                 m_Limit = Math.Max(1, m_Limit / 2);
                 m_Spacing = 0.25;
+            }
+            else if (generation != m_Generation)
+            {
+                return;
             }
             else if (connectionFailure)
             {
