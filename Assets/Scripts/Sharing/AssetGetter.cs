@@ -65,11 +65,13 @@ namespace TiltBrush
         }
 
         private readonly CancellationTokenSource m_Cancellation = new CancellationTokenSource();
+        internal AssetDownloadLimiter.Batch Downloads { get; private set; }
         public bool IsCanceled => m_Cancellation.IsCancellationRequested;
 
         public void Cancel()
         {
             m_Cancellation.Cancel();
+            Downloads?.Resume();
         }
 
         public bool IsReady
@@ -199,8 +201,10 @@ namespace TiltBrush
             var rootRequest = new WebRequest(m_Asset.RootDataURL);
             var resourceRequests = new List<(IcosaRawAsset.ElementInfo element, WebRequest request)>();
 
+            Downloads = new AssetDownloadLimiter.Batch(1 + m_Asset.ResourceElements.Count);
+
             // Start root download
-            var rootEnumerator = rootRequest.SendAssetAsync(token).AsIeNull(token);
+            var rootEnumerator = rootRequest.SendAssetAsync(token, Downloads).AsIeNull(token);
 
             // Start all resource downloads
             foreach (var e in m_Asset.ResourceElements)
@@ -210,7 +214,7 @@ namespace TiltBrush
             }
 
             var resourceEnumerators = resourceRequests
-                .Select(r => r.request.SendAssetAsync(token).AsIeNull(token)).ToList();
+                .Select(r => r.request.SendAssetAsync(token, Downloads).AsIeNull(token)).ToList();
 
             // Wait for all downloads to complete
             while (!rootRequest.Done || resourceRequests.Any(r => !r.request.Done))

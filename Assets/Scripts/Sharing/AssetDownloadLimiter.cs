@@ -34,30 +34,81 @@ namespace TiltBrush
         private int m_ConnectionFailures;
         private int m_Generation;
         private int m_LastThrottledGeneration = -1;
+        private double m_CooldownUntil;
         private double m_NextStart;
         private double m_Spacing;
+
+        // One batch per model. Files in flight or in individual retry delays still need
+        // a catalog slot. Only yield it when every remaining file is blocked by a 429.
+        internal sealed class Batch
+        {
+            private readonly List<AssetDownloadLimiter> m_Waiting = new List<AssetDownloadLimiter>();
+            private TaskCompletionSource<bool> m_Resume;
+            private int m_Remaining;
+
+            public Batch(int fileCount) => m_Remaining = fileCount;
+
+            public void FileCompleted() => m_Remaining--;
+
+            public bool IsCoolingDown => m_Remaining > 0 && m_Waiting.Count == m_Remaining &&
+                m_Waiting.TrueForAll(host => Time.realtimeSinceStartupAsDouble < host.m_CooldownUntil);
+
+            public bool IsDeferred => m_Resume != null;
+
+            public void Defer() => m_Resume ??= new TaskCompletionSource<bool>();
+
+            public void Resume()
+            {
+                var resume = m_Resume;
+                m_Resume = null;
+                resume?.TrySetResult(true);
+            }
+
+            internal Task ResumeTask => m_Resume?.Task;
+            internal void StartWaiting(AssetDownloadLimiter host) => m_Waiting.Add(host);
+            internal void StopWaiting(AssetDownloadLimiter host) => m_Waiting.Remove(host);
+        }
 
         // Only the head of the queue needs to check the clock each frame.
         private readonly SemaphoreSlim m_Admission = new SemaphoreSlim(1, 1);
 
-        public async Task<Slot> EnterAsync(CancellationToken token)
+        public async Task<Slot> EnterAsync(CancellationToken token, Batch batch = null)
         {
-            await m_Admission.WaitAsync(token);
+            batch?.StartWaiting(this);
             try
             {
-                while (m_Active >= m_Limit || Time.realtimeSinceStartupAsDouble < m_NextStart)
+                while (true)
                 {
-                    token.ThrowIfCancellationRequested();
-                    await Awaiters.NextFrame;
+                    Task resume;
+                    await m_Admission.WaitAsync(token);
+                    try
+                    {
+                        while (m_Active >= m_Limit ||
+                               Time.realtimeSinceStartupAsDouble < Math.Max(m_NextStart, m_CooldownUntil))
+                        {
+                            token.ThrowIfCancellationRequested();
+                            await Awaiters.NextFrame;
+                        }
+                        token.ThrowIfCancellationRequested();
+                        resume = batch?.ResumeTask;
+                        if (resume == null)
+                        {
+                            m_Active++;
+                            m_NextStart = Time.realtimeSinceStartupAsDouble + m_Spacing;
+                            return new Slot(this, m_Generation);
+                        }
+                    }
+                    finally
+                    {
+                        m_Admission.Release();
+                    }
+                    // A deferred model mustn't hold up other models or thumbnails on this host.
+                    await resume;
                 }
-                token.ThrowIfCancellationRequested();
-                m_Active++;
-                m_NextStart = Time.realtimeSinceStartupAsDouble + m_Spacing;
-                return new Slot(this, m_Generation);
             }
             finally
             {
-                m_Admission.Release();
+                batch?.StopWaiting(this);
             }
         }
 
@@ -94,7 +145,7 @@ namespace TiltBrush
                     var wait = header.Delta ?? (header.Date.Value - DateTimeOffset.UtcNow);
                     delay = Math.Max(delay, wait.TotalSeconds);
                 }
-                m_NextStart = Math.Max(m_NextStart, Time.realtimeSinceStartupAsDouble + delay);
+                m_CooldownUntil = Math.Max(m_CooldownUntil, Time.realtimeSinceStartupAsDouble + delay);
 
                 // Growth doesn't invalidate a late 429. One decrease covers every request
                 // already in flight, including those admitted since the window grew.

@@ -1100,7 +1100,27 @@ namespace TiltBrush
         /// UpdateCatalog. Capping concurrency prevents flooding the (rate-limited) asset host.
         private void PumpDownloadQueue()
         {
-            while (m_ActiveRequests.Count < kMaxConcurrentDownloads && m_PendingDownloads.Count > 0)
+            // Keep deferred getters discoverable for cancellation and duplicate suppression.
+            // Count ongoing transfers first, then resume older models before starting new ones.
+            int active = 0;
+            foreach (var request in m_ActiveRequests)
+            {
+                var batch = request.Downloads;
+                if (batch?.IsCoolingDown == true) batch.Defer();
+                if (batch?.IsDeferred != true) active++;
+            }
+            foreach (var request in m_ActiveRequests)
+            {
+                if (active >= kMaxConcurrentDownloads) return;
+                var batch = request.Downloads;
+                if (batch?.IsDeferred == true && !batch.IsCoolingDown)
+                {
+                    batch.Resume();
+                    active++;
+                }
+            }
+
+            while (active < kMaxConcurrentDownloads && m_PendingDownloads.Count > 0)
             {
                 var (assetId, reason) = m_PendingDownloads[0];
                 m_PendingDownloads.RemoveAt(0);
@@ -1130,6 +1150,7 @@ namespace TiltBrush
                     assetId, GetSupportedIcosaFormats(), reason);
                 StartCoroutine(request.GetAssetCoroutine());
                 m_ActiveRequests.Add(request);
+                active++;
                 m_IsLoadingMemo = null;
             }
         }

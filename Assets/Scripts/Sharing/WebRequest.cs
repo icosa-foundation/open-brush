@@ -431,15 +431,16 @@ namespace TiltBrush
                 token ?? CancellationToken.None, debugId ?? RequestDebugGetNewId(), null);
         }
 
-        internal Task<Reply> SendAssetAsync(CancellationToken token = default)
+        internal Task<Reply> SendAssetAsync(CancellationToken token = default,
+            AssetDownloadLimiter.Batch batch = null)
         {
             return SendWithRetriesAsync(null, null, false, token,
-                RequestDebugGetNewId(), AssetDownloadLimiter.ForUrl(m_Uri));
+                RequestDebugGetNewId(), AssetDownloadLimiter.ForUrl(m_Uri), batch);
         }
 
         private async Task<Reply> SendWithRetriesAsync(Func<UploadHandler> payloadCreator,
             string contentType, bool isCompressed, CancellationToken realToken, int debugId_,
-            AssetDownloadLimiter limiter)
+            AssetDownloadLimiter limiter, AssetDownloadLimiter.Batch batch = null)
         {
             // TODO: Consider having an outer controller managing the retry logic because
             // in-lining the checks may be error prone.
@@ -505,7 +506,7 @@ namespace TiltBrush
                     }
 
                     using (var slot = limiter == null ? default(AssetDownloadLimiter.Slot)
-                        : await limiter.EnterAsync(realToken))
+                        : await limiter.EnterAsync(realToken, batch))
                     {
                         realToken.ThrowIfCancellationRequested();
                         var sendTask = www.SendWebRequest();
@@ -595,6 +596,7 @@ namespace TiltBrush
                         m_Result = www.downloadHandler.data;
                         m_UploadedBytes = (int)www.uploadedBytes;
                         m_Done = true;
+                        batch?.FileCompleted();
                         return new Reply(m_Result);
                     }
 
